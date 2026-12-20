@@ -1,0 +1,82 @@
+name: Windows Portable (DuckDB)
+
+on:
+  push:
+    branches:
+      - feat/duckdb-portable
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Portable package version tag"
+        required: false
+        default: "0.0.0-duckdb"
+
+jobs:
+  build-windows-portable:
+    runs-on: windows-latest
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+      DUCKDB_DOWNLOAD_LIB: 1
+      TERN_VERSION: ${{ inputs.version || '0.0.0-duckdb' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build tern and tern-console
+        shell: pwsh
+        run: |
+          cargo build --release -p tern -p tern-console
+
+      - name: Package Windows Portable ZIP (no admin, no installer)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $conptyVer = "1.24.260710001"
+          $nupkg = "$env:TEMP\conpty.nupkg"
+          $conptyDir = "$env:TEMP\conpty"
+
+          Invoke-WebRequest `
+            -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.windows.console.conpty/$conptyVer/microsoft.windows.console.conpty.$conptyVer.nupkg" `
+            -OutFile $nupkg
+
+          Expand-Archive -Path $nupkg -DestinationPath $conptyDir -Force
+
+          $stage = "$env:RUNNER_TEMP\tern-portable\tern"
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          # Presence of the `portable` folder next to tern.exe enables auto-portable mode.
+          New-Item -ItemType Directory -Path "$stage\portable" -Force | Out-Null
+
+          Copy-Item "target\release\tern.exe" "$stage\tern.exe"
+          Copy-Item "target\release\tern-console.exe" "$stage\tern.com"
+          Copy-Item "$conptyDir\runtimes\win-x64\native\conpty.dll" "$stage\conpty.dll"
+          Copy-Item "$conptyDir\build\native\runtimes\x64\OpenConsole.exe" "$stage\OpenConsole.exe"
+          Copy-Item "LICENSE" "$stage\LICENSE"
+          Copy-Item "THIRD-PARTY-NOTICES.txt" "$stage\THIRD-PARTY-NOTICES.txt"
+
+          # Bundle the prebuilt duckdb.dll fetched by libduckdb-sys.
+          $duckDll = Get-ChildItem -Path "target\release\build" -Filter "duckdb.dll" -Recurse | Select-Object -First 1
+          if (-not $duckDll) {
+            throw "duckdb.dll not found under target\release\build"
+          }
+          Copy-Item $duckDll.FullName "$stage\duckdb.dll"
+
+          $outDir = "$env:GITHUB_WORKSPACE\dist"
+          New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+          $zipPath = "$outDir\Tern-$env:TERN_VERSION-windows-x86_64-portable.zip"
+          Compress-Archive -Path $stage -DestinationPath $zipPath -Force
+          Get-Item $zipPath
+
+      - name: Upload portable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tern-windows-x86_64-portable
+          path: dist/Tern-*-windows-x86_64-portable.zip
