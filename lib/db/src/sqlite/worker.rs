@@ -1,12 +1,10 @@
-//! A [`Conn`] on its own thread, so the UI never waits for SQLite.
+//! A [`Conn`] on its own thread, so the UI never waits for SQLite or DuckDB.
 //!
 //! The UI hands the worker [`Op`]s ([`Engine::submit`]) whose events it
 //! drains ([`Engine::drain`]). They run one at a time, in order, on an
-//! [`engine::Session`] (those reading a data file still being read whole
-//! wait for it, [`engine::Session::run`]), and the UI checks once the
-//! window's [`Wake`] fires (the worker wakes it after every job). A long
-//! statement stops at
-//! [`Engine::interrupt`]
+//! [`engine::Session`] (or a DuckDB session in Route B dual-engine mode), and
+//! the UI checks once the window's [`Wake`] fires (the worker wakes it after
+//! every job). A long statement stops at [`Engine::interrupt`]
 //! (`sqlite3_interrupt`); a long op (import, export) reports
 //! [`Event::Progress`] and stops at its next report once
 //! [`Engine::cancel`]ed.
@@ -32,8 +30,10 @@ use stencil_thread::{Builder, Qos, Wake};
 
 use crate::sqlite::{
 	conn::Log,
+	duckdb::{self, DuckSession},
 	engine::{self, Canceled, Generations},
-	ops::{Engine, Event, Op, PageCaps, Ticket},
+	ident,
+	ops::{Engine, Event, Landed, Op, PageCaps, Reply, Status, Ticket},
 };
 
 /// A job for the worker.
@@ -108,16 +108,20 @@ impl Db {
 			}
 		}));
 		let log = session.conn().log().clone();
+		let duck_log = log.clone();
+		let duck_generations = Arc::clone(&generations);
 		let halt = session.halt();
+		let duck_halt = Arc::clone(&halt);
 		let canceled = session.canceled();
 		let finished = Arc::clone(&canceled);
 		let worker = Arc::clone(&shared);
-		// A dedicated thread: it blocks on the job channel and on SQLite.
+		// A dedicated thread: it blocks on the job channel and on SQLite/DuckDB.
 		// The user waits on its pages and query results.
 		Builder::new("sqlite", Qos::User)
 			.spawn(move || {
 				tracing::debug!("sqlite worker started");
 				let mut session = session;
+				let mut duck: Option<DuckSession> = None;
 				for job in inbox {
 					// Ops answered by this job; an op waiting for a data file
 					// stays queued until it is.
@@ -138,7 +142,57 @@ impl Db {
 								wait.recv().ok();
 								answered += 1;
 							},
-							Job::Op(ticket, op) => session.run(ticket, *op, &mut out),
+							Job::Op(ticket, op) => match *op {
+								Op::Open { target, options, quotes, project }
+									if project.is_none() && duckdb::should_use_duckdb(&target) =>
+								{
+									ident::set_quotes(quotes);
+									let _ = session.conn_mut().close();
+									duck = None;
+									let reply = Reply::Opened(
+										DuckSession::open(target, &options, duck_log.clone()).map(
+											|(d, opened)| {
+												duck = Some(d);
+												Box::new(opened)
+											},
+										),
+									);
+									out(ticket, Event::Done(Box::new(reply)));
+								},
+								Op::Open { target, options, quotes, project } => {
+									duck = None;
+									session.run(
+										ticket,
+										Op::Open { target, options, quotes, project },
+										&mut out,
+									);
+								},
+								Op::Close if duck.is_some() => {
+									duck = None;
+									let reply = Reply::Landed(Landed {
+										result: Ok(String::new()),
+										status: Status::default(),
+										schema: None,
+									});
+									out(ticket, Event::Done(Box::new(reply)));
+								},
+								other if duck.is_some() => {
+									if let Some(d) = duck.as_mut() {
+										let reply = {
+											let mut forward = |ev: Event| out(ticket, ev);
+											d.apply(
+												other,
+												&duck_generations,
+												caps,
+												&duck_halt,
+												&mut forward,
+											)
+										};
+										out(ticket, Event::Done(Box::new(reply)));
+									}
+								},
+								other => session.run(ticket, other, &mut out),
+							},
 							Job::Load => {
 								session.poll_load(&mut out);
 								answered += 1;
@@ -149,6 +203,7 @@ impl Db {
 					worker.queued.fetch_sub(answered, Ordering::AcqRel);
 					wake.wake();
 				}
+				drop(duck);
 				if let Err(error) = session.conn_mut().close() {
 					tracing::warn!(error = %error, "cannot close the database as the worker ends");
 				}

@@ -37,6 +37,7 @@ arrow-ord.workspace = true
 arrow-schema.workspace = true
 arrow-select.workspace = true
 bytes.workspace = true
+duckdb = { version = "1.20001.0", default-features = false, features = ["download-lib"] }
 fallible-iterator.workspace = true
 flate2.workspace = true
 flume.workspace = true

@@ -32,6 +32,8 @@ pub mod alter;
 pub mod conn;
 pub mod data;
 #[cfg(native)]
+mod duckdb;
+#[cfg(native)]
 pub mod engine;
 mod error;
 pub mod export;
