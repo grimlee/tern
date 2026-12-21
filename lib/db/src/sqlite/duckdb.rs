@@ -140,18 +140,46 @@ fn rewrite_browse_sql(sql: &str) -> String {
 	sql.to_owned()
 }
 
-/// Whether `sql` is a DuckDB query that returns result rows.
-fn returns_rows(sql: &str) -> bool {
-	if lexer::is_select_like(sql) {
+/// How an Execute SQL statement should be run in DuckDB.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ExecMode {
+	/// Pageable query that can safely be wrapped in `SELECT COUNT(*) FROM (...)`
+	/// and `LIMIT ... OFFSET ...`.
+	Pageable,
+	/// Row-returning utility query (`SHOW`, `DESCRIBE`, `SUMMARIZE`, `EXPLAIN`,
+	/// `CALL`) executed directly and returned as [`Outcome::Returned`].
+	DirectRows,
+	/// Statement with no result grid (`USE`, `CREATE`, `ATTACH`, `COPY`, `SET`,
+	/// `INSERT`, `UPDATE`, `DELETE`, `PRAGMA`, etc.).
+	Execute,
+}
+
+/// Classifies a DuckDB SQL statement by its leading keyword.
+fn classify_sql(sql: &str) -> ExecMode {
+	let Some(first) = lexer::first_keyword(sql) else {
+		return ExecMode::Execute;
+	};
+	match first.to_ascii_uppercase().as_str() {
+		"SELECT" | "WITH" | "VALUES" | "FROM" | "TABLE" | "PIVOT" | "UNPIVOT" => ExecMode::Pageable,
+		"SHOW" | "DESCRIBE" | "DESC" | "SUMMARIZE" | "EXPLAIN" | "CALL" => ExecMode::DirectRows,
+		_ => ExecMode::Execute,
+	}
+}
+
+/// Whether `sql` changes the active catalog/schema and should refresh the tree.
+fn changes_structure(sql: &str, kind: StatementKind) -> bool {
+	if matches!(
+		kind,
+		StatementKind::Create
+			| StatementKind::Alter
+			| StatementKind::Drop
+			| StatementKind::Attach
+			| StatementKind::Detach
+	) {
 		return true;
 	}
-	let Some(first) = lexer::first_keyword(sql) else {
-		return false;
-	};
-	matches!(
-		first.to_ascii_uppercase().as_str(),
-		"SHOW" | "DESCRIBE" | "DESC" | "SUMMARIZE" | "PIVOT" | "UNPIVOT" | "FROM" | "TABLE" | "CALL"
-	)
+	lexer::first_keyword(sql)
+		.is_some_and(|kw| kw.eq_ignore_ascii_case("USE"))
 }
 
 /// One queued statement in an Execute SQL run.
@@ -284,19 +312,25 @@ impl DuckSession {
 	}
 
 	/// Reads tables, views, and columns from DuckDB's catalog functions.
+	///
+	/// Maps DuckDB's 3-level `database_name.schema_name.table_name` onto
+	/// Tern's 2-level `schema.table` model by using `schema_name` for the
+	/// active database (`current_database()`) and `database_name` for attached
+	/// databases, so `"sf"."SF"` resolves cleanly to `sf.main.SF`.
 	fn reload_schema(&mut self) -> Result<(), String> {
 		let mut schemata: BTreeMap<String, Objects> = BTreeMap::new();
 
-		// 1. Columns grouped by (schema, table_name).
+		// 1. Columns grouped by (display_schema, table_name).
 		let mut cols: BTreeMap<(String, String), Vec<Field>> = BTreeMap::new();
 		{
 			let mut stmt = self
 				.conn
 				.prepare(
-					"SELECT schema_name, table_name, column_name, data_type \
+					"SELECT CASE WHEN database_name = current_database() THEN schema_name ELSE database_name END, \
+					        table_name, column_name, data_type \
 					 FROM duckdb_columns() \
 					 WHERE NOT internal \
-					 ORDER BY schema_name, table_name, column_index",
+					 ORDER BY database_name, schema_name, table_name, column_index",
 				)
 				.map_err(|e| e.to_string())?;
 			let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
@@ -316,10 +350,11 @@ impl DuckSession {
 			let mut stmt = self
 				.conn
 				.prepare(
-					"SELECT schema_name, table_name, COALESCE(sql, '') \
+					"SELECT CASE WHEN database_name = current_database() THEN schema_name ELSE database_name END, \
+					        table_name, COALESCE(sql, '') \
 					 FROM duckdb_tables() \
 					 WHERE NOT internal \
-					 ORDER BY schema_name, table_name",
+					 ORDER BY database_name, schema_name, table_name",
 				)
 				.map_err(|e| e.to_string())?;
 			let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
@@ -351,10 +386,11 @@ impl DuckSession {
 			let mut stmt = self
 				.conn
 				.prepare(
-					"SELECT schema_name, view_name, COALESCE(sql, '') \
+					"SELECT CASE WHEN database_name = current_database() THEN schema_name ELSE database_name END, \
+					        view_name, COALESCE(sql, '') \
 					 FROM duckdb_views() \
 					 WHERE NOT internal \
-					 ORDER BY schema_name, view_name",
+					 ORDER BY database_name, schema_name, view_name",
 				)
 				.map_err(|e| e.to_string())?;
 			let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
@@ -521,7 +557,7 @@ impl DuckSession {
 	}
 
 	/// Runs an Execute SQL script step-by-step, pausing on row-returning
-	/// queries so Tern's Results Grid can page them.
+	/// queries so Tern's Results Grid can page or render them.
 	fn script_run(&mut self, op: Op, halt: &AtomicBool, out: &mut dyn FnMut(Event)) -> Paused {
 		match op {
 			Op::RunStart { text, scope, at } => {
@@ -589,9 +625,8 @@ impl DuckSession {
 			let started = Instant::now();
 			self.log.push(Source::User, &sql);
 
-			if returns_rows(&sql) {
-				// Validate syntax via prepare before handing SQL to the grid.
-				match self.conn.prepare(&sql) {
+			match classify_sql(&sql) {
+				ExecMode::Pageable => match self.conn.prepare(&sql) {
 					Ok(_) => {
 						let stmt = Statement {
 							range,
@@ -618,53 +653,73 @@ impl DuckSession {
 						};
 						break Ok(Some(Step::Statement(stmt)));
 					},
-				}
-			}
-
-			match self.conn.execute(&sql, []) {
-				Ok(changed) => {
-					if matches!(
-						kind,
-						StatementKind::Create
-							| StatementKind::Alter
-							| StatementKind::Drop
-							| StatementKind::Attach
-							| StatementKind::Detach
-					) {
-						self.structure_changed = true;
-					}
-					let outcome = if matches!(
-						kind,
-						StatementKind::Insert | StatementKind::Update | StatementKind::Delete
-					) {
-						Outcome::Changed { rows_affected: changed as u64 }
-					} else {
-						Outcome::Ok
-					};
-					let stmt = Statement {
-						range,
-						line,
-						sql,
-						kind,
-						outcome,
-						elapsed: started.elapsed(),
-						structure_changed: self.structure_changed,
-					};
-					out(Event::Ran(stmt));
 				},
-				Err(err) => {
-					self.run_queue.clear();
-					self.run_index = 0;
-					let stmt = Statement {
-						range,
-						line,
-						sql,
-						kind,
-						outcome: Outcome::Error { message: err.to_string(), offset: None },
-						elapsed: started.elapsed(),
-						structure_changed: self.structure_changed,
-					};
-					break Ok(Some(Step::Statement(stmt)));
+				ExecMode::DirectRows => match self.query_rows(&sql, Some(10_000)) {
+					Ok(rows) => {
+						let stmt = Statement {
+							range,
+							line,
+							sql,
+							kind,
+							outcome: Outcome::Returned { rows },
+							elapsed: started.elapsed(),
+							structure_changed: self.structure_changed,
+						};
+						break Ok(Some(Step::Statement(stmt)));
+					},
+					Err(message) => {
+						self.run_queue.clear();
+						self.run_index = 0;
+						let stmt = Statement {
+							range,
+							line,
+							sql,
+							kind,
+							outcome: Outcome::Error { message, offset: None },
+							elapsed: started.elapsed(),
+							structure_changed: self.structure_changed,
+						};
+						break Ok(Some(Step::Statement(stmt)));
+					},
+				},
+				ExecMode::Execute => match self.conn.execute(&sql, []) {
+					Ok(changed) => {
+						if changes_structure(&sql, kind) {
+							self.structure_changed = true;
+						}
+						let outcome = if matches!(
+							kind,
+							StatementKind::Insert | StatementKind::Update | StatementKind::Delete
+						) {
+							Outcome::Changed { rows_affected: changed as u64 }
+						} else {
+							Outcome::Ok
+						};
+						let stmt = Statement {
+							range,
+							line,
+							sql,
+							kind,
+							outcome,
+							elapsed: started.elapsed(),
+							structure_changed: self.structure_changed,
+						};
+						out(Event::Ran(stmt));
+					},
+					Err(err) => {
+						self.run_queue.clear();
+						self.run_index = 0;
+						let stmt = Statement {
+							range,
+							line,
+							sql,
+							kind,
+							outcome: Outcome::Error { message: err.to_string(), offset: None },
+							elapsed: started.elapsed(),
+							structure_changed: self.structure_changed,
+						};
+						break Ok(Some(Step::Statement(stmt)));
+					},
 				},
 			}
 		};
