@@ -23,7 +23,7 @@ file_types! {
 	Sgi: Image, "SGI Image", binary, ["sgi", "rgb", "rgba", "bw", "int", "inta"], ["image/x-sgi", "image/sgi", "image/x-rgb"], [];
 	SunRas: Image, "Sun Raster Image", binary, ["ras", "sun"], ["image/x-cmu-raster", "image/x-sun-raster"], [];
 	Xbm: Image, "XBM Image", text, ["xbm"], ["image/x-xbitmap", "image/xbm"], [];
-	Xpm: Image, "XPM Image", text, ["xpm"], ["image/x-xpixmap", "image/xpm"], [];
+	Xpm: Image, "XPM Image", text, ["xpm"], ["image/x-xpixmap", "image/x-xpm"], [];
 	Wbmp: Image, "WBMP Image", binary, ["wbmp"], ["image/vnd.wap.wbmp", "image/wbmp"], [];
 	Netpbm: Image, "Netpbm Image", mixed, ["pnm", "pbm", "pgm", "ppm", "pam"], ["image/x-portable-anymap", "image/x-portable-bitmap", "image/x-portable-graymap", "image/x-portable-pixmap", "image/x-portable-arbitrarymap"], [];
 	Pfm: Image, "PFM Image", binary, ["pfm"], ["image/x-portable-floatmap"], [];
@@ -246,7 +246,7 @@ file_types! {
 
 	Binary: Data, "Binary File", binary, ["bin"], [mime::APPLICATION_OCTET_STREAM], [];
 
-	Sqlite: Database, "SQLite Database", binary, ["db", "sqlite", "sqlite3", "db3", "s3db", "itdb"], ["application/vnd.sqlite3", "application/x-sqlite3"], [];
+	Sqlite: Database, "SQLite Database", binary, ["db", "sqlite", "sqlite3", "db3", "s3db", "itdb", "duckdb", "ddb"], ["application/vnd.sqlite3", "application/x-sqlite3"], [];
 	IdaDatabase: Database, "IDA Database", binary, ["i64", "idb"], [], [];
 	BinjaDatabase: Database, "Binary Ninja Database", binary, ["bndb"], [], [];
 
@@ -398,7 +398,7 @@ file_types! {
 	Justfile: Script, "Justfile", text, ["just"], ["text/x-just"], ["justfile", ".justfile"];
 	Makefile: Script, "Makefile", text, ["mk", "mak"], ["text/x-makefile"], ["makefile", "gnumakefile"];
 	CMakeLists: Script, "CMake Build Script", text, ["cmake"], ["text/x-cmake"], ["cmakelists.txt"];
-	Rakefile: Script, "Rakefile", text, [], ["text/x-ruby"], ["rakefile"];
+	Rakefile: Script, "Rakefile", text, [], [mime::TEXT_PLAIN], ["rakefile"];
 
 	SourceCode: Code, "Source Code", text, [], [mime::TEXT_X_SOURCE], [];
 }

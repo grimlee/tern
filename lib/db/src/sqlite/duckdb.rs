@@ -3,8 +3,13 @@
 //! Routes `.duckdb`/`.ddb` files, new in-memory databases, and analytical data
 //! files (`.parquet`, `.csv`, `.tsv`, `.jsonl`, `.ndjson`) to DuckDB while
 //! keeping SQLite (`rusqlite`) intact for `.sqlite`/`.db` files and DB4S
-//! projects. Set `TERN_DB_ENGINE=sqlite` to force SQLite for all files, or
-//! `TERN_DB_ENGINE=duckdb` (the default in this fork) to prefer DuckDB.
+//! projects.
+//!
+//! Environment toggles:
+//! - `TERN_DB_ENGINE=sqlite`: force SQLite for all files.
+//! - `TERN_DUCKDB_READ_WRITE=1`: open existing `.duckdb`/`.ddb` files in
+//!   read-write mode (default is read-only to avoid blocking external readers
+//!   and writers; falls back to read-only if locked).
 
 use std::{
 	collections::BTreeMap,
@@ -12,11 +17,18 @@ use std::{
 	io::Read as _,
 	ops::Range,
 	path::Path,
-	sync::atomic::{AtomicBool, Ordering},
+	sync::{
+		OnceLock,
+		atomic::{AtomicBool, Ordering},
+	},
 	time::Instant,
 };
 
-use duckdb::{AccessMode, Config, Connection, types::ValueRef};
+use duckdb::{
+	AccessMode, Config, Connection,
+	types::{TimeUnit, ValueRef},
+};
+use regex::Regex;
 
 use crate::sqlite::{
 	Value,
@@ -56,6 +68,16 @@ pub fn should_use_duckdb(target: &Target) -> bool {
 			is_duckdb_data_file(path)
 		},
 	}
+}
+
+/// Whether existing `.duckdb`/`.ddb` files should open read-write by default.
+///
+/// Defaults to `false` (read-only) so Tern does not grab an exclusive write
+/// lock that blocks other DuckDB processes.
+fn allow_duckdb_write() -> bool {
+	std::env::var("TERN_DUCKDB_READ_WRITE")
+		.ok()
+		.is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
 }
 
 /// `.duckdb` or `.ddb` extension.
@@ -99,6 +121,99 @@ fn sql_string(text: &str) -> String {
 	format!("'{}'", text.replace('\'', "''"))
 }
 
+/// Converts days since 1970-01-01 to `(year, month, day)` (Howard Hinnant).
+const fn civil_from_days(days: i64) -> (i64, u32, u32) {
+	let z = days + 719_468;
+	let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+	let doe = (z - era * 146_097) as u64;
+	let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+	let y = yoe as i64 + era * 400;
+	let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+	let mp = (5 * doy + 2) / 153;
+	let d = doy - (153 * mp + 2) / 5 + 1;
+	let m = if mp < 10 { mp + 3 } else { mp - 9 };
+	let year = y + i64::from(m <= 2);
+	(year, m as u32, d as u32)
+}
+
+/// Formats days since Unix epoch as `YYYY-MM-DD`.
+fn format_date(days: i64) -> String {
+	let (y, m, d) = civil_from_days(days);
+	format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// Splits a DuckDB [`TimeUnit`] value into `(whole_seconds, subsec_nanos)`.
+const fn split_time_unit(unit: TimeUnit, value: i64) -> (i64, u32) {
+	let scale: i64 = match unit {
+		TimeUnit::Second => 1,
+		TimeUnit::Millisecond => 1_000,
+		TimeUnit::Microsecond => 1_000_000,
+		TimeUnit::Nanosecond => 1_000_000_000,
+	};
+	let secs = value.div_euclid(scale);
+	let rem = value.rem_euclid(scale);
+	let nanos = match unit {
+		TimeUnit::Second => 0,
+		TimeUnit::Millisecond => (rem * 1_000_000) as u32,
+		TimeUnit::Microsecond => (rem * 1_000) as u32,
+		TimeUnit::Nanosecond => rem as u32,
+	};
+	(secs, nanos)
+}
+
+/// Formats fractional nanoseconds cleanly (omits trailing zeros).
+fn format_subsec(nanos: u32) -> String {
+	if nanos == 0 {
+		return String::new();
+	}
+	let full = format!("{nanos:09}");
+	format!(".{}", full.trim_end_matches('0'))
+}
+
+/// Formats a DuckDB `TIME` value as `HH:MM:SS[.fff]`.
+fn format_time(unit: TimeUnit, value: i64) -> String {
+	let (secs, nanos) = split_time_unit(unit, value);
+	let day_secs = secs.rem_euclid(86_400);
+	let h = day_secs / 3600;
+	let m = (day_secs % 3600) / 60;
+	let s = day_secs % 60;
+	format!("{h:02}:{m:02}:{s:02}{}", format_subsec(nanos))
+}
+
+/// Formats a DuckDB `TIMESTAMP` value as `YYYY-MM-DD HH:MM:SS[.fff]`.
+fn format_timestamp(unit: TimeUnit, value: i64) -> String {
+	let (secs, nanos) = split_time_unit(unit, value);
+	let days = secs.div_euclid(86_400);
+	let day_secs = secs.rem_euclid(86_400);
+	let (y, mo, d) = civil_from_days(days);
+	let h = day_secs / 3600;
+	let mi = (day_secs % 3600) / 60;
+	let s = day_secs % 60;
+	format!("{y:04}-{mo:02}-{d:02} {h:02}:{mi:02}:{s:02}{}", format_subsec(nanos))
+}
+
+/// Formats a DuckDB `INTERVAL` value.
+fn format_interval(months: i32, days: i32, nanos: i64) -> String {
+	let mut parts = Vec::new();
+	if months != 0 {
+		parts.push(format!("{months}m"));
+	}
+	if days != 0 {
+		parts.push(format!("{days}d"));
+	}
+	if nanos != 0 || parts.is_empty() {
+		let sign = if nanos < 0 { "-" } else { "" };
+		let abs = nanos.unsigned_abs();
+		let total_secs = abs / 1_000_000_000;
+		let rem_nanos = (abs % 1_000_000_000) as u32;
+		let h = total_secs / 3600;
+		let m = (total_secs % 3600) / 60;
+		let s = total_secs % 60;
+		parts.push(format!("{sign}{h:02}:{m:02}:{s:02}{}", format_subsec(rem_nanos)));
+	}
+	parts.join(" ")
+}
+
 /// Converts a DuckDB [`ValueRef`] into Tern's [`Value`].
 fn value_from_duck(value: ValueRef<'_>) -> Value {
 	match value {
@@ -117,27 +232,58 @@ fn value_from_duck(value: ValueRef<'_>) -> Value {
 		ValueRef::Float(f) => Value::Real(f64::from(f)),
 		ValueRef::Double(f) => Value::Real(f),
 		ValueRef::Decimal(d) => Value::Text(d.to_string()),
+		ValueRef::Date32(days) => Value::Text(format_date(i64::from(days))),
+		ValueRef::Time64(unit, v) => Value::Text(format_time(unit, v)),
+		ValueRef::Timestamp(unit, v) => Value::Text(format_timestamp(unit, v)),
+		ValueRef::Interval { months, days, nanos } => {
+			Value::Text(format_interval(months, days, nanos))
+		},
 		ValueRef::Text(bytes) => Value::Text(String::from_utf8_lossy(bytes).into_owned()),
 		ValueRef::Blob(bytes) | ValueRef::Geometry(bytes) => Value::Blob(bytes.to_vec()),
 		other => Value::Text(format!("{other:?}")),
 	}
 }
 
-/// Rewrites SQLite's implicit `"_rowid_"` column reference generated by
-/// [`crate::sqlite::query::Query::select_sql`] so DuckDB tables and views
-/// browse cleanly without failing on missing `_rowid_`.
+/// Rewrites SQLite-isms generated by Tern's Browse Data query builder so
+/// DuckDB tables and views browse, filter, and regex-search cleanly:
+/// 1. Replaces leading `SELECT "_rowid_",` with `SELECT CAST(NULL AS BIGINT) AS "_rowid_",`.
+/// 2. Casts quoted columns to `VARCHAR` before `LIKE` / `NOT LIKE` in `WHERE`
+///    clauses (DuckDB forbids `INTEGER LIKE '...'`).
+/// 3. Rewrites `"col" REGEXP 'pat'` in `WHERE` clauses to
+///    `regexp_matches(CAST("col" AS VARCHAR), 'pat')`.
 fn rewrite_browse_sql(sql: &str) -> String {
+	static LIKE_RE: OnceLock<Regex> = OnceLock::new();
+	static REGEXP_RE: OnceLock<Regex> = OnceLock::new();
+
+	let mut out = sql.to_owned();
 	for prefix in [
 		"SELECT \"_rowid_\",",
 		"SELECT `_rowid_`,",
 		"SELECT [_rowid_],",
 		"SELECT _rowid_,",
 	] {
-		if let Some(rest) = sql.strip_prefix(prefix) {
-			return format!("SELECT CAST(NULL AS BIGINT) AS \"_rowid_\",{rest}");
+		if let Some(rest) = out.strip_prefix(prefix) {
+			out = format!("SELECT CAST(NULL AS BIGINT) AS \"_rowid_\",{rest}");
+			break;
 		}
 	}
-	sql.to_owned()
+
+	if let Some(where_pos) = out.find(" WHERE ") {
+		let (head, tail) = out.split_at(where_pos);
+		let like_re = LIKE_RE.get_or_init(|| {
+			Regex::new(r#"(?i)(?P<col>"(?:[^"]|"")+")\s+(?P<not>NOT\s+)?LIKE\b"#)
+				.expect("valid LIKE regex")
+		});
+		let regexp_re = REGEXP_RE.get_or_init(|| {
+			Regex::new(r#"(?i)(?P<col>"(?:[^"]|"")+")\s+REGEXP\s+(?P<pat>'(?:[^']|'')*')"#)
+				.expect("valid REGEXP regex")
+		});
+		let step1 = like_re.replace_all(tail, "CAST(${col} AS VARCHAR) ${not}LIKE");
+		let step2 = regexp_re.replace_all(&step1, "regexp_matches(CAST(${col} AS VARCHAR), ${pat})");
+		out = format!("{head}{step2}");
+	}
+
+	out
 }
 
 /// How an Execute SQL statement should be run in DuckDB.
@@ -178,8 +324,7 @@ fn changes_structure(sql: &str, kind: StatementKind) -> bool {
 	) {
 		return true;
 	}
-	lexer::first_keyword(sql)
-		.is_some_and(|kw| kw.eq_ignore_ascii_case("USE"))
+	lexer::first_keyword(sql).is_some_and(|kw| kw.eq_ignore_ascii_case("USE"))
 }
 
 /// One queued statement in an Execute SQL run.
@@ -214,6 +359,7 @@ impl DuckSession {
 		let mut memory = false;
 		let mut data_file = false;
 		let mut view_sql: Option<String> = None;
+		let mut warnings = Vec::new();
 
 		let conn = match target {
 			Target::Memory => {
@@ -248,14 +394,32 @@ impl DuckSession {
 					));
 					Connection::open_in_memory().map_err(|e| e.to_string())?
 				} else {
-					read_only = ro;
-					if ro {
+					let want_ro = ro || !allow_duckdb_write();
+					if want_ro {
+						read_only = true;
 						let cfg = Config::default()
 							.access_mode(AccessMode::ReadOnly)
 							.map_err(|e| e.to_string())?;
 						Connection::open_with_flags(&path, cfg).map_err(|e| e.to_string())?
 					} else {
-						Connection::open(&path).map_err(|e| e.to_string())?
+						match Connection::open(&path) {
+							Ok(c) => c,
+							Err(rw_err) => {
+								let cfg = Config::default()
+									.access_mode(AccessMode::ReadOnly)
+									.map_err(|e| e.to_string())?;
+								match Connection::open_with_flags(&path, cfg) {
+									Ok(c) => {
+										read_only = true;
+										warnings.push(format!(
+											"Opened read-only because write lock was unavailable: {rw_err}"
+										));
+										c
+									},
+									Err(_) => return Err(rw_err.to_string()),
+								}
+							},
+						}
 					}
 				}
 			},
@@ -266,7 +430,6 @@ impl DuckSession {
 			conn.execute(&sql, []).map_err(|e| e.to_string())?;
 		}
 
-		let mut warnings = Vec::new();
 		if !read_only && !options.startup_sql.trim().is_empty() {
 			log.push(Source::App, &options.startup_sql);
 			if let Err(err) = conn.execute_batch(&options.startup_sql) {
@@ -858,8 +1021,9 @@ impl DuckSession {
 				Reply::Landed(self.land(res, true))
 			},
 			Op::Attach { path, alias } => {
+				let suffix = if allow_duckdb_write() { "" } else { " (READ_ONLY)" };
 				let sql = format!(
-					"ATTACH {} AS {}",
+					"ATTACH {} AS {}{suffix}",
 					sql_string(&path.to_string_lossy()),
 					ident::quote(&alias)
 				);
