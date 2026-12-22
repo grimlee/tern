@@ -1,8 +1,54 @@
 # Tern (DuckDB Portable Fork)
 
-> **个人自用分支（`feat/duckdb-portable`）**：基于 [`stencil-hq/tern`](https://github.com/stencil-hq/tern) 维护，面向受限 Windows 办公环境，目标是在保留 Tern 原生终端与工作区能力的同时，提供**免安装、无管理员权限、内置 DuckDB + SQLite 双引擎的 Windows 便携版**。本分支仅用于自用，不向上游提交 PR。
+[English](#english) | [中文](#中文)
 
-## 目标与核心改动（Route B 双引擎）
+---
+
+## English
+
+Based on [`stencil-hq/tern`](https://github.com/stencil-hq/tern) (`feat/duckdb-portable` branch), this fork adds a **dual-engine DuckDB + SQLite database backend** and targets **no-install, non-admin Windows portable usage** while preserving Tern's native terminal and workspace features.
+
+### Goals & Key Changes (Route B Dual-Engine)
+
+1. **Automatic DuckDB + SQLite Routing**
+   - **DuckDB engine**: Handles new in-memory databases, `.duckdb` / `.ddb` files, `.db` (or any extension) files carrying the DuckDB file header magic (`DUCK` at byte offset `8..12`), and analytical data files (`.parquet`, `.csv`, `.tsv`, `.jsonl`, `.ndjson`).
+   - **SQLite engine**: Preserves native `rusqlite` for `.sqlite`, `.sqlite3`, SQLite `.db` files, and DB4S projects.
+   - `.duckdb` and `.ddb` are registered in the database file-type table so they work directly in **Open Database**, **Attach Database**, and File Tree double-click.
+
+2. **Read-Only Default for Existing DuckDB Files**
+   - Opening an existing DuckDB file via **Open Database**, File Tree, or UI **Attach** defaults to `READ_ONLY` mode to prevent exclusive write-lock conflicts with external DuckDB processes.
+   - **New Memory Database**, **New Database**, and explicit `ATTACH` statements run in **Execute** remain writable.
+
+3. **Browse & Execute Compatibility for DuckDB**
+   - Maps DuckDB's 3-level catalog naming (`database.schema.table`) onto Tern's 2-level schema model for attached databases and custom schemas.
+   - Rewrites Browse hidden row keys (`sqlb_make_single_value()` / `_rowid_`), formats `DATE` / `TIME` / `TIMESTAMP` / `INTERVAL` as ISO strings, casts columns to `VARCHAR` for `LIKE` / `NOT LIKE`, and rewrites `REGEXP` to `regexp_matches(...)`.
+   - Classifies DuckDB utility and session statements (`SHOW`, `DESCRIBE`, `SUMMARIZE`, `EXPLAIN`, `CALL`, `USE`, `ATTACH`, etc.) so they execute cleanly without invalid count wrappers.
+
+4. **Portable Windows Operation**
+   - Works in restricted Windows environments without administrator privileges or `cmd.exe` / `.bat` scripts, using PowerShell (`tern-portable.ps1`) and `TERN_CONFIG_DIR` to isolate configuration and session state inside the portable directory.
+
+### Environment Variables
+
+| Variable | Description |
+| :--- | :--- |
+| `TERN_DUCKDB_READ_WRITE=1` | Open existing DuckDB files in read-write mode (automatically falls back to read-only with a warning if locked) |
+| `TERN_DB_ENGINE=sqlite` | Force all databases to use the native SQLite engine |
+| `TERN_CONFIG_DIR=<dir>` | Relocate Tern's config and session state into a portable directory |
+
+### Modified Files
+
+- `lib/db/Cargo.toml`: adds the `duckdb` dependency (`download-lib`).
+- `lib/db/src/sqlite/duckdb.rs`: DuckDB backend, magic-byte & extension routing, read-only default, Browse SQL rewrites, and temporal formatting.
+- `lib/db/src/sqlite/mod.rs`, `lib/db/src/sqlite/worker.rs`: dual-engine worker dispatch.
+- `lib/filetype/src/table.rs`: registers `.duckdb` and `.ddb` database extensions.
+
+---
+
+## 中文
+
+基于 [`stencil-hq/tern`](https://github.com/stencil-hq/tern)（`feat/duckdb-portable` 分支），在保留 Tern 原生终端与工作区能力的同时，引入 **DuckDB + SQLite 双引擎数据库后端**，并面向**免安装、无管理员权限的 Windows 便携运行环境**进行适配。
+
+### 目标与核心改动（Route B 双引擎）
 
 1. **DuckDB + SQLite 自动分流**
    - **DuckDB 引擎**：默认接管新建内存库、`.duckdb` / `.ddb` 文件、带有 DuckDB 文件头魔数（偏移 `8..12` 字节为 `DUCK`）的 `.db` 或任意后缀文件，以及 `.parquet` / `.csv` / `.tsv` / `.jsonl` / `.ndjson` 分析数据文件。
@@ -10,7 +56,7 @@
    - `.duckdb` 与 `.ddb` 已加入数据库文件类型表，支持 **Open Database**、**Attach Database** 与文件树双击直接打开。
 
 2. **已有 DuckDB 文件默认只读（防锁冲突）**
-   - 通过 Open Database、文件树双击或界面 Attach 打开已有 DuckDB 文件时，默认以 `READ_ONLY` 模式挂载，避免抢占写锁导致其他 DuckDB 读写进程报错。
+   - 通过 **Open Database**、文件树双击或界面 **Attach** 打开已有 DuckDB 文件时，默认以 `READ_ONLY` 模式挂载，避免抢占写锁导致外部 DuckDB 读写进程冲突。
    - **New Memory Database**、**New Database** 以及 **Execute** 标签页中手写的 `ATTACH` 语句仍保持可写。
 
 3. **Browse & Execute DuckDB 兼容**
@@ -21,7 +67,7 @@
 4. **Windows 无管理员便携运行**
    - 适配禁用 `cmd.exe` / `.bat` 的环境，使用 PowerShell 启动脚本（`tern-portable.ps1`）并通过 `TERN_CONFIG_DIR` 将配置与会话数据隔离在便携目录内。
 
-## 环境变量开关
+### 环境变量开关
 
 | 环境变量 | 说明 |
 | :--- | :--- |
@@ -29,21 +75,16 @@
 | `TERN_DB_ENGINE=sqlite` | 强制所有数据库走回原生 SQLite 引擎 |
 | `TERN_CONFIG_DIR=<dir>` | 将 Tern 的配置与会话状态重定向到指定目录（用于便携隔离） |
 
-## 主要改动范围
+### 主要改动范围
 
 - `lib/db/Cargo.toml`：引入 `duckdb` 依赖（`download-lib`）。
 - `lib/db/src/sqlite/duckdb.rs`：DuckDB 引擎实现、文件头魔数/后缀路由、默认只读控制、Browse SQL 改写与类型格式化。
 - `lib/db/src/sqlite/mod.rs`、`lib/db/src/sqlite/worker.rs`：双引擎分发接线。
 - `lib/filetype/src/table.rs`：注册 `.duckdb`、`.ddb` 数据库后缀。
 
-## 上游同步方式
-
-- 定期通过 GitHub **Sync fork** 将 `main` 同步至 `stencil-hq/tern` 的稳定版本，再在 fork 内合并到 `feat/duckdb-portable`。
-- Windows 便携 ZIP 的编译、压缩与分片发布在个人私有打包仓库中通过 GitHub Actions 完成。
-
 ---
 
-<!-- 以下为上游 stencil-hq/tern 原版 README -->
+<!-- Upstream stencil-hq/tern README below -->
 
 <p align="center">
   <img src="https://stencil.so/og/tern.jpg" alt="Tern: a neoterminal for the Electron-weary. A Tern window shows omp drawing a Mermaid diagram, a diff, typeset math and a web page.">
