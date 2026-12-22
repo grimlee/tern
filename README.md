@@ -1,3 +1,50 @@
+# Tern (DuckDB Portable Fork)
+
+> **个人自用分支（`feat/duckdb-portable`）**：基于 [`stencil-hq/tern`](https://github.com/stencil-hq/tern) 维护，面向受限 Windows 办公环境，目标是在保留 Tern 原生终端与工作区能力的同时，提供**免安装、无管理员权限、内置 DuckDB + SQLite 双引擎的 Windows 便携版**。本分支仅用于自用，不向上游提交 PR。
+
+## 目标与核心改动（Route B 双引擎）
+
+1. **DuckDB + SQLite 自动分流**
+   - **DuckDB 引擎**：默认接管新建内存库、`.duckdb` / `.ddb` 文件、带有 DuckDB 文件头魔数（偏移 `8..12` 字节为 `DUCK`）的 `.db` 或任意后缀文件，以及 `.parquet` / `.csv` / `.tsv` / `.jsonl` / `.ndjson` 分析数据文件。
+   - **SQLite 引擎**：完整保留原生 `rusqlite`，继续处理 `.sqlite` / `.sqlite3` / SQLite `.db` 等文件与 DB4S 项目。
+   - `.duckdb` 与 `.ddb` 已加入数据库文件类型表，支持 **Open Database**、**Attach Database** 与文件树双击直接打开。
+
+2. **已有 DuckDB 文件默认只读（防锁冲突）**
+   - 通过 Open Database、文件树双击或界面 Attach 打开已有 DuckDB 文件时，默认以 `READ_ONLY` 模式挂载，避免抢占写锁导致其他 DuckDB 读写进程报错。
+   - **New Memory Database**、**New Database** 以及 **Execute** 标签页中手写的 `ATTACH` 语句仍保持可写。
+
+3. **Browse & Execute DuckDB 兼容**
+   - 将 DuckDB 三级对象名（`database.schema.table`）映射为 Tern 的两级结构，支持直接浏览挂载库与自定义 schema 中的表。
+   - 兼容 Browse 隐藏行键（`sqlb_make_single_value()` / `_rowid_`）、`DATE` / `TIME` / `TIMESTAMP` / `INTERVAL` ISO 格式化、`LIKE` / `NOT LIKE` 自动转 `VARCHAR` 与 `REGEXP` 改写为 `regexp_matches(...)`。
+   - 按关键字分类执行 `SHOW` / `DESCRIBE` / `SUMMARIZE` / `EXPLAIN` / `CALL` 与 `USE` / `ATTACH` 等语句，不再错误包裹分页计数。
+
+4. **Windows 无管理员便携运行**
+   - 适配禁用 `cmd.exe` / `.bat` 的环境，使用 PowerShell 启动脚本（`tern-portable.ps1`）并通过 `TERN_CONFIG_DIR` 将配置与会话数据隔离在便携目录内。
+
+## 环境变量开关
+
+| 环境变量 | 说明 |
+| :--- | :--- |
+| `TERN_DUCKDB_READ_WRITE=1` | 以读写模式打开已有 DuckDB 文件（若文件被其他进程锁住，会自动降级为只读并提示） |
+| `TERN_DB_ENGINE=sqlite` | 强制所有数据库走回原生 SQLite 引擎 |
+| `TERN_CONFIG_DIR=<dir>` | 将 Tern 的配置与会话状态重定向到指定目录（用于便携隔离） |
+
+## 主要改动范围
+
+- `lib/db/Cargo.toml`：引入 `duckdb` 依赖（`download-lib`）。
+- `lib/db/src/sqlite/duckdb.rs`：DuckDB 引擎实现、文件头魔数/后缀路由、默认只读控制、Browse SQL 改写与类型格式化。
+- `lib/db/src/sqlite/mod.rs`、`lib/db/src/sqlite/worker.rs`：双引擎分发接线。
+- `lib/filetype/src/table.rs`：注册 `.duckdb`、`.ddb` 数据库后缀。
+
+## 上游同步方式
+
+- 定期通过 GitHub **Sync fork** 将 `main` 同步至 `stencil-hq/tern` 的稳定版本，再在 fork 内合并到 `feat/duckdb-portable`。
+- Windows 便携 ZIP 的编译、压缩与分片发布在个人私有打包仓库中通过 GitHub Actions 完成。
+
+---
+
+<!-- 以下为上游 stencil-hq/tern 原版 README -->
+
 <p align="center">
   <img src="https://stencil.so/og/tern.jpg" alt="Tern: a neoterminal for the Electron-weary. A Tern window shows omp drawing a Mermaid diagram, a diff, typeset math and a web page.">
 </p>
