@@ -48,6 +48,9 @@ use crate::sqlite::{
 /// SQLite file magic header (`"SQLite format 3\0"`).
 const SQLITE_MAGIC: &[u8; 16] = b"SQLite format 3\0";
 
+/// DuckDB file magic header (`"DUCK"` at byte offset 8..12).
+const DUCKDB_MAGIC: &[u8; 4] = b"DUCK";
+
 /// Returns whether `target` should be opened with DuckDB instead of SQLite.
 pub fn should_use_duckdb(target: &Target) -> bool {
 	if let Ok(mode) = std::env::var("TERN_DB_ENGINE") {
@@ -59,7 +62,7 @@ pub fn should_use_duckdb(target: &Target) -> bool {
 		Target::Memory => true,
 		Target::Create(path) => !is_sqlite_extension(path),
 		Target::File { path, .. } => {
-			if is_duckdb_extension(path) {
+			if is_duckdb_extension(path) || has_duckdb_magic(path) {
 				return true;
 			}
 			if is_sqlite_extension(path) || has_sqlite_magic(path) {
@@ -114,6 +117,15 @@ fn has_sqlite_magic(path: &Path) -> bool {
 	};
 	let mut buf = [0_u8; 16];
 	file.read_exact(&mut buf).is_ok() && &buf == SQLITE_MAGIC
+}
+
+/// Sniffs bytes 8..12 for DuckDB's `"DUCK"` magic header.
+fn has_duckdb_magic(path: &Path) -> bool {
+	let Ok(mut file) = File::open(path) else {
+		return false;
+	};
+	let mut buf = [0_u8; 12];
+	file.read_exact(&mut buf).is_ok() && &buf[8..12] == DUCKDB_MAGIC
 }
 
 /// Escapes single quotes for SQL string literals.
