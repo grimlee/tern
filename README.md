@@ -6,7 +6,7 @@
 
 ## English
 
-Based on [`stencil-hq/tern`](https://github.com/stencil-hq/tern) (`feat/duckdb-portable` branch), this fork adds a **dual-engine DuckDB + SQLite database backend** and targets **no-install, non-admin Windows portable usage** while preserving Tern's native terminal and workspace features.
+Based on [`stencil-hq/tern`](https://github.com/stencil-hq/tern) (`feat/duckdb-portable` branch), this fork adds a **dual-engine DuckDB + SQLite database backend** and targets **portable, no-install Windows usage** while preserving Tern's native terminal and workspace features.
 
 ### Goals & Key Changes (Route B Dual-Engine)
 
@@ -24,8 +24,8 @@ Based on [`stencil-hq/tern`](https://github.com/stencil-hq/tern) (`feat/duckdb-p
    - Rewrites Browse hidden row keys (`sqlb_make_single_value()` / `_rowid_`), formats `DATE` / `TIME` / `TIMESTAMP` / `INTERVAL` as ISO strings, casts columns to `VARCHAR` for `LIKE` / `NOT LIKE`, and rewrites `REGEXP` to `regexp_matches(...)`.
    - Classifies DuckDB utility and session statements (`SHOW`, `DESCRIBE`, `SUMMARIZE`, `EXPLAIN`, `CALL`, `USE`, `ATTACH`, etc.) so they execute cleanly without invalid count wrappers.
 
-4. **Portable Windows Operation**
-   - Works in restricted Windows environments without administrator privileges or `cmd.exe` / `.bat` scripts, using PowerShell (`tern-portable.ps1`) and `TERN_CONFIG_DIR` to isolate configuration and session state inside the portable directory.
+4. **Portable (No-Install) Windows Build**
+   - Ships as a self-contained portable package, using `TERN_CONFIG_DIR` to keep configuration and session state inside the portable directory.
 
 ### Environment Variables
 
@@ -46,7 +46,7 @@ Based on [`stencil-hq/tern`](https://github.com/stencil-hq/tern) (`feat/duckdb-p
 
 ## 中文
 
-基于 [`stencil-hq/tern`](https://github.com/stencil-hq/tern)（`feat/duckdb-portable` 分支），在保留 Tern 原生终端与工作区能力的同时，引入 **DuckDB + SQLite 双引擎数据库后端**，并面向**免安装、无管理员权限的 Windows 便携运行环境**进行适配。
+基于 [`stencil-hq/tern`](https://github.com/stencil-hq/tern)（`feat/duckdb-portable` 分支），在保留 Tern 原生终端与工作区能力的同时，引入 **DuckDB + SQLite 双引擎数据库后端**，并提供**免安装 Windows 便携版**。
 
 ### 目标与核心改动（Route B 双引擎）
 
@@ -64,8 +64,8 @@ Based on [`stencil-hq/tern`](https://github.com/stencil-hq/tern) (`feat/duckdb-p
    - 兼容 Browse 隐藏行键（`sqlb_make_single_value()` / `_rowid_`）、`DATE` / `TIME` / `TIMESTAMP` / `INTERVAL` ISO 格式化、`LIKE` / `NOT LIKE` 自动转 `VARCHAR` 与 `REGEXP` 改写为 `regexp_matches(...)`。
    - 按关键字分类执行 `SHOW` / `DESCRIBE` / `SUMMARIZE` / `EXPLAIN` / `CALL` 与 `USE` / `ATTACH` 等语句，不再错误包裹分页计数。
 
-4. **Windows 无管理员便携运行**
-   - 适配禁用 `cmd.exe` / `.bat` 的环境，使用 PowerShell 启动脚本（`tern-portable.ps1`）并通过 `TERN_CONFIG_DIR` 将配置与会话数据隔离在便携目录内。
+4. **Windows 免安装便携版**
+   - 提供独立便携包，通过 `TERN_CONFIG_DIR` 将配置与会话数据隔离在便携目录内。
 
 ### 环境变量开关
 
