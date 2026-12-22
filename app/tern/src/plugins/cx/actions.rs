@@ -45,7 +45,8 @@ impl UserData for ActionsCx<'_> {
 
 /// Lists palette actions with current availability and effective bindings.
 pub fn list(app: &mut Tern, query: Option<&str>) -> Vec<Value> {
-	let available = crate::plugins::palette_commands(app);
+	let block = crate::plugins::focused_block(app).map(str::to_owned);
+	let available = crate::plugins::palette_commands(app, block.as_deref());
 	let map = keymap::current();
 	let query = query.unwrap_or("").to_lowercase();
 	rows(app)

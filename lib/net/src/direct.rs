@@ -51,6 +51,7 @@ use bytes::{Bytes, BytesMut};
 use futures_core::Stream;
 use noq::{PathEvent, PathId, PathStatus};
 use parking_lot::RwLock;
+use tokio::sync::watch;
 
 use crate::{
 	Conn,
@@ -442,6 +443,9 @@ struct Shared {
 	permits:    Option<Arc<Permits>>,
 	/// External addresses discovered for this socket.
 	extra:      Option<Arc<RwLock<Vec<SocketAddr>>>>,
+	/// Bumped whenever endpoint-level discovery changes this end's external
+	/// or local candidate addresses.
+	changed:    watch::Sender<u64>,
 }
 
 impl fmt::Debug for Direct {
@@ -475,7 +479,25 @@ impl Direct {
 		permits: Option<Arc<Permits>>,
 		extra: Option<Arc<RwLock<Vec<SocketAddr>>>>,
 	) -> Self {
-		Self(Arc::new(Shared { candidates, bound, link, permits, extra }))
+		Self(Arc::new(Shared {
+			candidates,
+			bound,
+			link,
+			permits,
+			extra,
+			changed: watch::channel(0).0,
+		}))
+	}
+
+	/// Wakes active connection tasks to re-advertise after endpoint-scoped
+	/// candidate discovery updates.
+	pub(crate) fn notify_candidates_changed(&self) {
+		self.0.changed.send_modify(|rev| *rev = rev.wrapping_add(1));
+	}
+
+	/// Subscribes to endpoint-scoped candidate changes.
+	pub(crate) fn subscribe_candidates(&self) -> watch::Receiver<u64> {
+		self.0.changed.subscribe()
 	}
 
 	/// `conn`, which this endpoint dialed, looking for direct paths: its
@@ -709,8 +731,8 @@ struct Book {
 	/// Whether the peer's candidates changed since the last look.
 	refresh:   bool,
 	/// When the next probing round is due (a dialer's, while one can run:
-	/// no direct path carries the connection and both ends have
-	/// candidates; [`Book::round_due`]).
+	/// no direct path carries the connection and both ends have candidates;
+	/// [`Book::round_due`]).
 	round_at:  Option<Instant>,
 	/// Rounds since the connection last left a direct path.
 	rounds:    u32,
@@ -723,6 +745,14 @@ struct Book {
 /// The next item of `stream`.
 async fn next<S: Stream + Unpin>(stream: &mut S) -> Option<S::Item> {
 	std::future::poll_fn(|cx| Pin::new(&mut *stream).poll_next(cx)).await
+}
+
+/// Waits for the next relay-observed address change when `observed` is present.
+async fn next_observed(observed: &mut Option<watch::Receiver<Option<SocketAddr>>>) -> bool {
+	match observed {
+		Some(rx) => rx.changed().await.is_ok(),
+		None => std::future::pending().await,
+	}
 }
 
 /// A datagram from the peer of the connection `weak` names, waiting at
@@ -769,18 +799,25 @@ async fn run(weak: noq::WeakConnectionHandle, state: Arc<PathState>, side: Side,
 	let mut updates = Box::pin(quic.nat_traversal_updates());
 	let mut closed = Box::pin(quic.on_closed());
 	let mut advertise = book.state.advertise.subscribe();
+	let mut candidates_changed = book.direct.subscribe_candidates();
+	let mut observed_changed = book.direct.0.link.as_ref().map(RelayLink::observed_changes);
 	// The dialer advertises at once; the acceptor once authorised, which
 	// may have happened before this task ran.
 	if side == Side::Dialer || *advertise.borrow_and_update() {
+		let _ = candidates_changed.borrow_and_update();
+		if let Some(rx) = &mut observed_changed {
+			let _ = rx.borrow_and_update();
+		}
 		book.open = true;
 		book.advertise(&quic);
 	}
-	book.step(&quic, Instant::now());
+	book.step(&quic, Instant::now(), false);
 	drop(quic);
 	loop {
 		let wake = book.wake(Instant::now());
 		let reading = side == Side::Acceptor && book.open && book.relayed_selected();
 		let mut datagram = None;
+		let mut local_changed = false;
 		tokio::select! {
 			_ = &mut closed => return,
 			event = next(&mut events) => match event {
@@ -797,6 +834,18 @@ async fn run(weak: noq::WeakConnectionHandle, state: Arc<PathState>, side: Side,
 					return;
 				}
 			},
+			changed = candidates_changed.changed(), if book.open => {
+				if changed.is_ok() {
+					local_changed = true;
+				}
+			},
+			changed = next_observed(&mut observed_changed), if book.open && observed_changed.is_some() => {
+				if changed {
+					local_changed = true;
+				} else {
+					observed_changed = None;
+				}
+			},
 			read = read_one(&weak), if reading => datagram = read,
 			() = sleep_until(wake) => {},
 		}
@@ -804,14 +853,21 @@ async fn run(weak: noq::WeakConnectionHandle, state: Arc<PathState>, side: Side,
 			return;
 		};
 		let now = Instant::now();
+		let mut local_arrived = false;
 		if side == Side::Acceptor && !book.open && *advertise.borrow() {
+			let _ = candidates_changed.borrow_and_update();
+			if let Some(rx) = &mut observed_changed {
+				let _ = rx.borrow_and_update();
+			}
 			book.open = true;
 			book.advertise(&quic);
+		} else if local_changed && book.open {
+			local_arrived = book.advertise(&quic) && !book.locals.is_empty();
 		}
 		if let Some(datagram) = datagram {
 			book.permit_from(&quic, &datagram, now);
 		}
-		book.step(&quic, now);
+		book.step(&quic, now, local_arrived);
 	}
 }
 
@@ -859,9 +915,13 @@ impl Book {
 		}
 	}
 
-	/// Advertises this end's candidates (and withdraws stale ones).
-	fn advertise(&mut self, quic: &noq::Connection) {
+	/// Advertises this end's candidates (and withdraws stale ones),
+	/// returning whether the advertised set changed.
+	fn advertise(&mut self, quic: &noq::Connection) -> bool {
 		let fresh = self.direct.candidates();
+		if fresh == self.locals {
+			return false;
+		}
 		for gone in self.locals.iter().filter(|addr| !fresh.contains(addr)) {
 			let _ = quic.remove_nat_traversal_address(*gone);
 		}
@@ -871,6 +931,7 @@ impl Book {
 			}
 		}
 		self.locals = fresh;
+		true
 	}
 
 	/// The acceptor takes the dialer's candidates from `datagram` as
@@ -897,7 +958,7 @@ impl Book {
 	/// Looks at the connection at `now`: takes new paths in, samples them,
 	/// selects the one to carry the connection, and runs a probing round
 	/// when one is due.
-	fn step(&mut self, quic: &noq::Connection, now: Instant) {
+	fn step(&mut self, quic: &noq::Connection, now: Instant, local_arrived: bool) {
 		for id in std::mem::take(&mut self.pending) {
 			if self.paths.contains_key(&id) {
 				continue;
@@ -957,8 +1018,9 @@ impl Book {
 			Side::Dialer => select(&seen, self.selected),
 			Side::Acceptor => follow(&seen, self.chosen),
 		};
-		let mut left_direct = false;
-		if chosen != self.selected {
+		let left_direct = if chosen == self.selected {
+			false
+		} else {
 			let was_direct = self.selected.is_some() && !self.relayed_selected();
 			self.selected = chosen;
 			// Its silence counts from now: the peer sends on it only once it
@@ -967,8 +1029,8 @@ impl Book {
 				track.heard = now;
 			}
 			self.apply(quic);
-			left_direct = was_direct && self.relayed_selected();
-		}
+			was_direct && self.relayed_selected()
+		};
 		let arrived = self.side == Side::Dialer && self.refresh;
 		if arrived {
 			self.refresh = false;
@@ -976,14 +1038,17 @@ impl Book {
 				.get_remote_nat_traversal_addresses()
 				.unwrap_or_default();
 		}
-		if self.round_due(left_direct, arrived, now) {
+		if local_arrived && self.side == Side::Dialer {
+			self.rounds = 0;
+		}
+		if self.round_due(left_direct, arrived || (local_arrived && self.side == Side::Dialer), now) {
 			self.probe(quic, now);
 		}
 	}
 
 	/// Settles when the next probing round is due, at `now`, after the
 	/// connection `left` a direct path (rounds start over, the first
-	/// [`EAGER_EVERY`] on) and the peer's candidates `arrived` (one within
+	/// [`EAGER_EVERY`] on) and candidates `arrived` (one within
 	/// [`FIRST_ROUND`]); whether one is due now. Only a dialer probes, and
 	/// only while no direct path carries the connection and both ends have
 	/// candidates. Otherwise none is due: a deadline left to pass would wake
@@ -1052,6 +1117,10 @@ impl Book {
 	/// probe the peer's.
 	fn probe(&mut self, quic: &noq::Connection, now: Instant) {
 		self.advertise(quic);
+		if self.locals.is_empty() {
+			self.round_at = None;
+			return;
+		}
 		if let Some(permits) = &self.direct.0.permits {
 			for remote in &self.remotes {
 				permits.permit(*remote, PERMIT_FOR, now);
@@ -1387,5 +1456,276 @@ mod tests {
 		book.selected = Some(PathId::from(1_u32));
 		assert!(!book.round_due(false, false, later + LAZY_EVERY));
 		assert_eq!(book.round_at, None, "a direct path carries the connection");
+	}
+}
+
+#[cfg(all(test, feature = "testing"))]
+mod relay_tests {
+	use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
+
+	use parking_lot::Mutex;
+
+	use super::*;
+	use crate::{
+		NodeKey,
+		infra::ProxyMode,
+		punch::{self, PunchConfig},
+		relay::{RelayIdentity, RelayTarget, Relaying},
+		testing::relay::{Behaviour, LoopbackRelay},
+		tls::{self, ClientAuth, TlsOpts},
+	};
+
+	const WAIT: Duration = Duration::from_secs(5);
+	const ALPN: &[u8] = b"nettest/direct/1";
+
+	fn opts() -> TlsOpts {
+		TlsOpts {
+			alpns:           vec![ALPN],
+			idle:            Duration::from_secs(30),
+			bidi:            16,
+			uni:             16,
+			early_data:      false,
+			client_auth:     ClientAuth::Optional,
+			max_udp_payload: tls::DEFAULT_UDP_PAYLOAD,
+			congestion:      tls::Congestion::Cubic,
+			legacy_until:    u64::MAX,
+		}
+	}
+
+	async fn start_relay() -> LoopbackRelay {
+		LoopbackRelay::with(Behaviour {
+			v2_only: true,
+			legacy_until: u64::MAX,
+			..Behaviour::default()
+		})
+		.await
+		.expect("relay starts")
+	}
+
+	async fn wait_linked(relay: &LoopbackRelay, count: usize) {
+		tokio::time::timeout(WAIT, async {
+			while relay.links() < count {
+				tokio::time::sleep(Duration::from_millis(10)).await;
+			}
+		})
+		.await
+		.expect("nodes linked to relay");
+	}
+
+	fn bind_endpoint(
+		relay: &LoopbackRelay,
+		key: &NodeKey,
+		server: Option<noq::ServerConfig>,
+		candidates: Candidates,
+	) -> punch::Bound {
+		let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("loopback socket");
+		let relaying = Relaying {
+			identity:   RelayIdentity::of(key).with_legacy_until(u64::MAX),
+			target:     RelayTarget::new(relay.url()),
+			proxy:      ProxyMode::Off,
+			user_agent: None,
+		};
+		let punch_cfg = PunchConfig {
+			stun_servers: Some(Vec::new()),
+			portmap: false,
+			..PunchConfig::for_client()
+		};
+		punch::bind(
+			socket,
+			noq::EndpointConfig::default(),
+			server,
+			Some(relaying),
+			candidates,
+			punch_cfg,
+		)
+		.expect("punch bind")
+	}
+
+	async fn wait_for_remote_addr(quic: &noq::Connection, expected: SocketAddr) {
+		let mut updates = Box::pin(quic.nat_traversal_updates());
+		tokio::time::timeout(WAIT, async {
+			loop {
+				if quic
+					.get_remote_nat_traversal_addresses()
+					.is_ok_and(|addrs| addrs.contains(&expected))
+				{
+					return;
+				}
+				assert!(next(&mut updates).await.is_some(), "nat traversal updates ended");
+			}
+		})
+		.await
+		.expect("peer received advertised candidate");
+	}
+
+	/// An acceptor that connects on the relay with no initial local candidates
+	/// later publishes discovered candidates to its existing peer when endpoint
+	/// discovery notifies it.
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn acceptor_with_empty_initial_candidates_advertises_on_discovery_update() {
+		let relay = start_relay().await;
+		let acceptor_key = NodeKey::generate_ephemeral_with_legacy().expect("acceptor key");
+		let dialer_key = NodeKey::generate_ephemeral_with_legacy().expect("dialer key");
+		let tls_opts = opts();
+		let server_cfg = tls::server_config(&acceptor_key, &tls_opts).expect("server config");
+
+		let acceptor = bind_endpoint(&relay, &acceptor_key, Some(server_cfg), Candidates::Interfaces);
+		let dialer = bind_endpoint(&relay, &dialer_key, None, Candidates::None);
+		wait_linked(&relay, 2).await;
+
+		let server_id = acceptor_key.legacy_id().expect("legacy id");
+		let relay_addr = dialer
+			.link
+			.as_ref()
+			.expect("dialer relay link")
+			.reach(server_id, WAIT)
+			.await
+			.expect("relay route");
+		let client_cfg = tls::node_client_config(
+			&dialer_key,
+			Some(server_id),
+			Arc::new(Mutex::new(None)),
+			&tls_opts,
+			None,
+		)
+		.expect("client config");
+
+		let accept_fut = async {
+			let incoming = acceptor
+				.endpoint
+				.accept()
+				.await
+				.expect("incoming connection");
+			let quic = tokio::time::timeout(WAIT, incoming)
+				.await
+				.expect("accept timeout")
+				.expect("accept ok");
+			acceptor.direct.accepted(&Conn::from(quic))
+		};
+		let dial_fut = async {
+			let connecting = dialer
+				.endpoint
+				.connect_with(client_cfg, relay_addr, "stencil-node")
+				.expect("connect_with");
+			let quic = tokio::time::timeout(WAIT, connecting)
+				.await
+				.expect("connect timeout")
+				.expect("connect ok");
+			dialer.direct.dialed(&Conn::from(quic))
+		};
+		let (server_conn, client_conn) = tokio::join!(accept_fut, dial_fut);
+		server_conn.advertise_direct();
+
+		// Let initial negotiation settle with empty local candidates on both
+		// sides.
+		tokio::time::sleep(Duration::from_millis(150)).await;
+		let late: SocketAddr = "203.0.113.10:8376".parse().expect("candidate");
+		assert!(
+			!client_conn
+				.quic()
+				.get_remote_nat_traversal_addresses()
+				.unwrap_or_default()
+				.contains(&late),
+			"no candidates before discovery"
+		);
+
+		let extra = acceptor.direct.0.extra.as_ref().expect("extra candidates");
+		*extra.write() = vec![late];
+		acceptor.direct.notify_candidates_changed();
+
+		wait_for_remote_addr(client_conn.quic(), late).await;
+
+		dialer.endpoint.close(0u32.into(), b"done");
+		acceptor.endpoint.close(0u32.into(), b"done");
+	}
+
+	/// A dialer that connects on the relay with no initial local candidates
+	/// advertises, permits, and probes on the existing connection once endpoint
+	/// discovery supplies a candidate, delivering it to the acceptor.
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn dialer_with_empty_initial_candidates_probes_after_discovery_update() {
+		let relay = start_relay().await;
+		let acceptor_key = NodeKey::generate_ephemeral_with_legacy().expect("acceptor key");
+		let dialer_key = NodeKey::generate_ephemeral_with_legacy().expect("dialer key");
+		let tls_opts = opts();
+		let server_cfg = tls::server_config(&acceptor_key, &tls_opts).expect("server config");
+
+		let sink_sock = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("sink socket");
+		let sink_addr = sink_sock.local_addr().expect("sink addr");
+		let acceptor =
+			bind_endpoint(&relay, &acceptor_key, Some(server_cfg), Candidates::Fixed(vec![sink_addr]));
+		let dialer = bind_endpoint(&relay, &dialer_key, None, Candidates::Interfaces);
+		wait_linked(&relay, 2).await;
+
+		let server_id = acceptor_key.legacy_id().expect("legacy id");
+		let relay_addr = dialer
+			.link
+			.as_ref()
+			.expect("dialer relay link")
+			.reach(server_id, WAIT)
+			.await
+			.expect("relay route");
+		let client_cfg = tls::node_client_config(
+			&dialer_key,
+			Some(server_id),
+			Arc::new(Mutex::new(None)),
+			&tls_opts,
+			None,
+		)
+		.expect("client config");
+
+		let accept_fut = async {
+			let incoming = acceptor
+				.endpoint
+				.accept()
+				.await
+				.expect("incoming connection");
+			let quic = tokio::time::timeout(WAIT, incoming)
+				.await
+				.expect("accept timeout")
+				.expect("accept ok");
+			acceptor.direct.accepted(&Conn::from(quic))
+		};
+		let dial_fut = async {
+			let connecting = dialer
+				.endpoint
+				.connect_with(client_cfg, relay_addr, "stencil-node")
+				.expect("connect_with");
+			let quic = tokio::time::timeout(WAIT, connecting)
+				.await
+				.expect("connect timeout")
+				.expect("connect ok");
+			dialer.direct.dialed(&Conn::from(quic))
+		};
+		let (server_conn, client_conn) = tokio::join!(accept_fut, dial_fut);
+		server_conn.advertise_direct();
+
+		// Dialer hears the acceptor's candidate while still having zero local
+		// candidates: it must neither advertise empty candidates nor permit
+		// anything.
+		wait_for_remote_addr(client_conn.quic(), sink_addr).await;
+		tokio::time::sleep(Duration::from_millis(150)).await;
+		let acceptor_permits = acceptor.direct.0.permits.as_ref().expect("permits");
+		let discovered: SocketAddr = "198.51.100.20:8376".parse().expect("candidate");
+		assert!(
+			!acceptor_permits.allows(discovered, Instant::now()),
+			"dialer should not send candidates datagram before local discovery completes"
+		);
+
+		let extra = dialer.direct.0.extra.as_ref().expect("extra candidates");
+		*extra.write() = vec![discovered];
+		dialer.direct.notify_candidates_changed();
+
+		tokio::time::timeout(WAIT, async {
+			while !acceptor_permits.allows(discovered, Instant::now()) {
+				tokio::time::sleep(Duration::from_millis(20)).await;
+			}
+		})
+		.await
+		.expect("acceptor permitted dialer candidate from probe datagram");
+
+		drop(sink_sock);
+		dialer.endpoint.close(0u32.into(), b"done");
+		acceptor.endpoint.close(0u32.into(), b"done");
 	}
 }

@@ -19,6 +19,7 @@
 
 use std::time::Duration;
 
+use stencil_term::status::State;
 use web_time::Instant;
 
 use crate::session::{Alert, Session, Tab, duration};
@@ -160,8 +161,10 @@ pub enum Kind {
 	Done,
 	/// The program exited with a failure.
 	Exited,
-	/// A program waits on the user.
+	/// A program sent a notification.
 	Waiting,
+	/// A program reports being blocked.
+	StatusWait,
 	/// A program finished a piece of work.
 	Finished,
 	/// A program failed.
@@ -191,6 +194,8 @@ pub struct Entry {
 	pub pane:   u64,
 	/// What happened.
 	pub alert:  Alert,
+	/// What it coalesces with in this pane.
+	kind:       Kind,
 	/// One line about it: the command with its status and duration, the
 	/// program's title or its message.
 	pub detail: String,
@@ -198,6 +203,13 @@ pub struct Entry {
 	pub count:  u32,
 	/// When it last happened; `None` in headless sessions (no clocks).
 	pub at:     Option<Instant>,
+}
+
+impl Entry {
+	/// What this entry coalesces with in the same pane.
+	pub(crate) const fn kind(&self) -> Kind {
+		self.kind
+	}
 }
 
 /// The log, newest first.
@@ -254,29 +266,32 @@ impl Inbox {
 
 	/// Records `alert` in pane `pane`: a repeat of the same kind there
 	/// replaces its entry (counting it) and moves it to the top.
-	pub fn push(&mut self, pane: u64, alert: Alert, detail: String) {
+	fn push(&mut self, pane: u64, alert: Alert, kind: Kind, detail: String) {
 		let at = self.clock.then(Instant::now);
-		let kind = Kind::of(alert);
 		let count = self
 			.entries
 			.iter()
-			.position(|e| e.pane == pane && Kind::of(e.alert) == kind)
+			.position(|e| e.pane == pane && e.kind == kind)
 			.map_or(1, |i| self.entries.remove(i).count.saturating_add(1));
 		let seq = self.next;
 		self.next += 1;
 		self
 			.entries
-			.insert(0, Entry { seq, pane, alert, detail, count, at });
+			.insert(0, Entry { seq, pane, alert, kind, detail, count, at });
 	}
 
 	/// Refreshes a program status message without counting it as another
 	/// alert or notifying the user again.
-	pub fn refresh(&mut self, pane: u64, alert: Alert, detail: String) {
-		let kind = Kind::of(alert);
+	pub(crate) fn refresh_status(&mut self, pane: u64, alert: Alert, detail: String) {
+		let kind = if alert == Alert::Waiting {
+			Kind::StatusWait
+		} else {
+			Kind::of(alert)
+		};
 		if let Some(entry) = self
 			.entries
 			.iter_mut()
-			.find(|e| e.pane == pane && Kind::of(e.alert) == kind)
+			.find(|e| e.pane == pane && e.kind == kind)
 		{
 			entry.detail = detail;
 		}
@@ -315,11 +330,10 @@ impl Inbox {
 	/// place, as a repeat does).
 	pub fn restore(&mut self, entries: Vec<Entry>) {
 		for e in entries {
-			let kind = Kind::of(e.alert);
 			let taken = self
 				.entries
 				.iter()
-				.any(|n| n.pane == e.pane && Kind::of(n.alert) == kind);
+				.any(|n| n.pane == e.pane && n.kind == e.kind);
 			if taken || self.entries.iter().any(|n| n.seq == e.seq) {
 				continue;
 			}
@@ -390,6 +404,30 @@ impl Session {
 	/// calls for attention moves to its deck's calling stack
 	/// ([`crate::session::park`]).
 	pub fn record(&mut self, pane: u64, alert: Alert, detail: String) {
+		self.record_as(pane, alert, Kind::of(alert), Some(detail));
+	}
+
+	/// Records an out-of-sight program status wait separately from notices.
+	pub(crate) fn record_status_wait(&mut self, pane: u64, detail: Option<String>) {
+		self.record_as(pane, Alert::Waiting, Kind::StatusWait, detail);
+	}
+
+	/// Resolves only the pane's status wait and restores its newest remaining
+	/// mark.
+	pub(crate) fn resolve_status_wait(&mut self, pane: u64) {
+		let Some(index) = self
+			.inbox
+			.entries
+			.iter()
+			.position(|e| e.pane == pane && e.kind == Kind::StatusWait)
+		else {
+			return;
+		};
+		self.inbox.entries.remove(index);
+		self.remark(std::iter::once(pane));
+	}
+
+	fn record_as(&mut self, pane: u64, alert: Alert, kind: Kind, detail: Option<String>) {
 		if self.pane_tab(pane).is_some_and(|t| self.inbox.muted(t.id)) {
 			return;
 		}
@@ -398,10 +436,11 @@ impl Session {
 			return;
 		};
 		p.signals.alert = Some(alert);
+		let detail = detail.unwrap_or_else(|| p.label());
 		if let (Alert::Bell, Some(tab)) = (alert, tab) {
 			self.inbox.ring(tab);
 		}
-		self.inbox.push(pane, alert, detail);
+		self.inbox.push(pane, alert, kind, detail);
 		self.call_parked(pane, alert);
 		self.version += 1;
 	}
@@ -434,12 +473,16 @@ impl Session {
 		taken
 	}
 
-	/// Puts entries taken out back (Undo): those whose pane is gone stay
-	/// out, and their panes' marks come back.
+	/// Puts entries taken out back (Undo), except resolved status waits
+	/// and entries whose pane is gone, and restores their panes' marks.
 	pub fn restore_entries(&mut self, entries: Vec<Entry>) {
 		let alive: Vec<Entry> = entries
 			.into_iter()
-			.filter(|e| self.pane(e.pane).is_some())
+			.filter(|e| {
+				self
+					.pane(e.pane)
+					.is_some_and(|p| e.kind != Kind::StatusWait || p.state() == Some(State::Blocked))
+			})
 			.collect();
 		#[expect(
 			clippy::needless_collect,
@@ -526,23 +569,23 @@ mod tests {
 	#[test]
 	fn newest_first_and_repeats_coalesce_to_the_top() {
 		let mut inbox = Inbox::default();
-		inbox.push(1, Alert::Bell, String::from("vim"));
-		inbox.push(2, Alert::Done(0), String::from("make"));
-		inbox.push(1, Alert::Done(1), String::from("cargo test"));
+		inbox.push(1, Alert::Bell, Kind::Bell, String::from("vim"));
+		inbox.push(2, Alert::Done(0), Kind::Done, String::from("make"));
+		inbox.push(1, Alert::Done(1), Kind::Done, String::from("cargo test"));
 		assert_eq!(seqs(&inbox), [
 			(1, Alert::Done(1), 1),
 			(2, Alert::Done(0), 1),
 			(1, Alert::Bell, 1)
 		]);
 		// A second bell in pane 1 replaces the first and rises to the top.
-		inbox.push(1, Alert::Bell, String::from("vim"));
+		inbox.push(1, Alert::Bell, Kind::Bell, String::from("vim"));
 		assert_eq!(seqs(&inbox), [
 			(1, Alert::Bell, 2),
 			(1, Alert::Done(1), 1),
 			(2, Alert::Done(0), 1)
 		]);
 		// A later finish replaces the earlier one's status.
-		inbox.push(2, Alert::Done(2), String::from("make check"));
+		inbox.push(2, Alert::Done(2), Kind::Done, String::from("make check"));
 		assert_eq!(inbox.entries()[0].alert, Alert::Done(2));
 		assert_eq!(inbox.entries()[0].count, 2);
 		let order: Vec<u64> = inbox.entries().iter().map(|e| e.seq).collect();
@@ -613,17 +656,17 @@ mod tests {
 	#[test]
 	fn clearing_a_pane_dismissing_and_clearing_all() {
 		let mut inbox = Inbox::default();
-		inbox.push(1, Alert::Bell, String::new());
-		inbox.push(2, Alert::Waiting, String::new());
-		inbox.push(1, Alert::Exited(130), String::new());
+		inbox.push(1, Alert::Bell, Kind::Bell, String::new());
+		inbox.push(2, Alert::Waiting, Kind::Waiting, String::new());
+		inbox.push(1, Alert::Exited(130), Kind::Exited, String::new());
 		assert!(inbox.clear_pane(1));
 		assert!(!inbox.clear_pane(1));
 		assert_eq!(seqs(&inbox), [(2, Alert::Waiting, 1)]);
 		let seq = inbox.entries()[0].seq;
 		assert!(inbox.dismiss(seq));
 		assert!(inbox.is_empty());
-		inbox.push(3, Alert::Bell, String::new());
-		inbox.push(4, Alert::Bell, String::new());
+		inbox.push(3, Alert::Bell, Kind::Bell, String::new());
+		inbox.push(4, Alert::Bell, Kind::Bell, String::new());
 		inbox.clear();
 		assert_eq!(inbox.len(), 0);
 	}
@@ -640,15 +683,15 @@ mod tests {
 	#[test]
 	fn taken_entries_come_back_unless_a_repeat_took_their_place() {
 		let mut inbox = Inbox::default();
-		inbox.push(1, Alert::Bell, String::new());
-		inbox.push(2, Alert::Waiting, String::new());
-		inbox.push(3, Alert::Done(1), String::new());
+		inbox.push(1, Alert::Bell, Kind::Bell, String::new());
+		inbox.push(2, Alert::Waiting, Kind::Waiting, String::new());
+		inbox.push(3, Alert::Done(1), Kind::Done, String::new());
 		let all: Vec<u64> = inbox.entries().iter().map(|e| e.seq).collect();
 		let taken = inbox.take(&all[..2]);
 		assert_eq!(seqs(&inbox), [(1, Alert::Bell, 1)]);
 		// Pane 3 failed again meanwhile: its newer entry stays, the old one
 		// doesn't come back beside it.
-		inbox.push(3, Alert::Done(2), String::new());
+		inbox.push(3, Alert::Done(2), Kind::Done, String::new());
 		inbox.restore(taken);
 		assert_eq!(seqs(&inbox), [
 			(3, Alert::Done(2), 1),

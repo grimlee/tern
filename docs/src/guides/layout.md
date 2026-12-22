@@ -111,6 +111,7 @@ scripts: a remote pane's id is spelled differently there.
 | `cx.layout:close(pane)` | Closes a pane. |
 | `cx.layout:move(pane, target, dir)` | Moves `pane` to the `dir` side of `target`. Returns `false` when either pane is missing or they are on different hosts. |
 | `cx.layout:resize(pane, dir, cells)` | Moves the pane's nearest divider toward `dir` by about `cells` of the pane's cells; a negative count moves it the other way. Returns `false` when no split runs that way. |
+| `cx.layout:set_ratio(tab, split, ratio)` | Sets split `split`'s `ratio` (its first side's share, between 0 and 1 exclusive) in tab `tab`, as dragging its divider would: every pane keeps its minimum size. Split ids come from `cx.session:layout(tab)`. Returns `false` when the tab has no such split. |
 | `cx.layout:tab(spec)` | Builds a workspace tab (below); returns its tab id. |
 
 `dir` is `"right"`, `"down"`, `"left"` or `"up"`; anything else raises

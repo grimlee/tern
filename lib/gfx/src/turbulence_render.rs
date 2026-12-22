@@ -114,14 +114,8 @@ impl Canvas {
 	}
 
 	/// Encodes this canvas's noise renders (one pass each: clear, then the
-	/// noise over the crop); the first takes `stamp`. Returns how many
-	/// passes it began.
-	pub(crate) fn encode_turbulence(
-		&self,
-		sh: &Shared,
-		commands: &mut gpu::Commands,
-		stamp: &mut Option<gpu::Stamp<'_>>,
-	) -> u32 {
+	/// noise over the crop). Returns how many passes it began.
+	pub(crate) fn encode_turbulence(&self, sh: &Shared, commands: &mut gpu::Commands) -> u32 {
 		let Some(pipe) = sh.pipes.turbulence_pipe() else {
 			return 0;
 		};
@@ -130,10 +124,11 @@ impl Canvas {
 			let Some(image) = sh.images.get(&pass.image) else {
 				continue;
 			};
-			let mut rpass = commands.pass(&PassDesc {
-				stamp: stamp.take(),
-				..PassDesc::new("stencil turbulence", &image.texture, Load::Clear(PremulRgba([0.0; 4])))
-			});
+			let mut rpass = commands.pass(&PassDesc::new(
+				"stencil turbulence",
+				&image.texture,
+				Load::Clear(PremulRgba([0.0; 4])),
+			));
 			passes += 1;
 			if let Some(scissor) = pass.scissor {
 				rpass.pipeline(&pipe.pipeline);

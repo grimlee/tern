@@ -409,7 +409,10 @@ fn git_op(app: &mut Tern, id: u64, op: stencil_editor::GitOp) {
 }
 
 fn open_url(app: &mut Tern, url: &str) {
-	app.system.open_url(url.to_owned());
+	let focus = app.session.focus_id().unwrap_or_default();
+	if !crate::view::github::route(app, focus, url) {
+		app.system.open_url(url.to_owned());
+	}
 }
 
 fn request_paste(app: &mut Tern, _id: u64) {

@@ -217,7 +217,7 @@ impl Envelope {
 		}
 		let mut tracks = n
 			.anim
-			.effects
+			.effects()
 			.iter()
 			.flat_map(|e| e.tracks.iter().map(move |t| (e.timing.easing, t)))
 			.filter(|(_, t)| TRANSFORMS.contains(&t.property));
@@ -364,7 +364,7 @@ impl SlotKey {
 		let parent = layout::layout_parent(doc, node);
 		Self {
 			base: Rc::clone(&n.style.base),
-			effects: n.anim.effects.iter().map(|effect| effect.id).collect(),
+			effects: n.anim.effects().iter().map(|effect| effect.id).collect(),
 			tracks: n.anim.tracks_epoch,
 			box_size: doc.box_size(node),
 			parent,
@@ -393,7 +393,7 @@ impl SlotKey {
 				.effects
 				.iter()
 				.copied()
-				.eq(n.anim.effects.iter().map(|effect| effect.id))
+				.eq(n.anim.effects().iter().map(|effect| effect.id))
 	}
 }
 
@@ -431,7 +431,7 @@ pub fn qualifies(doc: &Document, node: NodeId) -> Option<Drives> {
 		return None;
 	}
 	let mut drives = Drives::default();
-	for effect in &n.anim.effects {
+	for effect in n.anim.effects() {
 		for track in &effect.tracks {
 			if OPACITY.contains(&track.property) {
 				drives.opacity = true;
@@ -491,7 +491,7 @@ fn transform_slot_ok(doc: &Document, node: NodeId) -> bool {
 		fine(base.get(p))
 			&& n
 				.anim
-				.effects
+				.effects()
 				.iter()
 				.flat_map(|e| &e.tracks)
 				.filter(|t| t.property == p)

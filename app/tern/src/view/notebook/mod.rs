@@ -76,8 +76,8 @@ use stencil_kit::{
 };
 use stencil_notebook::{CellKind, store::Export};
 use stencil_ui::{
-	Document, Event, EventKind, Key, NodeId, PointerButton, RetainedComponent, ScrollBehavior, Tag,
-	css::Length, sheet, ui,
+	Document, Event, EventKind, Key, NodeId, PointerButton, RetainedComponent, Tag, css::Length,
+	sheet, ui,
 };
 use tern_icons::Icon;
 
@@ -899,9 +899,10 @@ fn play_feel(app: &mut Tern, feel: stencil_code::Feel) {
 
 fn open_code_target(app: &mut Tern, target: stencil_code::OpenTarget, mods: stencil_ui::Modifiers) {
 	if let stencil_code::OpenTarget::Url(url) = target {
+		let focus = app.session.focus_id().unwrap_or_default();
 		if mods.alt {
 			crate::view::browser::open(app, &url);
-		} else {
+		} else if !crate::view::github::route(app, focus, &url) {
 			app.system.open_url(url);
 		}
 	}
@@ -931,6 +932,12 @@ fn mount(doc: &mut Document, body: NodeId, id: u64, block: &NotebookBlock) -> No
 		note: None,
 	};
 	let root = doc.mount_component::<NotebookPane>(body, initial);
+	// The keyboard and its accessories resize the page, not the editor.
+	doc.observe_size(NotebookPane::scroll(doc, root), |doc, page, size| {
+		if size.h > 0.0 && size.w > 0.0 {
+			CodeHandle::reveal_in_page(doc, page);
+		}
+	});
 	let bar = slot(doc, root, "nb-bar");
 	stencil_kit::Toolbar::attach(doc, bar);
 	doc.set_focus_boundary(NotebookPane::sheet(doc, root), true);
@@ -2288,19 +2295,6 @@ pub fn code_of(id: u64) -> Option<(u64, u32)> {
 	Some((crate::view::editor_block(id & ((1 << CODE_BLOCK_BITS) - 1))?, key))
 }
 
-/// Cell editor `id`'s [`CodeHandle`].
-fn code_handle(app: &Tern, id: u64) -> Option<CodeHandle> {
-	let (block, key) = code_of(id)?;
-	if properties::owns(key) {
-		return properties::code_handle(app, block, key);
-	}
-	app.stage
-		.registered::<NotebookView>(block)?
-		.views
-		.get(key)?
-		.code
-}
-
 /// An edit in cell editor `id`: the notebook turns dirty.
 pub fn edited(app: &mut Tern, id: u64, tx: &stencil_textbuf::Transaction) {
 	let Some((block, key)) = code_of(id) else {
@@ -2326,51 +2320,13 @@ pub fn selection_changed(app: &mut Tern, id: u64) {
 	if properties::owns(key) {
 		return;
 	}
-	follow_caret(app, id);
+	if let Some(view) = app.stage.registered::<NotebookView>(block) {
+		let page = view.scroll(&app.ui);
+		CodeHandle::reveal_in_page(&mut app.ui, page);
+	}
 	complete::caret_moved(app, block);
 	inspect::caret_moved(app, block);
 	help::follow(app, block);
-}
-
-/// Scrolls cell editor `id`'s block so its caret stays in view with a
-/// margin (a cell's editor never scrolls vertically; the notebook does), as
-/// typing past the bottom of the viewport does in `JupyterLab`.
-fn follow_caret(app: &mut Tern, id: u64) {
-	/// Room kept between the caret and the viewport's edges (px).
-	const MARGIN: f32 = 24.0;
-	let Some((block, _)) = code_of(id) else {
-		return;
-	};
-	let Some(scroll) = app
-		.stage
-		.registered::<crate::view::notebook::NotebookView>(block)
-		.map(|v| v.scroll(&app.ui))
-	else {
-		return;
-	};
-	let Some(handle) = code_handle(app, id) else {
-		return;
-	};
-	let Some(caret) = handle
-		.with(&mut app.ui, |ui, view, doc| view.caret_box(ui, doc))
-		.flatten()
-	else {
-		return;
-	};
-	let port = app.ui.rect(scroll).raw();
-	let (left, top) = {
-		let s = app.ui.node(scroll).scroll;
-		(s.x, s.y)
-	};
-	let delta = if caret.y < port.y + MARGIN {
-		caret.y - port.y - MARGIN
-	} else if caret.y + caret.h > port.y + port.h - MARGIN {
-		caret.y + caret.h - (port.y + port.h - MARGIN)
-	} else {
-		return;
-	};
-	app.ui
-		.scroll_to(scroll, left, top + delta, ScrollBehavior::Instant);
 }
 
 /// A key bubbling out of block `id`'s cell editors: the completion list's

@@ -13,7 +13,7 @@ use stencil_settings::settings;
 
 /// The built-in agent ids a custom agent can't take: `stencil_acp`'s built-in
 /// table, which the wasm and iOS builds lack.
-const BUILT_IN: &[&str] = &["claude", "codex", "copilot", "agy"];
+const BUILT_IN: &[&str] = &["claude", "codex", "copilot", "agy", "vibe"];
 
 /// The agents section of `settings.json`: the agents run on the host whose
 /// shell they are typed in, which reads these from its own file, all but the

@@ -4,8 +4,10 @@
 //! socket, with a stand-in window that publishes a structure and adopts the
 //! ones the commands publish (edits made at once all landing), and with a
 //! real window session that must show what the commands add and keep it
-//! when it publishes again; and `tern plugin` on a temporary plugins
-//! directory with no daemon.
+//! when it publishes again; `tern agents` against stand-in windows that
+//! answer the control lines relayed to them; `tern park` and `tern unpark`
+//! with a stand-in window answering the lines they relay; and `tern plugin`
+//! on a temporary plugins directory with no daemon.
 #![cfg(unix)]
 
 use std::{
@@ -699,6 +701,117 @@ fn window(socket: &Path) -> (Session, u64) {
 	(session, shell)
 }
 
+/// `tern ARGS…` against the daemon on `socket` while stand-in window
+/// `window` answers the control line it relays with `answer`: the line,
+/// and what the command did.
+fn relayed(socket: &Path, window: &Client, args: &[&str], answer: &str) -> (String, Output) {
+	let child = command(socket, args)
+		.stdout(Stdio::piped())
+		.stderr(Stdio::piped())
+		.spawn()
+		.expect("tern runs");
+	let (call, line) = eventually("the relayed control line", || {
+		window.updates().into_iter().find_map(|u| match u {
+			Update::ControlCall { call, line, .. } => Some((call, line)),
+			_ => None,
+		})
+	});
+	window.answer_control(call, answer.to_owned());
+	(line, child.wait_with_output().expect("tern ends"))
+}
+
+#[test]
+fn park_and_unpark_ask_the_window_showing_the_sessions() {
+	let d = daemon("park");
+	let (window, welcome) = connect(&d.socket);
+	let ids = welcome.ids;
+	let (work, other, tab, shell, parked) = (ids, ids + 1, ids + 2, ids + 3, ids + 4);
+	let tmp = std::env::temp_dir().to_string_lossy().into_owned();
+	// The parked block runs a program: the daemon lists it as a pane too.
+	window.start(Spawn {
+		pane:      parked,
+		cwd:       tmp.clone(),
+		program:   String::from("/bin/sh"),
+		args:      vec![String::from("-c"), String::from("sleep 600")],
+		cols:      80,
+		rows:      24,
+		theme:     None,
+		keep_open: false,
+		prompt:    None,
+		plugin:    None,
+		limits:    None,
+		reopens:   None,
+	});
+	window.publish(
+		json!({
+			"spaces": [
+				{ "id": work, "name": "work", "park": { "quiet": [parked] } },
+				{ "id": other, "name": "other" },
+			],
+			"space": work,
+			"tabs": [{
+				"id": tab, "space": work, "name": null, "root": { "Leaf": shell },
+				"focus": shell, "zoomed": false,
+			}],
+			"active": tab,
+			"panes": [
+				{ "id": shell, "cwd": tmp, "command": null },
+				{ "id": parked, "cwd": tmp, "command": null },
+			],
+			"recent": [],
+		})
+		.to_string(),
+	);
+	window.take_controls();
+	// An answer on the same connection: the structure and the offer are in.
+	window.inspect().expect("the daemon answers");
+	let (shell_id, parked_id) = (shell.to_string(), parked.to_string());
+
+	let (line, done) =
+		relayed(&d.socket, &window, &["park", &format!("work/{shell}"), "--json"], r#"{"ok":true}"#);
+	assert_eq!(line, format!("park block {shell}"));
+	assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+	let printed: Value = serde_json::from_slice(&done.stdout).expect("JSON");
+	assert_eq!(printed, json!({ "block": shell }));
+
+	// A parked block is found by id and as session/block, the session it
+	// is parked in; it comes back there unless another is named.
+	let (line, done) = relayed(&d.socket, &window, &["unpark", &parked_id], r#"{"ok":true}"#);
+	assert_eq!(line, format!("park unpark {parked}"));
+	assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+	let (line, done) = relayed(
+		&d.socket,
+		&window,
+		&["unpark", &format!("work/{parked}"), "other", "--no-focus"],
+		r#"{"ok":true}"#,
+	);
+	assert_eq!(line, format!("park unpark {parked} in {other} quiet"));
+	assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+	// Named by its program, once, though it is both parked and running.
+	let (line, done) = relayed(&d.socket, &window, &["unpark", "sh"], r#"{"ok":true}"#);
+	assert_eq!(line, format!("park unpark {parked}"));
+	assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+	// Neither is relayed: no window answers, so each ends only by failing.
+	let missing = tern(&d.socket, &["unpark", &format!("other/{parked}")]);
+	assert_eq!(missing.status.code(), Some(1), "parked in work, not other");
+	let missing = tern(&d.socket, &["unpark", &parked_id, "elsewhere"]);
+	assert_eq!(missing.status.code(), Some(1), "no session elsewhere");
+
+	// What the window refuses fails with its reason.
+	let refusal = r#"{"ok":false,"error":"block 9 is not parked"}"#;
+	let (_, refused) = relayed(&d.socket, &window, &["unpark", &shell_id], refusal);
+	assert_eq!(refused.status.code(), Some(1));
+	let why = String::from_utf8_lossy(&refused.stderr);
+	assert!(why.contains("block 9 is not parked"), "{why}");
+	let usage = tern(&d.socket, &["unpark", &shell_id, "other", "more"]);
+	assert_eq!(usage.status.code(), Some(2));
+
+	// With no window showing the sessions, it fails at once.
+	window.detach();
+	let alone = tern(&d.socket, &["park", &shell_id]);
+	assert_eq!(alone.status.code(), Some(1));
+}
+
 /// `tern plugin ARGS…` with Tern's config (and so its plugins directory)
 /// in `config`, run there, and no daemon.
 fn plugin(config: &Path, args: &[&str]) -> Output {
@@ -801,4 +914,258 @@ fn plugin_commands_install_list_link_and_remove_packages() {
 fn json_of_plugin(config: &Path) -> Value {
 	let text = plugin_ok(config, &["list", "--json"]);
 	serde_json::from_str(&text).unwrap_or_else(|e| panic!("no JSON ({e}): {text}"))
+}
+
+/// Runs `tern ARGS…` while each of `windows` answers the control lines the
+/// daemon relays to it with what `answer` says for its index and the line
+/// (`None`: stays connected without answering). Returns the command's
+/// output and the lines the windows were asked.
+fn tern_answered(
+	socket: &Path,
+	windows: &[&Client],
+	args: &[&str],
+	mut answer: impl FnMut(usize, &str) -> Option<Value>,
+) -> (Output, Vec<String>) {
+	let mut child = command(socket, args)
+		.stdout(Stdio::piped())
+		.stderr(Stdio::piped())
+		.spawn()
+		.expect("tern starts");
+	let deadline = Instant::now() + Duration::from_secs(5);
+	let mut asked = Vec::new();
+	while child.try_wait().expect("tern's status").is_none() {
+		for (index, window) in windows.iter().enumerate() {
+			for update in window.updates() {
+				if let Update::ControlCall { call, line, .. } = update {
+					if let Some(reply) = answer(index, &line) {
+						window.answer_control(call, reply.to_string());
+					}
+					asked.push(line);
+				}
+			}
+		}
+		if Instant::now() >= deadline {
+			let _ = child.kill();
+			let _ = child.wait();
+			panic!("tern {args:?} did not end; the windows were asked {asked:?}");
+		}
+		thread::sleep(Duration::from_millis(5));
+	}
+	(child.wait_with_output().expect("tern's output"), asked)
+}
+
+/// What `output` printed, asserting the command succeeded.
+fn printed(output: &Output) -> &str {
+	assert!(
+		output.status.success(),
+		"tern failed ({}): {}",
+		output.status,
+		String::from_utf8_lossy(&output.stderr)
+	);
+	std::str::from_utf8(&output.stdout).expect("UTF-8 output")
+}
+
+/// An agent's row as a window answers it.
+fn agent_row(pane: u64, state: &str, last_message: Option<&str>) -> Value {
+	json!({
+		"pane": pane, "kind": "agent", "title": "fix the build", "command": "omp",
+		"model": "opus", "state": state, "delivery_error": null,
+		"last_message": last_message,
+	})
+}
+
+/// A window's answer to `agents get`, with its queued-turn facts.
+fn agent_answer(row: Value, pending: bool, reply: Option<&str>) -> Value {
+	json!({
+		"ok": true, "agent": row,
+		"wait": { "pending": pending, "expects_reply": true, "reply": reply },
+	})
+}
+
+#[test]
+fn agents_asks_the_windows_for_their_agents_and_waits_until_one_is_idle() {
+	let d = daemon("agents");
+	let (first, _) = connect(&d.socket);
+	let (second, _) =
+		Client::connect_as(&d.socket, ClientKind::Window, "2").expect("a second window");
+	let (_web, _) =
+		Client::connect_as(&d.socket, ClientKind::Window, "web").expect("a window without controls");
+	for window in [&first, &second] {
+		window.take_controls();
+		window.inspect().expect("the daemon answers");
+	}
+	let windows = [&first, &second];
+	let list = |index: usize, _: &str| {
+		Some(json!({
+			"ok": true, "agents": [agent_row(7 + index as u64, "working", None)],
+		}))
+	};
+
+	// The window of the command's key answers; each row names it.
+	let (output, asked) = tern_answered(&d.socket, &windows, &["agents"], list);
+	assert_eq!(printed(&output), "7\tworking\topus\tfix the build\n");
+	assert_eq!(asked, ["agents list"]);
+	let (output, _) =
+		tern_answered(&d.socket, &windows, &["agents", "--json", "--window", "2"], list);
+	let mut row = agent_row(8, "working", None);
+	row["window"] = json!("2");
+	let rows: Value = serde_json::from_str(printed(&output)).expect("JSON rows");
+	assert_eq!(rows, json!([row]));
+
+	// Both native windows answer, but the connected web window is skipped.
+	let (output, asked) = tern_answered(&d.socket, &windows, &["agents", "--all-windows"], list);
+	assert_eq!(
+		printed(&output),
+		"\"\"\t7\tworking\topus\tfix the build\n2\t8\tworking\topus\tfix the build\n"
+	);
+	assert_eq!(asked, ["agents list", "agents list"]);
+
+	// A transcript asks for the agent as one word, with the count.
+	let (output, asked) = tern_answered(
+		&d.socket,
+		&windows,
+		&["agents", "transcript", "fix\t\"the\" build", "--last", "2"],
+		|_, line| {
+			let words = stencil_window::grammar::tokenize(line).expect("a control line");
+			assert_eq!(words[2].text, "fix\t\"the\" build");
+			let last: usize = words
+				.get(3)
+				.map_or(50, |word| word.text.parse().expect("a transcript count"));
+			let conversation = [
+				("user", "check formatting"),
+				("assistant", "formatted"),
+				("user", "read the tests"),
+				("assistant", "read"),
+				("user", "go"),
+				("assistant", "done"),
+			];
+			let messages: Vec<_> = conversation[conversation.len().saturating_sub(last)..]
+				.iter()
+				.map(|(role, text)| json!({ "role": role, "text": text, "tools": [] }))
+				.collect();
+			Some(json!({ "ok": true, "messages": messages }))
+		},
+	);
+	assert_eq!(printed(&output), "user: go\n\nassistant: done\n");
+	assert_eq!(asked, ["agents transcript \"fix\\t\\\"the\\\" build\" 2"]);
+
+	// Waiting finds the agent once, asks for its block until it is idle,
+	// and prints what it said last.
+	let mut polls = 0;
+	let (output, asked) = tern_answered(
+		&d.socket,
+		&windows,
+		&["agents", "wait", "fix the build", "--timeout", "30"],
+		|_, _| {
+			polls += 1;
+			let row = if polls < 3 {
+				agent_row(7, "working", None)
+			} else {
+				agent_row(7, "idle", Some("all green"))
+			};
+			Some(agent_answer(row, false, (polls >= 3).then_some("reply")))
+		},
+	);
+	assert_eq!(printed(&output), "all green\n");
+	assert_eq!(asked, ["agents get \"fix the build\"", "agents get \"7\"", "agents get \"7\""]);
+
+	// An agent still working when the time is up exits 124, as `tern wait`.
+	let (output, _) =
+		tern_answered(&d.socket, &windows, &["agents", "wait", "7", "--timeout", "0.3"], |_, _| {
+			Some(agent_answer(agent_row(7, "working", None), false, None))
+		});
+	assert_eq!(output.status.code(), Some(124), "{}", String::from_utf8_lossy(&output.stderr));
+
+	// An agent that exits can no longer become idle.
+	let (output, _) = tern_answered(&d.socket, &windows, &["agents", "wait", "7"], |_, _| {
+		Some(agent_answer(agent_row(7, "exited", None), false, None))
+	});
+	assert_eq!(output.status.code(), Some(1), "{}", String::from_utf8_lossy(&output.stderr));
+
+	// What the window refuses, the command fails with.
+	let (output, _) =
+		tern_answered(&d.socket, &windows, &["agents", "transcript", "nobody"], |_, _| {
+			Some(json!({ "ok": false, "error": "no agent is named nobody" }))
+		});
+	assert_eq!(output.status.code(), Some(1));
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	assert!(stderr.contains("no agent is named nobody"), "{stderr}");
+}
+
+#[test]
+fn agents_wait_times_out_when_a_connected_window_does_not_answer_in_time() {
+	let d = daemon("agents-timeout");
+	let (window, _) = connect(&d.socket);
+	window.take_controls();
+	window.inspect().expect("the daemon answers");
+
+	for answers_first in [false, true] {
+		let mut first = true;
+		let (output, asked) = tern_answered(
+			&d.socket,
+			&[&window],
+			&["agents", "wait", "7", "--timeout", "1"],
+			|_, _| {
+				if !answers_first {
+					return None;
+				}
+				if std::mem::take(&mut first) {
+					return Some(agent_answer(agent_row(7, "working", None), false, None));
+				}
+				// Polling starts after 250 ms: this answer misses the whole
+				// wait's deadline but not a new one-second deadline.
+				thread::sleep(Duration::from_millis(850));
+				Some(agent_answer(agent_row(7, "idle", Some("too late")), false, Some("reply")))
+			},
+		);
+		assert_eq!(output.status.code(), Some(124), "{}", String::from_utf8_lossy(&output.stderr));
+		assert!(output.stdout.is_empty());
+		assert_eq!(asked.len(), if answers_first { 2 } else { 1 });
+	}
+}
+
+#[test]
+fn agents_wait_does_not_switch_to_a_pane_named_after_the_closed_pane() {
+	let d = daemon("agents-closed");
+	let (window, _) = connect(&d.socket);
+	window.take_controls();
+	window.inspect().expect("the daemon answers");
+
+	let (output, _) = tern_answered(
+		&d.socket,
+		&[&window],
+		&["agents", "wait", "fix the build", "--timeout", "3"],
+		|_, line| {
+			let row = if line == "agents get \"fix the build\"" {
+				agent_row(7, "working", None)
+			} else {
+				let mut replacement = agent_row(8, "idle", Some("different agent"));
+				replacement["title"] = json!("7");
+				replacement
+			};
+			Some(agent_answer(row, false, None))
+		},
+	);
+	assert_eq!(output.status.code(), Some(1), "{}", String::from_utf8_lossy(&output.stderr));
+	assert!(output.stdout.is_empty(), "the replacement agent must not answer");
+}
+
+#[test]
+fn agents_wait_does_not_print_the_previous_reply_while_a_prompt_is_queued() {
+	let d = daemon("agents-queued");
+	let (window, _) = connect(&d.socket);
+	window.take_controls();
+	window.inspect().expect("the daemon answers");
+
+	let mut replies = [
+		agent_answer(agent_row(7, "working", Some("old reply")), true, Some("old")),
+		agent_answer(agent_row(7, "idle", Some("old reply")), false, Some("old")),
+		agent_answer(agent_row(7, "idle", Some("new reply")), false, Some("new")),
+	]
+	.into_iter();
+	let (output, _) =
+		tern_answered(&d.socket, &[&window], &["agents", "wait", "7", "--timeout", "3"], |_, _| {
+			replies.next()
+		});
+	assert_eq!(printed(&output), "new reply\n");
 }

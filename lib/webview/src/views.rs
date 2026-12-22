@@ -121,6 +121,8 @@ pub struct WebLook {
 	pub clip:        Option<Rect>,
 	/// Opacity.
 	pub alpha:       f32,
+	/// Kept running out of sight for automation.
+	pub offstage:    bool,
 	/// Takes clicks and pointer moves.
 	pub interactive: bool,
 	/// Takes the wheel.
@@ -148,6 +150,7 @@ impl WebLook {
 			&& self.radius == layer.radius
 			&& self.clip == layer.clip
 			&& self.alpha == layer.alpha
+			&& self.offstage == layer.offstage
 			&& self.interactive == layer.interactive
 			&& self.wheel == layer.wheel
 			&& self.scrollbars == layer.scrollbars
@@ -168,6 +171,7 @@ impl WebLook {
 		self.radius = layer.radius;
 		self.clip = layer.clip;
 		self.alpha = layer.alpha;
+		self.offstage = layer.offstage;
 		self.interactive = layer.interactive;
 		self.wheel = layer.wheel;
 		self.scrollbars = layer.scrollbars;
@@ -187,6 +191,7 @@ impl WebLook {
 			|| self.radius != other.radius
 			|| self.clip != other.clip
 			|| self.alpha != other.alpha
+			|| self.offstage != other.offstage
 			|| self.interactive != other.interactive
 			|| self.wheel != other.wheel
 			|| self.scrollbars != other.scrollbars
@@ -446,6 +451,7 @@ impl Views {
 						radius: Corners::ZERO,
 						clip: None,
 						alpha: 1.0,
+						offstage: false,
 						interactive: true,
 						wheel: true,
 						scrollbars: true,
@@ -745,6 +751,7 @@ fn host_look(look: &WebLook, out: &mut WebViewLook) {
 	out.page_zoom = f(look.page_zoom);
 	out.clip = look.clip;
 	out.alpha = f(look.alpha);
+	out.offstage = look.offstage;
 	out.interactive = look.interactive;
 	out.wheel = look.wheel;
 	out.scrollbars = look.scrollbars;
@@ -815,6 +822,7 @@ mod tests {
 			radius:      Corners::ZERO,
 			clip:        None,
 			alpha:       1.0,
+			offstage:    false,
 			interactive: true,
 			wheel:       true,
 			scrollbars:  true,
@@ -868,6 +876,20 @@ mod tests {
 			bytes:  vec![255; 16],
 		});
 		slot::take_in(doc, page, &WebEvent::Snapshot { key, size: [2, 2] });
+	}
+
+	#[test]
+	fn a_driven_page_goes_offstage_only_while_out_of_sight() {
+		let (mut doc, page, _, mut views) = scene();
+		doc.set_web_offstage(page, Some(Size::new(200.0, 200.0)));
+		frame(&mut doc, &mut views, page, 0.0);
+		assert!(!views.live[0].next.offstage);
+		doc.set_style(page, "display:none");
+		frame(&mut doc, &mut views, page, 10.0);
+		assert!(views.live[0].show && views.live[0].next.offstage);
+		doc.set_style(page, "width:200px;height:200px");
+		frame(&mut doc, &mut views, page, 20.0);
+		assert!(!views.live[0].next.offstage);
 	}
 
 	#[test]

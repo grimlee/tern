@@ -88,6 +88,7 @@ use std::sync::{
 	atomic::{AtomicBool, Ordering},
 };
 
+pub(crate) use self::adapter::display_owner_models;
 pub use self::{
 	adapter::Adapter,
 	commands::Commands,

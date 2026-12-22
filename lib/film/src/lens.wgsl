@@ -21,7 +21,8 @@ fn filter_main(q: vec2i, pos: vec4f) -> vec4f {
 	let reduced = ceil(extent * 0.25);
 	let inv = 1.0 / vec2f(textureDimensions(aux));
 	var total = vec4f(0.0);
-	for (var i = 0; i < i32(count); i++) {
+	var i = 0;
+	while (i < i32(count)) {
 		let offset = axis * (radius * sqrt((f32(i) + 0.5) / count));
 		let at = pos.xy + offset;
 		var tap = vec4f(0.0);
@@ -32,6 +33,7 @@ fn filter_main(q: vec2i, pos: vec4f) -> vec4f {
 		if coarse > 0.0 { tap = mix(tap, texel(at * 0.25, reduced), coarse); }
 		total += radiance(tap);
 		axis = turn * axis;
+		i += 1;
 	}
 	return premultiplied(total / count);
 }

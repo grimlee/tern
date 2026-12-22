@@ -5,9 +5,11 @@
 
 use std::{
 	collections::VecDeque,
+	path::{Path, PathBuf},
 	time::{Duration, Instant},
 };
 
+use stencil_filetype::{Class, FileType};
 use stencil_textbuf::segment::{
 	self, next_grapheme, prev_grapheme, word_left as prev_word, word_right as next_word,
 };
@@ -20,16 +22,32 @@ const UNDO_MERGE: Duration = Duration::from_millis(800);
 /// The undo steps kept.
 const UNDO_LIMIT: usize = 200;
 
-/// An image pasted into the composer, sent with the next prompt.
+/// An image or media file attached to the next prompt.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Attachment {
-	/// The encoded image.
-	pub data:    Vec<u8>,
-	/// Its MIME type (`image/png`).
-	pub mime:    String,
-	/// Its thumbnail in Tern, uploaded once on paste; it stays with the image
-	/// while it queues or comes back to the draft.
-	pub preview: Option<Preview>,
+pub enum Attachment {
+	Image {
+		/// The encoded image.
+		data:    Vec<u8>,
+		/// Its MIME type (`image/png`).
+		mime:    String,
+		/// Its thumbnail in Tern, uploaded once on paste and kept while queued or
+		/// restored.
+		preview: Option<Preview>,
+	},
+	Media {
+		path: PathBuf,
+		kind: FileType,
+	},
+}
+
+/// The attachment chip kind for audio, video and PDF files.
+pub const fn media_kind(kind: FileType) -> Option<&'static str> {
+	match kind.class() {
+		Class::Audio => Some("audio"),
+		Class::Video => Some("video"),
+		_ if matches!(kind, FileType::Pdf) => Some("pdf"),
+		_ => None,
+	}
 }
 
 /// A pasted image as Tern holds it for the composer's chip.
@@ -44,17 +62,24 @@ pub struct Preview {
 impl Attachment {
 	/// `data` of type `mime`, not yet previewed.
 	pub const fn new(data: Vec<u8>, mime: String) -> Self {
-		Self { data, mime, preview: None }
+		Self::Image { data, mime, preview: None }
+	}
+
+	/// Attaches an existing audio, video or PDF file by absolute path.
+	pub fn media(path: &Path) -> Option<Self> {
+		let kind = FileType::from_path(path)?;
+		media_kind(kind)?;
+		(path.is_absolute() && path.is_file()).then(|| Self::Media { path: path.to_owned(), kind })
 	}
 
 	/// Uploads the image to Tern for its chip; the bytes the agent gets stay
 	/// as pasted. An upload that fails leaves the plain pill.
 	pub fn upload_preview(&mut self, upload: impl FnOnce(Vec<u8>, &str) -> Option<String>) {
-		if let Some(blob) = upload(self.data.clone(), &self.mime) {
-			let size = stencil_image::info(&self.data)
-				.ok()
-				.map(|i| (i.width, i.height));
-			self.preview = Some(Preview { blob, size });
+		if let Self::Image { data, mime, preview } = self
+			&& let Some(blob) = upload(data.clone(), mime)
+		{
+			let size = stencil_image::info(data).ok().map(|i| (i.width, i.height));
+			*preview = Some(Preview { blob, size });
 		}
 	}
 }
@@ -98,7 +123,7 @@ pub struct Composer {
 	/// The history entry shown while browsing it.
 	browse:      Browse,
 	history:     History,
-	attachments: Vec<Attachment>,
+	attachments: Vec<(u64, Attachment)>,
 }
 
 impl Composer {
@@ -344,32 +369,66 @@ impl Composer {
 		self.history.items()
 	}
 
-	/// Adds a pasted image.
+	/// Applies a native edit, turning dropped media paths into removable chips.
+	pub fn edit_draft(&mut self, edit: &Edit) {
+		if edit.text.len() > 1
+			&& edit.len == len16(&self.text)
+			&& self.attach_paths_at(&edit.text, edit.from, edit.to)
+		{
+			return;
+		}
+		self.edit(edit);
+	}
+
+	/// Attaches pasted media and inserts other paths at the caret.
+	pub fn attach_paths(&mut self, text: &str) -> bool {
+		self.attach_paths_at(text, self.cursor, self.cursor)
+	}
+
+	fn attach_paths_at(&mut self, text: &str, from: usize, to: usize) -> bool {
+		let Some((files, rest)) = crate::prompt::media_paths(text) else {
+			return false;
+		};
+		for file in files {
+			self.attach(file);
+		}
+		if from != to || !rest.is_empty() {
+			self.splice(from, to, &rest);
+		}
+		true
+	}
+
+	/// Adds a pasted image or media file to the draft.
 	pub fn attach(&mut self, attachment: Attachment) {
-		self.attachments.push(attachment);
+		if matches!(attachment, Attachment::Media { .. })
+			&& self.attachments.iter().any(|(_, a)| *a == attachment)
+		{
+			return;
+		}
+		self.attachments.push((self.rev, attachment));
 		self.changed();
 	}
 
-	/// Removes attachment `index` (its chip's ×); out of range does nothing.
-	pub fn detach(&mut self, index: usize) {
-		if index < self.attachments.len() {
+	/// Removes the attachment identified by its chip's key.
+	pub fn detach(&mut self, key: u64) {
+		if let Some(index) = self.attachments.iter().position(|(id, _)| *id == key) {
 			self.attachments.remove(index);
 			self.changed();
 		}
 	}
 
-	/// The pasted images, in order.
-	pub fn attachments(&self) -> &[Attachment] {
+	/// The attachments in order, keyed by the revision at which each was added.
+	pub fn attachments(&self) -> &[(u64, Attachment)] {
 		&self.attachments
 	}
 
-	/// Hands the pasted images to a prompt, clearing them.
+	/// Hands the attachments to a prompt, clearing them.
 	pub fn take_attachments(&mut self) -> Vec<Attachment> {
 		if self.attachments.is_empty() {
 			return Vec::new();
 		}
 		self.changed();
-		std::mem::take(&mut self.attachments)
+		self.attachments.drain(..).map(|(_, file)| file).collect()
 	}
 
 	/// The caret's byte offset.
@@ -529,6 +588,29 @@ fn line_end(text: &str, at: usize) -> usize {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn mixed_drop_keeps_other_paths_in_the_edited_range() {
+		let dir = tempfile::tempdir().unwrap();
+		let pdf = dir.path().join("brief.pdf");
+		let notes = dir.path().join("my notes.txt");
+		std::fs::write(&pdf, b"%PDF").unwrap();
+		std::fs::write(&notes, b"notes").unwrap();
+		let text = format!("'{}'", notes.display());
+		let mut composer = Composer::new(History::default());
+		composer.set("see this.", None);
+		composer.edit_draft(&Edit {
+			text: format!("{text} '{}'", pdf.display()),
+			from: 4,
+			to: 8,
+			len: 9,
+			..Edit::default()
+		});
+		assert_eq!(composer.text, format!("see {text}."));
+		assert!(
+			matches!(composer.attachments(), [(_, Attachment::Media { path, .. })] if *path == pdf)
+		);
+	}
 
 	fn key(name: &str) -> Key {
 		Key::named(name)

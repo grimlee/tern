@@ -129,6 +129,9 @@ pub struct GitSettings {
 	/// A picture changed on both sides shows its old and new side by side
 	/// (else one over the other under a before/after slider).
 	pub diff_image_split:     bool,
+	/// A Markdown file's diff shows both sides rendered, the changed blocks
+	/// and words marked (else the source lines).
+	pub diff_markdown_rendered: bool,
 	/// How diffs treat whitespace (exact → ignore whitespace → ignore
 	/// formatting).
 	pub diff_whitespace:      Whitespace = Whitespace::Exact,

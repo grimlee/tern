@@ -31,203 +31,203 @@
 }
 
 @scope (.tn-sql) {
-:scope
-	:is(
-		.sq-bar,
-		.sq-areas,
-		.sq-sheet-head,
-		.sq-sheet-pane.sq-plot,
-		.sq-sheet-pane.sq-schema,
-		.sq-drawer,
-		.sq-card
-	),
-:scope > .mdl-layer::part(card) {
-	zoom: var(--tn-zoom, 1);
-}
-:scope .sq-bar {
-	container-type: inline-size;
-	container-name: sqlite-bar;
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	height: var(--sq-bar-h);
-	min-width: 0;
-	padding: 0 6px 0 10px;
-	font-size: 12.5px;
-	letter-spacing: -0.003em;
-	overflow: hidden;
-	box-shadow: inset 0 -1px 0 var(--l1);
-}
-.sq-ic {
-	display: inline-flex;
-	flex: none;
-	color: var(--t3);
-	.ico {
-		width: 14px;
-		height: 14px;
+	:scope
+		:is(
+			.sq-bar,
+			.sq-areas,
+			.sq-sheet-head,
+			.sq-sheet-pane.sq-plot,
+			.sq-sheet-pane.sq-schema,
+			.sq-drawer,
+			.sq-card
+		),
+	:scope > .mdl-layer::part(card) {
+		zoom: var(--tn-zoom, 1);
 	}
-	.tn-pane.on & {
-		color: var(--t2);
-	}
-}
-.sq-loc {
-	display: flex;
-	align-items: center;
-	flex: 0 1 auto;
-	min-width: 0;
-	height: 24px;
-	overflow: hidden;
-	white-space: nowrap;
-}
-.sq-dir {
-	flex: 0 1000 auto;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	color: var(--t4);
-	&:empty {
-		display: none;
-	}
-}
-/* the folder gives way first; the name keeps both ends when it cuts */
-.sq-name {
-	flex: 0 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	-stencil-ellipsis-at: middle;
-	text-overflow: ellipsis;
-	color: var(--t1);
-	font-weight: 500;
-}
-.sq-dot {
-	display: none;
-	flex: none;
-	width: 7px;
-	height: 7px;
-	border-radius: 50%;
-	background: var(--t2);
-	&.on {
-		display: block;
-	}
-	.tn-pane.on & {
-		background: var(--t1);
-	}
-}
-.sq-chip,
-.kit-chip.sq-chip {
-	display: none;
-	flex: none;
-	align-items: center;
-	gap: 5px;
-	height: 18px;
-	padding: 0 7px;
-	/* controls-lint: allow status data chip */
-	border-radius: 999px;
-	font: 500 11px/18px var(--sans);
-	white-space: nowrap;
-	&.on {
-		display: inline-flex;
-	}
-	&.ro {
-		color: var(--warn-ink);
-		background: var(--warn-tint);
-		/* controls-lint: allow status data chip */
-		box-shadow: inset 0 0 0 1px var(--warn-border);
-	}
-	&.mem {
-		color: var(--accent-ink);
-		background: var(--accent-tint);
-		/* controls-lint: allow status data chip */
-		box-shadow: inset 0 0 0 1px var(--accent-border);
-	}
-	/* the data file being read whole: a fixed-width bar and percentage, in the toolbar's free space
-	   so it moves nothing as it comes and goes */
-	&.sq-read {
-		margin-right: 6px;
+	:scope .sq-bar {
+		container-type: inline-size;
+		container-name: sqlite-bar;
+		flex: none;
+		display: flex;
+		align-items: center;
 		gap: 6px;
-		color: var(--t2);
-		background: var(--fill-2);
-		/* controls-lint: allow status data chip */
-		box-shadow: inset 0 0 0 1px var(--l1);
-		font-variant-numeric: tabular-nums;
-		&.on {
-			animation: sqReadIn 0.2s var(--out);
+		height: var(--sq-bar-h);
+		min-width: 0;
+		padding: 0 6px 0 10px;
+		font-size: 12.5px;
+		letter-spacing: -0.003em;
+		overflow: hidden;
+		box-shadow: inset 0 -1px 0 var(--l1);
+	}
+	.sq-ic {
+		display: inline-flex;
+		flex: none;
+		color: var(--t3);
+		.ico {
+			width: 14px;
+			height: 14px;
+		}
+		.tn-pane.on & {
+			color: var(--t2);
 		}
 	}
-}
-.sq-read-bar {
-	position: relative;
-	flex: none;
-	width: 36px;
-	height: 4px;
-	border-radius: 2px;
-	background: var(--fill-3);
-	overflow: hidden;
-}
-.sq-read-fill {
-	position: absolute;
-	inset: 0;
-	border-radius: 2px;
-	background: var(--accent);
-	clip-path: inset(0 calc((1 - var(--v, 0)) * 100%) 0 0 round 2px);
-	transition: clip-path var(--spring, spring(500ms, 0));
-}
-.sq-read-n {
-	min-width: 26px;
-	text-align: right;
-}
-@keyframes sqReadIn {
-	from {
-		opacity: 0;
+	.sq-loc {
+		display: flex;
+		align-items: center;
+		flex: 0 1 auto;
+		min-width: 0;
+		height: 24px;
+		overflow: hidden;
+		white-space: nowrap;
 	}
-}
-.sq-modes {
-	flex: none;
-	display: flex;
-	margin-left: 6px;
-}
-/* the area switch, the sheet's and the log's: the block toolbars' segmented control (26px on the kit's
+	.sq-dir {
+		flex: 0 1000 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		color: var(--t4);
+		&:empty {
+			display: none;
+		}
+	}
+	/* the folder gives way first; the name keeps both ends when it cuts */
+	.sq-name {
+		flex: 0 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		-stencil-ellipsis-at: middle;
+		text-overflow: ellipsis;
+		color: var(--t1);
+		font-weight: 500;
+	}
+	.sq-dot {
+		display: none;
+		flex: none;
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--t2);
+		&.on {
+			display: block;
+		}
+		.tn-pane.on & {
+			background: var(--t1);
+		}
+	}
+	.sq-chip,
+	.kit-chip.sq-chip {
+		display: none;
+		flex: none;
+		align-items: center;
+		gap: 5px;
+		height: 18px;
+		padding: 0 7px;
+		/* controls-lint: allow status data chip */
+		border-radius: 999px;
+		font: 500 11px/18px var(--sans);
+		white-space: nowrap;
+		&.on {
+			display: inline-flex;
+		}
+		&.ro {
+			color: var(--warn-ink);
+			background: var(--warn-tint);
+			/* controls-lint: allow status data chip */
+			box-shadow: inset 0 0 0 1px var(--warn-border);
+		}
+		&.mem {
+			color: var(--accent-ink);
+			background: var(--accent-tint);
+			/* controls-lint: allow status data chip */
+			box-shadow: inset 0 0 0 1px var(--accent-border);
+		}
+		/* the data file being read whole: a fixed-width bar and percentage, in the toolbar's free space
+	   so it moves nothing as it comes and goes */
+		&.sq-read {
+			margin-right: 6px;
+			gap: 6px;
+			color: var(--t2);
+			background: var(--fill-2);
+			/* controls-lint: allow status data chip */
+			box-shadow: inset 0 0 0 1px var(--l1);
+			font-variant-numeric: tabular-nums;
+			&.on {
+				animation: sqReadIn 0.2s var(--out);
+			}
+		}
+	}
+	.sq-read-bar {
+		position: relative;
+		flex: none;
+		width: 36px;
+		height: 4px;
+		border-radius: 2px;
+		background: var(--fill-3);
+		overflow: hidden;
+	}
+	.sq-read-fill {
+		position: absolute;
+		inset: 0;
+		border-radius: 2px;
+		background: var(--accent);
+		clip-path: inset(0 calc((1 - var(--v, 0)) * 100%) 0 0 round 2px);
+		transition: clip-path var(--spring, spring(500ms, 0));
+	}
+	.sq-read-n {
+		min-width: 26px;
+		text-align: right;
+	}
+	@keyframes sqReadIn {
+		from {
+			opacity: 0;
+		}
+	}
+	.sq-modes {
+		flex: none;
+		display: flex;
+		margin-left: 6px;
+	}
+	/* the area switch, the sheet's and the log's: the block toolbars' segmented control (26px on the kit's
    9/7 radii, as the task manager's, the profiler's and the board's); the CSV view switch below stays
    the file block's smaller one */
-.sq-modes .seg.mode-seg,
-.sq-sheet-modes .seg.mode-seg,
-.sq-log-head .seg.mode-seg {
-	height: 26px;
-	margin: 0;
-}
-.sq-modes .seg::part(segment),
-.sq-sheet-modes .seg::part(segment),
-.sq-log-head .seg::part(segment) {
-	height: 22px;
-	padding: 0 9px;
-	font-size: 12px;
-	white-space: nowrap;
-}
-.sq-view .seg.mode-seg {
-	height: 24px;
-	margin: 0;
-	padding: 2px;
-	border-radius: 7px;
-}
-.sq-view .seg::part(segment) {
-	height: 20px;
-	padding: 0 9px;
-	border-radius: 5px;
-	font-size: 12px;
-	white-space: nowrap;
-}
-.sq-sp {
-	flex: 1 1 0;
-	min-width: 0;
-}
-.sq-acts {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 2px;
-}
-/* the block's bare tools abut: each is 28px on its row's 26px pitch (a pixel over the 2px gap on
+	.sq-modes .seg.mode-seg,
+	.sq-sheet-modes .seg.mode-seg,
+	.sq-log-head .seg.mode-seg {
+		height: 26px;
+		margin: 0;
+	}
+	.sq-modes .seg::part(segment),
+	.sq-sheet-modes .seg::part(segment),
+	.sq-log-head .seg::part(segment) {
+		height: 22px;
+		padding: 0 9px;
+		font-size: 12px;
+		white-space: nowrap;
+	}
+	.sq-view .seg.mode-seg {
+		height: 24px;
+		margin: 0;
+		padding: 2px;
+		border-radius: 7px;
+	}
+	.sq-view .seg::part(segment) {
+		height: 20px;
+		padding: 0 9px;
+		border-radius: 5px;
+		font-size: 12px;
+		white-space: nowrap;
+	}
+	.sq-sp {
+		flex: 1 1 0;
+		min-width: 0;
+	}
+	.sq-acts {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 2px;
+	}
+	/* the block's bare tools abut: each is 28px on its row's 26px pitch (a pixel over the 2px gap on
    either side), so the pointer never falls between two and, in the rows of tools (.sq-hbs: the toolbar's
    actions, Browse Data's bar and column tools, Execute's actions), one hover plate glides along a
    group instead of flashing off and on. A tool's plate (::before) leaves through the edge facing the
@@ -235,620 +235,620 @@
    (the settings' segmented thumb). With the pointer outside the row a plate rests in place, faded;
    inside it waits clipped against the edge nearer the pointer: the left by default, the right for
    the tools before the hovered one (:has(~ :hover)). A tool on its own just shows its plate */
-.sq-hb {
-	position: relative;
-	z-index: 0;
-	width: 28px;
-	height: 26px;
-	margin: 0 -1px;
-	border-radius: 7px;
-	color: var(--t3);
-	.ico {
-		width: 15px;
-		height: 15px;
+	.sq-hb {
+		position: relative;
+		z-index: 0;
+		width: 28px;
+		height: 26px;
+		margin: 0 -1px;
+		border-radius: 7px;
+		color: var(--t3);
+		.ico {
+			width: 15px;
+			height: 15px;
+		}
+		&::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			z-index: -1;
+			border-radius: inherit;
+			background: var(--fill-2);
+			transform: translateX(0);
+			clip-path: inset(0);
+			opacity: 0;
+			pointer-events: none;
+			transition:
+				opacity 0.15s var(--ease),
+				transform 0s 0.15s,
+				clip-path 0s 0.15s;
+		}
+		&:hover {
+			color: var(--t1);
+		}
+		&:hover:not(.on) {
+			background: none;
+		}
+		&:active::before {
+			background: var(--fill-3);
+		}
 	}
-	&::before {
-		content: '';
-		position: absolute;
-		inset: 0;
-		z-index: -1;
-		border-radius: inherit;
-		background: var(--fill-2);
-		transform: translateX(0);
-		clip-path: inset(0);
-		opacity: 0;
-		pointer-events: none;
-		transition:
-			opacity 0.15s var(--ease),
-			transform 0s 0.15s,
-			clip-path 0s 0.15s;
-	}
-	&:hover {
-		color: var(--t1);
-	}
-	&:hover:not(.on) {
-		background: none;
-	}
-	&:active::before {
-		background: var(--fill-3);
-	}
-}
-/* .sq-hbs marks a row of tools (the view mounts it on .sq-acts, .sq-br-bar, .sq-coltools and .sq-x-acts).
+	/* .sq-hbs marks a row of tools (the view mounts it on .sq-acts, .sq-br-bar, .sq-coltools and .sq-x-acts).
    The rules below anchor on that one plain class, never on an :is() list of the four: the engine keys a
    :has() anchor by the tag, class or id of its compound, and a list has none, so every hover or press
    anywhere in the window would re-match it */
-.sq-hbs:hover > .sq-hb::before {
-	transform: translateX(-100%);
-	clip-path: inset(0 0 0 100%);
-	transition:
-		transform 0.25s spring(0.25s, 0.15),
-		clip-path 0.25s spring(0.25s, 0.15),
-		opacity 0s linear 0.25s;
-}
-.sq-hbs > .sq-hb:has(~ :hover)::before {
-	transform: translateX(100%);
-	clip-path: inset(0 100% 0 0);
-}
-.sq-hb.sq-hb:hover::before {
-	transform: translateX(0);
-	clip-path: inset(0);
-	opacity: 1;
-	transition:
-		transform 0.25s spring(0.25s, 0.15),
-		clip-path 0.25s spring(0.25s, 0.15),
-		opacity 0s;
-}
-.sq-tg.on {
-	color: var(--accent-ink);
-	background: var(--row-cur);
-}
-.sq-write {
-	height: 24px;
-	padding: 0 6px 0 9px;
-	margin: 0 2px;
-	gap: 6px;
-	font-size: 12px;
-	.kbds {
-		opacity: 0.7;
+	.sq-hbs:hover > .sq-hb::before {
+		transform: translateX(-100%);
+		clip-path: inset(0 0 0 100%);
+		transition:
+			transform 0.25s spring(0.25s, 0.15),
+			clip-path 0.25s spring(0.25s, 0.15),
+			opacity 0s linear 0.25s;
 	}
-	&.busy .lbl {
-		opacity: 0.55;
+	.sq-hbs > .sq-hb:has(~ :hover)::before {
+		transform: translateX(100%);
+		clip-path: inset(0 100% 0 0);
 	}
-}
-.sq-acts .dis {
-	opacity: 0.38;
-	pointer-events: none;
-}
-/* groups part at one hairline, with the row's own gap beside it and no more air */
-.sq-div {
-	flex: none;
-	width: 1px;
-	height: 16px;
-	margin: 0 2px;
-	background: var(--l2);
-}
-/* a data file (Parquet, CSV) opens read-only as its table: Undo, Revert and
+	.sq-hb.sq-hb:hover::before {
+		transform: translateX(0);
+		clip-path: inset(0);
+		opacity: 1;
+		transition:
+			transform 0.25s spring(0.25s, 0.15),
+			clip-path 0.25s spring(0.25s, 0.15),
+			opacity 0s;
+	}
+	.sq-tg.on {
+		color: var(--accent-ink);
+		background: var(--row-cur);
+	}
+	.sq-write {
+		height: 24px;
+		padding: 0 6px 0 9px;
+		margin: 0 2px;
+		gap: 6px;
+		font-size: 12px;
+		.kbds {
+			opacity: 0.7;
+		}
+		&.busy .lbl {
+			opacity: 0.55;
+		}
+	}
+	.sq-acts .dis {
+		opacity: 0.38;
+		pointer-events: none;
+	}
+	/* groups part at one hairline, with the row's own gap beside it and no more air */
+	.sq-div {
+		flex: none;
+		width: 1px;
+		height: 16px;
+		margin: 0 2px;
+		background: var(--l2);
+	}
+	/* a data file (Parquet, CSV) opens read-only as its table: Undo, Revert and
    Write Changes never apply */
-.tn-sql .sq-bar.data :is(.sq-undo, .sq-revert, .sq-write, .sq-div) {
-	display: none;
-}
-/* a CSV file's Table / Text switch, drawn as a file block's mode control
+	.tn-sql .sq-bar.data :is(.sq-undo, .sq-revert, .sq-write, .sq-div) {
+		display: none;
+	}
+	/* a CSV file's Table / Text switch, drawn as a file block's mode control
    (editor file.css .ed-modes): one icon a view, where the file block has
    its own */
-.sq-view {
-	display: flex;
-	flex: none;
-	margin: 0 2px;
-	&:empty {
-		display: none;
-	}
-	.seg::part(segment) {
-		padding: 0 7px;
-	}
-	.seg::part(thumb) {
-		border-radius: 5px;
-	}
-}
-@container sqlite-bar (width < 720px) {
-	.sq-dir,
-	.sq-write .lbl {
-		display: none;
-	}
-	.sq-modes .seg::part(segment) {
-		padding: 0 6px;
-	}
-}
-@container sqlite-bar (width < 680px) {
-	.sq-loc {
-		display: none;
-	}
-}
-.tn-sql .sq-bar.narrow {
-	.sq-dir,
-	.sq-write .lbl {
-		display: none;
-	}
-	/* too tight for the name to read: drop it (the tab names the file), never a bare "…" */
-	&.tight .sq-loc {
-		display: none;
-	}
-	.sq-modes .seg::part(segment) {
-		padding: 0 6px;
-	}
-}
-
-/* every field of the block and its dialogs (filters, Go to row, form fields): typing shows as a
-   hairline of accent, no glow, there on the press (the settings search); the phone keeps the kit's */
-html:not(.tn-phone) .tn-sql .fld {
-	transition: box-shadow 0.15s var(--ease);
-	&:focus-within {
-		box-shadow: inset 0 0 0 1px var(--accent-ring);
-		transition: box-shadow 0s;
-	}
-	&.bad:focus-within {
-		box-shadow: inset 0 0 0 1px var(--bad-ring);
-	}
-}
-
-/* body */
-:scope {
-	container-type: inline-size;
-	container-name: sqlite;
-	position: relative;
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-	font-size: 13px;
-	color: var(--t2);
-	outline: none;
-	&:focus,
-	&:focus-visible {
-		outline: none;
-		box-shadow: none;
-	}
-}
-.sq-main {
-	flex: 1;
-	min-height: 0;
-	display: flex;
-}
-.sq-areas {
-	container-type: inline-size;
-	container-name: sqlite-areas;
-	position: relative;
-	flex: 1;
-	min-width: 0;
-	display: flex;
-}
-.sq-area {
-	display: none;
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	flex-direction: column;
-	&.on {
+	.sq-view {
 		display: flex;
-	}
-}
-.sq-sheet {
-	display: none;
-	position: relative;
-	flex: none;
-	width: calc(var(--sq-sheet-w, 340px) * var(--tn-zoom, 1));
-	max-width: 70%;
-	min-height: 0;
-	flex-direction: column;
-	background: var(--fill-1);
-	box-shadow: inset 1px 0 0 var(--l1);
-	.tn-sql.sheeted & {
-		display: flex;
-	}
-}
-.sq-grip {
-	position: absolute;
-	left: -3px;
-	top: 0;
-	bottom: 0;
-	width: 7px;
-	z-index: 3;
-	cursor: col-resize;
-	&::after {
-		content: '';
-		position: absolute;
-		left: 3px;
-		top: 0;
-		bottom: 0;
-		width: 1px;
-		background: transparent;
-		transition: background 0.15s var(--ease);
-	}
-	&:hover::after,
-	&.dragging::after {
-		background: var(--accent);
-	}
-}
-.sq-sheet-head {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	height: 36px;
-	padding: 0 6px 0 10px;
-	box-shadow: inset 0 -1px 0 var(--l1);
-}
-.sq-sheet-modes {
-	display: flex;
-}
-.sq-sheet-body {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	display: flex;
-}
-.sq-sheet-pane {
-	display: none;
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	flex-direction: column;
-	&.on {
-		display: flex;
-	}
-}
-
-/* the SQL Log drawer */
-.sq-drawer {
-	display: none;
-	flex: none;
-	height: 200px;
-	min-height: 0;
-	flex-direction: column;
-	box-shadow: inset 0 1px 0 var(--l1);
-	.tn-sql.logged & {
-		display: flex;
-	}
-}
-.sq-drawer-body {
-	flex: 1;
-	min-height: 0;
-	display: flex;
-}
-.sq-log {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-}
-.sq-log-head {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 34px;
-	padding: 0 6px 0 12px;
-}
-.sq-log-t {
-	font: 500 12.5px var(--sans);
-	color: var(--t1);
-}
-
-/* the state card: opening, closed, failed; under the toolbar, which follows the font size */
-.sq-state {
-	display: none;
-	position: absolute;
-	left: 0;
-	top: calc(var(--sq-bar-h) * var(--tn-zoom, 1));
-	right: 0;
-	bottom: 0;
-	z-index: 5;
-	align-items: center;
-	justify-content: center;
-	padding: 24px;
-	background: var(--bg-3);
-	.tn-sql.noted & {
-		display: flex;
-	}
-	.tn-pane.pip &,
-	.tn-sql > &:first-child {
-		top: 0;
-	}
-}
-.sq-card {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 8px;
-	max-width: 440px;
-	min-width: 0;
-	text-align: center;
-	animation: sqIn 0.35s var(--out);
-}
-.sq-ring,
-.sq-empty::part(icon) {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	flex: none;
-	width: 44px;
-	height: 44px;
-	margin-bottom: 4px;
-	border-radius: 50%;
-	color: var(--accent-ink);
-	background: var(--accent-tint);
-	box-shadow: 0 0 0 6px var(--accent-border);
-}
-.sq-ring .ico {
-	width: 20px;
-	height: 20px;
-}
-.sq-ring.bad {
-	color: var(--bad);
-	background: var(--bad-tint);
-	box-shadow: 0 0 0 6px var(--bad-border);
-}
-.sq-card-t {
-	font: 550 15px/1.3 var(--sans);
-	letter-spacing: -0.014em;
-	color: var(--t1);
-	overflow-wrap: anywhere;
-}
-.sq-card-s {
-	font-size: 12.5px;
-	line-height: 1.45;
-	color: var(--t3);
-	overflow-wrap: anywhere;
-	user-select: text;
-}
-.sq-card .btn {
-	margin-top: 8px;
-}
-.sq-card-err {
-	max-width: 100%;
-	margin: 4px 0 0;
-	padding: 8px 10px;
-	border-radius: 8px;
-	font: 11.5px/1.5 var(--sans);
-	color: var(--bad-ink);
-	text-align: left;
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-	background: var(--bad-tint);
-	box-shadow: inset 0 0 0 1px var(--bad-border);
-	user-select: text;
-}
-.sq-card-acts {
-	display: flex;
-	gap: 8px;
-}
-.sq-skel {
-	display: flex;
-	flex-direction: column;
-	gap: 7px;
-	width: 220px;
-	margin-top: 8px;
-	> i {
-		display: block;
-		height: 8px;
-		border-radius: 4px;
-		background: var(--fill-3);
-		animation: sqPulse 1.4s var(--ease) infinite;
-		&:nth-child(2) {
-			width: 80%;
-			animation-delay: 0.15s;
-		}
-		&:nth-child(3) {
-			width: 60%;
-			animation-delay: 0.3s;
-		}
-	}
-}
-@keyframes sqPulse {
-	50% {
-		opacity: 0.4;
-	}
-}
-@keyframes sqIn {
-	from {
-		opacity: 0;
-		transform: translateY(6px);
-	}
-}
-
-/* an area's calm empty state */
-.sq-empty {
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 6px;
-	padding: 32px 24px;
-	text-align: center;
-}
-.sq-empty-t,
-.sq-empty::part(title) {
-	font: 550 14px/1.3 var(--sans);
-	letter-spacing: -0.01em;
-	color: var(--t1);
-}
-.sq-empty-s,
-.sq-empty::part(body) {
-	max-width: 360px;
-	font-size: 12.5px;
-	line-height: 1.45;
-	color: var(--t3);
-}
-
-/* Database Structure (and the Schema sheet): objects by kind, fields under
-   tables and views, CREATE statements in mono */
-.sq-st-head {
-	flex: none;
-	display: flex;
-	align-items: center;
-	height: 28px;
-	padding: 0 12px;
-	font-size: 11.5px;
-	color: var(--t3);
-	box-shadow: inset 0 -1px 0 var(--l1);
-	&.off {
-		display: none;
-	}
-}
-.sq-st-list {
-	/* a field's name indent, and what a schema node adds to the rows under it */
-	--sq-st-field: 45px;
-	--sq-st-nest: 18px;
-	flex: 1;
-	min-height: 0;
-	overflow: auto;
-	padding: 2px 0 12px;
-	outline: none;
-	&:focus,
-	&:focus-visible {
-		outline: none;
-		box-shadow: none;
-	}
-}
-.sq-st-c {
-	flex: none;
-	min-width: 0;
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-	&.name {
-		display: flex;
-		align-items: center;
-		gap: 5px;
-		width: 30%;
-		max-width: 320px;
-		padding-right: 12px;
-	}
-	&.type {
-		width: 84px;
-		padding-right: 12px;
-		color: var(--t3);
-	}
-	&.sql {
-		flex: 1 1 0;
-	}
-}
-.sq-st-schema {
-	padding: 10px 12px 2px;
-	font: 11px var(--sans);
-	color: var(--t4);
-}
-.sq-st-sec {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	height: 28px;
-	margin-top: 4px;
-	padding: 0 12px;
-	font: 500 12px var(--sans);
-	color: var(--t2);
-	.n {
-		font: 11px var(--sans);
-		color: var(--t4);
-		font-variant-numeric: tabular-nums;
-	}
-	&.none {
-		color: var(--t4);
-	}
-}
-.sq-st-row {
-	display: flex;
-	align-items: center;
-	height: 28px;
-	padding: 0 12px;
-	cursor: default;
-	color: var(--t2);
-	&:hover {
-		background: var(--fill-2);
-	}
-	&.sel {
-		background: var(--fill-3);
-		.sq-st-list:focus & {
-			background: var(--row-cur);
-		}
-	}
-}
-.sq-st-chev {
-	display: inline-flex;
-	flex: none;
-	width: 14px;
-	height: 14px;
-	color: var(--t4);
-	transition: transform 0.18s var(--out);
-	.ico {
-		width: 12px;
-		height: 12px;
-	}
-	&.off {
-		visibility: hidden;
-	}
-	.sq-st-row.open & {
-		transform: rotate(90deg);
-	}
-}
-.sq-st-ic {
-	display: inline-flex;
-	flex: none;
-	width: 14px;
-	height: 14px;
-	color: var(--t3);
-	.ico {
-		width: 14px;
-		height: 14px;
-	}
-	.sq-st-row.table & {
-		color: var(--accent-ink);
-	}
-}
-.sq-st-n {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	color: var(--t1);
-}
-.sq-st-row.field {
-	.sq-st-c.name {
-		padding-left: var(--sq-st-field);
-	}
-	.sq-st-n {
-		color: var(--t2);
-	}
-}
-.sq-st-c {
-	&.mono {
-		font: 11.5px var(--mono);
-		font-variant-numeric: tabular-nums;
-	}
-	&.sql.mono {
-		color: var(--t3);
-		user-select: text;
-	}
-	.sq-st-row.field &.sql {
-		color: var(--t4);
-	}
-	.sq-st-list.compact & {
-		&.sql {
+		flex: none;
+		margin: 0 2px;
+		&:empty {
 			display: none;
 		}
-		&.name {
-			flex: 1 1 0;
-			width: auto;
-			max-width: none;
+		.seg::part(segment) {
+			padding: 0 7px;
+		}
+		.seg::part(thumb) {
+			border-radius: 5px;
 		}
 	}
-	.tn-sql.narrow &.type {
-		display: none;
+	@container sqlite-bar (width < 720px) {
+		.sq-dir,
+		.sq-write .lbl {
+			display: none;
+		}
+		.sq-modes .seg::part(segment) {
+			padding: 0 6px;
+		}
 	}
-}
-@container sqlite-areas (width < 720px) {
-	.sq-st-c.type {
-		display: none;
+	@container sqlite-bar (width < 680px) {
+		.sq-loc {
+			display: none;
+		}
 	}
-}
+	.tn-sql .sq-bar.narrow {
+		.sq-dir,
+		.sq-write .lbl {
+			display: none;
+		}
+		/* too tight for the name to read: drop it (the tab names the file), never a bare "…" */
+		&.tight .sq-loc {
+			display: none;
+		}
+		.sq-modes .seg::part(segment) {
+			padding: 0 6px;
+		}
+	}
+
+	/* every field of the block and its dialogs (filters, Go to row, form fields): typing shows as a
+   hairline of accent, no glow, there on the press (the settings search); the phone keeps the kit's */
+	html:not(.tn-phone) .tn-sql .fld {
+		transition: box-shadow 0.15s var(--ease);
+		&:focus-within {
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+			transition: box-shadow 0s;
+		}
+		&.bad:focus-within {
+			box-shadow: inset 0 0 0 1px var(--bad-ring);
+		}
+	}
+
+	/* body */
+	:scope {
+		container-type: inline-size;
+		container-name: sqlite;
+		position: relative;
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		font-size: 13px;
+		color: var(--t2);
+		outline: none;
+		&:focus,
+		&:focus-visible {
+			outline: none;
+			box-shadow: none;
+		}
+	}
+	.sq-main {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+	}
+	.sq-areas {
+		container-type: inline-size;
+		container-name: sqlite-areas;
+		position: relative;
+		flex: 1;
+		min-width: 0;
+		display: flex;
+	}
+	.sq-area {
+		display: none;
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		flex-direction: column;
+		&.on {
+			display: flex;
+		}
+	}
+	.sq-sheet {
+		display: none;
+		position: relative;
+		flex: none;
+		width: calc(var(--sq-sheet-w, 340px) * var(--tn-zoom, 1));
+		max-width: 70%;
+		min-height: 0;
+		flex-direction: column;
+		background: var(--fill-1);
+		box-shadow: inset 1px 0 0 var(--l1);
+		.tn-sql.sheeted & {
+			display: flex;
+		}
+	}
+	.sq-grip {
+		position: absolute;
+		left: -3px;
+		top: 0;
+		bottom: 0;
+		width: 7px;
+		z-index: 3;
+		cursor: col-resize;
+		&::after {
+			content: '';
+			position: absolute;
+			left: 3px;
+			top: 0;
+			bottom: 0;
+			width: 1px;
+			background: transparent;
+			transition: background 0.15s var(--ease);
+		}
+		&:hover::after,
+		&.dragging::after {
+			background: var(--accent);
+		}
+	}
+	.sq-sheet-head {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: 36px;
+		padding: 0 6px 0 10px;
+		box-shadow: inset 0 -1px 0 var(--l1);
+	}
+	.sq-sheet-modes {
+		display: flex;
+	}
+	.sq-sheet-body {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		display: flex;
+	}
+	.sq-sheet-pane {
+		display: none;
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		flex-direction: column;
+		&.on {
+			display: flex;
+		}
+	}
+
+	/* the SQL Log drawer */
+	.sq-drawer {
+		display: none;
+		flex: none;
+		height: 200px;
+		min-height: 0;
+		flex-direction: column;
+		box-shadow: inset 0 1px 0 var(--l1);
+		.tn-sql.logged & {
+			display: flex;
+		}
+	}
+	.sq-drawer-body {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+	}
+	.sq-log {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.sq-log-head {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 34px;
+		padding: 0 6px 0 12px;
+	}
+	.sq-log-t {
+		font: 500 12.5px var(--sans);
+		color: var(--t1);
+	}
+
+	/* the state card: opening, closed, failed; under the toolbar, which follows the font size */
+	.sq-state {
+		display: none;
+		position: absolute;
+		left: 0;
+		top: calc(var(--sq-bar-h) * var(--tn-zoom, 1));
+		right: 0;
+		bottom: 0;
+		z-index: 5;
+		align-items: center;
+		justify-content: center;
+		padding: 24px;
+		background: var(--bg-3);
+		.tn-sql.noted & {
+			display: flex;
+		}
+		.tn-pane.pip &,
+		.tn-sql > &:first-child {
+			top: 0;
+		}
+	}
+	.sq-card {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+		max-width: 440px;
+		min-width: 0;
+		text-align: center;
+		animation: sqIn 0.35s var(--out);
+	}
+	.sq-ring,
+	.sq-empty::part(icon) {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex: none;
+		width: 44px;
+		height: 44px;
+		margin-bottom: 4px;
+		border-radius: 50%;
+		color: var(--accent-ink);
+		background: var(--accent-tint);
+		box-shadow: 0 0 0 6px var(--accent-border);
+	}
+	.sq-ring .ico {
+		width: 20px;
+		height: 20px;
+	}
+	.sq-ring.bad {
+		color: var(--bad);
+		background: var(--bad-tint);
+		box-shadow: 0 0 0 6px var(--bad-border);
+	}
+	.sq-card-t {
+		font: 550 15px/1.3 var(--sans);
+		letter-spacing: -0.014em;
+		color: var(--t1);
+		overflow-wrap: anywhere;
+	}
+	.sq-card-s {
+		font-size: 12.5px;
+		line-height: 1.45;
+		color: var(--t3);
+		overflow-wrap: anywhere;
+		user-select: text;
+	}
+	.sq-card .btn {
+		margin-top: 8px;
+	}
+	.sq-card-err {
+		max-width: 100%;
+		margin: 4px 0 0;
+		padding: 8px 10px;
+		border-radius: 8px;
+		font: 11.5px/1.5 var(--sans);
+		color: var(--bad-ink);
+		text-align: left;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		background: var(--bad-tint);
+		box-shadow: inset 0 0 0 1px var(--bad-border);
+		user-select: text;
+	}
+	.sq-card-acts {
+		display: flex;
+		gap: 8px;
+	}
+	.sq-skel {
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		width: 220px;
+		margin-top: 8px;
+		> i {
+			display: block;
+			height: 8px;
+			border-radius: 4px;
+			background: var(--fill-3);
+			animation: sqPulse 1.4s var(--ease) infinite;
+			&:nth-child(2) {
+				width: 80%;
+				animation-delay: 0.15s;
+			}
+			&:nth-child(3) {
+				width: 60%;
+				animation-delay: 0.3s;
+			}
+		}
+	}
+	@keyframes sqPulse {
+		50% {
+			opacity: 0.4;
+		}
+	}
+	@keyframes sqIn {
+		from {
+			opacity: 0;
+			transform: translateY(6px);
+		}
+	}
+
+	/* an area's calm empty state */
+	.sq-empty {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		padding: 32px 24px;
+		text-align: center;
+	}
+	.sq-empty-t,
+	.sq-empty::part(title) {
+		font: 550 14px/1.3 var(--sans);
+		letter-spacing: -0.01em;
+		color: var(--t1);
+	}
+	.sq-empty-s,
+	.sq-empty::part(body) {
+		max-width: 360px;
+		font-size: 12.5px;
+		line-height: 1.45;
+		color: var(--t3);
+	}
+
+	/* Database Structure (and the Schema sheet): objects by kind, fields under
+   tables and views, CREATE statements in mono */
+	.sq-st-head {
+		flex: none;
+		display: flex;
+		align-items: center;
+		height: 28px;
+		padding: 0 12px;
+		font-size: 11.5px;
+		color: var(--t3);
+		box-shadow: inset 0 -1px 0 var(--l1);
+		&.off {
+			display: none;
+		}
+	}
+	.sq-st-list {
+		/* a field's name indent, and what a schema node adds to the rows under it */
+		--sq-st-field: 45px;
+		--sq-st-nest: 18px;
+		flex: 1;
+		min-height: 0;
+		overflow: auto;
+		padding: 2px 0 12px;
+		outline: none;
+		&:focus,
+		&:focus-visible {
+			outline: none;
+			box-shadow: none;
+		}
+	}
+	.sq-st-c {
+		flex: none;
+		min-width: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		&.name {
+			display: flex;
+			align-items: center;
+			gap: 5px;
+			width: 30%;
+			max-width: 320px;
+			padding-right: 12px;
+		}
+		&.type {
+			width: 84px;
+			padding-right: 12px;
+			color: var(--t3);
+		}
+		&.sql {
+			flex: 1 1 0;
+		}
+	}
+	.sq-st-schema {
+		padding: 10px 12px 2px;
+		font: 11px var(--sans);
+		color: var(--t4);
+	}
+	.sq-st-sec {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: 28px;
+		margin-top: 4px;
+		padding: 0 12px;
+		font: 500 12px var(--sans);
+		color: var(--t2);
+		.n {
+			font: 11px var(--sans);
+			color: var(--t4);
+			font-variant-numeric: tabular-nums;
+		}
+		&.none {
+			color: var(--t4);
+		}
+	}
+	.sq-st-row {
+		display: flex;
+		align-items: center;
+		height: 28px;
+		padding: 0 12px;
+		cursor: default;
+		color: var(--t2);
+		&:hover {
+			background: var(--fill-2);
+		}
+		&.sel {
+			background: var(--fill-3);
+			.sq-st-list:focus & {
+				background: var(--row-cur);
+			}
+		}
+	}
+	.sq-st-chev {
+		display: inline-flex;
+		flex: none;
+		width: 14px;
+		height: 14px;
+		color: var(--t4);
+		transition: transform 0.18s var(--out);
+		.ico {
+			width: 12px;
+			height: 12px;
+		}
+		&.off {
+			visibility: hidden;
+		}
+		.sq-st-row.open & {
+			transform: rotate(90deg);
+		}
+	}
+	.sq-st-ic {
+		display: inline-flex;
+		flex: none;
+		width: 14px;
+		height: 14px;
+		color: var(--t3);
+		.ico {
+			width: 14px;
+			height: 14px;
+		}
+		.sq-st-row.table & {
+			color: var(--accent-ink);
+		}
+	}
+	.sq-st-n {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		color: var(--t1);
+	}
+	.sq-st-row.field {
+		.sq-st-c.name {
+			padding-left: var(--sq-st-field);
+		}
+		.sq-st-n {
+			color: var(--t2);
+		}
+	}
+	.sq-st-c {
+		&.mono {
+			font: 11.5px var(--mono);
+			font-variant-numeric: tabular-nums;
+		}
+		&.sql.mono {
+			color: var(--t3);
+			user-select: text;
+		}
+		.sq-st-row.field &.sql {
+			color: var(--t4);
+		}
+		.sq-st-list.compact & {
+			&.sql {
+				display: none;
+			}
+			&.name {
+				flex: 1 1 0;
+				width: auto;
+				max-width: none;
+			}
+		}
+		.tn-sql.narrow &.type {
+			display: none;
+		}
+	}
+	@container sqlite-areas (width < 720px) {
+		.sq-st-c.type {
+			display: none;
+		}
+	}
 }

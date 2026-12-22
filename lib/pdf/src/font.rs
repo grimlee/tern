@@ -173,6 +173,417 @@ enum CidOrdering {
 	AdobeCjk,
 }
 
+/// Guard mode for legacy multibyte `encoding_rs` decoding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LegacyDecodeMode {
+	/// Pass all codespace-valid multibyte codes to the underlying decoder.
+	Standard,
+	/// `KSCpc-EUC-H`: only pass KS X 1001 2-byte codes (`trail >= 0xA1`) to
+	/// `EUC_KR`, leaving Mac Korean extension codes (`trail < 0xA1`) unmapped
+	/// instead of decoding them as unrelated Windows UHC Hangul.
+	MacKoreanEuc,
+}
+
+/// Predefined horizontal CJK `/Encoding` classification (ISO 32000-1 Table
+/// 118).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PredefinedCjkEncoding {
+	/// Not a predefined Unicode or horizontal legacy CJK `CMap` (`Identity-H`/
+	/// `V`, other `-V` vertical `CMap`s, custom `CMap` stream, or simple font).
+	None,
+	/// Fixed 2-byte BMP UCS-2 predefined Unicode `CMap`
+	/// (`Uni{GB,CNS,JIS,KS}-UCS2-H`/`V`).
+	Ucs2,
+	/// UTF-16BE predefined Unicode `CMap` with surrogate-pair support
+	/// (`Uni{GB,CNS,JIS,KS}-UTF16-H`/`V`).
+	Utf16,
+	/// UTF-32BE predefined horizontal Unicode `CMap`
+	/// (`Uni{GB,CNS,JIS,KS}-UTF32-H`).
+	Utf32,
+	/// Variable-length legacy horizontal CJK `CMap` (`GBK-EUC-H`, `90ms-RKSJ-H`,
+	/// `ETen-B5-H`, `KSCms-UHC-H`, `EUC-H`, etc.) with collection-specific
+	/// Unicode overrides (e.g. JIS `0x5C` -> `¥`, CID 326 half-width blank,
+	/// Mac single-byte extensions).
+	Legacy {
+		encoding:  &'static encoding_rs::Encoding,
+		overrides: &'static [(u32, char)],
+		mode:      LegacyDecodeMode,
+	},
+}
+
+impl PredefinedCjkEncoding {
+	/// Classifies a named Type 0 `/Encoding` and returns its matching `CMap`
+	/// (populated with each named horizontal Adobe `CMap`'s exact codespace and
+	/// ASCII / half-width katakana / Mac single-byte `begincidrange` entries)
+	/// and Unicode decoding mode.
+	fn parse(name: &str) -> (Self, CMap) {
+		if name.ends_with("-V") || name == "Identity-V" {
+			// Vertical CID mapping stays identity, but UCS-2/UTF-16 codes still
+			// carry their Unicode value for text and fallback glyphs.
+			let cjk = if name.contains("UTF16") {
+				Self::Utf16
+			} else if name.contains("UCS2") {
+				Self::Ucs2
+			} else {
+				Self::None
+			};
+			return (cjk, CMap::identity_v());
+		}
+		let Some(base) = name.strip_suffix("-H") else {
+			return (Self::None, CMap::identity_h());
+		};
+
+		// Predefined horizontal Unicode CMaps (UCS-2 / UTF-16 / UTF-32).
+		if name.contains("UTF32") {
+			let cmap = CMap::utf32_h().with_cid_ranges(unicode_cjk_cid_ranges(base));
+			return (Self::Utf32, cmap);
+		}
+		if name.contains("UTF16") {
+			let cmap = CMap::identity_h().with_cid_ranges(unicode_cjk_cid_ranges(base));
+			return (Self::Utf16, cmap);
+		}
+		if name.contains("UCS2") {
+			let cmap = CMap::identity_h().with_cid_ranges(unicode_cjk_cid_ranges(base));
+			return (Self::Ucs2, cmap);
+		}
+
+		// Simplified Chinese (Adobe-GB1): GB2312 / GBK / GB18030.
+		if base == "GBpc-EUC" {
+			// Mac GBpc-EUC defines 0x80 and 0xFD..=0xFF as 1-byte extension codes.
+			let cmap = CMap::predefined_codespace_h(&[
+				(1, [0x00, 0, 0, 0], [0x80, 0, 0, 0]),
+				(1, [0xfd, 0, 0, 0], [0xff, 0, 0, 0]),
+				(2, [0xa1, 0xa1, 0, 0], [0xfc, 0xfe, 0, 0]),
+			])
+			.with_cid_ranges(&[(0x20, 0x7e, 1), (0x80, 0x80, 7712), (0xfd, 0xff, 7713)]);
+			return (
+				Self::Legacy {
+					encoding:  encoding_rs::GBK,
+					overrides: &[(0x80, 'ü'), (0xfd, '©'), (0xfe, '™'), (0xff, '…')],
+					mode:      LegacyDecodeMode::Standard,
+				},
+				cmap,
+			);
+		}
+		if base == "GB-EUC" {
+			// Adobe GB-EUC-H two-byte codespace starts at <A1A1>, not <8140>.
+			let cmap = CMap::predefined_codespace_h(&[
+				(1, [0x00, 0, 0, 0], [0x80, 0, 0, 0]),
+				(2, [0xa1, 0xa1, 0, 0], [0xfe, 0xfe, 0, 0]),
+			])
+			.with_cid_ranges(&[(0x20, 0x20, 7716), (0x21, 0x7e, 814)]);
+			return (
+				Self::Legacy {
+					encoding:  encoding_rs::GBK,
+					overrides: &[],
+					mode:      LegacyDecodeMode::Standard,
+				},
+				cmap,
+			);
+		}
+		if matches!(base, "GBK-EUC" | "GBKp-EUC") {
+			let cid_ranges: &[(u32, u32, u32)] = match base {
+				// GBK-EUC maps space (0x20) -> 7716 and !..~ (0x21..=0x7E) ->
+				// 814..=907.
+				"GBK-EUC" => &[(0x20, 0x20, 7716), (0x21, 0x7e, 814)],
+				// GBKp-EUC maps 0x20..=0x7E -> 1..=95.
+				_ => &[(0x20, 0x7e, 1)],
+			};
+			let cmap = CMap::predefined_codespace_h(&[
+				(1, [0x00, 0, 0, 0], [0x80, 0, 0, 0]),
+				(2, [0x81, 0x40, 0, 0], [0xfe, 0xfe, 0, 0]),
+			])
+			.with_cid_ranges(cid_ranges);
+			return (
+				Self::Legacy {
+					encoding:  encoding_rs::GBK,
+					overrides: &[],
+					mode:      LegacyDecodeMode::Standard,
+				},
+				cmap,
+			);
+		}
+		if base == "GBK2K" {
+			let cmap = CMap::predefined_codespace_h(&[
+				(1, [0x00, 0, 0, 0], [0x80, 0, 0, 0]),
+				(2, [0x81, 0x40, 0, 0], [0xfe, 0xfe, 0, 0]),
+				(4, [0x81, 0x30, 0x81, 0x30], [0xfe, 0x39, 0xfe, 0x39]),
+			])
+			.with_cid_ranges(&[(0x20, 0x7e, 1)]);
+			return (
+				Self::Legacy {
+					encoding:  encoding_rs::GB18030,
+					overrides: &[],
+					mode:      LegacyDecodeMode::Standard,
+				},
+				cmap,
+			);
+		}
+
+		// Traditional Chinese (Adobe-CNS1): Big5 / HKSCS.
+		if base == "B5pc" {
+			// Mac B5pc defines 0x80 and 0xFD..=0xFF as 1-byte extension codes.
+			let cmap = CMap::predefined_codespace_h(&[
+				(1, [0x00, 0, 0, 0], [0x80, 0, 0, 0]),
+				(1, [0xfd, 0, 0, 0], [0xff, 0, 0, 0]),
+				(2, [0xa1, 0x40, 0, 0], [0xfc, 0x7e, 0, 0]),
+				(2, [0xa1, 0xa1, 0, 0], [0xfc, 0xfe, 0, 0]),
+			])
+			.with_cid_ranges(&[(0x20, 0x7e, 1), (0x80, 0x80, 61), (0xfd, 0xff, 96)]);
+			return (
+				Self::Legacy {
+					encoding:  encoding_rs::BIG5,
+					overrides: &[(0x80, '\\'), (0xfd, '©'), (0xfe, '™'), (0xff, '…')],
+					mode:      LegacyDecodeMode::Standard,
+				},
+				cmap,
+			);
+		}
+		if matches!(base, "HKscs-B5" | "ETen-B5" | "ETenms-B5") {
+			let cid_ranges: &[(u32, u32, u32)] = match base {
+				// ETen-B5 maps 0x20..=0x7E -> 13648..=13742 (half-width fixed).
+				"ETen-B5" => &[(0x20, 0x7e, 13648)],
+				// HKscs-B5 and ETenms-B5 map 0x20..=0x7E -> 1..=95.
+				_ => &[(0x20, 0x7e, 1)],
+			};
+			let lead_low = if base == "HKscs-B5" { 0x87 } else { 0xa1 };
+			let cmap = CMap::predefined_codespace_h(&[
+				(1, [0x00, 0, 0, 0], [0x80, 0, 0, 0]),
+				(2, [lead_low, 0x40, 0, 0], [0xfe, 0xfe, 0, 0]),
+			])
+			.with_cid_ranges(cid_ranges);
+			return (
+				Self::Legacy {
+					encoding:  encoding_rs::BIG5,
+					overrides: &[],
+					mode:      LegacyDecodeMode::Standard,
+				},
+				cmap,
+			);
+		}
+
+		// Japanese (Adobe-Japan1): Shift-JIS / RKSJ.
+		if matches!(
+			base,
+			"83pv-RKSJ"
+				| "90ms-RKSJ"
+				| "90msp-RKSJ"
+				| "90pv-RKSJ"
+				| "78-RKSJ"
+				| "78ms-RKSJ"
+				| "Add-RKSJ"
+				| "Ext-RKSJ"
+				| "RKSJ"
+		) {
+			let cid_ranges: &[(u32, u32, u32)] = match base {
+				// Mac 83pv-RKSJ / 90pv-RKSJ: proportional Latin + 0x80, 0xFD..=0xFF
+				// extensions.
+				"83pv-RKSJ" | "90pv-RKSJ" => &[
+					(0x20, 0x7e, 1),
+					(0x80, 0x80, 97),
+					(0xa0, 0xdf, 326),
+					(0xfd, 0xfd, 152),
+					(0xfe, 0xfe, 228),
+					(0xff, 0xff, 124),
+				],
+				// Proportional Shift-JIS (90msp-RKSJ).
+				"90msp-RKSJ" => &[(0x20, 0x7e, 1), (0xa0, 0xdf, 326)],
+				// 90ms-RKSJ and 78ms-RKSJ map 0x20..=0x7D -> 231..=324, 0x7E ->
+				// 631.
+				"90ms-RKSJ" | "78ms-RKSJ" => &[(0x20, 0x7d, 231), (0x7e, 0x7e, 631), (0xa0, 0xdf, 326)],
+				// 78-RKSJ, Add-RKSJ, Ext-RKSJ, RKSJ map 0x20..=0x7E -> 231..=325.
+				_ => &[(0x20, 0x7e, 231), (0xa0, 0xdf, 326)],
+			};
+			// 0xA0 -> CID 326 is Adobe-Japan1's half-width katakana blank
+			// (`Katakana` CMap 0x20); WHATWG Shift-JIS rejects 0xA0 and
+			// Adobe-Japan1-UCS2's legacy U+FF60 would draw `｠`.
+			let overrides: &[(u32, char)] = match base {
+				"83pv-RKSJ" | "90pv-RKSJ" => {
+					&[(0x5c, '¥'), (0x80, '\\'), (0xa0, ' '), (0xfd, '©'), (0xfe, '™'), (0xff, '…')]
+				},
+				"90msp-RKSJ" | "90ms-RKSJ" | "78ms-RKSJ" => &[(0x5c, '¥'), (0xa0, ' ')],
+				_ => &[(0x5c, '¥'), (0x7e, '‾'), (0xa0, ' ')],
+			};
+			let is_mac_pv = matches!(base, "83pv-RKSJ" | "90pv-RKSJ");
+			let codespaces: &[(usize, [u8; 4], [u8; 4])] = if is_mac_pv {
+				&[
+					(1, [0x00, 0, 0, 0], [0x80, 0, 0, 0]),
+					(1, [0xa0, 0, 0, 0], [0xdf, 0, 0, 0]),
+					(1, [0xfd, 0, 0, 0], [0xff, 0, 0, 0]),
+					(2, [0x81, 0x40, 0, 0], [0x9f, 0xfc, 0, 0]),
+					(2, [0xe0, 0x40, 0, 0], [0xfc, 0xfc, 0, 0]),
+				]
+			} else {
+				&[
+					(1, [0x00, 0, 0, 0], [0x80, 0, 0, 0]),
+					(1, [0xa0, 0, 0, 0], [0xdf, 0, 0, 0]),
+					(2, [0x81, 0x40, 0, 0], [0x9f, 0xfc, 0, 0]),
+					(2, [0xe0, 0x40, 0, 0], [0xfc, 0xfc, 0, 0]),
+				]
+			};
+			let cmap = CMap::predefined_codespace_h(codespaces).with_cid_ranges(cid_ranges);
+			return (
+				Self::Legacy {
+					encoding: encoding_rs::SHIFT_JIS,
+					overrides,
+					mode: LegacyDecodeMode::Standard,
+				},
+				cmap,
+			);
+		}
+
+		// Japanese (Adobe-Japan1): EUC-JP.
+		if matches!(base, "EUC" | "78-EUC") {
+			let cmap = CMap::predefined_codespace_h(&[
+				(1, [0x00, 0, 0, 0], [0x7f, 0, 0, 0]),
+				(2, [0x8e, 0xa0, 0, 0], [0x8e, 0xdf, 0, 0]),
+				(2, [0xa1, 0xa1, 0, 0], [0xfe, 0xfe, 0, 0]),
+				(3, [0x8f, 0xa1, 0xa1, 0], [0x8f, 0xfe, 0xfe, 0]),
+			])
+			.with_cid_ranges(&[(0x20, 0x7e, 231), (0x8ea0, 0x8edf, 326)]);
+			return (
+				Self::Legacy {
+					encoding:  encoding_rs::EUC_JP,
+					// 0x8EA0 -> CID 326 is Adobe-Japan1's half-width katakana blank.
+					overrides: &[(0x5c, '¥'), (0x7e, '‾'), (0x8ea0, ' ')],
+					mode:      LegacyDecodeMode::Standard,
+				},
+				cmap,
+			);
+		}
+
+		// Korean (Adobe-Korea1): EUC-KR / UHC.
+		if base == "KSCpc-EUC" {
+			// Mac KSCpc-EUC defines 0x00..=0x84 and 0xFE..=0xFF as 1-byte codes
+			// (0x81 -> CID 96 '₩', 0x82 -> '‐', 0x83 -> '©', 0xFE -> '™', 0xFF ->
+			// '⋯'). Two-byte codes with trail < 0xA1 are Mac Korean extensions
+			// (not Windows UHC), guarded by `LegacyDecodeMode::MacKoreanEuc`.
+			let cmap = CMap::predefined_codespace_h(&[
+				(1, [0x00, 0, 0, 0], [0x84, 0, 0, 0]),
+				(1, [0xfe, 0, 0, 0], [0xff, 0, 0, 0]),
+				(2, [0xa1, 0x41, 0, 0], [0xfd, 0xfe, 0, 0]),
+			])
+			.with_cid_ranges(&[(0x20, 0x7e, 1), (0x81, 0x83, 96), (0xfe, 0xff, 99)]);
+			return (
+				Self::Legacy {
+					encoding:  encoding_rs::EUC_KR,
+					overrides: &[(0x81, '₩'), (0x82, '‐'), (0x83, '©'), (0xfe, '™'), (0xff, '⋯')],
+					mode:      LegacyDecodeMode::MacKoreanEuc,
+				},
+				cmap,
+			);
+		}
+		if base == "KSC-EUC" {
+			// Adobe KSC-EUC-H two-byte codespace starts at <A1A1>, not <8141>.
+			let cmap = CMap::predefined_codespace_h(&[
+				(1, [0x00, 0, 0, 0], [0x80, 0, 0, 0]),
+				(2, [0xa1, 0xa1, 0, 0], [0xfe, 0xfe, 0, 0]),
+			])
+			.with_cid_ranges(&[(0x20, 0x7e, 8094)]);
+			return (
+				Self::Legacy {
+					encoding:  encoding_rs::EUC_KR,
+					overrides: &[],
+					mode:      LegacyDecodeMode::Standard,
+				},
+				cmap,
+			);
+		}
+		if matches!(base, "KSCms-UHC" | "KSCms-UHC-HW") {
+			let cid_ranges: &[(u32, u32, u32)] = match base {
+				// KSCms-UHC-HW maps 0x20..=0x7E -> 8094..=8188.
+				"KSCms-UHC-HW" => &[(0x20, 0x7e, 8094)],
+				// KSCms-UHC maps 0x20..=0x7E -> 1..=95.
+				_ => &[(0x20, 0x7e, 1)],
+			};
+			let cmap = CMap::predefined_codespace_h(&[
+				(1, [0x00, 0, 0, 0], [0x80, 0, 0, 0]),
+				(2, [0x81, 0x41, 0, 0], [0xfe, 0xfe, 0, 0]),
+			])
+			.with_cid_ranges(cid_ranges);
+			return (
+				Self::Legacy {
+					encoding:  encoding_rs::EUC_KR,
+					overrides: &[],
+					mode:      LegacyDecodeMode::Standard,
+				},
+				cmap,
+			);
+		}
+
+		(Self::None, CMap::identity_h())
+	}
+
+	/// Decodes a character code to Unicode using the predefined encoding rules.
+	fn decode_unicode(self, code: u32, byte_len: usize) -> Option<String> {
+		match self {
+			Self::None => None,
+			Self::Ucs2 | Self::Utf32 => char::from_u32(code).map(|ch| ch.to_string()),
+			Self::Utf16 => {
+				if byte_len == 4 {
+					let hi = (code >> 16) & 0xffff;
+					let lo = code & 0xffff;
+					if (0xd800..=0xdbff).contains(&hi) && (0xdc00..=0xdfff).contains(&lo) {
+						let scalar = 0x10000 + ((hi - 0xd800) << 10) + (lo - 0xdc00);
+						return char::from_u32(scalar).map(|ch| ch.to_string());
+					}
+					return None;
+				}
+				char::from_u32(code).map(|ch| ch.to_string())
+			},
+			Self::Legacy { encoding, overrides, mode } => {
+				if let Some(&(_, ch)) = overrides.iter().find(|&&(c, _)| c == code) {
+					return Some(ch.to_string());
+				}
+				if byte_len == 1 && (0x20..=0x7e).contains(&code) {
+					return char::from_u32(code).map(|ch| ch.to_string());
+				}
+				if mode == LegacyDecodeMode::MacKoreanEuc && byte_len == 2 && (code & 0xff) < 0xa1 {
+					return None;
+				}
+				let mut buf = [0u8; 4];
+				let len = byte_len.clamp(1, 4);
+				for i in 0..len {
+					buf[len - 1 - i] = (code >> (i * 8)) as u8;
+				}
+				let (decoded, had_errors) = encoding.decode_without_bom_handling(&buf[..len]);
+				if had_errors {
+					return None;
+				}
+				Some(decoded.into_owned())
+			},
+		}
+	}
+}
+
+/// Returns the official Adobe ASCII and Japanese half-width katakana
+/// `begincidrange` entries for predefined Unicode CJK `CMap`s
+/// (`UniGB-*`, `UniCNS-*`, `UniJIS-*`, `UniKS-*`).
+fn unicode_cjk_cid_ranges(base: &str) -> &'static [(u32, u32, u32)] {
+	if base.starts_with("UniJIS") {
+		if base.contains("-HW") {
+			&[(0x20, 0x5b, 231), (0x5c, 0x5c, 8719), (0x5d, 0x7e, 292), (0xff61, 0xff9f, 327)]
+		} else if base.contains("UCS2") {
+			&[(0x20, 0x5b, 1), (0x5c, 0x5c, 97), (0x5d, 0x7e, 62), (0xff61, 0xff9f, 327)]
+		} else {
+			// UniJIS-UTF16, UniJIS2004-UTF16, UniJIS-UTF32.
+			&[
+				(0x20, 0x5b, 1),
+				(0x5c, 0x5c, 97),
+				(0x5d, 0x7b, 62),
+				(0x7c, 0x7c, 99),
+				(0x7d, 0x7d, 94),
+				(0x7e, 0x7e, 100),
+				(0xff61, 0xff9f, 327),
+			]
+		}
+	} else if base.starts_with("UniGB") || base.starts_with("UniCNS") || base.starts_with("UniKS") {
+		&[(0x20, 0x7e, 1)]
+	} else {
+		&[]
+	}
+}
+
 /// Cached per-byte decode entry (`0..=255`) for a simple PDF font.
 #[derive(Clone, Debug)]
 struct SimpleGlyphCache {
@@ -193,7 +604,7 @@ pub struct PdfFont {
 	encoding:              FontEncoding,
 	cmap:                  Option<CMap>,
 	to_unicode:            Option<CMap>,
-	utf16_encoding_hint:   bool,
+	predefined_cjk:        PredefinedCjkEncoding,
 	cid_ordering:          CidOrdering,
 	cid_to_gid:            CidToGidMap,
 	widths:                WidthTable,
@@ -281,21 +692,16 @@ impl PdfFont {
 
 		// Parse /Encoding (simple fonts vs Type0 CMap).
 		let mut cmap = None;
-		let mut utf16_encoding_hint = false;
+		let mut predefined_cjk = PredefinedCjkEncoding::None;
 		let mut has_explicit_encoding = false;
 		let encoding = if kind == FontKind::Type0 {
 			if let Some(enc_obj) = dict.get("Encoding") {
 				let obj_ref = enc_obj.as_ref();
 				if let Ok(resolved) = xref.resolve(enc_obj) {
 					if let Some(name) = resolved.as_name() {
-						if name.contains("UTF16") || name.contains("UCS2") {
-							utf16_encoding_hint = true;
-						}
-						cmap = Some(if name.ends_with("-V") || name == "Identity-V" {
-							CMap::identity_v()
-						} else {
-							CMap::identity_h()
-						});
+						let (cjk, parsed_cmap) = PredefinedCjkEncoding::parse(name);
+						predefined_cjk = cjk;
+						cmap = Some(parsed_cmap);
 					} else if let Some(stream) = resolved.as_stream()
 						&& let Ok(bytes) = xref.resolve_stream_bytes(stream, obj_ref)
 					{
@@ -464,7 +870,7 @@ impl PdfFont {
 			encoding,
 			cmap,
 			to_unicode,
-			utf16_encoding_hint,
+			predefined_cjk,
 			cid_ordering,
 			cid_to_gid,
 			widths,
@@ -607,22 +1013,67 @@ impl PdfFont {
 
 	/// Decodes a string for composite `Type0` fonts.
 	fn decode_type0_string(&self, bytes: &[u8]) -> Vec<DecodedChar> {
-		let codes = if let Some(ref cmap) = self.cmap {
-			cmap.decode_codes(bytes)
+		let codes = if let Some(cmap) = &self.cmap {
+			cmap.decode_codes_checked(bytes)
 		} else {
-			bytes.iter().map(|&b| (u32::from(b), 1)).collect()
+			bytes
+				.iter()
+				.map(|&b| crate::cmap::DecodedCode { code: u32::from(b), len: 1, valid: true })
+				.collect()
 		};
 
+		let is_utf16 = self.predefined_cjk == PredefinedCjkEncoding::Utf16;
 		let mut out = Vec::with_capacity(codes.len());
-		for (code, byte_len) in codes {
-			let cid = self
-				.cmap
-				.as_ref()
-				.and_then(|c| c.lookup_cid(code))
-				.unwrap_or(code);
-			let glyph_id = self.resolve_cid_gid(cid);
-			let unicode = self.type0_to_unicode(code, cid, glyph_id);
-			let width_em = self.cid_width_em(cid, glyph_id);
+		let mut i = 0;
+		while i < codes.len() {
+			let entry = codes[i];
+			i += 1;
+			if !entry.valid {
+				// ISO 32000-1 §9.7.6.3 recovery consumed an out-of-codespace or
+				// truncated byte sequence: do not manufacture text or index `/W`
+				// with the partial code.
+				out.push(DecodedChar {
+					code:     entry.code,
+					unicode:  String::new(),
+					width_em: self.cid_width_em(None, 0),
+					glyph_id: 0,
+					is_space: false,
+				});
+				continue;
+			}
+
+			let mut code = entry.code;
+			let mut byte_len = entry.len;
+			// Combine UTF-16BE surrogate pairs into their packed 4-byte code so
+			// `/ToUnicode` lookups see the original 4-byte code while
+			// `PredefinedCjkEncoding::Utf16` derives the supplementary scalar.
+			if is_utf16
+				&& byte_len == 2
+				&& (0xd800..=0xdbff).contains(&code)
+				&& let Some(&next) = codes.get(i)
+				&& next.valid
+				&& next.len == 2
+				&& (0xdc00..=0xdfff).contains(&next.code)
+			{
+				code = (code << 16) | next.code;
+				byte_len = 4;
+				i += 1;
+			}
+
+			let mapped_cid = if self.predefined_cjk == PredefinedCjkEncoding::None {
+				Some(
+					self
+						.cmap
+						.as_ref()
+						.and_then(|c| c.lookup_cid(code))
+						.unwrap_or(code),
+				)
+			} else {
+				self.cmap.as_ref().and_then(|c| c.lookup_cid(code))
+			};
+			let glyph_id = mapped_cid.map_or(0, |cid| self.resolve_cid_gid(cid));
+			let unicode = self.type0_to_unicode(code, byte_len, mapped_cid.unwrap_or(0), glyph_id);
+			let width_em = self.cid_width_em(mapped_cid, glyph_id);
 			out.push(DecodedChar {
 				code,
 				unicode,
@@ -685,18 +1136,16 @@ impl PdfFont {
 	}
 
 	/// Maps a composite `Type0` character code to Unicode.
-	fn type0_to_unicode(&self, code: u32, cid: u32, glyph_id: u16) -> String {
-		if let Some(ref tu) = self.to_unicode
+	fn type0_to_unicode(&self, code: u32, byte_len: usize, cid: u32, glyph_id: u16) -> String {
+		if let Some(tu) = &self.to_unicode
 			&& let Some(s) = tu.lookup_unicode(code)
 		{
 			return s.to_owned();
 		}
-		if self.utf16_encoding_hint
-			&& let Some(ch) = char::from_u32(code)
-		{
-			return ch.to_string();
+		if let Some(s) = self.predefined_cjk.decode_unicode(code, byte_len) {
+			return s;
 		}
-		if let EmbeddedFont::Sfnt { ref gid_to_unicode, .. } = self.embedded
+		if let EmbeddedFont::Sfnt { gid_to_unicode, .. } = &self.embedded
 			&& glyph_id != 0
 			&& let Some(&ch) = gid_to_unicode.get(&glyph_id)
 		{
@@ -894,20 +1343,24 @@ impl PdfFont {
 	}
 
 	/// Computes horizontal advance width in em units for a composite `CIDFont`
-	/// character.
-	fn cid_width_em(&self, cid: u32, glyph_id: u16) -> f32 {
-		let WidthTable::Composite { default_width, ref singles, ref ranges } = self.widths else {
+	/// character. When `cid` is `None` (an unmapped multibyte code or recovered
+	/// invalid byte sequence), uses `/DW` directly instead of indexing `/W`
+	/// with a raw codepoint.
+	fn cid_width_em(&self, cid: Option<u32>, glyph_id: u16) -> f32 {
+		let WidthTable::Composite { default_width, singles, ranges } = &self.widths else {
 			return 1.0;
 		};
-		if let Some(&w) = singles.get(&cid) {
-			return w / 1000.0;
-		}
-		for &(lo, hi, w) in ranges {
-			if cid >= lo && cid <= hi {
+		if let Some(cid) = cid {
+			if let Some(&w) = singles.get(&cid) {
 				return w / 1000.0;
 			}
+			for &(lo, hi, w) in ranges {
+				if cid >= lo && cid <= hi {
+					return w / 1000.0;
+				}
+			}
 		}
-		if default_width > 0.0 {
+		if cid.is_none() || *default_width > 0.0 {
 			return default_width / 1000.0;
 		}
 		self.embedded_advance_em(glyph_id).unwrap_or(1.0)
@@ -1468,8 +1921,8 @@ fn sfnt_checksum(data: &[u8]) -> u32 {
 	sum
 }
 
-/// Parses `/DW` and `/W` width entries from a `CIDFont` dictionary (ISO 32000-1
-/// §9.7.4.3).
+/// Parses `/DW` and `/W` width tables from a `CIDFont` dictionary
+/// (ISO 32000-1 §9.7.4.3).
 fn parse_cid_widths(cid_dict: Option<&Dict>, xref: &XRef) -> WidthTable {
 	let Some(dict) = cid_dict else {
 		return WidthTable::Composite {
@@ -1479,29 +1932,29 @@ fn parse_cid_widths(cid_dict: Option<&Dict>, xref: &XRef) -> WidthTable {
 		};
 	};
 
+	let mut singles: HashMap<u32, f32> = HashMap::default();
+	let mut ranges: Vec<(u32, u32, f32)> = Vec::new();
+
 	let default_width = dict
 		.get("DW")
 		.and_then(|o| xref.resolve(o).ok())
 		.and_then(|o| o.as_f32())
 		.unwrap_or(1000.0);
 
-	let mut singles: HashMap<u32, f32> = HashMap::default();
-	let mut ranges: Vec<(u32, u32, f32)> = Vec::new();
-
 	if let Some(w_obj) = dict.get("W")
 		&& let Ok(Some(arr)) = xref.resolve_array(w_obj)
 	{
 		let mut i = 0;
 		while i + 1 < arr.len() {
-			let Some(c_first) = xref.resolve(&arr[i]).ok().and_then(|o| o.as_i64()) else {
+			let Some(c_first) = xref
+				.resolve(&arr[i])
+				.ok()
+				.and_then(|o| o.as_i64())
+				.and_then(|v| u32::try_from(v).ok())
+			else {
 				i += 1;
 				continue;
 			};
-			if c_first < 0 {
-				i += 1;
-				continue;
-			}
-			let c_first = c_first as u32;
 			let Ok(second) = xref.resolve(&arr[i + 1]) else {
 				i += 2;
 				continue;
@@ -1509,19 +1962,22 @@ fn parse_cid_widths(cid_dict: Option<&Dict>, xref: &XRef) -> WidthTable {
 			if let Some(sub_arr) = second.as_array() {
 				// Form 1: `c [ w1 w2 ... wn ]`.
 				for (off, item) in sub_arr.iter().enumerate() {
+					let Some(cid) = u32::try_from(off).ok().and_then(|o| c_first.checked_add(o)) else {
+						break;
+					};
 					if let Some(w) = xref.resolve(item).ok().and_then(|o| o.as_f32()) {
-						singles.insert(c_first + off as u32, w);
+						singles.insert(cid, w);
 					}
 				}
 				i += 2;
-			} else if let Some(c_last) = second.as_i64()
+			} else if let Some(c_last) = second.as_i64().and_then(|v| u32::try_from(v).ok())
 				&& i + 2 < arr.len()
 			{
 				// Form 2: `c_first c_last w`.
 				if let Some(w) = xref.resolve(&arr[i + 2]).ok().and_then(|o| o.as_f32())
-					&& c_last >= i64::from(c_first)
+					&& c_last >= c_first
 				{
-					ranges.push((c_first, c_last as u32, w));
+					ranges.push((c_first, c_last, w));
 				}
 				i += 3;
 			} else {
@@ -1639,6 +2095,25 @@ fn classify_fallback(
 		|| lower.contains("cmbx")
 		|| lower.contains("cmti")
 		|| lower.contains("cmmi")
+		|| lower.contains("stsong")
+		|| lower.contains("songti")
+		|| lower.contains("simsun")
+		|| lower.contains("nsimsun")
+		|| lower.contains("fangsong")
+		|| lower.contains("kaiti")
+		|| lower
+			.split_once('+')
+			.map_or(lower.as_str(), |(_, rest)| rest)
+			.starts_with("msung")
+		|| lower.contains("mingliu")
+		|| lower.contains("pmingliu")
+		|| lower.contains("mincho")
+		|| lower.contains("ryumin")
+		|| lower.contains("heiseimin")
+		|| lower.contains("batang")
+		|| lower.contains("myeongjo")
+		|| lower.contains("sourcehanserif")
+		|| lower.contains("notoserifcjk")
 	{
 		FallbackFamily::Serif
 	} else {
@@ -2521,5 +2996,314 @@ mod tests {
 		let decoded2 = font2.decode_string(&[0x00, 0x35, 0x00, 0x49, 0x00, 0x4a, 0x00, 0x54]);
 		let text2: String = decoded2.iter().map(|c| c.unicode.as_str()).collect();
 		assert_eq!(text2, "This");
+	}
+
+	#[test]
+	fn predefined_unicode_cjk_cmap_maps_ascii_widths_and_surrogates() {
+		let xref = dummy_xref();
+		let mut csi = Dict::new();
+		csi.insert("Registry", Object::String(b"Adobe".to_vec()));
+		csi.insert("Ordering", Object::String(b"GB1".to_vec()));
+		csi.insert("Supplement", Object::Int(0));
+
+		// Adobe-GB1 CIDs: 34='A' (684), 45='L' (526), 74='i' (241).
+		let mut desc_font = Dict::new();
+		desc_font.insert("Subtype", Object::Name("CIDFontType0".into()));
+		desc_font.insert("BaseFont", Object::Name("STSong-Light".into()));
+		desc_font.insert("CIDSystemInfo", Object::Dict(csi));
+		desc_font.insert("DW", Object::Int(1000));
+		desc_font.insert(
+			"W",
+			Object::Array(vec![
+				Object::Int(34),
+				Object::Array(vec![Object::Int(684)]),
+				Object::Int(45),
+				Object::Array(vec![Object::Int(526)]),
+				Object::Int(74),
+				Object::Array(vec![Object::Int(241)]),
+			]),
+		);
+
+		let mut type0 = Dict::new();
+		type0.insert("Subtype", Object::Name("Type0".into()));
+		type0.insert("BaseFont", Object::Name("STSong-Light".into()));
+		type0.insert("Encoding", Object::Name("UniGB-UTF16-H".into()));
+		type0.insert("DescendantFonts", Object::Array(vec![Object::Dict(desc_font.clone())]));
+
+		let font = PdfFont::parse(&type0, &xref).unwrap();
+		assert_eq!(font.fallback().family, FallbackFamily::Serif);
+
+		// UTF-16BE: "LiA中𠀀" (including surrogate pair D840 DC00 for U+20000).
+		let bytes = [0x00, b'L', 0x00, b'i', 0x00, b'A', 0x4e, 0x2d, 0xd8, 0x40, 0xdc, 0x00];
+		let decoded = font.decode_string(&bytes);
+		let text: String = decoded.iter().map(|c| c.unicode.as_str()).collect();
+		assert_eq!(text, "LiA中\u{20000}");
+		assert_eq!(decoded[4].code, 0xd840_dc00);
+		assert!((decoded[0].width_em - 0.526).abs() < 1e-4);
+		assert!((decoded[1].width_em - 0.241).abs() < 1e-4);
+		assert!((decoded[2].width_em - 0.684).abs() < 1e-4);
+		assert!((decoded[3].width_em - 1.0).abs() < 1e-4);
+		assert!((decoded[4].width_em - 1.0).abs() < 1e-4);
+
+		// Explicit /ToUnicode keyed by the packed 4-byte UTF-16BE code <D840DC87>
+		// must take precedence over the surrogate fallback.
+		let tu_cmap = b"3 begincodespacerange\n<0000> <D7FF>\n<E000> <FFFF>\n<D800DC00> <DBFFDFFF>\nendcodespacerange\n1 beginbfchar\n<D840DC87> <0041>\nendbfchar\n";
+		let mut type0_tu = type0.clone();
+		type0_tu.insert(
+			"ToUnicode",
+			Object::Stream(crate::object::Stream {
+				dict:   Dict::new(),
+				data:   Arc::from(tu_cmap.as_slice()),
+				offset: 0,
+				len:    tu_cmap.len(),
+			}),
+		);
+		let font_tu = PdfFont::parse(&type0_tu, &xref).unwrap();
+		let tu_decoded = font_tu.decode_string(&[0xd8, 0x40, 0xdc, 0x87]);
+		assert_eq!(tu_decoded.len(), 1);
+		assert_eq!(tu_decoded[0].unicode, "A");
+
+		// Truncated UTF-32BE bytes (<000041>) must be consumed by recovery
+		// without manufacturing 'A' or applying CID 34's `/W` width.
+		let mut utf32_type0 = type0.clone();
+		utf32_type0.insert("Encoding", Object::Name("UniGB-UTF32-H".into()));
+		let utf32_font = PdfFont::parse(&utf32_type0, &xref).unwrap();
+		let trunc = utf32_font.decode_string(&[0x00, 0x00, 0x00, b'A', 0x00, 0x00, b'A']);
+		assert_eq!(trunc.len(), 2);
+		assert_eq!(trunc[0].unicode, "A");
+		assert!((trunc[0].width_em - 0.684).abs() < 1e-4);
+		assert_eq!(trunc[1].unicode, "");
+		assert!((trunc[1].width_em - 1.0).abs() < 1e-4);
+
+		// Zero horizontal default width (/DW 0) for an unmapped predefined code
+		// (e.g. combining accent U+0301) must be preserved.
+		let mut desc_zero = desc_font;
+		desc_zero.insert("DW", Object::Int(0));
+		let mut horiz_zero_dict = type0;
+		horiz_zero_dict.insert("DescendantFonts", Object::Array(vec![Object::Dict(desc_zero)]));
+		let horiz_zero = PdfFont::parse(&horiz_zero_dict, &xref).unwrap();
+		let hz = horiz_zero.decode_string(&[0x03, 0x01]);
+		assert!(hz[0].width_em.abs() < 1e-4);
+	}
+
+	#[test]
+	fn predefined_legacy_cjk_cmaps_decode_mixed_ascii_and_multibyte() {
+		let xref = dummy_xref();
+		let make_font = |base: &str, encoding: &str, w: Vec<Object>| {
+			let mut desc_font = Dict::new();
+			desc_font.insert("Subtype", Object::Name("CIDFontType0".into()));
+			desc_font.insert("BaseFont", Object::Name(base.into()));
+			desc_font.insert("DW", Object::Int(1000));
+			if !w.is_empty() {
+				desc_font.insert("W", Object::Array(w));
+			}
+			let mut type0 = Dict::new();
+			type0.insert("Subtype", Object::Name("Type0".into()));
+			type0.insert("BaseFont", Object::Name(base.into()));
+			type0.insert("Encoding", Object::Name(encoding.into()));
+			type0.insert("DescendantFonts", Object::Array(vec![Object::Dict(desc_font)]));
+			PdfFont::parse(&type0, &xref).unwrap()
+		};
+
+		// GBK-EUC-H: Adobe-GB1 maps 0x20 -> CID 7716 and 0x21..=0x7E -> 814..=907
+		// ('A' -> 846).
+		let gbk = make_font("SimSun", "GBK-EUC-H", vec![
+			Object::Int(846),
+			Object::Array(vec![Object::Int(500)]),
+			Object::Int(7716),
+			Object::Array(vec![Object::Int(500)]),
+		]);
+		assert_eq!(gbk.fallback().family, FallbackFamily::Serif);
+		let gbk_decoded = gbk.decode_string(&[b'A', b' ', 0xd6, 0xd0, 0xce, 0xc4, b' ', b'B']);
+		let gbk_text: String = gbk_decoded.iter().map(|c| c.unicode.as_str()).collect();
+		assert_eq!(gbk_text, "A 中文 B");
+		assert!((gbk_decoded[0].width_em - 0.500).abs() < 1e-4);
+		assert!(gbk_decoded[1].is_space);
+		assert!((gbk_decoded[1].width_em - 0.500).abs() < 1e-4);
+		assert!((gbk_decoded[2].width_em - 1.0).abs() < 1e-4);
+
+		// GBK2K-H: Adobe-GB1 proportional 0x20..=0x7E -> CID 1..=95 ('A' -> 34).
+		let gbk2k = make_font("STSong-Light", "GBK2K-H", vec![
+			Object::Int(1),
+			Object::Array(vec![Object::Int(207)]),
+			Object::Int(34),
+			Object::Array(vec![Object::Int(684)]),
+		]);
+		let gbk2k_decoded = gbk2k.decode_string(b"A ");
+		assert!((gbk2k_decoded[0].width_em - 0.684).abs() < 1e-4);
+		assert!((gbk2k_decoded[1].width_em - 0.207).abs() < 1e-4);
+
+		// GB-EUC-H has two-byte codespace <A1A1>..<FEFE> (distinct from GBK-EUC-H
+		// <8140>..<FEFE>): out-of-codespace 0x81 recovers cleanly before 'A'.
+		let gb_euc = make_font("SimSun", "GB-EUC-H", vec![
+			Object::Int(846),
+			Object::Array(vec![Object::Int(500)]),
+		]);
+		let gb_euc_decoded = gb_euc.decode_string(&[0x81, b'A']);
+		assert_eq!(gb_euc_decoded.len(), 2);
+		assert_eq!(gb_euc_decoded[0].unicode, "");
+		assert!((gb_euc_decoded[0].width_em - 1.0).abs() < 1e-4);
+		assert_eq!(gb_euc_decoded[1].unicode, "A");
+		assert!((gb_euc_decoded[1].width_em - 0.5).abs() < 1e-4);
+
+		// 90ms-RKSJ-H (Shift-JIS): 0x20..=0x7D -> 231..=324 ('A' -> 264), 0x7E ->
+		// 631, 0xA0..=0xDF -> 326..=389 (0xA0 half-width blank -> 326, 0xB1 'ｱ'
+		// -> 343).
+		let sjis = make_font("HeiseiMin-W3", "90ms-RKSJ-H", vec![
+			Object::Int(264),
+			Object::Array(vec![Object::Int(500)]),
+			Object::Int(326),
+			Object::Array(vec![Object::Int(500)]),
+			Object::Int(343),
+			Object::Array(vec![Object::Int(500)]),
+			Object::Int(631),
+			Object::Array(vec![Object::Int(500)]),
+		]);
+		assert_eq!(sjis.fallback().family, FallbackFamily::Serif);
+		let sjis_decoded = sjis.decode_string(&[b'A', b'~', 0x93, 0xfa, 0x96, 0x7b, 0xa0, 0xb1]);
+		let sjis_text: String = sjis_decoded.iter().map(|c| c.unicode.as_str()).collect();
+		assert_eq!(sjis_text, "A~日本 ｱ");
+		assert!((sjis_decoded[0].width_em - 0.5).abs() < 1e-4);
+		assert!((sjis_decoded[1].width_em - 0.5).abs() < 1e-4);
+		assert!((sjis_decoded[2].width_em - 1.0).abs() < 1e-4);
+		assert!(!sjis_decoded[4].is_space);
+		assert!((sjis_decoded[4].width_em - 0.5).abs() < 1e-4);
+		assert!((sjis_decoded[5].width_em - 0.5).abs() < 1e-4);
+
+		// EUC-H <8EA0> -> CID 326 half-width blank next to <8EB1> 'ｱ'.
+		let euc_jp = make_font("HeiseiMin-W3", "EUC-H", vec![
+			Object::Int(326),
+			Object::Array(vec![Object::Int(500)]),
+			Object::Int(343),
+			Object::Array(vec![Object::Int(500)]),
+		]);
+		let euc_jp_decoded = euc_jp.decode_string(&[0x8e, 0xa0, 0x8e, 0xb1]);
+		let euc_jp_text: String = euc_jp_decoded.iter().map(|c| c.unicode.as_str()).collect();
+		assert_eq!(euc_jp_text, " ｱ");
+		assert!((euc_jp_decoded[0].width_em - 0.5).abs() < 1e-4);
+		assert!((euc_jp_decoded[1].width_em - 0.5).abs() < 1e-4);
+
+		// ETen-B5-H (Big5): Adobe-CNS1 maps 0x20..=0x7E -> CID 13648..=13742 (' '
+		// -> 13648, '1' -> 13665).
+		let big5 = make_font("MSung-Light", "ETen-B5-H", vec![
+			Object::Int(13648),
+			Object::Array(vec![Object::Int(500)]),
+			Object::Int(13665),
+			Object::Array(vec![Object::Int(500)]),
+		]);
+		assert_eq!(big5.fallback().family, FallbackFamily::Serif);
+		let big5_decoded = big5.decode_string(&[0xc1, 0x63, 0xc5, 0xe9, b' ', b'1']);
+		let big5_text: String = big5_decoded.iter().map(|c| c.unicode.as_str()).collect();
+		assert_eq!(big5_text, "繁體 1");
+		assert!((big5_decoded[0].width_em - 1.0).abs() < 1e-4);
+		assert!((big5_decoded[2].width_em - 0.5).abs() < 1e-4);
+		assert!((big5_decoded[3].width_em - 0.5).abs() < 1e-4);
+
+		// KSC-EUC-H: Adobe-Korea1 maps 0x20..=0x7E -> CID 8094..=8188 ('1' ->
+		// 8111).
+		let ksc_euc = make_font("Batang", "KSC-EUC-H", vec![
+			Object::Int(8111),
+			Object::Array(vec![Object::Int(500)]),
+		]);
+		assert_eq!(ksc_euc.fallback().family, FallbackFamily::Serif);
+		let ksc_decoded = ksc_euc.decode_string(&[0xc7, 0xd1, 0xb1, 0xdb, b'1']);
+		let ksc_text: String = ksc_decoded.iter().map(|c| c.unicode.as_str()).collect();
+		assert_eq!(ksc_text, "한글1");
+		assert!((ksc_decoded[0].width_em - 1.0).abs() < 1e-4);
+		assert!((ksc_decoded[2].width_em - 0.5).abs() < 1e-4);
+
+		// KSCms-UHC-H: Adobe-Korea1 proportional maps 0x20..=0x7E -> CID 1..=95
+		// ('1' -> 18).
+		let uhc = make_font("Batang", "KSCms-UHC-H", vec![
+			Object::Int(18),
+			Object::Array(vec![Object::Int(540)]),
+		]);
+		let uhc_decoded = uhc.decode_string(&[0xc7, 0xd1, 0xb1, 0xdb, b'1']);
+		let uhc_text: String = uhc_decoded.iter().map(|c| c.unicode.as_str()).collect();
+		assert_eq!(uhc_text, "한글1");
+		assert!((uhc_decoded[2].width_em - 0.540).abs() < 1e-4);
+
+		// UniJIS-UTF16-H: '\' (0x5C) -> CID 97, '|' (0x7C) -> CID 99, '~' (0x7E)
+		// -> CID 100, half-width katakana 'ｱ' (0xFF71) -> CID 343.
+		let unijis = make_font("HeiseiMin-W3", "UniJIS-UTF16-H", vec![
+			Object::Int(97),
+			Object::Array(vec![Object::Int(310)]),
+			Object::Int(99),
+			Object::Array(vec![Object::Int(280)]),
+			Object::Int(100),
+			Object::Array(vec![Object::Int(580)]),
+			Object::Int(343),
+			Object::Array(vec![Object::Int(500)]),
+		]);
+		let unijis_decoded = unijis.decode_string(&[0x00, b'\\', 0x00, b'|', 0x00, b'~', 0xff, 0x71]);
+		let unijis_text: String = unijis_decoded.iter().map(|c| c.unicode.as_str()).collect();
+		assert_eq!(unijis_text, "\\|~ｱ");
+		assert!((unijis_decoded[0].width_em - 0.310).abs() < 1e-4);
+		assert!((unijis_decoded[1].width_em - 0.280).abs() < 1e-4);
+		assert!((unijis_decoded[2].width_em - 0.580).abs() < 1e-4);
+		assert!((unijis_decoded[3].width_em - 0.500).abs() < 1e-4);
+
+		// Japanese CMap ASCII exceptions: 90ms-RKSJ-H maps 0x5C -> '¥' and 0x7E
+		// -> '~', while RKSJ-H maps 0x5C -> '¥' and 0x7E -> '‾'.
+		let sjis_exc: String = sjis
+			.decode_string(&[0x5c, 0x7e])
+			.iter()
+			.map(|c| c.unicode.as_str())
+			.collect();
+		assert_eq!(sjis_exc, "¥~");
+		let rksj = make_font("HeiseiMin-W3", "RKSJ-H", vec![]);
+		let rksj_exc: String = rksj
+			.decode_string(&[0x5c, 0x7e])
+			.iter()
+			.map(|c| c.unicode.as_str())
+			.collect();
+		assert_eq!(rksj_exc, "¥‾");
+
+		// Mac KSCpc-EUC-H: 0x81 is 1-byte '₩' (CID 96); KS X 1001 <C7D1> decodes
+		// as '한'; Mac extension <A141> (CID 8191) must stay unmapped instead of
+		// decoding as Windows UHC Hangul U+C8A5 ('좥').
+		let ksc_pc = make_font("Batang", "KSCpc-EUC-H", vec![
+			Object::Int(96),
+			Object::Array(vec![Object::Int(750)]),
+		]);
+		let ksc_pc_decoded = ksc_pc.decode_string(&[0x81, 0xc7, 0xd1, 0xa1, 0x41, b'A']);
+		assert_eq!(ksc_pc_decoded.len(), 4);
+		assert_eq!(ksc_pc_decoded[0].unicode, "₩");
+		assert!((ksc_pc_decoded[0].width_em - 0.750).abs() < 1e-4);
+		assert_eq!(ksc_pc_decoded[1].unicode, "한");
+		assert_eq!(ksc_pc_decoded[2].unicode, "");
+		assert_eq!(ksc_pc_decoded[3].unicode, "A");
+
+		// Malformed multibyte recovery (§9.7.6.3): GBK-EUC-H [0x81, 0x20, b'A']
+		// consumes 0x81 0x20 as a 2-byte invalid sequence rather than treating
+		// 0x20 as an ASCII space with Tw or leaking a space into extracted text.
+		let malformed = gbk.decode_string(&[0x81, 0x20, b'A']);
+		assert_eq!(malformed.len(), 2);
+		assert!(!malformed[0].is_space);
+		assert_eq!(malformed[0].unicode, "");
+		assert_eq!(malformed[1].unicode, "A");
+
+		// SamsungSans / SamsungOne must not false-match MSung as Serif.
+		let samsung = make_font("SamsungSans", "Identity-H", vec![]);
+		assert_eq!(samsung.fallback().family, FallbackFamily::Sans);
+		let subset_msung = make_font("ABCDEF+MSung-Light", "ETen-B5-H", vec![]);
+		assert_eq!(subset_msung.fallback().family, FallbackFamily::Serif);
+
+		// Vertical predefined Unicode CMaps keep deriving text from the code
+		// (non-embedded vertical Japanese would otherwise render blank).
+		let unijis_v = make_font("KozMinPr6N-Regular", "UniJIS-UTF16-V", vec![]);
+		let unijis_v_text: String = unijis_v
+			.decode_string(&[0x30, 0x42, 0xd8, 0x40, 0xdc, 0x00])
+			.iter()
+			.map(|c| c.unicode.as_str())
+			.collect();
+		assert_eq!(unijis_v_text, "あ\u{20000}");
+		let unigb_v = make_font("STSong-Light", "UniGB-UCS2-V", vec![]);
+		let unigb_v_text: String = unigb_v
+			.decode_string(&[0x4e, 0x2d])
+			.iter()
+			.map(|c| c.unicode.as_str())
+			.collect();
+		assert_eq!(unigb_v_text, "中");
 	}
 }

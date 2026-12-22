@@ -13,9 +13,12 @@
 //! file stands in for it. Whether the content is still good for the driver
 //! that reads it is for the backend to check: the key names the driver it
 //! came from, and the backend refuses what the driver does not take back.
-//! The folder is the app's ([`set_dir`]); without one nothing is kept.
+//! The folder is the app's ([`set_dir`]); without one nothing is kept. A
+//! mark that must outlive an app update sits in the folder above it
+//! ([`Key::mark`], [`outlives_update`]).
 
 use std::{
+	ffi::OsStr,
 	hash::{Hash, Hasher},
 	path::{Path, PathBuf},
 	sync::{
@@ -28,6 +31,9 @@ use stencil_hash::StableHasher;
 
 /// Bumped when the entry layout changes.
 const LAYOUT: u32 = 3;
+
+/// The extension of a mark kept above the store ([`Key::mark`]).
+const MARK: &str = "mark";
 
 /// Where entries are kept, once named.
 static DIR: OnceLock<PathBuf> = OnceLock::new();
@@ -47,6 +53,13 @@ pub fn set_dir(dir: PathBuf) {
 /// The folder entries are kept in, when the app named one.
 pub fn dir() -> Option<&'static Path> {
 	DIR.get().map(PathBuf::as_path)
+}
+
+/// Whether `name`, a file beside the app version's store folder, is a mark
+/// a backend keeps across versions ([`Key::mark`]): an app clearing other
+/// versions' folders keeps these.
+pub fn outlives_update(name: &OsStr) -> bool {
+	Path::new(name).extension() == Some(OsStr::new(MARK))
 }
 
 /// One entry's place in the cache, and a name for it in memory.
@@ -77,6 +90,15 @@ impl Key {
 	/// then is written through a temporary file renamed over it too.
 	pub fn path(self, dir: &Path) -> PathBuf {
 		dir.join(format!("{:016x}.{}", self.name, self.kind))
+	}
+
+	/// A mark for this entry in the folder above `dir`, where it outlives an
+	/// app update: an app gives each version its own store folder, while the
+	/// key names what the mark is about (the device, the OS build).
+	pub fn mark(self, dir: &Path) -> PathBuf {
+		dir.parent()
+			.unwrap_or(dir)
+			.join(format!("{:016x}.{}.{MARK}", self.name, self.kind))
 	}
 
 	/// The content cached in `dir` behind the expected check; `None` without

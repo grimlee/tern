@@ -386,7 +386,10 @@ const VIEW: Readonly<Record<ViewId, View>> = {
                { k: 'Owner', v: s.owner },
                {
                   k: 'Throughput',
-                  v: [{ t: s.rps.toLocaleString('en-US'), s: 'mono' }, { t: ' req/s', s: 'muted' }],
+                  v: [
+                     { t: s.rps.toLocaleString('en-US'), s: 'mono' },
+                     { t: ' req/s', s: 'muted' },
+                  ],
                },
                { k: 'p95', v: [{ t: `${s.p95} ms`, s: s.p95 > 500 ? 'mono warning' : 'mono' }] },
                { k: 'CPU', v: [{ t: `${Math.round(s.cpu * 100)}%`, s: 'mono' }] },

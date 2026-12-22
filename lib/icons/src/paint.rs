@@ -357,18 +357,27 @@ pub fn parsed(icon: AnyIcon) -> Option<Arc<ParsedIcon>> {
 		.lock()
 		.entry(icon)
 		.or_insert_with(|| {
-			let source = icon.source().as_bytes();
-			let svg = match icon.style() {
-				IconStyle::Stroke => Svg::parse_with(source, Options {
-					style_sheet: Some(STROKE_STYLE.into()),
-					..Options::default()
-				}),
-				_ => Svg::parse(source, None),
-			}
-			.ok()?;
+			let svg = parse(icon.source().as_bytes(), icon.style())?;
 			Some(Arc::new(ParsedIcon { svg, accent: OnceLock::new() }))
 		})
 		.clone()
+}
+
+/// Drops `icon`'s cached parse.
+pub fn forget(icon: AnyIcon) {
+	ICONS.lock().remove(&icon);
+}
+
+/// Parses an icon's SVG as `style` draws it.
+pub fn parse(source: &[u8], style: IconStyle) -> Option<Svg> {
+	match style {
+		IconStyle::Stroke => Svg::parse_with(source, Options {
+			style_sheet: Some(STROKE_STYLE.into()),
+			..Options::default()
+		}),
+		_ => Svg::parse(source, None),
+	}
+	.ok()
 }
 
 #[cfg(test)]

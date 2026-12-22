@@ -4,7 +4,9 @@
 //! One endpoint on UDP [`DEFAULT_PORT`] takes connections: directly, and,
 //! unless `--relay none`, through the relay its link (with the host key as
 //! its identity, [`stencil_net::relay`]) reaches for clients no direct way
-//! reaches. Every connection takes one pipeline: rate limit →
+//! reaches. To find its outside address it asks public STUN servers and
+//! the router (NAT-PMP, PCP, UPnP) unless `--no-stun` and `--no-portmap`
+//! say not to. Every connection takes one pipeline: rate limit →
 //! QUIC/TLS handshake → authentication on the control stream
 //! ([`authenticate`](auth::authenticate))
 //! → the user's session daemon ([`attach`]: in system mode through a real
@@ -187,6 +189,9 @@ struct Args {
 	/// `--relay`, `--relay-ca`: the relay clients with no direct way reach
 	/// the service through (none with `--relay none`).
 	relay:           Infra,
+	/// How the service finds addresses to offer: no STUN servers with
+	/// `--no-stun`, no router port mapping with `--no-portmap`.
+	punch:           PunchConfig,
 }
 
 /// The variable naming the service's state directory when `--state-dir`
@@ -393,6 +398,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
 		authorized_keys: None,
 		state_dir:       None,
 		relay:           default_infra(),
+		punch:           PunchConfig::for_server(),
 	};
 	let mut ca = None;
 	let mut it = args.iter();
@@ -427,6 +433,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
 				};
 			},
 			"--relay-ca" => ca = Some(relay_ca(Path::new(value()?))?),
+			"--no-stun" => out.punch.stun_servers = Some(Vec::new()),
+			"--no-portmap" => out.punch.portmap = false,
 			other => {
 				return Err(stencil_i18n::tr!(
 					"daemon.remote_serve.unknown_argument",
@@ -583,7 +591,7 @@ fn key_service(
 
 /// `tern remote serve [--user] [--listen ADDR:PORT] [--state-dir DIR]
 /// [--access FILE] [--authorized-keys FILE] [--relay URL|none] [--relay-ca
-/// FILE]`.
+/// FILE] [--no-stun] [--no-portmap]`.
 pub(super) fn main(args: &[String]) -> ExitCode {
 	let fail = |message: &str| {
 		tracing::error!(error = message, "remote server startup failed");
@@ -731,7 +739,7 @@ pub(super) fn main(args: &[String]) -> ExitCode {
 			DEFAULT_PORT,
 			relaying,
 			Candidates::Interfaces,
-			PunchConfig::for_server(),
+			args.punch,
 		) {
 			Ok(bound) => bound,
 			Err(error) => {

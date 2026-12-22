@@ -770,6 +770,61 @@ fn container_nested_breakpoints_settle_and_resize() {
 	assert_eq!(doc.nodes[child].style.computed.number(Property::Opacity), Some(1.));
 }
 
+/// Hiding and showing a query container re-matches its contents only when a
+/// breakpoint they observe changed meanwhile, and they go on observing it.
+#[test]
+fn hidden_container_keeps_its_answers_until_one_changes() {
+	const LEAVES: usize = 20;
+	for retention in [EAGER, DEFERRED] {
+		let mut doc = doc_with(
+			".pane { container: pane / inline-size } .off { display: none }
+			@container pane (width < calc(10 * var(--u))) { .leaf { opacity: .5 } }",
+		);
+		let body = doc.body();
+		let pane = el(&mut doc, body, Tag::Div, "pane");
+		doc.set_retention(pane, retention);
+		doc.set_style(pane, "width: 200px; --u: 10px");
+		let leaves: Vec<_> = (0..LEAVES)
+			.map(|_| el(&mut doc, pane, Tag::Div, "leaf"))
+			.collect();
+		let opacity = |doc: &mut Document| {
+			doc.update(doc.now);
+			let style = &doc.nodes[leaves[LEAVES - 1]].style.computed;
+			style.number(Property::Opacity).unwrap_or(1.)
+		};
+		// Hides the pane, restyles it as `style` meanwhile, shows it again;
+		// the opacity its contents show with and the elements restyled.
+		let blink = |doc: &mut Document, style: &str| {
+			let before = doc.flush_times.restyled;
+			doc.add_class(pane, "off");
+			doc.update(doc.now);
+			doc.set_style(pane, style);
+			doc.update(doc.now);
+			doc.remove_class(pane, "off");
+			(opacity(doc), (doc.flush_times.restyled - before) as usize)
+		};
+		assert_eq!(opacity(&mut doc), 1.);
+
+		let (shown, restyled) = blink(&mut doc, "width: 200px; --u: 10px");
+		assert_eq!(shown, 1.);
+		assert!(restyled < LEAVES, "{restyled} restyled, no breakpoint crossed");
+
+		assert_eq!(blink(&mut doc, "width: 80px; --u: 10px").0, 0.5, "narrowed while hidden");
+		let (shown, restyled) = blink(&mut doc, "width: 80px; --u: 10px");
+		assert_eq!(shown, 0.5);
+		assert!(restyled < LEAVES, "{restyled} restyled, a matched query still holds");
+
+		doc.set_style(pane, "width: 200px; --u: 10px");
+		assert_eq!(opacity(&mut doc), 1., "shown again, its size is still observed");
+		assert_eq!(blink(&mut doc, "width: 200px; --u: 30px").0, 0.5, "the bound moved while hidden");
+		assert_eq!(
+			blink(&mut doc, "width: 200px; --u: 30px; display: contents").0,
+			1.,
+			"shown without a box, it answers no query"
+		);
+	}
+}
+
 #[test]
 fn starting_style_restarts_on_ancestor_reveal() {
 	let mut doc = doc_with(
@@ -2000,7 +2055,7 @@ fn ancestor_filter_rejects_unrelated_chat_roles_but_rematches_dynamic_ones() {
 
 	let mut deps = AncestorDeps::default();
 	let list = crate::css::parse_selectors(SELECTOR).unwrap();
-	let selector = CompiledSelector::new(&list[0], &mut deps);
+	let selector = CompiledSelector::new(&list[0], &[], &mut deps);
 	let filter = selector.ancestor_filter(&mut deps.bloom_values);
 	let mut bloom = Bloom::default();
 	bloom.ensure(deps.bloom_values);
@@ -2153,6 +2208,34 @@ fn has_anchors_in_tern_sheets_are_keyed() {
 			}
 		}
 	}
+}
+
+#[test]
+fn first_has_sheet_tracks_matches_in_an_existing_tree() {
+	let mut doc = Document::new();
+	let body = doc.body();
+	let card = el(&mut doc, body, Tag::Div, "card");
+	let label = el(&mut doc, card, Tag::Span, "label");
+	let item = el(&mut doc, card, Tag::Span, "");
+	doc.add_classes(item, "item\tselected\u{2003}item");
+	restyle(&mut doc);
+	assert!(
+		doc.add_sheet(
+			"late.css",
+			".card:has(> .selected){margin-left:1px} .label:has(+ .item){margin-right:2px}",
+		)
+		.is_empty()
+	);
+	assert_eq!(px(&style(&mut doc, card), Property::MarginLeft), 1.0);
+	assert_eq!(px(&base(&doc, label), Property::MarginRight), 2.0);
+
+	// Neither class had a `:has()` observer when the nodes were inserted.
+	doc.remove_class(item, "selected");
+	assert_eq!(px(&style(&mut doc, card), Property::MarginLeft), 0.0);
+	doc.detach(item);
+	assert_eq!(px(&style(&mut doc, label), Property::MarginRight), 0.0);
+	doc.append(card, item);
+	assert_eq!(px(&style(&mut doc, label), Property::MarginRight), 2.0);
 }
 
 #[test]
@@ -2433,6 +2516,88 @@ fn fillers(doc: &mut Document, parent: NodeId, count: usize) {
 	for _ in 0..count {
 		let f = el(doc, parent, Tag::Div, "");
 		el(doc, f, Tag::Span, "");
+	}
+}
+
+#[test]
+fn a_has_flip_before_a_later_sibling_subject_restyles_those_subjects_alone() {
+	let mut doc = doc_with(
+		".side:has(.x) ~ .panel{margin-left:7px} .side:has(.x) ~ .foot{margin-right:8px}
+		 .row:has(~ .sel) ~ .row{margin-top:9px}",
+	);
+	let body = doc.body();
+	let early = el(&mut doc, body, Tag::Div, "panel");
+	let side = el(&mut doc, body, Tag::Div, "side");
+	let flag = el(&mut doc, side, Tag::Span, "");
+	let p1 = el(&mut doc, body, Tag::Div, "panel");
+	fillers(&mut doc, p1, 3);
+	let between = el(&mut doc, body, Tag::Div, "");
+	fillers(&mut doc, between, 3);
+	let p2 = el(&mut doc, body, Tag::Div, "panel");
+	let foot = el(&mut doc, body, Tag::Div, "foot");
+	let left = |doc: &mut Document, n| px(&style(doc, n), Property::MarginLeft);
+	let right = |doc: &mut Document, n| px(&style(doc, n), Property::MarginRight);
+	assert_eq!([left(&mut doc, p1), left(&mut doc, p2), right(&mut doc, foot)], [0.0; 3]);
+
+	let restyled = restyled_by(&mut doc, |doc| doc.add_class(flag, "x"));
+	assert_eq!(
+		restyled,
+		[flag, p1, p2, foot],
+		"each rule's later subjects, not every element beside the anchor"
+	);
+	assert_eq!([left(&mut doc, p1), left(&mut doc, p2), right(&mut doc, foot)], [7.0, 7.0, 8.0]);
+	assert_eq!(left(&mut doc, early), 0.0, "a `.panel` before the anchor is no subject");
+
+	doc.remove_class(flag, "x");
+	assert_eq!([left(&mut doc, p1), left(&mut doc, p2), right(&mut doc, foot)], [0.0; 3]);
+
+	// An anchor beside the changed element, not above it, still decides.
+	let list = el(&mut doc, body, Tag::Div, "");
+	let rows: Vec<NodeId> = (0..4)
+		.map(|_| el(&mut doc, list, Tag::Div, "row"))
+		.collect();
+	let top = |doc: &mut Document, n| px(&style(doc, n), Property::MarginTop);
+	assert_eq!(top(&mut doc, rows[1]), 0.0);
+	doc.add_class(rows[3], "sel");
+	assert_eq!([top(&mut doc, rows[1]), top(&mut doc, rows[2]), top(&mut doc, rows[3])], [
+		9.0, 9.0, 9.0
+	]);
+	assert_eq!(top(&mut doc, rows[0]), 0.0, "no `.row` before the first");
+	doc.remove_class(rows[3], "sel");
+	assert_eq!(top(&mut doc, rows[2]), 0.0);
+}
+
+/// A replacement subtree can acquire its classes and sibling order before
+/// its first style walk, then lose a sibling after a demand read.
+#[test]
+fn remounted_rows_keep_sibling_and_ancestor_matches() {
+	let mut doc = doc_with(".flag + .badge{margin-top:2px} .active .badge{margin-left:4px}");
+	let body = doc.body();
+	let list = el(&mut doc, body, Tag::Div, "");
+	restyle(&mut doc);
+
+	for _ in 0..2 {
+		let row = doc.create(Tag::Div);
+		let flag = doc.create(Tag::Span);
+		doc.add_classes(flag, "lead\u{2003}flag");
+		doc.append(row, flag);
+		let badge = doc.create(Tag::Span);
+		doc.add_classes(badge, "badge");
+		doc.append(row, badge);
+		doc.append(list, row);
+		doc.resolve_pending_styles(badge);
+		assert_eq!(px(&doc.node(badge).style.computed, Property::MarginTop), 2.0);
+
+		doc.remove(flag);
+		let current = style(&mut doc, badge);
+		assert_eq!(px(&current, Property::MarginTop), 0.0);
+		assert_eq!(px(&current, Property::MarginLeft), 0.0);
+		doc.add_class(list, "active");
+		assert_eq!(px(&style(&mut doc, badge), Property::MarginLeft), 4.0);
+
+		doc.remove(row);
+		doc.remove_class(list, "active");
+		restyle(&mut doc);
 	}
 }
 
@@ -3299,6 +3464,39 @@ fn composite_inline_writes_compute_as_the_cascade_does() {
 		panic!("a transform list");
 	};
 	assert_eq!(list, Transform::translate(21.0, 2.0), "px times the zoom");
+}
+
+/// Inheriting a reset longhand and keeping a CSSOM snapshot both see
+/// the same results with a composite patch as with a full cascade.
+#[test]
+fn composite_patches_preserve_snapshots_and_explicit_inheritance() {
+	use crate::css::Transform;
+	let mut doc = doc_with(".child { opacity: inherit; transform: inherit }");
+	let body = doc.body();
+	let host = el(&mut doc, body, Tag::Div, "");
+	let child = el(&mut doc, host, Tag::Span, "child");
+	doc.append_text(host, "first");
+	doc.append_text(host, "second");
+	doc.style(host)
+		.set(Property::Opacity, 1.0)
+		.set(Property::Transform, Transform::translate(2.0, 3.0));
+	let first = style(&mut doc, host);
+	doc.style(host).set(Property::Opacity, 0.5);
+	let second = style(&mut doc, child);
+	assert_eq!(second.number(Property::Opacity), Some(0.5));
+	assert_eq!(first.number(Property::Opacity), Some(1.0));
+	doc.style(host)
+		.set(Property::Transform, Transform::translate(8.0, 9.0))
+		.set(Property::Opacity, 1.0);
+	let last = style(&mut doc, host);
+	for &node in doc.children(host) {
+		let current = &doc.node(node).style.computed;
+		assert_eq!(current.number(Property::Opacity), Some(1.0));
+		assert_eq!(current.get(Property::Transform), last.get(Property::Transform));
+	}
+	assert_ne!(first.get(Property::Transform), last.get(Property::Transform));
+	assert_eq!(first.get(Property::Transform), second.get(Property::Transform));
+	assert_eq!(second.number(Property::Opacity), Some(0.5));
 }
 
 /// A patch stands only for the writes it was made of: after the element's
@@ -4473,6 +4671,36 @@ fn later_identical_elements_share_kept_styles() {
 	assert_eq!(px(&style(&mut doc, later), Property::Width), 50.0, "not the old viewport's");
 }
 
+/// Enough distinct cascades to split the shared style buckets. Revisiting
+/// the same rules in reverse order must not alias styles or reuse lengths
+/// computed at the old viewport.
+#[test]
+fn crowded_shared_styles_follow_their_rules_and_viewport() {
+	use std::fmt::Write as _;
+
+	let mut css = String::new();
+	for i in 1..=80 {
+		write!(css, ".s{i}{{width:{i}px;height:10vw}}").unwrap();
+	}
+	let mut doc = doc_with(&css);
+	let body = doc.body();
+	for (width, reverse) in [(1000.0, false), (1000.0, true), (500.0, true)] {
+		doc.set_viewport(width, 800.0, 1.0);
+		let rows: Vec<_> = (1..=80)
+			.map(|i| {
+				let n = if reverse { 81 - i } else { i };
+				(el(&mut doc, body, Tag::Span, &format!("s{n}")), n)
+			})
+			.collect();
+		restyle(&mut doc);
+		for (row, n) in rows {
+			let style = base(&doc, row);
+			assert_eq!(px(&style, Property::Width), n as f32);
+			assert_eq!(px(&style, Property::Height), width / 10.0);
+		}
+	}
+}
+
 /// A sibling with inline style, or with a running animation, runs its own
 /// cascade even where its values equal its siblings'.
 #[test]
@@ -4869,4 +5097,115 @@ fn aria_modals_index_matches_query_all_across_mutations() {
 	check(&doc, "remove_attr removes from index");
 	doc.remove(detached);
 	check(&doc, "removed node dropped from index");
+}
+
+/// What the element index finds below a change is what a full restyle finds,
+/// through random class, attribute, tree and visibility changes, some of them
+/// made while a deferred boundary hides the elements.
+#[test]
+fn indexed_ancestor_changes_match_a_full_restyle() {
+	const CSS: &str = ".on .a{margin-left:1px}.on [data-role^='x.']{margin-top:2px}
+		.on .b>*{margin-right:3px}.on .a .c{margin-bottom:4px}.on>:not(.a){padding-right:5px}
+		[data-role='y'] .c{padding-left:6px}.on :is(.b,[data-role='x.1']){padding-top:7px}
+		.off{display:none}";
+	const NODES: usize = 120;
+	let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+	let mut below = |n: usize| {
+		seed ^= seed << 13;
+		seed ^= seed >> 7;
+		seed ^= seed << 17;
+		usize::try_from(seed % n as u64).expect("below a usize")
+	};
+	// The same changes to both, the second restyled in full every time.
+	let mut docs = [doc_with(CSS), doc_with(CSS)];
+	let mut nodes: [Vec<NodeId>; 2] = docs.each_ref().map(|doc| vec![doc.body()]);
+	for i in 1..NODES {
+		let parent = below(i);
+		let class = ["a", "b", "c", ""][below(4)];
+		for (doc, nodes) in docs.iter_mut().zip(&mut nodes) {
+			let node = el(doc, nodes[parent], Tag::Div, class);
+			nodes.push(node);
+		}
+	}
+	for &node in nodes[0].iter().step_by(7).skip(1) {
+		docs[0].set_retention(node, DEFERRED);
+	}
+	for step in 0..600 {
+		for _ in 0..=below(3) {
+			let (at, kind, value) = (1 + below(NODES - 1), below(8), below(5));
+			// Never below itself: a node's parent always comes before it.
+			let parent = below(at);
+			for (doc, nodes) in docs.iter_mut().zip(&nodes) {
+				let node = nodes[at];
+				match kind {
+					0..5 => doc.toggle_class(
+						node,
+						["on", "a", "b", "c", "off"][value],
+						!doc.has_class(node, ["on", "a", "b", "c", "off"][value]),
+					),
+					5 if value == 4 => doc.remove_attr(node, "data-role"),
+					5 | 6 => doc.set_attr(node, "data-role", ["x.1", "x.2", "y", "z", "x."][value]),
+					_ => doc.append(nodes[parent], node),
+				}
+			}
+		}
+		docs[1].styles.full = true;
+		docs.iter_mut().for_each(restyle);
+		for (&a, &b) in nodes[0].iter().zip(&nodes[1]) {
+			if docs[1]
+				.inclusive_ancestors(b)
+				.any(|n| docs[1].has_class(n, "off"))
+			{
+				continue;
+			}
+			let [found, full] = [(&docs[0], a), (&docs[1], b)].map(|(doc, node)| {
+				let style = &doc.node(node).style.computed;
+				[
+					Property::MarginLeft,
+					Property::MarginTop,
+					Property::MarginRight,
+					Property::MarginBottom,
+					Property::PaddingRight,
+					Property::PaddingLeft,
+					Property::PaddingTop,
+				]
+				.map(|p| px(style, p))
+			});
+			assert_eq!(found, full, "step {step}, {a:?}");
+		}
+	}
+}
+
+/// A class toggled on a pane restyles the few elements its rules name, not
+/// the ones beside them or in another pane, however many share a class.
+#[test]
+fn an_ancestor_change_restyles_only_what_its_rules_name() {
+	let mut doc = doc_with(
+		".pane.on [data-role='line']{margin-left:1px}.pane.on .git .icon{margin-top:2px}
+		 .pane.on .card>*{margin-right:3px}",
+	);
+	let body = doc.body();
+	let mut panes = [body; 2].map(|body| {
+		let pane = el(&mut doc, body, Tag::Div, "pane");
+		for _ in 0..60 {
+			let row = el(&mut doc, pane, Tag::Div, "row");
+			el(&mut doc, row, Tag::Span, "icon");
+		}
+		let line = el(&mut doc, pane, Tag::Div, "");
+		doc.set_attr(line, "data-role", "line");
+		let git = el(&mut doc, pane, Tag::Div, "git");
+		let icon = el(&mut doc, git, Tag::Span, "icon");
+		let card = el(&mut doc, pane, Tag::Div, "card");
+		let child = el(&mut doc, card, Tag::Div, "");
+		[pane, line, icon, child]
+	});
+	let named = panes[0];
+	let restyled = restyled_by(&mut doc, |doc| doc.add_class(named[0], "on"));
+	assert_eq!(restyled, named);
+	panes.reverse();
+	let restyled = restyled_by(&mut doc, |doc| {
+		doc.remove_class(named[0], "on");
+		doc.add_class(panes[0][0], "on");
+	});
+	assert_eq!(restyled, [named, panes[0]].concat());
 }

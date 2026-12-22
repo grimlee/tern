@@ -513,7 +513,7 @@ fn patch(
 				on:click={ComposerAction::AskAi(sheet)}>
 				<i:sparkle/><span class="ki-spin"/>
 			</button>
-			<button class="ki-cm-t amend" class:on={c.amend} role="switch"
+			<button class="ki-cm-t amend" class:on={c.amend} role="switch" data-preserve-focus=""
 				aria-checked={if c.amend { "true" } else { "false" }}
 				title={tr!("git.changes_composer.amend_the_last_commit_its_message")}
 				aria-label={tr!("git.changes_composer.amend")}

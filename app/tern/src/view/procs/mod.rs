@@ -226,6 +226,13 @@ impl Procs {
 		Some(answer)
 	}
 
+	/// Shows host `host`'s blocks `snapshot`, as if its sampler had landed
+	/// it.
+	#[cfg(test)]
+	pub(crate) fn land(&mut self, host: HostId, snapshot: stencil_procs::Snapshot) {
+		self.feeds.entry(host).or_default().snapshot = Some(Arc::new(snapshot));
+	}
+
 	/// Host `host`'s latest process inventory (this machine's for a host on
 	/// it), after adopting any newer background sample.
 	pub fn latest_snapshot(&mut self, host: HostId) -> Option<&Snapshot> {

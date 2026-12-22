@@ -215,6 +215,10 @@ pub struct Surface {
 	pub(crate) paged:          Option<PagedMain>,
 	/// What the last snapshot serialized of the document.
 	pub(crate) wire:           WireCache,
+	/// How many grid/scrollback rows a [`SurfaceMode::Block`] covers when
+	/// output stays in the main grid (`ConPTY` shadow capture: 1 for a normal
+	/// single-row anchor).
+	pub(crate) covered_rows:   usize,
 }
 
 /// The text a composer holds: what a host keeps of a hibernated pane's
@@ -297,6 +301,7 @@ impl Surface {
 			hibernated: false,
 			paged: None,
 			wire: WireCache::default(),
+			covered_rows: 1,
 		}
 	}
 
@@ -548,6 +553,14 @@ impl Surface {
 			.and_then(serde_json::Value::as_u64)
 			.and_then(|cols| u16::try_from(cols).ok())
 			.unwrap_or(80)
+	}
+
+	/// How many terminal rows this surface replaces from its anchor row
+	/// down (always `1` except for a `ConPTY` shadow lens block covering
+	/// multi-line grid output).
+	#[must_use]
+	pub const fn covered_rows(&self) -> usize {
+		self.covered_rows
 	}
 }
 
@@ -861,12 +874,16 @@ pub struct SurfaceEnv {
 pub struct SurfaceBlind {
 	/// A program's running background jobs as lines under its working row
 	/// (feature `jobs`).
-	pub jobs:   bool,
+	pub jobs:       bool,
 	/// A screen surface drawn in place of the inline one (feature
 	/// `inline`, [`Surfaces::stand_in`]).
-	pub inline: bool,
+	pub inline:     bool,
 	/// A held key reported to the field listing it (feature `hold`).
-	pub hold:   bool,
+	pub hold:       bool,
+	/// An `md`'s claimed links acting for the program (feature `links`).
+	pub links:      bool,
+	/// Phone pickers that select without activating (feature `picker-tap`).
+	pub picker_tap: bool,
 }
 
 /// The program name and version a host announces to its children

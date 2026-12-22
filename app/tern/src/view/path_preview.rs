@@ -703,7 +703,11 @@ fn act(app: &mut Tern, a: Act) {
 		(Act::Reveal, Target::Path { file, dir, .. }) => reveal(app, &file, dir),
 		(Act::Share, target) => share(app, &target, card),
 		(Act::OpenTern, Target::Url { url, hyperlink }) => {
-			via(app, url, hyperlink, |app, url| browser::open(app, &url));
+			via(app, url, hyperlink, move |app, url| {
+				if !super::github::route(app, pane, &url) {
+					browser::open(app, &url);
+				}
+			});
 		},
 		(Act::OpenBrowser, Target::Url { url, hyperlink }) => {
 			via(app, url, hyperlink, move |app, url| {

@@ -527,6 +527,9 @@ pub struct Settings {
 	pub link_click:              LinkClick,
 	/// Where web links open.
 	pub link_target:             LinkTarget,
+	/// Whether github.com pull requests, issues and Actions runs open in a
+	/// GitHub block rather than as web pages (Settings › General › Links).
+	pub github_links:            bool = true,
 	/// Which website data store new browser blocks start in (macOS and
 	/// Linux; other builds keep every page in the shared one).
 	pub browser_data:            BrowserData,
@@ -691,6 +694,12 @@ pub struct Settings {
 	/// across sessions). Tabs along the top keep the current session's
 	/// numbers: [`Session::numbered_tabs`](crate::session::Session).
 	pub global_tab_numbers:      bool,
+	/// A tab says, under its name, what its agent is doing: the focused
+	/// pane's program status message (OSC 7501 `msg`) while it works or
+	/// waits on you (Settings › Appearance › Show agent activity in tabs).
+	/// Side tabs and the Rail layout's tabs show it: `view::vtabs`,
+	/// `view::tabbar`.
+	pub tab_activity:            bool,
 	/// What moving focus further towards the tab's edge does (Settings ›
 	/// General › At the edge of a tab): stay, go on to the previous or next
 	/// tab (← and → between tabs along the top, ↑ and ↓ between side tabs;
@@ -703,6 +712,10 @@ pub struct Settings {
 	/// focus keys stay on the blocks; → still leaves a focused Files pane
 	/// (`view::commands::focus_dir`).
 	pub focus_enters_files:      bool = true,
+	/// Moving the mouse over a pane focuses the pane, without a click
+	/// (Settings › General › Focus follows mouse). Implemented in
+	/// `view::focus_follow`.
+	pub focus_follows_mouse:     bool,
 	/// Icons worn in place of programs' own on tabs, the palette's pane rows
 	/// and parked cards (Settings › Appearance › Program icons), by the
 	/// program's key (`codex`, `vim`: its icons' `data-program`) or its
@@ -836,6 +849,10 @@ pub struct Settings {
 	/// groups under a "Worked for …" head, one line per step, in every chat
 	/// style; off, each call reads on its own. On by default.
 	pub surface_fold_work:       bool = true,
+	/// With [`Self::surface_fold_work`], a finished run of agent work reads
+	/// as its head and its tools' icons, its steps listed on a click; off,
+	/// it shows the lines of its last few steps. Off by default.
+	pub surface_fold_finished:   bool,
 	/// A thought in chat transcripts on surfaces reads as a "Thought for 5s"
 	/// row that opens into its steps; off, its steps show in full. Off by
 	/// default.
@@ -1266,6 +1283,18 @@ pub struct FileSettings {
 	pub font_thicken:             u8 = 105,
 	/// Markdown opens as an editorial document (else as highlighted source).
 	pub markdown_rendered:        bool = true,
+	/// Auto-convert math delimiters while typing in the Markdown editor.
+	pub math_input:               bool = true,
+	/// Typing a closing `$…$` converts it to inline math.
+	pub math_single_dollar:       bool,
+	/// Typing a closing `$$…$$` converts it to math.
+	pub math_double_dollar:       bool = true,
+	/// Typing a closing `\(…\)` converts it to inline math.
+	pub math_backslash_parens:    bool,
+	/// Typing a closing `\[…\]` converts it to math.
+	pub math_backslash_brackets:  bool,
+	/// A standalone `$$…$$` or `\[…\]` typed as a block becomes display math.
+	pub math_standalone_display:  bool,
 	/// Code wraps long lines.
 	// A phone reads code wrapped, and saves on its own: it has no
 	// ⌘S (the phone's file page).
@@ -1745,6 +1774,7 @@ impl Settings {
 		settings.carly.clamp();
 		settings.hibernate.clamp();
 		settings.agents.clamp();
+		settings.lsp.clamp();
 		settings.push_gateway = settings
 			.push_gateway
 			.take()
@@ -2044,7 +2074,7 @@ pub const MAX_HIBERNATE_IDLE_MINUTES: u32 = 7 * 24 * 60;
 pub const MAX_HIBERNATE_RSS_MB: u32 = 1024 * 1024;
 
 /// When idle panes hibernate (stop their processes, keeping their screen)
-/// and how they wake.
+/// and how they wake. The quick terminal's panes never do.
 #[settings]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]

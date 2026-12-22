@@ -421,6 +421,12 @@ pub struct Env<'a> {
 	/// the run ([`crate::fold`]), in every chat style; off ("Separate"),
 	/// every block shows.
 	pub fold_work:         bool,
+	/// Tern's "Fold finished work" setting: with [`Env::fold_work`], a run
+	/// the agent no longer works on reads as its head and the line of the
+	/// steps it holds (their tools' icons and "+12"), every step it holds
+	/// but those the user opened; a click on the head lines them up. Off, a
+	/// finished run shows the lines of its last few steps.
+	pub fold_finished:     bool,
 	/// Tern's thinking "Inline" choice: thoughts (sections whose chat part
 	/// is `thought`, [`is_thought`]) never fold, whatever their `collapsed` prop
 	/// says ([`Cx::held_open`]); `.sf-thoughts-open` on the regions drops a
@@ -1163,6 +1169,14 @@ pub struct MenuItem {
 	pub danger:   bool,
 	/// Its submenu.
 	pub items:    Vec<Self>,
+	/// Sibling icon-only actions shown side by side on one unlabeled row.
+	/// Each uses `act`, `label` (tooltip and accessible name), `icon`,
+	/// `danger` and `hold`.
+	pub actions:  Vec<Self>,
+	/// On an icon-only action: what a press held past the host's hold time
+	/// runs instead (its `act` and `icon`), the button showing that icon
+	/// once held.
+	pub hold:     Option<Box<Self>>,
 }
 
 /// What a [`MenuItem`] is.
@@ -1183,9 +1197,13 @@ impl MenuItem {
 		Self { act: act.into(), label: label.into(), ..Self::default() }
 	}
 
-	/// Whether a click can choose it (an enabled item without a submenu).
+	/// Whether a click can choose it (an enabled item without a submenu or
+	/// sibling actions).
 	pub fn choosable(&self) -> bool {
-		self.row == MenuRow::Item && self.disabled.is_none() && self.items.is_empty()
+		self.row == MenuRow::Item
+			&& self.disabled.is_none()
+			&& self.items.is_empty()
+			&& self.actions.is_empty()
 	}
 }
 
@@ -1265,6 +1283,8 @@ fn parse_menu_item(v: &Value) -> Option<MenuItem> {
 				},
 				danger: p.flag("danger"),
 				items: parse_menu(p.arr("items")),
+				actions: Vec::new(),
+				hold: None,
 				row: MenuRow::Item,
 				act,
 			})
@@ -1276,6 +1296,8 @@ fn parse_menu_item(v: &Value) -> Option<MenuItem> {
 /// A rendered markdown block under a point ([`View::markdown_at`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MarkdownAt {
+	/// Rendered bounds of the source copied by the block's context menu.
+	pub root:     NodeId,
 	/// The block's markdown as written.
 	pub markdown: String,
 	/// The mermaid source of the diagram under the point, when it is over
@@ -1573,6 +1595,9 @@ enum Do {
 	/// Runs this action (`toggle`, `copy`, `open`, `zoom`, `select`,
 	/// `activate` or custom).
 	Action(String),
+	/// Sends a `diff` line's action with its fields (`side`, `old`, `new`):
+	/// `actions.line` ([`crate::kinds::diff`]).
+	Line(String, serde_json::Map<String, Value>),
 	/// Reports a control the user flipped ([`kinds::el::changed`]).
 	Flip,
 	/// Copies a thought's text ([`crate::thoughts::text`]): its Copy button.
@@ -1804,6 +1829,8 @@ pub(crate) struct Look {
 	/// ([`Env::transcript_folds`]).
 	pub(crate) fold_work: bool,
 	pub(crate) expand_thoughts: bool,
+	/// [`Env::fold_finished`] the runs were projected with.
+	pub(crate) fold_finished: bool,
 	/// [`Env::thought_lines`] the regions carry (`--sf-step-lines`).
 	thought_lines: u8,
 	/// [`Env::wrap_code`] the DOM was drawn with.
@@ -2304,8 +2331,9 @@ struct Drawn {
 	/// [`Env::reduce_motion`], [`Env::visible`], [`Env::focused`],
 	/// [`Env::window_focused`], [`Env::sized_headings`],
 	/// [`Env::theme_markdown`], [`Env::fold_unfocused`], [`Env::attach`],
-	/// [`Env::draft_editor`] and [`Env::settings_window`].
-	flags:   [bool; 10],
+	/// [`Env::draft_editor`], [`Env::settings_window`] and the viewer's
+	/// agents tray preference.
+	flags:   [bool; 11],
 	/// [`Env::caption`]'s title, glyph and turn.
 	caption: String,
 	glyph:   String,
@@ -2318,7 +2346,7 @@ struct Drawn {
 
 impl Drawn {
 	/// [`Drawn::flags`] of `env`.
-	const fn flags(env: &Env<'_>) -> [bool; 10] {
+	const fn flags(env: &Env<'_>) -> [bool; 11] {
 		[
 			env.reduce_motion,
 			env.visible,
@@ -2330,6 +2358,7 @@ impl Drawn {
 			env.attach,
 			env.draft_editor,
 			env.settings_window,
+			env.surfaces.env().no_tray,
 		]
 	}
 
@@ -2350,7 +2379,7 @@ impl Drawn {
 		let d = slot.get_or_insert_with(|| Self {
 			doc:     surface.doc().epoch(),
 			output:  false,
-			flags:   [false; 10],
+			flags:   [false; 11],
 			caption: String::new(),
 			glyph:   String::new(),
 			turn:    None,

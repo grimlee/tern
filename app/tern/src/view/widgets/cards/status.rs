@@ -163,7 +163,7 @@ impl Card for Status {
 							<div class="wgc-sh">
 								<span class="wgc-status-who">
 									<span class="wgc-status-pico" aria-hidden="true">
-										<FittedIcon props={group.icon.as_deref().and_then(tern_surface::icons::named).unwrap_or(Icon::Puzzle)}/>
+										<FittedIcon props={group.icon.as_deref().and_then(tern_surface::icons::resolve).unwrap_or_else(|| Icon::Puzzle.any())}/>
 									</span>
 									<span class="wgc-status-name">{group.name.as_str()}</span>
 									if group.paused {
@@ -236,7 +236,7 @@ fn paint_seg(doc: &mut Document, root: NodeId, r: &Row) {
 			}}>
 			<span class="wgc-status-tile" aria-hidden="true">
 				if let Some(icon) = r.icon.as_deref().and_then(tern_surface::icons::named) {
-					<FittedIcon props={icon}/>
+					<FittedIcon props={icon.any()}/>
 				} else {
 					<span class="wgc-status-dot"/>
 				}

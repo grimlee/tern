@@ -11,250 +11,250 @@
 	   in over .18s with the card, out in .11s, half the card's arrival, as the card goes. Its backdrop filter is
 	   only there while it shows, so it drops first. */
 	.tn-gl-scrim {
-	position: absolute;
-	inset: 0;
-	z-index: 28;
-	background: var(--modal-dim);
-	opacity: 0;
-	pointer-events: none;
-	transition: opacity 0.11s var(--ease);
-	&.on {
-		opacity: 1;
-		pointer-events: auto;
-		backdrop-filter: var(--modal-dim-filter);
-		transition: opacity 0.18s var(--ease);
-	}
-	html.tn-dragging & {
+		position: absolute;
+		inset: 0;
+		z-index: 28;
+		background: var(--modal-dim);
 		opacity: 0;
 		pointer-events: none;
+		transition: opacity 0.11s var(--ease);
+		&.on {
+			opacity: 1;
+			pointer-events: auto;
+			backdrop-filter: var(--modal-dim-filter);
+			transition: opacity 0.18s var(--ease);
+		}
+		html.tn-dragging & {
+			opacity: 0;
+			pointer-events: none;
+		}
 	}
-}
 
-/* The shared rim stays inside a floating pane during crops and morphs: the floats' light, above
+	/* The shared rim stays inside a floating pane during crops and morphs: the floats' light, above
    the content along the corners; the ladder's hairline is the dark outside */
 	:scope .tn-float-card:is(.pip, .glimpse, .summoned)::after {
-	content: '';
-	position: absolute;
-	inset: 0;
-	z-index: 11;
-	border-radius: inherit;
-	pointer-events: none;
-	-stencil-rim: var(--rim);
-}
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: 11;
+		border-radius: inherit;
+		pointer-events: none;
+		-stencil-rim: var(--rim);
+	}
 
-/* The glimpse and a summoned pane (view/summon.rs) stand over the tab alone, as a modal over the dim */
+	/* The glimpse and a summoned pane (view/summon.rs) stand over the tab alone, as a modal over the dim */
 	:scope .tn-pane:is(.glimpse, .summoned) {
-	border-radius: var(--pip-r);
-	background: var(--bg-3);
-	/* a modal over the dim: the modals' shadow ladder in both themes; solid for reading, its text on the terminal's
+		border-radius: var(--pip-r);
+		background: var(--bg-3);
+		/* a modal over the dim: the modals' shadow ladder in both themes; solid for reading, its text on the terminal's
 	   surface, which in a glass window lies over the popovers' opaque face */
-	box-shadow: var(--modal-shadow);
-	animation: tnGlIn 0.22s var(--out) both;
-	html.glass & {
-		background: linear-gradient(var(--bg-3), var(--bg-3)), var(--bg-6);
+		box-shadow: var(--modal-shadow);
+		animation: tnGlIn 0.22s var(--out) both;
+		html.glass & {
+			background: linear-gradient(var(--bg-3), var(--bg-3)), var(--bg-6);
+		}
+		.tn-hb {
+			opacity: 1;
+		}
+		.tn-veil,
+		.tn-grip,
+		.tn-split,
+		.tn-zoomb {
+			display: none;
+		}
+		html.lay-tiles & {
+			padding: 0;
+		}
 	}
-	.tn-hb {
-		opacity: 1;
-	}
-	.tn-veil,
-	.tn-grip,
-	.tn-split,
-	.tn-zoomb {
-		display: none;
-	}
-	html.lay-tiles & {
-		padding: 0;
-	}
-}
 
 	:scope .tn-pane.glimpse {
-	z-index: 29;
-	/* dragged by its header: a little smaller and under the drop overlay
+		z-index: 29;
+		/* dragged by its header: a little smaller and under the drop overlay
 	   (.tn-drop, z 30), which draws crisp on top of it where it will land,
 	   leaning after the pointer (view/glimpse.rs writes the translate; the
 	   transition smooths each step into a pull, and eases it back once let
 	   go). Lifted, its solid face turns to the modals' glass, which a card this
 	   large frosts, so the blocks under it lend color, never shapes, and its
 	   own text steps back; let go, it settles solid again */
-	transition:
-		background 0.15s var(--ease),
-		backdrop-filter 0.15s var(--ease),
-		transform 0.32s var(--out);
-	&.lifted {
-		scale: 0.92;
-		pointer-events: none;
-		background: var(--modal-fill);
-		backdrop-filter: var(--modal-filter);
-		box-shadow: var(--modal-shadow-busy);
-		html.glass & {
-			background: var(--modal-fill);
-		}
 		transition:
 			background 0.15s var(--ease),
 			backdrop-filter 0.15s var(--ease),
-			scale 0.18s var(--out),
-			transform 0.14s var(--out);
-		/* glass wears no rim */
-		&::after {
-			-stencil-rim: none;
+			transform 0.32s var(--out);
+		&.lifted {
+			scale: 0.92;
+			pointer-events: none;
+			background: var(--modal-fill);
+			backdrop-filter: var(--modal-filter);
+			box-shadow: var(--modal-shadow-busy);
+			html.glass & {
+				background: var(--modal-fill);
+			}
+			transition:
+				background 0.15s var(--ease),
+				backdrop-filter 0.15s var(--ease),
+				scale 0.18s var(--out),
+				transform 0.14s var(--out);
+			/* glass wears no rim */
+			&::after {
+				-stencil-rim: none;
+			}
+			.tn-body {
+				opacity: 0.8;
+				background: transparent;
+				transition: opacity 0.15s var(--ease);
+			}
 		}
-		.tn-body {
-			opacity: 0.8;
-			background: transparent;
-			transition: opacity 0.15s var(--ease);
+		/* Only panes you can keep have a draggable header. */
+		&:not(.tn-draft) .tn-head {
+			cursor: grab;
+			transition: background 0.15s var(--ease);
+			&:hover {
+				background: var(--fill-2);
+				transition: background 0s;
+			}
+			&:active {
+				cursor: grabbing;
+			}
+		}
+		.tn-gl-grip {
+			display: inline-flex;
+			margin-left: -4px;
+			color: var(--t3);
+			.tn-head:hover & {
+				color: var(--t1);
+			}
+			.ico {
+				width: 13px;
+				height: 13px;
+			}
+		}
+		/* the icon button's own grid: a flex box would set the icon at its start */
+		.tn-gl {
+			display: grid;
+		}
+		.tn-gl-foot {
+			display: flex;
 		}
 	}
-	/* Only panes you can keep have a draggable header. */
-	&:not(.tn-draft) .tn-head {
-		cursor: grab;
-		transition: background 0.15s var(--ease);
-		&:hover {
-			background: var(--fill-2);
-			transition: background 0s;
-		}
-		&:active {
-			cursor: grabbing;
-		}
-	}
-	.tn-gl-grip {
-		display: inline-flex;
-		margin-left: -4px;
-		color: var(--t3);
-		.tn-head:hover & {
-			color: var(--t1);
-		}
-		.ico {
-			width: 13px;
-			height: 13px;
-		}
-	}
-	/* the icon button's own grid: a flex box would set the icon at its start */
-	.tn-gl {
-		display: grid;
-	}
-	.tn-gl-foot {
-		display: flex;
-	}
-}
 
-/* A summoned pane stays where it lives: above the glimpse and the cards behind it (.tn-sm-stack, z 29), at the
+	/* A summoned pane stays where it lives: above the glimpse and the cards behind it (.tn-sm-stack, z 29), at the
    drop overlay's level (nothing drags while it shows); no float or close, Go to its tab and Answer later instead */
 	:scope .tn-pane.summoned {
-	z-index: 30;
-	.tn-pipb,
-	.tn-close {
-		display: none;
+		z-index: 30;
+		.tn-pipb,
+		.tn-close {
+			display: none;
+		}
+		.tn-sm {
+			display: grid;
+		}
+		.tn-sm-foot {
+			display: flex;
+		}
 	}
-	.tn-sm {
-		display: grid;
-	}
-	.tn-sm-foot {
-		display: flex;
-	}
-}
 
-/* The panes summoned after the front one: cards behind it, each peeking out 24px above the nearer one with the
+	/* The panes summoned after the front one: cards behind it, each peeking out 24px above the nearer one with the
    pane's label and what it asks; view/summon.rs lays the stack on the front card's box, the farthest first */
-.tn-sm-stack {
-	position: absolute;
-	z-index: 29;
-	display: none;
-	pointer-events: none;
-	&.on {
-		display: block;
-	}
-	html.tn-dragging & {
+	.tn-sm-stack {
+		position: absolute;
+		z-index: 29;
 		display: none;
+		pointer-events: none;
+		&.on {
+			display: block;
+		}
+		html.tn-dragging & {
+			display: none;
+		}
 	}
-}
-.tn-sm-card {
-	position: absolute;
-	inset: 0;
-	display: flex;
-	align-items: flex-start;
-	gap: 8px;
-	padding: 5px 12px 0;
-	border: none;
-	border-radius: var(--pip-r);
-	background: var(--bg-3);
-	box-shadow: var(--modal-shadow);
-	transform-origin: 50% 0;
-	font: inherit;
-	font-size: 12px;
-	line-height: 14px;
-	color: var(--t2);
-	text-align: left;
-	pointer-events: auto;
-	cursor: pointer;
-	transition:
-		translate 0.32s var(--out),
-		scale 0.32s var(--out),
-		background 0.15s var(--ease);
-	html.glass & {
-		background: linear-gradient(var(--bg-3), var(--bg-3)), var(--bg-6);
+	.tn-sm-card {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: flex-start;
+		gap: 8px;
+		padding: 5px 12px 0;
+		border: none;
+		border-radius: var(--pip-r);
+		background: var(--bg-3);
+		box-shadow: var(--modal-shadow);
+		transform-origin: 50% 0;
+		font: inherit;
+		font-size: 12px;
+		line-height: 14px;
+		color: var(--t2);
+		text-align: left;
+		pointer-events: auto;
+		cursor: pointer;
+		transition:
+			translate 0.32s var(--out),
+			scale 0.32s var(--out),
+			background 0.15s var(--ease);
+		html.glass & {
+			background: linear-gradient(var(--bg-3), var(--bg-3)), var(--bg-6);
+		}
+		&:hover {
+			color: var(--t1);
+			background: color-mix(in srgb, var(--bg-3), var(--t1) 4%);
+		}
+		&[data-k='1'] {
+			translate: 0 -24px;
+			scale: 0.97;
+		}
+		&[data-k='2'] {
+			translate: 0 -48px;
+			scale: 0.94;
+		}
+		&[data-k='3'] {
+			translate: 0 -72px;
+			scale: 0.91;
+		}
 	}
-	&:hover {
-		color: var(--t1);
-		background: color-mix(in srgb, var(--bg-3), var(--t1) 4%);
+	.tn-sm-label {
+		flex: none;
+		max-width: 50%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-weight: 600;
 	}
-	&[data-k='1'] {
-		translate: 0 -24px;
-		scale: 0.97;
+	.tn-sm-asks {
+		flex: 1 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--t3);
 	}
-	&[data-k='2'] {
-		translate: 0 -48px;
-		scale: 0.94;
-	}
-	&[data-k='3'] {
-		translate: 0 -72px;
-		scale: 0.91;
-	}
-}
-.tn-sm-label {
-	flex: none;
-	max-width: 50%;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-weight: 600;
-}
-.tn-sm-asks {
-	flex: 1 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	color: var(--t3);
-}
 	html.lay-tiles :scope .tn-pane:is(.glimpse, .summoned) .tn-body,
 	html.dense-islands :scope .tn-pane:is(.glimpse, .summoned) .tn-body {
-	border-radius: 0;
-	box-shadow: none;
-	background: transparent;
-}
+		border-radius: 0;
+		box-shadow: none;
+		background: transparent;
+	}
 	html.dense-islands :scope .tn-pane:is(.glimpse, .summoned)::before {
-	display: none;
-}
+		display: none;
+	}
 
-.tn-head .tn-gl,
-.tn-head .tn-sm,
-.tn-head .tn-gl-grip {
-	display: none;
-}
+	.tn-head .tn-gl,
+	.tn-head .tn-sm,
+	.tn-head .tn-gl-grip {
+		display: none;
+	}
 
-.tn-gl-foot,
-.tn-sm-foot {
-	display: none;
-	flex: none;
-	height: 26px;
-	align-items: center;
-	justify-content: center;
-	/* the hint's key is a keycap between its two runs of text */
-	gap: 5px;
-	font-size: 12px;
-	color: var(--t3);
-	box-shadow: inset 0 1px 0 var(--l1);
-	zoom: var(--tn-zoom, 1);
+	.tn-gl-foot,
+	.tn-sm-foot {
+		display: none;
+		flex: none;
+		height: 26px;
+		align-items: center;
+		justify-content: center;
+		/* the hint's key is a keycap between its two runs of text */
+		gap: 5px;
+		font-size: 12px;
+		color: var(--t3);
+		box-shadow: inset 0 1px 0 var(--l1);
+		zoom: var(--tn-zoom, 1);
 		.kbd {
 			height: 16px;
 			min-width: 16px;

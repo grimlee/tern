@@ -31,7 +31,7 @@
 		13px/16px system-ui,
 		-apple-system,
 		BlinkMacSystemFont,
-		"Segoe UI",
+		'Segoe UI',
 		Roboto,
 		sans-serif;
 	color: CanvasText;
@@ -71,7 +71,7 @@
 		color: AccentColorText;
 	}
 }
-.stencil-menu-row[aria-disabled="true"] {
+.stencil-menu-row[aria-disabled='true'] {
 	opacity: 0.38;
 }
 .stencil-menu-check {

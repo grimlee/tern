@@ -28,9 +28,10 @@
 //! window's UI thread) through a channel and a [`Wake`].
 //!
 //! `clippy.toml` bans `std::thread::spawn` and its kin, so new threads come
-//! through here. Elsewhere than macOS the class is a no-op. With the `ureq`
-//! feature, [`mod@ureq`] gives ureq agents whose name lookups run on the
-//! blocking pool.
+//! through here. Elsewhere than macOS the class is a no-op; a thread that
+//! feeds or drains a sound device also takes [`audio`] priority, which
+//! Windows needs. With the `ureq` feature, [`mod@ureq`] gives ureq agents
+//! whose name lookups run on the blocking pool.
 //!
 //! # Example
 //!
@@ -50,7 +51,7 @@ use std::sync::{
 	atomic::{AtomicUsize, Ordering},
 };
 #[cfg(native)]
-use std::{any::Any, fmt, panic, time::Duration};
+use std::{any::Any, fmt, marker::PhantomData, panic, time::Duration};
 use std::{
 	io,
 	sync::Arc,
@@ -186,8 +187,9 @@ impl Later {
 /// nobody.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Qos {
-	/// The thread drawing frames, and work a frame waits on (planning a
-	/// canvas while the main thread blocks for it). macOS gives an app's main
+	/// The thread drawing frames, work a frame waits on (planning a canvas
+	/// while the main thread blocks for it), and threads that feed or drain a
+	/// sound device (with [`audio`]). macOS gives an app's main
 	/// thread this class only when Launch Services starts it; started from a
 	/// shell, it must ask ([`set`]) and lift the cap on its classes
 	/// ([`uncap`]).
@@ -254,6 +256,62 @@ pub fn set(qos: Qos) {
 	}
 	#[cfg(not(target_os = "macos"))]
 	let _ = qos;
+}
+
+/// The calling thread's audio priority ([`audio`]), given back on drop.
+#[cfg(native)]
+#[derive(Debug)]
+pub struct AudioPriority {
+	/// The multimedia class registration; null when Windows refused it.
+	#[cfg(windows)]
+	task:    windows_sys::Win32::Foundation::HANDLE,
+	/// The priority belongs to the thread that asked: neither Send nor Sync.
+	_thread: PhantomData<*const ()>,
+}
+
+/// Runs the calling thread at the system's audio priority until the guard
+/// drops, so work filling every core cannot make sound run dry.
+///
+/// For threads that capture, encode or play live sound and do little work per
+/// wake; start them in [`Qos::Interactive`], which is all macOS needs. Windows
+/// schedules them through its multimedia class service. A no-op elsewhere.
+#[cfg(native)]
+#[must_use = "the priority ends when the guard drops"]
+#[cfg_attr(
+	not(windows),
+	expect(clippy::missing_const_for_fn, reason = "the Windows body registers the thread")
+)]
+pub fn audio() -> AudioPriority {
+	#[cfg(windows)]
+	let task = {
+		use windows_sys::{Win32::System::Threading::AvSetMmThreadCharacteristicsW, core::w};
+		let mut index = 0;
+		// SAFETY: the task name is a NUL-terminated constant and `index` is
+		// writable for the call.
+		let task = unsafe { AvSetMmThreadCharacteristicsW(w!("Audio"), &raw mut index) };
+		if task.is_null() {
+			tracing::debug!(error = %io::Error::last_os_error(), "cannot raise the audio thread");
+		}
+		task
+	};
+	AudioPriority {
+		#[cfg(windows)]
+		task,
+		_thread: PhantomData,
+	}
+}
+
+#[cfg(windows)]
+impl Drop for AudioPriority {
+	fn drop(&mut self) {
+		if !self.task.is_null() {
+			// SAFETY: the handle came from this thread's registration (the
+			// guard cannot leave it) and is given back once.
+			unsafe {
+				windows_sys::Win32::System::Threading::AvRevertMmThreadCharacteristics(self.task)
+			};
+		}
+	}
 }
 
 /// Lets this process's threads run in the classes they ask for.

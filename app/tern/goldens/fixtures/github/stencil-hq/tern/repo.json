@@ -1,0 +1,39 @@
+{
+  "data": {
+    "viewer": { "login": "ada" },
+    "repository": {
+      "viewerPermission": "WRITE",
+      "mergeCommitAllowed": false,
+      "squashMergeAllowed": true,
+      "rebaseMergeAllowed": true,
+      "deleteBranchOnMerge": true,
+      "isPrivate": false,
+      "description": "A neoterminal for the Electron-weary.",
+      "defaultBranchRef": { "name": "main" },
+      "labels": {
+        "nodes": [
+          { "name": "bug", "color": "d73a4a", "description": "Something isn't working" },
+          { "name": "enhancement", "color": "a2eeef", "description": "New feature or request" },
+          { "name": "documentation", "color": "0075ca", "description": "Improvements or additions to documentation" },
+          { "name": "terminal", "color": "bfd4f2", "description": "Area: terminal" },
+          { "name": "ui", "color": "bfd4f2", "description": "Area: ui" },
+          { "name": "remote", "color": "bfd4f2", "description": "Area: remote" },
+          { "name": "plugins", "color": "bfd4f2", "description": "Area: plugins" },
+          { "name": "prio:p1", "color": "e99695", "description": "Priority 1 of 3" },
+          { "name": "prio:p2", "color": "fbca04", "description": "Priority 2 of 3" },
+          { "name": "triaged", "color": "0e8a16", "description": "Triaged" },
+          { "name": "feat", "color": "fef2c0", "description": "PR type: feat" },
+          { "name": "fix", "color": "c5def5", "description": "PR type: fix" }
+        ]
+      },
+      "assignableUsers": {
+        "nodes": [
+          { "login": "ada", "name": "Ada Lovelace" },
+          { "login": "grace", "name": "Grace Hopper" },
+          { "login": "linus", "name": "Linus Ek" },
+          { "login": "mira", "name": "Mira Sato" }
+        ]
+      }
+    }
+  }
+}

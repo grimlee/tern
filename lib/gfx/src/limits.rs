@@ -12,6 +12,10 @@
 //! not pipeline-overridable ones: Safari 26 silently drops every draw of a
 //! pipeline given an override its stage's entry point does not read (WebKit
 //! bug 317110).
+//!
+//! Shader loops are `while` with hand-stepped counters, not `for`: Naga writes
+//! a WGSL `for` as a gated MSL loop that hangs legacy AMD Metal drivers on
+//! OpenCore Legacy Patcher Macs.
 
 use std::fmt::Write;
 

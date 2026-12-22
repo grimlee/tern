@@ -14,7 +14,7 @@ use std::{
 use android_activity::{AndroidApp, ndk::native_window::NativeWindow};
 use jni::{
 	Env, JavaVM, jni_sig, jni_str,
-	objects::{JObject, JObjectArray},
+	objects::{JObject, JObjectArray, JValue},
 };
 use ndk_sys::{AChoreographer, AChoreographerFrameCallbackData};
 
@@ -129,12 +129,23 @@ impl Frames {
 	/// the user cap. The OS still chooses the rate (including battery and
 	/// thermal limits).
 	pub fn configure(&self, app: &AndroidApp, window: &NativeWindow, limit: Option<f64>) {
-		if let Some(set_rate) = self.set_rate {
-			match highest_rate(app) {
-				Ok(hz) if hz.is_finite() && hz > 0.0 => {
-					let hz = limit
-						.filter(|cap| *cap > 0.0)
-						.map_or(hz, |cap| hz.min(cap as f32));
+		match highest_rate(app) {
+			Ok(hz) if hz.is_finite() && hz > 0.0 => {
+				let hz = limit
+					.filter(|cap| *cap > 0.0)
+					.map_or(hz, |cap| hz.min(cap as f32));
+				// Some Android window managers cap NativeActivity at 60 Hz
+				// without a window preference, even with a faster surface vote.
+				super::ime::on_ui_thread(app, "set the window refresh rate", move |env, activity| {
+					env.call_method(
+						activity,
+						jni_str!("setPreferredRefreshRate"),
+						jni_sig!("(F)V"),
+						&[JValue::Float(hz)],
+					)?;
+					Ok(())
+				});
+				if let Some(set_rate) = self.set_rate {
 					// SAFETY: the window is live; 0 is
 					// FRAME_RATE_COMPATIBILITY_DEFAULT (interactive UI, not
 					// fixed-rate video). This API only switches seamlessly.
@@ -142,10 +153,10 @@ impl Frames {
 					if result != 0 {
 						tracing::warn!(result, hz, "cannot request the preferred display rate");
 					}
-				},
-				Ok(_) => {},
-				Err(error) => tracing::warn!(%error, "cannot read the display's refresh rates"),
-			}
+				}
+			},
+			Ok(_) => {},
+			Err(error) => tracing::warn!(%error, "cannot read the display's refresh rates"),
 		}
 		self.read_refresh(app);
 	}

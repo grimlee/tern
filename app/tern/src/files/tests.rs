@@ -866,6 +866,190 @@ fn a_search_brings_the_projects_matching_lines_and_a_newer_one_silences_it() {
 	);
 }
 
+fn path_query(files: &mut Files, path: &Path, method: &str, col: usize) -> u64 {
+	files.lsp_query(
+		LOCAL,
+		path.display().to_string(),
+		method,
+		serde_json::json!({"line": 1, "col": col}).to_string(),
+	)
+}
+
+fn path_reply(files: &mut Files, ticket: u64) -> Result<serde_json::Value, String> {
+	let mut heard = Vec::new();
+	wait(
+		files,
+		&mut heard,
+		|e| matches!(e, FileEvent::LspQueryResponse { ticket: t, .. } if *t == ticket),
+	);
+	heard
+		.into_iter()
+		.find_map(|e| match e {
+			FileEvent::LspQueryResponse { ticket: t, ok, payload_json } if t == ticket => {
+				Some(if ok {
+					Ok(serde_json::from_str(&payload_json).unwrap())
+				} else {
+					Err(serde_json::from_str(&payload_json).unwrap())
+				})
+			},
+			_ => None,
+		})
+		.unwrap()
+}
+
+#[test]
+fn path_queries_report_disabled_and_missing_files_without_opening_an_editor() {
+	let dir = tempfile::tempdir().unwrap();
+	let missing = dir.path().join("missing.rs");
+	let hub = hub();
+	let mut files = Files::new();
+	files.in_process(LOCAL, &hub);
+	let fails = |files: &mut Files, path: &Path, code: &str| {
+		let ticket = path_query(files, path, "hover", 1);
+		let error = path_reply(files, ticket).unwrap_err();
+		assert!(error.starts_with(code), "{error}");
+	};
+	fails(&mut files, &missing, "disabled:");
+	files.set_lsp_config(stencil_lsp::LspConfig { enabled: true, ..Default::default() });
+	fails(&mut files, &missing, "not_found:");
+	fails(&mut files, dir.path(), "not_text:");
+	let binary = dir.path().join("binary.rs");
+	std::fs::write(&binary, b"\0\0\0").unwrap();
+	fails(&mut files, &binary, "not_text:");
+	#[cfg(unix)]
+	{
+		let cycle = dir.path().join("loop.rs");
+		std::os::unix::fs::symlink(&cycle, &cycle).unwrap();
+		fails(&mut files, &cycle, "io:");
+	}
+}
+
+/// Runs the test binary as the workspace's language server over stdio.
+pub fn mock_lsp() -> stencil_lsp::LspConfig {
+	let mut cfg = stencil_lsp::LspConfig { enabled: true, ..Default::default() };
+	cfg.servers
+		.insert("rust".into(), stencil_lsp::ServerOverride {
+			command: Some(std::env::current_exe().unwrap().display().to_string()),
+			args: Some(
+				[
+					"--exact",
+					"files::tests::definition_uses_the_synced_source_and_each_targets_scalar_columns",
+					"mock-lsp",
+					"--quiet",
+					"--nocapture",
+				]
+				.map(String::from)
+				.into(),
+			),
+			..Default::default()
+		});
+	cfg
+}
+
+fn serve_queries() {
+	use serde_json::json;
+	use stencil_lsp::rpc::{IncomingMessage, OutgoingResponse, read_frame, write_frame};
+	let mut input = std::io::stdin().lock();
+	let mut output = std::io::stdout().lock();
+	let mut held = None;
+	while let Some(msg) = read_frame(&mut input).unwrap() {
+		match msg {
+			IncomingMessage::Request { id, method, params } => {
+				let result = match method.as_str() {
+					"initialize" => {
+						let deadline = Instant::now() + PATIENCE;
+						while Path::new("starting").exists() {
+							assert!(Instant::now() < deadline, "startup not released");
+							thread::sleep(Duration::from_millis(2));
+						}
+						json!({"capabilities": {"textDocumentSync": 1, "definitionProvider":true, "hoverProvider":true}})
+					},
+					"textDocument/definition" => {
+						let target = std::env::current_dir().unwrap().join("target.rs");
+						json!([
+							{"uri":params["textDocument"]["uri"],"range":{"start":params["position"],"end":{"line":0,"character":4}}},
+							{"uri":stencil_lsp::uri::path_to_uri(&target),"range":{"start":{"line":0,"character":5},"end":{"line":0,"character":8}}}
+						])
+					},
+					"textDocument/hover" => {
+						held = Some(serde_json::to_value(id).unwrap());
+						std::fs::write("hovering", "").unwrap();
+						continue;
+					},
+					_ => serde_json::Value::Null,
+				};
+				write_frame(&mut output, &OutgoingResponse {
+					jsonrpc: "2.0",
+					id,
+					result: Some(result),
+					error: None,
+				})
+				.unwrap();
+			},
+			IncomingMessage::Notification { method, params }
+				if method == "$/cancelRequest" && held.as_ref() == Some(&params["id"]) =>
+			{
+				std::fs::write("canceled", "").unwrap();
+			},
+			IncomingMessage::Notification { method, .. } if method == "exit" => break,
+			_ => {},
+		}
+	}
+}
+
+#[test]
+fn definition_uses_the_synced_source_and_each_targets_scalar_columns() {
+	if std::env::args().any(|a| a == "mock-lsp") {
+		serve_queries();
+		return;
+	}
+	let (dir, source) = fixture("source.rs", "abcdefg");
+	let root = source.parent().unwrap();
+	std::fs::write(root.join("Cargo.toml"), "").unwrap();
+	let target = root.join("target.rs");
+	std::fs::write(&target, "x\u{1f642}\u{1f642}foo").unwrap();
+	let gate = dir.path().join("starting");
+	std::fs::write(&gate, "").unwrap();
+	let hub = hub();
+	let mut w = Window::open(&hub, &source);
+	w.files.set_lsp_config(mock_lsp());
+	let ticket = path_query(&mut w.files, &source, "definition", 3);
+	w.type_at(0, "\u{1f642}");
+	w.until(|w| w.heard(|e| matches!(e, FileEvent::Edited { ack: true, .. })));
+	std::fs::remove_file(gate).unwrap();
+	let reply = path_reply(&mut w.files, ticket).unwrap();
+	assert_eq!(
+		reply,
+		serde_json::json!([
+			{"path":source, "line":1, "col":3, "end_line":1, "end_col":4},
+			{"path":target, "line":1, "col":4, "end_line":1, "end_col":7}
+		])
+	);
+}
+
+#[test]
+fn a_query_reads_an_unsaved_new_file_before_its_first_save() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = dunce::canonicalize(dir.path()).unwrap();
+	std::fs::write(root.join("Cargo.toml"), "").unwrap();
+	let path = root.join("untitled.rs");
+	let hub = hub();
+	let mut w = Window::open(&hub, &path);
+	w.files.set_lsp_config(mock_lsp());
+	w.type_at(0, "abcde");
+	let ticket = path_query(&mut w.files, &path, "definition", 3);
+	let reply = path_reply(&mut w.files, ticket).unwrap();
+	assert_eq!(reply[0]["col"], 3);
+	#[cfg(unix)]
+	{
+		let alias = root.join("alias");
+		std::os::unix::fs::symlink(&root, &alias).unwrap();
+		let ticket = path_query(&mut w.files, &alias.join("untitled.rs"), "definition", 3);
+		assert_eq!(path_reply(&mut w.files, ticket).unwrap()[0]["path"], serde_json::json!(path));
+	}
+	assert!(!path.exists());
+}
+
 #[test]
 fn lsp_is_off_by_default_and_workspace_edits_apply_to_open_and_closed_files() {
 	let dir = tempfile::tempdir().unwrap();

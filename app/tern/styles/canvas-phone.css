@@ -6,75 +6,108 @@
 @layer defaults;
 
 @scope (html.tn-phone) {
-:scope {
-	.cv.cv-phone {
-		.cv-bar {
-			background: var(--pop-fill);
-			backdrop-filter: var(--pop-filter);
-			box-shadow: var(--ph-bar-shadow);
-			/* small glass flips with its backdrop both ways (phone.css --ph-bar-*) */
-			-stencil-backdrop-sense: auto;
-			/* vibrant symbols; the active tool keeps its accent, a disabled one and the zoom % recede */
-			-stencil-vibrancy: primary;
-			--t1: var(--glass-t1);
-			--t2: var(--glass-t2);
-			--t3: var(--glass-t3);
-			--t4: var(--glass-t4);
-			--l1: var(--glass-l1);
-			--l2: var(--glass-l2);
-			.cv-btn.on {
-				-stencil-vibrancy: none;
-			}
-			.cv-btn.dis {
-				-stencil-vibrancy: tertiary;
-			}
-			.cv-zoom {
-				-stencil-vibrancy: secondary;
-			}
-			&:-stencil-backdrop-dark {
-				color-scheme: dark;
-			}
-			&:-stencil-backdrop-light:where([data-theme='dark'] *) {
-				color-scheme: light;
-			}
-		}
-		.cv-nav {
-			top: 12px;
-			left: 12px;
-			bottom: auto;
-			height: 52px;
-			padding: 0 4px;
-			gap: 0;
-			border-radius: 26px;
-			.cv-sep {
-				display: none;
-			}
-			.cv-btn,
-			.cv-zoom {
-				width: 44px;
-				height: 44px;
-				/* controls-lint: allow floating icon toolbar button */
-				border-radius: 22px;
-				.ico {
-					width: 20px;
-					height: 20px;
+	:scope {
+		.cv.cv-phone {
+			.cv-bar {
+				background: var(--pop-fill);
+				backdrop-filter: var(--pop-filter);
+				box-shadow: var(--ph-bar-shadow);
+				/* small glass flips with its backdrop both ways (phone.css --ph-bar-*) */
+				-stencil-backdrop-sense: auto;
+				/* vibrant symbols; the active tool keeps its accent, a disabled one and the zoom % recede */
+				-stencil-vibrancy: primary;
+				--t1: var(--glass-t1);
+				--t2: var(--glass-t2);
+				--t3: var(--glass-t3);
+				--t4: var(--glass-t4);
+				--l1: var(--glass-l1);
+				--l2: var(--glass-l2);
+				.cv-btn.on {
+					-stencil-vibrancy: none;
+				}
+				.cv-btn.dis {
+					-stencil-vibrancy: tertiary;
+				}
+				.cv-zoom {
+					-stencil-vibrancy: secondary;
+				}
+				&:-stencil-backdrop-dark {
+					color-scheme: dark;
+				}
+				&:-stencil-backdrop-light:where([data-theme='dark'] *) {
+					color-scheme: light;
 				}
 			}
-			.cv-zoom {
-				width: auto;
-				min-width: 64px;
-				padding: 0 10px;
-				font: 500 var(--tp-text) / 1 var(--sans);
-				font-variant-numeric: tabular-nums;
+			.cv-nav {
+				top: 12px;
+				left: 12px;
+				bottom: auto;
+				height: 52px;
+				padding: 0 4px;
+				gap: 0;
+				border-radius: 26px;
+				.cv-sep {
+					display: none;
+				}
+				.cv-btn,
+				.cv-zoom {
+					width: 44px;
+					height: 44px;
+					/* controls-lint: allow floating icon toolbar button */
+					border-radius: 22px;
+					.ico {
+						width: 20px;
+						height: 20px;
+					}
+				}
+				.cv-zoom {
+					width: auto;
+					min-width: 64px;
+					padding: 0 10px;
+					font: 500 var(--tp-text) / 1 var(--sans);
+					font-variant-numeric: tabular-nums;
+				}
+			}
+			.cv-more {
+				top: 12px;
+				right: 12px;
+				width: 52px;
+				height: 52px;
+				justify-content: center;
+				border-radius: 26px;
+				.cv-btn {
+					width: 44px;
+					height: 44px;
+					/* controls-lint: allow floating icon toolbar button */
+					border-radius: 22px;
+					.ico {
+						width: 20px;
+						height: 20px;
+					}
+				}
+			}
+			.cv-back {
+				bottom: 88px;
 			}
 		}
-		.cv-more {
-			top: 12px;
-			right: 12px;
-			width: 52px;
-			height: 52px;
-			justify-content: center;
-			border-radius: 26px;
+
+		/* the tool dock: eight 44px tools in a 56px glass capsule */
+		.cv.cv-phone .cv-tools,
+		.cv-tools.cv-lifted {
+			left: 50%;
+			/* the block already stops above the home indicator */
+			bottom: var(--ph-bar-foot);
+			height: var(--ph-bar-h);
+			padding: 0 6px;
+			gap: 0;
+			border-radius: var(--ph-bar-r);
+			transform: translateX(-50%);
+			.cv-sep,
+			.cv-styler,
+			.cv-drop-narrow,
+			.cv-drop-tiny {
+				display: none;
+			}
 			.cv-btn {
 				width: 44px;
 				height: 44px;
@@ -86,237 +119,204 @@
 				}
 			}
 		}
-		.cv-back {
-			bottom: 88px;
-		}
-	}
 
-	/* the tool dock: eight 44px tools in a 56px glass capsule */
-	.cv.cv-phone .cv-tools,
-	.cv-tools.cv-lifted {
-		left: 50%;
-		/* the block already stops above the home indicator */
-		bottom: var(--ph-bar-foot);
-		height: var(--ph-bar-h);
-		padding: 0 6px;
-		gap: 0;
-		border-radius: var(--ph-bar-r);
-		transform: translateX(-50%);
-		.cv-sep,
-		.cv-styler,
-		.cv-drop-narrow,
-		.cv-drop-tiny {
-			display: none;
-		}
-		.cv-btn {
-			width: 44px;
-			height: 44px;
-			/* controls-lint: allow floating icon toolbar button */
-			border-radius: 22px;
-			.ico {
-				width: 20px;
-				height: 20px;
-			}
-		}
-	}
-
-	/* lifted out of the canvas over the Style sheet (Medium detent), so the tools stay in reach:
+		/* lifted out of the canvas over the Style sheet (Medium detent), so the tools stay in reach:
 	   solid there, never glass over the sheet's glass */
-	.cv-tools.cv-lifted {
-		position: fixed;
-		z-index: 90;
-		bottom: calc(var(--ps-mid) + 8px + 12px);
-		display: flex;
-		align-items: center;
-		background: var(--bg-5);
-		backdrop-filter: none;
-		-stencil-backdrop-sense: none;
-		box-shadow: var(--ph-bar-shadow);
-		-stencil-rim: var(--rim);
-		.cv-btn {
-			flex: none;
-			display: inline-flex;
+		.cv-tools.cv-lifted {
+			position: fixed;
+			z-index: 90;
+			bottom: calc(var(--ps-mid) + 8px + 12px);
+			display: flex;
 			align-items: center;
-			justify-content: center;
-			color: var(--t2);
-			&.on {
-				background-color: var(--accent-tint);
-				color: var(--accent-ink);
+			background: var(--bg-5);
+			backdrop-filter: none;
+			-stencil-backdrop-sense: none;
+			box-shadow: var(--ph-bar-shadow);
+			-stencil-rim: var(--rim);
+			.cv-btn {
+				flex: none;
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				color: var(--t2);
+				&.on {
+					background-color: var(--accent-tint);
+					color: var(--accent-ink);
+				}
+			}
+			.cv-flyout {
+				position: relative;
 			}
 		}
-		.cv-flyout {
-			position: relative;
-		}
-	}
 
-	/* the Style sheet: the canvas's style panel in the phone sheet, every target 44px */
-	.cb-style .cv-style {
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-		padding: 4px 16px 16px;
-		&[hidden] {
-			display: none;
-		}
-		[hidden] {
-			display: none;
-		}
-		/* outlined groups with dividers; the chosen option a flat plate */
-		.cv-seg {
+		/* the Style sheet: the canvas's style panel in the phone sheet, every target 44px */
+		.cb-style .cv-style {
 			display: flex;
-			height: 44px;
-			overflow: hidden;
-			border-radius: var(--ctl-r-touch);
-			box-shadow: inset 0 0 0 1px var(--l2);
-			.mthumb {
+			flex-direction: column;
+			gap: 14px;
+			padding: 4px 16px 16px;
+			&[hidden] {
 				display: none;
 			}
-		}
-		.cv-tab {
-			display: flex;
-			flex: 1;
-			align-items: center;
-			justify-content: center;
-			height: 44px;
-			font: 500 var(--tp-text) / 1 var(--sans);
-			color: var(--t3);
-			& + .cv-tab {
-				border-left: 1px solid var(--l2);
+			[hidden] {
+				display: none;
 			}
-			&.on {
-				background-color: var(--fill-2);
-				color: var(--t1);
-			}
-		}
-		.cv-colors {
-			display: grid;
-			grid-template-columns: repeat(7, 44px);
-			justify-content: space-between;
-			row-gap: 6px;
-		}
-		.cv-sw {
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			width: 44px;
-			height: 44px;
-			/* controls-lint: allow floating icon toolbar button */
-			border-radius: 22px;
-			color: var(--t3);
-			.cv-chip {
-				width: 34px;
-				height: 34px;
-				/* controls-lint: allow color swatch, not a control */
-				border-radius: 17px;
-				box-shadow: inset 0 0 0 1px var(--l3);
-			}
-			.ico {
-				width: 20px;
-				height: 20px;
-			}
-			&.on {
-				box-shadow: inset 0 0 0 2.5px var(--t1);
-			}
-		}
-		.cv-row {
-			display: flex;
-			align-items: center;
-			gap: 12px;
-			.cv-lbl {
-				flex: none;
-				width: 72px;
-				font: 400 var(--tp-text) / 20px var(--sans);
-				color: var(--t2);
-			}
-			.cv-opts {
+			/* outlined groups with dividers; the chosen option a flat plate */
+			.cv-seg {
 				display: flex;
-				flex: 1;
 				height: 44px;
 				overflow: hidden;
 				border-radius: var(--ctl-r-touch);
 				box-shadow: inset 0 0 0 1px var(--l2);
+				.mthumb {
+					display: none;
+				}
+			}
+			.cv-tab {
+				display: flex;
+				flex: 1;
+				align-items: center;
+				justify-content: center;
+				height: 44px;
+				font: 500 var(--tp-text) / 1 var(--sans);
+				color: var(--t3);
+				& + .cv-tab {
+					border-left: 1px solid var(--l2);
+				}
+				&.on {
+					background-color: var(--fill-2);
+					color: var(--t1);
+				}
+			}
+			.cv-colors {
+				display: grid;
+				grid-template-columns: repeat(7, 44px);
+				justify-content: space-between;
+				row-gap: 6px;
+			}
+			.cv-sw {
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				width: 44px;
+				height: 44px;
+				/* controls-lint: allow floating icon toolbar button */
+				border-radius: 22px;
+				color: var(--t3);
+				.cv-chip {
+					width: 34px;
+					height: 34px;
+					/* controls-lint: allow color swatch, not a control */
+					border-radius: 17px;
+					box-shadow: inset 0 0 0 1px var(--l3);
+				}
+				.ico {
+					width: 20px;
+					height: 20px;
+				}
+				&.on {
+					box-shadow: inset 0 0 0 2.5px var(--t1);
+				}
+			}
+			.cv-row {
+				display: flex;
+				align-items: center;
+				gap: 12px;
+				.cv-lbl {
+					flex: none;
+					width: 72px;
+					font: 400 var(--tp-text) / 20px var(--sans);
+					color: var(--t2);
+				}
+				.cv-opts {
+					display: flex;
+					flex: 1;
+					height: 44px;
+					overflow: hidden;
+					border-radius: var(--ctl-r-touch);
+					box-shadow: inset 0 0 0 1px var(--l2);
+				}
+			}
+			.cv-opt {
+				display: inline-flex;
+				flex: 1;
+				align-items: center;
+				justify-content: center;
+				gap: 6px;
+				min-width: 0;
+				height: 44px;
+				font: 500 var(--tp-text) / 1 var(--sans);
+				font-variant-numeric: tabular-nums;
+				color: var(--t3);
+				.ico {
+					width: 20px;
+					height: 20px;
+				}
+				& + .cv-opt {
+					border-left: 1px solid var(--l2);
+				}
+				&.on {
+					background-color: var(--fill-2);
+					color: var(--t1);
+				}
+			}
+			.cv-word,
+			.cv-head,
+			.cv-pick {
+				font: 500 var(--tp-meta) / 1 var(--sans);
+			}
+			.cv-pick {
+				justify-content: flex-start;
+				padding: 0 12px;
+			}
+			.cv-line {
+				width: 28px;
+				min-height: 1px;
+				border-radius: 999px;
+				background: currentColor;
+			}
+			.cv-dash {
+				width: 30px;
+				height: 0;
+				border-top: 2.5px solid currentColor;
+				&.dashed {
+					border-top-style: dashed;
+				}
+				&.dotted {
+					border-top-style: dotted;
+				}
+			}
+			.cv-dot {
+				border-radius: 999px;
+				background: currentColor;
 			}
 		}
-		.cv-opt {
-			display: inline-flex;
-			flex: 1;
-			align-items: center;
-			justify-content: center;
-			gap: 6px;
-			min-width: 0;
-			height: 44px;
-			font: 500 var(--tp-text) / 1 var(--sans);
-			font-variant-numeric: tabular-nums;
-			color: var(--t3);
-			.ico {
-				width: 20px;
-				height: 20px;
-			}
-			& + .cv-opt {
-				border-left: 1px solid var(--l2);
-			}
-			&.on {
-				background-color: var(--fill-2);
-				color: var(--t1);
-			}
-		}
-		.cv-word,
-		.cv-head,
-		.cv-pick {
-			font: 500 var(--tp-meta) / 1 var(--sans);
-		}
-		.cv-pick {
-			justify-content: flex-start;
-			padding: 0 12px;
-		}
-		.cv-line {
-			width: 28px;
-			min-height: 1px;
-			border-radius: 999px;
-			background: currentColor;
-		}
-		.cv-dash {
-			width: 30px;
-			height: 0;
-			border-top: 2.5px solid currentColor;
-			&.dashed {
-				border-top-style: dashed;
-			}
-			&.dotted {
-				border-top-style: dotted;
-			}
-		}
-		.cv-dot {
-			border-radius: 999px;
-			background: currentColor;
-		}
-	}
 
-	/* the "…" sheet: the popover's choices as 44px rows and segments, no shortcuts */
-	.cb-more {
-		.ps-row.on {
-			background-color: var(--row-cur);
-			.ps-lbl,
-			.ico {
-				color: var(--accent-ink);
+		/* the "…" sheet: the popover's choices as 44px rows and segments, no shortcuts */
+		.cb-more {
+			.ps-row.on {
+				background-color: var(--row-cur);
+				.ps-lbl,
+				.ico {
+					color: var(--accent-ink);
+				}
 			}
-		}
-		.ps-row.ps-ctl:has(> .cb-seg) {
-			flex-wrap: wrap;
-			gap: 8px;
-			padding-top: 10px;
-			padding-bottom: 12px;
-		}
-		.seg.cb-seg {
-			width: 100%;
-			height: 44px;
-			margin: 0;
-			border-radius: var(--ctl-r-touch);
-			grid-auto-columns: minmax(max-content, 1fr);
-			&::part(segment) {
-				font-size: var(--tp-text);
+			.ps-row.ps-ctl:has(> .cb-seg) {
+				flex-wrap: wrap;
+				gap: 8px;
+				padding-top: 10px;
+				padding-bottom: 12px;
+			}
+			.seg.cb-seg {
+				width: 100%;
+				height: 44px;
+				margin: 0;
+				border-radius: var(--ctl-r-touch);
+				grid-auto-columns: minmax(max-content, 1fr);
+				&::part(segment) {
+					font-size: var(--tp-text);
+				}
 			}
 		}
 	}
-}
 }

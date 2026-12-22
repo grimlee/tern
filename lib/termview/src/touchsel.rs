@@ -73,8 +73,8 @@ struct Drag {
 	start:  bool,
 	/// The finger's offset from the middle of the cell it moves (px).
 	off:    Vec2,
-	/// The visible row that cell is on.
-	row:    u16,
+	/// The visible row (or range row when hidden rows exist) that cell is on.
+	row:    i64,
 	/// Where the finger is (viewport px).
 	finger: Vec2,
 	/// Where it grabbed the handle (viewport px).
@@ -108,10 +108,17 @@ impl Grid {
 		let Some(((r0, _), (r1, _))) = term.screen().selection_ends() else {
 			return false;
 		};
-		let last = i64::from(term.screen().rows()) - 1;
-		let screen = term.screen_mut();
-		screen.select_line(visible(r0, last));
-		screen.extend_selection((visible(r1, last), 0), SelectionMode::Line);
+		if self.view.layout.has_hidden() {
+			let offset = i64::try_from(term.screen().display_offset()).unwrap_or(0);
+			let screen = term.screen_mut();
+			screen.select_line_range(r0 - offset);
+			screen.extend_selection_range((r1 - offset, 0), SelectionMode::Line);
+		} else {
+			let last = i64::from(term.screen().rows()) - 1;
+			let screen = term.screen_mut();
+			screen.select_line(visible(r0, last));
+			screen.extend_selection((visible(r1, last), 0), SelectionMode::Line);
+		}
 		self.mouse.mode = SelectionMode::Line;
 		self.draw(ui, term);
 		true
@@ -123,9 +130,16 @@ impl Grid {
 		let Some(((r0, _), _)) = term.screen().selection_ends() else {
 			return false;
 		};
-		let last = i64::from(term.screen().rows()) - 1;
-		if !term.screen_mut().select_command_output(visible(r0, last)) {
-			return false;
+		if self.view.layout.has_hidden() {
+			let offset = i64::try_from(term.screen().display_offset()).unwrap_or(0);
+			if !term.screen_mut().select_command_output_range(r0 - offset) {
+				return false;
+			}
+		} else {
+			let last = i64::from(term.screen().rows()) - 1;
+			if !term.screen_mut().select_command_output(visible(r0, last)) {
+				return false;
+			}
 		}
 		self.mouse.mode = SelectionMode::Line;
 		self.draw(ui, term);
@@ -234,11 +248,29 @@ pub fn place(grid: &mut Grid, ui: &mut Document, screen: &Screen) {
 	let Some(ts) = grid.fingers.tsel.as_ref() else {
 		return;
 	};
-	let rows = i64::from(screen.rows());
-	let shown = |r: i64| (0..rows).contains(&r);
-	let (first, last) = (r0.max(0), r1.min(rows - 1));
-	let top = |r: i64| grid.row_top(ui, u16::try_from(r.max(0)).unwrap_or(0));
-	let (top0, top1, y0, y1) = (top(r0), top(r1), top(first), top(last) + m.h);
+	let (top0, top1, y0, y1, first_le_last, show0, show1) = if grid.drawn.ranges.is_empty() {
+		let rows = i64::from(screen.rows());
+		let shown = |r: i64| (0..rows).contains(&r);
+		let (first, last) = (r0.max(0), r1.min(rows - 1));
+		let top = |r: i64| grid.row_top(ui, u16::try_from(r.max(0)).unwrap_or(0));
+		(top(r0), top(r1), top(first), top(last) + m.h, first <= last, shown(r0), shown(r1))
+	} else {
+		let offset = i64::try_from(screen.display_offset()).unwrap_or(0);
+		let (rg0, rg1) = (r0 - offset, r1 - offset);
+		let first_slot = *grid.drawn.ranges.first().unwrap_or(&rg0);
+		let last_slot = *grid.drawn.ranges.last().unwrap_or(&rg1);
+		let (first, last) = (rg0.max(first_slot), rg1.min(last_slot));
+		let top = |rg: i64| grid.range_top(ui, rg);
+		(
+			top(rg0),
+			top(rg1),
+			top(first),
+			top(last) + m.h,
+			first <= last,
+			grid.slot_of(rg0).is_some(),
+			grid.slot_of(rg1).is_some(),
+		)
+	};
 	let view_h = super::px(grid.view.view_h);
 	let tall = (m.h + KNOB).max(TARGET);
 	let handle = |ui: &mut Document, node: NodeId, at: Option<Vec2>| {
@@ -253,13 +285,13 @@ pub fn place(grid: &mut Grid, ui: &mut Document, screen: &Screen) {
 			);
 		}
 	};
-	let start = shown(r0).then(|| Vec2::new(f32::from(c0) * m.w, top0 + m.h - tall));
-	let end = shown(r1).then(|| Vec2::new(f32::from(c1 + 1) * m.w, top1));
+	let start = show0.then(|| Vec2::new(f32::from(c0) * m.w, top0 + m.h - tall));
+	let end = show1.then(|| Vec2::new(f32::from(c1 + 1) * m.w, top1));
 	let ([a, b], anchor) = (ts.handles, ts.anchor);
 	handle(ui, a, start);
 	handle(ui, b, end);
-	ui.toggle_class(anchor, "gone", first > last);
-	if first > last {
+	ui.toggle_class(anchor, "gone", !first_le_last);
+	if !first_le_last {
 		return;
 	}
 	let below = y0 < MENU_ROOM;
@@ -296,10 +328,17 @@ pub fn press(
 		return Some(Pressed::Done);
 	};
 	let (row, col) = if start { (r0, c0) } else { (r1, c1) };
-	let row = u16::try_from(row).unwrap_or(0);
+	let (row, top) = if grid.view.layout.has_hidden() {
+		let offset = i64::try_from(term.screen().display_offset()).unwrap_or(0);
+		let rg = row - offset;
+		(rg, grid.range_top(ui, rg))
+	} else {
+		let vis = u16::try_from(row).unwrap_or(0);
+		(i64::from(vis), grid.row_top(ui, vis))
+	};
 	let origin = ui.rect(grid.drawn.rows_el).raw();
 	let cx = origin.x + (f32::from(col) + 0.5) * m.w;
-	let cy = origin.y + grid.row_top(ui, row) + m.h / 2.0;
+	let cy = origin.y + top + m.h / 2.0;
 	let lens = grid.mirror(ui, loupe_el);
 	if let Some(ts) = grid.fingers.tsel.as_mut() {
 		ts.drag = Some(Drag {
@@ -318,8 +357,8 @@ pub fn press(
 }
 
 /// Puts the loupe above the finger at viewport `finger`, magnifying the
-/// cells around visible cell `at`.
-fn loupe(ui: &mut Document, grid: &Grid, finger: Vec2, at: (u16, u16)) {
+/// cells around cell `at` (visible row, or range row when hidden rows exist).
+fn loupe(ui: &mut Document, grid: &Grid, finger: Vec2, at: (i64, u16)) {
 	let Some(ts) = grid.fingers.tsel.as_ref() else {
 		return;
 	};
@@ -332,7 +371,12 @@ fn loupe(ui: &mut Document, grid: &Grid, finger: Vec2, at: (u16, u16)) {
 	let y = (finger.y - layer.y - LOUPE_LIFT - h).max(0.0);
 	ui.set_style(ts.loupe, InlineStyle::new().with(P::Left, x).with(P::Top, y));
 	let px = (f32::from(at.1) + 0.5) * m.w;
-	let py = grid.row_top(ui, at.0) + m.h / 2.0;
+	let top = if grid.view.layout.has_hidden() {
+		grid.range_top(ui, at.0)
+	} else {
+		grid.row_top(ui, u16::try_from(at.0.max(0)).unwrap_or(0))
+	};
+	let py = top + m.h / 2.0;
 	ui.set_style(
 		lens,
 		InlineStyle::new()
@@ -356,14 +400,26 @@ pub fn hold(doc: &mut Document, root: NodeId, x: f32, y: f32) {
 	let mut res = (false, false);
 	let ran = lend(doc, root, |grid, ui, term| {
 		let had = grid.touch_selection();
-		let at = term
-			.as_deref()
-			.and_then(|term| grid.cell_at(ui, term, x, y))
-			.map(|(at, _)| at);
-		let word = match (term, at) {
-			(Some(term), Some(at)) => {
+		let word = if let Some(term) = term {
+			let ok = if grid.view.layout.has_hidden() {
+				grid
+					.range_at(ui, term, x, y)
+					.map(|(at, _)| {
+						let screen = term.screen_mut();
+						screen.select_word_range(at);
+					})
+					.is_some()
+			} else {
+				grid
+					.cell_at(ui, term, x, y)
+					.map(|(at, _)| {
+						let screen = term.screen_mut();
+						screen.select_word(at);
+					})
+					.is_some()
+			};
+			if ok {
 				let screen = term.screen_mut();
-				screen.select_word(at);
 				let word = screen
 					.selection_text()
 					.is_some_and(|t| !t.trim().is_empty());
@@ -379,8 +435,11 @@ pub fn hold(doc: &mut Document, root: NodeId, x: f32, y: f32) {
 				}
 				grid.draw(ui, term);
 				word
-			},
-			_ => false,
+			} else {
+				false
+			}
+		} else {
+			false
 		};
 		res = (word, had && !word);
 	});
@@ -444,20 +503,27 @@ pub fn moving(doc: &mut Document, root: NodeId, ev: &Event) -> bool {
 /// Moves `drag`'s end to the cell under its finger (less the grab's
 /// offset), redraws and brings the loupe after it; the visible row the end
 /// lands on. The drag keeps the finger either way.
-fn drag_to(grid: &mut Grid, ui: &mut Document, term: &mut Terminal, drag: Drag) -> Option<u16> {
+fn drag_to(grid: &mut Grid, ui: &mut Document, term: &mut Terminal, drag: Drag) -> Option<i64> {
 	if let Some(ts) = grid.fingers.tsel.as_mut() {
 		ts.drag = Some(drag);
 	}
 	let (x, y) = (drag.finger.x - drag.off.x, drag.finger.y - drag.off.y);
-	let (at, _) = grid.cell_at(ui, term, x, y)?;
-	let start = term.screen_mut().move_selection_end(drag.start, at);
+	let (row, col, start) = if grid.view.layout.has_hidden() {
+		let (at, _) = grid.range_at(ui, term, x, y)?;
+		let start = term.screen_mut().move_selection_end_range(drag.start, at);
+		(at.0, at.1, start)
+	} else {
+		let (at, _) = grid.cell_at(ui, term, x, y)?;
+		let start = term.screen_mut().move_selection_end(drag.start, at);
+		(i64::from(at.0), at.1, start)
+	};
 	if let Some(ts) = grid.fingers.tsel.as_mut() {
-		ts.drag = Some(Drag { start, row: at.0, ..drag });
+		ts.drag = Some(Drag { start, row, ..drag });
 	}
 	grid.mouse.mode = SelectionMode::Char;
 	grid.draw(ui, term);
-	loupe(ui, grid, drag.finger, at);
-	Some(at.0)
+	loupe(ui, grid, drag.finger, (row, col));
+	Some(row)
 }
 
 /// One step of a handle held by the rows' top or bottom edge: the view
@@ -533,12 +599,22 @@ pub fn lift(doc: &mut Document, root: NodeId, ev: &Event) -> bool {
 		{
 			grid.fingers.touch = None;
 			let on = term.as_deref().is_some_and(|term| {
-				let at = grid.cell_at(ui, term, ev.x, ev.y).map(|(at, _)| at);
-				at.zip(term.screen().selection_ends())
-					.is_some_and(|((r, c), (from, to))| {
-						let at = (i64::from(r), c);
-						from <= at && at <= to
-					})
+				if grid.view.layout.has_hidden() {
+					let offset = i64::try_from(term.screen().display_offset()).unwrap_or(0);
+					let at = grid.range_at(ui, term, ev.x, ev.y).map(|(at, _)| at);
+					at.zip(term.screen().selection_ends())
+						.is_some_and(|(at, (from, to))| {
+							let (from, to) = ((from.0 - offset, from.1), (to.0 - offset, to.1));
+							from <= at && at <= to
+						})
+				} else {
+					let at = grid.cell_at(ui, term, ev.x, ev.y).map(|(at, _)| at);
+					at.zip(term.screen().selection_ends())
+						.is_some_and(|((r, c), (from, to))| {
+							let at = (i64::from(r), c);
+							from <= at && at <= to
+						})
+				}
 			});
 			what = Some(if on {
 				TouchSelect::Tapped

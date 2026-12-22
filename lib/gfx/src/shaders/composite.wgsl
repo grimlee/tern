@@ -79,12 +79,14 @@ fn mask_alpha(c: Comp, lp: vec2f) -> f32 {
 	// followed by the segment's ends.
 	if n <= 4u {
 		var s0 = head;
-		for (var i = 1u; i < n; i++) {
+		var i = 1u;
+		while (i < n) {
 			let s1 = data[base + i];
 			if s1.x >= t {
 				return stop_mix(s0, s1, t);
 			}
 			s0 = s1;
+			i += 1u;
 		}
 		return s0.y;
 	}

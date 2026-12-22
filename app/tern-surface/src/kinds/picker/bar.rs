@@ -355,8 +355,9 @@ pub(super) fn build(ui: &mut Document, root: NodeId, tap: bool) -> Bar {
 	let edge = layer(ui, "pk-sb-edge");
 	let rim = layer(ui, "pk-sb-rim");
 	let ring = layer(ui, "pk-sb-ring");
-	let pill = el(ui, bar, Tag::Div, "pk-sb-pill");
+	let pill = el(ui, bar, Tag::Div, "pk-sb-pill sf-types");
 	let lead = el(ui, pill, Tag::Button, "pk-sb-lead");
+	ui.set_attr(lead, "data-preserve-focus", true);
 	let count = el(ui, pill, Tag::Span, "pk-sb-n");
 	// The active face over the pill: the same box and parts, the search's
 	// room a spacer.
@@ -366,6 +367,7 @@ pub(super) fn build(ui: &mut Document, root: NodeId, tap: bool) -> Bar {
 	el(ui, hot, Tag::Span, "pk-sb-gap");
 	let hot_n = el(ui, hot, Tag::Span, "pk-sb-n");
 	let row = el(ui, bar, Tag::Div, "pk-sb-row");
+	ui.set_attr(row, "data-preserve-focus", true);
 	ui.set_attr(row, "role", "tablist");
 	ui.set_attr(row, "aria-label", tr!("picker_bar.scopes"));
 	let shape = shape::registered_property();

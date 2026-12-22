@@ -610,7 +610,15 @@ impl Screen {
 		if self.alt_screen() || usize::from(row) >= self.rows {
 			return false;
 		}
-		let Some(offset) = self.find_command_output(self.range_row(usize::from(row)), 0, true) else {
+		self.select_command_output_range(self.range_row(usize::from(row)))
+	}
+
+	/// Range-row counterpart of [`Screen::select_command_output`].
+	pub fn select_command_output_range(&mut self, row: i64) -> bool {
+		if self.alt_screen() {
+			return false;
+		}
+		let Some(offset) = self.find_command_output(row, 0, true) else {
 			return false;
 		};
 		let start = Point { line: self.abs_of_range(offset.start), col: 0 };

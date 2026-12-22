@@ -141,6 +141,33 @@ fn all(p: &Pane, sel: &str) -> Vec<NodeId> {
 }
 
 #[test]
+fn repeated_clicks_zoom_in_without_moving_the_pointer() {
+	let mut p = pane();
+	let plus = all(&p, ".sf-tape-zin")[0];
+	let fit = all(&p, ".sf-tape-fit")[0];
+	let whole = text(&p, ".sf-tape-zv");
+	for width in [800.0, 375.0] {
+		p.app.ui.set_viewport(width, 600.0, 1.0);
+		p.sync();
+		let at = p.middle(plus);
+		for clicks in 1..=3 {
+			let before = text(&p, ".sf-tape-zv");
+			p.press(at, clicks);
+			p.release(at);
+			p.sync();
+			let shown = text(&p, ".sf-tape-zv");
+			assert_ne!(shown, before);
+			assert_ne!(shown, whole);
+			let center = p.middle(plus);
+			assert!((center.x - at.x).abs() < 1.0 && (center.y - at.y).abs() < 1.0);
+		}
+		p.click(fit);
+		p.sync();
+		assert_eq!(text(&p, ".sf-tape-zv"), whole);
+	}
+}
+
+#[test]
 fn a_shell_step_breaks_down_into_its_programs_and_the_cursor_follows_them() {
 	let cmd = |id: &str, t0: u64, t1: u64, state: &str, label: &str| json!({"id": id, "k": "row", "p": {"role": "omp.tape.cmd", "t0": t0, "t1": t1, "state": state, "label": label}});
 	let mut p = Pane::new();

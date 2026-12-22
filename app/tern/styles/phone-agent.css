@@ -10,138 +10,138 @@
 
 @scope (html.tn-phone) {
 	:scope {
-	#tn-ph-top.ph-agented {
-		background: color-mix(in oklab, var(--bg-3), var(--t1) 3%);
-		.ph-head {
-			display: none;
+		#tn-ph-top.ph-agented {
+			background: color-mix(in oklab, var(--bg-3), var(--t1) 3%);
+			.ph-head {
+				display: none;
+			}
+			/* the agent's name comes first: Back names the parent in less room */
+			.ph-back {
+				max-width: 30%;
+			}
 		}
-		/* the agent's name comes first: Back names the parent in less room */
-		.ph-back {
-			max-width: 30%;
+		.ph-agent {
+			flex: 1 1 auto;
+			min-width: 0;
+			height: 44px;
+			display: flex;
+			flex-direction: column;
+			align-items: flex-start;
+			justify-content: center;
+			gap: 3px;
+			padding: 0 4px;
+			border-radius: 12px;
+			text-align: left;
+			&[hidden] {
+				display: none;
+			}
 		}
-	}
-	.ph-agent {
-		flex: 1 1 auto;
-		min-width: 0;
-		height: 44px;
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		justify-content: center;
-		gap: 3px;
-		padding: 0 4px;
-		border-radius: 12px;
-		text-align: left;
-		&[hidden] {
-			display: none;
+		.pa-t {
+			display: inline-flex;
+			align-items: center;
+			gap: 3px;
+			max-width: 100%;
+			height: 24px;
+			box-sizing: border-box;
+			padding: 0 7px 0 9px;
+			border-radius: var(--ctl-r-sm);
+			font: 550 13px/24px var(--sans);
+			color: var(--t1);
+			background: var(--fill-2);
+			> .ico {
+				flex: none;
+				width: 10px;
+				height: 10px;
+			}
 		}
-	}
-	.pa-t {
-		display: inline-flex;
-		align-items: center;
-		gap: 3px;
-		max-width: 100%;
-		height: 24px;
-		box-sizing: border-box;
-		padding: 0 7px 0 9px;
-		border-radius: var(--ctl-r-sm);
-		font: 550 13px/24px var(--sans);
-		color: var(--t1);
-		background: var(--fill-2);
-		> .ico {
+		.pa-nm {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		.pa-sub {
+			display: flex;
+			align-items: center;
+			gap: 5px;
+			max-width: 100%;
+			min-width: 0;
+			padding-left: 4px;
+			font: 12px/14px var(--sans);
+			color: var(--t3);
+			white-space: nowrap;
+		}
+		.pa-dot {
 			flex: none;
-			width: 10px;
-			height: 10px;
+			width: 6px;
+			height: 6px;
+			border-radius: 50%;
+			background: var(--t4);
 		}
-	}
-	.pa-nm {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.pa-sub {
-		display: flex;
-		align-items: center;
-		gap: 5px;
-		max-width: 100%;
-		min-width: 0;
-		padding-left: 4px;
-		font: 12px/14px var(--sans);
-		color: var(--t3);
-		white-space: nowrap;
-	}
-	.pa-dot {
-		flex: none;
-		width: 6px;
-		height: 6px;
-		border-radius: 50%;
-		background: var(--t4);
-	}
-	.ph-agent.run .pa-dot {
-		background: var(--live);
-		box-shadow: 0 0 0 3px var(--live-border);
-	}
-	.pa-md {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		font-family: var(--sans);
-		&:not(:empty)::before {
-			content: '· ';
+		.ph-agent.run .pa-dot {
+			background: var(--live);
+			box-shadow: 0 0 0 3px var(--live-border);
+		}
+		.pa-md {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
 			font-family: var(--sans);
+			&:not(:empty)::before {
+				content: '· ';
+				font-family: var(--sans);
+			}
 		}
-	}
 
-	/* the ⋯ sheet's agent group: the assignment heads the facts */
-	.ps-row.pa-assign {
-		flex-direction: column;
-		align-items: stretch;
-		gap: 4px;
-		height: auto;
-		padding-top: 10px;
-		padding-bottom: 12px;
-	}
-	.pa-by {
-		font: 12px/16px var(--sans);
-		color: var(--t3);
-	}
-	.pa-task {
-		display: -webkit-box;
-		-webkit-line-clamp: 4;
-		-webkit-box-orient: vertical;
-		overflow: hidden;
-		font: 15px/21px var(--sans);
-		letter-spacing: -0.003em;
-		color: var(--t1);
-		user-select: text;
-	}
-	.pa-meter {
-		flex: none;
-		width: 44px;
-		height: 4px;
-		margin-left: 8px;
-		border-radius: 999px;
-		overflow: hidden;
-		background: var(--fill-3);
-		> i {
-			display: block;
-			height: 100%;
-			border-radius: inherit;
-			background: var(--t3);
-			animation: paFill 0.6s var(--out) both;
+		/* the ⋯ sheet's agent group: the assignment heads the facts */
+		.ps-row.pa-assign {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 4px;
+			height: auto;
+			padding-top: 10px;
+			padding-bottom: 12px;
 		}
-		&.warn > i {
-			background: var(--warn-mark, var(--warn));
+		.pa-by {
+			font: 12px/16px var(--sans);
+			color: var(--t3);
 		}
-	}
-	.pa-warn {
-		margin: 4px 4px 16px;
-		font: 15px/21px var(--sans);
-		letter-spacing: -0.003em;
-		color: var(--t2);
-		text-wrap: pretty;
-	}
+		.pa-task {
+			display: -webkit-box;
+			-webkit-line-clamp: 4;
+			-webkit-box-orient: vertical;
+			overflow: hidden;
+			font: 15px/21px var(--sans);
+			letter-spacing: -0.003em;
+			color: var(--t1);
+			user-select: text;
+		}
+		.pa-meter {
+			flex: none;
+			width: 44px;
+			height: 4px;
+			margin-left: 8px;
+			border-radius: 999px;
+			overflow: hidden;
+			background: var(--fill-3);
+			> i {
+				display: block;
+				height: 100%;
+				border-radius: inherit;
+				background: var(--t3);
+				animation: paFill 0.6s var(--out) both;
+			}
+			&.warn > i {
+				background: var(--warn-mark, var(--warn));
+			}
+		}
+		.pa-warn {
+			margin: 4px 4px 16px;
+			font: 15px/21px var(--sans);
+			letter-spacing: -0.003em;
+			color: var(--t2);
+			text-wrap: pretty;
+		}
 	}
 }
 

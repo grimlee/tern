@@ -14,11 +14,13 @@ fn color_field(base: u32, p: vec2f) -> vec4f {
 	let list = bin_list(u32(header.z), local, MAX_FIELD_ANCHORS);
 	var color = vec4f(0.0);
 	var weights = 0.0;
-	for (var i = 0u; i < list.y; i += 4u) {
+	var i = 0u;
+	while (i < list.y) {
 		// Reuse each packed bin row without variable-component storage reads.
 		let rows = data[list.x + i / 4u];
 		let count = min(4u, list.y - i);
-		for (var lane = 0u; lane < count; lane++) {
+		var lane = 0u;
+		while (lane < count) {
 			let pair = select(rows.xy, rows.zw, lane >= 2u);
 			let at = u32(select(pair.x, pair.y, (lane & 1u) != 0u));
 			let anchor = data[at];
@@ -27,7 +29,9 @@ fn color_field(base: u32, p: vec2f) -> vec4f {
 			let w = smoothstep(0.0, 1.0, clamp(1.0 - length(local - center) / anchor.z, 0.0, 1.0));
 			color += data[at + 1u] * w;
 			weights += w;
+			lane += 1u;
 		}
+		i += 4u;
 	}
 	// Normalize overlapping colors; retain smooth finite-support coverage.
 	return color / max(weights, 1.0);

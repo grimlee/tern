@@ -1,0 +1,27 @@
+# With Side tabs, Float has no top pill. The terminal keeps its full height
+# while idle, while typing, and after the pointer moves.
+ready
+layout float
+style compact
+tabs vertical
+tabs autohide on
+ready
+run "seq 1 60"
+move 300 300
+wait 600
+shot float-side-idle
+type "echo typing in the terminal"
+expect "typing in the terminal"
+wait 600
+shot float-side-typing
+move 320 300
+wait 600
+shot float-side-moved
+# Window controls over the hidden column's corner keep the strip, typing or not.
+decorations lights
+wait 600
+shot float-side-lights
+type "echo typing under the lights"
+expect "typing under the lights"
+wait 600
+shot float-side-lights-typing

@@ -149,8 +149,9 @@ pub enum Git {
 	#[op("git peek")]
 	Peek,
 	/// Settles once the repository was read and the selection's detail, the
-	/// open file and a previewed file (the phone's file sheet) loaded, and a
-	/// phone merge or branch delete (or its Undo) landed.
+	/// open file (a Markdown diff shown rendered: its whole file) and a
+	/// previewed file (the phone's file sheet) loaded, and a phone merge or
+	/// branch delete (or its Undo) landed.
 	///
 	/// Loaded files are highlighted and their images shown. With no git
 	/// block, once the focused pane's repository (the Files pane's Changes
@@ -241,6 +242,9 @@ pub enum Toggle {
 	/// File lists as a tree.
 	#[op("tree")]
 	Tree,
+	/// Markdown diffs rendered.
+	#[op("rendered")]
+	Rendered,
 }
 
 /// How `git whitespace` has diffs treat whitespace ([`Whitespace`]).
@@ -456,6 +460,7 @@ impl Git {
 					Toggle::ImageSplit => &mut prefs.diff_image_split,
 					Toggle::Wrap => &mut prefs.diff_wrap,
 					Toggle::Tree => &mut prefs.path_tree,
+					Toggle::Rendered => &mut prefs.diff_markdown_rendered,
 				};
 				*setting = on.on();
 				app.session.save_settings();
@@ -888,7 +893,9 @@ fn settled(app: &Tern) -> bool {
 				&& match open.mode {
 					OpenMode::File => editor::settled(app, id),
 					OpenMode::Diff | OpenMode::History => {
-						diff::lit(app, id) != Some(false) && diff::media::settled(app, id)
+						diff::lit(app, id) != Some(false)
+							&& diff::media::settled(app, id)
+							&& diff::rendered::settled(app, id)
 					},
 				}
 		})

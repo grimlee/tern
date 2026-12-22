@@ -1,0 +1,8 @@
+# A plugin's own icon in the widget bar: the hello fixture ships icons/wave.svg under `[icons]` and
+# names it for its greeting widget, which wears it before its text in the theme's ink (`currentColor`).
+size 1280 800
+ready
+plugins fixtures
+widgets set hello/greeting spacer clock
+wait 300
+shot plugin-widget

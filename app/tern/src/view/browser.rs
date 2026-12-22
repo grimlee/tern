@@ -782,6 +782,10 @@ pub(super) fn route(session: &crate::session::Session, id: u64) -> Option<(Strin
 /// [`crate::settings::Settings::link_target`]): a browser block beside the
 /// focused pane, or the default browser.
 pub fn open_link(app: &mut Tern, url: &str) {
+	let focus = app.session.focus_id().unwrap_or_default();
+	if super::github::route(app, focus, url) {
+		return;
+	}
 	if app.session.settings.link_target == LinkTarget::Tern {
 		open(app, url);
 	} else {
@@ -1115,7 +1119,8 @@ fn actions(app: &mut Tern, id: u64, more: NodeId) {
 /// page may take it. (Where an overlay paints over a page, the window's
 /// driver covers that page by itself.)
 fn overlay_open(app: &Tern) -> bool {
-	super::phone_sheet::is_open(app)
+	app.ui.layer_owns_keys()
+		|| super::phone_sheet::is_open(app)
 		|| super::palette::is_open(app)
 		|| super::search::is_open(app)
 		|| super::menus::is_open(app)
@@ -1330,6 +1335,54 @@ mod tests {
 		app.render();
 		assert!(super::super::find::has_focus(&app), "⌘F focuses the find field");
 		assert!(!focused(&mut app), "the page gives up the keys to the find field");
+	}
+
+	/// ⌘W over a browser block asks first; the page gives the keys to the
+	/// question, else macOS sends Return to the page instead of Close. Esc
+	/// hands them back to the page, not to the block focused before it.
+	#[test]
+	fn the_close_question_borrows_the_keys_of_the_focused_page() {
+		let settings = Settings {
+			shell: String::from("/bin/sh"),
+			confirm_close: crate::settings::ConfirmClose::Always,
+			..Default::default()
+		};
+		let mut app = Tern::new(Session::new(settings, std::env::temp_dir(), true));
+		let other = app.session.new_browser("https://example.org/", Where::Tab);
+		let id = app
+			.session
+			.new_browser("https://example.com/", Where::Beside);
+		app.render();
+		// The address field of the block beside it typed last; a click in
+		// the page focuses the block, not an element.
+		let field = web(&app, other).expect("the other block's view").field();
+		app.ui.focus(field);
+		app.render();
+		app.session.focus(id);
+		app.render();
+		let focused = |app: &mut Tern| {
+			sync(app);
+			let page = web(app, id)
+				.and_then(|web| web.page(&app.ui))
+				.expect("the block's view");
+			app.ui.web_slot(page).expect("its web view").focused
+		};
+		assert!(focused(&mut app), "the focused block's page has the keys");
+		Command::ClosePane.run(&mut app);
+		app.render();
+		assert!(app.ui.layer_owns_keys(), "⌘W asks first");
+		assert!(!focused(&mut app), "the page gives up the keys to the question");
+		app.ui.dismiss_top_layer();
+		app.render();
+		let mine = app.stage.pane_root(id);
+		assert!(
+			app.ui
+				.focused()
+				.is_none_or(|f| app.ui.closest(f, ".tn-pane") == mine),
+			"Esc gives no other block the keys"
+		);
+		assert_eq!(app.session.focus_id(), Some(id), "Esc stays on the block");
+		assert!(focused(&mut app), "the page takes the keys back");
 	}
 
 	#[test]

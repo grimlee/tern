@@ -828,6 +828,76 @@ struct Chain {
 /// `font-weight` animation resolves one per weight it passes).
 const MAX_CHAINS: usize = 1024;
 
+/// A `font-size` animation visits many distinct fractional sizes. Limit
+/// derived metrics and backend advances, not the ids retained glyphs use.
+pub const MAX_SIZES: usize = 1024;
+
+/// Derived data keyed by (font instance, size bits). The current generation
+/// rotates at half the budget; hits in the previous generation move forward.
+pub struct SizeCache<T> {
+	generations: [HashMap<(u32, u32), T>; 2],
+	current:     usize,
+}
+
+impl<T> Default for SizeCache<T> {
+	fn default() -> Self {
+		Self { generations: Default::default(), current: 0 }
+	}
+}
+
+impl<T> SizeCache<T> {
+	/// Find or promote a value, creating it only on a miss. An unavailable
+	/// value is not admitted and does not rotate the generations.
+	pub(super) fn get_or_insert_with(
+		&mut self,
+		key: (u32, u32),
+		create: impl FnOnce() -> Option<T>,
+	) -> Option<&mut T> {
+		let [first, second] = &mut self.generations;
+		let (current, previous) = if self.current == 0 {
+			(first, second)
+		} else {
+			(second, first)
+		};
+		let full = current.len() >= MAX_SIZES / 2;
+		match current.entry(key) {
+			Entry::Occupied(entry) => Some(entry.into_mut()),
+			Entry::Vacant(entry) => {
+				let value = previous.remove(&key).or_else(create)?;
+				if full {
+					// Switch maps instead of moving them, so a current hit
+					// needs only one lookup even at the rotation boundary.
+					previous.clear();
+					self.current ^= 1;
+					Some(previous.entry(key).or_insert(value))
+				} else {
+					Some(entry.insert(value))
+				}
+			},
+		}
+	}
+
+	fn clear(&mut self) {
+		for generation in &mut self.generations {
+			generation.clear();
+		}
+		self.current = 0;
+	}
+
+	#[cfg(test)]
+	pub(super) fn len(&self) -> usize {
+		self.generations.iter().map(HashMap::len).sum()
+	}
+
+	#[cfg(test)]
+	pub(super) fn contains_key(&self, key: (u32, u32)) -> bool {
+		self
+			.generations
+			.iter()
+			.any(|generation| generation.contains_key(&key))
+	}
+}
+
 /// What a face name (`JetBrains Mono Light Italic`) reads as: the family its
 /// leading words name and the weight and slant its trailing style words
 /// name.
@@ -988,7 +1058,7 @@ pub struct FontSystem {
 	/// (instance, px bits) → sized id.
 	sized_ids:                HashMap<(u32, u32), u32>,
 	/// (instance, size bits) → metrics.
-	metrics:                  HashMap<(u32, u32), FontMetrics>,
+	metrics:                  SizeCache<FontMetrics>,
 	/// Unrounded metrics in ems, keyed by instance.
 	raw_metrics:              HashMap<u32, FontMetrics>,
 	/// Font-relative ratios, keyed by instance.
@@ -1048,7 +1118,7 @@ impl FontSystem {
 			font_ids: HashMap::default(),
 			sized: Vec::new(),
 			sized_ids: HashMap::default(),
-			metrics: HashMap::default(),
+			metrics: SizeCache::default(),
 			raw_metrics: HashMap::default(),
 			length_metrics: HashMap::default(),
 			upright_zero: HashMap::default(),
@@ -1550,7 +1620,7 @@ impl FontSystem {
 	/// line metrics to device pixels while keeping the raw extent.
 	pub(crate) fn font_metrics(&mut self, font: u32, size: f32) -> FontMetrics {
 		let key = (font, size.to_bits());
-		if let Some(metrics) = self.metrics.get(&key) {
+		if let Some(metrics) = self.metrics.get_or_insert_with(key, || None) {
 			return *metrics;
 		}
 		let mut metrics = self.unrounded_metrics(font, size);
@@ -1559,8 +1629,10 @@ impl FontSystem {
 		metrics.ascent = device_px(metrics.ascent);
 		metrics.descent = device_px(metrics.descent);
 		metrics.line_gap = device_px(metrics.line_gap);
-		self.metrics.insert(key, metrics);
-		metrics
+		*self
+			.metrics
+			.get_or_insert_with(key, || Some(metrics))
+			.unwrap()
 	}
 
 	/// Unrounded metrics of the style's primary font.
@@ -2702,12 +2774,87 @@ mod tests {
 	use harfrust::Tag;
 	use skrifa::{FontRef, MetadataProvider, instance::Size, raw::TableProvider};
 
-	use super::{Family, FontSystem, OPSZ, SLNT, TextStyle, WGHT, face_name_readings, family_key};
+	use super::{
+		Family, FontSystem, MAX_SIZES, OPSZ, SLNT, SizeCache, TextStyle, WGHT, face_name_readings,
+		family_key,
+	};
 	use crate::{InlineItem, ParagraphStyle};
 
 	/// The repository's test fonts.
 	fn font_dir() -> &'static std::path::Path {
 		std::path::Path::new("tests/fixtures")
+	}
+
+	#[test]
+	fn size_cache_promotes_mutable_values_and_keeps_them_on_failed_insertion() {
+		let mut cache = SizeCache::default();
+		for i in 0..MAX_SIZES {
+			*cache.get_or_insert_with((0, i as u32), || Some(0)).unwrap() = i + 1;
+		}
+		let before = cache.len();
+		assert!(cache.get_or_insert_with((1, 0), || None).is_none());
+		assert_eq!(cache.len(), before);
+		// Promotion from the previous generation while the current one is
+		// full must preserve the mutated value through the rotation.
+		let hot = cache
+			.get_or_insert_with((0, 0), || panic!("lost cached size"))
+			.unwrap();
+		assert_eq!(*hot, 1);
+		*hot = 42;
+		assert_eq!(
+			cache
+				.get_or_insert_with((0, 0), || panic!("lost promoted size"))
+				.copied(),
+			Some(42)
+		);
+		assert!(cache.len() <= MAX_SIZES);
+	}
+
+	fn metrics_font() -> (FontSystem, u32) {
+		let mut fonts = FontSystem::new();
+		fonts
+			.add_face("Metrics test", &font_dir().join("GeistVariable.ttf"), (100.0, 900.0), false)
+			.unwrap();
+		let style = TextStyle {
+			families: vec![Family::Named("Metrics test".to_owned())],
+			..TextStyle::default()
+		};
+		let font = fonts.primary_font(&style);
+		(fonts, font)
+	}
+
+	#[test]
+	fn hot_metrics_survive_font_size_animation() {
+		let (mut fonts, font) = metrics_font();
+		let hot = 15.125_f32;
+		let cold = 17.5_f32;
+		let expected = fonts.font_metrics(font, hot);
+		fonts.font_metrics(font, cold);
+		for i in 0..MAX_SIZES * 3 {
+			fonts.font_metrics(font, 20.0 + i as f32 / 32.0);
+			assert!(fonts.metrics.len() <= MAX_SIZES);
+			if i % 32 == 0 {
+				assert!(fonts.metrics.contains_key((font, hot.to_bits())));
+				assert_eq!(fonts.font_metrics(font, hot), expected);
+			}
+		}
+		assert!(!fonts.metrics.contains_key((font, cold.to_bits())));
+	}
+
+	#[test]
+	fn device_scale_invalidates_both_metric_generations() {
+		let (mut fonts, font) = metrics_font();
+		let ascent = fonts.unrounded_metrics(font, 1.0).ascent;
+		let old_size = 10.375 / ascent;
+		let new_size = 11.375 / ascent;
+		assert_eq!(fonts.font_metrics(font, old_size).ascent, 10.0);
+		for i in 0..MAX_SIZES / 2 {
+			fonts.font_metrics(font, 40.0 + i as f32 / 32.0);
+		}
+		assert_eq!(fonts.font_metrics(font, new_size).ascent, 11.0);
+		fonts.set_device_scale(2.0);
+		assert_eq!(fonts.font_metrics(font, old_size).ascent, 10.5);
+		assert_eq!(fonts.font_metrics(font, new_size).ascent, 11.5);
 	}
 
 	#[test]

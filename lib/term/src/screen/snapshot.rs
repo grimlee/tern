@@ -12,8 +12,9 @@
 //! a full-screen program runs, alternate), whether the main one was cleared
 //! since it last scrolled, the cursor and its saved copies,
 //! the scroll region, modes, keyboard flags, character sets, tab stops,
-//! titles, the working directory, shell-integration state (the current and
-//! next prompt bars included), hyperlinks, the program's progress report
+//! titles, the working directory, OSC 1337 user variables, shell-integration
+//! state (the current and next prompt bars included), hyperlinks, the
+//! program's progress report
 //! (`OSC 9;4`, [`Screen::progress`]), its status records (OSC 7501,
 //! [`Screen::status`]) and, while a synchronized update holds, the frame it
 //! holds ([`Screen::shown`]), so a mirror restored mid-update draws that
@@ -120,12 +121,12 @@ impl Screen {
 		message(self, false, false).encode_to_vec()
 	}
 
-	/// [`Screen::save`] for a copy others see (a pane recording): the
-	/// environment the shell reported for its prompts
-	/// ([`crate::prompt_bar::model::ShellState::env`]: `PATH` and the
-	/// variables `TERN_PROMPT_ENV` names) cut to `HOME`, which bars draw the
-	/// directory under as `~`, in the next prompt's state and every bar Tern
-	/// drew from one.
+	/// [`Screen::save`] for a copy others see (a pane recording): without
+	/// the OSC 1337 user variables, and with the environment the shell
+	/// reported for its prompts ([`crate::prompt_bar::model::ShellState::env`]:
+	/// `PATH` and the variables `TERN_PROMPT_ENV` names) cut to `HOME`, which
+	/// bars draw the directory under as `~`, in the next prompt's state and
+	/// every bar Tern drew from one.
 	#[must_use]
 	pub fn save_public(&self) -> Vec<u8> {
 		public(message(self, true, false)).encode_to_vec()
@@ -335,6 +336,7 @@ impl Screen {
 		s.titles.title = m.title;
 		s.titles.icon_title = m.icon_title;
 		s.shell.cwd = m.cwd.map(Into::into);
+		s.shell.user_vars = m.user_vars.into_iter().map(|v| (v.name, v.value)).collect();
 		s.vt.key_flags = [key_flags_of(&m.key_flags_main)?, key_flags_of(&m.key_flags_alt)?];
 		s.look.cursor_shape = shape_of(m.cursor_shape)?;
 		s.look.cursor_shape_set = m.cursor_shape_set;
@@ -453,6 +455,12 @@ fn message(s: &Screen, surfaces: bool, live: bool) -> pb::Screen {
 			.cwd
 			.as_ref()
 			.map(|cwd| cwd.to_string_lossy().into_owned()),
+		user_vars: s
+			.shell
+			.user_vars
+			.iter()
+			.map(|(name, value)| pb::UserVar { name: name.clone(), value: value.clone() })
+			.collect(),
 		key_flags_main: s.vt.key_flags[0].entries().to_vec(),
 		key_flags_alt: s.vt.key_flags[1].entries().to_vec(),
 		cursor_shape: shape_code(s.look.cursor_shape),
@@ -561,6 +569,7 @@ fn frame_of(h: pb::HeldFrame, rows: usize, cols: usize) -> Result<Frame, Corrupt
 /// and fresh bars, and the bars on the rows of the grid, the alternate
 /// screen's stash and a held frame.
 fn public(mut m: pb::Screen) -> pb::Screen {
+	m.user_vars.clear();
 	for json in [&mut m.prompt_bar, &mut m.prompt_bar_next, &mut m.fresh_prompt_bar]
 		.into_iter()
 		.flatten()
@@ -1145,6 +1154,15 @@ mod tests {
 		assert_eq!(copy.status(), s.status());
 		copy.feed(b"\x1b]9;4;0\x07");
 		assert!(copy.status().is_empty());
+	}
+
+	#[test]
+	fn a_snapshot_keeps_user_variables_but_a_public_copy_drops_them() {
+		let mut s = Screen::new(20, 4);
+		s.feed(b"\x1b]1337;SetUserVar=greeting=aGVsbG8=\x07");
+		assert_eq!(round_trip(&s).user_vars(), &[("greeting".to_owned(), "hello".to_owned())][..]);
+		let public = Screen::restore(&s.save_public(), Config::default()).expect("restores");
+		assert!(public.user_vars().is_empty());
 	}
 
 	#[test]

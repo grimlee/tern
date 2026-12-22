@@ -398,6 +398,14 @@ impl Transcript {
 			return;
 		};
 		let old_status = tool.status;
+		if !update.session.is_empty()
+			&& self
+				.agents
+				.iter()
+				.any(|a| a.call == update.call && a.id.is_empty())
+		{
+			self.relabel(&update.session);
+		}
 		let Some(agent) = self.agents.iter_mut().find(|a| a.call == update.call) else {
 			return;
 		};
@@ -441,6 +449,37 @@ impl Transcript {
 			tool.took = status.settled().then(|| now.saturating_sub(tool.started));
 			tool.said = report.unwrap_or_default();
 		});
+	}
+
+	/// The tray's name for the subagent running session `id`.
+	pub(crate) fn agent_label(&self, id: &str) -> Option<&str> {
+		self.agents.iter().find(|a| a.id == id).map(Agent::label)
+	}
+
+	/// Rebuilds the entries of Antigravity's messages to and stops of
+	/// subagent `id`, drawn with its short id until its tray name is known.
+	fn relabel(&mut self, id: &str) {
+		let names = |tool: &Tool| {
+			let input = |key: &str| tool.raw_input.as_ref().and_then(|i| i.get(key));
+			match tool.given.as_deref() {
+				Some("send_message") => input("Recipient").and_then(Value::as_str) == Some(id),
+				Some("manage_subagents") => input("ConversationIds")
+					.and_then(Value::as_array)
+					.is_some_and(|ids| ids.iter().any(|v| v.as_str() == Some(id))),
+				_ => false,
+			}
+		};
+		let entries: Vec<usize> = self
+			.tools
+			.iter()
+			.filter(|(call, _)| self.tool(call).is_some_and(names))
+			.map(|(_, loc)| loc.entry)
+			.collect();
+		for entry in entries {
+			if let Some(item) = self.items.get_mut(entry) {
+				item.rev += 1;
+			}
+		}
 	}
 
 	/// The tasks that can open a dedicated transcript.

@@ -7,69 +7,69 @@
 
 @scope (html.tn-touch) {
 	:scope .ts-menu {
-	position: absolute;
-	left: 8px;
-	right: 8px;
-	bottom: calc(100% + 22px);
-	display: flex;
-	justify-content: center;
-	pointer-events: none;
-	& .ts-pill {
+		position: absolute;
+		left: 8px;
+		right: 8px;
+		bottom: calc(100% + 22px);
 		display: flex;
-		max-width: 100%;
-		overflow: hidden;
-		border-radius: 14px;
-		pointer-events: auto;
-		/* the menus' material and shadow step (themes.css) */
-		background: var(--pop-fill);
-		/* controls-lint: allow floating selection toolbar */
-		backdrop-filter: var(--pop-filter);
-		box-shadow: var(--pop-shadow);
-		animation: tsPop 0.2s var(--out) both;
-	}
-	& .ts-page {
-		display: flex;
-		align-items: stretch;
-		&[hidden] {
-			display: none;
-		}
-	}
-	&.paged .ts-page {
-		animation: tsNext 0.28s spring(280ms, 0) both;
-	}
-	&.paged.back .ts-page {
-		animation-name: tsPrev;
-	}
-	& .ts-item {
-		display: flex;
-		align-items: center;
 		justify-content: center;
-		flex: none;
-		min-width: 44px;
-		height: var(--tp-row, 44px);
-		padding: 0 10px;
-		border: 0;
-		border-radius: 0;
-		font: 500 14px/1 var(--sans);
-		letter-spacing: -0.01em;
-		white-space: nowrap;
-		color: var(--t1);
-		background-color: transparent;
-		& + .ts-item {
-			box-shadow: inset 1px 0 0 var(--l2);
+		pointer-events: none;
+		& .ts-pill {
+			display: flex;
+			max-width: 100%;
+			overflow: hidden;
+			border-radius: 14px;
+			pointer-events: auto;
+			/* the menus' material and shadow step (themes.css) */
+			background: var(--pop-fill);
+			/* controls-lint: allow floating selection toolbar */
+			backdrop-filter: var(--pop-filter);
+			box-shadow: var(--pop-shadow);
+			animation: tsPop 0.2s var(--out) both;
 		}
-		& svg {
-			width: 16px;
-			height: 16px;
+		& .ts-page {
+			display: flex;
+			align-items: stretch;
+			&[hidden] {
+				display: none;
+			}
 		}
-	}
-	& .ts-icon {
-		padding: 0 12px;
-		color: var(--t2);
-	}
-	& .ts-arrow.prev svg {
-		transform: rotate(180deg);
-	}
+		&.paged .ts-page {
+			animation: tsNext 0.28s spring(280ms, 0) both;
+		}
+		&.paged.back .ts-page {
+			animation-name: tsPrev;
+		}
+		& .ts-item {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			flex: none;
+			min-width: 44px;
+			height: var(--tp-row, 44px);
+			padding: 0 10px;
+			border: 0;
+			border-radius: 0;
+			font: 500 14px/1 var(--sans);
+			letter-spacing: -0.01em;
+			white-space: nowrap;
+			color: var(--t1);
+			background-color: transparent;
+			& + .ts-item {
+				box-shadow: inset 1px 0 0 var(--l2);
+			}
+			& svg {
+				width: 16px;
+				height: 16px;
+			}
+		}
+		& .ts-icon {
+			padding: 0 12px;
+			color: var(--t2);
+		}
+		& .ts-arrow.prev svg {
+			transform: rotate(180deg);
+		}
 	}
 	:scope .tv-tsel-anchor.below > .ts-menu {
 		bottom: auto;

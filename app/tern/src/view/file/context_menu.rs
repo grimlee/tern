@@ -508,7 +508,8 @@ pub(super) fn action_item(id: u64, label: &str, icon: Icon, what: FileAction) ->
 
 /// The Open With submenu of `file`: `outside` (its Default App row, where
 /// this machine can open the file), then a row per plugin block type
-/// opening it ([`openers`]); none without either.
+/// opening it ([`openers`]), with the block type's icon (a puzzle piece
+/// when it resolves to none); none without either.
 pub(in crate::view) fn open_with_menu(
 	app: &Tern,
 	file: &FileRef,
@@ -519,7 +520,7 @@ pub(in crate::view) fn open_with_menu(
 		let file = file.clone();
 		rows.push(
 			MenuItem::new(block.localized_title())
-				.lead(Icon::Puzzle)
+				.lead(tern_surface::icons::resolve(&block.icon).unwrap_or_else(|| Icon::Puzzle.any()))
 				.on_click(move |doc| {
 					let file = file.clone();
 					crate::view::defer(doc, move |app| open_with(app, &file, i));

@@ -6,21 +6,21 @@
 
 @scope (.rc-dialog) {
 	:scope {
-	.rc-list {
-		max-height: min(360px, 50vh);
-		overflow: auto;
-		.ck-ic {
-			display: grid;
-			place-items: center;
-			flex: none;
+		.rc-list {
+			max-height: min(360px, 50vh);
+			overflow: auto;
+			.ck-ic {
+				display: grid;
+				place-items: center;
+				flex: none;
+			}
+			.tn-dk {
+				--dk: 20px;
+			}
 		}
-		.tn-dk {
-			--dk: 20px;
+		.rc-none {
+			margin: 4px 0;
+			color: var(--t3);
 		}
-	}
-	.rc-none {
-		margin: 4px 0;
-		color: var(--t3);
-	}
 	}
 }

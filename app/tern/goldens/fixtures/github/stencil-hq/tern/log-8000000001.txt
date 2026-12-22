@@ -1,0 +1,172 @@
+build	Set up job	﻿2026-09-27T11:41:18.0003008Z Current runner version: '2.328.0'
+build	Set up job	2026-09-27T11:41:18.0006007Z ##[group]Runner Image Provisioner
+build	Set up job	2026-09-27T11:41:18.0009007Z Hosted Compute Agent
+build	Set up job	2026-09-27T11:41:18.0012003Z Version: 20250829.383
+build	Set up job	2026-09-27T11:41:18.0015001Z Commit: 27cb235aab5b0e52e153a26cd86b4742e89dac5d
+build	Set up job	2026-09-27T11:41:18.0018003Z ##[endgroup]
+build	Set up job	2026-09-27T11:41:18.0021002Z ##[group]Operating System
+build	Set up job	2026-09-27T11:41:18.0024002Z Ubuntu
+build	Set up job	2026-09-27T11:41:18.0027008Z 24.04.3
+build	Set up job	2026-09-27T11:41:18.0030001Z LTS
+build	Set up job	2026-09-27T11:41:18.0033007Z ##[endgroup]
+build	Set up job	2026-09-27T11:41:18.0036001Z ##[group]Runner Image
+build	Set up job	2026-09-27T11:41:18.0039008Z Image: ubuntu-24.04
+build	Set up job	2026-09-27T11:41:18.0042000Z Version: 20250907.24.1
+build	Set up job	2026-09-27T11:41:18.0045000Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20250907.24/images/ubuntu/Ubuntu2404-Readme.md
+build	Set up job	2026-09-27T11:41:18.0048002Z ##[endgroup]
+build	Set up job	2026-09-27T11:41:18.0051003Z ##[group]GITHUB_TOKEN Permissions
+build	Set up job	2026-09-27T11:41:18.0054009Z Contents: read
+build	Set up job	2026-09-27T11:41:18.0057000Z Metadata: read
+build	Set up job	2026-09-27T11:41:18.0060004Z ##[endgroup]
+build	Set up job	2026-09-27T11:41:18.0063002Z Secret source: None
+build	Set up job	2026-09-27T11:41:18.0066004Z Prepare workflow directory
+build	Set up job	2026-09-27T11:41:18.0069008Z Prepare all required actions
+build	Set up job	2026-09-27T11:41:18.0072006Z Getting action download info
+build	Set up job	2026-09-27T11:41:18.0075001Z Download action repository 'actions/checkout@v4' (SHA:08eba0b27e820071cde6df949e0beb9ba4906955)
+build	Set up job	2026-09-27T11:41:18.0078001Z Complete job name: build
+build	Run actions/checkout@v4	﻿2026-09-27T11:41:20.0003001Z ##[group]Run actions/checkout@v4
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0006004Z with:
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0009008Z   repository: stencil-hq/tern
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0012009Z   token: ***
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0015003Z   ssh-strict: true
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0018006Z   persist-credentials: true
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0021004Z   clean: true
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0024003Z   fetch-depth: 1
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0027009Z   lfs: false
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0030000Z   submodules: false
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0033000Z ##[endgroup]
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0036008Z Syncing repository: stencil-hq/tern
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0039004Z ##[group]Getting Git version info
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0042007Z Working directory is '/home/runner/work/tern/tern'
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0045004Z [command]/usr/bin/git version
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0048005Z git version 2.51.0
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0051003Z ##[endgroup]
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0054007Z Temporarily overriding HOME='/home/runner/work/_temp/5b0c7e1f' before making global git config changes
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0057008Z [command]/usr/bin/git init /home/runner/work/tern/tern
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0060003Z Initialized empty Git repository in /home/runner/work/tern/tern/.git/
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0063008Z [command]/usr/bin/git remote add origin https://github.com/stencil-hq/tern
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0066003Z ##[group]Fetching the repository
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0069000Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09:refs/remotes/pull/91/merge
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0072006Z From https://github.com/stencil-hq/tern
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0075004Z  * [new ref]         4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09 -> pull/91/merge
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0078000Z ##[endgroup]
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0081000Z ##[group]Checking out the ref
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0084003Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/91/merge
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0087007Z HEAD is now at 4f2a9c8 Merge 4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09 into 9b1e0c7d2a44f8e3a6b5d0c1e2f3a4b5c6d7e8f9
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0090006Z ##[endgroup]
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0093001Z [command]/usr/bin/git log -1 --format=%H
+build	Run actions/checkout@v4	2026-09-27T11:41:20.0096004Z 4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09
+build	Install Rust	﻿2026-09-27T11:41:24.0003003Z ##[group]Run rustup toolchain install stable --profile minimal --component clippy,rustfmt
+build	Install Rust	2026-09-27T11:41:24.0006006Z ^[[36;1mrustup toolchain install stable --profile minimal --component clippy,rustfmt^[[0m
+build	Install Rust	2026-09-27T11:41:24.0009005Z shell: /usr/bin/bash -e {0}
+build	Install Rust	2026-09-27T11:41:24.0012003Z env:
+build	Install Rust	2026-09-27T11:41:24.0015007Z   CARGO_TERM_COLOR: always
+build	Install Rust	2026-09-27T11:41:24.0018000Z ##[endgroup]
+build	Install Rust	2026-09-27T11:41:24.0021005Z info: syncing channel updates for 'stable-x86_64-unknown-linux-gnu'
+build	Install Rust	2026-09-27T11:41:24.0024006Z info: latest update on 2026-09-18, rust version 1.92.0 (ded5c06cf 2026-09-15)
+build	Install Rust	2026-09-27T11:41:24.0027005Z info: downloading component 'cargo'
+build	Install Rust	2026-09-27T11:41:24.0030006Z info: downloading component 'clippy'
+build	Install Rust	2026-09-27T11:41:24.0033003Z info: downloading component 'rust-std'
+build	Install Rust	2026-09-27T11:41:24.0036000Z info: downloading component 'rustc'
+build	Install Rust	2026-09-27T11:41:24.0039004Z info: downloading component 'rustfmt'
+build	Install Rust	2026-09-27T11:41:24.0042008Z info: installing component 'cargo'
+build	Install Rust	2026-09-27T11:41:24.0045001Z info: installing component 'clippy'
+build	Install Rust	2026-09-27T11:41:24.0048003Z info: installing component 'rust-std'
+build	Install Rust	2026-09-27T11:41:24.0051007Z info: installing component 'rustc'
+build	Install Rust	2026-09-27T11:41:24.0054003Z info: installing component 'rustfmt'
+build	Install Rust	2026-09-27T11:41:24.0057004Z 
+build	Install Rust	2026-09-27T11:41:24.0060003Z   stable-x86_64-unknown-linux-gnu installed - rustc 1.92.0 (ded5c06cf 2026-09-15)
+build	Install Rust	2026-09-27T11:41:24.0063003Z 
+build	Run cargo build	﻿2026-09-27T11:41:39.0003007Z ##[group]Run cargo build --release --locked
+build	Run cargo build	2026-09-27T11:41:39.0006003Z ^[[36;1mcargo build --release --locked^[[0m
+build	Run cargo build	2026-09-27T11:41:39.0009004Z shell: /usr/bin/bash -e {0}
+build	Run cargo build	2026-09-27T11:41:39.0012004Z env:
+build	Run cargo build	2026-09-27T11:41:39.0015001Z   CARGO_TERM_COLOR: always
+build	Run cargo build	2026-09-27T11:41:39.0018009Z   CARGO_INCREMENTAL: 0
+build	Run cargo build	2026-09-27T11:41:39.0021007Z ##[endgroup]
+build	Run cargo build	2026-09-27T11:41:39.0221009Z ^[[1m^[[92m    Updating^[[0m crates.io index
+build	Run cargo build	2026-09-27T11:41:40.2221002Z ^[[1m^[[92m Downloading^[[0m crates ...
+build	Run cargo build	2026-09-27T11:41:40.2721003Z ^[[1m^[[92m  Downloaded^[[0m proc-macro2 v1.0.101
+build	Run cargo build	2026-09-27T11:41:40.3221007Z ^[[1m^[[92m  Downloaded^[[0m unicode-ident v1.0.19
+build	Run cargo build	2026-09-27T11:41:40.3721006Z ^[[1m^[[92m  Downloaded^[[0m libc v0.2.176
+build	Run cargo build	2026-09-27T11:41:40.4221000Z ^[[1m^[[92m  Downloaded^[[0m cfg-if v1.0.3
+build	Run cargo build	2026-09-27T11:41:40.4721009Z ^[[1m^[[92m  Downloaded^[[0m autocfg v1.5.0
+build	Run cargo build	2026-09-27T11:41:40.5221002Z ^[[1m^[[92m  Downloaded^[[0m quote v1.0.40
+build	Run cargo build	2026-09-27T11:41:40.5721006Z ^[[1m^[[92m  Downloaded^[[0m syn v2.0.106
+build	Run cargo build	2026-09-27T11:41:40.6221000Z ^[[1m^[[92m  Downloaded^[[0m serde v1.0.226
+build	Run cargo build	2026-09-27T11:41:40.6721003Z ^[[1m^[[92m  Downloaded^[[0m memchr v2.7.6
+build	Run cargo build	2026-09-27T11:41:40.7221000Z ^[[1m^[[92m  Downloaded^[[0m smallvec v1.15.1
+build	Run cargo build	2026-09-27T11:41:40.7721009Z ^[[1m^[[92m  Downloaded^[[0m once_cell v1.21.3
+build	Run cargo build	2026-09-27T11:41:40.8221002Z ^[[1m^[[92m  Downloaded^[[0m itoa v1.0.15
+build	Run cargo build	2026-09-27T11:41:40.8721006Z ^[[1m^[[92m  Downloaded^[[0m log v0.4.28
+build	Run cargo build	2026-09-27T11:41:40.9221000Z ^[[1m^[[92m  Downloaded^[[0m bitflags v2.9.4
+build	Run cargo build	2026-09-27T11:41:40.9721000Z ^[[1m^[[92m  Downloaded^[[0m serde_derive v1.0.226
+build	Run cargo build	2026-09-27T11:41:41.0221002Z ^[[1m^[[92m  Downloaded^[[0m serde_json v1.0.145
+build	Run cargo build	2026-09-27T11:41:41.0721006Z ^[[1m^[[92m  Downloaded^[[0m hashbrown v0.16.0
+build	Run cargo build	2026-09-27T11:41:41.1221007Z ^[[1m^[[92m  Downloaded^[[0m indexmap v2.11.4
+build	Run cargo build	2026-09-27T11:41:41.1721005Z ^[[1m^[[92m  Downloaded^[[0m bytes v1.10.1
+build	Run cargo build	2026-09-27T11:41:41.2221001Z ^[[1m^[[92m  Downloaded^[[0m pin-project-lite v0.2.16
+build	Run cargo build	2026-09-27T11:41:41.2721001Z ^[[1m^[[92m  Downloaded^[[0m tokio v1.47.1
+build	Run cargo build	2026-09-27T11:41:41.3221002Z ^[[1m^[[92m  Downloaded^[[0m tracing-core v0.1.34
+build	Run cargo build	2026-09-27T11:41:41.3721005Z ^[[1m^[[92m  Downloaded^[[0m tracing v0.1.41
+build	Run cargo build	2026-09-27T11:41:41.4221003Z ^[[1m^[[92m  Downloaded^[[0m regex-syntax v0.8.6
+build	Run cargo build	2026-09-27T11:41:41.4721002Z ^[[1m^[[92m  Downloaded^[[0m aho-corasick v1.1.3
+build	Run cargo build	2026-09-27T11:41:41.5221008Z ^[[1m^[[92m  Downloaded^[[0m regex-automata v0.4.11
+build	Run cargo build	2026-09-27T11:41:41.5721007Z ^[[1m^[[92m  Downloaded^[[0m regex v1.11.3
+build	Run cargo build	2026-09-27T11:41:41.6221000Z ^[[1m^[[92m  Downloaded^[[0m thiserror-impl v2.0.16
+build	Run cargo build	2026-09-27T11:41:41.6721004Z ^[[1m^[[92m  Downloaded^[[0m anyhow v1.0.100
+build	Run cargo build	2026-09-27T11:41:41.7221006Z ^[[1m^[[92m  Downloaded^[[0m roxmltree v0.20.0
+build	Run cargo build	2026-09-27T11:41:44.4011535Z ^[[1m^[[92m   Compiling^[[0m proc-macro2 v1.0.101
+build	Run cargo build	2026-09-27T11:41:47.7783075Z ^[[1m^[[92m   Compiling^[[0m unicode-ident v1.0.19
+build	Run cargo build	2026-09-27T11:41:49.3940037Z ^[[1m^[[92m   Compiling^[[0m libc v0.2.176
+build	Run cargo build	2026-09-27T11:41:50.6072342Z ^[[1m^[[92m   Compiling^[[0m cfg-if v1.0.3
+build	Run cargo build	2026-09-27T11:41:54.0313031Z ^[[1m^[[92m   Compiling^[[0m autocfg v1.5.0
+build	Run cargo build	2026-09-27T11:41:56.0831710Z ^[[1m^[[92m   Compiling^[[0m quote v1.0.40
+build	Run cargo build	2026-09-27T11:41:58.4193411Z ^[[1m^[[92m   Compiling^[[0m syn v2.0.106
+build	Run cargo build	2026-09-27T11:42:03.3136194Z ^[[1m^[[92m   Compiling^[[0m serde v1.0.226
+build	Run cargo build	2026-09-27T11:42:04.6860411Z ^[[1m^[[92m   Compiling^[[0m memchr v2.7.6
+build	Run cargo build	2026-09-27T11:42:05.0025155Z ^[[1m^[[92m   Compiling^[[0m smallvec v1.15.1
+build	Run cargo build	2026-09-27T11:42:10.2520846Z ^[[1m^[[92m   Compiling^[[0m once_cell v1.21.3
+build	Run cargo build	2026-09-27T11:42:12.6725431Z ^[[1m^[[92m   Compiling^[[0m itoa v1.0.15
+build	Run cargo build	2026-09-27T11:42:17.1984188Z ^[[1m^[[92m   Compiling^[[0m log v0.4.28
+build	Run cargo build	2026-09-27T11:42:18.6164463Z ^[[1m^[[92m   Compiling^[[0m bitflags v2.9.4
+build	Run cargo build	2026-09-27T11:42:20.3838376Z ^[[1m^[[92m   Compiling^[[0m serde_derive v1.0.226
+build	Run cargo build	2026-09-27T11:42:24.9460805Z ^[[1m^[[92m   Compiling^[[0m serde_json v1.0.145
+build	Run cargo build	2026-09-27T11:42:28.0353264Z ^[[1m^[[92m   Compiling^[[0m hashbrown v0.16.0
+build	Run cargo build	2026-09-27T11:42:31.5661546Z ^[[1m^[[92m   Compiling^[[0m indexmap v2.11.4
+build	Run cargo build	2026-09-27T11:42:33.8549961Z ^[[1m^[[92m   Compiling^[[0m bytes v1.10.1
+build	Run cargo build	2026-09-27T11:42:38.0381640Z ^[[1m^[[92m   Compiling^[[0m pin-project-lite v0.2.16
+build	Run cargo build	2026-09-27T11:42:41.3076737Z ^[[1m^[[92m   Compiling^[[0m tokio v1.47.1
+build	Run cargo build	2026-09-27T11:42:46.0914813Z ^[[1m^[[92m   Compiling^[[0m tracing-core v0.1.34
+build	Run cargo build	2026-09-27T11:42:51.2135485Z ^[[1m^[[92m   Compiling^[[0m tracing v0.1.41
+build	Run cargo build	2026-09-27T11:42:51.9506178Z ^[[1m^[[92m   Compiling^[[0m regex-syntax v0.8.6
+build	Run cargo build	2026-09-27T11:42:57.3519997Z ^[[1m^[[92m   Compiling^[[0m aho-corasick v1.1.3
+build	Run cargo build	2026-09-27T11:42:59.7824513Z ^[[1m^[[92m   Compiling^[[0m regex-automata v0.4.11
+build	Run cargo build	2026-09-27T11:43:03.7280425Z ^[[1m^[[92m   Compiling^[[0m regex v1.11.3
+build	Run cargo build	2026-09-27T11:43:06.4326945Z ^[[1m^[[92m   Compiling^[[0m thiserror-impl v2.0.16
+build	Run cargo build	2026-09-27T11:43:08.4423867Z ^[[1m^[[92m   Compiling^[[0m anyhow v1.0.100
+build	Run cargo build	2026-09-27T11:43:13.3655520Z ^[[1m^[[92m   Compiling^[[0m roxmltree v0.20.0
+build	Run cargo build	2026-09-27T11:43:19.1801866Z ^[[1m^[[92m   Compiling^[[0m usvg v0.45.1
+build	Run cargo build	2026-09-27T11:43:20.1182183Z ^[[1m^[[92m   Compiling^[[0m tiny-skia v0.11.4
+build	Run cargo build	2026-09-27T11:43:22.7843776Z ^[[1m^[[92m   Compiling^[[0m resvg v0.45.1
+build	Run cargo build	2026-09-27T11:43:27.4137830Z ^[[1m^[[92m   Compiling^[[0m stencil-hash v0.1.0 (/home/runner/work/tern/tern/lib/hash)
+build	Run cargo build	2026-09-27T11:43:32.2784286Z ^[[1m^[[92m   Compiling^[[0m stencil-color v0.1.0 (/home/runner/work/tern/tern/lib/color)
+build	Run cargo build	2026-09-27T11:43:38.0944590Z ^[[1m^[[92m   Compiling^[[0m stencil-svg v0.1.0 (/home/runner/work/tern/tern/lib/svg)
+build	Run cargo build	2026-09-27T11:43:41.1354407Z ^[[1m^[[92m   Compiling^[[0m stencil-icons v0.1.0 (/home/runner/work/tern/tern/lib/icons)
+build	Run cargo build	2026-09-27T11:43:41.7596391Z ^[[1m^[[92m   Compiling^[[0m tern-plugins v0.1.0 (/home/runner/work/tern/tern/crates/plugins)
+build	Run cargo build	2026-09-27T11:43:47.3550220Z ^[[1m^[[92m   Compiling^[[0m tern v0.42.0 (/home/runner/work/tern/tern/app/tern)
+build	Run cargo build	2026-09-27T11:43:49.3550224Z ^[[1m^[[33mwarning^[[0m^[[1m: unused import: `std::path::Path`^[[0m
+build	Run cargo build	2026-09-27T11:43:49.3550223Z    ^[[1m^[[94m--> ^[[0mcrates/plugins/src/icons.rs:4:5
+build	Run cargo build	2026-09-27T11:43:49.3550221Z     ^[[1m^[[94m|^[[0m
+build	Run cargo build	2026-09-27T11:43:49.3550229Z ^[[1m^[[94m4^[[0m   ^[[1m^[[94m|^[[0m use std::path::Path;
+build	Run cargo build	2026-09-27T11:43:49.3550225Z     ^[[1m^[[94m|^[[0m     ^[[1m^[[33m^^^^^^^^^^^^^^^^[[0m
+build	Run cargo build	2026-09-27T11:43:49.3550225Z 
+build	Run cargo build	2026-09-27T11:43:52.3550224Z ^[[1m^[[92m    Finished^[[0m `dev` profile [unoptimized + debuginfo] target(s) in 8m 14s
+build	Post Run actions/checkout@v4	﻿2026-09-27T11:47:27.0003005Z Post job cleanup.
+build	Post Run actions/checkout@v4	2026-09-27T11:47:27.0006009Z [command]/usr/bin/git version
+build	Post Run actions/checkout@v4	2026-09-27T11:47:27.0009000Z git version 2.51.0
+build	Post Run actions/checkout@v4	2026-09-27T11:47:27.0012004Z Temporarily overriding HOME='/home/runner/work/_temp/0e3c9a71' before making global git config changes
+build	Post Run actions/checkout@v4	2026-09-27T11:47:27.0015005Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+build	Post Run actions/checkout@v4	2026-09-27T11:47:27.0018004Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+build	Complete job	﻿2026-09-27T11:47:28.0003004Z Cleaning up orphan processes
+build	Complete job	2026-09-27T11:47:28.0006000Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

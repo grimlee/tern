@@ -149,10 +149,10 @@ pub enum Ripples {
 /// The window's color scheme.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ThemePref {
-	/// Follow the operating system.
-	System,
-	/// Always light: the default.
+	/// Follow the operating system: the default.
 	#[default]
+	System,
+	/// Always light.
 	Light,
 	/// Always dark.
 	Dark,

@@ -276,6 +276,19 @@ do --env {
 					[]
 				}
 			}
+			"jj" => {
+				let valued = [-R --repository --at-op --at-operation --config --config-file --color]
+				while ($w | is-not-empty) and ($w.0 starts-with "-") {
+					if $w.0 == "--" {
+						$w = ($w | skip 1)
+						break
+					}
+					if ($w.0 in $valued) { $w = ($w | skip 1) }
+					$w = ($w | skip 1)
+				}
+				let verb = ($w | get 0? | default "")
+				if $verb in [st status log diff] { [{name: JJ_PAGER, value: cat}] } else { [] }
+			}
 			"docker" => {
 				let first = ($w | get 0? | default "")
 				let second = ($w | get 1? | default "")
@@ -554,10 +567,11 @@ do --env {
 		}
 		let keys = ($env.config.keybindings? | default [])
 		if not ($keys | any {|key| ($key.keycode? | default "") == "char_?" }) {
-			# Shifted where the keyboard protocol reports Shift.
+			# Shifted where the keyboard protocol reports Shift. Each binding is
+			# named apart: nu 0.116 warns at startup about names bindings share.
 			$env.config.keybindings = ($keys | append ([none shift] | each {|modifier|
 				{
-					name: tern_ask
+					name: $"tern_ask_($modifier)"
 					modifier: $modifier
 					keycode: "char_?"
 					mode: [emacs vi_insert]

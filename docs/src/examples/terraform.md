@@ -24,15 +24,16 @@ concern.
 ## Install
 
 ```sh
-tern plugin install github.com/stencil-hq/tern-sdk/plugins/examples/terraform
+tern plugin install github.com/stencil-hq/tern/sdk/plugins/examples/terraform
 ```
 
 While you change it, clone the SDK and link the folder instead, so Tern
 reloads it on every save:
 
 ```sh
-git clone https://github.com/stencil-hq/tern-sdk
-tern plugin link tern-sdk/plugins/examples/terraform
+git clone --depth 1 --filter=blob:none --sparse https://github.com/stencil-hq/tern
+git -C tern sparse-checkout set sdk
+tern plugin link tern/sdk/plugins/examples/terraform
 ```
 
 Lenses need shell integration (it reports each command line) and the

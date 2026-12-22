@@ -445,6 +445,35 @@ fn waapi_even_offsets_pause_seek_and_finish() {
 }
 
 #[test]
+fn cancel_then_restart_between_ticks_preserves_sparse_offsets_and_finish() {
+	let mut h = Harness::new("");
+	h.restyle(style(&[(P::Opacity, "1")]));
+	let timing = Timing { duration: 800.0, ..Timing::default() };
+	let first = h.animate(vec![opacity_frame(0.0)], timing);
+	assert!(h.at(400.0));
+	assert_close(h.opacity(), 0.5);
+	h.doc.anim_cancel(first);
+	assert_eq!(h.opacity(), None);
+	let second = h.animate(
+		vec![
+			opacity_frame(0.0),
+			opacity_frame(0.8),
+			opacity_frame(0.2).at(0.25),
+			opacity_frame(0.6),
+			opacity_frame(1.0),
+		],
+		timing,
+	);
+	assert!(h.at(500.0));
+	assert_close(h.opacity(), 0.8);
+	assert!(h.at(900.0));
+	assert_close(h.opacity(), 0.6);
+	assert!(!h.at(1200.0));
+	assert_eq!(h.opacity(), None);
+	assert_eq!(h.doc.take_finished(), [second]);
+}
+
+#[test]
 fn document_seek_replays_pending_motion_but_keeps_paused_and_finished_times() {
 	let mut doc = Document::new();
 	let node = doc.create(Tag::Div);
@@ -1498,7 +1527,7 @@ fn reduced_motion_leaves_scroll_driven_animations_alone() {
 	doc.add_class(c, "c");
 	doc.append(s, c);
 	doc.update(0.0);
-	let effect = &doc.nodes[bar].anim.effects[0];
+	let effect = &doc.nodes[bar].anim.effects()[0];
 	assert!(effect.scroll.is_some() && !effect.reduced, "scroll-driven: as authored");
 	assert!(
 		effect

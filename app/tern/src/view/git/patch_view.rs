@@ -24,7 +24,7 @@ pub(super) fn diffstat_parts(stat: Diffstat, zeros: Zeros) -> (Option<String>, O
 }
 
 /// Splits a parsed header into its formatted ranges and section.
-pub(super) fn hunk_header(header: &str) -> (String, &str) {
+pub(in crate::view) fn hunk_header(header: &str) -> (String, &str) {
 	let Some(mut parsed) = HunkHeader::parse(header) else {
 		return (header.to_owned(), "");
 	};

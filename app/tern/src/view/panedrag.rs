@@ -4,8 +4,8 @@
 //! reporting for full-screen programs), so an ⌥-drag would fight both;
 //! instead each pane shows a slim grip (`.tn-grip`, top center on its edge,
 //! clear of the grid; it grows into a dotted pill when pointed at) on hover,
-//! which is the handle (a touch-first window shows a split pane's
-//! outright: fingers hover nothing); a tab's only pane has one too, so it
+//! which is the handle (a tablet shows it outright: fingers hover
+//! nothing); a tab's only pane has one too, so it
 //! can merge into another tab (its own tab closes). A press on a handle,
 //! mouse, pen or finger, arms the drag; past [`THRESHOLD`] px of travel the
 //! pane leaves as a system drag (`Document::start_drag`, HTML5 semantics)
@@ -223,7 +223,8 @@ pub fn mount(app: &mut Tern) {
 /// text; other drags pass on to it.
 pub fn attach_pane(ui: &mut Document, root: NodeId, pane: u64) {
 	ui!(retain ui, root =>
-		<button class="tn-grip" aria-label={tr!("stage.panedrag.pane_menu")} aria-haspopup="menu"
+		<button class="tn-grip" data-gesture-edge="outset"
+			aria-label={tr!("stage.panedrag.pane_menu")} aria-haspopup="menu"
 			on:pointerdown={move |doc, ev| {
 				if ev.button == PointerButton::Auxiliary {
 					ev.prevent();
@@ -1025,6 +1026,62 @@ mod tests {
 		input(&mut app, InputEvent::PointerUp { x, y, button, pointer, mods });
 		app.render();
 		assert_eq!(leaves(&app), [before[0]], "the block closed");
+	}
+
+	/// The grip takes the pointer over its bar's box alone, at rest and
+	/// pointed at alike: its glyph, hidden at rest yet taller than the bar,
+	/// once reached into the first row, and a pointer resting there flipped
+	/// bar and pill every frame (#212).
+	#[test]
+	fn a_pointer_under_the_grip_neither_hits_it_nor_flips_it() {
+		use stencil_ui::{InputEvent, Modifiers, Pointer};
+
+		use crate::view::commands::Command;
+
+		let settings =
+			crate::settings::Settings { shell: String::from("/bin/sh"), ..Default::default() };
+		let session = crate::session::Session::new(settings, std::env::temp_dir(), true);
+		let mut app = Tern::new(session);
+		app.session.set_wake(stencil_thread::Wake::Noop);
+		app.ui.set_viewport(1280.0, 800.0, 1.0);
+		app.render();
+		Command::SplitRight.run(&mut app);
+		app.render();
+		app.ui.update(1000.0);
+		let pane = app.session.tab().expect("a tab").root.leaves()[1];
+		let root = app.stage.pane_root(pane).expect("the block's view");
+		let grip = app
+			.ui
+			.query_all(".tn-grip")
+			.expect("parses")
+			.into_iter()
+			.find(|&g| app.ui.parent(g) == Some(root))
+			.expect("the block's grip");
+		let bar = app.ui.rect(grip).raw();
+		let x = bar.center().x;
+		let (inside, under) = (bar.y + bar.h - 0.5, bar.y + bar.h + 3.0);
+		let on_grip = |app: &Tern, y: f32| {
+			app.ui
+				.hit_test(x, y)
+				.is_some_and(|hit| app.ui.inclusive_ancestors(hit).any(|n| n == grip))
+		};
+		let (pointer, mods) = (Pointer::MOUSE, Modifiers::default());
+		// The pointer moves to `y` at `since` and rests there four frames.
+		let rest_at = |app: &mut Tern, y: f32, since: f64| {
+			app.ui
+				.handle_input(InputEvent::PointerMove { x, y, pointer, mods });
+			app.drain_deferred();
+			for frame in 1..=4 {
+				app.render();
+				app.ui.update(since + f64::from(frame) * 16.0);
+			}
+		};
+		assert!(on_grip(&app, inside) && !on_grip(&app, under), "at rest: the bar's box alone");
+		rest_at(&mut app, inside, 1000.0);
+		assert!(app.ui.hovered_within(grip).is_some(), "pointed at, it grows into the pill");
+		assert!(on_grip(&app, inside) && !on_grip(&app, under), "pointed at: still the bar's box");
+		rest_at(&mut app, under, 2000.0);
+		assert_eq!(app.ui.hovered_within(grip), None, "a pointer under the bar leaves it at rest");
 	}
 
 	/// A git block that could not open its folder (not a repository) shows a

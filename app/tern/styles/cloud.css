@@ -9,95 +9,95 @@
 @scope (.tn-kick) {
 	:scope {
 		position: relative;
-	display: none;
-	flex: none;
-	align-items: center;
-	gap: 6px;
-	height: 24px;
-	padding: 0 10px 0 8px;
-	border-radius: var(--ctl-r-sm);
-	font-size: 12px;
-	font-weight: 500;
-	letter-spacing: -0.003em;
-	white-space: nowrap;
-	color: var(--accent-ink);
-	background: var(--accent-tint);
-	-webkit-app-region: no-drag;
-	transition:
-		background 0.15s var(--ease),
-		transform 0.3s var(--out);
-	.ico {
-		position: relative;
-		width: 13px;
-		height: 13px;
-	}
-	.lbl {
-		position: relative;
-		max-width: 280px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	&:hover {
-		background: var(--accent-tint-strong);
+		display: none;
+		flex: none;
+		align-items: center;
+		gap: 6px;
+		height: 24px;
+		padding: 0 10px 0 8px;
+		border-radius: var(--ctl-r-sm);
+		font-size: 12px;
+		font-weight: 500;
+		letter-spacing: -0.003em;
+		white-space: nowrap;
+		color: var(--accent-ink);
+		background: var(--accent-tint);
+		-webkit-app-region: no-drag;
 		transition:
-			background 0s,
+			background 0.15s var(--ease),
 			transform 0.3s var(--out);
-	}
-	&:active {
-		background: var(--accent-tint-strong);
-		transition:
-			background 0s,
-			transform 0.1s var(--out);
-	}
-	&:focus-visible {
-		outline: none;
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-	html.tn-cloud & {
-		display: inline-flex;
-		animation: tnKickIn 0.4s var(--out);
-	}
-	/* living color: an accent/live field inside the pill. It drifts and
+		.ico {
+			position: relative;
+			width: 13px;
+			height: 13px;
+		}
+		.lbl {
+			position: relative;
+			max-width: 280px;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		&:hover {
+			background: var(--accent-tint-strong);
+			transition:
+				background 0s,
+				transform 0.3s var(--out);
+		}
+		&:active {
+			background: var(--accent-tint-strong);
+			transition:
+				background 0s,
+				transform 0.1s var(--out);
+		}
+		&:focus-visible {
+			outline: none;
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+		html.tn-cloud & {
+			display: inline-flex;
+			animation: tnKickIn 0.4s var(--out);
+		}
+		/* living color: an accent/live field inside the pill. It drifts and
 	   settles as the pill arrives (.arrive, update.rs `arrive`), then keeps
 	   drifting slowly while the job works. */
-	.tn-kick-fx {
-		position: absolute;
-		inset: 0;
-		border-radius: inherit;
-		pointer-events: none;
-		opacity: 0.45;
-		background-image: color-field(
-			anchor(var(--live-tint-strong), 10% 50%, 72px, 14% 20%, 0.9 0.7, 0 1),
-			anchor(var(--accent-ring), 55% 50%, 64px, 16% 25%, 0.7 1, 2 0),
-			anchor(var(--live-tint-strong), 100% 50%, 64px, 10% 20%, 1.1 0.6, 1 3)
-		);
-		-stencil-time: 1.6s;
-		html.tn-cloud & {
-			animation: tnKickWork 12s linear infinite alternate;
+		.tn-kick-fx {
+			position: absolute;
+			inset: 0;
+			border-radius: inherit;
+			pointer-events: none;
+			opacity: 0.45;
+			background-image: color-field(
+				anchor(var(--live-tint-strong), 10% 50%, 72px, 14% 20%, 0.9 0.7, 0 1),
+				anchor(var(--accent-ring), 55% 50%, 64px, 16% 25%, 0.7 1, 2 0),
+				anchor(var(--live-tint-strong), 100% 50%, 64px, 10% 20%, 1.1 0.6, 1 3)
+			);
+			-stencil-time: 1.6s;
+			html.tn-cloud & {
+				animation: tnKickWork 12s linear infinite alternate;
+			}
+			html.inactive & {
+				opacity: 0.2;
+				animation-play-state: paused;
+			}
 		}
-		html.inactive & {
-			opacity: 0.2;
-			animation-play-state: paused;
-		}
-	}
-	&.arrive {
-		/* over the working drift (html.tn-cloud), which takes over at
+		&.arrive {
+			/* over the working drift (html.tn-cloud), which takes over at
 		   the arrival's last pose once .arrive goes */
-		html.tn-cloud & .tn-kick-fx {
-			animation: tnKickField 1.6s var(--out) both;
+			html.tn-cloud & .tn-kick-fx {
+				animation: tnKickField 1.6s var(--out) both;
+			}
+			/* the words resolve from blur once the material is in */
+			.lbl {
+				-stencil-text-effect: reveal;
+				-stencil-text-scale: 0.96 0.96;
+				-stencil-text-blur: 4px;
+				-stencil-text-stagger: 0.03;
+				-stencil-text-duration: 360ms;
+				animation: tnKickSay 0.7s linear 0.12s both;
+			}
 		}
-		/* the words resolve from blur once the material is in */
-		.lbl {
-			-stencil-text-effect: reveal;
-			-stencil-text-scale: 0.96 0.96;
-			-stencil-text-blur: 4px;
-			-stencil-text-stagger: 0.03;
-			-stencil-text-duration: 360ms;
-			animation: tnKickSay 0.7s linear 0.12s both;
-		}
-	}
 	}
 }
 @keyframes tnKickIn {
@@ -153,20 +153,20 @@
    drop under it. Held or under the keys it is the live handle again. */
 @scope (.pop) {
 	:scope .mi-row .sld {
-	.sld-thumb {
-		transition:
-			left 0.14s var(--ease),
-			transform 0.3s var(--out),
-			background 0.15s var(--ease),
-			box-shadow 0.15s var(--ease);
-	}
-	&.min:not(.drag) .sld-track:not(:focus-visible) .sld-thumb {
-		background: light-dark(
-			color-mix(in oklab, var(--bg-6), var(--t1) 20%),
-			color-mix(in oklab, var(--bg-6), var(--t1) 42%)
-		);
-		box-shadow: 0 0 0 0.5px var(--l3);
-	}
+		.sld-thumb {
+			transition:
+				left 0.14s var(--ease),
+				transform 0.3s var(--out),
+				background 0.15s var(--ease),
+				box-shadow 0.15s var(--ease);
+		}
+		&.min:not(.drag) .sld-track:not(:focus-visible) .sld-thumb {
+			background: light-dark(
+				color-mix(in oklab, var(--bg-6), var(--t1) 20%),
+				color-mix(in oklab, var(--bg-6), var(--t1) 42%)
+			);
+			box-shadow: 0 0 0 0.5px var(--l3);
+		}
 	}
 }
 
@@ -176,59 +176,59 @@
    out) the pick keeps only a hairline. */
 @scope (.tn-sz) {
 	:scope {
-	&:hover {
-		transition:
-			transform 0.24s spring(240ms, 0),
-			background 0s,
-			box-shadow 0.12s var(--ease);
-	}
-	&:active {
-		background: var(--fill-3);
-	}
-	&:focus-visible {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-	&.rec {
-		box-shadow: 0 0 0 1px var(--accent);
+		&:hover {
+			transition:
+				transform 0.24s spring(240ms, 0),
+				background 0s,
+				box-shadow 0.12s var(--ease);
+		}
 		&:active {
-			background: var(--accent-tint-strong);
+			background: var(--fill-3);
 		}
 		&:focus-visible {
 			box-shadow:
 				0 0 0 1px var(--accent),
 				0 0 0 4px var(--accent-border);
 		}
-	}
-	&[disabled] {
-		&,
-		&:hover,
-		&:active {
-			background: none;
-		}
 		&.rec {
-			box-shadow: 0 0 0 1px var(--accent-ring);
+			box-shadow: 0 0 0 1px var(--accent);
+			&:active {
+				background: var(--accent-tint-strong);
+			}
+			&:focus-visible {
+				box-shadow:
+					0 0 0 1px var(--accent),
+					0 0 0 4px var(--accent-border);
+			}
 		}
-	}
+		&[disabled] {
+			&,
+			&:hover,
+			&:active {
+				background: none;
+			}
+			&.rec {
+				box-shadow: 0 0 0 1px var(--accent-ring);
+			}
+		}
 	}
 }
 
 /* ---------- where each chrome keeps it */
 @scope (#tabbar) {
 	:scope .tn-kick {
-	margin: 0 4px;
-	html.lay-rail & {
-		align-self: flex-start;
-		margin: 10px 0 0 2px;
-	}
-	html.lay-float & {
-		height: 22px;
-		margin: 0 2px 0 6px;
-	}
-	html.lay-studio & {
-		margin: 0 2px 0 6px;
-	}
+		margin: 0 4px;
+		html.lay-rail & {
+			align-self: flex-start;
+			margin: 10px 0 0 2px;
+		}
+		html.lay-float & {
+			height: 22px;
+			margin: 0 2px 0 6px;
+		}
+		html.lay-studio & {
+			margin: 0 2px 0 6px;
+		}
 	}
 }
 /* the vertical tab column's foot: rail and studio, whose tab bar shrinks

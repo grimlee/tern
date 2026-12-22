@@ -10,172 +10,172 @@
 
 @scope (.tn-wp-over) {
 	:scope > .wp-xp-dim {
-	position: absolute;
-	inset: 0;
-	background: var(--dim);
-	backdrop-filter: blur(3px) saturate(1.1);
-	opacity: 0;
-}
+		position: absolute;
+		inset: 0;
+		background: var(--dim);
+		backdrop-filter: blur(3px) saturate(1.1);
+		opacity: 0;
+	}
 
-/* ---------- the droplet: clear glass while it moves (.refract, xp.rs), the
+	/* ---------- the droplet: clear glass while it moves (.refract, xp.rs), the
    regular glass past 55 % of the way (.frost), and once landed a solid card
    for reading (.settled), the glass giving way as the card's face comes in.
    Closing, it is clear glass again as it collapses */
-.wp-xp-shell {
-	position: absolute;
-	overflow: hidden;
-	border-radius: 22px;
-	background: transparent;
-	backdrop-filter: glass(clear 0%, var(--glass-tint));
-	box-shadow:
-		0 40px 100px -30px rgba(0, 0, 0, 0.36),
-		0 10px 30px -10px rgba(0, 0, 0, 0.16);
-	transition:
-		background 0.7s var(--out),
-		backdrop-filter 0.7s var(--out);
-	&.refract {
-		backdrop-filter: glass(clear, var(--glass-tint));
-	}
-	&.frost {
-		backdrop-filter: var(--modal-filter);
-	}
-	&.settled {
-		background: var(--bg-4);
-		backdrop-filter: none;
-		-stencil-rim: var(--rim);
-	}
-	[data-theme='dark'] & {
-		box-shadow: 0 40px 110px -30px rgba(0, 0, 0, 0.9);
-	}
-}
-@media (prefers-contrast: more) {
 	.wp-xp-shell {
-		background: var(--bg-4);
-		backdrop-filter: none;
-	}
-}
-/* the light sweeping down it as it opens */
-.wp-xp-spec {
-	position: absolute;
-	left: -10%;
-	right: -10%;
-	top: 0;
-	height: 40%;
-	pointer-events: none;
-	opacity: 0;
-	background: linear-gradient(
-		180deg,
-		rgba(255, 255, 255, 0),
-		light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.06)) 50%,
-		rgba(255, 255, 255, 0)
-	);
-	filter: blur(6px);
-}
-
-/* ---------- its head, above the block: what it shows and its close */
-.wp-xp-head {
-	position: absolute;
-	left: 0;
-	right: 0;
-	top: 0;
-	z-index: 1;
-	display: flex;
-	align-items: center;
-	gap: 9px;
-	height: 56px;
-	padding: 0 12px 0 24px;
-	font: 13px var(--sans);
-	color: var(--t3);
-	.dot {
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		background: var(--fill-4);
-		flex: none;
-		transition: background 0.4s;
-	}
-	.kind {
-		color: var(--t2);
-		font-weight: 500;
-	}
-	.title {
-		min-width: 0;
-		color: var(--t1);
-		font-weight: 500;
-		white-space: nowrap;
+		position: absolute;
 		overflow: hidden;
-		text-overflow: ellipsis;
+		border-radius: 22px;
+		background: transparent;
+		backdrop-filter: glass(clear 0%, var(--glass-tint));
+		box-shadow:
+			0 40px 100px -30px rgba(0, 0, 0, 0.36),
+			0 10px 30px -10px rgba(0, 0, 0, 0.16);
+		transition:
+			background 0.7s var(--out),
+			backdrop-filter 0.7s var(--out);
+		&.refract {
+			backdrop-filter: glass(clear, var(--glass-tint));
+		}
+		&.frost {
+			backdrop-filter: var(--modal-filter);
+		}
+		&.settled {
+			background: var(--bg-4);
+			backdrop-filter: none;
+			-stencil-rim: var(--rim);
+		}
+		[data-theme='dark'] & {
+			box-shadow: 0 40px 110px -30px rgba(0, 0, 0, 0.9);
+		}
 	}
-	.grow {
-		flex: 1;
+	@media (prefers-contrast: more) {
+		.wp-xp-shell {
+			background: var(--bg-4);
+			backdrop-filter: none;
+		}
 	}
-	.wp-xp-shell.live & .dot {
-		background: var(--accent);
-		animation: wp-xp-beat 1.5s ease-out infinite;
+	/* the light sweeping down it as it opens */
+	.wp-xp-spec {
+		position: absolute;
+		left: -10%;
+		right: -10%;
+		top: 0;
+		height: 40%;
+		pointer-events: none;
+		opacity: 0;
+		background: linear-gradient(
+			180deg,
+			rgba(255, 255, 255, 0),
+			light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.06)) 50%,
+			rgba(255, 255, 255, 0)
+		);
+		filter: blur(6px);
 	}
-}
-@keyframes wp-xp-beat {
-	0% {
-		box-shadow: 0 0 0 0 var(--accent-ring);
-	}
-	70%,
-	100% {
-		box-shadow: 0 0 0 7px transparent;
-	}
-}
-.wp-xp-x {
-	flex: none;
-	display: grid;
-	place-items: center;
-	width: 28px;
-	height: 28px;
-	border-radius: 8px;
-	color: var(--t2);
-	transition:
-		background 0.15s,
-		color 0.15s,
-		transform 0.1s;
-	&:hover {
-		background: var(--fill-2);
-		color: var(--t1);
-	}
-	&:active {
-		transform: scale(0.97);
-	}
-	.ico {
-		width: 16px;
-		height: 16px;
-	}
-}
 
-/* ---------- the block the surface shows: on the shell (its card once landed), its
+	/* ---------- its head, above the block: what it shows and its close */
+	.wp-xp-head {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 0;
+		z-index: 1;
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		height: 56px;
+		padding: 0 12px 0 24px;
+		font: 13px var(--sans);
+		color: var(--t3);
+		.dot {
+			width: 7px;
+			height: 7px;
+			border-radius: 50%;
+			background: var(--fill-4);
+			flex: none;
+			transition: background 0.4s;
+		}
+		.kind {
+			color: var(--t2);
+			font-weight: 500;
+		}
+		.title {
+			min-width: 0;
+			color: var(--t1);
+			font-weight: 500;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.grow {
+			flex: 1;
+		}
+		.wp-xp-shell.live & .dot {
+			background: var(--accent);
+			animation: wp-xp-beat 1.5s ease-out infinite;
+		}
+	}
+	@keyframes wp-xp-beat {
+		0% {
+			box-shadow: 0 0 0 0 var(--accent-ring);
+		}
+		70%,
+		100% {
+			box-shadow: 0 0 0 7px transparent;
+		}
+	}
+	.wp-xp-x {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		border-radius: 8px;
+		color: var(--t2);
+		transition:
+			background 0.15s,
+			color 0.15s,
+			transform 0.1s;
+		&:hover {
+			background: var(--fill-2);
+			color: var(--t1);
+		}
+		&:active {
+			transform: scale(0.97);
+		}
+		.ico {
+			width: 16px;
+			height: 16px;
+		}
+	}
+
+	/* ---------- the block the surface shows: on the shell (its card once landed), its
    card's look and what it wears on the plane put away, the shell's head
    standing in for its own (its program's chrome, omp's welcome and dock
    with the composer, shows again: the card hides it only off a surface,
    .tn-pane.sheet:not(.xp) in workplane.css) */
-/* outranks the cards' own look (style.css, workplane.css) */
+	/* outranks the cards' own look (style.css, workplane.css) */
 }
 
 @scope (.tn-stage) {
 	:root :scope .tn-pane.xp:not(.pip, .glimpse) {
-	padding: 0;
-	border-radius: 0 0 22px 22px;
-	background: transparent;
-	box-shadow: none;
-	backdrop-filter: none;
-	-stencil-rim: none;
-	transition: none;
-	&::before,
-	&::after {
-		display: none;
-	}
-	.tn-body {
+		padding: 0;
 		border-radius: 0 0 22px 22px;
 		background: transparent;
-	}
-	.tn-head,
-	.tn-pip-grip,
-	.wp-head,
+		box-shadow: none;
+		backdrop-filter: none;
+		-stencil-rim: none;
+		transition: none;
+		&::before,
+		&::after {
+			display: none;
+		}
+		.tn-body {
+			border-radius: 0 0 22px 22px;
+			background: transparent;
+		}
+		.tn-head,
+		.tn-pip-grip,
+		.wp-head,
 		.wp-tile-head {
 			display: none;
 		}

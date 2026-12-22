@@ -472,6 +472,8 @@ pub enum Request {
 		id:          u64,
 		/// The file handle (0 for workspace-wide requests like `restart`).
 		handle:      u64,
+		/// Absolute path for a read-only query without a file handle.
+		path:        Option<String>,
 		/// Method name (`completion`, `hover`, `definition`, `rename`, …).
 		method:      String,
 		/// JSON-encoded request parameters.
@@ -810,8 +812,9 @@ impl From<&Request> for pb::Request {
 			Request::LspConfig { config } => Kind::LspConfig(w::LspConfig {
 				config_json: serde_json::to_string(config).unwrap_or_default(),
 			}),
-			Request::LspRequest { id, handle, method, params_json } => {
+			Request::LspRequest { id, handle, path, method, params_json } => {
 				Kind::LspRequest(w::LspRequest {
+					path:        path.clone(),
 					id:          *id,
 					handle:      *handle,
 					method:      method.clone(),
@@ -906,6 +909,7 @@ impl TryFrom<pb::Request> for Request {
 				config: serde_json::from_str(&m.config_json).map_err(|_| DecodeError::Malformed)?,
 			},
 			Kind::LspRequest(m) => Self::LspRequest {
+				path:        m.path,
 				id:          m.id,
 				handle:      m.handle,
 				method:      m.method,
@@ -1739,8 +1743,16 @@ mod tests {
 			Request::EndSearch { id: 21 },
 			Request::LspConfig { config: LspConfig { enabled: true, ..LspConfig::default() } },
 			Request::LspRequest {
+				id:          23,
+				handle:      0,
+				path:        Some(String::from("/project/main.rs")),
+				method:      String::from("definition"),
+				params_json: String::from(r#"{"line":2,"col":3}"#),
+			},
+			Request::LspRequest {
 				id:          22,
 				handle:      3,
+				path:        None,
 				method:      String::from("hover"),
 				params_json: String::from(r#"{"byte":10}"#),
 			},

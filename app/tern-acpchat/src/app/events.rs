@@ -93,7 +93,7 @@ impl App {
 	}
 
 	/// One event from the agent.
-	fn event(&mut self, ui: &mut Ui, event: Event) {
+	pub(super) fn event(&mut self, ui: &mut Ui, event: Event) {
 		match event {
 			Event::Update(note) => {
 				let now = now_ms();
@@ -205,8 +205,12 @@ impl App {
 					.is_some_and(|old| *old != status)
 				{
 					self.transcript.session.limits = transcript::Limits::default();
+					self.agent.quota.limits = None;
 				}
 				self.sign_in.account = Some(status);
+			},
+			Event::QuotaStatus(status) => {
+				self.agent.quota.limits = Some(transcript::Limits::from_quota(&status));
 			},
 			Event::Subagent { session_id, update } => {
 				let owner = owner(&session_id, self.session.id.as_ref(), self.session.opening.as_ref());
@@ -232,7 +236,7 @@ impl App {
 		let creating = self.session.id.is_none()
 			|| self
 				.requests
-				.in_flight(|p| matches!(p, Pending::New(_) | Pending::Fork));
+				.in_flight(|p| matches!(p, Pending::New(..) | Pending::Fork));
 		if creating {
 			Route::Either
 		} else {
@@ -475,8 +479,19 @@ impl App {
 			self.agent.last_run = Some(LastRun { traffic, stderr: stderr.to_vec() });
 		}
 		self.agent.log_view = None;
+		self.agent.quota = super::Quota::default();
 		self.requests.clear(&mut self.overlays);
 		self.overlays.close(auth::KEY);
+		// A restarted agent is asked again; nothing waits on this one.
+		self.sign_in.owed = false;
+		self.sign_in.offer = None;
+		// A session that was opening won't: the chat a load set aside comes
+		// back, and the move waiting for it is off.
+		if let Some(kept) = self.session.kept.take() {
+			self.transcript.put_back(kept);
+		}
+		self.session.opening = None;
+		self.session.moving = None;
 		// An unanswered steer may never have reached the turn: it goes again
 		// once the agent is back.
 		if let Some(steer) = self.prompts.steering.take() {

@@ -1,0 +1,126 @@
+{
+  "id": 7000000001,
+  "name": "CI",
+  "node_id": "WFR_kwLOWMJ0Pc8AAAALy6FTKw",
+  "head_branch": "plugin-icons",
+  "head_sha": "4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09",
+  "path": ".github/workflows/ci.yml",
+  "display_title": "feat(plugins): let a package ship its own svg icons",
+  "run_number": 1234,
+  "event": "pull_request",
+  "status": "completed",
+  "conclusion": "failure",
+  "workflow_id": 446209246,
+  "check_suite_id": 136893130451,
+  "check_suite_node_id": "CS_kwDOWMJ0Pc8AAAAf33dm0g",
+  "url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000001",
+  "html_url": "https://github.com/stencil-hq/tern/actions/runs/7000000001",
+  "pull_requests": [
+    {
+      "url": "https://api.github.com/repos/stencil-hq/tern/pulls/91",
+      "id": 2900000091,
+      "number": 91,
+      "head": {
+        "ref": "plugin-icons",
+        "sha": "4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09",
+        "repo": {
+          "id": 1502230117,
+          "url": "https://api.github.com/repos/grace/tern",
+          "name": "tern"
+        }
+      },
+      "base": {
+        "ref": "main",
+        "sha": "9b1e0c7d2a44f8e3a6b5d0c1e2f3a4b5c6d7e8f9",
+        "repo": {
+          "id": 1489138749,
+          "url": "https://api.github.com/repos/stencil-hq/tern",
+          "name": "tern"
+        }
+      }
+    }
+  ],
+  "created_at": "2026-09-27T11:41:05Z",
+  "updated_at": "2026-09-27T11:52:44Z",
+  "actor": {
+    "login": "grace",
+    "id": 31337,
+    "node_id": "MDQ6VXNlcj31337",
+    "avatar_url": "https://avatars.githubusercontent.com/u/31337?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/grace",
+    "html_url": "https://github.com/grace",
+    "type": "User",
+    "user_view_type": "public",
+    "site_admin": false
+  },
+  "run_attempt": 1,
+  "referenced_workflows": [],
+  "run_started_at": "2026-09-27T11:41:10Z",
+  "triggering_actor": {
+    "login": "grace",
+    "id": 31337,
+    "node_id": "MDQ6VXNlcj31337",
+    "avatar_url": "https://avatars.githubusercontent.com/u/31337?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/grace",
+    "html_url": "https://github.com/grace",
+    "type": "User",
+    "user_view_type": "public",
+    "site_admin": false
+  },
+  "jobs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000001/jobs",
+  "logs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000001/logs",
+  "check_suite_url": "https://api.github.com/repos/stencil-hq/tern/check-suites/136893130451",
+  "artifacts_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000001/artifacts",
+  "cancel_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000001/cancel",
+  "rerun_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000001/rerun",
+  "previous_attempt_url": null,
+  "workflow_url": "https://api.github.com/repos/stencil-hq/tern/actions/workflows/446209246",
+  "head_commit": {
+    "id": "4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09",
+    "tree_id": "22c3439232d3c85940c9228f696828a93d7dc392",
+    "message": "feat(plugins): let a package ship its own svg icons\n\n- A plugin's package may carry an icons/ folder of SVGs; Tern loads them under the plugin's namespace.",
+    "timestamp": "2026-09-27T11:41:05Z",
+    "author": {
+      "name": "Grace",
+      "email": "grace@users.noreply.github.com"
+    },
+    "committer": {
+      "name": "Grace",
+      "email": "grace@users.noreply.github.com"
+    }
+  },
+  "repository": {
+    "id": 1489138749,
+    "node_id": "R_kgDOWMJ0Pg",
+    "name": "tern",
+    "full_name": "stencil-hq/tern",
+    "private": false,
+    "owner": {
+      "login": "stencil-hq",
+      "id": 9749,
+      "type": "Organization"
+    },
+    "html_url": "https://github.com/stencil-hq/tern",
+    "description": "A terminal for agents",
+    "fork": false,
+    "url": "https://api.github.com/repos/stencil-hq/tern"
+  },
+  "head_repository": {
+    "id": 1502230117,
+    "node_id": "R_kgDOWMJ0Pg",
+    "name": "tern",
+    "full_name": "grace/tern",
+    "private": false,
+    "owner": {
+      "login": "grace",
+      "id": 9117,
+      "type": "User"
+    },
+    "html_url": "https://github.com/grace/tern",
+    "description": "A terminal for agents",
+    "fork": true,
+    "url": "https://api.github.com/repos/grace/tern"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "total_count": 2,
+  "artifacts": [
+    {
+      "id": 4100000001,
+      "node_id": "MDg6QXJ0aWZhY3Q=",
+      "name": "tern-linux-x86_64",
+      "size_in_bytes": 48231877,
+      "url": "https://api.github.com/repos/stencil-hq/tern/actions/artifacts/4100000001",
+      "archive_download_url": "https://api.github.com/repos/stencil-hq/tern/actions/artifacts/4100000001/zip",
+      "expired": false,
+      "digest": "sha256:0dd8e063b92e293cb01758f0da91a00229b400fa825d212d01a807e5011e58a8",
+      "created_at": "2026-09-27T11:47:24Z",
+      "updated_at": "2026-09-27T11:47:24Z",
+      "expires_at": "2026-12-26T11:47:24Z",
+      "workflow_run": {
+        "id": 7000000001,
+        "repository_id": 1489138749,
+        "head_repository_id": 1502230117,
+        "head_branch": "plugin-icons",
+        "head_sha": "4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09"
+      }
+    },
+    {
+      "id": 4100000002,
+      "node_id": "MDg6QXJ0aWZhY3Q=",
+      "name": "nextest-junit",
+      "size_in_bytes": 318204,
+      "url": "https://api.github.com/repos/stencil-hq/tern/actions/artifacts/4100000002",
+      "archive_download_url": "https://api.github.com/repos/stencil-hq/tern/actions/artifacts/4100000002/zip",
+      "expired": false,
+      "digest": "sha256:0dd8e063b92e293cb01758f0da91a00229b400fa825d212d01a807e5011e58a8",
+      "created_at": "2026-09-27T11:52:35Z",
+      "updated_at": "2026-09-27T11:52:35Z",
+      "expires_at": "2026-12-26T11:52:35Z",
+      "workflow_run": {
+        "id": 7000000001,
+        "repository_id": 1489138749,
+        "head_repository_id": 1502230117,
+        "head_branch": "plugin-icons",
+        "head_sha": "4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09"
+      }
+    }
+  ]
+}

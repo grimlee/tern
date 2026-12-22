@@ -44,15 +44,15 @@
 /* ---------- the window: one surface under the titlebar */
 @scope (html.lay-studio) {
 	:scope {
-	#panel {
-		top: 0;
+		#panel {
+			top: 0;
+		}
+		.tn-stage {
+			top: var(--tn-bar);
+		}
 	}
-	.tn-stage {
-		top: var(--tn-bar);
-	}
-}
 
-/* tab peek and Mission Control (peek.css) cover the stage, not the panel
+	/* tab peek and Mission Control (peek.css) cover the stage, not the panel
    that runs under the titlebar and the vertical column here: the strip
    starts below the bar, on the stage it pushes down, and Mission Control's
    first heading keeps the air below the bar it has in every layout. No bar
@@ -60,543 +60,543 @@
    unless the column auto-hides or Tern draws the window controls (see
    vertical, below) */
 	:scope {
-	.tp {
-		top: var(--tn-bar);
-	}
-	&.tabs-v {
 		.tp {
-			top: 0;
-			left: calc(var(--vt-room) * var(--tn-zoom, 1));
-		}
-		&.tabs-auto .tp,
-		&.csd .tp {
 			top: var(--tn-bar);
 		}
-	}
-}
-
-/* ---------- titlebar: clear of the traffic lights (--tl-inset, window px) */
-	:scope {
-	#tabbar {
-		top: 0;
-		left: 0;
-		right: 0;
-		height: calc(var(--tn-bar) / var(--tn-zoom, 1));
-		padding: 0 6px 0 calc(max(78px, var(--tl-inset, 0px)) / var(--tn-zoom, 1));
-	}
-	.tb-in {
-		gap: 0;
-	}
-	.tb-tabs {
-		flex: 1;
-		align-self: stretch;
-		gap: 0;
-		padding: 0 6px;
-		--tt-ink: var(--t2);
-	}
-	.tb-sp,
-	.tb-tools {
-		display: none;
-	}
-	/* of the tools, Settings alone, between + and the bell (vertical tabs keep theirs by the filter) */
-	&:not(.tabs-v) .tb-tools {
-		display: flex;
-		margin-left: auto;
-		> :not(.tb-prefs) {
-			display: none;
+		&.tabs-v {
+			.tp {
+				top: 0;
+				left: calc(var(--vt-room) * var(--tn-zoom, 1));
+			}
+			&.tabs-auto .tp,
+			&.csd .tp {
+				top: var(--tn-bar);
+			}
 		}
 	}
-	.tb-add {
-		margin-left: 4px;
-	}
-	/* its bar has no gap for the block strip to take back: overlapping +,
+
+	/* ---------- titlebar: clear of the traffic lights (--tl-inset, window px) */
+	:scope {
+		#tabbar {
+			top: 0;
+			left: 0;
+			right: 0;
+			height: calc(var(--tn-bar) / var(--tn-zoom, 1));
+			padding: 0 6px 0 calc(max(78px, var(--tl-inset, 0px)) / var(--tn-zoom, 1));
+		}
+		.tb-in {
+			gap: 0;
+		}
+		.tb-tabs {
+			flex: 1;
+			align-self: stretch;
+			gap: 0;
+			padding: 0 6px;
+			--tt-ink: var(--t2);
+		}
+		.tb-sp,
+		.tb-tools {
+			display: none;
+		}
+		/* of the tools, Settings alone, between + and the bell (vertical tabs keep theirs by the filter) */
+		&:not(.tabs-v) .tb-tools {
+			display: flex;
+			margin-left: auto;
+			> :not(.tb-prefs) {
+				display: none;
+			}
+		}
+		.tb-add {
+			margin-left: 4px;
+		}
+		/* its bar has no gap for the block strip to take back: overlapping +,
 	   the two halves' fills would double into a seam */
-	#tabbar .tb-blocks {
-		margin-left: 0;
+		#tabbar .tb-blocks {
+			margin-left: 0;
+		}
+		/* Tern's own window controls (html.csd, tabs.css) take the far end */
+		&.csd:not(.tabs-v) #tabbar {
+			padding-right: calc(112px / var(--tn-zoom, 1));
+		}
 	}
-	/* Tern's own window controls (html.csd, tabs.css) take the far end */
-	&.csd:not(.tabs-v) #tabbar {
-		padding-right: calc(112px / var(--tn-zoom, 1));
-	}
-}
 
 	:scope .tn-session-tab {
-	flex: none;
-	width: 28px;
-	height: 28px;
-	margin-right: 2px;
-	padding: 0;
-	justify-content: center;
-	border-radius: 8px;
-	color: var(--t3);
-	.nm,
-	&::after {
-		display: none;
-	}
-	.ico {
-		width: 15px;
-		height: 15px;
-		color: inherit;
-	}
-	&:hover {
-		color: var(--t1);
-	}
-}
-
-	:scope {
-	/* a pill keeps room for its icon and a title that still names it (about a dozen letters);
-	   past that the strip scrolls rather than squeezing titles to a letter or two. Its icon and
-	   title sit centered in a wide pill (Safari's), the close button at its end */
-	.tt {
-		flex: 1 1 0;
-		min-width: 128px;
-		max-width: 400px;
-		height: 28px;
-		padding: 0 12px 0 8px;
-		gap: 8px;
-		border-radius: 999px;
-		> .tn-dk {
-			display: inline-block;
-			margin-left: auto;
-			--dk: 18px;
-		}
-		.tx {
-			flex: 0 1 auto;
-		}
-		.nm {
-			max-width: none;
-		}
-		&::before {
-			content: '';
-			position: absolute;
-			left: 0;
-			top: 8px;
-			bottom: 8px;
-			width: 1px;
-			background: var(--l2);
-			pointer-events: none;
-		}
-		&:first-child::before,
-		&.on::before,
-		&.post::before,
-		&:hover::before {
-			display: none;
-		}
-		&:hover {
-			color: var(--t1);
-			background: var(--fill-2);
-		}
-	}
-	.tt.on,
-	.tb-fill {
-		color: var(--tt-ink-on);
-		background: var(--fill-3);
-		box-shadow:
-			inset 0 0 0 1px var(--l1),
-			inset 0 1px 0 var(--glass-hi);
-	}
-	.tb-pill {
-		/* controls-lint: allow layout tab shape */
-		border-radius: 999px;
-		/* the open tab's ring, traced off the liquid shape in flight */
-		filter: drop-shadow(0 0 0.5px var(--l1));
-	}
-	/* the ring would trace the fill's box, not the pill's liquid shape */
-	.tb-fill {
-		box-shadow: none;
-	}
-	&.tn-themed .tt.on,
-	&.tn-themed .tb-fill {
-		background: var(--row-cur);
-	}
-	/* a press tints the pill (it is as wide as a row: no dip); the hover
-	   tint lands at once and eases out, as every tab's (layouts.css) */
-	.tt {
-		&:active:not(.on) {
-			background: var(--fill-3);
-		}
-		&.leaving::before {
-			display: none;
-		}
-	}
-}
-
-/* ---------- pane header (on .headed panes, stage.css): glyph, title, the
-   place (directory unless the caption says it, git part: place.css), split
-   buttons */
-	:scope {
-	/* the head's height, and the find bar's step under it; the variants below set it */
-	--tn-head-h: 30px;
-	.tn-head {
-		height: var(--tn-head-h);
-		gap: 7px;
-		padding: 0 5px 0 10px;
-		box-shadow: none;
-		cursor: grab;
-		/* the buttons' hover plate (layouts.css) travels this header's pitch */
-		--hp-gap: 7px;
-		--hp-d: 31px;
-	}
-	.tn-stage .tn-pane.headed.multi .tn-head > .tn-focus {
-		display: none;
-	}
-	.tn-glyph {
-		display: inline-flex;
 		flex: none;
+		width: 28px;
+		height: 28px;
+		margin-right: 2px;
+		padding: 0;
+		justify-content: center;
+		border-radius: 8px;
 		color: var(--t3);
+		.nm,
+		&::after {
+			display: none;
+		}
 		.ico {
 			width: 15px;
 			height: 15px;
+			color: inherit;
 		}
-	}
-	.tn-title {
-		font-weight: 550;
-		letter-spacing: -0.006em;
-	}
-	.tn-size,
-	.tn-hb {
-		display: none;
-	}
-	.tn-hb.tn-split {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		opacity: 1;
-		color: var(--t3);
 		&:hover {
 			color: var(--t1);
 		}
-		.ico {
-			width: 14px;
-			height: 14px;
+	}
+
+	:scope {
+		/* a pill keeps room for its icon and a title that still names it (about a dozen letters);
+	   past that the strip scrolls rather than squeezing titles to a letter or two. Its icon and
+	   title sit centered in a wide pill (Safari's), the close button at its end */
+		.tt {
+			flex: 1 1 0;
+			min-width: 128px;
+			max-width: 400px;
+			height: 28px;
+			padding: 0 12px 0 8px;
+			gap: 8px;
+			border-radius: 999px;
+			> .tn-dk {
+				display: inline-block;
+				margin-left: auto;
+				--dk: 18px;
+			}
+			.tx {
+				flex: 0 1 auto;
+			}
+			.nm {
+				max-width: none;
+			}
+			&::before {
+				content: '';
+				position: absolute;
+				left: 0;
+				top: 8px;
+				bottom: 8px;
+				width: 1px;
+				background: var(--l2);
+				pointer-events: none;
+			}
+			&:first-child::before,
+			&.on::before,
+			&.post::before,
+			&:hover::before {
+				display: none;
+			}
+			&:hover {
+				color: var(--t1);
+				background: var(--fill-2);
+			}
+		}
+		.tt.on,
+		.tb-fill {
+			color: var(--tt-ink-on);
+			background: var(--fill-3);
+			box-shadow:
+				inset 0 0 0 1px var(--l1),
+				inset 0 1px 0 var(--glass-hi);
+		}
+		.tb-pill {
+			/* controls-lint: allow layout tab shape */
+			border-radius: 999px;
+			/* the open tab's ring, traced off the liquid shape in flight */
+			filter: drop-shadow(0 0 0.5px var(--l1));
+		}
+		/* the ring would trace the fill's box, not the pill's liquid shape */
+		.tb-fill {
+			box-shadow: none;
+		}
+		&.tn-themed .tt.on,
+		&.tn-themed .tb-fill {
+			background: var(--row-cur);
+		}
+		/* a press tints the pill (it is as wide as a row: no dip); the hover
+	   tint lands at once and eases out, as every tab's (layouts.css) */
+		.tt {
+			&:active:not(.on) {
+				background: var(--fill-3);
+			}
+			&.leaving::before {
+				display: none;
+			}
 		}
 	}
-	.tn-find.below-head {
-		margin-top: var(--tn-head-h);
-	}
-	&.tn-themed .tn-head {
-		transition:
-			background-color 0.4s var(--ease),
-			color 0.4s var(--ease);
-	}
-}
 
-/* ---------- compact: flush panes, the header a hairline above the grid */
+	/* ---------- pane header (on .headed panes, stage.css): glyph, title, the
+   place (directory unless the caption says it, git part: place.css), split
+   buttons */
+	:scope {
+		/* the head's height, and the find bar's step under it; the variants below set it */
+		--tn-head-h: 30px;
+		.tn-head {
+			height: var(--tn-head-h);
+			gap: 7px;
+			padding: 0 5px 0 10px;
+			box-shadow: none;
+			cursor: grab;
+			/* the buttons' hover plate (layouts.css) travels this header's pitch */
+			--hp-gap: 7px;
+			--hp-d: 31px;
+		}
+		.tn-stage .tn-pane.headed.multi .tn-head > .tn-focus {
+			display: none;
+		}
+		.tn-glyph {
+			display: inline-flex;
+			flex: none;
+			color: var(--t3);
+			.ico {
+				width: 15px;
+				height: 15px;
+			}
+		}
+		.tn-title {
+			font-weight: 550;
+			letter-spacing: -0.006em;
+		}
+		.tn-size,
+		.tn-hb {
+			display: none;
+		}
+		.tn-hb.tn-split {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			opacity: 1;
+			color: var(--t3);
+			&:hover {
+				color: var(--t1);
+			}
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+		}
+		.tn-find.below-head {
+			margin-top: var(--tn-head-h);
+		}
+		&.tn-themed .tn-head {
+			transition:
+				background-color 0.4s var(--ease),
+				color 0.4s var(--ease);
+		}
+	}
+
+	/* ---------- compact: flush panes, the header a hairline above the grid */
 	:scope.dense-compact .tn-head {
-	box-shadow: inset 0 -1px 0 var(--l1);
-}
+		box-shadow: inset 0 -1px 0 var(--l1);
+	}
 
-/* ---------- islands: every pane a rounded card on the tint, starting at
+	/* ---------- islands: every pane a rounded card on the tint, starting at
    the titlebar's foot; the card is one shape behind the header and the grid
    (style.css's ::before, which studio fills), so they read as one surface
    with one hairline; gaps, corners and edge are every card's (style.css) */
 	:scope.dense-islands {
-	.tn-stage {
-		top: calc(var(--tn-bar) - var(--tn-card-in));
-	}
-	.tn-pane::before {
-		background: var(--bg-3);
-	}
-	.tn-stage .tn-pane.headed .tn-head {
-		background: none;
-		box-shadow: none;
-	}
-}
-
-/* ---------- vertical: session groups down the left under the lights; the
-   titlebar shrinks to the sidebar's width (session button, `+`) */
-	:scope.tabs-v {
-	/* the head is level with the titlebar row beside it (#tabbar over the column): --tn-bar, over the head's zoom
-     (view/zoom.rs); the find bar under it and pip.css's --pip-head-* alike. Islands' head is the card's own 32px */
-	--tn-head-h: calc(var(--tn-bar) / var(--tn-zoom, 1));
-	#tabbar {
-		right: auto;
-		width: var(--vt-w);
-		padding-right: 10px;
-	}
-	.tb-add {
-		margin-left: auto;
-	}
-	/* the head reads as a title bar does: the session and its tools, then the account at the end */
-	#tabbar .tn-peers {
-		order: 2;
-		margin-left: 2px;
-	}
-	#panel {
-		left: 0;
-	}
-	/* the foot keeps 8px or the home indicator's clearance (layouts.css)
-	   off the window's bottom edge */
-	#sidebar {
-		padding: calc(var(--tn-bar) / var(--tn-zoom, 1) + 4px) 6px
-			max(8px, calc(var(--tn-home-clear) / var(--tn-zoom, 1))) 10px;
-	}
-	.tn-stage {
-		top: 0;
-		left: calc(var(--vt-room) * var(--tn-zoom, 1));
-	}
-	&.dense-islands {
-		--tn-head-h: 32px;
 		.tn-stage {
-			top: calc(var(--tn-inset) - var(--tn-card-in));
-			left: calc(var(--vt-room) * var(--tn-zoom, 1) - var(--tn-card-in));
+			top: calc(var(--tn-bar) - var(--tn-card-in));
+		}
+		.tn-pane::before {
+			background: var(--bg-3);
+		}
+		.tn-stage .tn-pane.headed .tn-head {
+			background: none;
+			box-shadow: none;
 		}
 	}
-	/* auto-hidden (tabs.css): the column takes its head along, so the panes
+
+	/* ---------- vertical: session groups down the left under the lights; the
+   titlebar shrinks to the sidebar's width (session button, `+`) */
+	:scope.tabs-v {
+		/* the head is level with the titlebar row beside it (#tabbar over the column): --tn-bar, over the head's zoom
+     (view/zoom.rs); the find bar under it and pip.css's --pip-head-* alike. Islands' head is the card's own 32px */
+		--tn-head-h: calc(var(--tn-bar) / var(--tn-zoom, 1));
+		#tabbar {
+			right: auto;
+			width: var(--vt-w);
+			padding-right: 10px;
+		}
+		.tb-add {
+			margin-left: auto;
+		}
+		/* the head reads as a title bar does: the session and its tools, then the account at the end */
+		#tabbar .tn-peers {
+			order: 2;
+			margin-left: 2px;
+		}
+		#panel {
+			left: 0;
+		}
+		/* the foot keeps 8px or the home indicator's clearance (layouts.css)
+	   off the window's bottom edge */
+		#sidebar {
+			padding: calc(var(--tn-bar) / var(--tn-zoom, 1) + 4px) 6px
+				max(8px, calc(var(--tn-home-clear) / var(--tn-zoom, 1))) 10px;
+		}
+		.tn-stage {
+			top: 0;
+			left: calc(var(--vt-room) * var(--tn-zoom, 1));
+		}
+		&.dense-islands {
+			--tn-head-h: 32px;
+			.tn-stage {
+				top: calc(var(--tn-inset) - var(--tn-card-in));
+				left: calc(var(--vt-room) * var(--tn-zoom, 1) - var(--tn-card-in));
+			}
+		}
+		/* auto-hidden (tabs.css): the column takes its head along, so the panes
      sit under studio's titlebar row (#tn-band) headed as in horizontal; so
      they do beside Tern's own window controls (Linux, Windows: html.csd,
      tabs.css), which take that row's trailing end */
-	&.tabs-auto,
-	&.csd {
-		--tn-head-h: 30px;
-		.tn-stage {
-			top: var(--tn-bar);
-			--pip-head-top: 30px;
-			--pip-head-min: 0px;
-		}
-		.ft-head {
-			height: var(--tn-head-h);
-		}
-		&.dense-islands {
+		&.tabs-auto,
+		&.csd {
+			--tn-head-h: 30px;
 			.tn-stage {
-				top: calc(var(--tn-bar) - var(--tn-card-in));
+				top: var(--tn-bar);
 				--pip-head-top: 30px;
 				--pip-head-min: 0px;
 			}
+			.ft-head {
+				height: var(--tn-head-h);
+			}
+			&.dense-islands {
+				.tn-stage {
+					top: calc(var(--tn-bar) - var(--tn-card-in));
+					--pip-head-top: 30px;
+					--pip-head-min: 0px;
+				}
+			}
 		}
 	}
-}
 
-/* the foot: a gear for Preferences, then the filter as a well */
+	/* the foot: a gear for Preferences, then the filter as a well */
 	:scope {
-	.tn-vt-find {
-		height: 28px;
-		margin: 6px 0 0;
-		padding: 0;
-		gap: 6px;
-		background: none;
-	}
-	.tn-vt-gear {
-		display: inline-flex;
-		flex: none;
-		width: 28px;
-		height: 28px;
-		align-items: center;
-		justify-content: center;
-		border-radius: 8px;
-		color: var(--t3);
-		transition:
-			background-color 0.15s var(--ease),
-			color 0.15s var(--ease),
-			transform 0.3s var(--out);
-		&:hover {
-			color: var(--t1);
-			background: var(--fill-2);
+		.tn-vt-find {
+			height: 28px;
+			margin: 6px 0 0;
+			padding: 0;
+			gap: 6px;
+			background: none;
+		}
+		.tn-vt-gear {
+			display: inline-flex;
+			flex: none;
+			width: 28px;
+			height: 28px;
+			align-items: center;
+			justify-content: center;
+			border-radius: 8px;
+			color: var(--t3);
 			transition:
-				background-color 0s,
-				color 0s,
+				background-color 0.15s var(--ease),
+				color 0.15s var(--ease),
 				transform 0.3s var(--out);
+			&:hover {
+				color: var(--t1);
+				background: var(--fill-2);
+				transition:
+					background-color 0s,
+					color 0s,
+					transform 0.3s var(--out);
+			}
+			&:active {
+				background: var(--fill-3);
+				transform: scale(0.97);
+				transition:
+					background-color 0s,
+					color 0s,
+					transform 0.1s var(--out);
+			}
 		}
-		&:active {
-			background: var(--fill-3);
-			transform: scale(0.97);
-			transition:
-				background-color 0s,
-				color 0s,
-				transform 0.1s var(--out);
-		}
-	}
-	.tn-vt-find .tn-vt-gear .ico {
-		width: 15px;
-		height: 15px;
-	}
-	.tn-vt-q {
-		padding: 0 10px;
-		border-radius: var(--ctl-r);
-		background: var(--bg-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-	}
-}
-/* under them the inbox bell (inbox.rs foot_badge): the column's head row,
-   which the titlebar shrinks to, has no room for the bar's */
-	:scope.tabs-v {
-	#tabbar .tn-ib-badge {
-		display: none;
-	}
-	#sidebar .tn-ib-foot {
-		display: inline-flex;
-		flex: none;
-		align-self: flex-start;
-		width: 28px;
-		height: 28px;
-		margin: 6px 0 0;
-		align-items: center;
-		justify-content: center;
-		border-radius: 8px;
-		color: var(--t3);
-		.ico {
+		.tn-vt-find .tn-vt-gear .ico {
 			width: 15px;
 			height: 15px;
 		}
+		.tn-vt-q {
+			padding: 0 10px;
+			border-radius: var(--ctl-r);
+			background: var(--bg-1);
+			box-shadow: inset 0 0 0 1px var(--l1);
+		}
 	}
-}
+	/* under them the inbox bell (inbox.rs foot_badge): the column's head row,
+   which the titlebar shrinks to, has no room for the bar's */
+	:scope.tabs-v {
+		#tabbar .tn-ib-badge {
+			display: none;
+		}
+		#sidebar .tn-ib-foot {
+			display: inline-flex;
+			flex: none;
+			align-self: flex-start;
+			width: 28px;
+			height: 28px;
+			margin: 6px 0 0;
+			align-items: center;
+			justify-content: center;
+			border-radius: 8px;
+			color: var(--t3);
+			.ico {
+				width: 15px;
+				height: 15px;
+			}
+		}
+	}
 
-/* ---------- overlays: the theme's glass (the house floating material,
+	/* ---------- overlays: the theme's glass (the house floating material,
    themes.css: nothing here repaints it), tinted selection */
 	:scope {
-	.tn-cmdk,
-	.pk-sheet,
-	.tn-hd {
-		border-radius: 16px;
+		.tn-cmdk,
+		.pk-sheet,
+		.tn-hd {
+			border-radius: 16px;
+		}
+		.pop {
+			border-radius: 14px;
+		}
+		.sf-ov-card,
+		.sf-overlay[data-role='omp.autocomplete'] .sf-ov-card {
+			border-radius: 14px;
+		}
 	}
-	.pop {
-		border-radius: 14px;
-	}
-	.sf-ov-card,
-	.sf-overlay[data-role='omp.autocomplete'] .sf-ov-card {
-		border-radius: 14px;
-	}
-}
 
-/* the selection: rows tinted with the theme */
+	/* the selection: rows tinted with the theme */
 	:scope {
-	.pk-selbar,
-	.tn-cmdk .ck-item[aria-selected='true'],
-	.sf-ov-card .sf-item.sel,
-	.sf-ov-card .sf-list .sf-item.sel:hover,
-	.pk-scope.nav-row.on,
-	.sf-list[data-role='omp.plan.options'] .sf-item:first-child,
-	.tn-ib-row[aria-selected='true'],
-	.pop .mi.sel,
-	.tp-card.sel .tp-label,
-	.tp-blk.sel .tp-bh {
-		color: var(--t1);
-		background: var(--row-cur);
-		box-shadow: inset 0 0 0 1px var(--l1);
-	}
-	.pk-selbar::before,
-	.tn-cmdk .ck-item[aria-selected='true']::before,
-	.sf-ov-card .sf-list .sf-item.sel::after,
-	.tn-ib-row[aria-selected='true']::before {
-		display: none;
-	}
-	.pk-selbar,
-	.pk-row:not(.grp),
-	.pk-confirm,
-	.tn-cmdk .ck-item,
-	.sf-ov-card .sf-list .sf-item,
-	.pk-scope.nav-row,
-	.tn-ib-row,
-	.pop .mi,
-	.tn-hp-act,
-	.tn-hd-peer {
-		border-radius: 10px;
-	}
-	/* peek: the selected tab's label is a flat 4px plate, its thumbnail ringed
+		.pk-selbar,
+		.tn-cmdk .ck-item[aria-selected='true'],
+		.sf-ov-card .sf-item.sel,
+		.sf-ov-card .sf-list .sf-item.sel:hover,
+		.pk-scope.nav-row.on,
+		.sf-list[data-role='omp.plan.options'] .sf-item:first-child,
+		.tn-ib-row[aria-selected='true'],
+		.pop .mi.sel,
+		.tp-card.sel .tp-label,
+		.tp-blk.sel .tp-bh {
+			color: var(--t1);
+			background: var(--row-cur);
+			box-shadow: inset 0 0 0 1px var(--l1);
+		}
+		.pk-selbar::before,
+		.tn-cmdk .ck-item[aria-selected='true']::before,
+		.sf-ov-card .sf-list .sf-item.sel::after,
+		.tn-ib-row[aria-selected='true']::before {
+			display: none;
+		}
+		.pk-selbar,
+		.pk-row:not(.grp),
+		.pk-confirm,
+		.tn-cmdk .ck-item,
+		.sf-ov-card .sf-list .sf-item,
+		.pk-scope.nav-row,
+		.tn-ib-row,
+		.pop .mi,
+		.tn-hp-act,
+		.tn-hd-peer {
+			border-radius: 10px;
+		}
+		/* peek: the selected tab's label is a flat 4px plate, its thumbnail ringed
 	   quietly; a selected block's title row is tinted the same way */
-	.tp-label {
-		padding: 0 8px;
-		border-radius: var(--ctl-r-sm);
+		.tp-label {
+			padding: 0 8px;
+			border-radius: var(--ctl-r-sm);
+		}
+		.tp-card.sel .tp-thumb,
+		.tp-card.sel:hover .tp-thumb,
+		.tp-blk.sel,
+		.tp-blk.sel:hover {
+			box-shadow:
+				0 0 0 1px var(--l3),
+				0 0 0 4px
+					light-dark(rgb(from var(--tv-sel-a) r g b/18%), rgb(from var(--tv-sel-a) r g b/9%)),
+				var(--tp-drop);
+		}
+		/* Immediate targeting; only the departure fades. */
+		.pk-row,
+		.sf-ov-card .sf-list .sf-item,
+		.tn-cmdk .ck-item {
+			transition: background-color 0.15s var(--ease);
+		}
+		.pk-row:not(.grp):hover,
+		.sf-ov-card .sf-list .sf-item:hover,
+		.tn-cmdk .ck-item:not([aria-selected='true']):hover {
+			background-color: var(--fill-2);
+			transition-duration: 0s;
+		}
+		.pk-row.sel:not(.grp):hover {
+			background-color: transparent;
+		}
+		/* keyboard focus in another part of a sheet keeps its ring over the selection */
+		.pk-sheet.f-tabs .pk-tab.on,
+		.pk-sheet.f-scopes .pk-scope.nav-row.on {
+			box-shadow: inset 0 0 0 1px var(--accent);
+		}
 	}
-	.tp-card.sel .tp-thumb,
-	.tp-card.sel:hover .tp-thumb,
-	.tp-blk.sel,
-	.tp-blk.sel:hover {
-		box-shadow:
-			0 0 0 1px var(--l3),
-			0 0 0 4px
-				light-dark(rgb(from var(--tv-sel-a) r g b/18%), rgb(from var(--tv-sel-a) r g b/9%)),
-			var(--tp-drop);
-	}
-	/* Immediate targeting; only the departure fades. */
-	.pk-row,
-	.sf-ov-card .sf-list .sf-item,
-	.tn-cmdk .ck-item {
-		transition: background-color 0.15s var(--ease);
-	}
-	.pk-row:not(.grp):hover,
-	.sf-ov-card .sf-list .sf-item:hover,
-	.tn-cmdk .ck-item:not([aria-selected='true']):hover {
-		background-color: var(--fill-2);
-		transition-duration: 0s;
-	}
-	.pk-row.sel:not(.grp):hover {
-		background-color: transparent;
-	}
-	/* keyboard focus in another part of a sheet keeps its ring over the selection */
-	.pk-sheet.f-tabs .pk-tab.on,
-	.pk-sheet.f-scopes .pk-scope.nav-row.on {
-		box-shadow: inset 0 0 0 1px var(--accent);
-	}
-}
 
-/* heads: the pane header's glyph and title, then the search as a well */
+	/* heads: the pane header's glyph and title, then the search as a well */
 	:scope {
-	.pk-head {
-		height: 52px;
-		gap: 9px;
-		padding: 0 12px 0 16px;
-	}
-	/* the `.sf-picker` step keeps this over the chat reader's own picker title
+		.pk-head {
+			height: 52px;
+			gap: 9px;
+			padding: 0 12px 0 16px;
+		}
+		/* the `.sf-picker` step keeps this over the chat reader's own picker title
 	   (@scope (.sf-chat-reader)) */
-	.sf-picker .pk-title .t {
-		font-size: 14px;
-		letter-spacing: -0.006em;
-	}
-	.pk-search {
-		height: 32px;
-		margin-left: 4px;
-		padding: 0 12px;
-		border-radius: var(--ctl-r);
-		background: var(--bg-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-		font-size: 14px;
-	}
-	.sf-picker.no-title .pk-search {
-		margin-left: 4px;
-		padding: 0 12px;
-	}
-	/* a scope bar's well is the search's well already */
-	.sf-picker .pk-sb-pill .pk-search {
-		height: auto;
-		margin: 0;
-		padding: 0;
-		border-radius: 0;
-		background: none;
-		font-size: 13px;
-	}
-	.pk-count {
-		margin-left: 4px;
-	}
-	.tn-cmdk {
-		.ck-ic {
-			width: 20px;
+		.sf-picker .pk-title .t {
+			font-size: 14px;
+			letter-spacing: -0.006em;
+		}
+		.pk-search {
+			height: 32px;
+			margin-left: 4px;
+			padding: 0 12px;
+			border-radius: var(--ctl-r);
+			background: var(--bg-1);
+			box-shadow: inset 0 0 0 1px var(--l1);
+			font-size: 14px;
+		}
+		.sf-picker.no-title .pk-search {
+			margin-left: 4px;
+			padding: 0 12px;
+		}
+		/* a scope bar's well is the search's well already */
+		.sf-picker .pk-sb-pill .pk-search {
+			height: auto;
+			margin: 0;
+			padding: 0;
+			border-radius: 0;
 			background: none;
+			font-size: 13px;
+		}
+		.pk-count {
+			margin-left: 4px;
+		}
+		.tn-cmdk {
+			.ck-ic {
+				width: 20px;
+				background: none;
+				box-shadow: none;
+				color: var(--t3);
+			}
+			.ck-ic.deck .tn-dk {
+				--dk: 27px;
+				margin: -3.5px;
+			}
+		}
+		.tn-pl-item[aria-selected='true'] .ck-ic {
 			box-shadow: none;
+			color: var(--t1);
+		}
+		.tn-cmdk .ck-item[aria-selected='true'] .ck-sub {
 			color: var(--t3);
 		}
-		.ck-ic.deck .tn-dk {
-			--dk: 27px;
-			margin: -3.5px;
-		}
 	}
-	.tn-pl-item[aria-selected='true'] .ck-ic {
-		box-shadow: none;
-		color: var(--t1);
-	}
-	.tn-cmdk .ck-item[aria-selected='true'] .ck-sub {
-		color: var(--t3);
-	}
-}
 
-/* tags stay pills (data chips); the controls keep the kit's flat chips and joined tracks */
+	/* tags stay pills (data chips); the controls keep the kit's flat chips and joined tracks */
 	:scope {
-	.pk-badge,
-	.pk-chip,
-	.pk-pv-slot .sf-badge {
-		/* controls-lint: allow data tags */
-		border-radius: 999px;
-		padding: 0 7px;
-	}
+		.pk-badge,
+		.pk-chip,
+		.pk-pv-slot .sf-badge {
+			/* controls-lint: allow data tags */
+			border-radius: 999px;
+			padding: 0 7px;
+		}
 	}
 }

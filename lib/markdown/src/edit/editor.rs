@@ -54,7 +54,7 @@ use crate::{
 		},
 		keymap::{self, ChordAction, Keymap},
 		model::{Attrs, Fragment, Mark, MarkAttrs, MarkSet, MarkType, Node, NodeType, Slice},
-		rules::{self, RuleRun},
+		rules::{self, MathInput, RuleRun},
 		source::{self, Source, TextEdit},
 		state::{EditorState, Selection, Transaction, UiEvent, gap_cursor_valid},
 		transform::{Mappable, Mapping, MarkRemoval, Step},
@@ -360,6 +360,8 @@ pub struct Editor {
 	text:        String,
 	/// The key bindings.
 	keymap:      Keymap,
+	/// Which math delimiters input rules accept.
+	math_input:  MathInput,
 	/// Whether `Mod` is ⌘.
 	mac:         bool,
 	/// Whether the text may change.
@@ -401,6 +403,7 @@ impl Editor {
 			source,
 			text: src.to_owned(),
 			keymap: Keymap::new(mac),
+			math_input: MathInput::default(),
 			mac,
 			editable: true,
 			motion: Motion::default(),
@@ -427,6 +430,12 @@ impl Editor {
 			.filter(|trigger| !trigger.text.is_empty())
 			.collect();
 		self.update_slash(&[], false);
+	}
+
+	/// Sets which math delimiters typed in the editor become formulas.
+	/// Existing formulas edit regardless of these switches.
+	pub fn set_math_input(&mut self, math: MathInput) {
+		self.math_input = math;
 	}
 
 	/// The view's root element (`div.md`, the edit context).
@@ -735,7 +744,7 @@ impl Editor {
 		}
 		if press.key == Key::Enter
 			&& plain
-			&& let Some(run) = rules::handle_enter(&self.state)
+			&& let Some(run) = rules::handle_enter(&self.state, self.math_input)
 		{
 			self.apply_run(ui, run, views);
 			return true;
@@ -1170,7 +1179,7 @@ impl Editor {
 		};
 		let to = from + text.len();
 		if to <= self.state.doc.content().size()
-			&& let Some(run) = rules::handle_text_input(&self.state, from, to, &text)
+			&& let Some(run) = rules::handle_text_input(&self.state, from, to, &text, self.math_input)
 		{
 			self.apply_run(ui, run, views);
 		}
@@ -1213,7 +1222,9 @@ impl Editor {
 		}
 		self.fill_gap(ui, views);
 		let sel = self.state.selection;
-		if let Some(run) = rules::handle_text_input(&self.state, sel.from(), sel.to(), text) {
+		if let Some(run) =
+			rules::handle_text_input(&self.state, sel.from(), sel.to(), text, self.math_input)
+		{
 			self.apply_run(ui, run, views);
 			return;
 		}
@@ -1285,7 +1296,7 @@ impl Editor {
 			tr.scroll_into_view();
 			self.apply(ui, tr, EditKind::Insert, Motion::default(), views);
 		}
-		if let Some(run) = rules::handle_composition_end(&self.state) {
+		if let Some(run) = rules::handle_composition_end(&self.state, self.math_input) {
 			self.apply_run(ui, run, views);
 		}
 	}
@@ -1377,7 +1388,7 @@ impl Editor {
 			return true;
 		}
 		if cmd == C::InsertNewline
-			&& let Some(run) = rules::handle_enter(&self.state)
+			&& let Some(run) = rules::handle_enter(&self.state, self.math_input)
 		{
 			self.apply_run(ui, run, views);
 			return true;

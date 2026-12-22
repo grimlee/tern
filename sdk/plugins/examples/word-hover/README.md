@@ -6,7 +6,7 @@ server covers, and the card shows how often the unsaved text uses the word
 and on which lines.
 
 ```sh
-tern plugin install github.com/stencil-hq/tern-sdk/plugins/examples/word-hover
+tern plugin install github.com/stencil-hq/tern/sdk/plugins/examples/word-hover
 ```
 
 The plugin subscribes to `editor_hover`. Each event carries the pane, the

@@ -29,14 +29,15 @@ The block runs `gh` on the machine that runs your panes, so install and
 sign in to the GitHub CLI there (`gh auth login`). Then:
 
 ```sh
-tern plugin install github.com/stencil-hq/tern-sdk/plugins/examples/review-queue
+tern plugin install github.com/stencil-hq/tern/sdk/plugins/examples/review-queue
 ```
 
 or, to load a clone in place and reload on every save:
 
 ```sh
-git clone https://github.com/stencil-hq/tern-sdk
-tern plugin link tern-sdk/plugins/examples/review-queue
+git clone --depth 1 --filter=blob:none --sparse https://github.com/stencil-hq/tern
+git -C tern sparse-checkout set sdk
+tern plugin link tern/sdk/plugins/examples/review-queue
 ```
 
 Walkthrough: <https://docs.stencil.so/tern/examples/review-queue.html>.

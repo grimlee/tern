@@ -2,281 +2,281 @@
 
 /* the layer covers only its scope (a positioned pane), dims and lightly blurs it, and takes its input */
 @scope (.mdl-layer) {
-.mdl-layer {
-	position: absolute;
-	inset: 0;
-	display: flex;
-	align-items: flex-start;
-	justify-content: center;
-	padding: 48px 24px 24px;
-	background: var(--modal-dim);
-	backdrop-filter: var(--modal-dim-filter);
-	animation: fadeIn 0.18s var(--ease);
-	/* closing fades the dim and the card together (theme motion `.closing`) */
-	--leave: var(--leave-modal);
-}
-.mdl {
-	position: relative;
-	display: flex;
-	flex-direction: column;
-	width: 100%;
-	max-width: 560px;
-	max-height: 100%;
-	min-height: 0;
-	border-radius: 16px;
-	background: var(--modal-fill);
-	backdrop-filter: var(--modal-filter);
-	box-shadow: var(--modal-shadow);
-	-stencil-backdrop-sense: auto;
-	animation:
-		glassIn 0.34s var(--out),
-		mdlMove 0.34s var(--out);
-	&:-stencil-backdrop-busy {
-		box-shadow: var(--modal-shadow-busy);
+	.mdl-layer {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: flex-start;
+		justify-content: center;
+		padding: 48px 24px 24px;
+		background: var(--modal-dim);
+		backdrop-filter: var(--modal-dim-filter);
+		animation: fadeIn 0.18s var(--ease);
+		/* closing fades the dim and the card together (theme motion `.closing`) */
+		--leave: var(--leave-modal);
 	}
-	&:focus,
-	&:focus-visible {
-		outline: none;
-	}
-	&.mdl-sm {
-		max-width: 420px;
-	}
-	&.mdl-lg {
-		max-width: 820px;
-	}
-}
-
-.mdl-head {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	flex: none;
-	padding: 16px 12px 12px 20px;
-}
-.mdl-ic {
-	width: 34px;
-	height: 34px;
-	flex: none;
-	display: grid;
-	place-items: center;
-	border-radius: 10px;
-	/* neutral: accent marks state, not decoration */
-	color: var(--t2);
-	background: var(--fill-2);
-	box-shadow: none;
-	.ico {
-		width: 16px;
-		height: 16px;
-	}
-	.mdl.danger & {
-		color: var(--bad-ink);
-		background: var(--bad-tint);
-		box-shadow: inset 0 0 0 1px var(--bad-border);
-	}
-}
-.mdl-titles {
-	flex: 1;
-	min-width: 0;
-}
-.mdl-t {
-	margin: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 15px;
-	font-weight: 550;
-	line-height: 1.35;
-	letter-spacing: -0.014em;
-	color: var(--t1);
-}
-.mdl-sub {
-	margin: 1px 0 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 12px;
-	color: var(--t3);
-	&[hidden] {
-		display: none;
-	}
-}
-.seg.mode-seg.mdl-tabs {
-	margin-right: 0;
-}
-.mdl-x {
-	align-self: flex-start;
-	width: 26px;
-	height: 26px;
-	color: var(--t3);
-	.ico {
-		width: 14px;
-		height: 14px;
-	}
-}
-.mdl-body {
-	flex: 1 1 auto;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 18px;
-	padding: 4px 20px 18px;
-	overflow-y: auto;
-	scrollbar-width: thin;
-}
-.mdl-err {
-	display: flex;
-	align-items: flex-start;
-	gap: 8px;
-	flex: none;
-	margin: 0 20px 12px;
-	padding: 8px 12px;
-	border-radius: 9px;
-	font-size: 12px;
-	line-height: 1.5;
-	color: var(--bad-ink);
-	background: var(--bad-tint);
-	box-shadow: inset 0 0 0 1px var(--bad-border);
-	user-select: text;
-	-webkit-user-select: text;
-	animation: mdlErr 0.3s var(--out);
-	&[hidden] {
-		display: none;
-	}
-	.ico {
-		width: 14px;
-		height: 14px;
-		flex: none;
-		margin-top: 2px;
-	}
-	.mono {
-		min-width: 0;
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-	}
-}
-.mdl-foot {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	flex: none;
-	padding: 12px 16px 12px 20px;
-	border-top: 1px solid var(--l1);
-}
-.mdl-lead {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	margin-right: auto;
-	min-width: 0;
-}
-.mdl-go {
-	min-width: 84px;
-	justify-content: center;
-	&.dis {
-		opacity: 0.45;
-		pointer-events: none;
-	}
-	/* the primary is the kit's solid `.btn.accent`; a destructive one is solid `--bad-fill` (`.accent.bad`). It stays
-	   the default, so Return still confirms what the user chose; its key is the kit's bare in-button glyph */
-	&.busy {
-		.kbd {
-			display: none;
-		}
-		&::after {
-			content: '';
-			width: 12px;
-			height: 12px;
-			border-radius: 50%;
-			border: 1.5px solid currentColor;
-			border-right-color: transparent;
-			animation: mdlSpin 0.7s linear infinite;
-		}
-	}
-}
-
-/* alerts (Dialog::alert): a narrow card with the dialogs' corner, centered over the scope, the glyph on a flat neutral
-   tile (red ink for a destructive action) over the title and the copy, centered; Cancel (flat chip) and the solid action
-   side by side, Cancel leading. When the two labels don't fit one line the row wraps
-   upward, so the action stacks over Cancel; three or more buttons always stack (`.stack`) */
-.mdl-layer.alert {
-	align-items: center;
-	padding: 24px;
-}
-.mdl.mdl-alert {
-	max-width: 280px;
-	padding: 24px 16px 12px;
-	border-radius: 16px;
-	text-align: center;
-	.mdl-head {
+	.mdl {
+		position: relative;
+		display: flex;
 		flex-direction: column;
-		gap: 14px;
-		padding: 0 8px;
+		width: 100%;
+		max-width: 560px;
+		max-height: 100%;
+		min-height: 0;
+		border-radius: 16px;
+		background: var(--modal-fill);
+		backdrop-filter: var(--modal-filter);
+		box-shadow: var(--modal-shadow);
+		-stencil-backdrop-sense: auto;
+		animation:
+			glassIn 0.34s var(--out),
+			mdlMove 0.34s var(--out);
+		&:-stencil-backdrop-busy {
+			box-shadow: var(--modal-shadow-busy);
+		}
+		&:focus,
+		&:focus-visible {
+			outline: none;
+		}
+		&.mdl-sm {
+			max-width: 420px;
+		}
+		&.mdl-lg {
+			max-width: 820px;
+		}
+	}
+
+	.mdl-head {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		flex: none;
+		padding: 16px 12px 12px 20px;
 	}
 	.mdl-ic {
-		width: 40px;
-		height: 40px;
+		width: 34px;
+		height: 34px;
+		flex: none;
+		display: grid;
+		place-items: center;
 		border-radius: 10px;
+		/* neutral: accent marks state, not decoration */
 		color: var(--t2);
 		background: var(--fill-2);
 		box-shadow: none;
 		.ico {
-			width: 20px;
-			height: 20px;
+			width: 16px;
+			height: 16px;
 		}
-	}
-	&.danger .mdl-ic {
-		color: var(--bad-ink);
-		background: var(--fill-2);
-		box-shadow: none;
+		.mdl.danger & {
+			color: var(--bad-ink);
+			background: var(--bad-tint);
+			box-shadow: inset 0 0 0 1px var(--bad-border);
+		}
 	}
 	.mdl-titles {
-		flex: none;
-		width: 100%;
-	}
-	.mdl-t {
-		white-space: normal;
-		text-wrap: balance;
-		font-size: 15px;
-	}
-	.mdl-sub {
-		white-space: normal;
-	}
-	.mdl-body {
-		gap: 6px;
-		padding: 6px 8px 0;
-		overflow: visible;
-	}
-	.mdl-foot {
-		flex-direction: row;
-		flex-wrap: wrap-reverse;
-		align-items: stretch;
-		gap: 6px 8px;
-		padding: 20px 0 0;
-		border-top: none;
-		&.stack {
-			flex-direction: column-reverse;
-			flex-wrap: nowrap;
-			.btn {
-				flex: none;
-			}
-		}
-		.mdl-lead:empty {
-			display: none;
-		}
-		.btn {
-			flex: 1 1 calc(50% - 4px);
-			min-width: max-content;
-			height: 28px;
-			justify-content: center;
-			border-radius: var(--ctl-r);
-			font-size: 13px;
-			font-weight: 500;
-		}
-	}
-	.mdl-go {
+		flex: 1;
 		min-width: 0;
 	}
-}
+	.mdl-t {
+		margin: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 15px;
+		font-weight: 550;
+		line-height: 1.35;
+		letter-spacing: -0.014em;
+		color: var(--t1);
+	}
+	.mdl-sub {
+		margin: 1px 0 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 12px;
+		color: var(--t3);
+		&[hidden] {
+			display: none;
+		}
+	}
+	.seg.mode-seg.mdl-tabs {
+		margin-right: 0;
+	}
+	.mdl-x {
+		align-self: flex-start;
+		width: 26px;
+		height: 26px;
+		color: var(--t3);
+		.ico {
+			width: 14px;
+			height: 14px;
+		}
+	}
+	.mdl-body {
+		flex: 1 1 auto;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
+		padding: 4px 20px 18px;
+		overflow-y: auto;
+		scrollbar-width: thin;
+	}
+	.mdl-err {
+		display: flex;
+		align-items: flex-start;
+		gap: 8px;
+		flex: none;
+		margin: 0 20px 12px;
+		padding: 8px 12px;
+		border-radius: 9px;
+		font-size: 12px;
+		line-height: 1.5;
+		color: var(--bad-ink);
+		background: var(--bad-tint);
+		box-shadow: inset 0 0 0 1px var(--bad-border);
+		user-select: text;
+		-webkit-user-select: text;
+		animation: mdlErr 0.3s var(--out);
+		&[hidden] {
+			display: none;
+		}
+		.ico {
+			width: 14px;
+			height: 14px;
+			flex: none;
+			margin-top: 2px;
+		}
+		.mono {
+			min-width: 0;
+			white-space: pre-wrap;
+			overflow-wrap: anywhere;
+		}
+	}
+	.mdl-foot {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex: none;
+		padding: 12px 16px 12px 20px;
+		border-top: 1px solid var(--l1);
+	}
+	.mdl-lead {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin-right: auto;
+		min-width: 0;
+	}
+	.mdl-go {
+		min-width: 84px;
+		justify-content: center;
+		&.dis {
+			opacity: 0.45;
+			pointer-events: none;
+		}
+		/* the primary is the kit's solid `.btn.accent`; a destructive one is solid `--bad-fill` (`.accent.bad`). It stays
+	   the default, so Return still confirms what the user chose; its key is the kit's bare in-button glyph */
+		&.busy {
+			.kbd {
+				display: none;
+			}
+			&::after {
+				content: '';
+				width: 12px;
+				height: 12px;
+				border-radius: 50%;
+				border: 1.5px solid currentColor;
+				border-right-color: transparent;
+				animation: mdlSpin 0.7s linear infinite;
+			}
+		}
+	}
+
+	/* alerts (Dialog::alert): a narrow card with the dialogs' corner, centered over the scope, the glyph on a flat neutral
+   tile (red ink for a destructive action) over the title and the copy, centered; Cancel (flat chip) and the solid action
+   side by side, Cancel leading. When the two labels don't fit one line the row wraps
+   upward, so the action stacks over Cancel; three or more buttons always stack (`.stack`) */
+	.mdl-layer.alert {
+		align-items: center;
+		padding: 24px;
+	}
+	.mdl.mdl-alert {
+		max-width: 280px;
+		padding: 24px 16px 12px;
+		border-radius: 16px;
+		text-align: center;
+		.mdl-head {
+			flex-direction: column;
+			gap: 14px;
+			padding: 0 8px;
+		}
+		.mdl-ic {
+			width: 40px;
+			height: 40px;
+			border-radius: 10px;
+			color: var(--t2);
+			background: var(--fill-2);
+			box-shadow: none;
+			.ico {
+				width: 20px;
+				height: 20px;
+			}
+		}
+		&.danger .mdl-ic {
+			color: var(--bad-ink);
+			background: var(--fill-2);
+			box-shadow: none;
+		}
+		.mdl-titles {
+			flex: none;
+			width: 100%;
+		}
+		.mdl-t {
+			white-space: normal;
+			text-wrap: balance;
+			font-size: 15px;
+		}
+		.mdl-sub {
+			white-space: normal;
+		}
+		.mdl-body {
+			gap: 6px;
+			padding: 6px 8px 0;
+			overflow: visible;
+		}
+		.mdl-foot {
+			flex-direction: row;
+			flex-wrap: wrap-reverse;
+			align-items: stretch;
+			gap: 6px 8px;
+			padding: 20px 0 0;
+			border-top: none;
+			&.stack {
+				flex-direction: column-reverse;
+				flex-wrap: nowrap;
+				.btn {
+					flex: none;
+				}
+			}
+			.mdl-lead:empty {
+				display: none;
+			}
+			.btn {
+				flex: 1 1 calc(50% - 4px);
+				min-width: max-content;
+				height: 28px;
+				justify-content: center;
+				border-radius: var(--ctl-r);
+				font-size: 13px;
+				font-weight: 500;
+			}
+		}
+		.mdl-go {
+			min-width: 0;
+		}
+	}
 }
 @keyframes mdlMove {
 	from {
@@ -297,123 +297,123 @@
 
 /* forms: label column beside controls (prefs metrics), help/error under the control */
 @scope (.fm-sec, .fm-row, .fm-cols, .fm-help, .fm-error) {
-.fm-sec {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	min-width: 0;
-}
-.fm-sec-t {
-	margin: 0 0 0 1px;
-	font-size: 12px;
-	font-weight: 500;
-	color: var(--t3);
-}
-.fm-rows {
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	min-width: 0;
-}
-.fm-row {
-	display: flex;
-	align-items: flex-start;
-	/* control 8px after its right-aligned label */
-	gap: 8px;
-	min-width: 0;
-}
-.fm-lbl {
-	width: var(--fm-lbl, 120px);
-	flex: none;
-	padding-top: 5px;
-	font-size: 13px;
-	line-height: 1.5;
-	color: var(--t2);
-	/* labels right-aligned on a shared axis, controls 8px after */
-	text-align: right;
-	overflow-wrap: anywhere;
-	.fm-row.bare & {
-		height: 0;
-		padding: 0;
-	}
-}
-.fm-cell {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-}
-.fm-ctl {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 8px 12px;
-	min-height: 30px;
-	min-width: 0;
-	> .fld {
-		flex: 1 1 140px;
-	}
-}
-.fm-note {
-	margin: 0;
-	font-size: 12px;
-	line-height: 1.45;
-	color: var(--t3);
-	&[hidden] {
-		display: none;
-	}
-	.fm-row.bad & {
-		color: var(--bad-ink);
-	}
-}
-.fm-row {
-	&.bad .fld {
-		box-shadow: inset 0 0 0 1px var(--bad-ring);
-	}
-	&.off {
-		opacity: 0.5;
-		.fm-ctl {
-			pointer-events: none;
-		}
-	}
-	&.stack {
+	.fm-sec {
+		display: flex;
 		flex-direction: column;
-		align-items: stretch;
-		gap: 6px;
-		/* a label over its field reads from the field's leading edge */
-		.fm-lbl {
-			width: auto;
-			padding-top: 0;
-			text-align: left;
-			justify-self: start;
-			font-size: 12px;
-			font-weight: 500;
+		gap: 8px;
+		min-width: 0;
+	}
+	.fm-sec-t {
+		margin: 0 0 0 1px;
+		font-size: 12px;
+		font-weight: 500;
+		color: var(--t3);
+	}
+	.fm-rows {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		min-width: 0;
+	}
+	.fm-row {
+		display: flex;
+		align-items: flex-start;
+		/* control 8px after its right-aligned label */
+		gap: 8px;
+		min-width: 0;
+	}
+	.fm-lbl {
+		width: var(--fm-lbl, 120px);
+		flex: none;
+		padding-top: 5px;
+		font-size: 13px;
+		line-height: 1.5;
+		color: var(--t2);
+		/* labels right-aligned on a shared axis, controls 8px after */
+		text-align: right;
+		overflow-wrap: anywhere;
+		.fm-row.bare & {
+			height: 0;
+			padding: 0;
 		}
 	}
-}
-.fm-cols {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 12px 28px;
-	min-width: 0;
-	> .fm-rows {
-		flex: 1 1 240px;
+	.fm-cell {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
 	}
-}
-.fm-help {
-	margin: 0;
-	font-size: 12px;
-	line-height: 1.5;
-	color: var(--t3);
-}
-.fm-error {
-	margin: 0;
-	font-size: 12px;
-	line-height: 1.5;
-	color: var(--bad-ink);
-	&[hidden] {
-		display: none;
+	.fm-ctl {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 8px 12px;
+		min-height: 30px;
+		min-width: 0;
+		> .fld {
+			flex: 1 1 140px;
+		}
 	}
-}
+	.fm-note {
+		margin: 0;
+		font-size: 12px;
+		line-height: 1.45;
+		color: var(--t3);
+		&[hidden] {
+			display: none;
+		}
+		.fm-row.bad & {
+			color: var(--bad-ink);
+		}
+	}
+	.fm-row {
+		&.bad .fld {
+			box-shadow: inset 0 0 0 1px var(--bad-ring);
+		}
+		&.off {
+			opacity: 0.5;
+			.fm-ctl {
+				pointer-events: none;
+			}
+		}
+		&.stack {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 6px;
+			/* a label over its field reads from the field's leading edge */
+			.fm-lbl {
+				width: auto;
+				padding-top: 0;
+				text-align: left;
+				justify-self: start;
+				font-size: 12px;
+				font-weight: 500;
+			}
+		}
+	}
+	.fm-cols {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px 28px;
+		min-width: 0;
+		> .fm-rows {
+			flex: 1 1 240px;
+		}
+	}
+	.fm-help {
+		margin: 0;
+		font-size: 12px;
+		line-height: 1.5;
+		color: var(--t3);
+	}
+	.fm-error {
+		margin: 0;
+		font-size: 12px;
+		line-height: 1.5;
+		color: var(--bad-ink);
+		&[hidden] {
+			display: none;
+		}
+	}
 }

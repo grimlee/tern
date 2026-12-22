@@ -165,8 +165,8 @@ use stencil_icons::{Icon, IconSet};
 use stencil_kit::{Button, ButtonHandle, IconButton, Tabs, decorative_icon, lazy_box};
 use stencil_markdown::{
 	Align, Block, CalloutKind, Cell, Definitions, DiffFile, DiffLine, DiffLineKind,
-	Document as MarkdownDocument, ImageSize, Inline, LengthUnit, ListItem, Math, Options, Pane,
-	RunKind, SourceMap, StepsPart, Tile, TreeNode,
+	Document as MarkdownDocument, ImageSize, Inline, LengthUnit, ListItem, Options, Pane, RunKind,
+	SourceMap, StepsPart, Tile, TreeNode,
 	markup::{self, Element},
 	plain,
 };
@@ -250,6 +250,12 @@ impl SelectionSerializer for MarkdownCopy {
 	fn before_is_marker(&self, doc: &Document, before: NodeId) -> bool {
 		doc.parent(before)
 			.is_some_and(|li| doc.node(li).tag() == Some(Tag::Li))
+	}
+
+	/// A diff line's indentation and text, flex items apart, are one line,
+	/// a blank one included; a side without a line (`.nil`) is none.
+	fn one_line(&self, doc: &Document, node: NodeId) -> bool {
+		doc.has_class(node, "md-dl") && !doc.has_class(node, "nil")
 	}
 }
 
@@ -1260,26 +1266,19 @@ impl MarkdownView {
 		self
 	}
 
+	/// Replaces all parse options for the document and its chunks, including
+	/// [`Options::skip_title`]. Call [`Self::skip_title`] afterwards to override
+	/// it.
+	#[must_use]
+	pub const fn options(mut self, opts: Options) -> Self {
+		self.opts = opts;
+		self
+	}
+
 	/// Drops a leading `# ` title (`renderMarkdown(src, { skipTitle })`).
 	#[must_use]
 	pub const fn skip_title(mut self, skip_title: bool) -> Self {
 		self.opts.skip_title = skip_title;
-		self
-	}
-
-	/// Draws every line ending inside a paragraph as a line break, as omp
-	/// does in a terminal ([`Options::breaks`]); CommonMark joins the lines.
-	#[must_use]
-	pub const fn breaks(mut self, breaks: bool) -> Self {
-		self.opts.breaks = breaks;
-		self
-	}
-
-	/// The math typeset ([`Options::math`], [`Math::On`] by default); its
-	/// other delimiters draw as text.
-	#[must_use]
-	pub const fn math(mut self, math: Math) -> Self {
-		self.opts.math = math;
 		self
 	}
 
@@ -1698,11 +1697,10 @@ impl MarkdownHandle {
 		self.defs = defs;
 	}
 
-	/// Sets the math typeset (see [`MarkdownView::math`]) for the next
-	/// [`Self::set_source`].
-	pub fn set_math(&mut self, math: Math) {
-		self.dirty |= self.opts.math != math;
-		self.opts.math = math;
+	/// Sets the parse options for the next [`Self::set_source`].
+	pub fn set_options(&mut self, opts: Options) {
+		self.dirty |= self.opts != opts;
+		self.opts = opts;
 	}
 
 	/// Sets whether code blocks' Copy is an icon (see
@@ -1767,6 +1765,13 @@ impl MarkdownHandle {
 			.sections
 			.partition_point(|(range, _)| range.start <= offset);
 		self.sections.get(at.checked_sub(1)?).map(|&(_, el)| el)
+	}
+
+	/// The top-level blocks drawn, in order: the source bytes each draws
+	/// and its element.
+	#[must_use]
+	pub fn sections(&self) -> &[(Range<usize>, NodeId)] {
+		&self.sections
 	}
 
 	/// The source bytes of the top-level blocks the clip viewport shows of
@@ -1931,7 +1936,7 @@ impl MarkdownHandle {
 		}
 
 		let start = self.open_start;
-		let old_tail_defs = stencil_markdown::definitions(&self.source[start..]);
+		let old_tail_defs = self.opts.definitions(&self.source[start..]);
 		// A skipped title can occur after a definitions-only chunk; the
 		// chunk parser cannot determine whether it was the first block.
 		if start > 0 && self.opts.skip_title {
@@ -1963,12 +1968,14 @@ impl MarkdownHandle {
 			return;
 		};
 		self.source.push_str(delta);
-		if old_tail_defs != stencil_markdown::definitions(&self.source[start..]) {
+		if old_tail_defs != self.opts.definitions(&self.source[start..]) {
 			self.render(doc);
 			return;
 		}
 		self.open_start = start
-			+ stencil_markdown::chunk_iter(&self.source[start..])
+			+ self
+				.opts
+				.chunk_iter(&self.source[start..])
 				.eager()
 				.last()
 				.map_or(0, |range| range.start);
@@ -2050,11 +2057,13 @@ impl MarkdownHandle {
 		// The open chunk is the last one, and its last line may still be
 		// unfinished: take the boundary before it as soon as that line starts a
 		// block.
-		self.open_start = stencil_markdown::chunk_iter(&self.source)
+		self.open_start = self
+			.opts
+			.chunk_iter(&self.source)
 			.eager()
 			.last()
 			.map_or(0, |range| range.start);
-		self.source_defs = stencil_markdown::definitions(&self.source);
+		self.source_defs = self.opts.definitions(&self.source);
 		self.block_keys.clear();
 		doc.reconcile_children::<u64, NodeId>(
 			self.root,
@@ -2927,20 +2936,24 @@ impl<'b> Builder<'b> {
 	/// side will fit, so the layout settles once, as the fence closes.
 	/// Paired changed lines mark their changed words (`span.md-dw`,
 	/// [`stencil_diff::emphasis`]); the indentation all of a file's lines
-	/// share is dropped ([`shared_indent`]), and a file without line numbers
-	/// (no `@@` header) draws no number column (`.nonum`). With
+	/// share is dropped ([`shared_indent`]), the number column holds the
+	/// file's widest line number (`--md-dn`, its digits), and a file without
+	/// line numbers (no `@@` header) draws no number column (`.nonum`). A file
+	/// with a path is highlighted in its language, each hunk on its own. With
 	/// [`Hooks::diff_tools`] the head ends in the layout toggle
 	/// ([`Self::diff_layout`]).
 	fn diff(&mut self, parent: NodeId, files: &[DiffFile], arriving: bool) -> NodeId {
 		let wrap = self.el(parent, Tag::Div, &["md-diff"]);
 		for file in files {
 			let section = self.el(wrap, Tag::Div, &["md-diff-file"]);
-			let numbered = file
-				.hunks
-				.iter()
-				.flat_map(|h| &h.lines)
-				.any(|l| l.old.is_some() || l.new.is_some());
-			self.doc.toggle_class(section, "nonum", !numbered);
+			let digits = number_digits(file);
+			self.doc.toggle_class(section, "nonum", digits.is_none());
+			if let Some(digits) = digits {
+				self
+					.doc
+					.style(section)
+					.var("--md-dn", digits.format_into(&mut NumBuffer::new()));
+			}
 			let changes = |kind| {
 				file
 					.hunks
@@ -2966,24 +2979,43 @@ impl<'b> Builder<'b> {
 				self.diff_layout(section, head, one_sided);
 			}
 			let rows = diff_rows(file);
-			let indent = shared_indent(file);
 			let layout: Vec<layout::Row> = rows.iter().map(|r| r.row).collect();
+			let mut draw = DiffDraw {
+				texts: file.path.map(|_| diff_texts(&rows)),
+				indent: shared_indent(file),
+				rows,
+			};
 			if !arriving {
 				self
 					.doc
 					.style(section)
-					.var("--md-diff-cells", diff_cells(file, indent, numbered).as_str());
+					.var("--md-diff-cells", diff_cells(file, draw.indent, digits).as_str());
 				let split = self.el(section, Tag::Div, &["md-diff-split"]);
 				for vis in layout::split(&layout).vis {
-					self.diff_vis(split, &rows, indent, vis);
+					self.diff_vis(split, &mut draw, vis);
 				}
 			}
 			let unified = self.el(section, Tag::Div, &["md-diff-unified"]);
 			for vis in layout::unified(&layout).vis {
-				self.diff_vis(unified, &rows, indent, vis);
+				self.diff_vis(unified, &mut draw, vis);
+			}
+			if let Some((path, texts)) = file.path.zip(draw.texts) {
+				for text in texts {
+					self.highlight(Grammar::Path(path.to_owned()), text);
+				}
 			}
 		}
 		wrap
+	}
+
+	/// Highlights `text` in the background with the view's next retained
+	/// fill.
+	fn highlight(&mut self, grammar: Grammar, text: impl Into<highlight::Excerpt>) {
+		if self.code_index == self.highlights.len() {
+			self.highlights.push(highlight::Fill::default());
+		}
+		self.highlights[self.code_index].set(self.doc, grammar, text);
+		self.code_index += 1;
 	}
 
 	/// A diff head's layout toggle, as the git block's: `span.md-lay` of a
@@ -3009,9 +3041,13 @@ impl<'b> Builder<'b> {
 		mark_layout(self.doc, group, unified);
 	}
 
-	/// Draws visual row `vis` of a diff's `rows` into `parent`, their shared
-	/// `indent` dropped.
-	fn diff_vis(&mut self, parent: NodeId, rows: &[DiffRow<'_>], indent: &str, vis: layout::Vis) {
+	/// Draws visual row `vis` of a diff into `parent`.
+	fn diff_vis(&mut self, parent: NodeId, draw: &mut DiffDraw<'_>, vis: layout::Vis) {
+		let DiffDraw { rows, indent, texts } = draw;
+		let (old_text, new_text) = match texts {
+			Some([old, new]) => (Some(old), Some(new)),
+			None => (None, None),
+		};
 		match vis {
 			layout::Vis::Hunk { row, .. } => {
 				let sep = self.el(parent, Tag::Div, &["md-dsep"]);
@@ -3020,9 +3056,11 @@ impl<'b> Builder<'b> {
 			layout::Vis::Line { row, side } => {
 				let r = &rows[row];
 				match side {
-					layout::Side::Old => self.diff_cell(parent, r.old, &r.old_spans, indent, "del"),
-					layout::Side::New => self.diff_cell(parent, r.new, &r.new_spans, indent, "add"),
-					layout::Side::Both => self.diff_cell(parent, r.new, &[], indent, "ctx"),
+					layout::Side::Old => self.diff_cell(parent, r.old.as_ref(), indent, "del", old_text),
+					layout::Side::New => self.diff_cell(parent, r.new.as_ref(), indent, "add", new_text),
+					layout::Side::Both => {
+						self.diff_cell(parent, r.new.as_ref(), indent, "ctx", new_text)
+					},
 				}
 			},
 			layout::Vis::Pair { row } => {
@@ -3031,8 +3069,8 @@ impl<'b> Builder<'b> {
 				let context = r.row.kind == layout::Kind::Context;
 				let del = if context { "ctx" } else { "del" };
 				let add = if context { "ctx" } else { "add" };
-				self.diff_cell(line, r.old, &r.old_spans, indent, del);
-				self.diff_cell(line, r.new, &r.new_spans, indent, add);
+				self.diff_cell(line, r.old.as_ref(), indent, del, old_text);
+				self.diff_cell(line, r.new.as_ref(), indent, add, new_text);
 			},
 			_ => {},
 		}
@@ -3041,24 +3079,20 @@ impl<'b> Builder<'b> {
 	/// One side of a diff row: `div.md-dl.{class}` (`.nil` without a line)
 	/// with its number, marker, indentation past the file's shared `indent`
 	/// (`span.md-di`, so a wrapped line continues under its text) and text,
-	/// `spans` marked.
+	/// its changed words marked; `text` gains the elements drawing it.
 	fn diff_cell(
 		&mut self,
 		parent: NodeId,
-		line: Option<&DiffLine<'_>>,
-		spans: &[Range<usize>],
+		cell: Option<&DiffCell<'_>>,
 		indent: &str,
 		class: &str,
+		mut text: Option<&mut highlight::Excerpt>,
 	) {
-		let Some(line) = line else {
+		let Some(&DiffCell { line, index, number, ref spans }) = cell else {
 			self.el(parent, Tag::Div, &["md-dl", "nil"]);
 			return;
 		};
 		let el = self.el(parent, Tag::Div, &["md-dl", class]);
-		let number = match class {
-			"del" => line.old,
-			_ => line.new.or(line.old),
-		};
 		let n = self.el(el, Tag::Span, &["md-dn"]);
 		if let Some(number) = number {
 			self.text(n, &number.to_string());
@@ -3077,15 +3111,30 @@ impl<'b> Builder<'b> {
 			let own = self.el(el, Tag::Span, &["md-di"]);
 			self.text(own, &line.text[shared..at]);
 		}
-		let text = self.el(el, Tag::Span, &["md-dt"]);
+		let mut draw = |b: &mut Self, node: NodeId, range: Range<usize>| {
+			b.text(node, &line.text[range.clone()]);
+			if let Some(text) = &mut text {
+				text
+					.parts
+					.push(highlight::Part { node, line: index, range });
+			}
+		};
+		let end = line.text.len();
+		let own = self.el(el, Tag::Span, &["md-dt"]);
+		if spans.is_empty() {
+			draw(self, own, at..end);
+			return;
+		}
 		// Emphasis never covers the indentation.
 		for span in spans {
-			self.text(text, &line.text[at..span.start]);
-			let em = self.el(text, Tag::Span, &["md-dw"]);
-			self.text(em, &line.text[span.clone()]);
+			let plain = self.el(own, Tag::Span, &[]);
+			draw(self, plain, at..span.start);
+			let em = self.el(own, Tag::Span, &["md-dw"]);
+			draw(self, em, span.clone());
 			at = span.end;
 		}
-		self.text(text, &line.text[at..]);
+		let plain = self.el(own, Tag::Span, &[]);
+		draw(self, plain, at..end);
 	}
 
 	/// A column group: `div.md-columns > div.md-column` per pane, side by
@@ -3816,11 +3865,7 @@ impl<'b> Builder<'b> {
 		// A mapped render's sink records the nodes it drew; the fill would
 		// replace them, so there the host highlights the runs it mapped itself.
 		if !lang.is_empty() && self.sink.is_none() {
-			if self.code_index == self.highlights.len() {
-				self.highlights.push(highlight::Fill::default());
-			}
-			self.highlights[self.code_index].set(self.doc, Grammar::Name(lang), lines);
-			self.code_index += 1;
+			self.highlight(Grammar::Name(lang), lines);
 		}
 		wrap
 	}
@@ -4234,21 +4279,67 @@ impl<'b> Builder<'b> {
 }
 
 /// One aligned row of a diff file section: its layout row, the hunk
-/// header of a hunk row, and its lines with their changed words.
+/// header of a hunk row, and each side's line.
 struct DiffRow<'a> {
 	/// What the layout aligns.
-	row:       layout::Row,
+	row:    layout::Row,
 	/// A hunk row's header.
-	header:    Option<&'a str>,
+	header: Option<&'a str>,
 	/// The old side's line.
-	old:       Option<&'a DiffLine<'a>>,
+	old:    Option<DiffCell<'a>>,
 	/// The new side's line.
-	new:       Option<&'a DiffLine<'a>>,
-	/// Changed bytes of the old line (a paired change,
-	/// [`stencil_diff::emphasis`]).
-	old_spans: Vec<Range<usize>>,
-	/// Changed bytes of the new line.
-	new_spans: Vec<Range<usize>>,
+	new:    Option<DiffCell<'a>>,
+}
+
+/// A line on one side of a [`DiffRow`].
+struct DiffCell<'a> {
+	/// The line.
+	line:   &'a DiffLine<'a>,
+	/// Its index among the side's lines ([`diff_texts`]).
+	index:  usize,
+	/// Its number on the side.
+	number: Option<u32>,
+	/// Its changed bytes (a paired change, [`stencil_diff::emphasis`]).
+	spans:  Vec<Range<usize>>,
+}
+
+/// A diff file section being drawn.
+struct DiffDraw<'a> {
+	/// Its rows.
+	rows:   Vec<DiffRow<'a>>,
+	/// The indentation its drawn lines drop ([`shared_indent`]).
+	indent: &'a str,
+	/// The old and the new side's text to highlight, gaining the elements
+	/// that draw it; `None` for a file whose language no path tells.
+	texts:  Option<[highlight::Excerpt; 2]>,
+}
+
+/// The old and the new side's lines of `rows`, breaking off between hunks.
+fn diff_texts(rows: &[DiffRow<'_>]) -> [highlight::Excerpt; 2] {
+	let mut texts = [highlight::Excerpt::default(), highlight::Excerpt::default()];
+	for row in rows {
+		for (text, cell) in texts.iter_mut().zip([&row.old, &row.new]) {
+			if let Some(cell) = cell {
+				text.lines.push(cell.line.text.to_owned());
+			} else if row.header.is_some() && !text.lines.is_empty() {
+				text.breaks.push(text.lines.len());
+			}
+		}
+	}
+	texts
+}
+
+/// How many digits `file`'s widest line number has, at least three (short
+/// files' columns line up); `None` when its lines have no numbers.
+fn number_digits(file: &DiffFile<'_>) -> Option<u32> {
+	file
+		.hunks
+		.iter()
+		.flat_map(|h| &h.lines)
+		.flat_map(|l| [l.old, l.new])
+		.flatten()
+		.max()
+		.map(|n| (n.checked_ilog10().unwrap_or(0) + 1).max(3))
 }
 
 /// The indentation every non-blank line of `file` starts with, which its
@@ -4272,14 +4363,15 @@ fn shared_indent<'a>(file: &DiffFile<'a>) -> &'a str {
 }
 
 /// The cells `file`'s widest row takes in one half past the shared
-/// `indent`, its number (when `numbered`) and sign included, as a CSS
-/// expression of the tab width (`--md-tab`): the container query that
+/// `indent`, its number (of `digits`, [`number_digits`]) and sign included,
+/// as a CSS expression of the tab width (`--md-tab`): the container query that
 /// sets a file side by side (`markdown.css`) compares it with the file's
 /// width without knowing the font or the tab width. It is the `max()` of
 /// `tabs * var(--md-tab) + other characters` over the lines that some tab
 /// width makes the widest (a tab counted whole).
-fn diff_cells(file: &DiffFile<'_>, indent: &str, numbered: bool) -> String {
-	let gutter = if numbered { 6 } else { 2 };
+fn diff_cells(file: &DiffFile<'_>, indent: &str, digits: Option<u32>) -> String {
+	// The number and the space after it, then the sign's two cells.
+	let gutter = digits.map_or(0, |d| d as usize + 1) + 2;
 	// The widest line of each tab count.
 	let mut widest: Vec<(usize, usize)> = Vec::new();
 	for line in file.hunks.iter().flat_map(|h| &h.lines) {
@@ -4332,15 +4424,26 @@ fn common_prefix(a: &str, b: &str) -> usize {
 fn diff_rows<'a>(file: &'a DiffFile<'a>) -> Vec<DiffRow<'a>> {
 	let mut rows = Vec::new();
 	let row = |kind, old: bool, new: bool| layout::Row { kind, old, new };
+	let (mut olds, mut news) = (0.., 0..);
+	let mut old_cell = |line: &'a DiffLine<'a>, spans| DiffCell {
+		line,
+		index: olds.next().unwrap_or_default(),
+		number: line.old,
+		spans,
+	};
+	let mut new_cell = |line: &'a DiffLine<'a>, spans| DiffCell {
+		line,
+		index: news.next().unwrap_or_default(),
+		number: line.new.or(line.old),
+		spans,
+	};
 	for hunk in &file.hunks {
 		if let Some(header) = hunk.header {
 			rows.push(DiffRow {
-				row:       row(layout::Kind::Hunk, false, false),
-				header:    Some(header),
-				old:       None,
-				new:       None,
-				old_spans: Vec::new(),
-				new_spans: Vec::new(),
+				row:    row(layout::Kind::Hunk, false, false),
+				header: Some(header),
+				old:    None,
+				new:    None,
 			});
 		}
 		let lines: Vec<&DiffLine<'a>> = hunk
@@ -4352,12 +4455,10 @@ fn diff_rows<'a>(file: &'a DiffFile<'a>) -> Vec<DiffRow<'a>> {
 		while k < lines.len() {
 			if lines[k].kind == DiffLineKind::Context {
 				rows.push(DiffRow {
-					row:       row(layout::Kind::Context, true, true),
-					header:    None,
-					old:       Some(lines[k]),
-					new:       Some(lines[k]),
-					old_spans: Vec::new(),
-					new_spans: Vec::new(),
+					row:    row(layout::Kind::Context, true, true),
+					header: None,
+					old:    Some(old_cell(lines[k], Vec::new())),
+					new:    Some(new_cell(lines[k], Vec::new())),
 				});
 				k += 1;
 				continue;
@@ -4379,12 +4480,10 @@ fn diff_rows<'a>(file: &'a DiffFile<'a>) -> Vec<DiffRow<'a>> {
 					.and_then(|(o, n)| stencil_diff::emphasis(o.text, n.text))
 					.unwrap_or_default();
 				rows.push(DiffRow {
-					row: row(layout::Kind::Change, old.is_some(), new.is_some()),
+					row:    row(layout::Kind::Change, old.is_some(), new.is_some()),
 					header: None,
-					old,
-					new,
-					old_spans,
-					new_spans,
+					old:    old.map(|line| old_cell(line, old_spans)),
+					new:    new.map(|line| new_cell(line, new_spans)),
 				});
 			}
 			k += dels.len() + adds.len();

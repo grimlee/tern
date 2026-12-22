@@ -3,9 +3,18 @@
 
 use super::*;
 use crate::{
-	DeferredImage, DeferredRaster, ImageFormat, ImageId, deferred_grid, image::Mipmaps,
-	scene::ImageMapping, stretch,
+	DeferredImage, DeferredRaster, GlyphFormat, GlyphInstance, ImageFormat, ImageId,
+	atlas::GlyphSlot, deferred_grid, image::Mipmaps, scene::ImageMapping, stretch,
 };
+
+/// Where glyph `g`'s bitmap in `slot` lands, `offset` along, at
+/// `glyph_scale` bitmap px a px.
+fn glyph_rect(g: &GlyphInstance, slot: &GlyphSlot, offset: Vec2, glyph_scale: f32) -> Rect {
+	let [left, top, w, h] =
+		(Vec4::new(slot.left as f32, slot.top as f32, slot.w as f32, slot.h as f32) / glyph_scale)
+			.to_array();
+	Rect::new(g.x + offset.x + left, g.y + offset.y - top, w, h)
+}
 
 impl Canvas {
 	/// Plans a glyph run whose command hashes to `hash`. An unclipped run
@@ -42,11 +51,20 @@ impl Canvas {
 		} else {
 			self.prim_pipe(kind::GLYPH, pathless, paint_idx)
 		};
+		// Solid text of an unfaded surface on the display's pixel grid takes
+		// the subpixel variants of the glyphs on its opaque backing.
+		#[cfg(windows)]
+		let subpixel = match paint {
+			Paint::Solid(ink) if pipe == Pipe::Text && surf.alpha == 1.0 => {
+				surf.lcd_opaque.map(|opaque| (opaque, ink.to_rgba8().rgb()))
+			},
+			_ => None,
+		};
 		let start = self.bufs.prim_count as u32;
 		let offset = surf.offset.map(|v| if v == 0.0 { 0.0 } else { v });
 		let key = GlyphRunKey {
-			content:   hash,
-			placement: [
+			content:                  hash,
+			placement:                [
 				scale,
 				glyph_scale,
 				surf.anchor.x,
@@ -56,6 +74,9 @@ impl Canvas {
 				surf.alpha,
 			]
 			.map(f32::to_bits),
+			#[cfg(windows)]
+			subpixel:                 subpixel
+				.map(|(opaque, _)| [opaque.x, opaque.y, opaque.w, opaque.h].map(f32::to_bits)),
 		};
 		let epoch = sh.atlas.epoch();
 		let runs = &mut self.bufs.runs;
@@ -99,7 +120,7 @@ impl Canvas {
 				// Its pages were marked used by the prepass (`Canvas::prepare`).
 				if let Some(bounds) = run.bounds {
 					surf.touch(bounds);
-					surf.add_draw(pipe, Tex::Dummy, start..end, bounds);
+					self.draw_glyphs(surf, start..end, bounds, pipe, run.lcd);
 				}
 				self.bufs.runs.entries[ordinal] = Some(run);
 				return;
@@ -109,6 +130,7 @@ impl Canvas {
 		let mut bounds: Option<Rect> = None;
 		let mut span: Option<Span> = None;
 		let mut clipped = false;
+		let mut lcd = false;
 		// The run's effects, sliced once (when its first glyph would).
 		let run_effects = effects
 			.as_ref()
@@ -124,10 +146,32 @@ impl Canvas {
 					continue;
 				},
 			};
-			let (tex_w, tex_h) = (slot.w as f32, slot.h as f32);
-			let [left, top, w, h] =
-				(Vec4::new(slot.left as f32, slot.top as f32, tex_w, tex_h) / glyph_scale).to_array();
-			let mut ink = Rect::new(g.x + surf.offset[0] + left, g.y + surf.offset[1] - top, w, h);
+			// Its subpixel variant where that lies wholly on the opaque backing.
+			#[cfg(windows)]
+			let slot = match subpixel {
+				Some((opaque, ink)) if !slot.format.rgba() => {
+					match sh.atlas.lookup_subpixel(g.key, ink) {
+						Some(Lookup::Placed(variant))
+							if opaque.contains_rect(&glyph_rect(
+								g,
+								&variant,
+								surf.offset,
+								glyph_scale,
+							)) =>
+						{
+							variant
+						},
+						// Drawn gray until the next frame places it.
+						Some(Lookup::Absent) => {
+							self.bufs.missing += 1;
+							slot
+						},
+						_ => slot,
+					}
+				},
+				_ => slot,
+			};
+			let mut ink = glyph_rect(g, &slot, surf.offset, glyph_scale);
 			let effect = run_effects.and_then(|effects| effects.get(i));
 			let blur = if let Some(e) = effect {
 				if !(e.offset.x.is_finite()
@@ -161,11 +205,15 @@ impl Canvas {
 			if !(quad.x + quad.w > quad.x && quad.y + quad.h > quad.y) {
 				clipped = true;
 			}
-			let mut p = prim(match (slot.color, effect.is_some() || scaled) {
-				(false, false) => kind::GLYPH,
-				(true, false) => kind::GLYPH_COLOR,
-				(false, true) => kind::GLYPH_EFFECT,
-				(true, true) => kind::GLYPH_COLOR_EFFECT,
+			lcd |= slot.format.subpixel();
+			let mut p = prim(match (slot.format, effect.is_some() || scaled) {
+				(GlyphFormat::Mask, false) => kind::GLYPH,
+				(GlyphFormat::Color, false) => kind::GLYPH_COLOR,
+				(GlyphFormat::Mask, true) => kind::GLYPH_EFFECT,
+				(GlyphFormat::Color, true) => kind::GLYPH_COLOR_EFFECT,
+				// Only solid text without effects takes subpixel variants.
+				#[cfg(windows)]
+				(GlyphFormat::Lcd, _) => kind::GLYPH_LCD,
 			});
 			p.quad = quad;
 			p.rect = ink;
@@ -177,7 +225,7 @@ impl Canvas {
 				p.p0[1] = 1.0;
 				p.r0 = [1.0, 1.0, 0.0, 0.0];
 			}
-			p.p1 = [slot.x as f32, slot.y as f32, tex_w, tex_h];
+			p.p1 = [slot.x as f32, slot.y as f32, slot.w as f32, slot.h as f32];
 			p.color = color;
 			p.paint = paint_idx;
 			span = Some(match span {
@@ -195,7 +243,7 @@ impl Canvas {
 		let end = self.bufs.prim_count as u32;
 		if let Some(bounds) = bounds {
 			surf.touch(bounds);
-			surf.add_draw(pipe, Tex::Dummy, start..end, bounds);
+			self.draw_glyphs(surf, start..end, bounds, pipe, lcd);
 		}
 		surf.missing |= self.bufs.missing != missing;
 		// A glyph without room is retried next frame, not frozen out.
@@ -210,8 +258,46 @@ impl Canvas {
 				vis,
 				clipped,
 				full: if clipped { None } else { span },
+				lcd,
 			});
 		}
+	}
+
+	/// Adds the draws of glyph instances `range` (within `bounds`): one with
+	/// `pipe`, or for a run with subpixel glyphs (`lcd`), component-alpha
+	/// text ([`Pipe::TextLcd`]) on its surface's opaque backing and `pipe`
+	/// off it.
+	fn draw_glyphs(&self, surf: &mut Surf, range: Range<u32>, bounds: Rect, pipe: Pipe, lcd: bool) {
+		// A run holds subpixel glyphs only on the backing its reuse keys on
+		// (`GlyphRunKey::subpixel`).
+		#[cfg(windows)]
+		if lcd && let Some(opaque) = surf.lcd_opaque {
+			// Component alpha erases the destination before adding the ink:
+			// overlapping quads take separate draws to keep source-over order.
+			let mut batch: Option<(u32, Rect, Pipe)> = None;
+			for at in range.clone() {
+				let quad = self.bufs.prims[at as usize].quad;
+				let draw = if opaque.contains_rect(&quad) {
+					Pipe::TextLcd
+				} else {
+					pipe
+				};
+				if let Some((first, area, prev)) = batch {
+					if prev == draw && (draw == pipe || !area.intersects(&quad)) {
+						batch = Some((first, area.union(&quad), draw));
+						continue;
+					}
+					surf.add_draw(prev, Tex::Dummy, first..at, area);
+				}
+				batch = Some((at, quad, draw));
+			}
+			if let Some((first, area, draw)) = batch {
+				surf.add_draw(draw, Tex::Dummy, first..range.end, area);
+			}
+			return;
+		}
+		debug_assert!(!lcd, "subpixel glyphs drawn off their opaque backing");
+		surf.add_draw(pipe, Tex::Dummy, range, bounds);
 	}
 
 	/// Gives a glyph run's instances (`prims` from `start`, their quads

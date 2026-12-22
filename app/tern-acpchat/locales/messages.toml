@@ -2203,6 +2203,12 @@ vi = "{agent} không thể fork phiên; đây là phiên mới"
 zh-Hans = "{agent} 不支持会话分叉；这是一个新会话"
 zh-Hant = "{agent} 不支援工作階段分叉；這是一個新工作階段"
 
+[app_session.stop_the_turn_esc_before_moving_to_another_folder]
+en = "Stop the turn (Esc) before moving to another folder"
+
+[app_session.wait_for_the_session_to_open_before_moving]
+en = "Wait for the session to open before moving to another folder"
+
 [app_session.can_t_reopen_sessions_this_is_a_new_one]
 en = "{agent} can't reopen sessions; this is a new one"
 ar = "لا يدعم {agent} إعادة فتح الجلسات؛ هذه جلسة جديدة"
@@ -11340,6 +11346,12 @@ ur = "ایجنٹس کی فہرست دکھائیں"
 vi = "Liệt kê tác nhân"
 zh-Hans = "列出智能体"
 zh-Hant = "列出智慧代理"
+
+[view_tools_agents.stop_agents]
+en = "{count, plural, one {Stop agent} other {Stop agents}}"
+
+[view_tools_agents.stop_all_agents]
+en = "Stop all agents"
 
 [view_tools_agents.review]
 en = "Review"

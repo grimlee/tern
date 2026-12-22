@@ -4,183 +4,183 @@
    left open draws nothing. */
 @scope (.tn-stage) {
 	.tn-draft-edge {
-	--tn-edge-stops:
-		var(--accent-border) 0%, var(--accent-border) 64%,
-		var(--accent-ring) 88%, var(--accent-border) 100%;
-	z-index: 12;
-	pointer-events: none;
-	animation: tnEdgeLap 7s steps(140, end);
-}
+		--tn-edge-stops:
+			var(--accent-border) 0%, var(--accent-border) 64%, var(--accent-ring) 88%,
+			var(--accent-border) 100%;
+		z-index: 12;
+		pointer-events: none;
+		animation: tnEdgeLap 7s steps(140, end);
+	}
 
-.tn-draft-discard {
-	margin-right: 4px;
-}
+	.tn-draft-discard {
+		margin-right: 4px;
+	}
 
 	:scope .tn-pane.glimpse.tn-value .tn-draft-foot {
-	display: none;
-}
+		display: none;
+	}
 
-/* Its foot (view/draft/attach.rs): the composer's attachments as a strip of cards beside the dismiss hint, which
+	/* Its foot (view/draft/attach.rs): the composer's attachments as a strip of cards beside the dismiss hint, which
    alone stays centered as a glimpse's. */
 	:scope .tn-pane.glimpse.tn-draft .tn-draft-foot.has-strip {
-	height: auto;
-	min-height: 26px;
-	justify-content: space-between;
-	gap: 12px;
-	padding: 6px 10px;
-}
-.tn-draft-strip {
-	display: none;
-	.has-strip > & {
-		display: flex;
-		flex: 1 1 auto;
-		min-width: 0;
-		gap: 6px;
-		overflow-x: auto;
-		scrollbar-width: none;
+		height: auto;
+		min-height: 26px;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 6px 10px;
 	}
-}
-.tn-draft-hint {
-	display: inline-flex;
-	flex: none;
-	align-items: center;
-	gap: 5px;
-}
-
-/* A card: its picture or first lines, its label and caption; Expand beside it for pasted text sent whole. Gone
-   from the text: dimmed, its label struck through (dropped once the draft goes back). */
-.tn-draft-att {
-	display: flex;
-	flex: none;
-	align-items: stretch;
-	border-radius: var(--r-chip, 6px);
-	background: var(--fill-2);
-	box-shadow: inset 0 0 0 1px var(--l2);
-	transition: opacity 0.15s var(--ease);
-	&.off {
+	.tn-draft-strip {
 		display: none;
-	}
-	&.gone {
-		opacity: 0.45;
-		box-shadow: inset 0 0 0 1px var(--l2);
-		background: none;
-		.tn-draft-att-label {
-			text-decoration: line-through;
+		.has-strip > & {
+			display: flex;
+			flex: 1 1 auto;
+			min-width: 0;
+			gap: 6px;
+			overflow-x: auto;
+			scrollbar-width: none;
 		}
 	}
-	&:hover {
-		background: var(--fill-3);
-		opacity: 1;
+	.tn-draft-hint {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: 5px;
 	}
-}
-.tn-draft-att-main {
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	padding: 3px 8px 3px 3px;
-	border-radius: inherit;
-	color: var(--t1);
-	text-align: left;
-	cursor: pointer;
-}
-.tn-draft-att-pic {
-	display: block;
-	flex: none;
-	width: 44px;
-	height: 30px;
-	border-radius: 4px;
-	background: var(--fill-3);
-	&.has-pic {
-		background: none;
-	}
-	&.lines {
-		width: 54px;
-		padding: 2px 3px;
-		overflow: hidden;
-		font-family: var(--mono);
-		font-size: 5.5px;
-		line-height: 6.5px;
-		white-space: pre;
-		color: var(--t3);
-	}
-	&.wave {
-		box-sizing: border-box;
-		width: 52px;
-		padding: 4px 5px;
-		background: var(--data-tint-3);
-		color: var(--data-3);
-	}
-	&.none {
-		display: none;
-	}
-}
-.tn-draft-att-text {
-	display: flex;
-	flex-direction: column;
-	gap: 1px;
-	line-height: 1.15;
-}
-.tn-draft-att-label {
-	font-size: 11.5px;
-	font-weight: 600;
-	color: var(--accent-ink);
-	white-space: nowrap;
-}
-.tn-draft-att-cap {
-	font-size: 10.5px;
-	color: var(--t3);
-	white-space: nowrap;
-}
 
-/* The peek at a pill under the pointer: its picture fitted (view/draft/attach.rs sizes it), or pasted text's first
+	/* A card: its picture or first lines, its label and caption; Expand beside it for pasted text sent whole. Gone
+   from the text: dimmed, its label struck through (dropped once the draft goes back). */
+	.tn-draft-att {
+		display: flex;
+		flex: none;
+		align-items: stretch;
+		border-radius: var(--r-chip, 6px);
+		background: var(--fill-2);
+		box-shadow: inset 0 0 0 1px var(--l2);
+		transition: opacity 0.15s var(--ease);
+		&.off {
+			display: none;
+		}
+		&.gone {
+			opacity: 0.45;
+			box-shadow: inset 0 0 0 1px var(--l2);
+			background: none;
+			.tn-draft-att-label {
+				text-decoration: line-through;
+			}
+		}
+		&:hover {
+			background: var(--fill-3);
+			opacity: 1;
+		}
+	}
+	.tn-draft-att-main {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		padding: 3px 8px 3px 3px;
+		border-radius: inherit;
+		color: var(--t1);
+		text-align: left;
+		cursor: pointer;
+	}
+	.tn-draft-att-pic {
+		display: block;
+		flex: none;
+		width: 44px;
+		height: 30px;
+		border-radius: 4px;
+		background: var(--fill-3);
+		&.has-pic {
+			background: none;
+		}
+		&.lines {
+			width: 54px;
+			padding: 2px 3px;
+			overflow: hidden;
+			font-family: var(--mono);
+			font-size: 5.5px;
+			line-height: 6.5px;
+			white-space: pre;
+			color: var(--t3);
+		}
+		&.wave {
+			box-sizing: border-box;
+			width: 52px;
+			padding: 4px 5px;
+			background: var(--data-tint-3);
+			color: var(--data-3);
+		}
+		&.none {
+			display: none;
+		}
+	}
+	.tn-draft-att-text {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		line-height: 1.15;
+	}
+	.tn-draft-att-label {
+		font-size: 11.5px;
+		font-weight: 600;
+		color: var(--accent-ink);
+		white-space: nowrap;
+	}
+	.tn-draft-att-cap {
+		font-size: 10.5px;
+		color: var(--t3);
+		white-space: nowrap;
+	}
+
+	/* The peek at a pill under the pointer: its picture fitted (view/draft/attach.rs sizes it), or pasted text's first
    lines; its caption under it. Over the draft (a glimpse, z 29), never in the pointer's way. */
 }
 
 @scope (.tn-draft-peek) {
 	:scope {
-	position: absolute;
-	z-index: 30;
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	max-width: 296px;
-	padding: 6px;
-	border-radius: 8px;
-	background: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	box-shadow: var(--pop-shadow);
-	pointer-events: none;
-	animation: tnDraftPeek 0.12s var(--out) both;
-}
-.tn-draft-peek-pic {
-	display: block;
-	width: 160px;
-	height: 100px;
-	&.lines {
-		width: auto;
-		height: auto;
-		max-height: 120px;
-		padding: 2px 4px;
-		overflow: hidden;
-		font-family: var(--mono);
-		font-size: 11px;
-		line-height: 1.35;
-		white-space: pre;
-		color: var(--t2);
+		position: absolute;
+		z-index: 30;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		max-width: 296px;
+		padding: 6px;
+		border-radius: 8px;
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--pop-shadow);
+		pointer-events: none;
+		animation: tnDraftPeek 0.12s var(--out) both;
 	}
-	&.wave {
-		box-sizing: border-box;
-		width: 220px;
-		height: 52px;
-		padding: 6px 8px;
-		border-radius: 6px;
-		background: var(--fill-2);
-		color: var(--data-3);
+	.tn-draft-peek-pic {
+		display: block;
+		width: 160px;
+		height: 100px;
+		&.lines {
+			width: auto;
+			height: auto;
+			max-height: 120px;
+			padding: 2px 4px;
+			overflow: hidden;
+			font-family: var(--mono);
+			font-size: 11px;
+			line-height: 1.35;
+			white-space: pre;
+			color: var(--t2);
+		}
+		&.wave {
+			box-sizing: border-box;
+			width: 220px;
+			height: 52px;
+			padding: 6px 8px;
+			border-radius: 6px;
+			background: var(--fill-2);
+			color: var(--data-3);
+		}
+		&.none {
+			display: none;
+		}
 	}
-	&.none {
-		display: none;
-	}
-}
 	.tn-draft-peek-cap {
 		padding: 0 2px;
 		font-size: 10.5px;

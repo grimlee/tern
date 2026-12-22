@@ -3,13 +3,15 @@
 use super::*;
 
 impl<A: Harness> Session<A> {
-	/// Runs a world command and its settle.
-	pub(super) fn world(&mut self, world: &A::World) -> Result<(), ExecError> {
+	/// Runs a world command and its settle; what it answers
+	/// ([`crate::scenario::World::answer`]).
+	pub(super) fn world(&mut self, world: &A::World) -> Result<Option<Value>, ExecError> {
 		self.clock.trigger = self.clock.doc_now;
 		loop {
 			// Counted as input: the UI actions these hooks stand for are.
 			let (start, cpu) = (Instant::now(), perf::thread_cpu_ms());
 			let settle = world.run(&mut self.app)?;
+			let answer = world.answer(&self.app);
 			self.docs[0].slot.frame_state.invalidate();
 			if self.profile.perf.is_some() {
 				self.pacing.input_ms += ms_since(start);
@@ -23,17 +25,17 @@ impl<A: Harness> Session<A> {
 					} else {
 						self.frame();
 					}
-					return Ok(());
+					return Ok(answer);
 				},
 				Settle::Until { done, then } => {
 					self.wait_for(|app| Awaiting::work(done(app)))?;
 					self.advance(then);
-					return Ok(());
+					return Ok(answer);
 				},
 				Settle::Await { on, then } => {
 					self.wait_for(on)?;
 					self.advance(then);
-					return Ok(());
+					return Ok(answer);
 				},
 				Settle::Retry(ready) => self.wait_for(|app| Awaiting::work(ready(app)))?,
 			}

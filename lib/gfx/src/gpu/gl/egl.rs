@@ -483,9 +483,22 @@ impl Display {
 
 	/// The surface's current back-buffer age (`EGL_EXT_buffer_age`), or
 	/// `None` when buffer age is unsupported or the query fails.
-	fn buffer_age(&self, surface: egl::Surface) -> Option<u32> {
+	fn buffer_age(
+		&self,
+		surface: egl::Surface,
+		#[cfg(target_os = "linux")] before_wayland_query: impl FnOnce(),
+	) -> Option<u32> {
 		if !self.buffer_age {
 			return None;
+		}
+		// Mesa runs GL commands on a thread of its own (glthread), which
+		// may still be allocating the window's back buffer for those sent
+		// so far. Asking for the buffer's age allocates it too, without
+		// waiting for that thread as a swap does: both then free the same
+		// `wl_buffer`, and the process crashes.
+		#[cfg(target_os = "linux")]
+		if self.platform == Platform::Wayland {
+			before_wayland_query();
 		}
 		let age = self
 			.lib
@@ -974,8 +987,16 @@ impl Current {
 	/// The current back buffer's age (`EGL_EXT_buffer_age`), or `None` when
 	/// unsupported or unavailable. Must be called while `surface` is current
 	/// and before drawing to its default framebuffer.
-	pub fn buffer_age(&self, surface: &WindowSurface) -> Option<u32> {
-		self.egl.buffer_age(surface.raw)
+	pub fn buffer_age(
+		&self,
+		surface: &WindowSurface,
+		#[cfg(target_os = "linux")] before_wayland_query: impl FnOnce(),
+	) -> Option<u32> {
+		self.egl.buffer_age(
+			surface.raw,
+			#[cfg(target_os = "linux")]
+			before_wayland_query,
+		)
 	}
 
 	/// Shows what was drawn into `surface`'s back buffer, passing bottom-left

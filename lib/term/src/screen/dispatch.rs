@@ -8,7 +8,13 @@ use crate::parser::{Chunk, Csi, Handler, IMAGE_REF, Osc};
 impl Handler for Screen {
 	fn print(&mut self, text: &str) {
 		if self.shell.lens.is_some() {
+			if self.lens_diverts() {
+				self.lens_print(text);
+				return;
+			}
 			self.lens_print(text);
+			self.print_text(text, false);
+			self.lens_shadow_after();
 			return;
 		}
 		self.print_text(text, false);
@@ -16,7 +22,13 @@ impl Handler for Screen {
 
 	fn print_ascii(&mut self, text: &str) {
 		if self.shell.lens.is_some() {
+			if self.lens_diverts() {
+				self.lens_print(text);
+				return;
+			}
 			self.lens_print(text);
+			self.print_text(text, true);
+			self.lens_shadow_after();
 			return;
 		}
 		self.print_text(text, true);
@@ -25,7 +37,13 @@ impl Handler for Screen {
 	fn execute(&mut self, byte: u8) {
 		self.reach();
 		if self.shell.lens.is_some() {
+			if self.lens_diverts() {
+				self.lens_execute(byte);
+				return;
+			}
 			self.lens_execute(byte);
+			self.control(byte);
+			self.lens_shadow_after();
 			return;
 		}
 		self.control(byte);
@@ -33,8 +51,17 @@ impl Handler for Screen {
 
 	fn csi(&mut self, csi: &Csi<'_>) {
 		self.reach();
-		if self.shell.lens.is_some() && self.lens_csi(csi) {
-			return;
+		if self.shell.lens.is_some() {
+			if self.lens_diverts() {
+				if self.lens_csi(csi) {
+					return;
+				}
+			} else {
+				let _ = self.lens_csi(csi);
+				self.csi_dispatch(csi);
+				self.lens_shadow_after();
+				return;
+			}
 		}
 		self.csi_dispatch(csi);
 	}
@@ -72,16 +99,34 @@ impl Handler for Screen {
 
 	fn esc(&mut self, intermediates: &[u8], final_byte: u8) {
 		self.reach();
-		if self.shell.lens.is_some() && self.lens_esc(intermediates, final_byte) {
-			return;
+		if self.shell.lens.is_some() {
+			if self.lens_diverts() {
+				if self.lens_esc(intermediates, final_byte) {
+					return;
+				}
+			} else {
+				let _ = self.lens_esc(intermediates, final_byte);
+				self.esc_dispatch(intermediates, final_byte);
+				self.lens_shadow_after();
+				return;
+			}
 		}
 		self.esc_dispatch(intermediates, final_byte);
 	}
 
 	fn osc(&mut self, osc: &Osc<'_>) {
 		self.reach();
-		if self.shell.lens.is_some() && self.lens_osc(osc) {
-			return;
+		if self.shell.lens.is_some() {
+			if self.lens_diverts() {
+				if self.lens_osc(osc) {
+					return;
+				}
+			} else {
+				let _ = self.lens_osc(osc);
+				self.osc_dispatch(osc);
+				self.lens_shadow_after();
+				return;
+			}
 		}
 		self.osc_dispatch(osc);
 	}

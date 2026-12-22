@@ -95,24 +95,101 @@ fn each_plain(nodes: &[Inline<'_>], f: &mut impl FnMut(&str)) {
 	}
 }
 
+/// The schemes whose links are always kept ([`allowed`]).
+const KEPT: [&str; 4] = ["http", "https", "mailto", "file"];
+
 /// Whether a link to `href` is kept: `http:`, `https:`, `mailto:`, `file:`
 /// or no scheme at all.
 pub fn allowed(href: &str) -> bool {
-	let Some(colon) = href.find(':') else {
-		return true;
-	};
-	let scheme = &href[..colon];
-	let is_scheme = scheme
-		.bytes()
-		.next()
-		.is_some_and(|b| b.is_ascii_alphabetic())
-		&& scheme
+	scheme(href).is_none_or(kept)
+}
+
+/// Whether links of `scheme` are always kept ([`KEPT`]).
+fn kept(scheme: &str) -> bool {
+	KEPT.iter().any(|s| scheme.eq_ignore_ascii_case(s))
+}
+
+/// The URI scheme `href` starts with (before its `:`), `None` when it has
+/// none.
+fn scheme(href: &str) -> Option<&str> {
+	let scheme = &href[..href.find(':')?];
+	is_scheme(scheme).then_some(scheme)
+}
+
+/// Whether `name` is a URI scheme: a letter, then letters, digits, `+`, `.`
+/// or `-`.
+fn is_scheme(name: &str) -> bool {
+	name.bytes().next().is_some_and(|b| b.is_ascii_alphabetic())
+		&& name
 			.bytes()
-			.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'.' | b'-'));
-	!is_scheme
-		|| ["http", "https", "mailto", "file"]
-			.iter()
-			.any(|s| scheme.eq_ignore_ascii_case(s))
+			.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'.' | b'-'))
+}
+
+/// Link schemes a reader claims beyond the ones always kept ([`allowed`]).
+///
+/// Links to them are kept too, for the reader to act on itself (a surface
+/// `md` node's `links`). Holds at most [`Self::MAX`] schemes of at most
+/// [`Self::LEN`] bytes, matched case-insensitively.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Schemes([[u8; Self::LEN]; Self::MAX]);
+
+impl Schemes {
+	/// Longest scheme held, in bytes.
+	pub const LEN: usize = 32;
+	/// Most schemes held.
+	pub const MAX: usize = 4;
+	/// No scheme.
+	pub const NONE: Self = Self([[0; Self::LEN]; Self::MAX]);
+
+	/// The schemes among `names`, lowercased: the first [`Self::MAX`] that
+	/// are schemes of 2 to [`Self::LEN`] bytes (one letter is a Windows
+	/// drive) whose links are not kept anyway ([`allowed`]: a node claims
+	/// no web or file links), repeats dropped.
+	pub fn new<'n>(names: impl IntoIterator<Item = &'n str>) -> Self {
+		let mut out = Self::NONE;
+		let mut held = 0;
+		for name in names {
+			if held == Self::MAX {
+				break;
+			}
+			if !(2..=Self::LEN).contains(&name.len())
+				|| !is_scheme(name)
+				|| kept(name)
+				|| out.has(name)
+			{
+				continue;
+			}
+			for (to, b) in out.0[held].iter_mut().zip(name.bytes()) {
+				*to = b.to_ascii_lowercase();
+			}
+			held += 1;
+		}
+		out
+	}
+
+	/// Whether no scheme is held.
+	pub const fn is_empty(&self) -> bool {
+		self.0[0][0] == 0
+	}
+
+	/// Whether `scheme` is one of these.
+	fn has(&self, scheme: &str) -> bool {
+		self.0.iter().any(|held| {
+			let len = held.iter().position(|&b| b == 0).unwrap_or(Self::LEN);
+			len > 0 && held[..len].eq_ignore_ascii_case(scheme.as_bytes())
+		})
+	}
+
+	/// Whether `href` is a link of one of these schemes.
+	pub fn claims(&self, href: &str) -> bool {
+		!self.is_empty() && scheme(href).is_some_and(|s| self.has(s))
+	}
+
+	/// Whether a link to `href` is kept: one [`allowed`] always, or of one
+	/// of these schemes.
+	pub fn keeps(&self, href: &str) -> bool {
+		allowed(href) || self.claims(href)
+	}
 }
 
 /// Unicode whitespace in the CommonMark sense: the `Zs` category plus tab,
@@ -159,6 +236,251 @@ const fn is_punct(c: char) -> bool {
 	)
 }
 
+/// Inline formatting delimiter managed by [`InlineMarks`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InlineMark {
+	/// `<u>…</u>`.
+	Underline,
+	/// `~~…~~`.
+	Strike,
+	/// `**…**`, falling back to `<strong>…</strong>` when CommonMark
+	/// flanking fails.
+	Bold,
+	/// `*…*`, falling back to `<em>…</em>` when CommonMark flanking fails.
+	Italic,
+}
+
+/// Output syntax for an [`InlineMark`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Syntax {
+	Markdown,
+	Html,
+}
+
+impl InlineMark {
+	/// Opening and closing delimiters for `self` in `syntax`.
+	const fn delims(self, syntax: Syntax) -> (&'static str, &'static str) {
+		match (self, syntax) {
+			(Self::Underline, _) => ("<u>", "</u>"),
+			(Self::Strike, _) => ("~~", "~~"),
+			(Self::Bold, Syntax::Markdown) => ("**", "**"),
+			(Self::Bold, Syntax::Html) => ("<strong>", "</strong>"),
+			(Self::Italic, Syntax::Markdown) => ("*", "*"),
+			(Self::Italic, Syntax::Html) => ("<em>", "</em>"),
+		}
+	}
+
+	const fn is_star_emphasis(self) -> bool {
+		matches!(self, Self::Bold | Self::Italic)
+	}
+}
+
+/// An open delimiter pushed into the output buffer.
+#[derive(Clone, Copy, Debug)]
+struct OpenMark {
+	kind:     InlineMark,
+	open_pos: usize,
+	open_len: usize,
+}
+
+/// A completed `*`/`**` span awaiting the character after its closer so
+/// CommonMark flanking can be checked against the text actually written.
+#[derive(Clone, Copy, Debug)]
+struct ClosedSpan {
+	kind:      InlineMark,
+	open_pos:  usize,
+	open_len:  usize,
+	close_pos: usize,
+	close_len: usize,
+}
+
+/// Tracks open inline formatting delimiters while emitting Markdown and
+/// rewrites `*`/`**` spans to `<em>`/`<strong>` when the surrounding text
+/// actually written to `out` violates CommonMark flanking rules.
+#[derive(Debug, Default)]
+pub struct InlineMarks {
+	open:    Vec<OpenMark>,
+	pending: Vec<ClosedSpan>,
+}
+
+impl InlineMarks {
+	/// Returns `true` when no formatting marks are currently open.
+	pub const fn is_empty(&self) -> bool {
+		self.open.is_empty()
+	}
+
+	/// Closes open marks from the top of the stack until every remaining open
+	/// mark is present in `needed`.
+	pub fn close_unneeded(&mut self, out: &mut String, needed: &[InlineMark]) {
+		let keep = self
+			.open
+			.iter()
+			.take_while(|mark| needed.contains(&mark.kind))
+			.count();
+		while self.open.len() > keep {
+			self.pop_one(out);
+		}
+	}
+
+	/// Opens every mark in `needed` that is not already open.
+	pub fn open_needed(&mut self, out: &mut String, needed: &[InlineMark]) {
+		for &kind in needed {
+			if !self.open.iter().any(|mark| mark.kind == kind) {
+				let open_pos = out.len();
+				let (open_delim, _) = kind.delims(Syntax::Markdown);
+				out.push_str(open_delim);
+				self
+					.open
+					.push(OpenMark { kind, open_pos, open_len: open_delim.len() });
+			}
+		}
+	}
+
+	/// Closes every currently open mark. Call [`Self::settle`] once whatever
+	/// follows the closed marks (or end-of-line) has been written to `out`.
+	pub fn close_all(&mut self, out: &mut String) {
+		while !self.open.is_empty() {
+			self.pop_one(out);
+		}
+	}
+
+	/// Checks every closed `*`/`**` span against the text now present in `out`
+	/// and rewrites spans that fail CommonMark flanking to `<em>`/`<strong>`.
+	pub fn settle(&mut self, out: &mut String) {
+		if self.pending.is_empty() {
+			return;
+		}
+		let mut i = 0;
+		while i < self.pending.len() {
+			let span = self.pending[i];
+			i += 1;
+			let open_end = span.open_pos + span.open_len;
+			let close_end = span.close_pos + span.close_len;
+			if open_end >= span.close_pos || close_end > out.len() {
+				continue;
+			}
+			let before = before_star_run(out, span.open_pos);
+			let Some(first_inner) = after_star_run(&out[..span.close_pos], open_end) else {
+				continue;
+			};
+			let Some(last_inner) = before_star_run(&out[open_end..], span.close_pos - open_end) else {
+				continue;
+			};
+			let after = after_star_run(out, close_end);
+			if is_star_flanking_pair(before, first_inner, last_inner, after) {
+				continue;
+			}
+			let (html_open, html_close) = span.kind.delims(Syntax::Html);
+			// Replace the closer first so `span.open_pos` stays unchanged.
+			out.replace_range(span.close_pos..close_end, html_close);
+			let close_delta = html_close.len() - span.close_len;
+			self.shift_after(i, span.close_pos, close_delta);
+			out.replace_range(span.open_pos..open_end, html_open);
+			let open_delta = html_open.len() - span.open_len;
+			self.shift_after(i, span.open_pos, open_delta);
+		}
+		self.pending.clear();
+	}
+
+	fn pop_one(&mut self, out: &mut String) {
+		let Some(mark) = self.open.pop() else {
+			return;
+		};
+		let close_pos = out.len();
+		let (_, close_delim) = mark.kind.delims(Syntax::Markdown);
+		out.push_str(close_delim);
+		if mark.kind.is_star_emphasis() {
+			self.pending.push(ClosedSpan {
+				kind: mark.kind,
+				open_pos: mark.open_pos,
+				open_len: mark.open_len,
+				close_pos,
+				close_len: close_delim.len(),
+			});
+		}
+	}
+
+	fn shift_after(&mut self, next_pending: usize, edit_pos: usize, delta: usize) {
+		if delta == 0 {
+			return;
+		}
+		for mark in &mut self.open {
+			if mark.open_pos > edit_pos {
+				mark.open_pos += delta;
+			}
+		}
+		for span in &mut self.pending[next_pending..] {
+			if span.open_pos > edit_pos {
+				span.open_pos += delta;
+			}
+			if span.close_pos > edit_pos {
+				span.close_pos += delta;
+			}
+		}
+	}
+}
+
+/// Returns the character immediately before any contiguous unescaped `*`
+/// delimiters ending at `pos` (stopping before an escaped `\*`).
+fn before_star_run(s: &str, mut pos: usize) -> Option<char> {
+	let bytes = s.as_bytes();
+	while pos > 0 && bytes[pos - 1] == b'*' {
+		let mut slashes = 0usize;
+		let mut k = pos - 1;
+		while k > 0 && bytes[k - 1] == b'\\' {
+			slashes += 1;
+			k -= 1;
+		}
+		if slashes % 2 == 1 {
+			break;
+		}
+		pos -= 1;
+	}
+	s[..pos].chars().next_back()
+}
+
+/// Returns the character immediately after any contiguous `*` delimiters
+/// starting at `pos`.
+fn after_star_run(s: &str, mut pos: usize) -> Option<char> {
+	let bytes = s.as_bytes();
+	while pos < bytes.len() && bytes[pos] == b'*' {
+		pos += 1;
+	}
+	s[pos..].chars().next()
+}
+
+/// CommonMark left- and right-flanking check for a `*`/`**` delimiter pair
+/// (mirroring `Parser::delim_run`).
+const fn is_star_flanking_pair(
+	before: Option<char>,
+	first_inner: char,
+	last_inner: char,
+	after: Option<char>,
+) -> bool {
+	let before_space = match before {
+		Some(c) => is_space(c),
+		None => true,
+	};
+	let before_punct = match before {
+		Some(c) => is_punct(c),
+		None => false,
+	};
+	let first_space = is_space(first_inner);
+	let first_punct = is_punct(first_inner);
+	let last_space = is_space(last_inner);
+	let last_punct = is_punct(last_inner);
+	let after_space = match after {
+		Some(c) => is_space(c),
+		None => true,
+	};
+	let after_punct = match after {
+		Some(c) => is_punct(c),
+		None => false,
+	};
+	let left_ok = !first_space && (!first_punct || before_space || before_punct);
+	let right_ok = !last_space && (!last_punct || after_space || after_punct);
+	left_ok && right_ok
+}
 /// A hex color written as 3, 6 or 8 hex digits (no `#`; the 4-digit CSS form
 /// is not a swatch).
 fn hex_color(hex: &str) -> Option<Rgba8> {
@@ -869,7 +1191,7 @@ impl<'s, 'a> Scanner<'s, 'a> {
 			let close = start + scheme + 1 + len;
 			if b.get(close) == Some(&b'>') {
 				let text = self.content.cow(start..close);
-				let link = allowed(&text);
+				let link = self.opts.schemes.keeps(&text);
 				let entry = if link {
 					Inline::Link {
 						content:  vec![Inline::Text(text.clone())],
@@ -1204,8 +1526,9 @@ impl<'s, 'a> Scanner<'s, 'a> {
 	fn build(self, runs: Option<&mut TextRuns>) -> Vec<Inline<'a>> {
 		let content = self.content;
 		let s = self.s;
-		let mut tree = Tree::default();
-		let mut emit = runs.map(|out| Emit { out, frames: Vec::new(), image: None });
+		let schemes = self.opts.schemes;
+		let mut tree = Tree { schemes, ..Tree::default() };
+		let mut emit = runs.map(|out| Emit { out, frames: Vec::new(), image: None, schemes });
 		let mut hints = self.hints.unwrap_or_default().into_iter();
 		for entry in self.entries {
 			let hint = hints.next();
@@ -1277,13 +1600,15 @@ impl Emph {
 /// elements open around each piece (mirroring [`Tree`]'s stack).
 struct Emit<'r> {
 	/// The leaf's runs.
-	out:    &'r mut TextRuns,
+	out:     &'r mut TextRuns,
 	/// Per open element: the marks inside it, and its opening delimiter's
 	/// run with its mark when it forms a pair.
-	frames: Vec<(Marks, Option<(usize, Marks)>)>,
+	frames:  Vec<(Marks, Option<(usize, Marks)>)>,
 	/// The outermost open image: its frame depth and text start (an image
 	/// is one atom, so nothing inside it is emitted).
-	image:  Option<(usize, usize)>,
+	image:   Option<(usize, usize)>,
+	/// The link schemes kept beyond the usual ones.
+	schemes: Schemes,
 }
 
 impl Emit<'_> {
@@ -1420,7 +1745,7 @@ impl Emit<'_> {
 			},
 			(Entry::Open(Open { image: false, target: Some(target), .. }), Hint::Syntax) => {
 				let open = self.put(range, RunKind::Marker);
-				let link = allowed(&target.href);
+				let link = self.schemes.keeps(&target.href);
 				let mark = if link { Marks::LINK } else { Marks::NONE };
 				self.open(mark, open, link);
 			},
@@ -1472,11 +1797,13 @@ enum Frame<'a> {
 #[derive(Default)]
 struct Tree<'a> {
 	/// Top-level nodes.
-	root:  Vec<Inline<'a>>,
+	root:    Vec<Inline<'a>>,
 	/// Open elements with their children.
-	stack: Vec<(Frame<'a>, Vec<Inline<'a>>)>,
+	stack:   Vec<(Frame<'a>, Vec<Inline<'a>>)>,
 	/// Open links.
-	links: usize,
+	links:   usize,
+	/// The link schemes kept beyond the usual ones.
+	schemes: Schemes,
 }
 
 impl<'a> Tree<'a> {
@@ -1525,7 +1852,7 @@ impl<'a> Tree<'a> {
 			},
 			Frame::Link(Target { href, title }) => {
 				self.links -= 1;
-				if !allowed(&href) {
+				if !self.schemes.keeps(&href) {
 					self.top().extend(children);
 					return;
 				}

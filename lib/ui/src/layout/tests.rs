@@ -293,6 +293,90 @@ fn flex_order_is_stable_across_flattened_children_and_anonymous_runs() {
 }
 
 #[test]
+fn children_of_a_contents_box_blockify_by_its_box_parent() {
+	let mut d = doc(concat!(
+		".row{display:flex;width:200px;font:14px/20px sans-serif}",
+		".row.stack{display:block;white-space:nowrap}",
+		".slot{display:contents}",
+		".lbl{flex:1;min-width:0;overflow:hidden;white-space:nowrap}",
+		".meta{flex:none;display:inline-block;width:20px;height:10px}",
+	));
+	let body = d.body();
+	let row = el(&mut d, body, Tag::Div, "row");
+	let slot = el(&mut d, row, Tag::Span, "slot");
+	let label = el(&mut d, slot, Tag::Span, "lbl");
+	d.append_text(label, "a provider name far too long for a row two hundred pixels wide");
+	let meta = el(&mut d, slot, Tag::Span, "meta");
+	d.flush();
+	// The row's items: the label shrinks and leaves the meta its width.
+	assert_eq!((rect(&d, label).w, rect(&d, meta).x), (180.0, 180.0));
+
+	// A block row makes them inline-level again (the meta follows the
+	// label's text on its line), a flex row items again.
+	d.add_class(row, "stack");
+	d.flush();
+	assert!(rect(&d, meta).x > 200.0, "after the text: {:?}", rect(&d, meta));
+	d.remove_class(row, "stack");
+	d.flush();
+	assert_eq!((rect(&d, label).w, rect(&d, meta).x), (180.0, 180.0));
+}
+
+#[test]
+fn moving_a_contents_box_blockifies_its_children_by_the_new_box_parent() {
+	let mut d = doc(concat!(
+		".row{width:200px;font:14px/20px sans-serif;white-space:nowrap}.flex{display:flex}",
+		".slot{display:contents}",
+		".slot::before{content:\"•\";flex:none;width:10px}",
+		".lbl{flex:1;min-width:0;overflow:hidden}",
+		".meta{flex:none;display:inline-block;width:20px;height:10px}",
+	));
+	let body = d.body();
+	let block = el(&mut d, body, Tag::Div, "row");
+	let flex = el(&mut d, body, Tag::Div, "row flex");
+	let slot = el(&mut d, block, Tag::Span, "slot");
+	let label = el(&mut d, slot, Tag::Span, "lbl");
+	d.append_text(label, "a provider name far too long for a row two hundred pixels wide");
+	let meta = el(&mut d, slot, Tag::Span, "meta");
+	d.flush();
+	assert!(rect(&d, meta).x > 200.0, "inline after the text: {:?}", rect(&d, meta));
+
+	// Moved into a flex row, its children and generated box are the row's
+	// items: the 10px bullet, the label shrunk, then the meta.
+	d.append(flex, slot);
+	d.flush();
+	assert_eq!((rect(&d, label).w, rect(&d, meta).x), (170.0, 180.0));
+}
+
+#[test]
+fn a_contents_box_shown_again_blockifies_its_children_by_a_changed_box_parent() {
+	let mut d = doc(concat!(
+		".row{display:flex;width:200px;font:14px/20px sans-serif;white-space:nowrap}",
+		".row.stack{display:block}",
+		".slot{display:contents}.slot.hide{content-visibility:hidden}",
+		".lbl{flex:1;min-width:0;overflow:hidden}",
+		".meta{flex:none;display:inline-block;width:20px;height:10px}",
+	));
+	let body = d.body();
+	let row = el(&mut d, body, Tag::Div, "row");
+	let slot = el(&mut d, row, Tag::Span, "slot");
+	let label = el(&mut d, slot, Tag::Span, "lbl");
+	d.append_text(label, "a provider name far too long for a row two hundred pixels wide");
+	let meta = el(&mut d, slot, Tag::Span, "meta");
+	d.flush();
+	assert_eq!(rect(&d, meta).x, 180.0);
+
+	// The row turns block while the slot's contents are skipped: shown
+	// again, they are inline-level (the meta follows the label's text).
+	d.add_class(slot, "hide");
+	d.flush();
+	d.add_class(row, "stack");
+	d.flush();
+	d.remove_class(slot, "hide");
+	d.flush();
+	assert!(rect(&d, meta).x > 200.0, "after the text: {:?}", rect(&d, meta));
+}
+
+#[test]
 fn inline_layout_follows_runs_renumbered_by_a_removal() {
 	let mut d = doc(".item{height:10px}");
 	let body = d.body();
@@ -3058,6 +3142,37 @@ fn text_box_trim_cuts_a_line_to_its_cap_band() {
 	assert_eq!(first, last);
 	assert!(full > first + 1.0, "the baseline moves up by the start trim");
 	close(rect(&d, t).y, 20.0, "the next box starts below the untrimmed one");
+}
+
+#[test]
+fn text_box_trim_keeps_the_cut_ink_inside_an_overflow_clip() {
+	// Ellipsized labels clip (`text-overflow` needs it); what the trim cut
+	// off (descenders) still draws.
+	let mut d = doc(
+		".u,.t{font:14px/20px sans-serif}.t{text-box:trim-both cap \
+		 alphabetic}.c{overflow:hidden;white-space:nowrap}.s{overflow:auto}",
+	);
+	let body = d.body();
+	let boxes = ["t c", "u c", "t s"].map(|class| {
+		let node = el(&mut d, body, Tag::Div, class);
+		d.append_text(node, "quipping");
+		node
+	});
+	d.flush();
+	let cap = metrics(&mut d, boxes[0]).cap_height;
+	let clip = |node| {
+		let g = crate::paint::geometry::BoxGeom::of(&d, node, Vec2::ZERO, Vec2::ZERO, 1.0);
+		(g.overflow_clip([true, true]).0, g.padding_box())
+	};
+	let (trimmed, padding) = clip(boxes[0]);
+	// The box snaps to whole px; its lines do not.
+	assert!((padding.h - cap).abs() <= 0.5, "the box is trimmed: {padding:?}");
+	close(trimmed.h, 20.0, "the clip spans the untrimmed line");
+	assert!(trimmed.y < padding.y && trimmed.bottom() > padding.bottom(), "{trimmed:?}");
+	let (untrimmed, padding) = clip(boxes[1]);
+	assert_eq!(untrimmed, padding, "untrimmed text clips at the padding box");
+	let (scroller, padding) = clip(boxes[2]);
+	assert_eq!(scroller, padding, "a scroller's lines move under its edge");
 }
 
 #[test]

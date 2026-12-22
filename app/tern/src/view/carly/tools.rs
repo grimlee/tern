@@ -41,32 +41,128 @@ const MAX_WAIT: Duration = Duration::from_mins(2);
 /// The shortest wait after a submit: output gets a moment to arrive.
 const MIN_SETTLE: Duration = Duration::from_millis(250);
 
-/// A tool's schema and its window implementation.
-pub struct Builtin {
-	/// What omp exposes to the model.
-	pub tool: Tool,
-	/// Runs the call in this window.
-	pub run:  fn(&mut Tern, &Call) -> Outcome,
+/// What capability a host tool call requires from a window plugin
+/// (`tern.tools`).
+#[derive(Clone, Copy)]
+pub enum Access {
+	/// Read-only (`tools`).
+	Read,
+	/// Mutating (`tools.write`).
+	Write,
+	/// Read or write depending on the call's arguments (`tools` or
+	/// `tools.write`).
+	ByArgs(fn(&Value) -> bool),
 }
 
-/// The schemas and implementations of Carly's built-in tools.
+impl Access {
+	/// Whether a call with `args` mutates host state (`tools.write`).
+	pub fn writes(self, args: &Value) -> bool {
+		match self {
+			Self::Read => false,
+			Self::Write => true,
+			Self::ByArgs(check) => check(args),
+		}
+	}
+
+	/// The access label reported by `tern.tools.list()`.
+	pub const fn label(self) -> &'static str {
+		match self {
+			Self::Read => "read",
+			Self::Write => "write",
+			Self::ByArgs(_) => "read_write",
+		}
+	}
+}
+
+/// Which callers see a built-in host tool.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Visibility {
+	/// Exposed to both Carly and `tern.tools`.
+	Shared,
+	/// Exposed to `tern.tools` everywhere, and to Carly where she has no `lua`
+	/// tool (web).
+	Direct,
+	/// Carly's conversation-local Lua VM (not exposed to `tern.tools`, since
+	/// plugins already run in Luau with `cx`).
+	#[cfg(native)]
+	CarlyOnly,
+}
+
+/// A host tool's schema, access classification and window implementation.
+pub struct Builtin {
+	/// What Carly and `tern.tools.list()` expose.
+	pub tool:       Tool,
+	/// Runs the call in this window on behalf of `caller`.
+	pub run:        fn(&mut Tern, &Call, &Caller) -> Outcome,
+	/// Capability level required for window plugins.
+	pub access:     Access,
+	/// Which callers see this tool.
+	pub visibility: Visibility,
+}
+
+impl Builtin {
+	/// Whether Carly's agent sees this tool on the current target.
+	pub const fn visible_to_carly(&self) -> bool {
+		match self.visibility {
+			Visibility::Shared => true,
+			#[cfg(wasm)]
+			Visibility::Direct => true,
+			#[cfg(native)]
+			Visibility::Direct => false,
+			#[cfg(native)]
+			Visibility::CarlyOnly => true,
+		}
+	}
+
+	/// Whether window plugins see this tool through `tern.tools`.
+	pub const fn visible_to_plugins(&self) -> bool {
+		match self.visibility {
+			Visibility::Shared | Visibility::Direct => true,
+			#[cfg(native)]
+			Visibility::CarlyOnly => false,
+		}
+	}
+
+	/// Whether invoking this tool with `args` requires `tools.write`.
+	pub fn writes(&self, args: &Value) -> bool {
+		self.access.writes(args)
+	}
+}
+
+/// The schemas and implementations of Tern's built-in host tools.
 pub static BUILTINS: LazyLock<Vec<Builtin>> = LazyLock::new(build_registry);
 
-/// The tools omp's agent sees.
+/// The tools Carly's agent sees.
 pub fn definitions() -> Vec<Tool> {
 	BUILTINS
 		.iter()
+		.filter(|builtin| builtin.visible_to_carly())
 		.map(|builtin| builtin.tool.clone())
 		.collect()
 }
 
-fn arg<'a>(call: &'a Call, key: &str) -> &'a str {
-	call
-		.args
+/// The host tools exposed to window plugins through `tern.tools`.
+pub fn plugin_builtins() -> impl Iterator<Item = &'static Builtin> {
+	BUILTINS
+		.iter()
+		.filter(|builtin| builtin.visible_to_plugins())
+}
+
+/// Looks up a host tool exposed to window plugins by `name`.
+pub fn find_plugin_tool(name: &str) -> Option<&'static Builtin> {
+	plugin_builtins().find(|builtin| builtin.tool.name == name)
+}
+
+fn arg_str<'a>(args: &'a Value, key: &str) -> &'a str {
+	args
 		.get(key)
 		.and_then(Value::as_str)
 		.unwrap_or_default()
 		.trim()
+}
+
+fn arg<'a>(call: &'a Call, key: &str) -> &'a str {
+	arg_str(&call.args, key)
 }
 
 /// What Carly is told about Tern: with Lua on the desktop and iOS.
@@ -96,12 +192,14 @@ fn build_registry() -> Vec<Builtin> {
 	});
 	let mut builtins = vec![
 		Builtin {
-			run:  |app, call| match arg(call, "object") {
+			run:        |app, call, _| match arg(call, "object") {
 				"processes" => processes(app, &call.args),
 				"settings" => settings(app, &call.args),
 				_ => inspect(app, &call.args).into(),
 			},
-			tool: Tool {
+			access:     Access::Read,
+			visibility: Visibility::Shared,
+			tool:       Tool {
 				name:        "inspect".into(),
 				label:       "Inspect Tern objects".into(),
 				description: String::from(
@@ -133,8 +231,10 @@ fn build_registry() -> Vec<Builtin> {
 			},
 		},
 		Builtin {
-			run:  |app, call| configure(app, &call.args),
-			tool: Tool {
+			run:        |app, call, _| configure(app, &call.args),
+			access:     Access::Write,
+			visibility: Visibility::Shared,
+			tool:       Tool {
 				name:        "configure".into(),
 				label:       "Configure preferences".into(),
 				description: String::from(
@@ -165,8 +265,10 @@ fn build_registry() -> Vec<Builtin> {
 			},
 		},
 		Builtin {
-			run:  |app, call| actions(app, &call.args).into(),
-			tool: Tool {
+			run:        |app, call, _| actions(app, &call.args).into(),
+			access:     Access::ByArgs(|args| !arg_str(args, "action").is_empty()),
+			visibility: Visibility::Shared,
+			tool:       Tool {
 				name:        "actions".into(),
 				label:       "Discover or run actions".into(),
 				description: String::from(
@@ -186,7 +288,9 @@ fn build_registry() -> Vec<Builtin> {
 			},
 		},
 		Builtin {
-			run:  |app, call| match arg(call, "operation") {
+			access:     Access::ByArgs(|args| !matches!(arg_str(args, "operation"), "" | "list")),
+			visibility: Visibility::Shared,
+			run:        |app, call, _| match arg(call, "operation") {
 				"" | "list" => processes(app, &call.args),
 				"signal" => process_signal(app, hosts::LOCAL, &call.args).into(),
 				operation => Answer::err(
@@ -200,7 +304,7 @@ fn build_registry() -> Vec<Builtin> {
 				)
 				.into(),
 			},
-			tool: Tool {
+			tool:       Tool {
 				name:        "processes".into(),
 				label:       "Manage processes".into(),
 				description: String::from(
@@ -223,8 +327,10 @@ fn build_registry() -> Vec<Builtin> {
 			},
 		},
 		Builtin {
-			run:  |app, call| session(app, &call.args).into(),
-			tool: Tool {
+			run:        |app, call, _| session(app, &call.args).into(),
+			access:     Access::ByArgs(|args| !matches!(arg_str(args, "operation"), "" | "list")),
+			visibility: Visibility::Shared,
+			tool:       Tool {
 				name:        "session".into(),
 				label:       "Manage sessions".into(),
 				description: String::from(
@@ -243,8 +349,10 @@ fn build_registry() -> Vec<Builtin> {
 			},
 		},
 		Builtin {
-			run:  arrange,
-			tool: Tool {
+			run:        arrange,
+			access:     Access::Write,
+			visibility: Visibility::Shared,
+			tool:       Tool {
 				name:        "arrange".into(),
 				label:       "Arrange tabs".into(),
 				description: String::from(
@@ -279,8 +387,10 @@ fn build_registry() -> Vec<Builtin> {
 			},
 		},
 		Builtin {
-			run:  |app, call| read_block(app, &call.args).into(),
-			tool: Tool {
+			run:        |app, call, _| read_block(app, &call.args).into(),
+			access:     Access::Read,
+			visibility: Visibility::Shared,
+			tool:       Tool {
 				name:        "read_block".into(),
 				label:       "Read block".into(),
 				description: String::from(
@@ -302,8 +412,10 @@ fn build_registry() -> Vec<Builtin> {
 			},
 		},
 		Builtin {
-			run:  |app, call| send_input(app, &call.args),
-			tool: Tool {
+			run:        |app, call, caller| send_input(app, &call.args, caller),
+			access:     Access::Write,
+			visibility: Visibility::Shared,
+			tool:       Tool {
 				name:        "send_input".into(),
 				label:       "Type".into(),
 				description: String::from(
@@ -325,8 +437,12 @@ fn build_registry() -> Vec<Builtin> {
 			},
 		},
 		Builtin {
-			run:  |app, call| run_command(app, arg(call, "command"), call.args.get("args")).into(),
-			tool: Tool {
+			run:        |app, call, _| {
+				run_command(app, arg(call, "command"), call.args.get("args")).into()
+			},
+			access:     Access::Write,
+			visibility: Visibility::Shared,
+			tool:       Tool {
 				name:        "run_command".into(),
 				label:       "Run command".into(),
 				description: String::from(
@@ -344,16 +460,19 @@ fn build_registry() -> Vec<Builtin> {
 		},
 	];
 	#[cfg(native)]
-	builtins.push(Builtin { tool: super::lua::definition(), run: super::lua::run });
-	#[cfg(wasm)]
+	builtins.push(Builtin {
+		tool:       super::lua::definition(),
+		run:        |app, call, _| super::lua::run(app, call),
+		access:     Access::Write,
+		visibility: Visibility::CarlyOnly,
+	});
 	builtins.extend(direct());
 	builtins.extend(super::canvas::builtins());
 	builtins
 }
 
-/// The direct tools for what Lua does elsewhere: `open`, `agents` and
-/// `tasks`, offered where `lua` isn't (the web client).
-#[cfg(any(wasm, test))]
+/// The direct tools for what Carly's Lua VM does on native: `open`, `agents`
+/// and `tasks`, exposed to Carly on web and to window plugins via `tern.tools`.
 fn direct() -> [Builtin; 3] {
 	let how = json!({
 		"type": "string",
@@ -362,8 +481,10 @@ fn direct() -> [Builtin; 3] {
 	});
 	[
 		Builtin {
-			run:  open,
-			tool: Tool {
+			run:        open,
+			access:     Access::Write,
+			visibility: Visibility::Direct,
+			tool:       Tool {
 				name:        "open".into(),
 				label:       "Open".into(),
 				description: String::from(
@@ -391,8 +512,10 @@ fn direct() -> [Builtin; 3] {
 			},
 		},
 		Builtin {
-			run:  agents,
-			tool: Tool {
+			run:        agents,
+			access:     Access::Write,
+			visibility: Visibility::Direct,
+			tool:       Tool {
 				name:        "agents".into(),
 				label:       "Coding agents".into(),
 				description: String::from(
@@ -417,8 +540,10 @@ fn direct() -> [Builtin; 3] {
 			},
 		},
 		Builtin {
-			run:  |app, call| tasks(app, &call.args).into(),
-			tool: Tool {
+			run:        |app, call, caller| tasks(app, &call.args, caller).into(),
+			access:     Access::ByArgs(|args| !matches!(arg_str(args, "operation"), "" | "list")),
+			visibility: Visibility::Direct,
+			tool:       Tool {
 				name:        "tasks".into(),
 				label:       "Scheduled tasks".into(),
 				description: String::from(
@@ -459,9 +584,8 @@ fn caller(app: &Tern, call: &Call) -> Caller {
 }
 
 /// `open`.
-#[cfg(any(wasm, test))]
-fn open(app: &mut Tern, call: &Call) -> Outcome {
-	match open_in(app, call) {
+fn open(app: &mut Tern, call: &Call, caller: &Caller) -> Outcome {
+	match open_in(app, call, caller) {
 		Ok(()) => {
 			let mut answer = String::from("Window outline:\n");
 			outline(app, &mut answer);
@@ -471,8 +595,7 @@ fn open(app: &mut Tern, call: &Call) -> Outcome {
 	}
 }
 
-#[cfg(any(wasm, test))]
-fn open_in(app: &mut Tern, call: &Call) -> Result<(), String> {
+fn open_in(app: &mut Tern, call: &Call, caller: &Caller) -> Result<(), String> {
 	let args = &call.args;
 	let text = |key: &str| text_arg(args, key);
 	if ["session", "tab", "block", "url", "file"]
@@ -481,8 +604,7 @@ fn open_in(app: &mut Tern, call: &Call) -> Result<(), String> {
 	{
 		return Err(String::from("Name a session, tab, block, url or file to open."));
 	}
-	let caller = caller(app, call);
-	ops::layout::begin(app, &caller);
+	ops::layout::begin(app, caller);
 	if let Some(session) = args.get("session").filter(|v| !v.is_null()) {
 		ops::places::change_session(
 			app,
@@ -537,7 +659,6 @@ fn open_in(app: &mut Tern, call: &Call) -> Result<(), String> {
 }
 
 /// A call's nonblank string argument `key`, trimmed.
-#[cfg(any(wasm, test))]
 fn text_arg(args: &Value, key: &str) -> Option<String> {
 	args
 		.get(key)
@@ -548,19 +669,17 @@ fn text_arg(args: &Value, key: &str) -> Option<String> {
 }
 
 /// `agents`.
-#[cfg(any(wasm, test))]
-fn agents(app: &mut Tern, call: &Call) -> Outcome {
+fn agents(app: &mut Tern, call: &Call, caller: &Caller) -> Outcome {
 	let result = match text_arg(&call.args, "operation").as_deref() {
-		None | Some("start") => start_agent(app, call),
-		Some("prompt") => prompt_agent(app, &call.args),
+		None | Some("start") => start_agent(app, call, caller),
+		Some("prompt") => prompt_agent(app, &call.args, caller),
 		Some(operation) => Err(format!("Unknown agents operation `{operation}` (start or prompt).")),
 	};
 	result.map_or_else(Answer::err, json_answer).into()
 }
 
 /// `agents operation=start`: `cx.agents:start`'s op.
-#[cfg(any(wasm, test))]
-fn start_agent(app: &mut Tern, call: &Call) -> Result<Value, String> {
+fn start_agent(app: &mut Tern, call: &Call, caller: &Caller) -> Result<Value, String> {
 	let args = &call.args;
 	let placement = text_arg(args, "how")
 		.as_deref()
@@ -575,17 +694,22 @@ fn start_agent(app: &mut Tern, call: &Call) -> Result<Value, String> {
 		None => app.session.start_dir(),
 	};
 	let prompt = text_arg(args, "prompt").unwrap_or_default();
-	let caller = caller(app, call);
-	ops::layout::begin(app, &caller);
-	let id = ops::agents::start(app, cwd, text_arg(args, "command"), prompt, placement, true)?;
+	ops::layout::begin(app, caller);
+	let id = ops::agents::start(
+		app,
+		cwd,
+		text_arg(args, "command"),
+		prompt,
+		placement,
+		caller.is_carly(),
+	)?;
 	Ok(
 		json!({ "block": id, "state": "starting", "note": "The prompt goes in once the agent is ready." }),
 	)
 }
 
 /// `agents operation=prompt`: `cx.agents:ask`'s op.
-#[cfg(any(wasm, test))]
-fn prompt_agent(app: &mut Tern, args: &Value) -> Result<Value, String> {
+fn prompt_agent(app: &mut Tern, args: &Value, caller: &Caller) -> Result<Value, String> {
 	let spec = text_arg(args, "block").ok_or("prompt needs the agent's block")?;
 	let id = app
 		.session
@@ -595,15 +719,14 @@ fn prompt_agent(app: &mut Tern, args: &Value) -> Result<Value, String> {
 		return Err(format!("Block {id} runs no agent."));
 	}
 	let prompt = text_arg(args, "prompt").unwrap_or_default();
-	ops::agents::ask(app, id, &prompt, true)?;
+	ops::agents::ask(app, id, &prompt, caller.is_carly())?;
 	Ok(json!({ "block": id, "state": "prompted" }))
 }
 
 /// `tasks`: prompt-only tasks through the schedule Lua's `tern.carly`
 /// uses.
-#[cfg(any(wasm, test))]
-fn tasks(app: &mut Tern, args: &Value) -> Answer {
-	use tern_carly::schedule::{By, TaskId};
+fn tasks(app: &mut Tern, args: &Value, caller: &Caller) -> Answer {
+	use tern_carly::schedule::TaskId;
 
 	match args
 		.get("operation")
@@ -628,7 +751,7 @@ fn tasks(app: &mut Tern, args: &Value) -> Answer {
 			{
 				return Answer::err("prompt: required");
 			}
-			super::tasks::add(app, Value::Object(spec), By::Carly).map_or_else(Answer::err, |id| {
+			super::tasks::add(app, Value::Object(spec), caller.by()).map_or_else(Answer::err, |id| {
 				json_answer(json!({ "scheduled": id.0, "tasks": super::tasks::info(app) }))
 			})
 		},
@@ -754,15 +877,33 @@ impl From<Answer> for Outcome {
 	}
 }
 
-/// Runs `call` in the window.
+/// Runs Carly's `call` in the window through the shared host-tool dispatcher.
 pub fn run(app: &mut Tern, call: &Call) -> Outcome {
-	let outcome = BUILTINS
-		.iter()
-		.find(|builtin| builtin.tool.name == call.name)
-		.map_or_else(
-			|| Answer::err(format!("Tern has no tool `{}`", call.name)).into(),
-			|builtin| (builtin.run)(app, call),
-		);
+	let caller = caller(app, call);
+	run_as(app, call, &caller)
+}
+
+/// Runs `call` in the window on behalf of `caller`.
+pub fn run_as(app: &mut Tern, call: &Call, caller: &Caller) -> Outcome {
+	let builtin = BUILTINS.iter().find(|builtin| {
+		builtin.tool.name == call.name
+			&& if caller.is_carly() {
+				builtin.visible_to_carly()
+			} else {
+				builtin.visible_to_plugins()
+			}
+	});
+	if let Some(builtin) = builtin {
+		run_builtin(app, builtin, call, caller)
+	} else {
+		app.render();
+		Answer::err(format!("Tern has no tool `{}`", call.name)).into()
+	}
+}
+
+/// Runs resolved `builtin` for `caller` and re-renders the window.
+pub fn run_builtin(app: &mut Tern, builtin: &Builtin, call: &Call, caller: &Caller) -> Outcome {
+	let outcome = (builtin.run)(app, call, caller);
 	app.render();
 	outcome
 }
@@ -1052,6 +1193,7 @@ fn kind(pane: &Pane) -> &'static str {
 		Body::Workplane(_) => "Workplane",
 		Body::Chooser => "block chooser",
 		Body::Explorer(_) => "files",
+		Body::GitHub(_) => "github",
 	}
 }
 
@@ -1258,13 +1400,12 @@ fn resolve(app: &Tern, spec: &str) -> Result<u64, Answer> {
 
 /// The direct grouping tool and the Lua API use the same Rust arrangement
 /// operation.
-fn arrange(app: &mut Tern, call: &Call) -> Outcome {
+fn arrange(app: &mut Tern, call: &Call, caller: &Caller) -> Outcome {
 	let spec = match arrange_spec(&app.session, &call.args) {
 		Ok(spec) => spec,
 		Err(why) => return Answer::err(why).into(),
 	};
-	let caller = caller(app, call);
-	ops::layout::begin(app, &caller);
+	ops::layout::begin(app, caller);
 	match app.session.arrange(&spec) {
 		Ok(_) => {
 			let mut answer = String::from("Window outline:\n");
@@ -1385,7 +1526,7 @@ fn read_block(app: &Tern, args: &Value) -> Answer {
 }
 
 /// `send_input`.
-fn send_input(app: &mut Tern, args: &Value) -> Outcome {
+fn send_input(app: &mut Tern, args: &Value, caller: &Caller) -> Outcome {
 	let spec = args
 		.get("block")
 		.and_then(Value::as_str)
@@ -1437,7 +1578,9 @@ fn send_input(app: &mut Tern, args: &Value) -> Outcome {
 	if submit {
 		term.write(b"\r");
 	}
+	// Only Carly's prompt is her turn (its edge glow), as with `cx:run`.
 	if submit
+		&& caller.is_carly()
 		&& !text.trim().is_empty()
 		&& let Some(pane) = app.session.pane_mut(id)
 	{
@@ -1621,6 +1764,7 @@ mod tests {
 		let Outcome::Now(answer) = send_input(
 			&mut app,
 			&json!({"block": target.to_string(), "text": "echo elsewhere", "submit": true}),
+			&Caller::Plugin(String::from("helper")),
 		) else {
 			panic!("input without a wait must answer immediately");
 		};
@@ -1758,7 +1902,8 @@ mod tests {
 			.iter()
 			.find(|builtin| builtin.tool.name == name)
 			.expect("direct tool");
-		match (builtin.run)(app, &call) {
+		let caller = caller(app, &call);
+		match (builtin.run)(app, &call, &caller) {
 			Outcome::Now(answer) => answer,
 			Outcome::Wait(_) => panic!("{name} answers at once"),
 		}
@@ -1833,6 +1978,45 @@ mod tests {
 		);
 		assert!(not_agent.error, "{}", not_agent.text);
 		assert!(direct_call(&mut app, "agents", json!({ "prompt": "x", "how": "sideways" })).error);
+	}
+
+	#[test]
+	fn only_carlys_agent_prompts_are_her_turn() {
+		let mut app = command_app();
+		let tools = direct();
+		let agents = tools
+			.iter()
+			.find(|builtin| builtin.tool.name == "agents")
+			.expect("agents");
+		let run = |app: &mut Tern, args: Value, caller: &Caller| {
+			let call = Call {
+				id: String::from("t"),
+				name: String::from("agents"),
+				args,
+				origin: tern_carly::Origin::User,
+			};
+			match (agents.run)(app, &call, caller) {
+				Outcome::Now(answer) => answer,
+				Outcome::Wait(_) => panic!("agents answers at once"),
+			}
+		};
+		let plugin = Caller::Plugin(String::from("helper"));
+		let carly = Caller::Carly { origin: tern_carly::Origin::User, turn: 1 };
+		let answer = run(&mut app, json!({ "prompt": "fix the build", "how": "tab" }), &plugin);
+		assert!(!answer.error, "{}", answer.text);
+		let reply: Value = serde_json::from_str(&answer.text).unwrap();
+		let id = reply["block"].as_u64().expect("block id");
+		let pane = app.session.pane_mut(id).expect("agent block");
+		assert!(pane.agent.pending && !pane.agent.carly_turn, "a plugin's agent is not hers");
+		for (caller, hers) in [(&plugin, false), (&carly, true)] {
+			let pane = app.session.pane_mut(id).expect("agent block");
+			(pane.agent.prompt, pane.agent.pending, pane.agent.carly_turn) = (None, false, false);
+			let prompt =
+				json!({ "operation": "prompt", "block": id.to_string(), "prompt": "and again" });
+			let answer = run(&mut app, prompt, caller);
+			assert!(!answer.error, "{}", answer.text);
+			assert_eq!(app.session.pane(id).expect("agent block").agent.carly_turn, hers);
+		}
 	}
 
 	#[test]

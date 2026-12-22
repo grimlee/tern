@@ -236,6 +236,14 @@ impl Lines {
 	}
 }
 
+impl From<Vec<String>> for Lines {
+	fn from(lines: Vec<String>) -> Self {
+		let mut out = Self::default();
+		out.extend(0, lines);
+		out
+	}
+}
+
 /// Both sides of the open file's diff as they stream in from the worker.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sides {
@@ -299,9 +307,13 @@ pub struct Open {
 	/// Diff, whole file or history.
 	pub mode:      OpenMode,
 	/// The loaded diff.
-	pub doc:       Option<Rc<DiffDoc>>,
+	pub doc:       Option<Arc<DiffDoc>>,
 	/// The loaded file.
 	pub file:      Option<Rc<FileDoc>>,
+	/// Both sides of the file whole, for a diff drawn from them (a rendered
+	/// Markdown diff, [`RepoSession::load_whole_file`]), or why they could
+	/// not be read (the diff stands).
+	pub whole:     Option<Result<Rc<FileDoc>, String>>,
 	/// The latest diff's sides as they stream in (a provisional view until
 	/// `doc` arrives; full-file highlighting context after).
 	pub sides:     Option<Sides>,
@@ -338,6 +350,7 @@ impl Open {
 			mode,
 			doc: None,
 			file: None,
+			whole: None,
 			sides: None,
 			history: None,
 			picked: None,
@@ -355,7 +368,7 @@ impl Open {
 	/// and trees, under any whitespace mode. A whitespace change keeps the
 	/// previous mode's diff up until its replacement arrives, rather than
 	/// dropping the view to a loading state for what is often the same diff.
-	pub fn diff(&self) -> Option<&Rc<DiffDoc>> {
+	pub fn diff(&self) -> Option<&Arc<DiffDoc>> {
 		let request = &self.request;
 		self.doc.as_ref().filter(|d| {
 			d.request.path == request.path
@@ -551,6 +564,8 @@ struct Tickets {
 	diff:     u64,
 	/// Open file.
 	file:     u64,
+	/// Open file's both sides whole.
+	whole:    u64,
 	/// Previewed file.
 	peek:     u64,
 	/// File history.
@@ -674,7 +689,7 @@ pub struct Peek {
 	/// What was asked for.
 	pub request:     DiffRequest,
 	/// The diff, once read.
-	pub doc:         Option<Rc<DiffDoc>>,
+	pub doc:         Option<Arc<DiffDoc>>,
 	/// Why it could not be read.
 	pub error:       Option<String>,
 	/// Its engine reads no previews (a remote host's older Tern): the asker
@@ -885,6 +900,14 @@ impl RepoSession {
 				self.set_snapshot(Rc::from(snap));
 				self.after_snapshot(changed);
 			},
+			Event::Worktree { path, changes } => {
+				let index = self.snap.worktrees.iter().position(|tree| {
+					tree.kind == crate::model::WorktreeKind::Linked
+						&& tree.path == path
+						&& tree.changes != changes
+				})?;
+				Rc::make_mut(&mut self.snap).worktrees[index].changes = changes;
+			},
 			Event::Status { working, operation } => {
 				if ticket < self.tickets.snapshot {
 					return None;
@@ -938,7 +961,7 @@ impl RepoSession {
 					open.seek = Some(last.row);
 				}
 				open.error = None;
-				open.doc = Some(Rc::from(doc));
+				open.doc = Some(Arc::from(doc));
 				if let Some(search) = &mut open.search {
 					search.hits = diff_hits(open.doc.as_deref(), &search.query);
 					search.cur = search.cur.min(search.hits.len().saturating_sub(1));
@@ -948,7 +971,7 @@ impl RepoSession {
 				let peek = self.peek.as_mut().filter(|_| ticket == self.tickets.peek)?;
 				peek.error = None;
 				match peeked {
-					Peeked::Doc(doc) => peek.doc = Some(Rc::from(doc)),
+					Peeked::Doc(doc) => peek.doc = Some(Arc::from(doc)),
 					Peeked::Unsupported => peek.unsupported = true,
 				}
 			},
@@ -956,6 +979,13 @@ impl RepoSession {
 				let open = self.open.as_mut().filter(|_| ticket == self.tickets.file)?;
 				open.error = None;
 				open.file = Some(Rc::from(file));
+			},
+			Event::WholeSides(file) => {
+				let open = self
+					.open
+					.as_mut()
+					.filter(|o| ticket == self.tickets.whole && o.request.path == file.path)?;
+				open.whole = Some(Ok(Rc::from(file)));
 			},
 			Event::FileHistory { path, commits } => {
 				let open = self
@@ -1041,6 +1071,14 @@ impl RepoSession {
 		let t = self.tickets;
 		if let Some(peek) = self.peek.as_mut().filter(|_| ticket == t.peek) {
 			peek.error = Some(error.to_owned());
+			return;
+		}
+		if what == "whole sides" {
+			// What was drawn from them shows the rows instead; the diff
+			// stands (and an older read's failure is moot).
+			if let Some(open) = self.open.as_mut().filter(|_| ticket == t.whole) {
+				open.whole = Some(Err(error.to_owned()));
+			}
 			return;
 		}
 		if let Some(open) = &mut self.open
@@ -1396,6 +1434,14 @@ impl RepoSession {
 			}
 		}
 		summary
+	}
+
+	/// Explicit reload: re-read the graph and all worktrees even when refs
+	/// match.
+	pub fn reload(&mut self) {
+		self.tickets.snapshot = self
+			.worker
+			.submit(Job::Snapshot { limit: self.snap.limit.max(FIRST_PAGE) });
 	}
 
 	/// Doubles the history limit (graph paging), up to [`MAX_LIMIT`].
@@ -2027,6 +2073,19 @@ impl RepoSession {
 			open.seek = Some(0);
 		}
 		self.open = Some(open);
+	}
+
+	/// Reads the open file's whole text at its new side, with the versions it
+	/// is compared with ([`FileDoc::bases`]), into [`Open::whole`] whatever
+	/// the mode shows: a diff drawn from the whole sides (a rendered Markdown
+	/// diff) reads them there. A new side the file is missing from (a deleted
+	/// file) is empty; a failure stays there, apart from the diff's own.
+	pub fn load_whole_file(&mut self) {
+		let Some(open) = &mut self.open else {
+			return;
+		};
+		open.whole = None;
+		self.tickets.whole = self.worker.submit(Job::WholeSides(open.request.clone()));
 	}
 
 	/// Closes the diff surface.
@@ -3005,6 +3064,86 @@ mod tests {
 		}
 	}
 
+	#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+	#[test]
+	fn linked_edits_and_reverts_update_without_moving_history() {
+		let repo = TempRepo::new("linked", 1);
+		let (mut s, mut notes) = open(&repo);
+		// A detached checkout changes neither the branch list nor this HEAD.
+		repo.git(&["worktree", "add", "-q", "--detach", "linked"]);
+		s.refresh();
+		settle(&mut s, &mut notes, |s| s.snap.worktrees.len() == 1);
+		let history = s.history();
+		assert_eq!(s.snap.worktrees[0].changes, 0);
+
+		repo.write("linked/f0.txt", "edited\n");
+		settle(&mut s, &mut notes, |s| s.snap.worktrees[0].changes == 1);
+		repo.write("linked/extra", "new\n");
+		settle(&mut s, &mut notes, |s| s.snap.worktrees[0].changes == 2);
+		repo.write("linked/f0.txt", "0\n");
+		std::fs::remove_file(repo.path().join("linked/extra")).unwrap();
+		settle(&mut s, &mut notes, |s| s.snap.worktrees[0].changes == 0);
+		assert_eq!(s.history(), history);
+
+		repo.git(&["worktree", "remove", "linked"]);
+		s.refresh();
+		settle(&mut s, &mut notes, |s| s.snap.worktrees.is_empty());
+	}
+
+	#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+	#[test]
+	fn linked_worktrees_past_the_watched_ones_are_counted_but_update_on_reload() {
+		let repo = TempRepo::new("watched", 1);
+		let trees = crate::worker::WATCHED_WORKTREES + 1;
+		for i in 0..trees {
+			repo.git(&["worktree", "add", "-q", "--detach", &format!("wt{i}")]);
+			repo.write(&format!("wt{i}/f0.txt"), "edited\n");
+		}
+		// wt0 last saw git activity long ago: the one left unwatched.
+		let admin = repo.path().join(".git/worktrees/wt0");
+		for name in ["index", "HEAD"] {
+			let file = std::fs::File::options()
+				.write(true)
+				.open(admin.join(name))
+				.unwrap();
+			file
+				.set_modified(std::time::SystemTime::UNIX_EPOCH)
+				.unwrap();
+		}
+		let changes = |s: &RepoSession, name: &str| {
+			s.snap
+				.worktrees
+				.iter()
+				.find(|w| w.path.ends_with(name))
+				.map(|w| w.changes)
+		};
+		let (mut s, mut notes) = open(&repo);
+		settle(&mut s, &mut notes, |s| {
+			s.snap.worktrees.len() == trees && s.snap.worktrees.iter().all(|w| w.changes == 1)
+		});
+
+		repo.write("wt0/f0.txt", "0\n");
+		repo.write("wt1/f0.txt", "0\n");
+		settle(&mut s, &mut notes, |s| changes(s, "wt1") == Some(0));
+		assert_eq!(changes(&s, "wt0"), Some(1), "an unwatched worktree waits for a full read");
+		s.reload();
+		settle(&mut s, &mut notes, |s| changes(s, "wt0") == Some(0));
+	}
+
+	#[test]
+	fn manual_reload_recounts_index_only_changes_in_linked_worktrees() {
+		let repo = TempRepo::new("linked-index", 1);
+		repo.git(&["worktree", "add", "-q", "-b", "other", "linked"]);
+		repo.git(&["-C", "linked", "rm", "-q", "--cached", "f0.txt"]);
+		let (mut s, mut notes) = open(&repo);
+		settle(&mut s, &mut notes, |s| s.snap.worktrees[0].changes > 0);
+		let history = s.history();
+		repo.git(&["-C", "linked", "reset", "-q", "HEAD"]);
+		s.reload();
+		settle(&mut s, &mut notes, |s| s.history() > history && s.snap.worktrees[0].changes == 0);
+		assert_eq!(s.snap.worktrees[0].branch.as_deref(), Some("other"));
+	}
+
 	#[test]
 	fn a_list_shows_one_kind_alone_only_while_it_has_another() {
 		let repo = TempRepo::new("only", 2);
@@ -3187,6 +3326,61 @@ mod tests {
 		settle(&mut s, &mut notes, loaded("b.txt", 0));
 		let doc = s.open.as_ref().and_then(|o| o.doc.clone()).expect("doc");
 		assert!(!doc.patchable, "whitespace-blind rows are not stageable");
+	}
+
+	#[test]
+	fn a_deleted_files_whole_sides_read_beside_its_diff() {
+		let repo = TempRepo::new("deleted", 1);
+		std::fs::remove_file(repo.path().join("f0.txt")).expect("remove");
+		let (mut s, mut notes) = open(&repo);
+		settle(&mut s, &mut notes, |s| !s.snap.working.files.is_empty());
+		s.open_file(
+			DiffRequest {
+				path:       String::from("f0.txt"),
+				old_path:   None,
+				scope:      Scope::Unstaged,
+				whitespace: Default::default(),
+			},
+			OpenMode::Diff,
+		);
+		settle(&mut s, &mut notes, |s| s.open.as_ref().is_some_and(|o| o.doc.is_some()));
+		s.load_whole_file();
+		settle(&mut s, &mut notes, |s| s.open.as_ref().is_some_and(|o| o.whole.is_some()));
+		let open = s.open.as_ref().expect("open");
+		assert_eq!(open.error, None, "the diff stands");
+		let file = open.whole.clone().expect("answered").expect("read");
+		assert_eq!(file.text.to_string(), "", "the missing new side is empty");
+		assert_eq!(
+			file
+				.bases
+				.index
+				.as_ref()
+				.map(ToString::to_string)
+				.as_deref(),
+			Some("0\n")
+		);
+	}
+
+	#[test]
+	fn a_failed_whole_sides_read_leaves_the_diff_standing() {
+		let script = Script::default();
+		let mut s = script.session();
+		s.open_file(
+			DiffRequest {
+				path:       String::from("guide.md"),
+				old_path:   None,
+				scope:      Scope::Unstaged,
+				whitespace: Default::default(),
+			},
+			OpenMode::Diff,
+		);
+		s.load_whole_file();
+		let ticket = script.0.ticket.get();
+		let failed = Event::Failed { what: "whole sides".into(), error: String::from("gone") };
+		script.answer(&mut s, ticket, failed);
+		let open = s.open.as_ref().expect("open");
+		assert_eq!(open.error, None, "the diff stands");
+		assert_eq!(open.whole, Some(Err(String::from("gone"))));
 	}
 
 	#[test]

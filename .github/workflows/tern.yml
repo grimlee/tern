@@ -4,10 +4,10 @@ name: Tern
 # Windows; arm64 and x86_64 each) and for Android (arm64) when a release tag
 # `v<version>` is pushed (tools/build/release.sh), and publishes the
 # packages as one build to build.stencil.so (tools/build/upload.sh), where
-# granted Stencil accounts download them. Main pushes build and smoke-test
-# the desktop packages used by the launch gate. Run by hand on a branch it
-# builds without publishing; tags and main runs save the build cache releases
-# start from. The binaries carry $GITHUB_SHA (package-tern.sh): installed
+# granted Stencil accounts download them. Main pushes build three desktop
+# packages to warm release caches. Only release tags on main's history get
+# distribution credentials, run the packaged launch smoke and publish.
+# The binaries carry $GITHUB_SHA (package-tern.sh): installed
 # Tern updates itself to the newest build of another commit from the
 # portable archives (.zip, .tar.gz); people install from the installers: a
 # signed and notarized .dmg on macOS, an Authenticode-signed setup .exe on Windows
@@ -36,8 +36,8 @@ name: Tern
 # `vmon-*/from=stencil-ci`: tools/ci/vmon/stencil_ci_template.py, which
 # bakes the toolchains, SDKs, Docker images and a checkout at the workspace
 # path with every vmon leg's target/ pre-built, hence `clean: false`);
-# linux-arm64 and testflight stay on Blacksmith, which has the arm64 and
-# macOS hosts vmon lacks. The legs run on vmon-large (8 vCPU, 16 GiB):
+# the macOS jobs run on GitHub's runners, which have the hosts vmon lacks.
+# The build legs run on vmon-large (8 vCPU, 16 GiB):
 # a release's ten legs together already saturate the cluster in the `tern`
 # link's ThinLTO, so 16-vCPU legs ran no faster, and at 32 GiB each the
 # ten overcommit the host's memory (one leg's VM was lost three times).
@@ -86,18 +86,23 @@ defaults:
 
 jobs:
    version:
+      if: github.repository == 'stencil-hq/tern'
       runs-on: vmon-small
       outputs:
          version: ${{ steps.version.outputs.version }}
          publish: ${{ steps.version.outputs.publish }}
-         # Only main and release tags populate the web and Blacksmith caches.
+         # Only main and release tags populate the web cache.
          save_cache: ${{ github.ref == 'refs/heads/main' || steps.version.outputs.publish == 'true' }}
          signing: ${{ steps.version.outputs.signing }}
+         sign_windows: ${{ steps.version.outputs.publish == 'true' && steps.version.outputs.signing != 'skip' }}
          ci: ${{ steps.version.outputs.ci }}
          main_push: ${{ steps.version.outputs.main_push }}
          build_matrix: ${{ steps.version.outputs.build_matrix }}
       steps:
-         - uses: actions/checkout@v4
+         - &checkout
+           uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+           with:
+              persist-credentials: false
          # A release tag names the version and publishes; any other ref
          # builds the workspace version for testing. The Windows signing mode
          # and the CI gate are the run's inputs, else the release tag's
@@ -106,25 +111,37 @@ jobs:
            env:
               SIGNING: ${{ inputs.signing }}
               CI_GATE: ${{ inputs.ci }}
+              GH_TOKEN: ${{ github.token }}
            run: |
               signing=$SIGNING
               ci=$CI_GATE
-              release_tag() { [[ $GITHUB_REF == refs/tags/v[0-9]* ]]; }
-              if release_tag && [[ -z $signing || -z $ci ]]; then
-                 # Explicitly, so the annotated tag object is here to read.
+              publish=false
+              if [[ $GITHUB_REF == refs/tags/v[0-9]* ]]; then
+                 # Even emergency releases must come from main. A retag must
+                 # not give an old run the new commit's release instructions.
                  git fetch --quiet --depth=1 origin "+$GITHUB_REF:$GITHUB_REF"
+                 [[ $(git rev-parse "$GITHUB_REF^{commit}") == "$GITHUB_SHA" ]] ||
+                    { echo "::error::release tag moved"; exit 1; }
+                 base=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main?per_page=1" --jq .merge_base_commit.sha)
+                 [[ $base == "$GITHUB_SHA" ]] ||
+                    { echo "::error::release commit is not on main"; exit 1; }
+                 publish=true
+                 version=${GITHUB_REF_NAME#v}
                  if [[ $(git cat-file -t "$GITHUB_REF") == tag ]]; then
                     message=$(git cat-file tag "$GITHUB_REF")
                     signing=${signing:-$(sed -n 's/^Signing: //p' <<<"$message" | tail -n 1)}
                     ci=${ci:-$(sed -n 's/^CI: //p' <<<"$message" | tail -n 1)}
                  fi
+              else
+                 version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
               fi
+              [[ ${#version} -le 64 && $version =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$ ]] ||
+                 { echo "::error::invalid package version"; exit 1; }
               signing=${signing:-best-effort}
               case $signing in
               best-effort | required | skip) ;;
               *) echo "::error::unknown signing mode $signing"; exit 1 ;;
               esac
-              echo "signing=$signing" >>"$GITHUB_OUTPUT"
               echo "Windows signing: $signing"
               ci=${ci:-required}
               case $ci in
@@ -132,36 +149,26 @@ jobs:
               skip) echo "::warning::publishing without the CI gate" ;;
               *) echo "::error::unknown CI gate $ci"; exit 1 ;;
               esac
-              echo "ci=$ci" >>"$GITHUB_OUTPUT"
-              if release_tag; then
-                 version=${GITHUB_REF_NAME#v}
-                 [[ ${#version} -le 64 && $version =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$ ]] ||
-                    { echo "::error::$GITHUB_REF_NAME does not name a version"; exit 1; }
-                 echo "publish=true" >>"$GITHUB_OUTPUT"
-              else
-                 version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
-                 echo "publish=false" >>"$GITHUB_OUTPUT"
-              fi
-              echo "version=$version" >>"$GITHUB_OUTPUT"
               main_push=false
               if [[ $GITHUB_EVENT_NAME == push && $GITHUB_REF == refs/heads/main ]]; then
                  main_push=true
               fi
-              echo "main_push=$main_push" >>"$GITHUB_OUTPUT"
 
-              # Smoke needs these three packages on main. Keep the rest of
-              # the release matrix off main pushes; CI already runs there.
+              # Warm the desktop build caches on main without running the
+              # full release matrix.
               targets=(macos-arm64 windows-x86_64 linux-x86_64)
               if [[ $main_push == false ]]; then
                  targets+=(macos-x86_64 windows-arm64 linux-musl-x86_64 linux-musl-arm64 linux-arm64 android-arm64 android-x86_64)
               fi
-              matrix=$(python3 -c '
-              import json, sys
-              print(json.dumps({"include": [
-                 {"target": t, "os": "blacksmith-16vcpu-ubuntu-2204-arm" if t == "linux-arm64" else "vmon-large/from=stencil-ci"}
-                 for t in sys.argv[1:]
-              ]}))' "${targets[@]}")
-              echo "build_matrix=$matrix" >>"$GITHUB_OUTPUT"
+              matrix=$(python3 -c 'import json, sys; print(json.dumps({"target": sys.argv[1:]}))' "${targets[@]}")
+              {
+                 echo "signing=$signing"
+                 echo "ci=$ci"
+                 echo "publish=$publish"
+                 echo "version=$version"
+                 echo "main_push=$main_push"
+                 echo "build_matrix=$matrix"
+              } >>"$GITHUB_OUTPUT"
    # The CI gate for this commit: `publish` and `testflight-upload` wait for
    # it; the builds run beside it, so a passing release costs no extra time.
    # release.sh and retag push main with the tag, so main's own ci.yml run
@@ -180,8 +187,9 @@ jobs:
       outputs:
          passed: ${{ steps.wait.outputs.passed }}
       steps:
-         - uses: actions/checkout@v4
+         - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
            with:
+              persist-credentials: false
               sparse-checkout: tools/build/await-ci.py
               sparse-checkout-cone-mode: false
          - id: wait
@@ -205,8 +213,9 @@ jobs:
       if: needs.version.outputs.main_push != 'true'
       runs-on: vmon-large/from=stencil-ci
       steps:
-         - uses: actions/checkout@v4
-           with:
+         - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+           with: &warm-checkout
+              persist-credentials: false
               clean: false
 
          # The pinned nightly with its wasm32-unknown-unknown target
@@ -244,7 +253,7 @@ jobs:
 
          - name: Restore the build cache
            id: cache
-           uses: actions/cache/restore@v4
+           uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
            with:
               path: |
                  target
@@ -274,7 +283,7 @@ jobs:
 
          - name: Save the build cache
            if: steps.record.outcome == 'success' && hashFiles('target/.rustc_info.json') != ''
-           uses: actions/cache/save@v4
+           uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
            with:
               path: |
                  target
@@ -283,7 +292,7 @@ jobs:
                  ~/.cargo/git/db
               key: tern-ci-web-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-         - uses: actions/upload-artifact@v4
+         - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
            with:
               name: tern-web
               path: |
@@ -291,7 +300,7 @@ jobs:
                  target/tern-web/pkg/stencil_tern_web_bg.wasm
               if-no-files-found: error
 
-         - uses: actions/upload-artifact@v4
+         - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
            with:
               name: tern-player
               path: |
@@ -302,24 +311,18 @@ jobs:
    build:
       name: Build ${{ matrix.target }}
       needs: version
-      permissions:
-         contents: read
-         # The OIDC token tools/build/codesign.ts reaches the Cloud KMS
-         # signing key with (Windows legs of a release).
-         id-token: write
+      env:
+         VERSION: ${{ needs.version.outputs.version }}
+         TARGET: ${{ matrix.target }}
+         SIGN_WINDOWS: ${{ startsWith(matrix.target, 'windows-') && needs.version.outputs.sign_windows == 'true' }}
       strategy:
          fail-fast: false
          matrix: ${{ fromJSON(needs.version.outputs.build_matrix) }}
-      runs-on: ${{ matrix.os }}
+      runs-on: vmon-large/from=stencil-ci
       steps:
-         - uses: useblacksmith/checkout@v1
-           if: startsWith(matrix.os, 'blacksmith-')
-
          # Over stencil-ci's pre-built checkout, keeping its target/.
-         - uses: actions/checkout@v4
-           if: ${{ !startsWith(matrix.os, 'blacksmith-') }}
-           with:
-              clean: false
+         - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+           with: *warm-checkout
 
          # stencil-ci carries the cross toolchains: LLVM (clang, lld,
          # ld64.lld, lld-link, llvm-rc, llvm-objcopy), the macOS disk image's
@@ -332,45 +335,21 @@ jobs:
            run: echo /usr/lib/llvm-20/bin >>"$GITHUB_PATH"
 
          # The pinned nightly, components and targets of rust-toolchain.toml
-         # (glibc legs install it inside their container).
+         # (linux-x86_64 installs it inside its container).
          - name: Install Rust
-           if: ${{ !startsWith(matrix.target, 'linux-') || startsWith(matrix.target, 'linux-musl-') }}
+           if: matrix.target != 'linux-x86_64'
            run: rustup toolchain install
 
-         # vmon legs start from stencil-ci's pre-built target/ (every vmon
-         # leg's, glibc legs' container one in target/almalinux), which
+         # The legs start from stencil-ci's pre-built target/ (every leg's,
+         # linux-x86_64's container one in target/almalinux), which
          # .cargo/config.toml's checksum freshness reuses: a build recompiles
-         # only the crates changed since the template's commit. Blacksmith
-         # legs restore the newest target directory and Cargo registry a
-         # main or release tag run saved, with the mtimes recorded with
-         # it; only with Blacksmith's per-branch cache isolation off
-         # (dashboard settings) does a release read an earlier release's.
-         - name: Restore the build cache
-           if: startsWith(matrix.os, 'blacksmith-')
-           uses: actions/cache/restore@v4
-           with:
-              path: |
-                 target
-                 ~/.cargo/registry/index
-                 ~/.cargo/registry/cache
-                 ~/.cargo/git/db
-              key: tern-ci-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
-              restore-keys: |
-                 tern-ci-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
-                 tern-ci-${{ matrix.target }}-
-
-         # The checkout dates every file now, so each build script watching a
-         # file would rerun and rebuild everything above it; files unchanged
-         # since the restored cache was built get their mtimes back instead.
-         - name: Restore unchanged files' mtimes
-           if: startsWith(matrix.os, 'blacksmith-')
-           run: tools/build/cache-mtimes.py apply
+         # only the crates changed since the template's commit.
 
          # The Developer ID identity (PKCS #12) and the App Store Connect API
          # key as files; package-tern.sh signs, notarizes and staples with
          # them through rcodesign.
          - name: Write the signing keys
-           if: startsWith(matrix.target, 'macos-')
+           if: needs.version.outputs.publish == 'true' && startsWith(matrix.target, 'macos-')
            env:
               MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
               APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
@@ -387,18 +366,11 @@ jobs:
          # an update only when it is signed with the key of what is
          # installed, so a release never goes out debug-signed.
          - name: Write the Android signing key
-           if: startsWith(matrix.target, 'android-')
+           if: needs.version.outputs.publish == 'true' && startsWith(matrix.target, 'android-')
            env:
               ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
            run: |
-              if [[ -z $ANDROID_KEYSTORE ]]; then
-                 if [[ "${{ needs.version.outputs.publish }}" == true ]]; then
-                    echo "::error::the ANDROID_KEYSTORE secret is unset: a release APK needs Tern's release key"
-                    exit 1
-                 fi
-                 echo "::warning::the ANDROID_KEYSTORE secret is unset: the APK is debug-signed"
-                 exit 0
-              fi
+              : "${ANDROID_KEYSTORE:?a release APK requires the Android signing key}"
               umask 077
               printf '%s' "$ANDROID_KEYSTORE" | base64 --decode >"$RUNNER_TEMP/android.p12"
               echo "TERN_ANDROID_KEYSTORE=$RUNNER_TEMP/android.p12" >>"$GITHUB_ENV"
@@ -408,7 +380,7 @@ jobs:
          # (tools/android/build.sh), without it the app is told the build has
          # no push service.
          - name: Write the Firebase configuration
-           if: startsWith(matrix.target, 'android-')
+           if: needs.version.outputs.publish == 'true' && startsWith(matrix.target, 'android-')
            env:
               ANDROID_GOOGLE_SERVICES: ${{ secrets.ANDROID_GOOGLE_SERVICES }}
            run: |
@@ -427,73 +399,38 @@ jobs:
          # Tern Tray (the menu bar icon).
          - name: Build and package
            env:
-              MACOS_SIGN_P12_PASSWORD: ${{ startsWith(matrix.target, 'macos-') && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
-              APPLE_API_KEY_ID: ${{ startsWith(matrix.target, 'macos-') && secrets.APPLE_API_KEY_ID || '' }}
-              APPLE_API_ISSUER_ID: ${{ startsWith(matrix.target, 'macos-') && secrets.APPLE_API_ISSUER_ID || '' }}
-              TERN_ANDROID_KEYSTORE_PASSWORD: ${{ startsWith(matrix.target, 'android-') && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
-              TERN_WINDOWS_PAYLOAD_DIR: ${{ startsWith(matrix.target, 'windows-') && needs.version.outputs.publish == 'true' && format('{0}/tern', runner.temp) || '' }}
-           run: tools/build/package-tern.sh "${{ matrix.target }}" "${{ needs.version.outputs.version }}" dist
-
-         # A release's Windows payload (TERN_WINDOWS_PAYLOAD_DIR): the GUI app
-         # and the console launcher a typed `tern` runs, signed before they
-         # are archived. With signing best-effort (the default), here and
-         # below, a Cloud KMS or timestamp authority failure leaves the files
-         # unsigned instead of blocking the release; required fails it, skip
-         # signs nothing. codesign.ts replaces a file only after checking its
-         # signature. stencil-ci supplies Bun; codesign.ts and
-         # codesign-chain.pem are vendored from oh-my-pi's scripts/. Signed
-         # here rather than after the CI gate: only `publish` ships, and it
-         # still waits for the gate.
-         - name: Sign and verify tern.exe and tern.com
-           if: startsWith(matrix.target, 'windows-') && needs.version.outputs.publish == 'true' && needs.version.outputs.signing != 'skip'
-           continue-on-error: ${{ needs.version.outputs.signing != 'required' }}
-           run: bun tools/build/codesign.ts sign "$RUNNER_TEMP/tern/tern.exe" "$RUNNER_TEMP/tern/tern.com"
-
-         - name: Archive the release payload
-           if: startsWith(matrix.target, 'windows-') && needs.version.outputs.publish == 'true'
-           working-directory: ${{ runner.temp }}
-           run: zip -qr -X "$GITHUB_WORKSPACE/dist/Tern-${{ needs.version.outputs.version }}-${{ matrix.target }}.zip" tern
-
-         # The per-user installer around the leg's portable package: Inno
-         # Setup under Wine in stencil-ci's amake/innosetup image, which
-         # compiles for either architecture.
-         - name: Build the installer
-           if: startsWith(matrix.target, 'windows-')
+              MACOS_SIGN_P12_PASSWORD: ${{ needs.version.outputs.publish == 'true' && startsWith(matrix.target, 'macos-') && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
+              APPLE_API_KEY_ID: ${{ needs.version.outputs.publish == 'true' && startsWith(matrix.target, 'macos-') && secrets.APPLE_API_KEY_ID || '' }}
+              APPLE_API_ISSUER_ID: ${{ needs.version.outputs.publish == 'true' && startsWith(matrix.target, 'macos-') && secrets.APPLE_API_ISSUER_ID || '' }}
+              TERN_ANDROID_KEYSTORE_PASSWORD: ${{ needs.version.outputs.publish == 'true' && startsWith(matrix.target, 'android-') && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
            run: |
-              version="${{ needs.version.outputs.version }}" target="${{ matrix.target }}"
-              tools/build/package-tern-setup.sh "dist/Tern-$version-$target.zip" "$version" "${target#windows-}" dist
+              if [[ $SIGN_WINDOWS == true ]]; then export TERN_WINDOWS_PAYLOAD_DIR=$RUNNER_TEMP/tern; fi
+              tools/build/package-tern.sh "$TARGET" "$VERSION" dist
 
-         - name: Sign and verify the installer
-           if: startsWith(matrix.target, 'windows-') && needs.version.outputs.publish == 'true' && needs.version.outputs.signing != 'skip'
-           continue-on-error: ${{ needs.version.outputs.signing != 'required' }}
-           run: bun tools/build/codesign.ts sign "dist/Tern-${{ needs.version.outputs.version }}-${{ matrix.target }}-setup.exe"
+         - name: Remove distribution credentials
+           if: always() && needs.version.outputs.publish == 'true' && (startsWith(matrix.target, 'macos-') || startsWith(matrix.target, 'android-'))
+           run: rm -f "$RUNNER_TEMP"/{identity.p12,notary.p8,android.p12,google-services.json}
 
-         # Never publish a partial build with the previous tree's mtimes.
-         - name: Record the cache's source tree
-           id: record
-           if: needs.version.outputs.save_cache == 'true' && startsWith(matrix.os, 'blacksmith-')
-           run: tools/build/cache-mtimes.py record
-
-         - name: Own the container build cache
-           if: steps.record.outcome == 'success' && hashFiles('target/almalinux/cargo/env') != ''
-           run: sudo chown -R "$(id -u):$(id -g)" target/almalinux
-
-         - name: Save the build cache
-           if: steps.record.outcome == 'success' && hashFiles('target/.rustc_info.json', 'target/almalinux/.rustc_info.json') != ''
-           uses: actions/cache/save@v4
+         # The signing job alone gets OIDC. Its input deliberately doesn't
+         # match the publisher's tern-* artifact filter.
+         - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+           if: env.SIGN_WINDOWS == 'true'
            with:
-              path: |
-                 target
-                 ~/.cargo/registry/index
-                 ~/.cargo/registry/cache
-                 ~/.cargo/git/db
-              key: tern-ci-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
+              name: unsigned-${{ matrix.target }}
+              path: ${{ runner.temp }}/tern
+              if-no-files-found: error
+              retention-days: 1
+
+         - name: Build the installer
+           if: startsWith(matrix.target, 'windows-') && env.SIGN_WINDOWS != 'true'
+           run: &installer tools/build/package-tern-setup.sh "dist/Tern-$VERSION-$TARGET.zip" "$VERSION" "${TARGET#windows-}" dist
 
          # macOS: the .zip installed Terns update from and the .dmg people
          # install from; Windows the .zip and the setup .exe; Android the
          # .apk; elsewhere the portable package alone.
-         - uses: actions/upload-artifact@v4
-           with:
+         - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+           if: env.SIGN_WINDOWS != 'true'
+           with: &packages
               name: tern-${{ matrix.target }}
               path: |
                  dist/Tern-${{ needs.version.outputs.version }}-${{ matrix.target }}.*
@@ -501,18 +438,64 @@ jobs:
               if-no-files-found: error
               compression-level: 0
 
-         - uses: actions/upload-artifact@v4
+         - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
            with:
               name: tern-symbols-${{ matrix.target }}
               path: dist/Tern-${{ needs.version.outputs.version }}-${{ matrix.target }}-symbols.*
               if-no-files-found: error
               compression-level: 0
 
+   # No Cargo builds or tests in the job authorized to sign through Cloud KMS.
+   sign-windows:
+      name: Sign ${{ matrix.target }}
+      needs: [version, build]
+      if: needs.version.outputs.sign_windows == 'true'
+      runs-on: vmon-large/from=stencil-ci
+      permissions:
+         contents: read
+         id-token: write
+      strategy:
+         fail-fast: false
+         matrix:
+            target: [windows-x86_64, windows-arm64]
+      env:
+         VERSION: ${{ needs.version.outputs.version }}
+         TARGET: ${{ matrix.target }}
+      steps:
+         - *checkout
+         - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+           with:
+              name: unsigned-${{ matrix.target }}
+              path: ${{ runner.temp }}/tern
+
+         # Best-effort keeps the original files if signing or verification fails.
+         - name: Sign and verify tern.exe and tern.com
+           continue-on-error: ${{ needs.version.outputs.signing != 'required' }}
+           run: bun tools/build/codesign.ts sign "$RUNNER_TEMP/tern/tern.exe" "$RUNNER_TEMP/tern/tern.com"
+
+         - name: Archive the release payload
+           run: |
+              mkdir -p dist
+              (cd "$RUNNER_TEMP" && zip -qr -X "$GITHUB_WORKSPACE/dist/Tern-$VERSION-$TARGET.zip" tern)
+
+         - name: Build the installer
+           run: *installer
+
+         - name: Sign and verify the installer
+           continue-on-error: ${{ needs.version.outputs.signing != 'required' }}
+           run: bun tools/build/codesign.ts sign "dist/Tern-$VERSION-$TARGET-setup.exe"
+
+         - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+           with: *packages
+
    # Launch the archives installed Terns update from, without rebuilding.
    smoke:
       name: Smoke ${{ matrix.leg }}
-      needs: [version, build]
-      if: needs.version.outputs.ci != 'skip'
+      needs: [version, build, sign-windows]
+      if: >-
+         ${{ !cancelled() && needs.version.outputs.publish == 'true' && needs.version.outputs.ci != 'skip'
+         && needs.build.result == 'success'
+         && (needs.version.outputs.sign_windows == 'false' || needs.sign-windows.result == 'success') }}
       strategy:
          fail-fast: false
          matrix:
@@ -522,8 +505,9 @@ jobs:
                - { leg: sway-vulkan, target: linux-x86_64, os: ubuntu-latest, display: sway, api: vulkan }
                - { leg: sway-gl, target: linux-x86_64, os: ubuntu-latest, display: sway, api: gl }
                - { leg: x11-vulkan, target: linux-x86_64, os: ubuntu-latest, display: x11, api: vulkan }
+               - { leg: weston-vulkan-arm64, target: linux-arm64, os: ubuntu-22.04-arm, display: weston, api: vulkan }
                - { leg: windows-warp, target: windows-x86_64, os: windows-latest, api: d3d11, gpu: cpu, adapter: 'Microsoft Basic Render Driver.*Direct3D 11' }
-               - { leg: macos-metal, target: macos-arm64, os: blacksmith-12vcpu-macos-26, api: metal, adapter: '\(Metal[),]' }
+               - { leg: macos-metal, target: macos-arm64, os: macos-26, api: metal, adapter: '\(Metal[),]' }
       runs-on: ${{ matrix.os }}
       timeout-minutes: 12
       defaults:
@@ -533,8 +517,8 @@ jobs:
          VERSION: ${{ needs.version.outputs.version }}
          TARGET: ${{ matrix.target }}
       steps:
-         - uses: actions/checkout@v4
-         - uses: actions/download-artifact@v4
+         - *checkout
+         - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
            with:
               name: tern-${{ matrix.target }}
               path: smoke-download
@@ -551,7 +535,7 @@ jobs:
            if: runner.os == 'Windows'
            shell: pwsh
            run: Expand-Archive -LiteralPath "smoke-download/Tern-$($env:VERSION)-$($env:TARGET).zip" -DestinationPath smoke-package
-         - uses: oven-sh/setup-bun@v2
+         - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
            if: runner.os != 'Linux'
            with:
               bun-version: 1.4.5
@@ -562,7 +546,7 @@ jobs:
               STENCIL_GPU_API: ${{ matrix.api }}
               SMOKE_EXPECT_GPU: ${{ matrix.adapter }}
            run: bun tools/smoke/launch.ts smoke-package smoke-logs
-         - uses: actions/upload-artifact@v4
+         - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
            if: ${{ !cancelled() }}
            with:
               name: smoke-logs-${{ matrix.leg }}
@@ -573,10 +557,11 @@ jobs:
    # `ci` is skipped when main's run gated the commit.
    publish:
       name: Publish to build.stencil.so
-      needs: [version, web, build, main-ci, ci, smoke]
+      needs: [version, web, build, sign-windows, main-ci, ci, smoke]
       if: >-
          ${{ !cancelled() && needs.version.outputs.publish == 'true'
          && needs.web.result == 'success' && needs.build.result == 'success'
+         && (needs.version.outputs.sign_windows == 'false' || needs.sign-windows.result == 'success')
          && (needs.version.outputs.ci == 'skip' || (needs.smoke.result == 'success'
          && needs.main-ci.result == 'success'
          && (needs.main-ci.outputs.passed == 'true' || needs.ci.result == 'success'))) }}
@@ -589,11 +574,11 @@ jobs:
          # tools/build/codesign.ts reaches the Cloud KMS signing key with.
          id-token: write
       steps:
-         - uses: actions/checkout@v4
+         - *checkout
 
          # The packages, the web client's and the pane player's files; only
          # Tern-<version>-* are packages.
-         - uses: actions/download-artifact@v4
+         - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
            with:
               pattern: tern-*
               path: dist
@@ -610,14 +595,15 @@ jobs:
          # web files), checked against the keys Tern pins; any failure there
          # fails the release (installed Terns would refuse the build).
          - name: Upload
+           env:
+              VERSION: ${{ needs.version.outputs.version }}
            run: |
-              version="${{ needs.version.outputs.version }}"
-              awk -v head="## $version" '$0 == head { on = 1; next } on && /^## / { exit } on' \
+              awk -v head="## $VERSION" '$0 == head { on = 1; next } on && /^## / { exit } on' \
                  app/tern/CHANGELOG.md >dist/notes.md
               export BUILD_NOTES=dist/notes.md
               specs=()
-              for file in dist/Tern-"$version"-*; do
-                 target=${file#dist/Tern-"$version"-}
+              for file in dist/Tern-"$VERSION"-*; do
+                 target=${file#dist/Tern-"$VERSION"-}
                  kind=archive
                  case $target in
                  *.dmg | *-setup.exe | *.apk) kind=installer ;;
@@ -637,7 +623,7 @@ jobs:
                  dist/tern_player.js:web:wasm32:web
                  dist/tern_player_bg.wasm:web:wasm32:web
               )
-              tools/build/upload.sh tern "$version" "${specs[@]}"
+              tools/build/upload.sh tern "$VERSION" "${specs[@]}"
 
    # Tern for iPhone and iPad (tools/ios/testflight.sh), on macOS: the asset
    # catalog compiler and codesign run nowhere else. Signed for the App
@@ -649,16 +635,18 @@ jobs:
       name: Build for TestFlight
       needs: version
       if: needs.version.outputs.main_push != 'true'
-      runs-on: blacksmith-12vcpu-macos-26
+      runs-on: xcode-27
       steps:
-         - uses: useblacksmith/checkout@v1
+         - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+           with:
+              persist-credentials: false
 
-         # testflight.sh uploads with Xcode 27's altool; the runner defaults
-         # to Xcode 26. Betas and release candidates don't count: App Store
-         # Connect refuses what they build.
+         # The newest Xcode 27 release. Betas and release candidates don't
+         # count: App Store Connect refuses what they build. The image links
+         # a candidate under its release's name, so names are resolved first.
          - name: Select Xcode 27
            run: |
-              xcode=$(printf '%s\n' /Applications/Xcode_27*.app |
+              xcode=$(realpath /Applications/Xcode_27*.app |
                  grep -E '/Xcode_27(\.[0-9]+)*\.app$' | sort -V | tail -n 1 || true)
               if [[ -z $xcode ]]; then
                  echo "::error::no Xcode 27 release on this runner"
@@ -668,23 +656,6 @@ jobs:
 
          - name: Install Rust
            run: rustup toolchain install
-
-         # As the build job's.
-         - name: Restore the build cache
-           uses: actions/cache/restore@v4
-           with:
-              path: |
-                 target
-                 ~/.cargo/registry/index
-                 ~/.cargo/registry/cache
-                 ~/.cargo/git/db
-              key: tern-ci-ios-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
-              restore-keys: |
-                 tern-ci-ios-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
-                 tern-ci-ios-
-
-         - name: Restore unchanged files' mtimes
-           run: tools/build/cache-mtimes.py apply
 
          # The Apple Distribution identity (PKCS #12) in a keychain of the
          # job's own, which codesign searches; the App Store Connect
@@ -696,6 +667,7 @@ jobs:
          # notifications then show the gateway's fallback text, the Live
          # Activity nothing, and Tern is not in the share sheet.
          - name: Write the signing keys
+           if: needs.version.outputs.publish == 'true'
            env:
               IOS_DISTRIBUTION_P12: ${{ secrets.IOS_DISTRIBUTION_P12 }}
               IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
@@ -759,44 +731,33 @@ jobs:
          - name: Build
            env:
               TERN_IOS_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
-           run: tools/ios/testflight.sh "${{ needs.version.outputs.version }}" dist
+              VERSION: ${{ needs.version.outputs.version }}
+              PUBLISH: ${{ needs.version.outputs.publish }}
+           run: |
+              args=()
+              if [[ $PUBLISH != true ]]; then args+=(--unsigned); fi
+              tools/ios/testflight.sh "$VERSION" dist "${args[@]}"
 
-         - name: Record the cache's source tree
-           id: record
-           if: needs.version.outputs.save_cache == 'true'
-           run: tools/build/cache-mtimes.py record
+         - name: Delete the signing keys
+           if: always() && needs.version.outputs.publish == 'true'
+           run: |
+              security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+              rm -f "$RUNNER_TEMP"/{distribution.p12,tern{,-notify,-activity,-share}.mobileprovision}
 
-         - name: Save the build cache
-           if: steps.record.outcome == 'success' && hashFiles('target/.rustc_info.json') != ''
-           uses: actions/cache/save@v4
-           with:
-              path: |
-                 target
-                 ~/.cargo/registry/index
-                 ~/.cargo/registry/cache
-                 ~/.cargo/git/db
-              key: tern-ci-ios-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
-
-         - uses: actions/upload-artifact@v4
+         - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
            with:
               name: testflight
               path: dist/Tern-${{ needs.version.outputs.version }}-ios.ipa
               if-no-files-found: error
+              retention-days: 1
               compression-level: 0
 
-         - uses: actions/upload-artifact@v4
+         - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
            with:
               name: testflight-symbols
               path: dist/Tern-${{ needs.version.outputs.version }}-ios-symbols.zip
               if-no-files-found: error
               compression-level: 0
-
-         # The keychain and keys go with the job, whatever its outcome.
-         - name: Delete the signing keys
-           if: always()
-           run: |
-              security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
-              rm -f "$RUNNER_TEMP"/{distribution.p12,tern.mobileprovision}
 
    # A release tag's .ipa to App Store Connect, which hands it to TestFlight's
    # testers once processed: only after the CI gate passed, as `publish`.
@@ -811,20 +772,22 @@ jobs:
          && (needs.version.outputs.ci == 'skip' || (needs.main-ci.result == 'success'
          && (needs.main-ci.outputs.passed == 'true' || needs.ci.result == 'success'))) }}
       needs: [version, testflight, main-ci, ci]
-      runs-on: blacksmith-12vcpu-macos-26
+      runs-on: xcode-27
       steps:
-         - uses: actions/download-artifact@v4
+         - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
            with:
               name: testflight
               path: dist
 
          - name: Upload
            env:
+              VERSION: ${{ needs.version.outputs.version }}
               APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
               APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
               APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
            run: |
-              xcode=$(printf '%s\n' /Applications/Xcode_27*.app |
+              # A release, as `testflight` selects it.
+              xcode=$(realpath /Applications/Xcode_27*.app |
                  grep -E '/Xcode_27(\.[0-9]+)*\.app$' | sort -V | tail -n 1 || true)
               if [[ -z $xcode ]]; then
                  echo "::error::no Xcode 27 release on this runner"
@@ -834,5 +797,5 @@ jobs:
               (umask 077 && mkdir -p "$keys" && printf '%s' "$APPLE_API_KEY_P8" >"$keys/AuthKey_$APPLE_API_KEY_ID.p8")
               trap 'rm -rf "$keys"' EXIT
               DEVELOPER_DIR=$xcode/Contents/Developer API_PRIVATE_KEYS_DIR=$keys xcrun altool \
-                 --upload-package "dist/Tern-${{ needs.version.outputs.version }}-ios.ipa" \
+                 --upload-package "dist/Tern-$VERSION-ios.ipa" \
                  --api-key "$APPLE_API_KEY_ID" --api-issuer "$APPLE_API_ISSUER_ID"

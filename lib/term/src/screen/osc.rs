@@ -528,6 +528,7 @@ impl Screen {
 					// before the prompt's row is marked (an unwrapped one
 					// moves the cursor).
 					self.lens_finish(0);
+					self.lens_clamp_before_prompt();
 					// The previous command's output ended here. Its input
 					// modes go back only when the shell does not report ends.
 					self.finish_command(0, !self.shell.ends_reported);

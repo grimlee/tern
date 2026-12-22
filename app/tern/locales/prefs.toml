@@ -3915,6 +3915,12 @@ vi = "Điều gì xảy ra khi di chuyển tiêu điểm qua rìa của một th
 zh-Hans = "设置尝试将焦点移出标签页边缘时的行为。"
 zh-Hant = "設定嘗試將焦點移出分頁邊緣時的行為。"
 
+[prefs.pages.focus_follows_mouse]
+en = "Focus follows mouse"
+
+[prefs.pages.moving_the_mouse_over_a_pane_focuses]
+en = "Moving the mouse over a pane focuses the pane, without a click."
+
 [prefs.pages.stay]
 en = "Stay"
 ar = "البقاء في المكان"
@@ -19755,6 +19761,96 @@ vi = "Đánh số thẻ bên trên mọi phiên"
 zh-Hans = "跨会话统一编号侧边标签页"
 zh-Hant = "跨工作階段統一編號側邊分頁"
 
+[prefs.appearance.show_agent_activity_in_tabs]
+en = "Show agent activity in tabs"
+ar = "إظهار نشاط الوكيل في علامات التبويب"
+bg = "Показване на дейността на агента в разделите"
+bn = "ট্যাবে এজেন্টের কাজ দেখান"
+cs = "Zobrazovat činnost agenta v kartách"
+da = "Vis agentens aktivitet i faner"
+de = "Agentenaktivität in Tabs anzeigen"
+el = "Εμφάνιση δραστηριότητας του πράκτορα στις καρτέλες"
+es = "Mostrar la actividad del agente en las pestañas"
+et = "Näita agendi tegevust vahekaartidel"
+fa = "نمایش فعالیت عامل در زبانه‌ها"
+fi = "Näytä agentin toiminta välilehdillä"
+fil = "Ipakita ang ginagawa ng agent sa mga tab"
+fr = "Afficher l’activité de l’agent dans les onglets"
+he = "הצגת פעילות הסוכן בלשוניות"
+hi = "टैब में एजेंट की गतिविधि दिखाएँ"
+hr = "Prikaži aktivnost agenta na karticama"
+hu = "Az ügynök tevékenységének megjelenítése a lapokon"
+id = "Tampilkan aktivitas agen di tab"
+it = "Mostra l’attività dell’agente nelle schede"
+ja = "タブにエージェントの作業内容を表示"
+kk = "Қойындыларда агенттің әрекетін көрсету"
+ko = "탭에 에이전트 활동 표시"
+lt = "Rodyti agento veiklą kortelėse"
+ms = "Tunjukkan aktiviti ejen dalam tab"
+nb = "Vis agentaktivitet i faner"
+nl = "Agentactiviteit in tabbladen tonen"
+pl = "Pokazuj aktywność agenta na kartach"
+pt-BR = "Mostrar a atividade do agente nas abas"
+pt-PT = "Mostrar a atividade do agente nos separadores"
+ro = "Afișează activitatea agentului în file"
+ru = "Показывать действия агента во вкладках"
+si = "ටැබ්වල නියෝජිතයාගේ ක්‍රියාකාරකම පෙන්වන්න"
+sk = "Zobrazovať činnosť agenta na kartách"
+sr = "Прикажи активност агента на картицама"
+sv = "Visa agentens aktivitet i flikar"
+th = "แสดงสิ่งที่เอเจนต์กำลังทำบนแท็บ"
+tr = "Sekmelerde ajan etkinliğini göster"
+uk = "Показувати дії агента у вкладках"
+ur = "ٹیبز میں ایجنٹ کی سرگرمی دکھائیں"
+vi = "Hiện hoạt động của tác tử trên thẻ"
+zh-Hans = "在标签页中显示智能体活动"
+zh-Hant = "在分頁中顯示代理程式活動"
+
+[prefs.appearance.under_a_tab_s_name_what_its_agent_says]
+en = "Under a tab's name, what its agent says it is doing while it works or waits on you. Side tabs and the Rail layout show it."
+ar = "يظهر تحت اسم علامة التبويب ما يقول الوكيل إنه يفعله أثناء عمله أو انتظاره لك. تعرضه علامات التبويب الجانبية وتخطيط Rail."
+bg = "Под името на раздела се показва какво казва агентът, че прави, докато работи или ви чака. Показва се в страничните раздели и в оформлението Rail."
+bn = "ট্যাবের নামের নিচে এজেন্ট কাজ করার সময় বা আপনার অপেক্ষায় থাকার সময় যা করছে বলে জানায় তা দেখায়। পাশের ট্যাব ও Rail লেআউটে দেখা যায়।"
+cs = "Pod názvem karty se zobrazuje, co agent podle svých slov dělá, když pracuje nebo na vás čeká. Zobrazuje se v bočních kartách a v rozložení Rail."
+da = "Under fanens navn vises det, agenten siger, den laver, mens den arbejder eller venter på dig. Vises i fanerne i siden og i layoutet Rail."
+de = "Unter dem Namen eines Tabs steht, was sein Agent nach eigener Angabe gerade tut, während er arbeitet oder auf dich wartet. Seitliche Tabs und das Layout Rail zeigen es."
+el = "Κάτω από το όνομα μιας καρτέλας εμφανίζεται τι λέει ο πράκτοράς της ότι κάνει όσο δουλεύει ή σας περιμένει. Φαίνεται στις πλαϊνές καρτέλες και στη διάταξη Rail."
+es = "Bajo el nombre de una pestaña, lo que su agente dice que está haciendo mientras trabaja o te espera. Se muestra en las pestañas laterales y en el diseño Rail."
+et = "Vahekaardi nime all on kirjas, mida selle agent ütleb end tegevat, kui ta töötab või sind ootab. Näha külgmistel vahekaartidel ja paigutuses Rail."
+fa = "زیر نام زبانه، آنچه عامل آن می‌گوید هنگام کار یا انتظار برای شما انجام می‌دهد نمایش داده می‌شود. در زبانه‌های کناری و چیدمان Rail دیده می‌شود."
+fi = "Välilehden nimen alla näkyy, mitä sen agentti kertoo tekevänsä työskennellessään tai odottaessaan sinua. Näkyy sivun välilehdillä ja Rail-asettelussa."
+fil = "Sa ilalim ng pangalan ng tab, ang sinasabi ng agent nito na ginagawa niya habang gumagana o naghihintay sa iyo. Makikita ito sa mga tab sa gilid at sa layout na Rail."
+fr = "Sous le nom d’un onglet, ce que son agent dit faire pendant qu’il travaille ou vous attend. Visible dans les onglets latéraux et la disposition Rail."
+he = "מתחת לשם הלשונית מופיע מה שהסוכן שלה אומר שהוא עושה בזמן שהוא עובד או ממתין לך. מוצג בלשוניות הצד ובפריסת Rail."
+hi = "टैब के नाम के नीचे वह दिखता है जो उसका एजेंट काम करते समय या आपका इंतज़ार करते समय कहता है कि वह कर रहा है। बगल के टैब और Rail लेआउट में दिखता है।"
+hr = "Ispod naziva kartice prikazuje se što njezin agent kaže da radi dok radi ili vas čeka. Prikazuje se na bočnim karticama i u rasporedu Rail."
+hu = "A lap neve alatt az látszik, amit az ügynöke mond arról, mit csinál, miközben dolgozik vagy rád vár. Az oldalsó lapokon és a Rail elrendezésben jelenik meg."
+id = "Di bawah nama tab, apa yang dikatakan agennya sedang dikerjakan saat bekerja atau menunggu Anda. Tampil di tab samping dan tata letak Rail."
+it = "Sotto il nome di una scheda, ciò che il suo agente dice di fare mentre lavora o ti aspetta. Compare nelle schede laterali e nel layout Rail."
+ja = "タブ名の下に、エージェントが作業中またはあなたの応答待ちの間に報告している作業内容を表示します。サイドタブと Rail レイアウトで表示されます。"
+kk = "Қойынды атауының астында агент жұмыс істеп жатқанда немесе сізді күткенде не істеп жатқанын көрсетеді. Бүйірдегі қойындыларда және Rail орналасуында көрінеді."
+ko = "탭 이름 아래에 에이전트가 작업 중이거나 사용자를 기다리는 동안 하고 있다고 알리는 내용을 표시합니다. 측면 탭과 Rail 레이아웃에 표시됩니다."
+lt = "Po kortelės pavadinimu rodoma, ką jos agentas sako darantis, kol dirba ar laukia jūsų. Rodoma šoninėse kortelėse ir Rail išdėstyme."
+ms = "Di bawah nama tab, apa yang dikatakan ejennya sedang dibuat semasa bekerja atau menunggu anda. Dipaparkan pada tab sisi dan susun atur Rail."
+nb = "Under fanens navn vises det agenten sier den gjør mens den jobber eller venter på deg. Vises i sidefanene og i Rail-oppsettet."
+nl = "Onder de naam van een tabblad staat wat de agent zegt te doen terwijl hij werkt of op je wacht. Zichtbaar in tabbladen aan de zijkant en in de indeling Rail."
+pl = "Pod nazwą karty widać, co według agenta robi, gdy pracuje lub czeka na ciebie. Widoczne na kartach bocznych i w układzie Rail."
+pt-BR = "Abaixo do nome da aba, o que o agente diz estar fazendo enquanto trabalha ou espera por você. Aparece nas abas laterais e no layout Rail."
+pt-PT = "Por baixo do nome do separador, o que o agente diz estar a fazer enquanto trabalha ou espera por si. Aparece nos separadores laterais e na disposição Rail."
+ro = "Sub numele filei apare ce spune agentul că face în timp ce lucrează sau te așteaptă. Se vede în filele laterale și în aspectul Rail."
+ru = "Под названием вкладки показывается, чем, по словам агента, он занят, пока работает или ждёт вас. Видно в боковых вкладках и в раскладке Rail."
+si = "ටැබයේ නම යටතේ, එහි නියෝජිතයා වැඩ කරන විට හෝ ඔබ එනතුරු සිටින විට කරන බව පවසන දේ පෙන්වයි. පැති ටැබ් සහ Rail පිරිසැලසුමේ පෙන්වයි."
+sk = "Pod názvom karty sa zobrazuje, čo podľa agenta práve robí, keď pracuje alebo na vás čaká. Zobrazuje sa na bočných kartách a v rozložení Rail."
+sr = "Испод назива картице приказује се шта њен агент каже да ради док ради или вас чека. Видљиво на бочним картицама и у распореду Rail."
+sv = "Under flikens namn visas vad agenten säger att den gör medan den arbetar eller väntar på dig. Visas i sidoflikarna och i layouten Rail."
+th = "ใต้ชื่อแท็บจะแสดงสิ่งที่เอเจนต์บอกว่ากำลังทำขณะทำงานหรือรอคุณ แสดงบนแท็บด้านข้างและเลย์เอาต์ Rail"
+tr = "Sekme adının altında, ajanın çalışırken veya seni beklerken ne yaptığını söylediği görünür. Yan sekmelerde ve Rail düzeninde gösterilir."
+uk = "Під назвою вкладки показано, що, за словами агента, він робить, поки працює або чекає на вас. Видно в бічних вкладках і в макеті Rail."
+ur = "ٹیب کے نام کے نیچے وہ دکھتا ہے جو اس کا ایجنٹ کام کرتے یا آپ کا انتظار کرتے وقت بتاتا ہے کہ وہ کر رہا ہے۔ سائیڈ ٹیبز اور Rail لے آؤٹ میں دکھتا ہے۔"
+vi = "Bên dưới tên thẻ là điều tác tử cho biết nó đang làm khi làm việc hoặc chờ bạn. Hiển thị ở thẻ bên và bố cục Rail."
+zh-Hans = "在标签页名称下方显示其智能体在工作或等待你时所报告的当前工作。在侧边标签页和 Rail 布局中显示。"
+zh-Hant = "在分頁名稱下方顯示其代理程式在工作或等待你時所回報的目前工作。在側邊分頁和 Rail 版面配置中顯示。"
+
 [prefs.appearance.tab_numbers_and_their_shortcuts_count_every]
 en = "Tab numbers and their shortcuts count every session's tabs down the side as one list, so a number always means the same tab; off, they count the current session's tabs."
 ar = "يُرقّم هذا الخيار علامات التبويب الجانبية في جميع الجلسات كقائمة واحدة، ويضبط اختصاراتها تبعًا لذلك، فيشير كل رقم دائمًا إلى علامة التبويب نفسها. عند تعطيله، يقتصر الترقيم على الجلسة الحالية."
@@ -25792,7 +25888,7 @@ zh-Hans = "以 ACP 聊天打开智能体命令"
 zh-Hant = "以 ACP 聊天開啟智慧代理命令"
 
 [prefs.agents.typing_claude_codex_copilot_or_agy_in_a]
-en = "Typing claude, codex, copilot or agy in a new Tern shell opens it in Tern's chat over ACP; the first one asks once. `command claude` runs its own interface."
+en = "Typing claude, codex, copilot, agy or vibe in a new Tern shell opens it in Tern's chat over ACP; the first one asks once. `command claude` runs its own interface."
 ar = "عند كتابة claude أو codex أو copilot أو agy في صدفة Tern جديدة، يُفتح الوكيل في محادثة Tern عبر ACP. يظهر طلب تأكيد عند أول استخدام فقط. يشغّل `command claude` واجهة Claude الخاصة."
 bg = "Въвеждането на claude, codex, copilot или agy в нова командна обвивка на Tern отваря съответния агент в чата на Tern чрез ACP. При първото отваряне се показва еднократно запитване. `command claude` стартира собствения интерфейс на Claude."
 bn = "নতুন Tern শেলে claude, codex, copilot বা agy টাইপ করলে সেটি ACP-এর মাধ্যমে Tern-এর চ্যাটে খোলে; প্রথমবার একবার জিজ্ঞেস করে। `command claude` নিজের ইন্টারফেস চালায়।"
@@ -43025,6 +43121,9 @@ vi = "Trong các khối canvas."
 zh-Hans = "在画布块中。"
 zh-Hant = "在畫布區塊中。"
 
+[prefs.keyboard.context_plugin_block]
+en = "In {block} blocks."
+
 [prefs.keyboard.context_plugin]
 en = "A plugin's action."
 ar = "إجراء لإضافة."
@@ -45139,6 +45238,9 @@ ur = "نمبر کے لحاظ سے ٹیب دکھائیں"
 vi = "Hiện thẻ theo số"
 zh-Hans = "按编号切换标签页"
 zh-Hant = "按編號切換分頁"
+
+[prefs.keyboard.scoped_needs_one_chord]
+en = "Commands for a block take one key that does not start a sequence."
 
 [prefs.keyboard.a_modifier_tapped_alone_goes_only_with]
 en = "A modifier tapped alone goes only with more taps"
@@ -54866,6 +54968,42 @@ vi = "Khối Markdown mới bắt đầu ở dạng đã kết xuất hoặc mã
 zh-Hans = "新建的 Markdown 块以渲染效果或源码形式打开；{shortcut} 可切换单个块。"
 zh-Hant = "新的 Markdown 區塊以渲染檢視或原始碼開啟；{shortcut} 可切換單一區塊。"
 
+[prefs.files.math_input]
+en = "Automatic math conversion"
+
+[prefs.files.math_input_hint]
+en = "While typing, closing a chosen math delimiter typesets the formula as math. Existing Markdown rendering is unchanged."
+
+[prefs.files.math_single_dollar]
+en = "Single dollar math"
+
+[prefs.files.math_single_dollar_hint]
+en = "Typing `$formula$` converts the closed span to inline math."
+
+[prefs.files.math_double_dollar]
+en = "Double dollar math"
+
+[prefs.files.math_double_dollar_hint]
+en = "Typing `$$formula$$` converts the closed span to math."
+
+[prefs.files.math_backslash_parens]
+en = "Parenthesis math"
+
+[prefs.files.math_backslash_parens_hint]
+en = "Typing `\\(formula\\)` converts the closed span to inline math."
+
+[prefs.files.math_backslash_brackets]
+en = "Bracket math"
+
+[prefs.files.math_backslash_brackets_hint]
+en = "Typing `\\[formula\\]` converts the closed span to math."
+
+[prefs.files.math_standalone_display]
+en = "Standalone display math"
+
+[prefs.files.math_standalone_display_hint]
+en = "Render a standalone `$$…$$` or `\\[…\\]` formula as a block when typing."
+
 [prefs.files.rendered]
 en = "Rendered"
 ar = "معروض"
@@ -55405,6 +55543,12 @@ ur = "omp کی ٹول کالز اور خیالات کو \"Worked for 1m 20s\" و
 vi = "Gom các lệnh gọi công cụ và suy nghĩ của omp vào một hàng \"Worked for 1m 20s\", mỗi bước một dòng. Khi tắt, mỗi lệnh gọi hiển thị riêng."
 zh-Hans = "将 omp 的工具调用和思考归并到一行“工作了 1m 20s”下，每个步骤占一行。关闭后，每次调用单独显示。"
 zh-Hant = "將 omp 的工具呼叫與思考歸入一列「工作了 1m 20s」，每個步驟一行。關閉後，每次呼叫會各自顯示。"
+
+[prefs.agents.fold_finished]
+en = "Fold finished work"
+
+[prefs.agents.fold_finished_detail]
+en = "Finished work shows only its heading and tool icons; click it to list the steps."
 
 [prefs.agents.fold_thinking]
 en = "Fold thinking"
@@ -57881,6 +58025,12 @@ vi = "Hiển thị lỗi và cảnh báo từ language server dưới dạng g�
 zh-Hans = "以波浪线、行号栏标记和滚动条刻度显示语言服务器的错误和警告。"
 zh-Hant = "以波浪線、行號欄標記和捲軸刻度顯示語言伺服器的錯誤和警告。"
 
+[prefs.files.lsp_idle_timeout]
+en = "Idle timeout"
+
+[prefs.files.lsp_idle_timeout_hint]
+en = "How long to keep a server running after its last file or plugin query closes. Off stops it immediately."
+
 [prefs.files.lsp_custom_commands]
 en = "Custom server commands"
 ar = "أوامر خوادم مخصصة"
@@ -58465,6 +58615,9 @@ ur = "فائل محفوظ کرنے سے پہلے زبان کا بیرونی فا
 vi = "Chạy trình định dạng bên ngoài của ngôn ngữ trước khi lưu tệp."
 zh-Hans = "保存文件前运行该语言的外部格式化工具。"
 zh-Hant = "儲存檔案前執行該語言的外部格式化工具。"
+
+[prefs.plugins.grant_lsp]
+en = "Read-only code queries. A query may start the file's language server and send it the file's text."
 
 [prefs.plugins.grant_read]
 en = "Let {part} read this. Nothing is granted until you turn it on."
@@ -59941,3 +60094,93 @@ en = "Auto gain"
 
 [prefs.agents.live_auto_gain_detail]
 en = "Evens out how loud your microphone sounds."
+
+[prefs.pages.open_github_pages_in_tern]
+en = "Open GitHub pages in Tern"
+ar = "فتح صفحات GitHub داخل Tern"
+bg = "Отваряй страниците на GitHub в Tern"
+bn = "GitHub পেজ Tern-এ খুলুন"
+cs = "Otevírat stránky GitHubu v Ternu"
+da = "Åbn GitHub-sider i Tern"
+de = "GitHub-Seiten in Tern öffnen"
+el = "Άνοιγμα σελίδων GitHub στο Tern"
+es = "Abrir páginas de GitHub en Tern"
+et = "Ava GitHubi lehed Ternis"
+fa = "باز کردن صفحه‌های GitHub در Tern"
+fi = "Avaa GitHub-sivut Ternissä"
+fil = "Buksan ang mga GitHub page sa Tern"
+fr = "Ouvrir les pages GitHub dans Tern"
+he = "פתיחת דפי GitHub ב-Tern"
+hi = "GitHub पेज Tern में खोलें"
+hr = "Otvaraj GitHub stranice u Ternu"
+hu = "GitHub-oldalak megnyitása a Ternben"
+id = "Buka halaman GitHub di Tern"
+it = "Apri le pagine GitHub in Tern"
+ja = "GitHub のページを Tern で開く"
+kk = "GitHub беттерін Tern ішінде ашу"
+ko = "Tern에서 GitHub 페이지 열기"
+lt = "Atidaryti GitHub puslapius Tern"
+ms = "Buka halaman GitHub dalam Tern"
+nb = "Åpne GitHub-sider i Tern"
+nl = "GitHub-pagina's openen in Tern"
+pl = "Otwieraj strony GitHub w Tern"
+pt-BR = "Abrir páginas do GitHub no Tern"
+pt-PT = "Abrir páginas do GitHub no Tern"
+ro = "Deschide paginile GitHub în Tern"
+ru = "Открывать страницы GitHub в Tern"
+si = "GitHub පිටු Tern තුළ විවෘත කරන්න"
+sk = "Otvárať stránky GitHubu v Terne"
+sr = "Отварај GitHub странице у Tern-у"
+sv = "Öppna GitHub-sidor i Tern"
+th = "เปิดหน้า GitHub ใน Tern"
+tr = "GitHub sayfalarını Tern'de aç"
+uk = "Відкривати сторінки GitHub у Tern"
+ur = "GitHub صفحات Tern میں کھولیں"
+vi = "Mở trang GitHub trong Tern"
+zh-Hans = "在 Tern 中打开 GitHub 页面"
+zh-Hant = "在 Tern 中開啟 GitHub 頁面"
+
+[prefs.pages.github_pages_hint]
+en = "Pull requests, issues and Actions runs open in a GitHub block. {modifier} with the click opens the web page."
+ar = "تُفتح طلبات الدمج والمشكلات وعمليات تشغيل Actions في كتلة GitHub. اضغط {modifier} مع النقر لفتح صفحة الويب."
+bg = "Заявките за сливане, проблемите и изпълненията на Actions се отварят в блок на GitHub. {modifier} при щракването отваря уеб страницата."
+bn = "পুল রিকোয়েস্ট, ইস্যু ও Actions রান একটি GitHub ব্লকে খোলে। ক্লিকের সাথে {modifier} চাপলে ওয়েব পেজ খোলে।"
+cs = "Pull requesty, issues a běhy Actions se otevřou v bloku GitHub. {modifier} při kliknutí otevře webovou stránku."
+da = "Pull requests, issues og Actions-kørsler åbnes i en GitHub-blok. {modifier} sammen med klikket åbner websiden."
+de = "Pull Requests, Issues und Actions-Läufe öffnen sich in einem GitHub-Block. Mit {modifier} beim Klicken wird die Webseite geöffnet."
+el = "Τα pull requests, τα issues και οι εκτελέσεις Actions ανοίγουν σε ένα μπλοκ GitHub. Με {modifier} κατά το κλικ ανοίγει η ιστοσελίδα."
+es = "Las pull requests, las incidencias y las ejecuciones de Actions se abren en un bloque de GitHub. {modifier} al hacer clic abre la página web."
+et = "Tõmbepäringud, probleemid ja Actions-i käivitused avanevad GitHubi blokis. {modifier} koos klõpsuga avab veebilehe."
+fa = "درخواست‌های ادغام، issueها و اجراهای Actions در یک بلوک GitHub باز می‌شوند. {modifier} همراه با کلیک، صفحهٔ وب را باز می‌کند."
+fi = "Pull requestit, issuet ja Actions-ajot avautuvat GitHub-lohkossa. {modifier} napsautuksen kanssa avaa verkkosivun."
+fil = "Ang mga pull request, issue at Actions run ay bubukas sa isang GitHub block. Ang {modifier} kasabay ng click ay magbubukas ng web page."
+fr = "Les pull requests, les issues et les exécutions Actions s'ouvrent dans un bloc GitHub. {modifier} avec le clic ouvre la page web."
+he = "בקשות משיכה, issues והרצות Actions נפתחים בבלוק GitHub. לחיצה עם {modifier} פותחת את דף האינטרנט."
+hi = "पुल रिक्वेस्ट, इश्यू और Actions रन GitHub ब्लॉक में खुलते हैं। क्लिक के साथ {modifier} दबाने पर वेब पेज खुलता है।"
+hr = "Pull requestovi, issueovi i pokretanja Actionsa otvaraju se u GitHub bloku. {modifier} uz klik otvara web stranicu."
+hu = "A pull requestek, hibajegyek és Actions-futások egy GitHub-blokkban nyílnak meg. Kattintás közben a(z) {modifier} billentyűt nyomva tartva a weboldal nyílik meg."
+id = "Pull request, issue, dan eksekusi Actions dibuka di blok GitHub. {modifier} saat mengeklik akan membuka halaman web."
+it = "Pull request, issue ed esecuzioni di Actions si aprono in un blocco GitHub. {modifier} con il clic apre la pagina web."
+ja = "プルリクエスト、イシュー、Actions の実行結果を GitHub ブロックで開きます。{modifier} を押しながらクリックすると Web ページを開きます。"
+kk = "Pull request-тер, issue-лер және Actions іске қосулары GitHub блогында ашылады. Басқанда {modifier} ұстасаңыз, веб-бет ашылады."
+ko = "풀 리퀘스트, 이슈, Actions 실행이 GitHub 블록에서 열립니다. 클릭할 때 {modifier} 키를 누르면 웹 페이지가 열립니다."
+lt = "Pull request'ai, problemos (issues) ir Actions vykdymai atidaromi GitHub bloke. {modifier} spustelėjus atidaromas tinklalapis."
+ms = "Pull request, isu dan larian Actions dibuka dalam blok GitHub. {modifier} bersama klik membuka halaman web."
+nb = "Pull requests, saker og Actions-kjøringer åpnes i en GitHub-blokk. {modifier} med klikket åpner nettsiden."
+nl = "Pull requests, issues en Actions-runs openen in een GitHub-blok. {modifier} bij het klikken opent de webpagina."
+pl = "Pull requesty, zgłoszenia i uruchomienia Actions otwierają się w bloku GitHub. {modifier} przy kliknięciu otwiera stronę internetową."
+pt-BR = "Pull requests, issues e execuções do Actions abrem em um bloco do GitHub. {modifier} junto com o clique abre a página web."
+pt-PT = "Os pull requests, issues e execuções de Actions abrem-se num bloco GitHub. {modifier} ao clicar abre a página web."
+ro = "Pull request-urile, issue-urile și rulările Actions se deschid într-un bloc GitHub. {modifier} împreună cu clic deschide pagina web."
+ru = "Pull request'ы, задачи (issues) и запуски Actions открываются в блоке GitHub. {modifier} при щелчке открывает веб-страницу."
+si = "Pull request, issue සහ Actions run GitHub block එකක විවෘත වේ. ක්ලික් කිරීමත් සමග {modifier} එබූ විට වෙබ් පිටුව විවෘත වේ."
+sk = "Pull requesty, issues a spustenia Actions sa otvoria v bloku GitHub. {modifier} pri kliknutí otvorí webovú stránku."
+sr = "Pull request-ови, проблеми и Actions покретања отварају се у GitHub блоку. {modifier} уз клик отвара веб страницу."
+sv = "Pull requests, ärenden och Actions-körningar öppnas i ett GitHub-block. {modifier} vid klicket öppnar webbsidan."
+th = "Pull request, issue และการรัน Actions จะเปิดในบล็อก GitHub กด {modifier} ค้างไว้พร้อมคลิกเพื่อเปิดหน้าเว็บแทน"
+tr = "Pull request'ler, issue'lar ve Actions çalıştırmaları bir GitHub bloğunda açılır. Tıklarken {modifier} basılıysa web sayfası açılır."
+uk = "Запити на злиття, задачі та запуски Actions відкриваються в блоці GitHub. {modifier} разом із клацанням відкриває вебсторінку."
+ur = "پل ریکوئسٹس، اشوز اور Actions رنز GitHub بلاک میں کھلتے ہیں۔ کلک کے ساتھ {modifier} دبائیں تو ویب صفحہ کھلتا ہے۔"
+vi = "Pull request, issue và lượt chạy Actions mở trong một khối GitHub. Nhấp chuột cùng với {modifier} sẽ mở trang web."
+zh-Hans = "拉取请求、议题和 Actions 运行会在 GitHub 块中打开。点击时按住 {modifier} 则打开网页。"
+zh-Hant = "合併請求、議題和 Actions 執行會在 GitHub 區塊中開啟。點選時按住 {modifier} 則會開啟網頁。"

@@ -12,282 +12,282 @@
 
 @scope (html.tn-phone) {
 	:scope {
-	.ed.touch .ed-tbl {
-		position: relative;
-		flex: 1;
-		min-width: 0;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-		background: var(--bg-3);
-		font: 400 var(--tp-text, 15px) / 20px var(--sans);
-		letter-spacing: -0.003em;
-		color: var(--t1);
-
-		/* ---------- the filter (the pill's Find) */
-		.tb-find {
-			flex: none;
-			display: flex;
-			align-items: center;
-			gap: 10px;
-			height: 52px;
-			padding: 0 6px 0 16px;
-			box-shadow: inset 0 -1px 0 var(--l2);
-			&[hidden] {
-				display: none;
-			}
-			> .ico {
-				flex: none;
-				width: 17px;
-				height: 17px;
-				color: var(--t3);
-			}
-		}
-		.tb-find-in {
+		.ed.touch .ed-tbl {
+			position: relative;
 			flex: 1;
 			min-width: 0;
-			height: 36px;
-			padding: 0 10px;
+			min-height: 0;
+			display: flex;
+			flex-direction: column;
+			background: var(--bg-3);
+			font: 400 var(--tp-text, 15px) / 20px var(--sans);
+			letter-spacing: -0.003em;
+			color: var(--t1);
+
+			/* ---------- the filter (the pill's Find) */
+			.tb-find {
+				flex: none;
+				display: flex;
+				align-items: center;
+				gap: 10px;
+				height: 52px;
+				padding: 0 6px 0 16px;
+				box-shadow: inset 0 -1px 0 var(--l2);
+				&[hidden] {
+					display: none;
+				}
+				> .ico {
+					flex: none;
+					width: 17px;
+					height: 17px;
+					color: var(--t3);
+				}
+			}
+			.tb-find-in {
+				flex: 1;
+				min-width: 0;
+				height: 36px;
+				padding: 0 10px;
+				border-radius: var(--ctl-r-touch);
+				border: 0;
+				background-color: var(--bg-1);
+				box-shadow: inset 0 0 0 1px var(--l1);
+				outline: none;
+				font: 400 var(--tp-text, 15px) / 20px var(--sans);
+				color: var(--t1);
+				&:focus {
+					box-shadow: inset 0 0 0 1px var(--accent-ring);
+				}
+			}
+			.tb-find-n {
+				flex: none;
+				font: var(--tp-meta, 13px) / 16px var(--sans);
+				font-variant-numeric: tabular-nums;
+				color: var(--t3);
+				&:empty {
+					display: none;
+				}
+			}
+			/* Done: the accent word, no shape */
+			.tb-find-done {
+				flex: none;
+				height: var(--tp-ctl, 44px);
+				padding: 0 10px;
+				background: none;
+				font: 600 var(--tp-text, 15px) / 1 var(--sans);
+				color: var(--accent-ink);
+				-stencil-vibrancy: none;
+				&:active {
+					background: none;
+					opacity: 0.5;
+				}
+			}
+
+			/* ---------- the scroller, the header */
+			.tb-scroll {
+				flex: 1;
+				min-height: 0;
+				overflow: auto;
+				padding-bottom: var(--ed-pill-clear, 0px);
+			}
+			.tb-head {
+				position: sticky;
+				top: 0;
+				z-index: 3;
+				display: flex;
+				height: var(--tp-row, 44px);
+				background: var(--bg-4);
+				box-shadow: inset 0 -1px 0 var(--l2);
+			}
+			.tb-hn {
+				position: sticky;
+				left: 0;
+				z-index: 1;
+				flex: none;
+				width: 48px;
+				display: flex;
+				align-items: center;
+				justify-content: flex-end;
+				padding: 0 12px;
+				background: var(--bg-4);
+				box-shadow:
+					inset -1px 0 0 var(--l2),
+					inset 0 -1px 0 var(--l2);
+				font: 500 var(--tp-meta, 13px) / 1 var(--sans);
+				color: var(--t3);
+			}
+			.tb-h {
+				flex: none;
+				display: flex;
+				align-items: center;
+				gap: 4px;
+				height: 100%;
+				min-width: 0;
+				padding: 0 12px;
+				border-radius: 0;
+				background-color: transparent;
+				font: 500 var(--tp-meta, 13px) / 20px var(--sans);
+				color: var(--t2);
+				text-align: left;
+			}
+			.tb-hl {
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+			.tb-ha {
+				flex: none;
+				color: var(--t1);
+				&:empty {
+					display: none;
+				}
+			}
+
+			/* ---------- rows */
+			.tb-rows {
+				position: relative;
+			}
+			.tb-row {
+				display: flex;
+				height: var(--tp-row, 44px);
+				background-color: var(--bg-3);
+				box-shadow: inset 0 -1px 0 var(--l1);
+				&.two {
+					height: 64px;
+				}
+				&.sel {
+					background-color: var(--accent-tint);
+					.tb-n {
+						color: var(--accent-ink);
+						background-color: var(--accent-tint-strong);
+					}
+				}
+			}
+			.tb-n {
+				position: sticky;
+				left: 0;
+				z-index: 1;
+				flex: none;
+				width: 48px;
+				display: flex;
+				align-items: center;
+				justify-content: flex-end;
+				padding: 0 12px;
+				background-color: var(--bg-3);
+				box-shadow:
+					inset -1px 0 0 var(--l2),
+					inset 0 -1px 0 var(--l1);
+				font: var(--tp-meta, 13px) / 1 var(--sans);
+				font-variant-numeric: tabular-nums;
+				color: var(--t3);
+			}
+			.tb-c {
+				flex: none;
+				display: flex;
+				flex-direction: column;
+				justify-content: center;
+				min-width: 0;
+				height: 100%;
+				padding: 0 12px;
+				overflow: hidden;
+			}
+			.tb-l {
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: pre;
+			}
+		}
+
+		/* ---------- the pill's `+`: a bare glyph, not the end's primary */
+		.ed.touch .ed-ph-end > button.ed-tb-add {
+			width: 40px;
+			height: 40px;
+			margin-right: 0;
+			padding: 0;
+			justify-content: center;
+			color: var(--t2);
+			background-color: transparent;
+			&:active {
+				background-color: var(--fill-2);
+				transform: none;
+			}
+			.ico {
+				width: 20px;
+				height: 20px;
+			}
+		}
+
+		/* ---------- the record sheet */
+		.ps-sheet.fo-rec {
+			.ps-lead {
+				width: auto;
+				height: auto;
+				background: none;
+				box-shadow: none;
+			}
+			.ps-page {
+				display: flex;
+				flex-direction: column;
+				gap: 10px;
+				padding: 4px 12px 12px;
+			}
+		}
+		.fo-rec-steps {
+			display: flex;
+			gap: 2px;
+			margin-left: -6px;
+		}
+		.fo-rec-step {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			width: var(--tp-ctl, 44px);
+			height: var(--tp-ctl, 44px);
 			border-radius: var(--ctl-r-touch);
-			border: 0;
+			background-color: transparent;
+			color: var(--t2);
+			&:active {
+				background-color: var(--fill-2);
+			}
+			.ico {
+				width: 20px;
+				height: 20px;
+			}
+			&[disabled] {
+				color: var(--t4);
+			}
+		}
+		/* a column's field: a well holding its label over the value */
+		.fo-field {
+			display: flex;
+			flex-direction: column;
+			gap: 2px;
+			/* the text field takes the foot's 12px as its own: a taller target */
+			padding: 10px 14px 0;
+			border-radius: var(--ctl-r-touch);
 			background-color: var(--bg-1);
 			box-shadow: inset 0 0 0 1px var(--l1);
-			outline: none;
-			font: 400 var(--tp-text, 15px) / 20px var(--sans);
-			color: var(--t1);
-			&:focus {
+			&:focus-within {
 				box-shadow: inset 0 0 0 1px var(--accent-ring);
 			}
 		}
-		.tb-find-n {
-			flex: none;
-			font: var(--tp-meta, 13px) / 16px var(--sans);
-			font-variant-numeric: tabular-nums;
+		.fo-field-l {
+			font: 400 var(--tp-meta, 13px) / 16px var(--sans);
 			color: var(--t3);
-			&:empty {
-				display: none;
-			}
 		}
-		/* Done: the accent word, no shape */
-		.tb-find-done {
-			flex: none;
-			height: var(--tp-ctl, 44px);
-			padding: 0 10px;
+		.fo-field-in {
+			/* grows with its lines, one to six, then scrolls; the foot pads under them */
+			field-sizing: content;
+			min-height: 20px;
+			max-height: 120px;
+			padding: 0 0 12px;
+			box-sizing: content-box;
+			border: 0;
 			background: none;
-			font: 600 var(--tp-text, 15px) / 1 var(--sans);
-			color: var(--accent-ink);
-			-stencil-vibrancy: none;
-			&:active {
-				background: none;
-				opacity: 0.5;
-			}
-		}
-
-		/* ---------- the scroller, the header */
-		.tb-scroll {
-			flex: 1;
-			min-height: 0;
-			overflow: auto;
-			padding-bottom: var(--ed-pill-clear, 0px);
-		}
-		.tb-head {
-			position: sticky;
-			top: 0;
-			z-index: 3;
-			display: flex;
-			height: var(--tp-row, 44px);
-			background: var(--bg-4);
-			box-shadow: inset 0 -1px 0 var(--l2);
-		}
-		.tb-hn {
-			position: sticky;
-			left: 0;
-			z-index: 1;
-			flex: none;
-			width: 48px;
-			display: flex;
-			align-items: center;
-			justify-content: flex-end;
-			padding: 0 12px;
-			background: var(--bg-4);
-			box-shadow:
-				inset -1px 0 0 var(--l2),
-				inset 0 -1px 0 var(--l2);
-			font: 500 var(--tp-meta, 13px) / 1 var(--sans);
-			color: var(--t3);
-		}
-		.tb-h {
-			flex: none;
-			display: flex;
-			align-items: center;
-			gap: 4px;
-			height: 100%;
-			min-width: 0;
-			padding: 0 12px;
-			border-radius: 0;
-			background-color: transparent;
-			font: 500 var(--tp-meta, 13px) / 20px var(--sans);
-			color: var(--t2);
-			text-align: left;
-		}
-		.tb-hl {
-			min-width: 0;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-		.tb-ha {
-			flex: none;
+			font: 400 17px / 20px var(--sans);
 			color: var(--t1);
-			&:empty {
-				display: none;
-			}
+			outline: none;
 		}
-
-		/* ---------- rows */
-		.tb-rows {
-			position: relative;
-		}
-		.tb-row {
-			display: flex;
-			height: var(--tp-row, 44px);
-			background-color: var(--bg-3);
-			box-shadow: inset 0 -1px 0 var(--l1);
-			&.two {
-				height: 64px;
-			}
-			&.sel {
-				background-color: var(--accent-tint);
-				.tb-n {
-					color: var(--accent-ink);
-					background-color: var(--accent-tint-strong);
-				}
-			}
-		}
-		.tb-n {
-			position: sticky;
-			left: 0;
-			z-index: 1;
-			flex: none;
-			width: 48px;
-			display: flex;
-			align-items: center;
-			justify-content: flex-end;
-			padding: 0 12px;
-			background-color: var(--bg-3);
-			box-shadow:
-				inset -1px 0 0 var(--l2),
-				inset 0 -1px 0 var(--l1);
-			font: var(--tp-meta, 13px) / 1 var(--sans);
-			font-variant-numeric: tabular-nums;
-			color: var(--t3);
-		}
-		.tb-c {
-			flex: none;
-			display: flex;
-			flex-direction: column;
-			justify-content: center;
-			min-width: 0;
-			height: 100%;
-			padding: 0 12px;
-			overflow: hidden;
-		}
-		.tb-l {
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: pre;
-		}
-	}
-
-	/* ---------- the pill's `+`: a bare glyph, not the end's primary */
-	.ed.touch .ed-ph-end > button.ed-tb-add {
-		width: 40px;
-		height: 40px;
-		margin-right: 0;
-		padding: 0;
-		justify-content: center;
-		color: var(--t2);
-		background-color: transparent;
-		&:active {
-			background-color: var(--fill-2);
-			transform: none;
-		}
-		.ico {
-			width: 20px;
-			height: 20px;
-		}
-	}
-
-	/* ---------- the record sheet */
-	.ps-sheet.fo-rec {
-		.ps-lead {
-			width: auto;
-			height: auto;
-			background: none;
-			box-shadow: none;
-		}
-		.ps-page {
-			display: flex;
-			flex-direction: column;
-			gap: 10px;
-			padding: 4px 12px 12px;
-		}
-	}
-	.fo-rec-steps {
-		display: flex;
-		gap: 2px;
-		margin-left: -6px;
-	}
-	.fo-rec-step {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: var(--tp-ctl, 44px);
-		height: var(--tp-ctl, 44px);
-		border-radius: var(--ctl-r-touch);
-		background-color: transparent;
-		color: var(--t2);
-		&:active {
-			background-color: var(--fill-2);
-		}
-		.ico {
-			width: 20px;
-			height: 20px;
-		}
-		&[disabled] {
-			color: var(--t4);
-		}
-	}
-	/* a column's field: a well holding its label over the value */
-	.fo-field {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		/* the text field takes the foot's 12px as its own: a taller target */
-		padding: 10px 14px 0;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--bg-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-		&:focus-within {
-			box-shadow: inset 0 0 0 1px var(--accent-ring);
-		}
-	}
-	.fo-field-l {
-		font: 400 var(--tp-meta, 13px) / 16px var(--sans);
-		color: var(--t3);
-	}
-	.fo-field-in {
-		/* grows with its lines, one to six, then scrolls; the foot pads under them */
-		field-sizing: content;
-		min-height: 20px;
-		max-height: 120px;
-		padding: 0 0 12px;
-		box-sizing: content-box;
-		border: 0;
-		background: none;
-		font: 400 17px / 20px var(--sans);
-		color: var(--t1);
-		outline: none;
-	}
 	}
 }

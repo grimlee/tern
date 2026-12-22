@@ -720,6 +720,8 @@
 //! the clipboard of the machine the user sits at ([`copy`]).
 
 #[cfg(native)]
+pub mod agents;
+#[cfg(native)]
 pub mod cli;
 pub mod client;
 #[cfg(native)]

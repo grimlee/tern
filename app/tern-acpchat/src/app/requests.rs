@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use serde_json::Value;
 use stencil_acp::{Client, RpcError, acp, ext::cursor};
 
-use super::params;
+use super::{params, session::Place};
 use crate::{osc, overlay::Stack};
 
 /// What an outstanding request was for.
@@ -14,8 +14,10 @@ use crate::{osc, overlay::Stack};
 pub(super) enum Pending {
 	/// `initialize`.
 	Initialize,
-	/// `session/new`, retaining this many transcript entries for a rewind.
-	New(usize),
+	/// `session/new`, retaining this many transcript entries for a rewind;
+	/// with the place it stands in for a session the agent can't reopen,
+	/// where the chat moves once it opens.
+	New(usize, Option<Place>),
 	/// `session/load` of this session.
 	Load(acp::SessionId),
 	/// `session/resume` of this session.
@@ -26,8 +28,10 @@ pub(super) enum Pending {
 	Newest,
 	/// `session/list`, for the sessions picker.
 	Sessions,
-	/// `session/prompt`.
-	Prompt,
+	/// `session/prompt`: the turn's own with its text, which a sign-in sends
+	/// again when the agent refuses it, or one steered into the turn
+	/// (`None`).
+	Prompt(Option<String>),
 	/// `authenticate`.
 	Authenticate,
 	/// `session/set_mode` to this mode.
@@ -46,6 +50,8 @@ pub(super) enum Pending {
 	Close,
 	/// `logout`.
 	Logout,
+	/// `quota/status`: the account's quota snapshot.
+	QuotaStatus,
 	/// The legacy `session/set_model` to `model`; once it is answered,
 	/// thought level `effort` (the model switcher's).
 	SetLegacyModel {
@@ -319,14 +325,23 @@ impl Requests {
 	}
 
 	/// Forgets our requests in flight `picks` chooses, withdrawing each from
-	/// `client` when it runs: their answers are ignored.
-	pub(super) fn forget(&mut self, client: Option<&Client>, picks: impl Fn(&Pending) -> bool) {
-		let stale = self.pending.extract_if(|_, r| picks(&r.what));
-		for (id, _) in stale {
-			if let Some(client) = client {
+	/// `client` when it runs. Their answers are ignored; the caller closes
+	/// agent requests scoped to the returned ids.
+	pub(super) fn forget(
+		&mut self,
+		client: Option<&Client>,
+		picks: impl Fn(&Pending) -> bool,
+	) -> Vec<u64> {
+		let mut ids = Vec::new();
+		for (id, _) in self.pending.extract_if(|_, r| picks(&r.what)) {
+			if !self.abandoned.remove(&id)
+				&& let Some(client) = client
+			{
 				client.cancel_request(id);
 			}
+			ids.push(id);
 		}
+		ids
 	}
 
 	/// Queues agent request `waiting` for its sheet.

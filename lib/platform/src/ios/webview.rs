@@ -229,6 +229,14 @@ define_class!(
 		fn did_fail(&self, web: &AnyObject, _navigation: Option<&AnyObject>, error: &NSError) {
 			self.failed(web, error);
 		}
+
+		#[unsafe(method(webView:didCommitNavigation:))]
+		fn did_commit(&self, web: &AnyObject, _navigation: Option<&AnyObject>) {
+			// The reloads and links that follow read like this page.
+			// SAFETY: `URL` is a WKWebView's optional address.
+			let url: Option<Retained<NSURL>> = unsafe { msg_send![web, URL] };
+			crate::webkit_encoding::read_unnamed_as_utf8(web, url.is_some_and(|url| url.isFileURL()));
+		}
 	}
 
 	// SAFETY: the method signatures match `WKUIDelegate`.
@@ -413,6 +421,7 @@ impl WebView {
 				.report(WebViewEvent::Failed(stencil_i18n::tr!("webview.invalid_address", url = url)));
 			return;
 		};
+		crate::webkit_encoding::read_unnamed_as_utf8(self, address.isFileURL());
 		if address.isFileURL() {
 			// WebKit loads local files only through `loadFileURL:`, with
 			// read access granted to that one file. Video and audio then

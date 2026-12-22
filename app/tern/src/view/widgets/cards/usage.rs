@@ -191,7 +191,10 @@ impl Card for UsageCard {
 		let feeds = &cx.app.widgets.feeds;
 		let report = feeds.usage.as_ref();
 		let provider = report.and_then(|r| r.provider(&self.id));
-		let generated = report.and_then(|r| r.generated);
+		// A held reading (`Provider::held`) is as old as when omp read it.
+		let generated = provider
+			.and_then(|p| p.held)
+			.or_else(|| report.and_then(|r| r.generated));
 		let busy = feeds.fetching();
 		let mut changed =
 			self.busy != busy || self.report != report.is_some() || self.generated != generated;
@@ -264,7 +267,7 @@ impl Card for UsageCard {
 		ui!(patch doc, body =>
 			<div>
 				<div class="wgc-head">
-					<span class="wgc-ico" aria-hidden="true">if let Some(icon) = self.icon { <FittedIcon props={icon}/> }</span>
+					<span class="wgc-ico" aria-hidden="true">if let Some(icon) = self.icon { <FittedIcon props={icon.any()}/> }</span>
 					<div class="wgc-name">
 						<span class="wgc-title">{title}</span>
 						<span class="wgc-sub" class:none={sub.is_empty()}>{sub}</span>

@@ -3,7 +3,10 @@
 # .ipa and, with --upload, uploads it, from where TestFlight hands it to
 # testers once processed.
 #
-#   tools/ios/testflight.sh VERSION OUT_DIR [--upload]
+#   tools/ios/testflight.sh VERSION OUT_DIR [--upload | --unsigned]
+#
+# --unsigned packages a branch build without distribution credentials.
+# The resulting .ipa cannot be uploaded to TestFlight.
 #
 #   TERN_IOS_IDENTITY='Apple Distribution' TERN_IOS_PROFILE=Tern.mobileprovision \
 #     TERN_IOS_PROFILE_NOTIFY=TernNotify.mobileprovision \
@@ -41,15 +44,17 @@
 set -euo pipefail
 
 upload=
+unsigned=
 args=()
 for arg in "$@"; do
 	case $arg in
 	--upload) upload=1 ;;
+	--unsigned) unsigned=1 ;;
 	*) args+=("$arg") ;;
 	esac
 done
-if ((${#args[@]} != 2)); then
-	echo "usage: $0 VERSION OUT_DIR [--upload]" >&2
+if ((${#args[@]} != 2)) || [[ -n $upload && -n $unsigned ]]; then
+	echo "usage: $0 VERSION OUT_DIR [--upload | --unsigned]" >&2
 	exit 2
 fi
 version=${args[0]}
@@ -58,8 +63,12 @@ out=$(cd "${args[1]}" && pwd)
 cd "$(dirname "$0")/../.."
 source tools/ios/env.sh
 
-: "${TERN_IOS_IDENTITY:?is unset: name an Apple Distribution identity}"
-: "${TERN_IOS_PROFILE:?is unset: name an App Store Connect provisioning profile}"
+if [[ -n $unsigned ]]; then
+	unset TERN_IOS_IDENTITY TERN_IOS_PROFILE TERN_IOS_PROFILE_{NOTIFY,ACTIVITY,SHARE}
+else
+	: "${TERN_IOS_IDENTITY:?is unset: name an Apple Distribution identity}"
+	: "${TERN_IOS_PROFILE:?is unset: name an App Store Connect provisioning profile}"
+fi
 if [[ -n $upload ]]; then
 	: "${APPLE_API_KEY_PATH:?is unset: name the App Store Connect API key (.p8)}"
 	: "${APPLE_API_KEY_ID:?is unset}" "${APPLE_API_ISSUER_ID:?is unset}"

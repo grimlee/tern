@@ -22,63 +22,290 @@
 	.wg-host {
 		display: contents;
 	}
-.wg {
-	position: relative;
-	display: inline-flex;
-	flex: none;
-	align-items: center;
-	gap: 6px;
-	min-width: 0;
-	height: 20px;
-	color: var(--t3);
-	border-radius: 6px;
-	&.blank {
-		display: none;
-	}
-	&[data-widget='spacer'] {
-		flex: 1;
-	}
-	/* the directory and the last command give way first: they ellipsize */
-	&[data-widget='cwd'],
-	&[data-widget='run'] {
-		flex: 0 1 auto;
-	}
-	&[data-widget='git'] {
-		flex: 0 1 auto;
+	.wg {
+		position: relative;
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: 6px;
 		min-width: 0;
-	}
-	&[data-widget='lines'],
-	&[data-widget='size'],
-	&[data-widget='clock'],
-	&[data-widget='load'] {
+		height: 20px;
 		color: var(--t3);
-	}
-	&[data-tone='accent'] {
-		color: var(--accent-ink);
-	}
-	&[data-tone='muted'] {
-		color: var(--t3);
-	}
-	&[data-tone='ok'] {
-		color: var(--ok-ink);
-	}
-	&[data-tone='warn'] {
-		color: var(--warn-ink);
-	}
-	&[data-tone='error'],
-	&[data-tone='bad'] {
-		color: var(--bad-ink);
-	}
-	/* a widget a click acts on (or shows the card of) lifts its ink on the
+		border-radius: 6px;
+		&.blank {
+			display: none;
+		}
+		&[data-widget='spacer'] {
+			flex: 1;
+		}
+		/* the directory and the last command give way first: they ellipsize */
+		&[data-widget='cwd'],
+		&[data-widget='run'] {
+			flex: 0 1 auto;
+		}
+		&[data-widget='git'] {
+			flex: 0 1 auto;
+			min-width: 0;
+		}
+		&[data-widget='lines'],
+		&[data-widget='size'],
+		&[data-widget='clock'],
+		&[data-widget='load'] {
+			color: var(--t3);
+		}
+		&[data-tone='accent'] {
+			color: var(--accent-ink);
+		}
+		&[data-tone='muted'] {
+			color: var(--t3);
+		}
+		&[data-tone='ok'] {
+			color: var(--ok-ink);
+		}
+		&[data-tone='warn'] {
+			color: var(--warn-ink);
+		}
+		&[data-tone='error'],
+		&[data-tone='bad'] {
+			color: var(--bad-ink);
+		}
+		/* a widget a click acts on (or shows the card of) lifts its ink on the
 	   bar's --l1 plate, 3px around it (shadows: nothing moves), and dips on
 	   the press; it keeps the plate while its card shows */
-	&.on,
-	&.carded {
+		&.on,
+		&.carded {
+			transition:
+				color 0.15s var(--ease),
+				box-shadow 0.15s var(--ease),
+				transform 0.3s var(--out);
+			&:hover {
+				color: var(--t1);
+				box-shadow:
+					inset 0 0 0 20px var(--l1),
+					0 0 0 3px var(--l1);
+				transition:
+					color 0s,
+					box-shadow 0s,
+					transform 0.3s var(--out);
+			}
+			&:active {
+				box-shadow:
+					inset 0 0 0 20px var(--l2),
+					0 0 0 3px var(--l2);
+				transform: scale(0.97);
+			}
+		}
+		&.carded.open {
+			color: var(--t1);
+			box-shadow:
+				inset 0 0 0 20px var(--l1),
+				0 0 0 3px var(--l1);
+		}
+	}
+	.wg-v {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		&.none {
+			display: none;
+		}
+		/* a skin's sheet gives a generic meter's text the widest it reads
+	   (`content: '100%'`, with `text-align: right`): drawn unseen in a line
+	   of no height, it holds the text's width as the value changes */
+		&::before {
+			display: block;
+			height: 0;
+			overflow: hidden;
+			visibility: hidden;
+		}
+	}
+	/* a reading (skins/mod.rs `reading`): a figure that changes with each
+   sample, in the room of the widest it can show (`data-max`, drawn unseen),
+   right-aligned there (`.wg-fig-v`) and ellipsized past it, so the bar
+   holds still */
+	.wg-fig {
+		position: relative;
+		display: inline-block;
+		flex: none;
+		white-space: nowrap;
+		font-variant-numeric: tabular-nums;
+		&::before {
+			content: attr(data-max);
+			visibility: hidden;
+		}
+	}
+	.wg-fig-v {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		text-align: right;
+	}
+	.wg[data-widget='cwd'] .wg-v {
+		color: var(--t3);
+	}
+	/* every icon, Tern's or a brand logo (`provider-*`), at one size */
+	.wg-ico {
+		display: inline-flex;
+		flex: none;
+		&.none {
+			display: none;
+		}
+		svg {
+			width: 12px;
+			height: 12px;
+		}
+	}
+	/* a provider's logo keeps its brand color; Tern's glyphs take the ink */
+	.wg[data-widget^='usage:'] .wg-ico svg {
+		width: 13px;
+		height: 13px;
+	}
+
+	/* ---------- gauges: one accent fill, warn and bad as they fill */
+	.wg {
+		--wg-fill: var(--t2);
+		&[data-level='warn'] {
+			--wg-fill: var(--warn-mark, var(--warn));
+		}
+		&[data-level='bad'] {
+			--wg-fill: var(--bad);
+		}
+	}
+	.wg-bar {
+		position: relative;
+		flex: none;
+		width: 40px;
+		height: 5px;
+		overflow: hidden;
+		border-radius: 999px;
+		background: var(--fill-3);
+	}
+	.wg-fill {
+		position: absolute;
+		left: 0;
+		top: 0;
+		bottom: 0;
+		border-radius: 999px;
+		background: var(--wg-fill);
+		width: 100%;
+		/* a meter reveals by clip (paint only, no relayout); --v is its share, 0–1 */
+		clip-path: inset(0 calc(100% - var(--v, 0) * 100%) 0 0 round 999px);
+		transition: clip-path 0.4s spring(400ms, 0);
+	}
+	.wg-ring {
+		flex: none;
+		width: 13px;
+		height: 13px;
+		fill: none;
+		stroke-width: 2.6;
+		.wg-track {
+			stroke: var(--l2);
+		}
+		.wg-arc {
+			stroke: var(--wg-fill);
+			stroke-linecap: round;
+			&.empty {
+				display: none;
+			}
+		}
+	}
+	.wg-graph {
+		flex: none;
+		width: 36px;
+		height: 12px;
+		color: var(--wg-fill);
+	}
+
+	/* ---------- the last command: the live dot while it works; finishing, the
+   dot folds away as the line morphs into how it ended (`✓ 412ms`) */
+	.wg-run {
+		--wg-run-gap: 6px;
+		display: inline-flex;
+		align-items: center;
+		gap: var(--wg-run-gap);
+		min-width: 0;
+		color: var(--t3);
+		transition: color 0.24s var(--ease);
+		&.ok {
+			color: var(--ok-ink);
+		}
+		&.bad {
+			color: var(--bad-ink);
+		}
+		.sdot {
+			background: var(--live);
+			transition:
+				width 0.24s var(--ease),
+				margin-right 0.24s var(--ease),
+				opacity 0.12s var(--ease);
+		}
+		&.idle .sdot {
+			width: 0;
+			margin-right: calc(-1 * var(--wg-run-gap));
+			opacity: 0;
+		}
+		.wg-say {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			-stencil-text-effect: morph;
+			-stencil-text-offset: 0 3px;
+			-stencil-text-scale: 0.96 0.96;
+			-stencil-text-blur: 3px;
+			-stencil-text-duration: 240ms;
+		}
+		/* a command starting, a pane switch, an image's readout: at once */
+		&.snap {
+			transition: none;
+			.sdot {
+				transition: none;
+			}
+			.wg-say {
+				-stencil-text-effect: none;
+			}
+		}
+	}
+
+	/* ---------- plugins' status segments (tern.chrome.status) in the Plugin
+   segments widget: tone by data-tone, a click on an `.on` one runs its
+   command. The corner is :where's, for a plugin's sheet to round its own */
+	.wg[data-widget='status'] {
+		gap: 10px;
+	}
+	.wg-seg {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		color: var(--t3);
 		transition:
 			color 0.15s var(--ease),
 			box-shadow 0.15s var(--ease),
 			transform 0.3s var(--out);
-		&:hover {
+		svg {
+			flex: none;
+			width: 12px;
+			height: 12px;
+		}
+		&[data-tone='accent'] {
+			color: var(--accent-ink);
+		}
+		&[data-tone='muted'] {
+			color: var(--t3);
+		}
+		&[data-tone='ok'] {
+			color: var(--ok-ink);
+		}
+		&[data-tone='warn'] {
+			color: var(--warn-ink);
+		}
+		&[data-tone='error'],
+		&[data-tone='bad'] {
+			color: var(--bad-ink);
+		}
+		&.on:hover {
 			color: var(--t1);
 			box-shadow:
 				inset 0 0 0 20px var(--l1),
@@ -88,240 +315,13 @@
 				box-shadow 0s,
 				transform 0.3s var(--out);
 		}
-		&:active {
+		&.on:active {
 			box-shadow:
 				inset 0 0 0 20px var(--l2),
 				0 0 0 3px var(--l2);
 			transform: scale(0.97);
 		}
 	}
-	&.carded.open {
-		color: var(--t1);
-		box-shadow:
-			inset 0 0 0 20px var(--l1),
-			0 0 0 3px var(--l1);
-	}
-}
-.wg-v {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	&.none {
-		display: none;
-	}
-	/* a skin's sheet gives a generic meter's text the widest it reads
-	   (`content: '100%'`, with `text-align: right`): drawn unseen in a line
-	   of no height, it holds the text's width as the value changes */
-	&::before {
-		display: block;
-		height: 0;
-		overflow: hidden;
-		visibility: hidden;
-	}
-}
-/* a reading (skins/mod.rs `reading`): a figure that changes with each
-   sample, in the room of the widest it can show (`data-max`, drawn unseen),
-   right-aligned there (`.wg-fig-v`) and ellipsized past it, so the bar
-   holds still */
-.wg-fig {
-	position: relative;
-	display: inline-block;
-	flex: none;
-	white-space: nowrap;
-	font-variant-numeric: tabular-nums;
-	&::before {
-		content: attr(data-max);
-		visibility: hidden;
-	}
-}
-.wg-fig-v {
-	position: absolute;
-	left: 0;
-	right: 0;
-	top: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	text-align: right;
-}
-.wg[data-widget='cwd'] .wg-v {
-	color: var(--t3);
-}
-/* every icon, Tern's or a brand logo (`provider-*`), at one size */
-.wg-ico {
-	display: inline-flex;
-	flex: none;
-	&.none {
-		display: none;
-	}
-	svg {
-		width: 12px;
-		height: 12px;
-	}
-}
-/* a provider's logo keeps its brand color; Tern's glyphs take the ink */
-.wg[data-widget^='usage:'] .wg-ico svg {
-	width: 13px;
-	height: 13px;
-}
-
-/* ---------- gauges: one accent fill, warn and bad as they fill */
-.wg {
-	--wg-fill: var(--t2);
-	&[data-level='warn'] {
-		--wg-fill: var(--warn-mark, var(--warn));
-	}
-	&[data-level='bad'] {
-		--wg-fill: var(--bad);
-	}
-}
-.wg-bar {
-	position: relative;
-	flex: none;
-	width: 40px;
-	height: 5px;
-	overflow: hidden;
-	border-radius: 999px;
-	background: var(--fill-3);
-}
-.wg-fill {
-	position: absolute;
-	left: 0;
-	top: 0;
-	bottom: 0;
-	border-radius: 999px;
-	background: var(--wg-fill);
-	width: 100%;
-	/* a meter reveals by clip (paint only, no relayout); --v is its share, 0–1 */
-	clip-path: inset(0 calc(100% - var(--v, 0) * 100%) 0 0 round 999px);
-	transition: clip-path 0.4s spring(400ms, 0);
-}
-.wg-ring {
-	flex: none;
-	width: 13px;
-	height: 13px;
-	fill: none;
-	stroke-width: 2.6;
-	.wg-track {
-		stroke: var(--l2);
-	}
-	.wg-arc {
-		stroke: var(--wg-fill);
-		stroke-linecap: round;
-		&.empty {
-			display: none;
-		}
-	}
-}
-.wg-graph {
-	flex: none;
-	width: 36px;
-	height: 12px;
-	color: var(--wg-fill);
-}
-
-/* ---------- the last command: the live dot while it works; finishing, the
-   dot folds away as the line morphs into how it ended (`✓ 412ms`) */
-.wg-run {
-	--wg-run-gap: 6px;
-	display: inline-flex;
-	align-items: center;
-	gap: var(--wg-run-gap);
-	min-width: 0;
-	color: var(--t3);
-	transition: color 0.24s var(--ease);
-	&.ok {
-		color: var(--ok-ink);
-	}
-	&.bad {
-		color: var(--bad-ink);
-	}
-	.sdot {
-		background: var(--live);
-		transition:
-			width 0.24s var(--ease),
-			margin-right 0.24s var(--ease),
-			opacity 0.12s var(--ease);
-	}
-	&.idle .sdot {
-		width: 0;
-		margin-right: calc(-1 * var(--wg-run-gap));
-		opacity: 0;
-	}
-	.wg-say {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		-stencil-text-effect: morph;
-		-stencil-text-offset: 0 3px;
-		-stencil-text-scale: 0.96 0.96;
-		-stencil-text-blur: 3px;
-		-stencil-text-duration: 240ms;
-	}
-	/* a command starting, a pane switch, an image's readout: at once */
-	&.snap {
-		transition: none;
-		.sdot {
-			transition: none;
-		}
-		.wg-say {
-			-stencil-text-effect: none;
-		}
-	}
-}
-
-/* ---------- plugins' status segments (tern.chrome.status) in the Plugin
-   segments widget: tone by data-tone, a click on an `.on` one runs its
-   command. The corner is :where's, for a plugin's sheet to round its own */
-.wg[data-widget='status'] {
-	gap: 10px;
-}
-.wg-seg {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	color: var(--t3);
-	transition:
-		color 0.15s var(--ease),
-		box-shadow 0.15s var(--ease),
-		transform 0.3s var(--out);
-	svg {
-		flex: none;
-		width: 12px;
-		height: 12px;
-	}
-	&[data-tone='accent'] {
-		color: var(--accent-ink);
-	}
-	&[data-tone='muted'] {
-		color: var(--t3);
-	}
-	&[data-tone='ok'] {
-		color: var(--ok-ink);
-	}
-	&[data-tone='warn'] {
-		color: var(--warn-ink);
-	}
-	&[data-tone='error'],
-	&[data-tone='bad'] {
-		color: var(--bad-ink);
-	}
-	&.on:hover {
-		color: var(--t1);
-		box-shadow:
-			inset 0 0 0 20px var(--l1),
-			0 0 0 3px var(--l1);
-		transition:
-			color 0s,
-			box-shadow 0s,
-			transform 0.3s var(--out);
-	}
-	&.on:active {
-		box-shadow:
-			inset 0 0 0 20px var(--l2),
-			0 0 0 3px var(--l2);
-		transform: scale(0.97);
-	}
-}
 	:where(:scope#widgetbar) .wg-seg {
 		border-radius: 2px;
 	}
@@ -341,114 +341,114 @@
 }
 @scope (#widgetbar, .wg-pv, .wg-ghost) {
 	html.tn-widgets :scope#widgetbar.editing {
-	z-index: 41;
-	background: rgb(from var(--bg-3) r g b / 1);
-	pointer-events: auto;
-	.wg-row {
-		margin: 0 -8px;
-		padding: 0 8px;
-		border: 1px dashed var(--accent-ring);
-		border-radius: 4px;
-		background: var(--accent-tint);
+		z-index: 41;
+		background: rgb(from var(--bg-3) r g b / 1);
+		pointer-events: auto;
+		.wg-row {
+			margin: 0 -8px;
+			padding: 0 8px;
+			border: 1px dashed var(--accent-ring);
+			border-radius: 4px;
+			background: var(--accent-tint);
+		}
+		.wg {
+			cursor: grab;
+			padding: 0 4px;
+			&.blank {
+				display: inline-flex;
+				opacity: 0.55;
+			}
+			&:hover {
+				box-shadow: inset 0 0 0 20px var(--l1);
+			}
+			&:focus-visible {
+				outline: 2px solid var(--accent);
+				outline-offset: 1px;
+			}
+			/* where a dragged widget left: a gap of its width */
+			&.held {
+				opacity: 0;
+			}
+			&.out {
+				display: none;
+			}
+		}
+		&.dragging .wg {
+			pointer-events: none;
+		}
 	}
-	.wg {
-		cursor: grab;
-		padding: 0 4px;
-		&.blank {
-			display: inline-flex;
-			opacity: 0.55;
-		}
-		&:hover {
-			box-shadow: inset 0 0 0 20px var(--l1);
-		}
-		&:focus-visible {
-			outline: 2px solid var(--accent);
-			outline-offset: 1px;
-		}
-		/* where a dragged widget left: a gap of its width */
-		&.held {
-			opacity: 0;
-		}
-		&.out {
+	.wg-empty {
+		flex: 1;
+		text-align: center;
+		color: var(--t3);
+		font-family: var(--sans);
+		&[hidden] {
 			display: none;
 		}
 	}
-	&.dragging .wg {
-		pointer-events: none;
-	}
-}
-.wg-empty {
-	flex: 1;
-	text-align: center;
-	color: var(--t3);
-	font-family: var(--sans);
-	&[hidden] {
-		display: none;
-	}
-}
-/* a flexible space in the editor, on its tile and lifted: a dimension line
+	/* a flexible space in the editor, on its tile and lifted: a dimension line
    across the room it takes, a tick at each end */
 	:where(:scope#widgetbar.editing, :scope.wg-pv, :scope.wg-ghost) .wg[data-widget='spacer'],
 	.wg-gap.flex {
-	--wg-dim: var(--l4);
-	min-width: 44px;
-	height: 10px;
-	border-radius: 0;
-	&::before,
-	&::after {
-		content: '';
-		position: absolute;
-		left: var(--wg-dim-in, 0px);
-		right: var(--wg-dim-in, 0px);
-		top: 50%;
-	}
-	&::before {
+		--wg-dim: var(--l4);
+		min-width: 44px;
 		height: 10px;
-		margin-top: -5px;
-		border-left: 1px solid var(--wg-dim);
-		border-right: 1px solid var(--wg-dim);
+		border-radius: 0;
+		&::before,
+		&::after {
+			content: '';
+			position: absolute;
+			left: var(--wg-dim-in, 0px);
+			right: var(--wg-dim-in, 0px);
+			top: 50%;
+		}
+		&::before {
+			height: 10px;
+			margin-top: -5px;
+			border-left: 1px solid var(--wg-dim);
+			border-right: 1px solid var(--wg-dim);
+		}
+		&::after {
+			height: 1px;
+			margin-top: -0.5px;
+			background: var(--wg-dim);
+		}
 	}
-	&::after {
-		height: 1px;
-		margin-top: -0.5px;
-		background: var(--wg-dim);
-	}
-}
-/* a tile's drop gap in the row; a flexible space's takes the room it will,
+	/* a tile's drop gap in the row; a flexible space's takes the room it will,
    drawn as the space in the accent */
-.wg-gap {
-	position: relative;
-	flex: none;
-	height: 18px;
-	border-radius: 6px;
-	background: var(--accent-tint-strong);
-	&.flex {
-		--wg-dim: var(--accent);
-		flex: 1;
-		background: none;
+	.wg-gap {
+		position: relative;
+		flex: none;
+		height: 18px;
+		border-radius: 6px;
+		background: var(--accent-tint-strong);
+		&.flex {
+			--wg-dim: var(--accent);
+			flex: 1;
+			background: none;
+		}
 	}
-}
-/* the remove button: a small disc on the widget's top-left corner, kept
+	/* the remove button: a small disc on the widget's top-left corner, kept
    inside the bar (its retained fragment clips at the bar's edge) */
-.wg-x {
-	position: absolute;
-	top: -2px;
-	left: -9px;
-	z-index: 1;
-	display: inline-grid;
-	place-items: center;
-	width: 12px;
-	height: 12px;
-	padding: 0;
-	border: 0;
-	border-radius: 999px;
-	color: var(--t1);
-	background: var(--l3, var(--fill-3));
-	box-shadow: 0 0 0 1.5px var(--bg-3);
-	svg {
-		width: 7px;
-		height: 7px;
-	}
+	.wg-x {
+		position: absolute;
+		top: -2px;
+		left: -9px;
+		z-index: 1;
+		display: inline-grid;
+		place-items: center;
+		width: 12px;
+		height: 12px;
+		padding: 0;
+		border: 0;
+		border-radius: 999px;
+		color: var(--t1);
+		background: var(--l3, var(--fill-3));
+		box-shadow: 0 0 0 1.5px var(--bg-3);
+		svg {
+			width: 7px;
+			height: 7px;
+		}
 		&:hover {
 			color: #fff;
 			background: var(--bad-fill);
@@ -460,149 +460,148 @@
    frame's zoom; its sections hold tiles, each a live preview over its name */
 @scope (#wg-gallery) {
 	:scope {
-	position: fixed;
-	z-index: 42;
-	left: 50%;
-	bottom: calc(40px * var(--tn-zoom, 1) + var(--tn-wg-lift, 0px));
-	transform: translateX(-50%);
-	zoom: var(--tn-zoom, 1);
-	display: flex;
-	flex-direction: column;
-	width: min(940px, calc(100vw / var(--tn-zoom, 1) - 32px));
-	max-height: min(460px, calc(100vh / var(--tn-zoom, 1) - 140px));
-	border-radius: 18px;
-	background: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	box-shadow: var(--pop-shadow);
-	font-family: var(--sans);
-	overflow: hidden;
-}
-.wg-gh {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	padding: 14px 16px 10px 20px;
-}
-.wg-gt {
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	min-width: 0;
-}
-.wg-gn {
-	font-size: 15px;
-	font-weight: 550;
-	letter-spacing: -0.014em;
-	color: var(--t1);
-}
-.wg-gs {
-	font-size: 12px;
-	color: var(--t3);
-}
-.wg-secs {
-	flex: 1;
-	min-height: 0;
-	overflow-y: auto;
-	padding: 2px 16px 16px;
-}
-.wg-sec + .wg-sec {
-	margin-top: 12px;
-}
-.wg-sh {
-	margin: 0 4px 6px;
-	font-size: 11.5px;
-	font-weight: 550;
-	color: var(--t3);
-}
-.wg-tiles {
-	display: grid;
-	grid-template-columns: repeat(5, minmax(0, 1fr));
-	gap: 8px;
-}
-@media (max-width: 760px) {
+		position: fixed;
+		left: 50%;
+		bottom: calc(40px * var(--tn-zoom, 1) + var(--tn-wg-lift, 0px));
+		transform: translateX(-50%);
+		zoom: var(--tn-zoom, 1);
+		display: flex;
+		flex-direction: column;
+		width: min(940px, calc(100vw / var(--tn-zoom, 1) - 32px));
+		max-height: min(460px, calc(100vh / var(--tn-zoom, 1) - 140px));
+		border-radius: 18px;
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--pop-shadow);
+		font-family: var(--sans);
+		overflow: hidden;
+	}
+	.wg-gh {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 14px 16px 10px 20px;
+	}
+	.wg-gt {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+	}
+	.wg-gn {
+		font-size: 15px;
+		font-weight: 550;
+		letter-spacing: -0.014em;
+		color: var(--t1);
+	}
+	.wg-gs {
+		font-size: 12px;
+		color: var(--t3);
+	}
+	.wg-secs {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		padding: 2px 16px 16px;
+	}
+	.wg-sec + .wg-sec {
+		margin-top: 12px;
+	}
+	.wg-sh {
+		margin: 0 4px 6px;
+		font-size: 11.5px;
+		font-weight: 550;
+		color: var(--t3);
+	}
 	.wg-tiles {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		display: grid;
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+		gap: 8px;
 	}
-}
-.wg-note {
-	grid-column: 1 / -1;
-	padding: 10px 12px;
-	font-size: 12px;
-	color: var(--t3);
-	&[hidden] {
-		display: none;
+	@media (max-width: 760px) {
+		.wg-tiles {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
 	}
-}
-.wg-tile {
-	display: flex;
-	flex-direction: column;
-	align-items: stretch;
-	gap: 2px;
-	min-width: 0;
-	padding: 8px 10px 9px;
-	border: 0;
-	border-radius: 11px;
-	text-align: left;
-	color: var(--t2);
-	background: var(--fill-2);
-	cursor: grab;
-	transition:
-		background 0.15s var(--ease),
-		transform 0.3s var(--out);
-	&:hover {
-		background: var(--fill-3);
+	.wg-note {
+		grid-column: 1 / -1;
+		padding: 10px 12px;
+		font-size: 12px;
+		color: var(--t3);
+		&[hidden] {
+			display: none;
+		}
 	}
-	&:active {
-		transform: scale(0.98);
-	}
-	&:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 1px;
-	}
-	/* in the bar already: dimmed, not draggable */
-	&.placed {
-		opacity: 0.45;
-		cursor: default;
+	.wg-tile {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		gap: 2px;
+		min-width: 0;
+		padding: 8px 10px 9px;
+		border: 0;
+		border-radius: 11px;
+		text-align: left;
+		color: var(--t2);
+		background: var(--fill-2);
+		cursor: grab;
+		transition:
+			background 0.15s var(--ease),
+			transform 0.3s var(--out);
 		&:hover {
-			background: var(--fill-2);
+			background: var(--fill-3);
+		}
+		&:active {
+			transform: scale(0.98);
+		}
+		&:focus-visible {
+			outline: 2px solid var(--accent);
+			outline-offset: 1px;
+		}
+		/* in the bar already: dimmed, not draggable */
+		&.placed {
+			opacity: 0.45;
+			cursor: default;
+			&:hover {
+				background: var(--fill-2);
+			}
 		}
 	}
-}
-/* the preview: the widget at the bar's size, on the bar's color */
-.wg-pv {
-	display: flex;
-	align-items: center;
-	height: 26px;
-	margin-bottom: 4px;
-	padding: 0 8px;
-	overflow: hidden;
-	border-radius: 7px;
-	font: 11.5px var(--sans);
-	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
-	color: var(--t3);
-	background: var(--bg-3);
-	.wg {
-		max-width: 100%;
-		&.blank {
-			display: inline-flex;
-			opacity: 0.5;
-		}
-		&[data-widget='spacer'] {
-			flex: 1;
+	/* the preview: the widget at the bar's size, on the bar's color */
+	.wg-pv {
+		display: flex;
+		align-items: center;
+		height: 26px;
+		margin-bottom: 4px;
+		padding: 0 8px;
+		overflow: hidden;
+		border-radius: 7px;
+		font: 11.5px var(--sans);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		color: var(--t3);
+		background: var(--bg-3);
+		.wg {
+			max-width: 100%;
+			&.blank {
+				display: inline-flex;
+				opacity: 0.5;
+			}
+			&[data-widget='spacer'] {
+				flex: 1;
+			}
 		}
 	}
-}
-.wg-tn {
-	font-size: 12.5px;
-	font-weight: 550;
-	color: var(--t1);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
+	.wg-tn {
+		font-size: 12.5px;
+		font-weight: 550;
+		color: var(--t1);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 	.wg-ta {
 		font-size: 11px;
 		line-height: 1.3;
@@ -620,36 +619,35 @@
    be removed. Pills and outlines lift as capsules */
 @scope (#widgetbar, .wg-ghost) {
 	:scope.wg-ghost {
-	position: fixed;
-	left: 0;
-	top: 0;
-	z-index: 50;
-	display: flex;
-	pointer-events: none;
-	> .wg {
-		zoom: var(--tn-zoom, 1);
-		padding: 0 6px;
-		font: 11.5px var(--sans);
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
-		color: var(--t2);
-		background: var(--bg-6);
-		box-shadow: var(--pop-shadow);
-		&[data-widget='spacer'] {
-			--wg-dim-in: 6px;
-			width: 44px;
-			height: 20px;
-			border-radius: 6px;
+		position: fixed;
+		left: 0;
+		top: 0;
+		display: flex;
+		pointer-events: none;
+		> .wg {
+			zoom: var(--tn-zoom, 1);
+			padding: 0 6px;
+			font: 11.5px var(--sans);
+			font-variant-numeric: tabular-nums;
+			white-space: nowrap;
+			color: var(--t2);
+			background: var(--bg-6);
+			box-shadow: var(--pop-shadow);
+			&[data-widget='spacer'] {
+				--wg-dim-in: 6px;
+				width: 44px;
+				height: 20px;
+				border-radius: 6px;
+			}
+			&.blank {
+				display: inline-flex;
+			}
 		}
-		&.blank {
-			display: inline-flex;
+		&.out > .wg {
+			opacity: 0.5;
+			text-decoration: line-through;
 		}
 	}
-	&.out > .wg {
-		opacity: 0.5;
-		text-decoration: line-through;
-	}
-}
 	html:is(.tn-wl-pills, .tn-wl-outline) :scope.wg-ghost > .wg:not([data-widget='spacer']) {
 		height: 22px;
 		padding: 0 9px;
@@ -667,54 +665,54 @@
 	}
 	html.tn-wl-pills :scope#widgetbar,
 	html.tn-wl-outline :scope#widgetbar {
-	.wg-row {
-		gap: 6px;
-	}
-	/* a tile's drop gap takes the capsule's box: its preview's width plus the
+		.wg-row {
+			gap: 6px;
+		}
+		/* a tile's drop gap takes the capsule's box: its preview's width plus the
 	   capsule's padding */
-	.wg:not([data-widget='spacer']),
-	.wg-gap:not(.flex) {
-		height: 22px;
-		padding: 0 9px;
-		border-radius: 999px;
+		.wg:not([data-widget='spacer']),
+		.wg-gap:not(.flex) {
+			height: 22px;
+			padding: 0 9px;
+			border-radius: 999px;
+		}
 	}
-}
-html.tn-wl-pills #widgetbar .wg:not([data-widget='spacer']) {
-	background: var(--fill-2);
-	&.on:hover,
-	&.carded:hover,
-	&.carded.open {
-		box-shadow: none;
-		background: var(--fill-3);
+	html.tn-wl-pills #widgetbar .wg:not([data-widget='spacer']) {
+		background: var(--fill-2);
+		&.on:hover,
+		&.carded:hover,
+		&.carded.open {
+			box-shadow: none;
+			background: var(--fill-3);
+		}
+		&.on:active,
+		&.carded:active {
+			box-shadow: none;
+			background: var(--fill-4);
+		}
 	}
-	&.on:active,
-	&.carded:active {
-		box-shadow: none;
-		background: var(--fill-4);
-	}
-}
 	html.tn-wl-outline :scope#widgetbar .wg:not([data-widget='spacer']) {
-	box-shadow: inset 0 0 0 1px var(--l3);
-	&.on:hover,
-	&.carded:hover,
-	&.carded.open {
-		box-shadow:
-			inset 0 0 0 1px var(--l3),
-			inset 0 0 0 20px var(--l1);
+		box-shadow: inset 0 0 0 1px var(--l3);
+		&.on:hover,
+		&.carded:hover,
+		&.carded.open {
+			box-shadow:
+				inset 0 0 0 1px var(--l3),
+				inset 0 0 0 20px var(--l1);
+		}
+		&.on:active,
+		&.carded:active {
+			box-shadow:
+				inset 0 0 0 1px var(--l4),
+				inset 0 0 0 20px var(--l2);
+		}
 	}
-	&.on:active,
-	&.carded:active {
-		box-shadow:
-			inset 0 0 0 1px var(--l4),
-			inset 0 0 0 20px var(--l2);
-	}
-}
 	html.tn-wl-divided :scope#widgetbar {
-	--wg-sep: 21px;
-	.wg-row {
-		gap: var(--wg-sep);
-	}
-	/* the 1px hairline, centered in the gap before the widget */
+		--wg-sep: 21px;
+		.wg-row {
+			gap: var(--wg-sep);
+		}
+		/* the 1px hairline, centered in the gap before the widget */
 		.wg.next::before {
 			content: '';
 			position: absolute;

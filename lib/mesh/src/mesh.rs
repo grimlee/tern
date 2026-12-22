@@ -1548,6 +1548,11 @@ pub fn accumulate_normals<'a>(
 	}
 }
 
+/// A 16-bit color channel (0..=65535) as a byte.
+pub fn byte16(value: f64) -> u8 {
+	(value.clamp(0.0, 65_535.0) / 257.0).round() as u8
+}
+
 /// `n` scaled to unit length, or zero (flat shading) when it has none.
 pub fn unit(n: Vec3) -> Vec3 {
 	n.normalize_or_zero()

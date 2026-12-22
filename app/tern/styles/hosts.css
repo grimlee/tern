@@ -12,29 +12,28 @@
 /* ---------- connection dot */
 @scope (.tn-hdot) {
 	:scope {
-	width: 7px;
-	height: 7px;
-	border-radius: 50%;
-	flex: none;
-	display: inline-block;
-	background: var(--t4);
-	&.live {
-		background: var(--accent);
-		box-shadow: 0 0 0 3px var(--accent-border);
-	}
-	&.busy {
-		background: transparent;
-		box-shadow: inset 0 0 0 1.5px var(--accent);
-		animation: tnHdot 1.6s var(--ease) infinite;
-	}
-	&.wait {
-		background: var(--warn-mark, var(--warn));
-	}
-	&.failed {
-		background: var(--bad);
-		box-shadow: 0 0 0 3px
-			var(--bad-border);
-	}
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		flex: none;
+		display: inline-block;
+		background: var(--t4);
+		&.live {
+			background: var(--accent);
+			box-shadow: 0 0 0 3px var(--accent-border);
+		}
+		&.busy {
+			background: transparent;
+			box-shadow: inset 0 0 0 1.5px var(--accent);
+			animation: tnHdot 1.6s var(--ease) infinite;
+		}
+		&.wait {
+			background: var(--warn-mark, var(--warn));
+		}
+		&.failed {
+			background: var(--bad);
+			box-shadow: 0 0 0 3px var(--bad-border);
+		}
 	}
 }
 @keyframes tnHdot {
@@ -46,203 +45,203 @@
 /* ---------- host button */
 @scope (.tn-host-tab, .tn-peers, .tn-hp) {
 	:scope.tn-host-tab {
-	position: relative;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	flex: none;
-	height: 26px;
-	padding: 0 10px 0 9px;
-	margin-right: 6px;
-	border-radius: 8px;
-	font: 500 12px/1 var(--sans);
-	color: var(--t2);
-	white-space: nowrap;
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease),
-		transform 0.3s var(--out);
-	&::after {
-		content: '';
-		position: absolute;
-		right: -4px;
-		top: 6px;
-		bottom: 6px;
-		width: 1px;
-		background: var(--l2);
-	}
-	/* under the pointer, and for as long as its popover shows (hosts.rs
-	   sets aria-expanded, as the bell's button has it) */
-	&:hover,
-	&[aria-expanded='true'] {
-		color: var(--t1);
-		background: var(--fill-2);
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex: none;
+		height: 26px;
+		padding: 0 10px 0 9px;
+		margin-right: 6px;
+		border-radius: 8px;
+		font: 500 12px/1 var(--sans);
+		color: var(--t2);
+		white-space: nowrap;
 		transition:
-			background 0s,
-			color 0s,
+			background 0.15s var(--ease),
+			color 0.15s var(--ease),
 			transform 0.3s var(--out);
-	}
-	&:active {
-		background: var(--fill-3);
-		transform: scale(0.97);
-		transition:
-			background 0s,
-			color 0s,
-			transform 0.1s var(--out);
-	}
-	&:focus-visible {
-		outline: none;
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-	.nm {
-		max-width: 120px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	&[hidden] {
-		display: none;
-	}
-	html.lay-rail & {
-		margin: 0 0 4px;
-		width: 100%;
 		&::after {
+			content: '';
+			position: absolute;
+			right: -4px;
+			top: 6px;
+			bottom: 6px;
+			width: 1px;
+			background: var(--l2);
+		}
+		/* under the pointer, and for as long as its popover shows (hosts.rs
+	   sets aria-expanded, as the bell's button has it) */
+		&:hover,
+		&[aria-expanded='true'] {
+			color: var(--t1);
+			background: var(--fill-2);
+			transition:
+				background 0s,
+				color 0s,
+				transform 0.3s var(--out);
+		}
+		&:active {
+			background: var(--fill-3);
+			transform: scale(0.97);
+			transition:
+				background 0s,
+				color 0s,
+				transform 0.1s var(--out);
+		}
+		&:focus-visible {
+			outline: none;
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+		.nm {
+			max-width: 120px;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		&[hidden] {
 			display: none;
 		}
+		html.lay-rail & {
+			margin: 0 0 4px;
+			width: 100%;
+			&::after {
+				display: none;
+			}
+		}
 	}
-}
 
-/* ---------- peer stack: who else is attached (overlapping initials) */
+	/* ---------- peer stack: who else is attached (overlapping initials) */
 	:scope.tn-peers {
-	display: flex;
-	align-items: center;
-	flex: none;
-	height: 26px;
-	padding: 0 5px;
-	margin-right: 6px;
-	border-radius: 8px;
-	transition:
-		background 0.15s var(--ease),
-		transform 0.3s var(--out);
-	&:hover,
-	&[aria-expanded='true'] {
-		background: var(--fill-2);
+		display: flex;
+		align-items: center;
+		flex: none;
+		height: 26px;
+		padding: 0 5px;
+		margin-right: 6px;
+		border-radius: 8px;
 		transition:
-			background 0s,
+			background 0.15s var(--ease),
 			transform 0.3s var(--out);
+		&:hover,
+		&[aria-expanded='true'] {
+			background: var(--fill-2);
+			transition:
+				background 0s,
+				transform 0.3s var(--out);
+		}
+		&:active {
+			background: var(--fill-3);
+			transform: scale(0.97);
+			transition:
+				background 0s,
+				transform 0.1s var(--out);
+		}
+		&:focus-visible {
+			outline: none;
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+		&[hidden] {
+			display: none;
+		}
+		.tn-peer-av + .tn-peer-av,
+		.tn-peer-more {
+			margin-left: -5px;
+		}
 	}
-	&:active {
+	.tn-peer-av {
+		width: 20px;
+		height: 20px;
+		border-radius: 50%;
+		flex: none;
+		display: inline-grid;
+		place-items: center;
+		font: 600 11px/1 var(--sans);
+		color: #fff;
+		background: var(--accent-fill);
+		box-shadow: 0 0 0 2px var(--bg-3);
+		&.tn-me {
+			box-shadow:
+				0 0 0 2px var(--bg-3),
+				0 0 0 3px var(--accent-ring);
+		}
+		/* the picture paints the whole disc: no fill under it to show at its antialiased rim */
+		&.has-img {
+			color: transparent;
+			background: none;
+		}
+		/* the first other: it follows the account's picture and name */
+		.tn-peers .tn-peers-nm + & {
+			margin-left: -3px;
+		}
+		&.c1 {
+			background: var(--accent-fill);
+		}
+		&.c2 {
+			background: var(--live-fill);
+		}
+		&.c3 {
+			background: var(--data-3);
+		}
+		&.c4 {
+			background: var(--data-5);
+		}
+		&.c5 {
+			background: var(--data-4);
+		}
+	}
+	.tn-peer-more {
+		height: 20px;
+		min-width: 20px;
+		padding: 0 5px;
+		border-radius: 999px;
+		display: inline-grid;
+		place-items: center;
+		font: 600 11px/1 var(--sans);
+		color: var(--t2);
 		background: var(--fill-3);
-		transform: scale(0.97);
-		transition:
-			background 0s,
-			transform 0.1s var(--out);
+		box-shadow: 0 0 0 2px var(--bg-3);
 	}
-	&:focus-visible {
-		outline: none;
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-	&[hidden] {
+	/* the signed-in account's name: only where the stack has a row of its own */
+	.tn-peers-nm {
 		display: none;
 	}
-	.tn-peer-av + .tn-peer-av,
-	.tn-peer-more {
-		margin-left: -5px;
-	}
-}
-.tn-peer-av {
-	width: 20px;
-	height: 20px;
-	border-radius: 50%;
-	flex: none;
-	display: inline-grid;
-	place-items: center;
-	font: 600 11px/1 var(--sans);
-	color: #fff;
-	background: var(--accent-fill);
-	box-shadow: 0 0 0 2px var(--bg-3);
-	&.tn-me {
-		box-shadow:
-			0 0 0 2px var(--bg-3),
-			0 0 0 3px var(--accent-ring);
-	}
-	/* the picture paints the whole disc: no fill under it to show at its antialiased rim */
-	&.has-img {
-		color: transparent;
-		background: none;
-	}
-	/* the first other: it follows the account's picture and name */
-	.tn-peers .tn-peers-nm + & {
-		margin-left: -3px;
-	}
-	&.c1 {
-		background: var(--accent-fill);
-	}
-	&.c2 {
-		background: var(--live-fill);
-	}
-	&.c3 {
-		background: var(--data-3);
-	}
-	&.c4 {
-		background: var(--data-5);
-	}
-	&.c5 {
-		background: var(--data-4);
-	}
-}
-.tn-peer-more {
-	height: 20px;
-	min-width: 20px;
-	padding: 0 5px;
-	border-radius: 999px;
-	display: inline-grid;
-	place-items: center;
-	font: 600 11px/1 var(--sans);
-	color: var(--t2);
-	background: var(--fill-3);
-	box-shadow: 0 0 0 2px var(--bg-3);
-}
-/* the signed-in account's name: only where the stack has a row of its own */
-.tn-peers-nm {
-	display: none;
-}
-/* rail's column: the account's picture, its name taking the room, the
+	/* rail's column: the account's picture, its name taking the room, the
    others at the end (tabs.css keeps the bare stack in the head row of
    vertical tabs) */
 	html.lay-rail.tabs-h :scope.tn-peers {
-	width: 100%;
-	margin: 0 0 4px;
-	padding: 0 8px 0 5px;
-	color: var(--t2);
-	&:hover {
-		color: var(--t1);
-	}
-	.tn-peers-nm {
-		display: block;
-		flex: 1 1 auto;
-		min-width: 0;
-		margin: 0 8px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		text-align: left;
-		font-size: 13px;
-		font-weight: 500;
-	}
+		width: 100%;
+		margin: 0 0 4px;
+		padding: 0 8px 0 5px;
+		color: var(--t2);
+		&:hover {
+			color: var(--t1);
+		}
+		.tn-peers-nm {
+			display: block;
+			flex: 1 1 auto;
+			min-width: 0;
+			margin: 0 8px;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			text-align: left;
+			font-size: 13px;
+			font-weight: 500;
+		}
 	}
 }
 
 /* ---------- a tab another client changed: one soft flash */
 @scope (.tt.tn-pc) {
 	:scope {
-	animation: tnPcA 1.4s var(--ease);
-	&.odd {
-		animation-name: tnPcB;
-	}
+		animation: tnPcA 1.4s var(--ease);
+		&.odd {
+			animation-name: tnPcB;
+		}
 	}
 }
 @keyframes tnPcA {
@@ -271,816 +270,815 @@
 /* ---------- popover */
 @scope (.tn-hp-back, .tn-hp) {
 	:scope.tn-hp-back {
-	position: fixed;
-	inset: 0;
-	z-index: 96;
-}
+		position: fixed;
+		inset: 0;
+		z-index: 96;
+	}
 	:scope.tn-hp {
-	position: absolute;
-	left: 0;
-	top: 0;
-	width: 340px;
-	max-width: calc(100vw - 16px);
-	display: flex;
-	flex-direction: column;
-	border-radius: var(--r-panel);
-	overflow: hidden;
-	/* the house floating material (themes.css), as the menus have it: its
+		position: absolute;
+		left: 0;
+		top: 0;
+		width: 340px;
+		max-width: calc(100vw - 16px);
+		display: flex;
+		flex-direction: column;
+		border-radius: var(--r-panel);
+		overflow: hidden;
+		/* the house floating material (themes.css), as the menus have it: its
 	   glass and shadow ladder, which go opaque with more contrast. It arrives
 	   by materializing its glass (the card never fades, its content fades in
 	   a beat later) and leaves with the popovers' exit */
-	--leave: var(--leave-pop);
-	background: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	box-shadow: var(--pop-shadow);
-	-stencil-backdrop-sense: auto;
-	animation: tnHpIn 0.28s spring(280ms, 0);
-	transform-origin: 0 0;
-	zoom: var(--tn-zoom, 1);
-	> * {
-		animation: tnFaceIn 0.16s var(--out) 0.04s backwards;
+		--leave: var(--leave-pop);
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--pop-shadow);
+		-stencil-backdrop-sense: auto;
+		animation: tnHpIn 0.28s spring(280ms, 0);
+		transform-origin: 0 0;
+		zoom: var(--tn-zoom, 1);
+		> * {
+			animation: tnFaceIn 0.16s var(--out) 0.04s backwards;
+		}
+		&:-stencil-backdrop-busy {
+			box-shadow: var(--pop-shadow-busy);
+		}
+		&.closing:not(.docked) {
+			animation: tnPopOut var(--leave) var(--ease) both;
+		}
 	}
-	&:-stencil-backdrop-busy {
-		box-shadow: var(--pop-shadow-busy);
+	@keyframes tnHpIn {
+		from {
+			background-color: transparent;
+			backdrop-filter: none;
+			transform: scale(0.97) translateY(-4px);
+		}
 	}
-	&.closing:not(.docked) {
-		animation: tnPopOut var(--leave) var(--ease) both;
+	@media (prefers-contrast: more) {
+		html.tn-themed :scope.tn-hp {
+			outline: 1px solid var(--t2);
+		}
 	}
-}
-@keyframes tnHpIn {
-	from {
-		background-color: transparent;
-		backdrop-filter: none;
-		transform: scale(0.97) translateY(-4px);
+	.tn-hp-head {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 14px 16px;
+		box-shadow: inset 0 -1px 0 var(--l1);
 	}
-}
-@media (prefers-contrast: more) {
-	html.tn-themed 	:scope.tn-hp {
-		outline: 1px solid var(--t2);
-	}
-}
-.tn-hp-head {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	padding: 14px 16px;
-	box-shadow: inset 0 -1px 0 var(--l1);
-}
-.tn-hp-ic {
-	width: 30px;
-	height: 30px;
-	border-radius: 8px;
-	display: grid;
-	place-items: center;
-	flex: none;
-	color: var(--t2);
-	background: var(--fill-2);
-	.ico {
-		width: 16px;
-		height: 16px;
-	}
-}
-.tn-hp-id {
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 3px;
-}
-.tn-hp-name {
-	font: 550 14px/1.2 var(--sans);
-	letter-spacing: -0.01em;
-	color: var(--t1);
-}
-/* one line of text after its dot (not a flex row, whose bare text takes
-   no ellipsis): a long reason ends in one instead of at the card's edge */
-.tn-hp-state {
-	/* 3px of room inside the clip for the dot's halo */
-	margin-left: -3px;
-	padding-left: 3px;
-	font-size: 12px;
-	line-height: 16px;
-	color: var(--t3);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	font-variant-numeric: tabular-nums;
-	.tn-hdot {
-		margin-right: 6px;
-		vertical-align: 0.5px;
-	}
-}
-.tn-hp-sec {
-	padding: 10px 16px 4px;
-	font-size: 12px;
-	font-weight: 500;
-	color: var(--t3);
-}
-.tn-hp-chain {
-	margin: 0;
-	padding: 0 10px 2px;
-	list-style: none;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	user-select: text;
-}
-.tn-hp-hop {
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	min-height: 26px;
-	padding: 0 6px;
-	border-radius: 7px;
-	font-size: 13px;
-	color: var(--t2);
-}
-.tn-hp-who {
-	font: 500 13px var(--sans);
-	color: var(--t1);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.tn-hp-how {
-	flex: none;
-	height: 18px;
-	padding: 0 7px;
-	border-radius: 999px;
-	display: inline-flex;
-	align-items: center;
-	font: 500 11px/1 var(--sans);
-	color: var(--accent-ink);
-	background: var(--accent-tint);
-	box-shadow: inset 0 0 0 1px var(--accent-border);
-}
-.tn-hp-where {
-	font: 12px var(--sans);
-	color: var(--t3);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.tn-hp-chain {
-	margin-bottom: 8px;
-}
-.tn-hp-none {
-	padding: 2px 16px 10px;
-	font-size: 13px;
-	color: var(--t4);
-}
-.tn-hp-peers {
-	margin: 0;
-	padding: 0 10px 8px;
-	list-style: none;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-.tn-hp-peer {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-height: 34px;
-	padding: 0 6px;
-	border-radius: 7px;
-	.tn-peer-av {
-		box-shadow: none;
-	}
-}
-.tn-hp-pid {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-.tn-hp-since {
-	flex: none;
-	font-size: 12px;
-	color: var(--t3);
-	font-variant-numeric: tabular-nums;
-}
-.tn-hp-err {
-	margin: 0 16px 8px;
-	padding: 7px 9px;
-	border-radius: 8px;
-	font: 12px/1.45 var(--sans);
-	color: var(--bad-ink, var(--bad-ink));
-	user-select: text;
-	background: var(--bad-tint);
-}
-/* the card's text starts 16 in; the action rows sit 8 in with 8 of their own, concentric with its 16 radius
-   (apple-craft §13). A group of actions is cut off by the menus' separator (.pop .sep): 1px, inset to the labels,
-   one line where two groups meet */
-.tn-hp-acts {
-	display: flex;
-	flex-direction: column;
-	padding: 4px 8px 8px;
-	&::before {
-		content: '';
-		height: 1px;
-		margin: 0 8px 4px;
-		background: var(--l2);
-	}
-}
-	:scope.tn-hp-me .tn-hp-acts,
-	.tn-hp-me .tn-hp-acts {
-	padding-top: 0;
-	&::before {
-		display: none;
-	}
-}
-.tn-hp-acct {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	padding: 14px 16px 10px;
-	.tn-peer-av {
+	.tn-hp-ic {
 		width: 30px;
 		height: 30px;
-		font-size: 13px;
-		box-shadow: none;
-	}
-}
-/* The actions are a menu's rows (overlays.css `.pop .mi`): 28px, the row
-   under the pointer or the keys a tint that lands and leaves with it, no
-   ring inside the card; a press tints a step deeper on its frame. */
-.tn-hp-act {
-	display: flex;
-	align-items: center;
-	gap: 9px;
-	height: 28px;
-	padding: 0 8px;
-	border-radius: 8px;
-	font-size: 13px;
-	color: var(--t1);
-	text-align: left;
-	white-space: nowrap;
-	&:hover,
-	&:focus-visible {
-		outline: none;
+		border-radius: 8px;
+		display: grid;
+		place-items: center;
+		flex: none;
+		color: var(--t2);
 		background: var(--fill-2);
-		box-shadow: none;
+		.ico {
+			width: 16px;
+			height: 16px;
+		}
 	}
-	&:active {
-		background: var(--fill-3);
-	}
-	.lbl {
-		flex: 1;
+	.tn-hp-id {
 		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+	}
+	.tn-hp-name {
+		font: 550 14px/1.2 var(--sans);
+		letter-spacing: -0.01em;
+		color: var(--t1);
+	}
+	/* one line of text after its dot (not a flex row, whose bare text takes
+   no ellipsis): a long reason ends in one instead of at the card's edge */
+	.tn-hp-state {
+		/* 3px of room inside the clip for the dot's halo */
+		margin-left: -3px;
+		padding-left: 3px;
+		font-size: 12px;
+		line-height: 16px;
+		color: var(--t3);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		font-variant-numeric: tabular-nums;
+		.tn-hdot {
+			margin-right: 6px;
+			vertical-align: 0.5px;
+		}
+	}
+	.tn-hp-sec {
+		padding: 10px 16px 4px;
+		font-size: 12px;
+		font-weight: 500;
+		color: var(--t3);
+	}
+	.tn-hp-chain {
+		margin: 0;
+		padding: 0 10px 2px;
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		user-select: text;
+	}
+	.tn-hp-hop {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		min-height: 26px;
+		padding: 0 6px;
+		border-radius: 7px;
+		font-size: 13px;
+		color: var(--t2);
+	}
+	.tn-hp-who {
+		font: 500 13px var(--sans);
+		color: var(--t1);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	/* the shortcut: flat (Kbds::plain) in --t3 as the menus' (`.pop .mi > .sub`), a step up with the row's plate */
-	.tn-keys {
-		padding-left: 20px;
+	.tn-hp-how {
+		flex: none;
+		height: 18px;
+		padding: 0 7px;
+		border-radius: 999px;
+		display: inline-flex;
+		align-items: center;
+		font: 500 11px/1 var(--sans);
+		color: var(--accent-ink);
+		background: var(--accent-tint);
+		box-shadow: inset 0 0 0 1px var(--accent-border);
 	}
-	&:is(:hover, :focus-visible) .tn-keys .kbds {
-		color: var(--t2);
+	.tn-hp-where {
+		font: 12px var(--sans);
+		color: var(--t3);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
-}
-.tn-hp-act-ic {
-	display: grid;
-	place-items: center;
-	width: 16px;
-	color: var(--t3);
-	.ico {
-		width: 15px;
-		height: 15px;
+	.tn-hp-chain {
+		margin-bottom: 8px;
 	}
-}
-.tn-hp-act.danger {
-	&,
-	.tn-hp-act-ic {
-		color: var(--bad-ink);
+	.tn-hp-none {
+		padding: 2px 16px 10px;
+		font-size: 13px;
+		color: var(--t4);
 	}
-	&:hover,
-	&:focus-visible {
+	.tn-hp-peers {
+		margin: 0;
+		padding: 0 10px 8px;
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.tn-hp-peer {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 34px;
+		padding: 0 6px;
+		border-radius: 7px;
+		.tn-peer-av {
+			box-shadow: none;
+		}
+	}
+	.tn-hp-pid {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.tn-hp-since {
+		flex: none;
+		font-size: 12px;
+		color: var(--t3);
+		font-variant-numeric: tabular-nums;
+	}
+	.tn-hp-err {
+		margin: 0 16px 8px;
+		padding: 7px 9px;
+		border-radius: 8px;
+		font: 12px/1.45 var(--sans);
+		color: var(--bad-ink, var(--bad-ink));
+		user-select: text;
 		background: var(--bad-tint);
 	}
-	&:active {
-		background: var(--bad-tint-strong);
+	/* the card's text starts 16 in; the action rows sit 8 in with 8 of their own, concentric with its 16 radius
+   (apple-craft §13). A group of actions is cut off by the menus' separator (.pop .sep): 1px, inset to the labels,
+   one line where two groups meet */
+	.tn-hp-acts {
+		display: flex;
+		flex-direction: column;
+		padding: 4px 8px 8px;
+		&::before {
+			content: '';
+			height: 1px;
+			margin: 0 8px 4px;
+			background: var(--l2);
+		}
 	}
+	:scope.tn-hp-me .tn-hp-acts,
+	.tn-hp-me .tn-hp-acts {
+		padding-top: 0;
+		&::before {
+			display: none;
+		}
+	}
+	.tn-hp-acct {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 14px 16px 10px;
+		.tn-peer-av {
+			width: 30px;
+			height: 30px;
+			font-size: 13px;
+			box-shadow: none;
+		}
+	}
+	/* The actions are a menu's rows (overlays.css `.pop .mi`): 28px, the row
+   under the pointer or the keys a tint that lands and leaves with it, no
+   ring inside the card; a press tints a step deeper on its frame. */
+	.tn-hp-act {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		height: 28px;
+		padding: 0 8px;
+		border-radius: 8px;
+		font-size: 13px;
+		color: var(--t1);
+		text-align: left;
+		white-space: nowrap;
+		&:hover,
+		&:focus-visible {
+			outline: none;
+			background: var(--fill-2);
+			box-shadow: none;
+		}
+		&:active {
+			background: var(--fill-3);
+		}
+		.lbl {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		/* the shortcut: flat (Kbds::plain) in --t3 as the menus' (`.pop .mi > .sub`), a step up with the row's plate */
+		.tn-keys {
+			padding-left: 20px;
+		}
+		&:is(:hover, :focus-visible) .tn-keys .kbds {
+			color: var(--t2);
+		}
+	}
+	.tn-hp-act-ic {
+		display: grid;
+		place-items: center;
+		width: 16px;
+		color: var(--t3);
+		.ico {
+			width: 15px;
+			height: 15px;
+		}
+	}
+	.tn-hp-act.danger {
+		&,
+		.tn-hp-act-ic {
+			color: var(--bad-ink);
+		}
+		&:hover,
+		&:focus-visible {
+			background: var(--bad-tint);
+		}
+		&:active {
+			background: var(--bad-tint-strong);
+		}
 	}
 }
 
 /* ---------- Add remote host */
 @scope (.tn-host-layer) {
 	:scope {
-	position: fixed;
-	z-index: 97;
-	padding-top: 14vh;
-}
-.tn-host-dialog {
-	max-width: 460px;
-	zoom: var(--tn-zoom, 1);
-	> .mdl-head,
-	> .mdl-foot {
-		display: none;
+		position: fixed;
+		z-index: 97;
+		padding-top: 14vh;
 	}
-	> .mdl-body {
-		padding: 0;
-	}
-}
-.tn-hd {
-	min-width: 0;
-	/* focus starts in the Host field: a hairline of accent, no glow
-	   (prefs.css `.pf-search`) */
-	.fld {
-		transition: box-shadow 0.15s var(--ease);
-		&:focus-within {
-			box-shadow: inset 0 0 0 1px var(--accent-ring);
-			transition: box-shadow 0s;
-		}
-		&.bad:focus-within {
-			box-shadow: inset 0 0 0 1px var(--bad-ring);
-		}
-	}
-}
-.tn-hd-step {
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	padding: 16px 16px 12px;
-	&[hidden] {
-		display: none;
-	}
-}
-.tn-hd-head {
-	display: flex;
-	gap: 12px;
-	align-items: flex-start;
-	margin-bottom: 4px;
-}
-.tn-hd-ic {
-	width: 34px;
-	height: 34px;
-	border-radius: 9px;
-	display: grid;
-	place-items: center;
-	flex: none;
-	/* neutral; only a warning icon carries color */
-	color: var(--t2);
-	background: var(--fill-2);
-	&.warn {
-		color: var(--warn-ink, var(--warn-ink));
-		background: var(--warn-tint);
-	}
-	.ico {
-		width: 17px;
-		height: 17px;
-	}
-}
-.tn-hd-t {
-	font-size: 15px;
-	font-weight: 550;
-	letter-spacing: -0.014em;
-	color: var(--t1);
-}
-.tn-hd-s {
-	margin-top: 3px;
-	font-size: 13px;
-	line-height: 1.45;
-	color: var(--t3);
-	code {
-		font: 12px var(--mono);
-		color: var(--t2);
-		white-space: nowrap;
-		padding: 1px 4px;
-		border-radius: 4px;
-		background: var(--fill-2);
-	}
-}
-.tn-hd-l {
-	width: 58px;
-	flex: none;
-	font-size: 13px;
-	color: var(--t3);
-}
-.tn-hd-dev {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-}
-.tn-hd-key {
-	flex: 1;
-	min-width: 0;
-	font: 12px var(--sans);
-	color: var(--t2);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.tn-hd-sec {
-	margin-top: 4px;
-	font-size: 12px;
-	font-weight: 500;
-	color: var(--t3);
-}
-.tn-hd-peers {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	margin: 0 -6px;
-}
-.tn-hd-peer {
-	display: flex;
-	align-items: center;
-	gap: 9px;
-	height: 32px;
-	padding: 0 8px;
-	border-radius: 7px;
-	text-align: left;
-	color: var(--t1);
-	/* a list the arrows walk: the row under the pointer or the keys is a
-	   tint, as a menu's, and a press a step deeper */
-	transition: background 0.15s var(--ease);
-	&:hover,
-	&:focus-visible {
-		outline: none;
-		background: var(--fill-2);
-		box-shadow: none;
-		transition: background 0s;
-	}
-	&:active {
-		background: var(--fill-3);
-		transition: background 0s;
-	}
-	.ico {
-		width: 14px;
-		height: 14px;
-		color: var(--t3);
-		flex: none;
-	}
-	/* a long name ellipsizes instead of pushing the row past the dialog */
-	.nm {
-		min-width: 0;
-		font: 500 13px var(--sans);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.sub {
-		margin-left: auto;
-		font-size: 12px;
-		color: var(--t3);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-}
-.tn-hd-skel {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	height: 32px;
-	padding: 0 8px;
-	span {
-		height: 9px;
-		border-radius: 5px;
-		background: linear-gradient(90deg, var(--l1), var(--l2), var(--l1));
-		background-size: 200% 100%;
-		animation: tnHdSkel 1.6s linear infinite;
-		&:first-child {
-			width: 90px;
-		}
-		&:last-child {
-			width: 140px;
-			margin-left: auto;
-		}
-	}
-}
-@keyframes tnHdSkel {
-	to {
-		background-position: -200% 0;
-	}
-}
-.tn-hd-none {
-	padding: 6px 8px;
-	font-size: 13px;
-	color: var(--t4);
-}
-.tn-hd-err {
-	overflow-wrap: anywhere;
-	padding: 7px 9px;
-	border-radius: 8px;
-	font: 12px/1.45 var(--sans);
-	color: var(--bad-ink);
-	user-select: text;
-	background: var(--bad-tint);
-	box-shadow: inset 0 0 0 1px
-		var(--bad-border);
-	&[hidden] {
-		display: none;
-	}
-}
-/* the key in 4-character groups (hosts.rs): lines break between groups and
-   balance, so no character is left alone on a line */
-.tn-hd-print {
-	padding: 12px 14px;
-	border-radius: 10px;
-	background: var(--bg-1);
-	box-shadow: inset 0 0 0 1px var(--l1);
-	font: 500 13px/20px var(--mono);
-	color: var(--t1);
-	letter-spacing: 0;
-	word-spacing: 2px;
-	text-wrap: balance;
-	overflow-wrap: anywhere;
-	user-select: text;
-}
-/* hosts in ~/.ssh/config: five rows and a half, then the list scrolls */
-.tn-hd-peers.ssh {
-	max-height: 178px;
-	overflow-y: auto;
-	&[hidden] {
-		display: none;
-	}
-}
-.tn-hd-sec[hidden] {
-	display: none;
-}
-/* setting a host up over SSH: its steps, pending → active → done or failed */
-.tn-hd-steps {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-.tn-hd-stp {
-	display: flex;
-	align-items: flex-start;
-	gap: 10px;
-	min-height: 28px;
-	padding: 5px 2px;
-	box-sizing: border-box;
-	.mk {
-		position: relative;
-		display: grid;
-		place-items: center;
-		flex: none;
-		width: 16px;
-		height: 16px;
-		margin-top: 1px;
-		border-radius: 50%;
-		box-sizing: border-box;
-		box-shadow: inset 0 0 0 1.5px var(--l3);
-		transition:
-			background 0.2s var(--ease),
-			box-shadow 0.2s var(--ease);
-		.ico {
+	.tn-host-dialog {
+		max-width: 460px;
+		zoom: var(--tn-zoom, 1);
+		> .mdl-head,
+		> .mdl-foot {
 			display: none;
-			width: 11px;
-			height: 11px;
-			stroke-width: 2;
+		}
+		> .mdl-body {
+			padding: 0;
 		}
 	}
-	.tx {
+	.tn-hd {
+		min-width: 0;
+		/* focus starts in the Host field: a hairline of accent, no glow
+	   (prefs.css `.pf-search`) */
+		.fld {
+			transition: box-shadow 0.15s var(--ease);
+			&:focus-within {
+				box-shadow: inset 0 0 0 1px var(--accent-ring);
+				transition: box-shadow 0s;
+			}
+			&.bad:focus-within {
+				box-shadow: inset 0 0 0 1px var(--bad-ring);
+			}
+		}
+	}
+	.tn-hd-step {
 		display: flex;
 		flex-direction: column;
-		gap: 1px;
-		min-width: 0;
-	}
-	.lb {
-		font-size: 13px;
-		line-height: 18px;
-		letter-spacing: -0.003em;
-		color: var(--t3);
-	}
-	.nt {
-		font: 12px/16px var(--sans);
-		color: var(--t3);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
+		gap: 10px;
+		padding: 16px 16px 12px;
 		&[hidden] {
 			display: none;
 		}
 	}
-	&.done {
-		.lb {
+	.tn-hd-head {
+		display: flex;
+		gap: 12px;
+		align-items: flex-start;
+		margin-bottom: 4px;
+	}
+	.tn-hd-ic {
+		width: 34px;
+		height: 34px;
+		border-radius: 9px;
+		display: grid;
+		place-items: center;
+		flex: none;
+		/* neutral; only a warning icon carries color */
+		color: var(--t2);
+		background: var(--fill-2);
+		&.warn {
+			color: var(--warn-ink, var(--warn-ink));
+			background: var(--warn-tint);
+		}
+		.ico {
+			width: 17px;
+			height: 17px;
+		}
+	}
+	.tn-hd-t {
+		font-size: 15px;
+		font-weight: 550;
+		letter-spacing: -0.014em;
+		color: var(--t1);
+	}
+	.tn-hd-s {
+		margin-top: 3px;
+		font-size: 13px;
+		line-height: 1.45;
+		color: var(--t3);
+		code {
+			font: 12px var(--mono);
 			color: var(--t2);
-		}
-		.mk {
-			color: var(--ok-ink);
-			background: var(--ok-tint);
-			box-shadow: none;
-			.ico.ok {
-				display: block;
-			}
+			white-space: nowrap;
+			padding: 1px 4px;
+			border-radius: 4px;
+			background: var(--fill-2);
 		}
 	}
-	&.act {
-		.lb {
-			font-weight: 500;
-			color: var(--t1);
-		}
-		.mk {
-			box-shadow: inset 0 0 0 1.5px var(--accent-border);
-			&::after {
-				content: '';
-				position: absolute;
-				inset: 0;
-				box-sizing: border-box;
-				border-radius: 50%;
-				border: 1.5px solid var(--accent);
-				border-right-color: transparent;
-				border-bottom-color: transparent;
-				animation: tnHdSpin 0.8s linear infinite;
-			}
-		}
+	.tn-hd-l {
+		width: 58px;
+		flex: none;
+		font-size: 13px;
+		color: var(--t3);
 	}
-	&.fail {
-		.lb {
-			font-weight: 500;
-			color: var(--t1);
-		}
-		.mk {
-			color: #fff;
-			background: var(--bad-fill);
-			box-shadow: none;
-			.ico.no {
-				display: block;
-			}
-		}
+	.tn-hd-dev {
+		display: flex;
+		align-items: center;
+		gap: 10px;
 	}
-}
-@keyframes tnHdSpin {
-	to {
-		transform: rotate(360deg);
-	}
-}
-.tn-hd-foot {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	margin: 6px -16px -12px;
-	padding: 10px 16px;
-	box-shadow: inset 0 1px 0 var(--l1);
-	.grow {
+	.tn-hd-key {
 		flex: 1;
+		min-width: 0;
+		font: 12px var(--sans);
+		color: var(--t2);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
-	.btn .kbd {
-		margin-left: 2px;
+	.tn-hd-sec {
+		margin-top: 4px;
+		font-size: 12px;
+		font-weight: 500;
+		color: var(--t3);
 	}
-	.btn[hidden] {
+	.tn-hd-peers {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		margin: 0 -6px;
+	}
+	.tn-hd-peer {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		height: 32px;
+		padding: 0 8px;
+		border-radius: 7px;
+		text-align: left;
+		color: var(--t1);
+		/* a list the arrows walk: the row under the pointer or the keys is a
+	   tint, as a menu's, and a press a step deeper */
+		transition: background 0.15s var(--ease);
+		&:hover,
+		&:focus-visible {
+			outline: none;
+			background: var(--fill-2);
+			box-shadow: none;
+			transition: background 0s;
+		}
+		&:active {
+			background: var(--fill-3);
+			transition: background 0s;
+		}
+		.ico {
+			width: 14px;
+			height: 14px;
+			color: var(--t3);
+			flex: none;
+		}
+		/* a long name ellipsizes instead of pushing the row past the dialog */
+		.nm {
+			min-width: 0;
+			font: 500 13px var(--sans);
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.sub {
+			margin-left: auto;
+			font-size: 12px;
+			color: var(--t3);
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+	}
+	.tn-hd-skel {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		height: 32px;
+		padding: 0 8px;
+		span {
+			height: 9px;
+			border-radius: 5px;
+			background: linear-gradient(90deg, var(--l1), var(--l2), var(--l1));
+			background-size: 200% 100%;
+			animation: tnHdSkel 1.6s linear infinite;
+			&:first-child {
+				width: 90px;
+			}
+			&:last-child {
+				width: 140px;
+				margin-left: auto;
+			}
+		}
+	}
+	@keyframes tnHdSkel {
+		to {
+			background-position: -200% 0;
+		}
+	}
+	.tn-hd-none {
+		padding: 6px 8px;
+		font-size: 13px;
+		color: var(--t4);
+	}
+	.tn-hd-err {
+		overflow-wrap: anywhere;
+		padding: 7px 9px;
+		border-radius: 8px;
+		font: 12px/1.45 var(--sans);
+		color: var(--bad-ink);
+		user-select: text;
+		background: var(--bad-tint);
+		box-shadow: inset 0 0 0 1px var(--bad-border);
+		&[hidden] {
+			display: none;
+		}
+	}
+	/* the key in 4-character groups (hosts.rs): lines break between groups and
+   balance, so no character is left alone on a line */
+	.tn-hd-print {
+		padding: 12px 14px;
+		border-radius: 10px;
+		background: var(--bg-1);
+		box-shadow: inset 0 0 0 1px var(--l1);
+		font: 500 13px/20px var(--mono);
+		color: var(--t1);
+		letter-spacing: 0;
+		word-spacing: 2px;
+		text-wrap: balance;
+		overflow-wrap: anywhere;
+		user-select: text;
+	}
+	/* hosts in ~/.ssh/config: five rows and a half, then the list scrolls */
+	.tn-hd-peers.ssh {
+		max-height: 178px;
+		overflow-y: auto;
+		&[hidden] {
+			display: none;
+		}
+	}
+	.tn-hd-sec[hidden] {
 		display: none;
 	}
-	/* ↵ goes to Open in terminal while Retry steps back */
-	.tn-hd-retry.quiet .kbd {
-		display: none;
+	/* setting a host up over SSH: its steps, pending → active → done or failed */
+	.tn-hd-steps {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
 	}
-}
-.btn.busy {
-	color: var(--t3);
-	pointer-events: none;
-	/* controls-lint: allow busy shimmer, a progress indicator */
-	background-image: linear-gradient(
-		90deg,
-		transparent,
-		var(--accent-tint),
-		transparent
-	);
-	background-size: 200% 100%;
-	animation: tnHdSkel 1.2s linear infinite;
+	.tn-hd-stp {
+		display: flex;
+		align-items: flex-start;
+		gap: 10px;
+		min-height: 28px;
+		padding: 5px 2px;
+		box-sizing: border-box;
+		.mk {
+			position: relative;
+			display: grid;
+			place-items: center;
+			flex: none;
+			width: 16px;
+			height: 16px;
+			margin-top: 1px;
+			border-radius: 50%;
+			box-sizing: border-box;
+			box-shadow: inset 0 0 0 1.5px var(--l3);
+			transition:
+				background 0.2s var(--ease),
+				box-shadow 0.2s var(--ease);
+			.ico {
+				display: none;
+				width: 11px;
+				height: 11px;
+				stroke-width: 2;
+			}
+		}
+		.tx {
+			display: flex;
+			flex-direction: column;
+			gap: 1px;
+			min-width: 0;
+		}
+		.lb {
+			font-size: 13px;
+			line-height: 18px;
+			letter-spacing: -0.003em;
+			color: var(--t3);
+		}
+		.nt {
+			font: 12px/16px var(--sans);
+			color: var(--t3);
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			&[hidden] {
+				display: none;
+			}
+		}
+		&.done {
+			.lb {
+				color: var(--t2);
+			}
+			.mk {
+				color: var(--ok-ink);
+				background: var(--ok-tint);
+				box-shadow: none;
+				.ico.ok {
+					display: block;
+				}
+			}
+		}
+		&.act {
+			.lb {
+				font-weight: 500;
+				color: var(--t1);
+			}
+			.mk {
+				box-shadow: inset 0 0 0 1.5px var(--accent-border);
+				&::after {
+					content: '';
+					position: absolute;
+					inset: 0;
+					box-sizing: border-box;
+					border-radius: 50%;
+					border: 1.5px solid var(--accent);
+					border-right-color: transparent;
+					border-bottom-color: transparent;
+					animation: tnHdSpin 0.8s linear infinite;
+				}
+			}
+		}
+		&.fail {
+			.lb {
+				font-weight: 500;
+				color: var(--t1);
+			}
+			.mk {
+				color: #fff;
+				background: var(--bad-fill);
+				box-shadow: none;
+				.ico.no {
+					display: block;
+				}
+			}
+		}
+	}
+	@keyframes tnHdSpin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+	.tn-hd-foot {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin: 6px -16px -12px;
+		padding: 10px 16px;
+		box-shadow: inset 0 1px 0 var(--l1);
+		.grow {
+			flex: 1;
+		}
+		.btn .kbd {
+			margin-left: 2px;
+		}
+		.btn[hidden] {
+			display: none;
+		}
+		/* ↵ goes to Open in terminal while Retry steps back */
+		.tn-hd-retry.quiet .kbd {
+			display: none;
+		}
+	}
+	.btn.busy {
+		color: var(--t3);
+		pointer-events: none;
+		/* controls-lint: allow busy shimmer, a progress indicator */
+		background-image: linear-gradient(90deg, transparent, var(--accent-tint), transparent);
+		background-size: 200% 100%;
+		animation: tnHdSkel 1.2s linear infinite;
 	}
 }
 
 /* ---------- vertical tabs: host heads */
 @scope (.tn-vt-host) {
 	:scope {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 28px;
-	margin: 6px 4px 0;
-	padding: 0 6px 0 4px;
-	border-radius: 8px;
-	&:first-child {
-		margin-top: 0;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 28px;
+		margin: 6px 4px 0;
+		padding: 0 6px 0 4px;
+		border-radius: 8px;
+		&:first-child {
+			margin-top: 0;
+		}
 	}
-}
-/* the name never gives way: the state shortens instead, and a failure is
-   its red dot (the reason in the name's title) */
-.tn-vt-host-name {
-	flex: none;
-	max-width: 100%;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-width: 0;
-	height: 24px;
-	padding: 0 6px;
-	border-radius: 6px;
-	font: 550 13px/1 var(--sans);
-	color: var(--t1);
-	transition: background 0.15s var(--ease);
-	&:hover,
-	&[aria-expanded='true'] {
-		background: var(--fill-2);
-		transition: background 0s;
-	}
-	&:active {
-		background: var(--fill-3);
-		transition: background 0s;
-	}
-	&:focus-visible {
-		outline: none;
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-	.nm {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-}
-.tn-vt-host-st {
-	min-width: 0;
-	font-size: 12px;
-	color: var(--t3);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-/* reconnecting: the name's shimmer is the head's one moving part, so its
-   dot holds still beside it (the host button's dot, alone, pulses) */
-.tn-vt-host.busy .tn-hdot {
-	animation: none;
-}
-.tn-vt-host.busy .nm {
-	color: transparent;
-	background: linear-gradient(
-		90deg,
-		var(--t2) 0%,
-		var(--t2) 35%,
-		var(--accent) 50%,
-		var(--t2) 65%,
-		var(--t2) 100%
-	);
-	background-size: 250% 100%;
-	-webkit-background-clip: text;
-	background-clip: text;
-	animation: tnHostShimmer 2.4s linear infinite;
-}
-@keyframes tnHostShimmer {
-	from {
-		background-position: 100% 0;
-	}
-	to {
-		background-position: -150% 0;
-	}
-}
-.tn-vt-host.failed {
-	.tn-vt-host-name .nm {
-		color: var(--t2);
+	/* the name never gives way to the state, which shortens instead; a failure
+   is its red dot (the reason in the name's title) */
+	.tn-vt-host-name {
+		flex: none;
+		max-width: 100%;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+		height: 24px;
+		padding: 0 6px;
+		border-radius: 6px;
+		font: 550 13px/1 var(--sans);
+		color: var(--t1);
+		transition: background 0.15s var(--ease);
+		&:hover,
+		&[aria-expanded='true'] {
+			background: var(--fill-2);
+			transition: background 0s;
+		}
+		&:active {
+			background: var(--fill-3);
+			transition: background 0s;
+		}
+		&:focus-visible {
+			outline: none;
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+		.nm {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
 	}
 	.tn-vt-host-st {
-		display: none;
+		min-width: 0;
+		font-size: 12px;
+		color: var(--t3);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
-}
-.tn-vt-host-retry {
-	margin-left: auto;
-	flex: none;
-	display: grid;
-	place-items: center;
-	width: 22px;
-	height: 22px;
-	padding: 0;
-	border-radius: 6px;
-	color: var(--t2);
-	background: none;
-	transition:
-		background-color 0.15s var(--ease),
-		transform 0.3s var(--out);
-	.ico {
-		width: 13px;
-		height: 13px;
+	/* reconnecting: the name's shimmer is the head's one moving part, so its
+   dot holds still beside it (the host button's dot, alone, pulses) */
+	.tn-vt-host.busy .tn-hdot {
+		animation: none;
 	}
-	&:hover {
-		color: var(--t1);
-		background: var(--fill-2);
+	.tn-vt-host.busy .nm {
+		color: transparent;
+		background: linear-gradient(
+			90deg,
+			var(--t2) 0%,
+			var(--t2) 35%,
+			var(--accent) 50%,
+			var(--t2) 65%,
+			var(--t2) 100%
+		);
+		background-size: 250% 100%;
+		-webkit-background-clip: text;
+		background-clip: text;
+		animation: tnHostShimmer 2.4s linear infinite;
+	}
+	@keyframes tnHostShimmer {
+		from {
+			background-position: 100% 0;
+		}
+		to {
+			background-position: -150% 0;
+		}
+	}
+	.tn-vt-host.failed {
+		/* Retry, not the name, keeps its room: a long name would push it out
+	   of the column, over the pane beside the sidebar */
+		.tn-vt-host-name {
+			flex-shrink: 1;
+		}
+		.tn-vt-host-name .nm {
+			color: var(--t2);
+		}
+		.tn-vt-host-st {
+			display: none;
+		}
+	}
+	.tn-vt-host-retry {
+		margin-left: auto;
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 22px;
+		height: 22px;
+		padding: 0;
+		border-radius: 6px;
+		color: var(--t2);
+		background: none;
 		transition:
-			background-color 0s,
+			background-color 0.15s var(--ease),
 			transform 0.3s var(--out);
-	}
-	&:active {
-		background: var(--fill-3);
-		transform: scale(0.97);
-		transition:
-			background-color 0s,
-			transform 0.1s var(--out);
-	}
-	/* its own hairline would hide the keyboard's ring */
-	&:focus-visible {
-		outline: none;
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
+		.ico {
+			width: 13px;
+			height: 13px;
+		}
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+			transition:
+				background-color 0s,
+				transform 0.3s var(--out);
+		}
+		&:active {
+			background: var(--fill-3);
+			transform: scale(0.97);
+			transition:
+				background-color 0s,
+				transform 0.1s var(--out);
+		}
+		/* its own hairline would hide the keyboard's ring */
+		&:focus-visible {
+			outline: none;
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
 	}
 }

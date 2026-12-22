@@ -136,11 +136,13 @@ workspace = true
 
 [dev-dependencies]
 stencil-checkout.workspace = true
-# `tests/gles.rs` and `tests/hlsl.rs` translate every shader to GLSL and to
-# Direct3D 11's HLSL on any host.
-naga = { workspace = true, features = ["glsl-out", "hlsl-out"] }
+# `tests/gles.rs`, `tests/hlsl.rs`, and `tests/msl.rs` translate every shader
+# to GLSL, Direct3D 11's HLSL and Metal's MSL on any host.
+naga = { workspace = true, features = ["glsl-out", "hlsl-out", "msl-out"] }
 # `examples/specimen.rs` saves its render as PNG.
 stencil-image.workspace = true
+# DRM fixture directories in unit tests.
+tempfile.workspace = true
 
 [features]
 # External render nodes (`RenderNode`, `Scene::node`), which draw with the

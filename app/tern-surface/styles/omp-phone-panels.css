@@ -354,7 +354,6 @@
 			> .sf-menu:last-child:not(:first-child) > .sf-menu-trigger {
 				width: 56px;
 				min-height: var(--pp-go);
-				padding-right: 4px;
 			}
 			.sf-kbd {
 				display: none;

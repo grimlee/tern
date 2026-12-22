@@ -77,8 +77,9 @@
 //! programs in Tern's panes then can't reach the local network. The old
 //! bundle ends up where the staged one was, under the hidden
 //! `.<name>.old-<stamp>` (`LaunchServices` registers no app by a hidden name),
-//! out of the installation's folder, and goes with the staging folder. Only
-//! across volumes, or on a volume without the swap, is it renamed aside.
+//! and stays there while programs run from it. Remote installs keep such
+//! staging folders beside the installation for the same sweep as bundles
+//! renamed aside across volumes or on a volume without the swap.
 //! Each updater start also has this user's remote service (`tern remote
 //! serve`), which the system keeps running across updates, start again as
 //! the build installed when it runs one an install replaced
@@ -2369,8 +2370,8 @@ pub fn install_newest(
 
 /// Installs `offer` over `install` at once: downloaded (reporting bytes
 /// received and expected), checked, unpacked (or made from its tree patch)
-/// and swapped in, staged in a folder beside the installation (on its
-/// volume) and gone after. What is left of earlier installs is swept first.
+/// and swapped in, staged beside the installation (on its volume).
+/// What is left of earlier installs is swept first.
 /// The offer is as its signed manifest has it where it was resolved
 /// ([`Offer::vouch`]: by [`install_newest`], or by the window that sent it
 /// over the link, [`newest`]).
@@ -2384,9 +2385,8 @@ pub(crate) fn install_offer(
 	progress: &mut dyn FnMut(u64, u64),
 ) -> Result<(), String> {
 	install.sweep();
-	let dir = install
-		.dir
-		.join(format!(".tern-update-{}", std::process::id()));
+	let id = format!("{}-{}", now(), std::process::id());
+	let dir = install.dir.join(format!(".tern-update-{id}"));
 	let mut downloading = |step: Step| {
 		if let Step::Download { received, total } = step {
 			progress(received, total);
@@ -2396,7 +2396,20 @@ pub(crate) fn install_offer(
 		.and_then(|()| root_owned_if_root(&dir.join("root")))
 		.and_then(|()| install.entries(&dir.join("root")))
 		.and_then(|pairs| swap(&pairs, now()));
-	let _ = fs::remove_dir_all(&dir);
+	// On macOS `trade` left the old bundle inside `dir`. Keep its path
+	// resolvable for the daemon reaping the programs it started. Only name
+	// the folder for `Install::sweep` once staging is over: a concurrent
+	// sweep must never remove an update still being prepared.
+	if let Some(bundle) = &install.bundle
+		&& runs_from(&dir)
+	{
+		let aside = install.dir.join(format!(".{bundle}.old-{id}"));
+		if let Err(error) = fs::rename(&dir, &aside) {
+			tracing::warn!(path = %dir.display(), %error, "leaving a running build in its staging folder");
+		}
+	} else {
+		let _ = fs::remove_dir_all(&dir);
+	}
 	installed?;
 	tracing::info!("update installed");
 	Ok(())
@@ -3404,6 +3417,57 @@ pub(crate) mod tests {
 			.flatten()
 			.any(|e| e.file_name().to_string_lossy().starts_with(".tern-update-"));
 		assert!(!staged);
+	}
+
+	#[cfg(target_os = "macos")]
+	#[test]
+	fn a_remote_update_keeps_a_running_bundle_until_its_last_program_exits() {
+		use std::io::Read as _;
+
+		const NAME: &str =
+			"update::tests::a_remote_update_keeps_a_running_bundle_until_its_last_program_exits";
+		/// Set on the copy of the test binary run as the bundle's helper:
+		/// there the test only waits for its input to end (macOS can kill a
+		/// copy of a system program such as `/bin/cat`, even signed again).
+		const HELPER_ENV: &str = "TERN_TEST_BUNDLE_HELPER";
+		if std::env::var_os(HELPER_ENV).is_some() {
+			io::copy(&mut io::stdin(), &mut io::sink()).expect("wait for EOF");
+			return;
+		}
+		let tmp = tempfile::tempdir().expect("tmp");
+		let root = tmp.path().canonicalize().expect("absolute process paths");
+		let (name, bytes, install) = package(&root, "new");
+		let helper = install.exe.with_file_name("helper");
+		fs::copy(std::env::current_exe().expect("exe"), &helper).expect("install a helper");
+		let mut child = Command::new(&helper)
+			.args(["--exact", NAME])
+			.env(HELPER_ENV, "1")
+			.stdin(Stdio::piped())
+			.stdout(Stdio::piped())
+			.spawn()
+			.expect("start the helper");
+		// The test harness prints before it runs a test: a helper killed at
+		// launch ends the pipe instead.
+		child
+			.stdout
+			.as_mut()
+			.expect("piped")
+			.read_exact(&mut [0])
+			.expect("the helper runs");
+		let sha = hex::encode(&Sha256::digest(&bytes));
+		let (base, _) = serve(&name, bytes, &sha);
+		install_newest(&base, &install, &mut |_, _| {}, &mut |_, _| {}).expect("install");
+		assert_eq!(fs::read_to_string(&install.exe).expect("exe"), "new");
+		install.sweep();
+		assert_eq!(child.try_wait().expect("helper status"), None, "the helper still runs");
+		let running = stencil_os::process::executables()
+			.into_iter()
+			.find(|path| path.starts_with(&install.dir) && path.ends_with("Contents/MacOS/helper"))
+			.expect("macOS can still locate the running helper");
+		assert_eq!(fs::read_to_string(running.with_file_name("tern")).expect("old exe"), "old");
+		assert!(child.wait().expect("helper exits on EOF").success());
+		install.sweep();
+		assert_eq!(names(&install.dir), ["Tern.app"]);
 	}
 
 	#[test]

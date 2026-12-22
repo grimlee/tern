@@ -63,146 +63,148 @@
 }
 
 @scope (html) {
-#tabbar,
-#widgetbar,
-#sidebar {
-	display: none;
-	zoom: var(--tn-zoom, 1);
-}
-html.lay-float {
-	--tn-bar: max(28px, calc(44px * var(--tn-zoom, 1)));
-}
-html.lay-tiles {
-	--tn-bar: max(28px, calc(40px * var(--tn-zoom, 1)));
-}
-html.lay-studio {
-	--tn-bar: max(28px, calc(38px * var(--tn-zoom, 1)));
-}
-#tabbar {
-	position: fixed;
-	z-index: 30;
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	-webkit-app-region: drag;
-	button {
-		-webkit-app-region: no-drag;
+	#tabbar,
+	#widgetbar,
+	#sidebar {
+		display: none;
+		zoom: var(--tn-zoom, 1);
 	}
-}
+	html.lay-float {
+		--tn-bar: max(28px, calc(44px * var(--tn-zoom, 1)));
+	}
+	html.lay-tiles {
+		--tn-bar: max(28px, calc(40px * var(--tn-zoom, 1)));
+	}
+	html.lay-studio {
+		--tn-bar: max(28px, calc(38px * var(--tn-zoom, 1)));
+	}
+	#tabbar {
+		position: fixed;
+		z-index: 30;
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		-webkit-app-region: drag;
+		button {
+			-webkit-app-region: no-drag;
+		}
+	}
 
-.tb-in {
-	flex: 1;
-	align-self: stretch;
-	min-width: 0;
-	display: flex;
-	align-items: center;
-	gap: var(--tb-gap);
-}
-/* tabs that overflow the strip scroll in place (a wheel or a trackpad
+	.tb-in {
+		flex: 1;
+		align-self: stretch;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: var(--tb-gap);
+	}
+	/* tabs that overflow the strip scroll in place (a wheel or a trackpad
    either way, a touch pan; tabbar.rs sideways), the edges tabs hide past
    fading out (.more-start / .more-end, tabbar.rs follow); rail's column
    scrolls them down instead */
-/* the host, peer and session buttons before the tabs (tabbar.rs): parts of
+	/* the host, peer and session buttons before the tabs (tabbar.rs): parts of
    the strip, no box of their own, except where tiles' tabs keep clear of
    the Files pane (files.css) */
-.tb-lead {
-	display: contents;
-}
-.tb-tabs {
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	min-width: 0;
-	overflow-x: auto;
-	scrollbar-width: none;
-	html:not(.lay-rail) & {
-		/* each fade eases in along smoothstep over 36px: a linear ramp shows a
+	.tb-lead {
+		display: contents;
+	}
+	.tb-tabs {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		min-width: 0;
+		overflow-x: auto;
+		scrollbar-width: none;
+		html:not(.lay-rail) & {
+			/* each fade eases in along smoothstep over 36px: a linear ramp shows a
 		   seam where it meets full ink */
-		--tb-fade: transparent, rgb(0 0 0 / 0.07) 6px, rgb(0 0 0 / 0.26) 12px,
-			rgb(0 0 0 / 0.5) 18px, rgb(0 0 0 / 0.74) 24px, rgb(0 0 0 / 0.93) 30px, #000 36px;
-		/* the open tab scrolled into view (tabbar.rs follow) stops clear of the fades */
-		scroll-padding-left: 36px;
-		scroll-padding-right: 36px;
-		&.more-start {
-			mask-image: linear-gradient(90deg, var(--tb-fade));
-		}
-		&.more-end {
-			mask-image: linear-gradient(270deg, var(--tb-fade));
-		}
-		&.more-start.more-end {
-			mask-image: linear-gradient(90deg, var(--tb-fade)), linear-gradient(270deg, var(--tb-fade));
-			mask-composite: intersect;
+			--tb-fade:
+				transparent, rgb(0 0 0 / 0.07) 6px, rgb(0 0 0 / 0.26) 12px, rgb(0 0 0 / 0.5) 18px,
+				rgb(0 0 0 / 0.74) 24px, rgb(0 0 0 / 0.93) 30px, #000 36px;
+			/* the open tab scrolled into view (tabbar.rs follow) stops clear of the fades */
+			scroll-padding-left: 36px;
+			scroll-padding-right: 36px;
+			&.more-start {
+				mask-image: linear-gradient(90deg, var(--tb-fade));
+			}
+			&.more-end {
+				mask-image: linear-gradient(270deg, var(--tb-fade));
+			}
+			&.more-start.more-end {
+				mask-image:
+					linear-gradient(90deg, var(--tb-fade)), linear-gradient(270deg, var(--tb-fade));
+				mask-composite: intersect;
+			}
 		}
 	}
-}
-.tb-sp {
-	flex: 1;
-	min-width: 8px;
-}
-.tb-tools {
-	display: none;
-	align-items: center;
-	gap: 2px;
-}
-/* the tab bar's icon buttons: --tb-btn their side (and the height of the
+	.tb-sp {
+		flex: 1;
+		min-width: 8px;
+	}
+	.tb-tools {
+		display: none;
+		align-items: center;
+		gap: 2px;
+	}
+	/* the tab bar's icon buttons: --tb-btn their side (and the height of the
    New tab button's strip, which continues +), --tb-btn-r their corners;
    float's pill sets its own. They answer the pointer as the kit's icon
    buttons do (base.css), and a press tints as well as dips; a button whose
    surface shows (.on, .open, aria-pressed) keeps its tint under the
    pointer. --tb-gap: the room between two of the strip's parts */
-#tabbar {
-	--tb-gap: 2px;
-	--tb-btn: 28px;
-	--tb-btn-r: 8px;
-}
-/* the session and host buttons (sessions.css, hosts.css) answer the
+	#tabbar {
+		--tb-gap: 2px;
+		--tb-btn: 28px;
+		--tb-btn-r: 8px;
+	}
+	/* the session and host buttons (sessions.css, hosts.css) answer the
    pointer as the icon buttons do; as rows of rail's column they tint
    without the dip, like its New tab, Files and Inbox rows */
-#tabbar :is(.tn-session-tab, .tn-host-tab) {
-	transition:
-		background-color 0.15s var(--ease),
-		color 0.15s var(--ease),
-		transform 0.3s var(--out);
-	&:hover {
+	#tabbar :is(.tn-session-tab, .tn-host-tab) {
 		transition:
-			background-color 0s,
-			color 0s,
+			background-color 0.15s var(--ease),
+			color 0.15s var(--ease),
 			transform 0.3s var(--out);
+		&:hover {
+			transition:
+				background-color 0s,
+				color 0s,
+				transform 0.3s var(--out);
+		}
+		&:active {
+			background-color: var(--fill-3);
+			transition:
+				background-color 0s,
+				color 0s,
+				transform 0.1s var(--out);
+		}
 	}
-	&:active {
-		background-color: var(--fill-3);
-		transition:
-			background-color 0s,
-			color 0s,
-			transform 0.1s var(--out);
+	html.lay-rail.tabs-h #tabbar :is(.tn-session-tab, .tn-host-tab, .tb-row):active {
+		transform: none;
 	}
-}
-html.lay-rail.tabs-h #tabbar :is(.tn-session-tab, .tn-host-tab, .tb-row):active {
-	transform: none;
-}
-#tabbar .icon-btn {
-	flex: none;
-	width: var(--tb-btn);
-	height: var(--tb-btn);
-	border-radius: var(--tb-btn-r);
-	color: var(--t3);
-	&:hover {
-		color: var(--t1);
+	#tabbar .icon-btn {
+		flex: none;
+		width: var(--tb-btn);
+		height: var(--tb-btn);
+		border-radius: var(--tb-btn-r);
+		color: var(--t3);
+		&:hover {
+			color: var(--t1);
+		}
+		&:active {
+			background: var(--fill-3);
+		}
+		/* Files while its tree shows, Find while its bar is open (tabbar.rs sync_find) */
+		&[aria-pressed='true'] {
+			color: var(--accent-ink);
+			background: var(--accent-tint);
+		}
+		.ico {
+			width: 15px;
+			height: 15px;
+		}
 	}
-	&:active {
-		background: var(--fill-3);
-	}
-	/* Files while its tree shows, Find while its bar is open (tabbar.rs sync_find) */
-	&[aria-pressed='true'] {
-		color: var(--accent-ink);
-		background: var(--accent-tint);
-	}
-	.ico {
-		width: 15px;
-		height: 15px;
-	}
-}
-/* ---------- one hover plate per tool group (the tab bar's tools and the
+	/* ---------- one hover plate per tool group (the tab bar's tools and the
    bell after them, a pane header's buttons): the buttons abut (::after
    closes the gap between two, so the pointer never falls into one) and the
    hover tint is a plate (::before) that glides between them instead of
@@ -219,438 +221,440 @@ html.lay-rail.tabs-h #tabbar :is(.tn-session-tab, .tn-host-tab, .tb-row):active 
    The bell joins the tools where it follows them (tiles, float; no pill
    between: update.css, cloud.css). A glimpse's head (glimpse.css) shows
    other buttons: its plates stay home. */
-#tabbar .tb-tools > .icon-btn,
-html:is(.lay-tiles, .lay-float):not(.tn-update, .tn-cloud) #tabbar .tb-in > .tn-ib-badge,
-.tn-head > .tn-hb {
-	position: relative;
-	&::before,
-	&::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-	}
-	&::before {
-		z-index: -1;
-		border-radius: inherit;
-		pointer-events: none;
-		background: var(--fill-2);
-		opacity: 0;
-		transform: translateX(calc(var(--hp-to, var(--hp-x, 0px)) - var(--hp-x, 0px)));
-		transition: opacity var(--hp-out, 0.15s) var(--ease);
-	}
-	&::after {
-		left: calc(var(--hp-gap) / -2 - var(--hp-lead, 0px));
-		right: calc(var(--hp-gap) / -2);
-	}
-	&:hover:not(.on, [aria-pressed='true']) {
-		background-color: transparent;
+	#tabbar .tb-tools > .icon-btn,
+	html:is(.lay-tiles, .lay-float):not(.tn-update, .tn-cloud) #tabbar .tb-in > .tn-ib-badge,
+	.tn-head > .tn-hb {
+		position: relative;
+		&::before,
+		&::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+		}
 		&::before {
-			opacity: 1;
-			transition:
-				opacity 0s,
-				background-color 0s,
-				transform 0.3s spring(300ms, 0.15);
+			z-index: -1;
+			border-radius: inherit;
+			pointer-events: none;
+			background: var(--fill-2);
+			opacity: 0;
+			transform: translateX(calc(var(--hp-to, var(--hp-x, 0px)) - var(--hp-x, 0px)));
+			transition: opacity var(--hp-out, 0.15s) var(--ease);
 		}
-		&:active::before {
-			background: var(--fill-3);
+		&::after {
+			left: calc(var(--hp-gap) / -2 - var(--hp-lead, 0px));
+			right: calc(var(--hp-gap) / -2);
+		}
+		&:hover:not(.on, [aria-pressed='true']) {
+			background-color: transparent;
+			&::before {
+				opacity: 1;
+				transition:
+					opacity 0s,
+					background-color 0s,
+					transform 0.3s spring(300ms, 0.15);
+			}
+			&:active::before {
+				background: var(--fill-3);
+			}
 		}
 	}
-}
-#tabbar {
-	--hp-gap: 2px;
-	--hp-d: calc(var(--tb-btn) + var(--hp-gap));
-	/* the tools sit in three groups by kind, a fixed space between them and no rule (apple-craft §5): the pane and
+	#tabbar {
+		--hp-gap: 2px;
+		--hp-d: calc(var(--tb-btn) + var(--hp-gap));
+		/* the tools sit in three groups by kind, a fixed space between them and no rule (apple-craft §5): the pane and
 	   view buttons (Files, the two splits), Find and the command palette, then Settings with the bell. --tb-grp is that
 	   space, 0 where a layout keeps one run (the plates then stay on the pitch) */
-	--tb-grp: 0px;
-	html:is(.lay-tiles, .lay-float) & {
-		--tb-grp: 12px;
+		--tb-grp: 0px;
+		html:is(.lay-tiles, .lay-float) & {
+			--tb-grp: 12px;
+		}
+		.tb-tools > .icon-btn {
+			&:nth-child(2) {
+				--hp-x: var(--hp-d);
+			}
+			&:nth-child(3) {
+				--hp-x: calc(2 * var(--hp-d));
+			}
+			&:nth-child(4) {
+				--hp-x: calc(3 * var(--hp-d) + var(--tb-grp));
+				--hp-lead: var(--tb-grp);
+				margin-left: var(--tb-grp);
+			}
+			&:nth-child(5) {
+				--hp-x: calc(4 * var(--hp-d) + var(--tb-grp));
+			}
+			&:nth-child(6) {
+				--hp-x: calc(5 * var(--hp-d) + 2 * var(--tb-grp));
+				--hp-lead: var(--tb-grp);
+				margin-left: var(--tb-grp);
+			}
+		}
+		/* the bell stands 2px further off the tools than they do off each other (inbox.css) */
+		.tb-in > .tn-ib-badge {
+			--hp-lead: 2px;
+			--hp-x: calc(6 * var(--hp-d) + var(--hp-lead) + 2 * var(--tb-grp));
+		}
+		.tb-in:has(> .tb-tools > .icon-btn:hover) {
+			--hp-out: 0s;
+			--hp-to: 0px;
+			&:has(> .tb-tools > .icon-btn:nth-child(2):hover) {
+				--hp-to: var(--hp-d);
+			}
+			&:has(> .tb-tools > .icon-btn:nth-child(3):hover) {
+				--hp-to: calc(2 * var(--hp-d));
+			}
+			&:has(> .tb-tools > .icon-btn:nth-child(4):hover) {
+				--hp-to: calc(3 * var(--hp-d) + var(--tb-grp));
+			}
+			&:has(> .tb-tools > .icon-btn:nth-child(5):hover) {
+				--hp-to: calc(4 * var(--hp-d) + var(--tb-grp));
+			}
+			&:has(> .tb-tools > .icon-btn:nth-child(6):hover) {
+				--hp-to: calc(5 * var(--hp-d) + 2 * var(--tb-grp));
+			}
+		}
+		html:is(.lay-tiles, .lay-float):not(.tn-update, .tn-cloud)
+			&
+			.tb-in:has(> .tn-ib-badge:hover) {
+			--hp-out: 0s;
+			--hp-to: calc(6 * var(--hp-d) + 2px + 2 * var(--tb-grp));
+		}
 	}
-	.tb-tools > .icon-btn {
-		&:nth-child(2) {
-			--hp-x: var(--hp-d);
-		}
-		&:nth-child(3) {
-			--hp-x: calc(2 * var(--hp-d));
-		}
-		&:nth-child(4) {
-			--hp-x: calc(3 * var(--hp-d) + var(--tb-grp));
-			--hp-lead: var(--tb-grp);
-			margin-left: var(--tb-grp);
-		}
-		&:nth-child(5) {
-			--hp-x: calc(4 * var(--hp-d) + var(--tb-grp));
-		}
-		&:nth-child(6) {
-			--hp-x: calc(5 * var(--hp-d) + 2 * var(--tb-grp));
-			--hp-lead: var(--tb-grp);
-			margin-left: var(--tb-grp);
-		}
-	}
-	/* the bell stands 2px further off the tools than they do off each other (inbox.css) */
-	.tb-in > .tn-ib-badge {
-		--hp-lead: 2px;
-		--hp-x: calc(6 * var(--hp-d) + var(--hp-lead) + 2 * var(--tb-grp));
-	}
-	.tb-in:has(> .tb-tools > .icon-btn:hover) {
-		--hp-out: 0s;
-		--hp-to: 0px;
-		&:has(> .tb-tools > .icon-btn:nth-child(2):hover) {
-			--hp-to: var(--hp-d);
-		}
-		&:has(> .tb-tools > .icon-btn:nth-child(3):hover) {
-			--hp-to: calc(2 * var(--hp-d));
-		}
-		&:has(> .tb-tools > .icon-btn:nth-child(4):hover) {
-			--hp-to: calc(3 * var(--hp-d) + var(--tb-grp));
-		}
-		&:has(> .tb-tools > .icon-btn:nth-child(5):hover) {
-			--hp-to: calc(4 * var(--hp-d) + var(--tb-grp));
-		}
-		&:has(> .tb-tools > .icon-btn:nth-child(6):hover) {
-			--hp-to: calc(5 * var(--hp-d) + 2 * var(--tb-grp));
-		}
-	}
-	html:is(.lay-tiles, .lay-float):not(.tn-update, .tn-cloud) & .tb-in:has(> .tn-ib-badge:hover) {
-		--hp-out: 0s;
-		--hp-to: calc(6 * var(--hp-d) + 2px + 2 * var(--tb-grp));
-	}
-}
-/* a pane header's buttons (stage.css), 24px and 8px apart: float, zoom and
+	/* a pane header's buttons (stage.css), 24px and 8px apart: float, zoom and
    close, or studio's two splits (studio.css and pip.css name their own
    pitch). Close is a kind of its own, the one that ends the pane: a fixed
    space (--hp-grp) sets it off from the arranging buttons, which abut
    (apple-craft §5); studio and the pip strip keep their pitch, --hp-grp 0 */
-.tn-head {
-	--hp-gap: 8px;
-	--hp-d: 32px;
-	--hp-grp: 0px;
-	html:not(.lay-studio) .tn-pane:not(.pip, .glimpse) > & {
-		--hp-gap: 2px;
-		--hp-d: 26px;
-		--hp-grp: 10px;
-		> .tn-zoomb {
-			margin-left: -6px;
+	.tn-head {
+		--hp-gap: 8px;
+		--hp-d: 32px;
+		--hp-grp: 0px;
+		html:not(.lay-studio) .tn-pane:not(.pip, .glimpse) > & {
+			--hp-gap: 2px;
+			--hp-d: 26px;
+			--hp-grp: 10px;
+			> .tn-zoomb {
+				margin-left: -6px;
+			}
+			> .tn-close {
+				margin-left: 4px;
+				--hp-lead: var(--hp-grp);
+			}
+		}
+		> :is(.tn-zoomb, .tn-split + .tn-split) {
+			--hp-x: var(--hp-d);
 		}
 		> .tn-close {
-			margin-left: 4px;
-			--hp-lead: var(--hp-grp);
+			--hp-x: calc(2 * var(--hp-d) + var(--hp-grp));
+		}
+		.tn-pane:not(.glimpse) > &:has(> .tn-hb:hover) {
+			--hp-out: 0s;
+			--hp-to: 0px;
+			&:has(> :is(.tn-zoomb, .tn-split + .tn-split):hover) {
+				--hp-to: var(--hp-d);
+			}
+			&:has(> .tn-close:hover) {
+				--hp-to: calc(2 * var(--hp-d) + var(--hp-grp));
+			}
 		}
 	}
-	> :is(.tn-zoomb, .tn-split + .tn-split) {
-		--hp-x: var(--hp-d);
-	}
-	> .tn-close {
-		--hp-x: calc(2 * var(--hp-d) + var(--hp-grp));
-	}
-	.tn-pane:not(.glimpse) > &:has(> .tn-hb:hover) {
-		--hp-out: 0s;
-		--hp-to: 0px;
-		&:has(> :is(.tn-zoomb, .tn-split + .tn-split):hover) {
-			--hp-to: var(--hp-d);
-		}
-		&:has(> .tn-close:hover) {
-			--hp-to: calc(2 * var(--hp-d) + var(--hp-grp));
-		}
-	}
-}
-/* The New tab button's block strip (view/addstrip.rs): held, right-clicked
+	/* The New tab button's block strip (view/addstrip.rs): held, right-clicked
    or rested on, + turns into the terminal (its first block) and an icon
    pill stretches out of it, the icons arriving one after another; the two
    halves read as one neutral well, the tab bar's ink, not the accent. It
    folds back in half the time, its icons together; an icon's tint never
    waits on the stagger */
-#tabbar {
-	--tb-strip-bg: var(--fill-2);
-	--tb-strip-edge: var(--l2);
-	.tb-add {
-		&.open {
-			background: var(--tb-strip-bg);
-			border-radius: calc(var(--tb-btn) / 2) 0 0 calc(var(--tb-btn) / 2);
-			box-shadow:
-				inset 1px 0 0 var(--tb-strip-edge),
-				inset 0 1px 0 var(--tb-strip-edge),
-				inset 0 -1px 0 var(--tb-strip-edge);
-			.ico {
-				animation: tbLeadIn 0.3s var(--out);
+	#tabbar {
+		--tb-strip-bg: var(--fill-2);
+		--tb-strip-edge: var(--l2);
+		.tb-add {
+			&.open {
+				background: var(--tb-strip-bg);
+				border-radius: calc(var(--tb-btn) / 2) 0 0 calc(var(--tb-btn) / 2);
+				box-shadow:
+					inset 1px 0 0 var(--tb-strip-edge),
+					inset 0 1px 0 var(--tb-strip-edge),
+					inset 0 -1px 0 var(--tb-strip-edge);
+				.ico {
+					animation: tbLeadIn 0.3s var(--out);
+				}
 			}
 		}
-	}
-	.tb-blocks {
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 1px;
-		height: var(--tb-btn);
-		max-width: 0;
-		margin-left: calc(-1 * var(--tb-gap));
-		padding: 0;
-		overflow: hidden;
-		opacity: 0;
-		border-radius: 0 calc(var(--tb-btn) / 2) calc(var(--tb-btn) / 2) 0;
-		transition:
-			max-width 0.18s var(--ease),
-			padding 0.18s var(--ease),
-			opacity 0.14s var(--ease);
-		&.open {
-			max-width: 320px;
-			padding: 0 5px 0 3px;
-			opacity: 1;
-			transition:
-				max-width 0.36s var(--out),
-				padding 0.36s var(--out),
-				opacity 0.2s var(--ease);
-			background: var(--tb-strip-bg);
-			box-shadow:
-				inset -1px 0 0 var(--tb-strip-edge),
-				inset 0 1px 0 var(--tb-strip-edge),
-				inset 0 -1px 0 var(--tb-strip-edge);
-		}
-		.tb-blk {
+		.tb-blocks {
 			flex: none;
-			width: calc(var(--tb-btn) - 2px);
-			height: calc(var(--tb-btn) - 6px);
-			border-radius: calc(var(--tb-btn-r) - 1px);
-			color: var(--t2);
+			display: flex;
+			align-items: center;
+			gap: 1px;
+			height: var(--tb-btn);
+			max-width: 0;
+			margin-left: calc(-1 * var(--tb-gap));
+			padding: 0;
+			overflow: hidden;
 			opacity: 0;
-			transform: translateX(-8px) scale(0.85);
+			border-radius: 0 calc(var(--tb-btn) / 2) calc(var(--tb-btn) / 2) 0;
 			transition:
-				transform 0.16s var(--ease),
-				opacity 0.12s var(--ease),
-				color 0.15s var(--ease),
-				background-color 0.15s var(--ease);
-			&.off {
-				display: none;
-			}
-		}
-		&.open .tb-blk {
-			opacity: 1;
-			transform: none;
-			transition:
-				transform 0.34s var(--out) calc(var(--i) * 18ms),
-				opacity 0.22s var(--ease) calc(var(--i) * 18ms),
-				color 0.15s var(--ease),
-				background-color 0.15s var(--ease);
-			&:hover,
-			&:focus-visible {
-				color: var(--t1);
-				background: var(--fill-3);
+				max-width 0.18s var(--ease),
+				padding 0.18s var(--ease),
+				opacity 0.14s var(--ease);
+			&.open {
+				max-width: 320px;
+				padding: 0 5px 0 3px;
+				opacity: 1;
 				transition:
-					transform 0.3s var(--out),
-					opacity 0.22s var(--ease),
-					color 0s,
-					background-color 0s;
+					max-width 0.36s var(--out),
+					padding 0.36s var(--out),
+					opacity 0.2s var(--ease);
+				background: var(--tb-strip-bg);
+				box-shadow:
+					inset -1px 0 0 var(--tb-strip-edge),
+					inset 0 1px 0 var(--tb-strip-edge),
+					inset 0 -1px 0 var(--tb-strip-edge);
 			}
-			&:active {
-				background: var(--fill-4);
-				transform: scale(0.97);
+			.tb-blk {
+				flex: none;
+				width: calc(var(--tb-btn) - 2px);
+				height: calc(var(--tb-btn) - 6px);
+				border-radius: calc(var(--tb-btn-r) - 1px);
+				color: var(--t2);
+				opacity: 0;
+				transform: translateX(-8px) scale(0.85);
 				transition:
-					transform 0.1s var(--out),
-					color 0s,
-					background-color 0s;
+					transform 0.16s var(--ease),
+					opacity 0.12s var(--ease),
+					color 0.15s var(--ease),
+					background-color 0.15s var(--ease);
+				&.off {
+					display: none;
+				}
+			}
+			&.open .tb-blk {
+				opacity: 1;
+				transform: none;
+				transition:
+					transform 0.34s var(--out) calc(var(--i) * 18ms),
+					opacity 0.22s var(--ease) calc(var(--i) * 18ms),
+					color 0.15s var(--ease),
+					background-color 0.15s var(--ease);
+				&:hover,
+				&:focus-visible {
+					color: var(--t1);
+					background: var(--fill-3);
+					transition:
+						transform 0.3s var(--out),
+						opacity 0.22s var(--ease),
+						color 0s,
+						background-color 0s;
+				}
+				&:active {
+					background: var(--fill-4);
+					transform: scale(0.97);
+					transition:
+						transform 0.1s var(--out),
+						color 0s,
+						background-color 0s;
+				}
 			}
 		}
 	}
-}
-/* rail's column: the New tab row opens downward, the strip a second row of
+	/* rail's column: the New tab row opens downward, the strip a second row of
    the same pill under it, its icons wrapping to the column's width */
-html.lay-rail.tabs-h #tabbar {
-	.tb-add.open {
-		border-radius: 10px 10px 0 0;
-		box-shadow:
-			inset 1px 0 0 var(--tb-strip-edge),
-			inset -1px 0 0 var(--tb-strip-edge),
-			inset 0 1px 0 var(--tb-strip-edge);
-	}
-	.tb-blocks {
-		flex-wrap: wrap;
-		height: auto;
-		max-width: none;
-		max-height: 0;
-		margin: 0 10px 0 0;
-		border-radius: 0 0 10px 10px;
-		transition:
-			max-height 0.18s var(--ease),
-			padding 0.18s var(--ease),
-			opacity 0.14s var(--ease);
-		&.open {
-			max-height: 72px;
-			padding: 2px 8px 6px;
-			transition:
-				max-height 0.36s var(--out),
-				padding 0.36s var(--out),
-				opacity 0.2s var(--ease);
+	html.lay-rail.tabs-h #tabbar {
+		.tb-add.open {
+			border-radius: 10px 10px 0 0;
 			box-shadow:
 				inset 1px 0 0 var(--tb-strip-edge),
 				inset -1px 0 0 var(--tb-strip-edge),
-				inset 0 -1px 0 var(--tb-strip-edge);
+				inset 0 1px 0 var(--tb-strip-edge);
+		}
+		.tb-blocks {
+			flex-wrap: wrap;
+			height: auto;
+			max-width: none;
+			max-height: 0;
+			margin: 0 10px 0 0;
+			border-radius: 0 0 10px 10px;
+			transition:
+				max-height 0.18s var(--ease),
+				padding 0.18s var(--ease),
+				opacity 0.14s var(--ease);
+			&.open {
+				max-height: 72px;
+				padding: 2px 8px 6px;
+				transition:
+					max-height 0.36s var(--out),
+					padding 0.36s var(--out),
+					opacity 0.2s var(--ease);
+				box-shadow:
+					inset 1px 0 0 var(--tb-strip-edge),
+					inset -1px 0 0 var(--tb-strip-edge),
+					inset 0 -1px 0 var(--tb-strip-edge);
+			}
 		}
 	}
-}
-/* + turning into the terminal: it spins in from a quarter turn back */
-@keyframes tbLeadIn {
-	from {
-		opacity: 0;
-		transform: rotate(-90deg) scale(0.6);
+	/* + turning into the terminal: it spins in from a quarter turn back */
+	@keyframes tbLeadIn {
+		from {
+			opacity: 0;
+			transform: rotate(-90deg) scale(0.6);
+		}
 	}
-}
-/* .tb-row: a tab bar button rail draws as a labeled row of its column (New
+	/* .tb-row: a tab bar button rail draws as a labeled row of its column (New
    tab, Files, the inbox bell); elsewhere it is its icon alone */
-.tb-row .lbl,
-.tb-row .kbds {
-	display: none;
-}
-/* .tb-set: Settings as rail's row (its column hides the tools and their
+	.tb-row .lbl,
+	.tb-row .kbds {
+		display: none;
+	}
+	/* .tb-set: Settings as rail's row (its column hides the tools and their
    gear), after the bell, so a touch screen without ⌘, reaches it; the
    other layouts keep the gear in the tools */
-.tb-set {
-	display: none;
-}
-html.lay-rail #tabbar .tb-set {
-	order: 1;
-}
-html.lay-rail #tabbar .tb-set[aria-pressed='true'] {
-	color: var(--accent-ink);
-	background: var(--accent-tint);
-}
-/* .tb-cmd: the dock's command field (dock.css); the other layouts open the
+	.tb-set {
+		display: none;
+	}
+	html.lay-rail #tabbar .tb-set {
+		order: 1;
+	}
+	html.lay-rail #tabbar .tb-set[aria-pressed='true'] {
+		color: var(--accent-ink);
+		background: var(--accent-tint);
+	}
+	/* .tb-cmd: the dock's command field (dock.css); the other layouts open the
    palette from the tools */
-.tb-cmd {
-	display: none;
-}
-/* Narrow windows (the iOS client takes the phone shell instead, phone.css):
+	.tb-cmd {
+		display: none;
+	}
+	/* Narrow windows (the iOS client takes the phone shell instead, phone.css):
    the open tab keeps the room. The host and session names shorten, and the
    block tools stay in the palette. */
-@container tn-win (width <= 600px) {
-	html #tabbar {
-		.tb-tools,
-		.tb-in > .tb-sp {
-			display: none;
-		}
-		.tb-tabs {
-			flex: 1 1 0;
-		}
-		.tn-host-tab .nm,
-		.tn-session-tab .nm {
-			max-width: 64px;
-		}
-	}
-}
-@media (max-width: 600px) {
-	html #tabbar {
-		.tb-tools,
-		.tb-in > .tb-sp {
-			display: none;
-		}
-		.tb-tabs {
-			flex: 1 1 0;
-		}
-		.tn-host-tab .nm,
-		.tn-session-tab .nm {
-			max-width: 64px;
+	@container tn-win (width <= 600px) {
+		html #tabbar {
+			.tb-tools,
+			.tb-in > .tb-sp {
+				display: none;
+			}
+			.tb-tabs {
+				flex: 1 1 0;
+			}
+			.tn-host-tab .nm,
+			.tn-session-tab .nm {
+				max-width: 64px;
+			}
 		}
 	}
-}
+	@media (max-width: 600px) {
+		html #tabbar {
+			.tb-tools,
+			.tb-in > .tb-sp {
+				display: none;
+			}
+			.tb-tabs {
+				flex: 1 1 0;
+			}
+			.tn-host-tab .nm,
+			.tn-session-tab .nm {
+				max-width: 64px;
+			}
+		}
+	}
 
-/* a tab: its blocks' icons (each inked with its pane's state, deck.css),
+	/* a tab: its blocks' icons (each inked with its pane's state, deck.css),
    its name and its color label; Deck icon, second line and shortcut only
    where a layout has room. The pointer's tint lands at once and eases
    out; a press tints, never scales (a tab is a row, not a button). The
    open tab's fill (--tt-on, .tb-tabs) is ink a few steps past the
    pointer's tint, so it reads apart from the one under the pointer */
-@scope (.tb-tabs, .tb-view) {
-.tt {
-	position: relative;
-	gap: 7px;
-	height: 26px;
-	min-width: 0;
-	padding: 0 11px;
-	border-radius: 8px;
-	font-size: var(--fs-chrome, 13px);
-	letter-spacing: -0.003em;
-	white-space: nowrap;
-	transition:
-		background-color 0.15s var(--ease),
-		color 0.15s var(--ease);
-	&:hover {
-		transition:
-			background-color 0s,
-			color 0s;
-	}
-	color: var(--tt-ink);
-	&:active:not(.on) {
-		background-color: var(--fill-3);
-	}
-	&.on {
-		color: var(--tt-ink-on);
-		background: var(--tt-on);
-		/* its fill shows at once: the gliding fill hands it back on the frame it lands (tabbar.rs end_motion) */
-		transition: color 0.15s var(--ease);
-	}
-	> .tn-dk {
-		display: none;
-		--dk: 16px;
-	}
-	/* where tabs are text alone, one icon per block (tabbar.rs faces): the
+	@scope (.tb-tabs, .tb-view) {
+		.tt {
+			position: relative;
+			gap: 7px;
+			height: 26px;
+			min-width: 0;
+			padding: 0 11px;
+			border-radius: 8px;
+			font-size: var(--fs-chrome, 13px);
+			letter-spacing: -0.003em;
+			white-space: nowrap;
+			transition:
+				background-color 0.15s var(--ease),
+				color 0.15s var(--ease);
+			&:hover {
+				transition:
+					background-color 0s,
+					color 0s;
+			}
+			color: var(--tt-ink);
+			&:active:not(.on) {
+				background-color: var(--fill-3);
+			}
+			&.on {
+				color: var(--tt-ink-on);
+				background: var(--tt-on);
+				/* its fill shows at once: the gliding fill hands it back on the frame it lands (tabbar.rs end_motion) */
+				transition: color 0.15s var(--ease);
+			}
+			> .tn-dk {
+				display: none;
+				--dk: 16px;
+			}
+			/* where tabs are text alone, one icon per block (tabbar.rs faces): the
 	   others quieter, then the focused one's, set beside the title it names.
 	   Every face is a monochrome symbol in the face's color, which a state
 	   recolors (deck.css --st) */
-	.fc {
-		display: flex;
-		align-items: center;
-		flex: none;
-		gap: 5px;
-		margin-right: -2px;
-		&:empty {
-			display: none;
-		}
-	}
-	/* a program's symbol is sized so its strokes stand as tall as a Nerd
+			.fc {
+				display: flex;
+				align-items: center;
+				flex: none;
+				gap: 5px;
+				margin-right: -2px;
+				&:empty {
+					display: none;
+				}
+			}
+			/* a program's symbol is sized so its strokes stand as tall as a Nerd
 	   Fonts glyph's ink: as tall as a session's icon */
-	.tn-face {
-		width: 0.96em;
-		height: 0.96em;
-		color: var(--t3);
-		transition: color 0.3s var(--ease);
-		&.lead {
-			color: inherit;
-		}
-		&[data-st] {
-			color: var(--st);
-		}
-		/* a session's icon as text fills its whole em (deck.css) */
-		&.g {
-			width: 1em;
-			height: 1em;
-		}
-	}
-	.tx {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-	}
-	.nm {
-		max-width: 220px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.sub {
-		display: none;
-	}
-	/* the open tab of a split whose panes wear headers (tabbar.rs TabRow::headed): the
+			.tn-face {
+				width: 0.96em;
+				height: 0.96em;
+				color: var(--t3);
+				transition: color 0.3s var(--ease);
+				&.lead {
+					color: inherit;
+				}
+				&[data-st] {
+					color: var(--st);
+				}
+				/* a session's icon as text fills its whole em (deck.css) */
+				&.g {
+					width: 1em;
+					height: 1em;
+				}
+			}
+			.tx {
+				display: flex;
+				flex-direction: column;
+				min-width: 0;
+			}
+			.nm {
+				max-width: 220px;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+			.sub {
+				display: none;
+			}
+			/* the open tab of a split whose panes wear headers (tabbar.rs TabRow::headed): the
 	   headers name its panes, so the tab keeps its icons and doesn't say a name twice */
-	&.headed .tx {
-		display: none;
+			&.headed .tx {
+				display: none;
+			}
+			/* the shortcut (tabbar.rs meta) shows in rail's column alone */
+			.mk,
+			.hint {
+				display: none;
+			}
+		}
 	}
-	/* the shortcut (tabbar.rs meta) shows in rail's column alone */
-	.mk,
-	.hint {
-		display: none;
-	}
-}
-}
 
-/* motion (tabbar.rs): the active fill flowing to another tab is a
+	/* motion (tabbar.rs): the active fill flowing to another tab is a
    .tb-pill laid over both tabs and shaped on its way (an animated
    -stencil-shape: the tab it leaves stretching toward the new one), its
    .tb-fill layers the old tab's fill and the new one's (data-tc, tabs.css)
@@ -661,127 +665,127 @@ html.lay-rail #tabbar .tb-set[aria-pressed='true'] {
    the closed tabs' last frames lie in a .tb-view under the tabs, as large
    as the strip's view (which gives a closed tab's room up as the tabs close
    in: tabbar.rs), so they add no room to scroll into */
-.tb-tabs {
-	position: relative;
-	z-index: 0;
-	/* the open tab's fill: its own and the one gliding to it, alike: the lifted card of a
+	.tb-tabs {
+		position: relative;
+		z-index: 0;
+		/* the open tab's fill: its own and the one gliding to it, alike: the lifted card of a
 	   selected sidebar row (white in the light, with a hairline and a contact shadow on the tab
 	   itself, below, far from the pointer's ink tint; a lighter step of the ink in the dark) */
-	--tt-on: var(--sel-bg);
-	/* a tab's label ink at rest and open (the gliding fill mixes the two frame by frame on the
+		--tt-on: var(--sel-bg);
+		/* a tab's label ink at rest and open (the gliding fill mixes the two frame by frame on the
 	   tabs it covers: tabbar.rs); layouts set their own */
-	--tt-ink: var(--t3);
-	--tt-ink-on: var(--t1);
-}
-.tb-pill {
-	position: absolute;
-	z-index: -1;
-	display: none;
-	pointer-events: none;
-	border-radius: 8px;
-	/* the open tab's edge in light (its hairline and contact shadow, html.lay-tiles/.lay-float .tt.on); none in dark */
-	filter: drop-shadow(0 0 0.5px light-dark(rgb(0 0 0/24%), transparent))
-		drop-shadow(0 1px 2px light-dark(rgb(0 0 0/7%), transparent));
-	html.lay-float &,
-	html.lay-tiles &,
-	html.lay-studio & {
-		display: block;
+		--tt-ink: var(--t3);
+		--tt-ink-on: var(--t1);
 	}
-}
-.tb-fill {
-	position: absolute;
-	inset: 0;
-	border-radius: inherit;
-	background: var(--tt-on);
-}
-/* the flowing fill rides a .tb-glide the layout pass lays over the tab it
+	.tb-pill {
+		position: absolute;
+		z-index: -1;
+		display: none;
+		pointer-events: none;
+		border-radius: 8px;
+		/* the open tab's edge in light (its hairline and contact shadow, html.lay-tiles/.lay-float .tt.on); none in dark */
+		filter: drop-shadow(0 0 0.5px light-dark(rgb(0 0 0/24%), transparent))
+			drop-shadow(0 1px 2px light-dark(rgb(0 0 0/7%), transparent));
+		html.lay-float &,
+		html.lay-tiles &,
+		html.lay-studio & {
+			display: block;
+		}
+	}
+	.tb-fill {
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		background: var(--tt-on);
+	}
+	/* the flowing fill rides a .tb-glide the layout pass lays over the tab it
    flows to, from the .tb-view, and carries there (tabbar.rs ride): its
    .tb-pill lies around it as far as the liquid tail reaches */
-.tb-glide {
-	position: absolute;
-	z-index: -1;
-	pointer-events: none;
-}
-.tb-view {
-	position: absolute;
-	width: 100%;
-	height: 100%;
-	z-index: -1;
-	overflow: hidden;
-	pointer-events: none;
-}
-#tabbar .tb-tabs.flying .tt,
-#tabbar .tb-tabs .tt.leaving {
-	transition: none;
-	&.on {
-		background: transparent;
-		box-shadow: none;
+	.tb-glide {
+		position: absolute;
+		z-index: -1;
+		pointer-events: none;
 	}
-}
-html.lay-float,
-html.lay-tiles {
-	#tabbar .tt.on {
-		box-shadow:
-			inset 0 0 0 1px light-dark(var(--l2), transparent),
-			0 1px 2px light-dark(rgb(0 0 0/7%), transparent);
+	.tb-view {
+		position: absolute;
+		width: 100%;
+		height: 100%;
+		z-index: -1;
+		overflow: hidden;
+		pointer-events: none;
 	}
-}
-/* …and one rhythm along the strip. A tab keeps the room its close button
+	#tabbar .tb-tabs.flying .tt,
+	#tabbar .tb-tabs .tt.leaving {
+		transition: none;
+		&.on {
+			background: transparent;
+			box-shadow: none;
+		}
+	}
+	html.lay-float,
+	html.lay-tiles {
+		#tabbar .tt.on {
+			box-shadow:
+				inset 0 0 0 1px light-dark(var(--l2), transparent),
+				0 1px 2px light-dark(rgb(0 0 0/7%), transparent);
+		}
+	}
+	/* …and one rhythm along the strip. A tab keeps the room its close button
    shows in (tabs.css), so a title ends 36px (float: 35px) before the next
    tab's icon; the session button's name (its hairline midway to the first
    tab) and + keep that distance from the first and the last tab */
-html.tabs-h:is(.lay-float, .lay-tiles) #tabbar {
-	--st-off: 13px;
-	.tn-session-tab {
-		margin-right: var(--st-off);
-		&::after {
-			right: calc((var(--st-off) + var(--tb-gap) + 1px) / -2);
+	html.tabs-h:is(.lay-float, .lay-tiles) #tabbar {
+		--st-off: 13px;
+		.tn-session-tab {
+			margin-right: var(--st-off);
+			&::after {
+				right: calc((var(--st-off) + var(--tb-gap) + 1px) / -2);
+			}
+		}
+		.tb-add {
+			margin-left: 5px;
 		}
 	}
-	.tb-add {
-		margin-left: 5px;
+	html.tabs-h.lay-tiles #tabbar .tb-add {
+		margin-left: 4.5px;
 	}
-}
-html.tabs-h.lay-tiles #tabbar .tb-add {
-	margin-left: 4.5px;
-}
-/* dragging a tab (tabdrag.rs): the held tab follows the pointer as a card
+	/* dragging a tab (tabdrag.rs): the held tab follows the pointer as a card
    over its neighbors (inline transform), which slide out of its way
    without lighting up as it passes. The card itself takes the pointer: let
    go in its own place, the press is the click it meant */
-#tabbar .tb-tabs.dragging .tt {
-	pointer-events: none;
-	transition: transform 0.32s var(--out);
-	&.lifted {
-		pointer-events: auto;
-		transition: none;
+	#tabbar .tb-tabs.dragging .tt {
+		pointer-events: none;
+		transition: transform 0.32s var(--out);
+		&.lifted {
+			pointer-events: auto;
+			transition: none;
+		}
 	}
-}
-/* the card, held and as the drop carries it into its place over the tabs
+	/* the card, held and as the drop carries it into its place over the tabs
    it passed (.landing), is the popover's color whole: glass would let the
    titles it passes over show through it (and float's pill is glass
    already). It stays over the fill gliding under it too, which takes the
    open tab's own off meanwhile (.flying) */
-#tabbar .tb-tabs:is(.dragging, .landing) .tt.lifted {
-	z-index: 2;
-	color: var(--t1);
-	background: var(--bg-6);
-	box-shadow: var(--pop-shadow);
-	&::before,
-	&::after {
-		display: none;
+	#tabbar .tb-tabs:is(.dragging, .landing) .tt.lifted {
+		z-index: 2;
+		color: var(--t1);
+		background: var(--bg-6);
+		box-shadow: var(--pop-shadow);
+		&::before,
+		&::after {
+			display: none;
+		}
 	}
-}
-/* …which fades back into a tab over the landing motion's tail
+	/* …which fades back into a tab over the landing motion's tail
    (tabdrag.rs CARD_FADE_MS), through the strip's flight too */
-#tabbar .tb-tabs.landing .tt {
-	transition:
-		background-color 0.2s var(--ease),
-		box-shadow 0.2s var(--ease),
-		color 0.2s var(--ease);
-}
+	#tabbar .tb-tabs.landing .tt {
+		transition:
+			background-color 0.2s var(--ease),
+			box-shadow 0.2s var(--ease),
+			color 0.2s var(--ease);
+	}
 
-/* ---------- widget bar: under the panes while it holds a widget or its
+	/* ---------- widget bar: under the panes while it holds a widget or its
    editor is open. It runs from the bottom edge up to the cards' feet, its
    26px row centered in that strip: the stage keeps 26px for it, and the
    cards of tiles and islands stand their inset (--tn-inset, window px)
@@ -789,373 +793,380 @@ html.tabs-h.lay-tiles #tabbar .tb-add {
    foot) rises by --tn-wg-lift (window px) to keep the text --tn-home-clear
    above the edge. The strip over the cards' padding lets the pointer
    through to them */
-html.tn-widgets {
-	--tn-wg-lift: max(0px, calc(var(--tn-home-clear) - 6px * var(--tn-zoom, 1)));
-	/* a toast (zoomed: its own px) lands 12px clear of the bar's strip, not on it */
-	--toast-bottom: calc(
-		26px + (var(--tn-wg-lift) + var(--tn-inset, 0px)) / var(--tn-zoom, 1) + 12px
-	);
-	.tn-stage {
-		bottom: calc(26px * var(--tn-zoom, 1) + var(--tn-wg-lift));
-	}
-	#widgetbar {
-		position: fixed;
-		z-index: 30;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		height: calc(26px + (var(--tn-wg-lift) + var(--tn-inset, 0px)) / var(--tn-zoom, 1));
-		display: flex;
-		align-items: center;
-		padding: 0 16px calc(var(--tn-wg-lift) / var(--tn-zoom, 1));
-		font: 12px var(--sans);
-		color: var(--t4);
-		white-space: nowrap;
-		font-variant-numeric: tabular-nums;
-		pointer-events: none;
-		.wg-row {
-			height: 26px;
-			pointer-events: auto;
+	html.tn-widgets {
+		--tn-wg-lift: max(0px, calc(var(--tn-home-clear) - 6px * var(--tn-zoom, 1)));
+		--tn-wg-height: calc(26px + (var(--tn-wg-lift) + var(--tn-inset, 0px)) / var(--tn-zoom, 1));
+		/* a toast (zoomed: its own px) lands 12px clear of the bar's strip, not on it */
+		--toast-bottom: calc(var(--tn-wg-height) + 12px);
+		.tn-stage {
+			bottom: calc(26px * var(--tn-zoom, 1) + var(--tn-wg-lift));
+		}
+		#widgetbar {
+			position: fixed;
+			z-index: 30;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			height: var(--tn-wg-height);
+			display: flex;
+			align-items: center;
+			padding: 0 16px calc(var(--tn-wg-lift) / var(--tn-zoom, 1));
+			font: 12px var(--sans);
+			color: var(--t4);
+			white-space: nowrap;
+			font-variant-numeric: tabular-nums;
+			pointer-events: none;
+			.wg-row {
+				height: 26px;
+				pointer-events: auto;
+			}
 		}
 	}
-}
 
-/* ---------- rail: two-line tabs down the left edge on the glass, the
+	/* ---------- rail: two-line tabs down the left edge on the glass, the
    traffic lights above them (--tn-rail-top: their room in window px,
    tabs.css keeps window controls' there); the active tab runs into the
    terminal */
-html.lay-rail {
-	--tn-rail-top: calc(52px * var(--tn-zoom, 1));
-	#tabbar {
-		top: 0;
-		left: 0;
-		bottom: 0;
-		width: var(--rail-w);
-		flex-direction: column;
-		align-items: stretch;
-		gap: 0;
-		padding: calc(var(--tn-rail-top) / var(--tn-zoom, 1)) 0
-			max(10px, calc(var(--tn-home-clear) / var(--tn-zoom, 1))) 10px;
-	}
-	.tb-in {
-		flex-direction: column;
-		align-items: stretch;
-		gap: 0;
-		min-height: 0;
-	}
-	.tb-tabs {
-		flex-direction: column;
-		align-items: stretch;
-		gap: 2px;
-		min-height: 0;
-		margin: -10px 0;
-		padding: 10px 0;
-		overflow-y: auto;
-		scrollbar-width: none;
-		--tt-ink: var(--t2);
-	}
-	.tt {
-		flex: none;
-		height: 46px;
-		padding: 0 12px;
-		gap: 10px;
-		margin-right: 10px;
-		border-radius: 10px;
-		> .tn-dk {
-			display: inline-block;
-			--dk: 20px;
+	html.lay-rail {
+		--tn-rail-top: calc(52px * var(--tn-zoom, 1));
+		#tabbar {
+			top: 0;
+			left: 0;
+			bottom: 0;
+			width: var(--rail-w);
+			flex-direction: column;
+			align-items: stretch;
+			gap: 0;
+			padding: calc(var(--tn-rail-top) / var(--tn-zoom, 1)) 0
+				max(10px, calc(var(--tn-home-clear) / var(--tn-zoom, 1))) 10px;
 		}
-		/* the title and path give way last: see the side list's .keys (tabs.css) */
-		.tx {
-			flex: 1 1 auto;
-			gap: 1px;
+		.tb-in {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 0;
+			min-height: 0;
 		}
-		/* a headed split's tab (above) keeps its second line: where it is, how many panes */
-		&.headed .tx {
-			display: flex;
+		.tb-tabs {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 2px;
+			min-height: 0;
+			margin: -10px 0;
+			padding: 10px 0;
+			overflow-y: auto;
+			scrollbar-width: none;
+			--tt-ink: var(--t2);
 		}
-		&.headed .nm {
-			display: none;
-		}
-		.mk.keys {
-			display: inline-flex;
-			align-items: center;
-			flex: 0 10000000 auto;
-			min-width: 0;
-			height: 16px;
-			margin-left: -7px;
-			flex-wrap: wrap;
-			align-content: flex-start;
-			overflow: hidden;
-			&::before {
-				content: '';
-				height: 100%;
+		.tt {
+			flex: none;
+			height: 46px;
+			padding: 0 12px;
+			gap: 10px;
+			margin-right: 10px;
+			border-radius: 10px;
+			> .tn-dk {
+				display: inline-block;
+				--dk: 20px;
+			}
+			/* the title and path give way last: see the side list's .keys (tabs.css) */
+			.tx {
+				flex: 1 1 auto;
+				gap: 1px;
+			}
+			/* a headed split's tab (above) keeps its second line: where it is, how many panes */
+			&.headed .tx {
+				display: flex;
+			}
+			&.headed .nm {
+				display: none;
+			}
+			.mk.keys {
+				display: inline-flex;
+				align-items: center;
+				flex: 0 10000000 auto;
+				min-width: 0;
+				height: 16px;
+				margin-left: -7px;
+				flex-wrap: wrap;
+				align-content: flex-start;
+				overflow: hidden;
+				&::before {
+					content: '';
+					height: 100%;
+				}
+			}
+			.nm {
+				max-width: none;
+				font-size: 13px;
+				font-weight: 500;
+			}
+			.sub {
+				display: block;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				font: 11px var(--sans);
+				color: var(--t3);
+			}
+			/* the shortcut: a plain glyph string in meta ink, as the rows' below */
+			.hint {
+				display: inline;
+				margin-left: 7px;
+				font: var(--fs-meta, 12px) var(--sans);
+				letter-spacing: 0.02em;
+				font-variant-numeric: tabular-nums;
+				color: var(--t3);
+			}
+			/* the open tab is a selected card of the column, its own corners all round: the same lifted
+		   card the strips' open tab is (--tt-on, a hairline, a contact shadow in the light) */
+			&.on {
+				background: var(--tt-on);
+				box-shadow:
+					inset 0 0 0 1px var(--l2),
+					0 1px 2px light-dark(rgb(0 0 0/7%), transparent);
+				transition:
+					background-color 0.1s var(--ease),
+					box-shadow 0.1s var(--ease),
+					color 0.1s var(--ease);
 			}
 		}
-		.nm {
-			max-width: none;
+		.tb-sp {
+			display: none;
+		}
+		#tabbar .tb-row {
+			flex: none;
+			width: auto;
+			height: 30px;
+			display: flex;
+			align-items: center;
+			gap: 9px;
+			margin: 2px 10px 0 0;
+			padding: 0 12px;
 			font-size: 13px;
-			font-weight: 500;
-		}
-		.sub {
-			display: block;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			font: 11px var(--sans);
-			color: var(--t3);
-		}
-		/* the shortcut: a plain glyph string in meta ink, as the rows' below */
-		.hint {
-			display: inline;
-			margin-left: 7px;
-			font: var(--fs-meta, 12px) var(--sans);
-			letter-spacing: 0.02em;
-			font-variant-numeric: tabular-nums;
-			color: var(--t3);
-		}
-		/* the open tab is a selected card of the column, its own corners all round: the same lifted
-		   card the strips' open tab is (--tt-on, a hairline, a contact shadow in the light) */
-		&.on {
-			background: var(--tt-on);
-			box-shadow:
-				inset 0 0 0 1px var(--l2),
-				0 1px 2px light-dark(rgb(0 0 0/7%), transparent);
-			transition:
-				background-color 0.1s var(--ease),
-				box-shadow 0.1s var(--ease),
-				color 0.1s var(--ease);
-		}
-	}
-	.tb-sp {
-		display: none;
-	}
-	#tabbar .tb-row {
-		flex: none;
-		width: auto;
-		height: 30px;
-		display: flex;
-		align-items: center;
-		gap: 9px;
-		margin: 2px 10px 0 0;
-		padding: 0 12px;
-		font-size: 13px;
-		.ico {
-			width: 14px;
-			height: 14px;
-		}
-		.lbl {
-			display: inline;
-			flex: 1;
-			text-align: left;
-		}
-		.kbds {
-			display: inline-flex;
-		}
-		/* the shortcuts are one glyph string (⌃⌘E) in meta ink, as the
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+			.lbl {
+				display: inline;
+				flex: 1;
+				text-align: left;
+			}
+			.kbds {
+				display: inline-flex;
+			}
+			/* the shortcuts are one glyph string (⌃⌘E) in meta ink, as the
 		   tabs' above them: one grammar down the column, the label leading */
-		.kbds {
-			gap: 0;
-			letter-spacing: 0.02em;
+			.kbds {
+				gap: 0;
+				letter-spacing: 0.02em;
+			}
+			.kbd {
+				height: auto;
+				min-width: 0;
+				padding: 0;
+				font: var(--fs-meta, 12px) var(--sans);
+				font-variant-numeric: tabular-nums;
+				color: var(--t3);
+				background: none;
+				box-shadow: none;
+			}
 		}
-		.kbd {
-			height: auto;
-			min-width: 0;
-			padding: 0;
-			font: var(--fs-meta, 12px) var(--sans);
-			font-variant-numeric: tabular-nums;
-			color: var(--t3);
-			background: none;
-			box-shadow: none;
+		#tabbar .tb-add {
+			margin-top: 6px;
+		}
+		#panel {
+			left: calc(var(--rail-w) * var(--tn-zoom, 1));
 		}
 	}
-	#tabbar .tb-add {
-		margin-top: 6px;
+	.tn-rail-grip {
+		display: none;
+		position: absolute;
+		z-index: 6;
+		top: 0;
+		bottom: 0;
+		right: -3px;
+		width: 7px;
+		cursor: col-resize;
+		-webkit-app-region: no-drag;
+		transition: background 0.15s var(--ease);
+		&:hover,
+		&.dragging {
+			transition: background 0s;
+			background: linear-gradient(
+				90deg,
+				transparent 3px,
+				var(--accent-ring) 3px 4px,
+				transparent 4px
+			);
+		}
 	}
-	#panel {
-		left: calc(var(--rail-w) * var(--tn-zoom, 1));
+	html.tabs-resize.lay-rail.tabs-h .tn-rail-grip {
+		display: block;
 	}
-}
-.tn-rail-grip {
-	display: none;
-	position: absolute;
-	z-index: 6;
-	top: 0;
-	bottom: 0;
-	right: -3px;
-	width: 7px;
-	cursor: col-resize;
-	-webkit-app-region: no-drag;
-	transition: background 0.15s var(--ease);
-	&:hover,
-	&.dragging {
-		transition: background 0s;
-		background: linear-gradient(
-			90deg,
-			transparent 3px,
-			var(--accent-ring) 3px 4px,
-			transparent 4px
-		);
-	}
-}
-html.tabs-resize.lay-rail.tabs-h .tn-rail-grip {
-	display: block;
-}
 
-/* ---------- float: the terminal fills the window; a glass pill holds the
+	/* ---------- float: the terminal fills the window; a glass pill holds the
    tabs and dematerializes while you type. The pill never outgrows the window: it
    stays centered clear of the traffic lights (--tl-inset, window px, kept
    on both sides), and once it would, its tabs scroll in place */
-html.lay-float {
-	#tabbar {
-		top: 0;
-		left: 0;
-		right: 0;
-		height: calc(var(--tn-bar) / var(--tn-zoom, 1));
-		padding: 0 max(12px, calc(var(--tl-inset, 0px) / var(--tn-zoom, 1)));
-		justify-content: center;
-	}
-	/* the pill is a capsule: its corners half its height. What lies in it
+	html.lay-float {
+		#tabbar {
+			top: 0;
+			left: 0;
+			right: 0;
+			height: calc(var(--tn-bar) / var(--tn-zoom, 1));
+			padding: 0 max(12px, calc(var(--tl-inset, 0px) / var(--tn-zoom, 1)));
+			justify-content: center;
+		}
+		/* the pill is a capsule: its corners half its height. What lies in it
 	   is concentric: 4px in on every side, the tabs, their gliding fill, a
 	   dragged tab's card, the session button and the tools' plates are
 	   24px tall and round by the pill's radius less that padding, half
 	   their own height */
-	#tabbar {
-		--tb-in-h: 32px;
-		--tb-btn: 24px;
-		--tb-btn-r: calc(var(--tb-in-h) / 2 - 4px);
-	}
-	.tb-in {
-		flex: 0 1 auto;
-		align-self: center;
-		height: var(--tb-in-h);
-		padding: 0 4px;
-		border-radius: calc(var(--tb-in-h) / 2);
-		background: var(--pop-fill);
-		backdrop-filter: var(--pop-filter);
-		/* small glass, flipping with the terminal under it: the ladder, plus the contact line its
+		#tabbar {
+			--tb-in-h: 32px;
+			--tb-btn: 24px;
+			--tb-btn-r: calc(var(--tb-in-h) / 2 - 4px);
+		}
+		.tb-in {
+			flex: 0 1 auto;
+			align-self: center;
+			height: var(--tb-in-h);
+			padding: 0 4px;
+			border-radius: calc(var(--tb-in-h) / 2);
+			background: var(--pop-fill);
+			backdrop-filter: var(--pop-filter);
+			/* small glass, flipping with the terminal under it: the ladder, plus the contact line its
 		   top edge lacks (the drop pushes the shadow down, so above the pill the edge alone would
 		   read): a crisp device pixel of black along the top, fading into the hairline down the sides */
-		--tb-in-shadow: 0 -0.5px 0 0.5px light-dark(rgb(0 0 0/9%), rgb(0 0 0/40%)), var(--pop-shadow);
-		box-shadow: var(--tb-in-shadow);
-		-stencil-backdrop-sense: auto;
-		/* it flips against the theme's scheme with what lies under it, taking the glass inks */
-		&:-stencil-backdrop-dark:where(html:not([data-theme='dark']) *),
-		&:-stencil-backdrop-light:where([data-theme='dark'] *) {
-			--t1: var(--glass-t1);
-			--t2: var(--glass-t2);
-			--t3: var(--glass-t3);
-			--t4: var(--glass-t4);
-			--l1: var(--glass-l1);
-			--l2: var(--glass-l2);
+			--tb-in-shadow:
+				0 -0.5px 0 0.5px light-dark(rgb(0 0 0/9%), rgb(0 0 0/40%)), var(--pop-shadow);
+			box-shadow: var(--tb-in-shadow);
+			-stencil-backdrop-sense: auto;
+			/* it flips against the theme's scheme with what lies under it, taking the glass inks */
+			&:-stencil-backdrop-dark:where(html:not([data-theme='dark']) *),
+			&:-stencil-backdrop-light:where([data-theme='dark'] *) {
+				--t1: var(--glass-t1);
+				--t2: var(--glass-t2);
+				--t3: var(--glass-t3);
+				--t4: var(--glass-t4);
+				--l1: var(--glass-l1);
+				--l2: var(--glass-l2);
+			}
+			&:-stencil-backdrop-dark {
+				color-scheme: dark;
+			}
+			&:-stencil-backdrop-light:where([data-theme='dark'] *) {
+				color-scheme: light;
+			}
+			transition:
+				backdrop-filter 0.3s var(--ease),
+				background-color 0.3s var(--ease),
+				box-shadow 0.3s var(--ease),
+				transform 0.3s var(--out);
 		}
-		&:-stencil-backdrop-dark {
-			color-scheme: dark;
-		}
-		&:-stencil-backdrop-light:where([data-theme='dark'] *) {
-			color-scheme: light;
-		}
-		transition:
-			backdrop-filter 0.3s var(--ease),
-			background-color 0.3s var(--ease),
-			box-shadow 0.3s var(--ease),
-			transform 0.3s var(--out);
-	}
-	/* typing (unless it holds focus), the glass dematerializes and its shadow goes; what it
+		/* typing (unless it holds focus), the glass dematerializes and its shadow goes; what it
 	   holds fades on its own clock (the tabs on the pill's, a button on its own). Vertical
-	   tabs have no pill (tabs.css) */
-	&:not(.tabs-v) .tb-in.tn-typing:not(:focus-within) {
-		background-color: transparent;
-		backdrop-filter: none;
-		box-shadow: none;
-		transform: translateY(-6px);
-		pointer-events: none;
-		> * {
-			opacity: 0;
+	   tabs have no pill (tabs-layout.css) */
+		&.tabs-h .tb-in.tn-typing:not(:focus-within) {
+			background-color: transparent;
+			backdrop-filter: none;
+			box-shadow: none;
+			transform: translateY(-6px);
+			pointer-events: none;
+			> * {
+				opacity: 0;
+			}
 		}
-	}
-	.tb-in > * {
-		flex: none;
-	}
-	/* over the narrow windows' strip too (its flex-basis 0 would leave the
+		.tb-in > * {
+			flex: none;
+		}
+		/* over the narrow windows' strip too (its flex-basis 0 would leave the
 	   tabs no room in a pill sized by its contents) */
-	#tabbar .tb-in > .tb-tabs {
-		flex: 0 1 auto;
-		align-self: stretch;
-	}
-	.tt {
-		flex: none;
-		height: 24px;
-		padding: 0 10px;
-	}
-	.tt,
-	.tb-pill,
-	#tabbar :is(.tn-session-tab, .tn-host-tab) {
-		border-radius: var(--tb-btn-r);
-	}
-	#tabbar :is(.tn-session-tab, .tn-host-tab) {
-		height: 24px;
-	}
-	.tb-sp {
-		display: none;
-	}
-	.tb-tools {
-		display: flex;
-		margin-left: 4px;
-		padding-left: 4px;
-		box-shadow: inset 1px 0 0 var(--l2);
-	}
-	#tabbar .icon-btn .ico {
-		width: 14px;
-		height: 14px;
-	}
-	/* tab peek and Mission Control (peek.css) cover the stage, under the
-	   pill's strip, as the stage does: their cards never run under the pill */
-	.tn-stage,
-	.tp {
-		top: var(--tn-bar);
-	}
-	/* compact: the stage takes the bar's strip back while the pill is
+		#tabbar .tb-in > .tb-tabs {
+			flex: 0 1 auto;
+			align-self: stretch;
+		}
+		.tt {
+			flex: none;
+			height: 24px;
+			padding: 0 10px;
+		}
+		.tt,
+		.tb-pill,
+		#tabbar :is(.tn-session-tab, .tn-host-tab) {
+			border-radius: var(--tb-btn-r);
+		}
+		#tabbar :is(.tn-session-tab, .tn-host-tab) {
+			height: 24px;
+		}
+		.tb-sp {
+			display: none;
+		}
+		&:not(.tabs-v) .tb-tools {
+			display: flex;
+			margin-left: 4px;
+			padding-left: 4px;
+			box-shadow: inset 1px 0 0 var(--l2);
+		}
+		#tabbar .icon-btn .ico {
+			width: 14px;
+			height: 14px;
+		}
+		/* tab peek and Mission Control (peek.css) share the stage's clearance
+	   for the pill. Side tabs have no pill, so neither reserves a strip */
+		&:where(.tabs-h) :is(.tn-stage, .tp) {
+			top: var(--tn-bar);
+		}
+		/* …but auto-hidden Side tabs leave the window's controls (view/csd.rs)
+	   over the terminal's corner: as rail's band does (tabs-layout.css), the
+	   strip stays theirs, typing or not */
+		&.tabs-v.tabs-auto:is(.csd, .csd-tl, .tl-sys) :is(.tn-stage, .tp) {
+			top: var(--tn-bar);
+		}
+		&.tabs-v.tabs-auto.dense-islands:is(.csd, .csd-tl, .tl-sys) .tn-stage {
+			top: calc(var(--tn-bar) - var(--tn-card-in));
+		}
+		/* compact: the stage takes the bar's strip back while the pill is
 	   hidden (view/tabbar.rs set_typing marks it, and the overlay with it:
 	   never a :has() on the panel, which every press in a pane would
-	   re-match), and gives it back as it returns. Not where the window's
-	   controls sit in the strip (macOS's traffic lights, html.tl-sys, and
-	   Tern's own, html.csd-tl and html.csd: view/csd.rs; vertical tabs put
-	   them over the tab column): the terminal's first row stays under them */
-	&.dense-compact:not(:is(.csd, .csd-tl, .tl-sys).tabs-h) :is(.tn-stage, .tp).tn-typing {
-		top: 0;
-	}
-	/* …and the bar over it lets the pointer through to the terminal, but
-	   for a pill kept up by focus */
-	&.dense-compact:not(:is(.csd, .csd-tl, .tl-sys).tabs-h) #tabbar.tn-typing {
-		pointer-events: none;
-		-webkit-app-region: no-drag;
-		.tb-in:focus-within {
-			pointer-events: auto;
+	   re-match), and gives it back as it returns. Window controls in the
+	   strip (view/csd.rs) still need the space while the pill is hidden. */
+		&.tabs-h.dense-compact:not(.csd, .csd-tl, .tl-sys) {
+			:is(.tn-stage, .tp).tn-typing {
+				top: 0;
+			}
+			/* let the pointer through to the terminal, but for a pill kept up by focus */
+			#tabbar.tn-typing {
+				pointer-events: none;
+				-webkit-app-region: no-drag;
+				.tb-in:focus-within {
+					pointer-events: auto;
+				}
+			}
 		}
-	}
-	/* islands: the stage runs up under the bar (style.css), so the strip
+		/* islands: the stage runs up under the bar (style.css), so the strip
 	   beside the pill lets the pointer through to the panes and the
 	   settings sheet; the pill alone takes it, and drags the window */
-	&.dense-islands {
-		.tp {
-			top: 0;
-		}
-		#tabbar {
-			pointer-events: none;
-		}
-		.tb-in:not(.tn-typing),
-		.tb-in:focus-within {
-			pointer-events: auto;
+		&.tabs-h.dense-islands {
+			.tp {
+				top: 0;
+			}
+			#tabbar {
+				pointer-events: none;
+			}
+			.tb-in:not(.tn-typing),
+			.tb-in:focus-within {
+				pointer-events: auto;
+			}
 		}
 	}
-}
 
-/* what the pill holds fades with it, but for a child that times its own transitions (a button) */
-:where(html.lay-float .tb-in) > * {
-	transition: opacity 0.3s var(--ease);
-}
+	/* what the pill holds fades with it, but for a child that times its own transitions (a button) */
+	:where(html.lay-float .tb-in) > * {
+		transition: opacity 0.3s var(--ease);
+	}
 
-/* ---------- tiles: every pane its own card on the glass, on the window's
+	/* ---------- tiles: every pane its own card on the glass, on the window's
    edge (--tn-gap, --tn-inset: above); tabs as text in a 40px bar with the
    pane tools, the cards starting at its foot; the tabs clear the traffic
    lights (--tl-inset, window px). A tab
@@ -1164,30 +1175,30 @@ html.lay-float {
    and none is "its own width, at most N": a `min-width` pads short titles
    out to N, a `width` (with `flex-basis: content`) sizes the strip to the
    floors */
-html.lay-tiles {
-	#tabbar {
-		top: 0;
-		left: 0;
-		right: 0;
-		height: calc(var(--tn-bar) / var(--tn-zoom, 1));
-		padding: 0 12px 0 max(12px, calc(var(--tl-inset, 0px) / var(--tn-zoom, 1)));
-	}
-	.tb-tabs {
-		align-self: stretch;
-	}
-	.tt {
-		flex: none;
-	}
-	.tb-add {
-		margin-left: 2px;
-	}
-	.tb-tools {
-		display: flex;
-	}
-	/* the panel starts --tn-inset above the bar's foot, so the cards, that far
+	html.lay-tiles {
+		#tabbar {
+			top: 0;
+			left: 0;
+			right: 0;
+			height: calc(var(--tn-bar) / var(--tn-zoom, 1));
+			padding: 0 12px 0 max(12px, calc(var(--tl-inset, 0px) / var(--tn-zoom, 1)));
+		}
+		.tb-tabs {
+			align-self: stretch;
+		}
+		.tt {
+			flex: none;
+		}
+		.tb-add {
+			margin-left: 2px;
+		}
+		.tb-tools {
+			display: flex;
+		}
+		/* the panel starts --tn-inset above the bar's foot, so the cards, that far
 	   inside its every edge (style.css), start at the foot */
-	#panel {
-		top: calc(var(--tn-bar) - var(--tn-inset));
+		#panel {
+			top: calc(var(--tn-bar) - var(--tn-inset));
+		}
 	}
-}
 }

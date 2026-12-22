@@ -749,6 +749,131 @@ fn diff_lines_drop_shared_indentation_and_unknown_numbers() {
 	assert_eq!(nonum, [false, true]);
 }
 
+/// A diff's line numbers stay on one line however many digits they have, in
+/// both layouts, and side by side each half shows its own side's numbers.
+#[test]
+fn diff_line_numbers_of_any_width_stay_on_one_line() {
+	for (old, new) in [(8, 9), (998, 1365), (99_998, 100_002)] {
+		let src = format!("```diff a.rs\n@@ -{old},3 +{new},3 @@\n a();\n-b();\n+c();\n d();\n```");
+		for (width, layout) in [(400.0, "md-diff-unified"), (1200.0, "md-diff-split")] {
+			let (mut doc, md) = mount(&src);
+			doc.set_viewport(width, 600.0, 1.0);
+			doc.update(0.0);
+			let shown = with_class(&doc, md, layout)[0];
+			let numbers = with_class(&doc, shown, "md-dn");
+			let one_line = doc.rect(with_class(&doc, shown, "md-dt")[0]).raw().h;
+			assert!(one_line > 0.0, "{layout} is drawn at {width}px");
+			for &n in &numbers {
+				let text = doc.text_content(n);
+				assert_eq!(doc.rect(n).raw().h, one_line, "{text} in {layout}");
+			}
+			let texts: Vec<_> = numbers.iter().map(|&n| doc.text_content(n)).collect();
+			let expected = if layout == "md-diff-split" {
+				vec![old, new, old + 1, new + 1, old + 2, new + 2]
+			} else {
+				vec![new, old + 1, new + 1, new + 2]
+			};
+			let expected: Vec<_> = expected.iter().map(ToString::to_string).collect();
+			assert_eq!(texts, expected, "{layout}");
+		}
+	}
+}
+
+/// A diff of a file with a path colors both layouts' lines in its language:
+/// a token a changed word cuts keeps its color on both sides of the cut,
+/// a comment left open ends with its hunk, and no text changes.
+#[test]
+fn diffs_highlight_in_their_files_language() {
+	let src = "```diff\n+++ b/dir/a b.rs\n@@ -1,2 +1,2 @@\n-let s = \"one two\";\n+let s = \"one \
+	           six\";\n /* open\n@@ -40,1 +40,1 @@\n let y = 2;\n```\n\n```diff\n@@ -1 +1 @@\n-let \
+	           a;\n+let b;\n```";
+	let (mut doc, md) = mount_driver(src);
+	let texts = |doc: &Document| -> Vec<String> {
+		with_class(doc, md, "md-dt")
+			.into_iter()
+			.map(|n| doc.text_content(n))
+			.collect()
+	};
+	let plain = texts(&doc);
+	while stencil_highlight::settle() {
+		doc.update(0.0);
+		doc.run_callbacks();
+	}
+	assert_eq!(texts(&doc), plain, "colors change no text");
+	let diffs = with_class(&doc, md, "md-diff");
+	for layout in ["md-diff-unified", "md-diff-split"] {
+		let shown = with_class(&doc, diffs[0], layout)[0];
+		let strings: Vec<_> = with_class(&doc, shown, "md-dl")
+			.into_iter()
+			.filter(|&dl| !with_class(&doc, dl, "md-dw").is_empty())
+			.map(|dl| {
+				with_class(&doc, dl, "tk-string")
+					.into_iter()
+					.map(|n| doc.text_content(n))
+					.collect::<String>()
+			})
+			.collect();
+		assert_eq!(strings, ["one two", "one six"], "{layout}");
+		let changed: Vec<_> = with_class(&doc, shown, "md-dw")
+			.into_iter()
+			.map(|n| doc.text_content(n))
+			.collect();
+		assert_eq!(changed, ["two", "six"], "{layout}");
+		let after = *with_class(&doc, shown, "md-dt")
+			.last()
+			.expect("the last line");
+		assert!(with_class(&doc, after, "tk-comment").is_empty(), "{layout}: hunks lex apart");
+		assert!(!with_class(&doc, after, "tk-keyword").is_empty(), "{layout}");
+	}
+	assert!(
+		with_class(&doc, diffs[1], "tk-keyword").is_empty(),
+		"a diff without a path names no language"
+	);
+}
+
+/// Copies a drag across the diff in `src` drawn `width` wide, from the
+/// start of the first line's text in `layout` (`md-diff-unified` or
+/// `md-diff-split`) to the end of the last's.
+fn copied_diff(src: &str, width: f32, layout: &str) -> String {
+	let (mut doc, md) = mount_driver(src);
+	let errors = doc.add_sheet("select.css", ".md{user-select:text}");
+	assert!(errors.is_empty(), "{errors:?}");
+	doc.set_viewport(width, 600.0, 1.0);
+	doc.update(0.0);
+	let shown = with_class(&doc, md, layout)[0];
+	let lines = with_class(&doc, shown, "md-dt");
+	let (first, last) = (doc.rect(lines[0]).raw(), doc.rect(lines[lines.len() - 1]).raw());
+	assert!(first.w > 0.0 && last.w > 0.0, "{layout} is drawn at {width}px");
+	let (pointer, mods, button) = (Pointer::MOUSE, Modifiers::default(), PointerButton::Primary);
+	let (x, y) = (first.x + 1.0, first.y + first.h / 2.0);
+	doc.handle_input(InputEvent::PointerDown { x, y, button, clicks: 1, pointer, mods });
+	let (x, y) = (last.x + last.w - 1.0, last.y + last.h / 2.0);
+	doc.handle_input(InputEvent::PointerMove { x, y, pointer, mods });
+	doc.handle_input(InputEvent::PointerUp { x, y, button, pointer, mods });
+	selection_text(&doc)
+}
+
+/// A drag across a diff's lines copies their code: no line numbers and no
+/// `+`/`-` signs, each line's indentation kept on its line and a blank line
+/// kept as one.
+#[test]
+fn selected_diff_lines_copy_without_numbers_or_signs() {
+	let src = "```diff a.rs\n@@ -1,4 +1,4 @@\n fn f() {\n-\told();\n+\tnew();\n \n }\n```";
+	assert_eq!(copied_diff(src, 400.0, "md-diff-unified"), "fn f() {\n\told();\n\tnew();\n\n}");
+}
+
+/// Side by side, each side of a row copies as a line of its own, a blank
+/// context line kept and a side without a line adding none.
+#[test]
+fn selected_split_diff_lines_copy_each_side_as_a_line() {
+	let src =
+		"```diff a.rs\n@@ -1,4 +1,5 @@\n a();\n-\told();\n+\tnew();\n \n+\tmore();\n b();\n```";
+	assert_eq!(
+		copied_diff(src, 1200.0, "md-diff-split"),
+		"a();\na();\n\told();\n\tnew();\n\n\n\tmore();\nb();\nb();"
+	);
+}
+
 #[test]
 fn diff_layout_toggles_only_the_file_under_its_header() {
 	let src = "```diff a.rs\n-a\n+b\n```\n\n```diff b.rs\n-c\n+d\n```";

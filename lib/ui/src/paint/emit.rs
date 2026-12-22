@@ -2139,6 +2139,7 @@ impl<'a> Emitter<'a> {
 				radii:   gfx::Radii::ZERO,
 				widths:  gfx::Insets::ZERO,
 				padding: gfx::Insets::ZERO,
+				lines:   None,
 			};
 			background::paint_background(self, source, &doc.node(source).style.computed, &canvas);
 		}
@@ -2527,6 +2528,14 @@ fn measure_flow(doc: &Document, plan: &Plan, node: NodeId, n: &Node) -> Option<[
 	if let Some(ink) = ink {
 		out = unite(out, [ink.y, ink.bottom()]);
 	}
+	// Neither scroll nor the content clip applies to the box's own ink.
+	if n.children.is_empty() && l.inline.is_none() && l.anonymous.is_empty() {
+		return Some(if out[0].is_nan() || out[1].is_nan() {
+			[f32::NEG_INFINITY, f32::INFINITY]
+		} else {
+			out
+		});
+	}
 	// What paints under the box's own overflow clip: inline and `svg`
 	// content and in-flow descendants.
 	let scroll = n.painted_scroll(doc.scale)[1];
@@ -2542,7 +2551,7 @@ fn measure_flow(doc: &Document, plan: &Plan, node: NodeId, n: &Node) -> Option<[
 		// known here: only its clip bounds it.
 		content = [f32::NEG_INFINITY, f32::INFINITY];
 	}
-	if !svg && !members(doc, plan, node, doc.children(node), scroll, &mut content) {
+	if !svg && !members(doc, plan, node, &n.children, scroll, &mut content) {
 		return None;
 	}
 	let field = n.tag().is_some_and(crate::Tag::is_text_field);
@@ -2682,24 +2691,37 @@ fn within(r: &gfx::Rect, outer: &gfx::Rect) -> bool {
 	r.x >= outer.x && r.y >= outer.y && r.right() <= outer.right() && r.bottom() <= outer.bottom()
 }
 
-/// `r` grown out to the grid of the smallest whole number of CSS px that
-/// is whole device px at `scale` (one at integer scales): a windowed
-/// fragment's canvas starts on a device pixel, so its window's layer copies
-/// its texels 1:1 and its glyphs snap as they would in place.
+/// `r` grown out onto whole device pixels at `scale`: a windowed or
+/// overflowing fragment's canvas starts on a device pixel, so its window's
+/// layer copies its texels 1:1 and its glyphs snap as they would in place.
+/// Where a small whole number of CSS px is whole device px (one at integer
+/// scales, four at 1.25), it grows onto that grid, whole CSS px as well, as
+/// what the canvas records snaps in it. Where none is, or rounding makes one
+/// only almost whole (1.35, 1.34375, a transformed layer's 1.2502), it
+/// rounds in device space instead, so the edges land on device pixels at any
+/// density. An edge already on the grid (to float error) stays put, so
+/// growing a window that `on_grid` made never creeps it outward.
 fn on_grid(r: gfx::Rect, scale: f32, phase: Vec2) -> gfx::Rect {
+	const SLACK: f32 = 1e-3;
 	let r = r + phase;
-	let step = (1..=8u8)
+	let on = |v: f32| {
+		let px = v * scale;
+		(px - px.round()).abs() < SLACK
+	};
+	let edges = |out: &dyn Fn(f32) -> f32, up: &dyn Fn(f32) -> f32| {
+		let (x, y) = (out(r.x), out(r.y));
+		gfx::Rect::new(x, y, up(r.right()) - x, up(r.bottom()) - y)
+	};
+	let css = (1..=8u8)
 		.map(f32::from)
-		.find(|k| {
-			let px = k * scale;
-			(px - px.round()).abs() < 1e-3
-		})
-		.unwrap_or(1.0);
-	let x = (r.x / step).floor() * step;
-	let y = (r.y / step).floor() * step;
-	let right = (r.right() / step).ceil() * step;
-	let bottom = (r.bottom() / step).ceil() * step;
-	gfx::Rect::new(x, y, right - x, bottom - y) - phase
+		.find(|&k| on(k))
+		.map(|step| edges(&|v| (v / step).floor() * step, &|v| (v / step).ceil() * step));
+	let grid = css
+		.filter(|g| [g.x, g.y, g.right(), g.bottom()].into_iter().all(on))
+		.unwrap_or_else(|| {
+			edges(&|v| (v * scale + SLACK).floor() / scale, &|v| (v * scale - SLACK).ceil() / scale)
+		});
+	grid - phase
 }
 
 /// Paints box decorations of `node` (styled `style`) over `g`: outer
@@ -3187,6 +3209,7 @@ fn grid_offset(to_screen: &Mat4, scale: f32, device: f32) -> Vec2 {
 #[cfg(test)]
 mod tests {
 	use stencil_color::{Rgba, Rgba8};
+	use stencil_math::Vec2;
 
 	use crate::{
 		Document, InlineStyle, InputEvent, Modifiers, NodeId, Pointer, PointerButton, Retention, Tag,
@@ -3194,6 +3217,64 @@ mod tests {
 		gfx,
 		input::{Selection, TextPos},
 	};
+
+	/// Whatever the density, `on_grid` grows a rect out onto whole device
+	/// pixels: every scale a Wayland compositor can hand out (n/120), the
+	/// n/32 steps `XWayland` and X11 use, and the arbitrary densities of
+	/// transformed layers, including ones a hair off a "nice" scale (1.2502,
+	/// where 4 CSS px is almost 5 device px). A canvas off the device grid is
+	/// composited shifted and soft (stencil-hq/tern-sdk#481). Applied to its
+	/// own result it changes nothing, so a regrown window never creeps.
+	#[test]
+	fn on_grid_lands_on_device_pixels_at_any_density() {
+		let scales = (120..=360u16)
+			.map(|n| f32::from(n) / 120.0)
+			.chain((32..=96u16).map(|n| f32::from(n) / 32.0))
+			.chain([1.2502, 1.0003, 0.731, 1.9999, 2.6667, 2.9731]);
+		let rects = [
+			gfx::Rect::new(-11.5, -11.5, 623.0, 403.0),
+			gfx::Rect::new(0.3, 17.75, 98.16, 26.937),
+			gfx::Rect::new(1127.04, 89.53, 30.151, 17.75),
+			gfx::Rect::new(1001.0, 1001.0, 40.0, 20.0),
+		];
+		let phases = [Vec2::ZERO, Vec2::new(0.25, 0.6), Vec2::new(13.0, 7.4)];
+		for scale in scales {
+			// Within float error of an edge counts as covering it.
+			let eps = 2e-3 / scale;
+			for r in rects {
+				for phase in phases {
+					let g = super::on_grid(r, scale, phase);
+					assert!(
+						g.x <= r.x + eps
+							&& g.y <= r.y + eps
+							&& g.right() >= r.right() - eps
+							&& g.bottom() >= r.bottom() - eps,
+						"at {scale}x, {g:?} does not cover {r:?}"
+					);
+					for edge in [g.x + phase.x, g.y + phase.y, g.right() + phase.x, g.bottom() + phase.y]
+					{
+						let px = edge * scale;
+						assert!(
+							(px - px.round()).abs() < 1e-2,
+							"at {scale}x (phase {phase:?}), edge {edge} is {px} device px"
+						);
+					}
+					let again = super::on_grid(g, scale, phase);
+					for (a, b) in [
+						(again.x, g.x),
+						(again.y, g.y),
+						(again.right(), g.right()),
+						(again.bottom(), g.bottom()),
+					] {
+						assert!(
+							((a - b) * scale).abs() < 1e-2,
+							"at {scale}x (phase {phase:?}), regrowing {g:?} moved it to {again:?}"
+						);
+					}
+				}
+			}
+		}
+	}
 
 	/// A box its grandparent places (absolutely positioned in it, out over
 	/// its top edge, from inside a row) counts where it draws: the row's ink

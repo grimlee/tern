@@ -461,7 +461,8 @@ fn theme(name: &str, scheme: &Scheme) -> Value {
 	}
 	let colors: Map<String, Value> = OMP_TOKENS
 		.iter()
-		.filter(|token| !is_fill(token.name))
+		// omp derives `mdExtensionLink` from `mdLink` and `text` where a theme leaves it out.
+		.filter(|token| !is_fill(token.name) && token.name != "mdExtensionLink")
 		.map(|token| (token.name.to_owned(), role_var(token.role).into()))
 		.collect();
 	let mut terminal = json!({

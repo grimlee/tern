@@ -3,7 +3,7 @@
 
 use std::sync::{
 	Arc,
-	atomic::{AtomicUsize, Ordering},
+	atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
 use parking_lot::Mutex;
@@ -677,21 +677,321 @@ fn captures_and_copies_read_a_block_as_its_output() {
 	assert_eq!(block(&s).and_then(Surface::block_text).as_deref(), Some("a\nb"));
 }
 
-#[test]
-fn behind_a_conpty_output_stays_in_the_grid() {
-	// A `ConPTY` asks for win32-input-mode as it starts and keeps every row
-	// of the output on its own screen: a block standing in for them would
-	// put the prompt's echo, drawn at its rows, that far below the prompt.
-	let (mut s, lenses) = lensed(20, 8, 100);
+/// `conpty_lensed` starts a screen behind a Windows `ConPTY` (`?9001h`).
+fn conpty_lensed(cols: u16, rows: u16, scrollback: usize) -> (Screen, Arc<TestLenses>) {
+	let (mut s, lenses) = lensed(cols, rows, scrollback);
 	s.feed(b"\x1b[?9001h\x1b[?1004h");
 	assert!(s.behind_conpty());
+	(s, lenses)
+}
+
+#[test]
+fn behind_conpty_opens_lens_and_syncs_cup_row_numbers() {
+	let (mut s, lenses) = conpty_lensed(24, 8, 100);
+	let mut p = plain(24, 8, 100);
+	p.feed(b"\x1b[?9001h\x1b[?1004h");
+	let seqs = [
+		"\x1b]133;A\x07$ ls\r\n".to_owned(),
+		run("ls"),
+		"a.txt\r\nb.txt\r\nc.txt\r\n".to_owned(),
+		"\x1b]133;D;0\x07\x1b]133;A;redraw=0\x07\x1b[6;5H".to_owned(),
+	];
+	for chunk in &seqs {
+		s.feed(chunk.as_bytes());
+		p.feed(chunk.as_bytes());
+	}
+	assert_eq!(lenses.asked.lock().len(), 1);
+	let b = block(&s).expect("lens block opened behind ConPTY");
+	assert_eq!(prop(&s, "state"), "done");
+	assert_eq!(prop(&s, "exit"), 0);
+	assert_eq!(b.covered_rows(), 3);
+	assert_eq!(native(&s), ["a.txt", "b.txt", "c.txt"]);
+	// Underlying grid rows keep output so PSReadLine CUP lands identically.
+	assert_eq!(s.cursor_cell(), Some((5, 4)));
+	assert_eq!(s.cursor_cell(), p.cursor_cell());
+	// A reset keeps `behind_conpty()`.
+	s.feed(b"\x1bc");
+	assert!(block(&s).is_none());
+	assert!(s.behind_conpty());
+}
+
+#[test]
+fn behind_conpty_capture_selection_and_search_never_duplicate() {
+	let (mut s, _) = conpty_lensed(24, 8, 100);
 	s.feed(b"\x1b]133;A\x07$ ls\r\n");
 	s.feed(run("ls").as_bytes());
-	s.feed(b"a\r\nb\r\n\x1b]133;D;0\x07\x1b]133;A\x07$ ");
+	s.feed(b"\x1b[1malpha\x1b[m\r\nbeta\r\ngamma\r\n\x1b]133;D;0\x07");
+	s.feed(b"\x1b]133;A\x07$ ls\r\n");
+	s.feed(run("ls").as_bytes());
+	s.feed(b"single\r\n\x1b]133;D;0\x07\x1b]133;A\x07$ ");
+
+	assert_eq!(
+		s.capture(CaptureFormat::Text, crate::Capture::default()),
+		"$ ls\nalpha\nbeta\ngamma\n$ ls\nsingle\n$\n"
+	);
+	assert_eq!(s.scrollback_text(), "$ ls\nalpha\nbeta\ngamma\n$ ls\nsingle\n$\n");
+	let ansi = s.capture(CaptureFormat::Ansi, crate::Capture::default());
+	assert_eq!(ansi.matches("alpha").count(), 1, "{ansi:?}");
+	assert_eq!(ansi.matches("single").count(), 1, "{ansi:?}");
+	let html = s.capture(CaptureFormat::Html, crate::Capture::default());
+	assert_eq!(html.matches("beta").count(), 1, "{html}");
+
+	// Selecting across both anchor rows and trailing covered rows yields block
+	// text once.
+	let anchors = s.anchors();
+	assert_eq!(anchors.len(), 2);
+	s.select_range((0, 0), (anchors[1].0, 23));
+	assert_eq!(s.selection_text().as_deref(), Some("$ ls\nalpha\nbeta\ngamma\n$ ls\nsingle"));
+
+	// Both multi-row (anchor + covered tail) and single-row ConPTY blocks are
+	// excluded from raw grid cell search so surface search matches are not
+	// duplicated.
+	for needle in ["alpha", "beta", "gamma", "single"] {
+		s.set_marker(Some(crate::Marker::itext(needle, 1).unwrap()));
+		assert_eq!(s.marker_matches(), 0, "unexpected grid match for {needle}");
+		assert!(s.marker_hits().is_empty(), "unexpected grid hit for {needle}");
+		let snap = s.search_snapshot();
+		let hits = snap.find_hits(&crate::Marker::itext(needle, 1).unwrap(), &AtomicBool::new(false));
+		assert_eq!(hits.as_deref(), Some(&[][..]), "unexpected snapshot hit for {needle}");
+	}
+
+	// Clearing blocks (via CSI 2 J) restores visibility of surviving lines or
+	// drops cleanly; verify an aborted in-flight capture exposes grid matches
+	// again.
+	s.feed(b"\r\n");
+	s.feed(run("ls").as_bytes());
+	s.feed(b"reclaimed\r\n");
+	s.set_marker(Some(crate::Marker::itext("reclaimed", 1).unwrap()));
+	assert_eq!(s.marker_matches(), 0);
+	s.feed(b"\x1b[?1000h");
+	assert!(
+		block(&s)
+			.iter()
+			.all(|b| b.block_text().as_deref() != Some("reclaimed"))
+	);
+	assert_eq!(s.marker_matches(), 1);
+	assert_eq!(s.marker_hits().len(), 1);
+}
+
+#[test]
+fn behind_conpty_unwinds_and_aborts_without_duplicating_grid() {
+	// Empty output drops block cleanly.
+	let (mut s, _) = conpty_lensed(20, 6, 100);
+	s.feed(b"\x1b]133;A\x07$ ls\r\n");
+	s.feed(run("ls").as_bytes());
+	s.feed(b"\r\n\x1b]133;D;0\x07\x1b]133;A\x07$ ");
 	assert!(block(&s).is_none());
+
+	// Lens returning `view == None` (`cat`) unwinds without replaying duplicate
+	// rows.
+	let (mut s, _) = conpty_lensed(20, 6, 100);
+	s.feed(b"\x1b]133;A\x07$ cat f\r\n");
+	s.feed(run("cat f").as_bytes());
+	s.feed(b"row1\r\nrow2\r\n\x1b]133;D;0\x07");
+	assert!(block(&s).is_none());
+	assert_eq!(s.capture(CaptureFormat::Text, crate::Capture::default()), "$ cat f\nrow1\nrow2\n");
+
+	// Entering alt screen (`?1049h`) aborts and leaves no duplicate output on
+	// return.
+	let (mut s, _) = conpty_lensed(20, 6, 100);
+	s.feed(b"\x1b]133;A\x07$ ls\r\n");
+	s.feed(run("ls").as_bytes());
+	s.feed(b"before\r\n\x1b[?1049halt\x1b[?1049l");
+	assert!(block(&s).is_none());
+	assert_eq!(s.capture(CaptureFormat::Text, crate::Capture::default()), "$ ls\nbefore\n");
+
+	// Mouse mode (`?1000h`) and moving cursor above anchor both abort cleanly.
+	let (mut s, _) = conpty_lensed(20, 6, 100);
+	s.feed(b"\x1b]133;A\x07$ ls\r\n");
+	s.feed(run("ls").as_bytes());
+	s.feed(b"m1\r\n\x1b[?1000h");
+	assert!(block(&s).is_none());
+
+	let (mut s, _) = conpty_lensed(20, 6, 100);
+	s.feed(b"\x1b]133;A\x07row0\r\n$ ls\r\n");
+	s.feed(run("ls").as_bytes());
+	s.feed(b"below\r\n\x1b[1;1H");
+	assert!(block(&s).is_none(), "cursor moved above shadow anchor");
+
+	// `CSI 2 J` erases screen rows and clips any scrollback block covering them.
+	let (mut s, _) = conpty_lensed(20, 4, 100);
+	s.feed(b"\x1b]133;A\x07$ ls\r\n");
+	s.feed(run("ls").as_bytes());
+	s.feed(b"l1\r\nl2\r\nl3\r\nl4\r\nl5\r\n\x1b]133;D;0\x07");
+	assert_eq!(block(&s).expect("scrollback block").covered_rows(), 5);
+	s.feed(b"\x1b[2J\x1b[Hfresh\r\n");
+	let pushed_before_grid = s.lines_pushed() as i64;
+	let anchor = s.anchors()[0].0;
+	let max_scrollback = usize::try_from(-anchor).unwrap_or(0);
+	let b = block(&s).expect("anchor stayed in scrollback");
+	assert!(
+		b.covered_rows() <= max_scrollback,
+		"clipped at grid boundary: {} vs {}",
+		b.covered_rows(),
+		max_scrollback
+	);
+	let _ = pushed_before_grid;
+}
+
+#[test]
+fn behind_conpty_output_without_trailing_newline_leaves_prompt_visible() {
+	// Single line without trailing newline: next `133;A` on same row drops
+	// block.
+	let (mut s, _) = conpty_lensed(20, 6, 100);
+	s.feed(b"\x1b]133;A\x07$ ls\r\n");
+	s.feed(run("ls").as_bytes());
+	s.feed(b"foo\x1b]133;D;0\x07\x1b]133;A\x07 $ ");
+	assert!(block(&s).is_none(), "single-row block on prompt row is dropped");
+	assert!(
+		s.capture(CaptureFormat::Text, crate::Capture::default())
+			.contains("foo $")
+	);
+
+	// Multi-row ending without trailing newline: `133;A` shrinks covered_rows
+	// so the last row hosting the new prompt stays visible.
+	let (mut s, _) = conpty_lensed(20, 6, 100);
+	s.feed(b"\x1b]133;A\x07$ ls\r\n");
+	s.feed(run("ls").as_bytes());
+	s.feed(b"foo\r\nbar\x1b]133;D;0\x07\x1b]133;A\x07 $ ");
+	let b = block(&s).expect("first row stays lensed");
+	assert_eq!(b.covered_rows(), 1);
+	let text = s.capture(CaptureFormat::Text, crate::Capture::default());
+	assert!(text.contains("bar $"), "new prompt row must remain visible: {text:?}");
+}
+
+#[test]
+fn behind_conpty_scrolls_reflows_resizes_live_and_roundtrips_snapshot() {
+	let (mut s, lenses) = conpty_lensed(20, 8, 200);
+	s.feed(b"\x1b]133;A\x07$ ls\r\n");
+	s.feed(run("ls").as_bytes());
+	// Mid-capture resize shifting scrollback must NOT abort shadow capture.
+	s.feed(b"first_long_token_12\r\n");
+	s.resize(12, 8);
+	assert!(s.shell.lens.is_some(), "mid-capture resize must keep ConPTY shadow capture active");
+	for i in 2..=40 {
+		s.feed(format!("line_{i:02}_abcdef\r\n").as_bytes());
+	}
+	s.feed(b"\x1b]133;D;0\x07\x1b]133;A\x07PS> ");
+	let b = block(&s).expect("tall ConPTY block");
+	let rows_at_12 = b.covered_rows();
+	assert!(rows_at_12 >= 40, "expected >= 40 physical rows, got {rows_at_12}");
+
+	// Narrower reflow wraps long lines and expands `covered_rows` accordingly,
+	// keeping the new prompt `PS>` uncovered.
+	s.resize(8, 8);
+	let rows_at_8 = block(&s).expect("block after reflow").covered_rows();
+	assert!(
+		rows_at_8 > rows_at_12,
+		"wrapping at width 8 should increase covered_rows: {rows_at_8} <= {rows_at_12}"
+	);
+	let text = s.capture(CaptureFormat::Text, crate::Capture::default());
+	assert!(text.ends_with("PS>\n"), "prompt should stay intact after reflow: {text:?}");
+
+	// Snapshot save & restore preserves `covered_rows` via `;span=N`.
+	let saved = s.save();
+	let config =
+		Config { lenses: Some(Arc::clone(&lenses) as Arc<dyn Lenses>), ..Config::default() };
+	let copy = Screen::restore(&saved, config).expect("restores");
+	assert_eq!(
+		block(&copy).map(Surface::covered_rows),
+		Some(rows_at_8),
+		"restored covered_rows must match original"
+	);
+}
+
+#[test]
+fn behind_conpty_skips_non_blank_cursor_row_on_133c() {
+	let (mut s, lenses) = conpty_lensed(24, 8, 100);
+	s.feed(b"\x1b]133;A\x07$ ls");
+	s.feed(run("ls").as_bytes());
+	assert!(block(&s).is_none(), "non-blank prompt line must not be clobbered");
 	assert!(lenses.asked.lock().is_empty());
-	assert_eq!(s.cursor_cell(), Some((3, 2)));
-	// A reset leaves the `ConPTY` where it is.
-	s.feed(b"\x1bc");
-	assert!(s.behind_conpty());
+}
+
+#[cfg(all(windows, native))]
+#[test]
+fn real_conpty_opens_and_closes_lens_block() {
+	use std::time::{Duration, Instant};
+
+	if !crate::pty::conpty::uses_shipped_conpty() {
+		return;
+	}
+
+	let lenses = Arc::new(TestLenses::default());
+	let config = Config {
+		scrollback_lines: 200,
+		surfaces: true,
+		lenses: Some(Arc::clone(&lenses) as Arc<dyn Lenses>),
+		..Config::default()
+	};
+	let script = r#"
+[Console]::Write("READY`r`n")
+[void][Console]::ReadLine()
+$e = [char]27
+$a = [char]7
+[Console]::Write("${e}]133;A${a}$ ls`r`n")
+[Console]::Write("${e}]133;C;cmdline=ls${a}")
+[Console]::Write("alpha`r`nbeta`r`ngamma`r`n")
+[Console]::Write("${e}]133;D;0${a}${e}]133;A${a}AFTER`r`n")
+"#;
+	let mut term = Terminal::spawn_with(
+		crate::SpawnOptions {
+			program: "powershell.exe",
+			args: &["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
+			launcher: &[],
+			cwd: &std::env::temp_dir(),
+			cols: 80,
+			rows: 24,
+			config,
+			shell_integration: crate::ShellIntegration::Disabled,
+			base_env: None,
+			env: &[],
+			resume: false,
+		},
+		stencil_thread::Wake::Noop,
+	)
+	.expect("spawn powershell.exe behind ConPTY");
+	term.screen_mut().set_surface_env(SurfaceEnv {
+		enabled: true,
+		lenses: true,
+		..SurfaceEnv::default()
+	});
+
+	let screen_text = |term: &Terminal| -> String {
+		term
+			.screen()
+			.capture(CaptureFormat::Text, crate::Capture { scrollback: true, surfaces: false })
+	};
+	let deadline = Instant::now() + Duration::from_secs(20);
+	while Instant::now() < deadline {
+		term.pump();
+		if term.screen().behind_conpty() && screen_text(&term).contains("READY") {
+			break;
+		}
+		std::thread::sleep(Duration::from_millis(20));
+	}
+	assert!(term.screen().behind_conpty(), "expected ConPTY win32-input-mode");
+	assert!(
+		screen_text(&term).contains("READY"),
+		"child never printed READY: {}",
+		screen_text(&term)
+	);
+
+	term.write(b"\r\n");
+
+	let deadline = Instant::now() + Duration::from_secs(20);
+	while Instant::now() < deadline {
+		term.pump();
+		if block(term.screen()).is_some_and(|_b| prop(term.screen(), "state") == "done")
+			&& screen_text(&term).contains("AFTER")
+		{
+			break;
+		}
+		std::thread::sleep(Duration::from_millis(20));
+	}
+	let s = term.screen();
+	let b = block(s).expect("expected lens block through real ConPTY");
+	assert_eq!(prop(s, "state"), "done");
+	assert!(b.covered_rows() >= 3, "expected covered_rows >= 3, got {}", b.covered_rows());
+	assert_eq!(native(s), ["alpha", "beta", "gamma"]);
 }

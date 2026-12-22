@@ -14,207 +14,207 @@
 
 @scope (html.tn-phone) {
 	:scope .tn-marks {
-	position: absolute;
-	inset: 0;
-	z-index: 4;
-	pointer-events: none;
-	> span {
 		position: absolute;
-		height: 0;
-		border-bottom: 1.5px dotted var(--accent-ring);
-		transition: border-color 0.3s var(--out);
-		&.down {
-			border-bottom-style: solid;
-			border-bottom-color: var(--accent);
-			transition: none;
+		inset: 0;
+		z-index: 4;
+		pointer-events: none;
+		> span {
+			position: absolute;
+			height: 0;
+			border-bottom: 1.5px dotted var(--accent-ring);
+			transition: border-color 0.3s var(--out);
+			&.down {
+				border-bottom-style: solid;
+				border-bottom-color: var(--accent);
+				transition: none;
+			}
 		}
-	}
 	}
 }
 
 @scope (.tpp) {
 	:scope {
-	position: fixed;
-	inset: 0;
-	z-index: 200;
-	font-family: var(--sans);
-	&.out {
-		opacity: 0;
-		pointer-events: none;
-		transition: opacity 0.16s var(--ease);
+		position: fixed;
+		inset: 0;
+		z-index: 200;
+		font-family: var(--sans);
+		&.out {
+			opacity: 0;
+			pointer-events: none;
+			transition: opacity 0.16s var(--ease);
+		}
 	}
-}
 
-.tpp-scrim {
-	position: absolute;
-	inset: 0;
-	background: light-dark(rgb(0 0 0 / 22%), rgb(0 0 0 / 45%));
-	backdrop-filter: blur(14px) saturate(120%);
-	animation: ppFade 0.25s var(--out) both;
-}
-
-.tpp-stack {
-	position: absolute;
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: 12px;
-}
-
-.tpp-card {
-	width: 100%;
-	overflow: hidden;
-	border-radius: 14px;
-	background: var(--bg-3);
-	/* a card lifted over the dim: the modals' shadow ladder */
-	box-shadow: var(--modal-shadow);
-}
-
-.tpp-head {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	height: 44px;
-	padding: 0 14px;
-	box-shadow: inset 0 -1px 0 var(--l1);
-	font: 13.5px/16px var(--sans);
-	white-space: nowrap;
-}
-
-.tpp-ico {
-	flex: none;
-	display: flex;
-	color: var(--t2);
-	.ico {
-		width: 16px;
-		height: 16px;
+	.tpp-scrim {
+		position: absolute;
+		inset: 0;
+		background: light-dark(rgb(0 0 0 / 22%), rgb(0 0 0 / 45%));
+		backdrop-filter: blur(14px) saturate(120%);
+		animation: ppFade 0.25s var(--out) both;
 	}
-}
 
-.tpp-path {
-	display: flex;
-	min-width: 0;
-}
-
-.tpp-dir {
-	flex: 0 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	color: var(--t3);
-}
-
-.tpp-name {
-	flex: none;
-	color: var(--t1);
-}
-
-.tpp-at {
-	flex: none;
-	color: var(--t3);
-}
-
-/* seven 20px lines and their padding: the card keeps its height while they load */
-.tpp-code {
-	height: 156px;
-	padding: 8px 0;
-	overflow: hidden;
-	font: 12.5px/20px var(--mono);
-}
-
-.tpp-ln {
-	display: flex;
-	height: 20px;
-	white-space: pre;
-	&.on {
-		background: var(--row-cur);
+	.tpp-stack {
+		position: absolute;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 12px;
 	}
-}
 
-.tpp-no {
-	flex: none;
-	width: 40px;
-	padding-right: 12px;
-	text-align: right;
-	color: var(--t4);
-	font-variant-numeric: tabular-nums;
-	.tpp-ln.on & {
+	.tpp-card {
+		width: 100%;
+		overflow: hidden;
+		border-radius: 14px;
+		background: var(--bg-3);
+		/* a card lifted over the dim: the modals' shadow ladder */
+		box-shadow: var(--modal-shadow);
+	}
+
+	.tpp-head {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		height: 44px;
+		padding: 0 14px;
+		box-shadow: inset 0 -1px 0 var(--l1);
+		font: 13.5px/16px var(--sans);
+		white-space: nowrap;
+	}
+
+	.tpp-ico {
+		flex: none;
+		display: flex;
 		color: var(--t2);
+		.ico {
+			width: 16px;
+			height: 16px;
+		}
 	}
-}
 
-.tpp-tx {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	color: var(--t1);
-	tab-size: 4;
-}
-
-.tpp-menu {
-	width: min(250px, 100%);
-	overflow: hidden;
-	border-radius: 14px;
-	/* the menus' glass and shadow ladder (themes.css) */
-	background: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	box-shadow: var(--pop-shadow);
-	animation: ppFade 0.2s var(--out) both;
-}
-
-.tpp-row {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	width: 100%;
-	height: var(--tp-row, 44px);
-	margin: 0;
-	padding: 0 16px;
-	border: 0;
-	border-radius: 0;
-	background-color: transparent;
-	box-shadow: inset 0 -1px 0 var(--l1);
-	color: var(--t1);
-	font-family: var(--sans);
-	font-size: var(--tp-text, 15px);
-	line-height: 20px;
-	letter-spacing: -0.003em;
-	text-align: left;
-	animation: ppRow 0.32s var(--out) both;
-	animation-delay: calc(var(--i) * 30ms);
-	/* a press tints at once and lets go over .15s (a row never scales) */
-	transition: background-color 0.15s var(--ease);
-	&:active {
-		background-color: var(--fill-3);
-		transition: background-color 0s;
+	.tpp-path {
+		display: flex;
+		min-width: 0;
 	}
-	.tpp-item:last-child > & {
-		box-shadow: none;
+
+	.tpp-dir {
+		flex: 0 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		color: var(--t3);
 	}
-}
 
-.tpp-lbl {
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.tpp-rico {
-	flex: none;
-	display: flex;
-	color: var(--t2);
-	.ico {
-		width: 18px;
-		height: 18px;
+	.tpp-name {
+		flex: none;
+		color: var(--t1);
 	}
-}
 
-.tpp-sep {
-	height: 8px;
-	background: var(--bg-1);
-}
+	.tpp-at {
+		flex: none;
+		color: var(--t3);
+	}
+
+	/* seven 20px lines and their padding: the card keeps its height while they load */
+	.tpp-code {
+		height: 156px;
+		padding: 8px 0;
+		overflow: hidden;
+		font: 12.5px/20px var(--mono);
+	}
+
+	.tpp-ln {
+		display: flex;
+		height: 20px;
+		white-space: pre;
+		&.on {
+			background: var(--row-cur);
+		}
+	}
+
+	.tpp-no {
+		flex: none;
+		width: 40px;
+		padding-right: 12px;
+		text-align: right;
+		color: var(--t4);
+		font-variant-numeric: tabular-nums;
+		.tpp-ln.on & {
+			color: var(--t2);
+		}
+	}
+
+	.tpp-tx {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		color: var(--t1);
+		tab-size: 4;
+	}
+
+	.tpp-menu {
+		width: min(250px, 100%);
+		overflow: hidden;
+		border-radius: 14px;
+		/* the menus' glass and shadow ladder (themes.css) */
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--pop-shadow);
+		animation: ppFade 0.2s var(--out) both;
+	}
+
+	.tpp-row {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		width: 100%;
+		height: var(--tp-row, 44px);
+		margin: 0;
+		padding: 0 16px;
+		border: 0;
+		border-radius: 0;
+		background-color: transparent;
+		box-shadow: inset 0 -1px 0 var(--l1);
+		color: var(--t1);
+		font-family: var(--sans);
+		font-size: var(--tp-text, 15px);
+		line-height: 20px;
+		letter-spacing: -0.003em;
+		text-align: left;
+		animation: ppRow 0.32s var(--out) both;
+		animation-delay: calc(var(--i) * 30ms);
+		/* a press tints at once and lets go over .15s (a row never scales) */
+		transition: background-color 0.15s var(--ease);
+		&:active {
+			background-color: var(--fill-3);
+			transition: background-color 0s;
+		}
+		.tpp-item:last-child > & {
+			box-shadow: none;
+		}
+	}
+
+	.tpp-lbl {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.tpp-rico {
+		flex: none;
+		display: flex;
+		color: var(--t2);
+		.ico {
+			width: 18px;
+			height: 18px;
+		}
+	}
+
+	.tpp-sep {
+		height: 8px;
+		background: var(--bg-1);
+	}
 }
 
 @keyframes ppFade {

@@ -19,7 +19,7 @@
 //! let env = Env { surfaces: screen.surfaces(), dark, reduce_motion,
 //!     font: 13.0, ui_font: 13.0, cell: (7.8, 17.0), advance: 7.8, now: ui.now,
 //!     visible: true, sized_headings: false, theme_markdown: false, split_diffs: false,
-//!     tab_width: 3, fold_work: false,
+//!     tab_width: 3, fold_work: false, fold_finished: false,
 //!     expand_thoughts: false, thought_lines: 1, wrap_code: true, chat: Chat::Reader,
 //!     focused: true,
 //!     fold_unfocused: true,

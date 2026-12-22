@@ -2064,6 +2064,29 @@ fn the_host_crops_a_picture_it_keeps_locked() {
 	assert!(image_of(&m).crop.is_none(), "the crop was one step");
 }
 
+/// The host's picture stays put: its box reaches past it as far as the
+/// camera's frame shows, then a drag in the box moves the box over it, the
+/// picture's pixels never moving on the page.
+#[test]
+fn a_held_box_reaches_past_the_picture_and_moves_over_it() {
+	let mut m = picture(0.0);
+	let area = DRect::new(0.0, 0.0, 1280.0, 800.0);
+	m.ed
+		.set_frame(Some(crate::camera::Frame { area, pad: 0.0, max_zoom: 8.0 }));
+	assert!(m.ed.crop(Id(1)));
+	let before = PIXELS.map(|p| pixel_on_page(&m, p));
+	m.drag(DVec2::new(300.0, 200.0), DVec2::new(450.0, 2000.0), NONE);
+	let reached = DRect::new(100.0, 100.0, 350.0, 700.0);
+	assert!(rect_close(m.frame(1), reached), "to the frame's foot: {:?}", m.frame(1));
+	// A press in the box past the picture takes the box.
+	m.drag(DVec2::new(400.0, 500.0), DVec2::new(350.0, 440.0), NONE);
+	let moved = DRect::new(50.0, 40.0, 350.0, 700.0);
+	assert!(rect_close(m.frame(1), moved), "{:?}", m.frame(1));
+	for (p, was) in PIXELS.iter().zip(before) {
+		assert!(near(pixel_on_page(&m, *p), was), "pixel {p} moved");
+	}
+}
+
 /// New pixels keep the image's box and crop; another size is refused, and
 /// undo puts the old pixels back.
 #[test]

@@ -1,0 +1,9 @@
+# GitHub block state cards: a headless window asks GitHub nothing; with
+# fixtures, a page whose answer is missing says what gh said.
+ready
+github open "https://github.com/stencil-hq/tern/pull/404"
+github wait
+shot github-unavailable
+github fixtures "goldens/fixtures/github"
+github wait
+shot github-failed

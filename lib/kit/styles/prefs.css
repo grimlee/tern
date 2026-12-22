@@ -1,1737 +1,1525 @@
 /* preferences page (prefs) — a full page over the panel: page nav, search, document of sections and rows, the controls, kit-only */
 /* page: the app places .pf (a flex child of its page region, or absolutely over its panel); .on shows it */
 @scope (.pf) {
-.pf {
-	display: none;
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	position: relative;
-	&.on {
-		display: flex;
-	}
-}
-
-/* nav */
-.pf-nav {
-	width: 236px;
-	flex: none;
-	display: flex;
-	flex-direction: column;
-	gap: 16px;
-	padding: 14px 12px;
-	overflow-y: auto;
-	scrollbar-width: none;
-	background: var(--bg-2);
-	box-shadow: inset -1px 0 0 var(--l2);
-	html.glass & {
-		background: var(--fill-1);
-	}
-}
-.pf-brand {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	height: 36px;
-	padding: 0 6px;
-	font-size: 14px;
-	font-weight: 600;
-	letter-spacing: -0.01em;
-	color: var(--t1);
-}
-.pf-mark {
-	width: 26px;
-	height: 26px;
-	border-radius: 8px;
-	display: grid;
-	place-items: center;
-	color: var(--grad-ink);
-	background: var(--grad);
-	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
-	.ico {
-		width: 14px;
-		height: 14px;
-	}
-}
-.pf-groups {
-	display: flex;
-	flex-direction: column;
-	gap: 16px;
-}
-.pf-items {
-	display: flex;
-	flex-direction: column;
-	gap: 1px;
-}
-/* a vertical nav's selection is one card under the rows (prefs.rs `place_plate`) that glides to each page chosen on the
-   snappy spring, its look unchanged as it travels; the open row clears its own card, and its hover and press tints, while
-   the plate is under it */
-.pf-plate {
-	display: none;
-}
-.pf-groups.plated {
-	position: relative;
-	isolation: isolate;
-	> .pf-plate {
-		display: block;
-		position: absolute;
-		z-index: -1;
-		/* the rows' radius */
-		border-radius: 8px;
-		background: var(--sel-bg);
-		box-shadow: var(--sel-shadow);
-		pointer-events: none;
-	}
-	.nav-row.on {
-		background: transparent;
-		&:not(:focus-visible) {
-			box-shadow: none;
-		}
-	}
-}
-.pf-nav {
-	.nav-row {
-		height: 30px;
-		font-size: 13px;
-		.ico {
-			width: 15px;
-			height: 15px;
-		}
-		&.off {
-			opacity: 0.42;
-			cursor: default;
-			&:hover {
-				background: transparent;
-				color: var(--t2);
-			}
-		}
-	}
-	.nav-head {
-		cursor: default;
-		.n {
-			max-width: 118px;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-	}
-}
-.pf-group:hover .nav-head .n {
-	display: inline;
-}
-
-/* search */
-.pf-search {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: var(--ctl-h);
-	margin: -6px 0 -2px;
-	padding: 0 10px;
-	border-radius: var(--ctl-r);
-	color: var(--t3);
-	background: var(--bg-1);
-	box-shadow: inset 0 0 0 1px var(--l1);
-	transition: box-shadow 0.15s;
-	&:focus-within {
-		box-shadow: inset 0 0 0 1px var(--accent-ring);
-	}
-	> .ico {
-		width: 14px;
-		height: 14px;
-		flex: none;
-	}
-	.fld-x .ico {
-		width: 10px;
-		height: 10px;
-	}
-	input {
+	.pf {
+		display: none;
 		flex: 1;
 		min-width: 0;
-		height: 100%;
-		padding: 0;
-		border: 0;
-		background: transparent;
-		font-size: 13px;
-		color: var(--t1);
-		&::placeholder {
-			color: var(--t4);
-		}
-	}
-}
-
-/* Preference editors use the shared multiline field with the page's mono text. */
-.pf .fld-area-input.mono {
-	font-size: 12px;
-}
-
-/* document */
-.pf-scroll {
-	flex: 1;
-	min-width: 0;
-	overflow-y: auto;
-	overflow-x: hidden;
-	scrollbar-width: thin;
-}
-.pf-top {
-	position: absolute;
-	top: 14px;
-	right: 18px;
-	z-index: 5;
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	.kbd {
-		color: var(--t3);
-	}
-}
-.pf-doc {
-	max-width: 740px;
-	margin: 0 auto;
-	padding: 46px 48px 120px;
-	&.arrive {
-		animation: pfIn 0.45s var(--out);
-	}
-}
-
-/* the line over a search's title (its match count); a page has none: the nav already says which page this is */
-.pf-eyebrow {
-	font-size: 12px;
-	letter-spacing: 0.02em;
-	color: var(--accent-ink);
-	margin-bottom: 10px;
-}
-.pf-title {
-	margin: 0 0 8px;
-	font-size: 28px;
-	line-height: 1.15;
-	font-weight: 600;
-	letter-spacing: -0.028em;
-	color: var(--t1);
-}
-.pf-lead {
-	margin: 0;
-	max-width: 580px;
-	font-size: 14px;
-	line-height: 1.6;
-	color: var(--t3);
-}
-
-.pf-sec {
-	margin-top: 30px;
-}
-/* a section's title starts on its rows' text edge (the card's edge plus the row inset) */
-.pf-sec-t {
-	margin: 0 0 10px 2px;
-	padding-left: 16px;
-	font-size: var(--fs-chrome);
-	line-height: 16px;
-	font-weight: 550;
-	letter-spacing: 0;
-	color: var(--t1);
-}
-.pf-rows {
-	position: relative;
-	border-radius: 12px;
-	background: var(--bg-4);
-	box-shadow:
-		0 0 0 1px var(--l2),
-		0 1px 2px rgba(0, 0, 0, 0.03);
-}
-/* a row: the title (and one line of help) on the left, the control centered on the label block; the control
-   counts as one 20px line (a 28px control hangs into the padding), so a one-line row stays 38px */
-.pf-row {
-	display: flex;
-	align-items: center;
-	gap: 24px;
-	min-height: 38px;
-	padding: 9px 16px;
-}
-/* separators inset to the labels' edge, and as far from the card's right edge (a phone's run out to it) */
-.pf-rows > *:not(:first-child) {
-	background-image: linear-gradient(var(--l1), var(--l1));
-	background-size: calc(100% - 32px) 1px;
-	background-position: 16px 0;
-	background-repeat: no-repeat;
-}
-.pf.sheet.stack .pf-rows > *:not(:first-child) {
-	background-size: calc(100% - 16px) 1px;
-}
-.pf-lbl {
-	flex: 1;
-	min-width: 0;
-	.t {
-		font-size: var(--fs-chrome);
-		line-height: 20px;
-		font-weight: 500;
-		color: var(--t1);
-		overflow-wrap: anywhere;
-	}
-	/* help: the hint's first clause, wrapped (never cut); the rest is the section's footnote and the row's tooltip */
-	.h {
-		margin-top: 0;
-		font-size: var(--fs-meta);
-		line-height: 16px;
-		color: var(--t3);
-		max-width: 60ch;
-		text-wrap: pretty;
-	}
-}
-.pf-ctl {
-	flex: 0 1 auto;
-	min-width: 0;
-	max-width: 60%;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	margin-block: calc((20px - var(--ctl-h)) / 2);
-	min-height: var(--ctl-h);
-	&.wide {
-		width: 300px;
-	}
-	/* a field never overflows its row */
-	> .fld,
-	> .pf-in {
-		min-width: 0;
-		max-width: 100%;
-	}
-}
-/* the footnote under a section's rows: the help past each row's first line */
-.pf-fn {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	padding: 8px 16px 0;
-	font-size: var(--fs-meta);
-	line-height: 16px;
-	color: var(--t3);
-	max-width: 66ch;
-	p {
-		margin: 0;
-	}
-	/* each paragraph names its row */
-	.pf-fn-row {
-		color: var(--t2);
-		font-weight: 500;
-	}
-}
-.pf-ctl .btn[disabled],
-.pf-ctl .pf-sw[disabled],
-.pf-btns .btn[disabled] {
-	opacity: 0.45;
-	pointer-events: none;
-}
-.pf-btns {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-}
-/* the page's buttons and popup choices (`.btn.sm`, `.pf-pick`) match its segmented controls: 28px, 6px corners,
-   13px labels; the phone's stacked sheet sizes them for touch */
-.pf:not(.stack) .btn.sm {
-	height: var(--ctl-h);
-	padding: 0 10px;
-	gap: 6px;
-	border-radius: var(--ctl-r);
-	font-size: var(--fs-chrome);
-}
-.pf-row {
-	&.stack {
-		flex-direction: column;
-		align-items: stretch;
-		gap: 12px;
-		padding: 13px 16px 14px;
-		/* a block, so what it holds (a picker grid, a field) spans the row; as a flex row its
-		   items would shrink to their content */
-		> .pf-ctl {
-			display: block;
-			width: 100%;
-			min-height: 0;
-			margin-block: 0;
-			max-width: none;
-		}
-		/* several controls (a text and background pair): side by side across the row, wrapping when narrow */
-		> .pf-ctl:has(> :nth-child(2)) {
+		min-height: 0;
+		position: relative;
+		&.on {
 			display: flex;
-			flex-wrap: wrap;
-			align-items: center;
-			gap: 8px 12px;
 		}
 	}
-	&.pf-key {
-		min-height: 44px;
-		padding: 8px 16px;
-		.pf-lbl {
-			.t {
-				font-weight: 400;
-			}
-			.h {
-				margin-top: 0;
-				font-size: 12px;
-			}
-		}
-		.pf-ctl {
-			flex: 0 1 auto;
-			max-width: 100%;
-			min-width: 0;
-			flex-wrap: wrap;
-			justify-content: flex-end;
-			gap: 6px 10px;
-		}
-		.pf-reset {
-			width: 20px;
-			height: 20px;
-			padding: 0;
-			display: grid;
-			place-items: center;
-			.ico {
-				width: 12px;
-				height: 12px;
-			}
+
+	/* nav */
+	.pf-nav {
+		width: 236px;
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		padding: 14px 12px;
+		overflow-y: auto;
+		scrollbar-width: none;
+		background: var(--bg-2);
+		box-shadow: inset -1px 0 0 var(--l2);
+		html.glass & {
+			background: var(--fill-1);
 		}
 	}
-}
-/* each chord: its × on hover; the + recorder after the chords, then listening in place */
-.pf-chord {
-	position: relative;
-	display: inline-flex;
-	gap: 3px;
-	+ .pf-chord {
-		opacity: 0.6;
-	}
-	&:hover {
-		opacity: 1;
-	}
-}
-.pf-chord-x {
-	position: absolute;
-	top: -6px;
-	right: -7px;
-	width: 15px;
-	height: 15px;
-	display: grid;
-	place-items: center;
-	border-radius: 50%;
-	color: var(--t2);
-	background: var(--bg-4);
-	box-shadow:
-		0 0 0 1px var(--l3),
-		0 1px 2px rgba(0, 0, 0, 0.12);
-	opacity: 0;
-	transition:
-		opacity 0.12s,
-		color 0.12s,
-		background 0.12s;
-	.ico {
-		width: 9px;
-		height: 9px;
-	}
-	.pf-chord:hover &,
-	&:focus-visible {
-		opacity: 1;
-	}
-	&:focus-visible {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-	&:hover {
-		color: #fff;
-		background: var(--bad-fill);
-		box-shadow: none;
-		transition:
-			opacity 0.12s,
-			color 0s,
-			background 0s;
-	}
-}
-.pf-add {
-	height: 20px;
-	min-width: 20px;
-	padding: 0 4px;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: 6px;
-	border-radius: 5px;
-	color: var(--t3);
-	box-shadow: inset 0 0 0 1px var(--l2);
-	opacity: 0;
-	transition:
-		opacity 0.15s,
-		color 0.15s,
-		background 0.15s;
-	.ico {
-		width: 11px;
-		height: 11px;
-	}
-	.pf-rec {
-		display: none;
-		font-size: 12px;
-		white-space: nowrap;
-	}
-	.pf-row:hover &,
-	.pf-row.focus &,
-	.pf-row:focus-visible &,
-	.pf-row:focus-within &,
-	&:focus-visible {
-		opacity: 1;
-	}
-	&:focus-visible {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-	/* the tint lands with the pointer and eases out behind it (every control here) */
-	&:hover {
+	.pf-brand {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		height: 36px;
+		padding: 0 6px;
+		font-size: 14px;
+		font-weight: 600;
+		letter-spacing: -0.01em;
 		color: var(--t1);
-		background: var(--fill-2);
-		transition:
-			opacity 0.15s,
-			color 0s,
-			background 0s;
 	}
-	&.rec {
-		opacity: 1;
-		padding: 0 8px;
-		color: var(--accent-ink);
-		background: var(--accent-tint);
-		.ico {
-			display: none;
-		}
-		.pf-rec {
-			display: inline;
-		}
-		&.bad {
-			color: var(--bad-ink);
-			background: var(--bad-tint);
-			box-shadow: inset 0 0 0 1px var(--bad-ring);
-		}
-	}
-}
-
-/* text fields */
-.pf-in {
-	width: 260px;
-	height: var(--ctl-h);
-	padding: 0 10px;
-	border: 0;
-	/* a text field is a well (kit `.fld`) */
-	border-radius: var(--ctl-r);
-	text-overflow: ellipsis;
-	&:focus {
-		text-overflow: clip;
-	}
-	background: var(--bg-1);
-	box-shadow: inset 0 0 0 1px var(--l1);
-	font-size: 13px;
-	color: var(--t1);
-	transition: box-shadow 0.15s;
-	&.mono {
-		font-size: 12px;
-	}
-	&.num {
-		font-variant-numeric: tabular-nums;
-	}
-	&::placeholder {
-		color: var(--t4);
-	}
-}
-.pf-in:focus,
-.pf-area:focus {
-	box-shadow: inset 0 0 0 1px var(--accent-ring);
-}
-.pf-area {
-	width: 100%;
-	height: 150px;
-	padding: 10px 12px;
-	border: 0;
-	border-radius: var(--ctl-r);
-	background: var(--bg-1);
-	box-shadow: inset 0 0 0 1px var(--l1);
-	font-size: 12px;
-	line-height: 1.6;
-	color: var(--t1);
-	transition: box-shadow 0.15s;
-}
-
-/* switch: the knob travels on a transform (spring) and swells with a scale from its leading edge while held */
-.pf-sw {
-	position: relative;
-	width: 36px;
-	height: 22px;
-	flex: none;
-	border-radius: 999px;
-	background: var(--fill-4);
-	box-shadow: inset 0 0 0 1px var(--l1);
-	transition: background 0.25s var(--out);
-	.knob {
-		position: absolute;
-		top: 2px;
-		left: 2px;
-		width: 18px;
-		height: 18px;
-		/* a pill, not 50%: the knob widens while held and must stay a capsule; the pane's
-		   lightest face in the light, the ink's in the dark */
-		border-radius: 999px;
-		background: light-dark(var(--bg-3), var(--t1));
-		box-shadow:
-			0 1px 3px rgba(0, 0, 0, 0.25),
-			0 0 0 0.5px rgba(0, 0, 0, 0.06);
-		/* a click lands on a snappy spring; the swell follows the press */
-		transform-origin: left center;
-		transition: transform 500ms spring(500ms, 0.15);
-	}
-	/* held: the knob swells toward its travel (from its leading edge; from the far end when on) */
-	&:active .knob {
-		transform: scaleX(1.22);
-	}
-	&.on {
-		background: var(--accent-fill);
-		box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
-		.knob {
-			transform: translateX(14px);
-			transform-origin: right center;
-		}
-		&:active .knob {
-			transform: translateX(14px) scaleX(1.22);
-		}
-	}
-	/* the track's own hairline would replace the theme's focus ring */
-	&:focus-visible {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-}
-
-/* stepper */
-.pf-step {
-	display: flex;
-	align-items: center;
-	height: var(--ctl-h);
-	border-radius: var(--ctl-r);
-	box-shadow: inset 0 0 0 1px var(--l2);
-	button {
-		width: 30px;
-		height: var(--ctl-h);
+	.pf-mark {
+		width: 26px;
+		height: 26px;
+		border-radius: 8px;
 		display: grid;
 		place-items: center;
-		border-radius: var(--ctl-r);
-		color: var(--t3);
-		transition:
-			color 0.15s var(--ease),
-			background 0.15s var(--ease),
-			transform 0.3s var(--out);
-		&:hover {
-			color: var(--t1);
-			background: var(--fill-2);
-			transition:
-				color 0s,
-				background 0s,
-				transform 0.3s var(--out);
-		}
-		&:active {
-			background: var(--fill-3);
-			transition: none;
-		}
+		color: var(--grad-ink);
+		background: var(--grad);
+		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
 		.ico {
 			width: 14px;
 			height: 14px;
 		}
 	}
-	.v {
-		min-width: 92px;
-		text-align: center;
-		font-size: 12px;
-		font-variant-numeric: tabular-nums;
-		color: var(--t1);
-	}
-}
-
-/* a size beside its family's field (`stepper_input`): just the number */
-.pf-in + .pf-step,
-.pf-font-drop + .pf-step {
-	flex: none;
-	.v {
-		min-width: 28px;
-	}
-}
-/* a font field (`font`): its chevron lies over the field's end (20px, 5px in: back over the row's 8px gap), the text
-   clear of it, and the row lays out as if it were not there */
-.pf-in.pf-font {
-	padding-right: 30px;
-}
-.pf-ctl > .pf-font-drop {
-	margin: 0 5px 0 -33px;
-}
-.pf-in.open + .pf-font-drop {
-	color: var(--accent-ink);
-}
-
-/* segmented: the kit's one segmented control (.seg.mode-seg with its sliding .mthumb, slide_thumb); .pf-seg only
-   lays it out in a row */
-.pf-seg.mode-seg {
-	margin-right: 0;
-	button {
-		white-space: nowrap;
-	}
-}
-.mthumb.none {
-	display: none;
-}
-.pf-row.stack .pf-seg {
-	flex: 1;
-}
-
-/* status lines, definition lists, item lists */
-.pf-status {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	min-height: 50px;
-	padding: 10px 16px;
-	font-size: 13px;
-	color: var(--t2);
-	> .ico {
-		width: 16px;
-		height: 16px;
-		flex: none;
-		color: var(--t3);
-	}
-	&.ok > .ico {
-		color: var(--ok);
-	}
-	&.warn > .ico {
-		color: var(--warn);
-	}
-	.dim {
-		margin-left: auto;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-size: 12px;
-		color: var(--t4);
-	}
-	code {
-		padding: 2px 7px;
-		border-radius: 5px;
-		font-size: 12px;
-		color: var(--t1);
-		background: var(--fill-2);
-	}
-	.icon-btn {
-		width: 24px;
-		height: 24px;
-		.ico {
-			width: 13px;
-			height: 13px;
-		}
-	}
-	&.loading {
-		margin-top: 28px;
-		border-radius: 12px;
-		background: var(--bg-4);
-		box-shadow: 0 0 0 1px var(--l2);
-		color: var(--t3);
-	}
-}
-.pf-rows > .pf-dl {
-	box-shadow: none;
-}
-.pf-dl {
-	display: grid;
-	grid-template-columns: 130px 1fr;
-	gap: 6px 16px;
-	margin: 0;
-	padding: 0 16px 14px 42px;
-	font-size: 12px;
-	dt {
-		color: var(--t3);
-	}
-	dd {
-		margin: 0;
-		color: var(--t1);
-	}
-}
-.pf-list {
-	display: flex;
-	flex-direction: column;
-	gap: 1px;
-	padding: 4px;
-}
-.pf-item {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	height: 36px;
-	padding: 0 6px 0 12px;
-	border-radius: 8px;
-	font-size: 12px;
-	color: var(--t1);
-	transition: background 0.15s;
-	&:hover {
-		background: var(--fill-2);
-		transition: background 0s;
-	}
-	> .ico {
-		width: 15px;
-		height: 15px;
-		flex: none;
-		color: var(--accent);
-	}
-	.mono {
-		flex: 1;
-		min-width: 0;
-	}
-	.icon-btn {
-		width: 24px;
-		height: 24px;
-		opacity: 0;
-		.ico {
-			width: 13px;
-			height: 13px;
-		}
-	}
-	&:hover .icon-btn,
-	&:focus-visible .icon-btn,
-	&:focus-within .icon-btn {
-		opacity: 1;
-	}
-	&:focus-visible {
-		box-shadow:
-			inset 0 0 0 1.5px var(--accent-ring),
-			0 0 0 3px var(--accent-border);
-	}
-}
-.pf-empty {
-	padding: 14px 12px;
-	font-size: 12px;
-	color: var(--t3);
-}
-.pf-inline {
-	display: flex;
-	gap: 8px;
-	padding: 10px 12px 12px;
-	.pf-in {
-		flex: 1;
-		width: auto;
-	}
-}
-.pf-hint {
-	font-size: 12px;
-	color: var(--t3);
-}
-
-/* search results: each page's matches under its heading */
-.pf-found {
-	padding-bottom: 18px;
-	.pf-title {
-		margin: 0;
-		font-size: 22px;
-		letter-spacing: -0.022em;
-	}
-}
-.pf-part {
-	margin-top: 26px;
-}
-.pf-part-h {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 26px;
-	margin-left: -6px;
-	padding: 0 8px 0 6px;
-	border-radius: 7px;
-	font-size: 13px;
-	font-weight: 550;
-	color: var(--t1);
-	transition: background 0.15s;
-	&:hover {
-		background: var(--fill-2);
-		transition: background 0s;
-	}
-	> .ico {
-		width: 14px;
-		height: 14px;
-		color: var(--t3);
-		&:last-child {
-			width: 12px;
-			height: 12px;
-			color: var(--t4);
-			transition: transform 0.2s var(--out);
-		}
-	}
-	&:hover > .ico:last-child {
-		transform: translateX(2px);
-		color: var(--t3);
-	}
-	/* a disabled page's heading in search results, dimmed as its nav row */
-	&.off {
-		opacity: 0.42;
-		cursor: default;
-		&:hover {
-			background: transparent;
-		}
-		&:hover > .ico:last-child {
-			transform: none;
-			color: var(--t4);
-		}
-	}
-}
-.pf-part .pf-sec {
-	margin-top: 10px;
-}
-/* what a query doesn't match is [hidden] (prefs.rs `filter`): pages, their sections, and the rows and blocks in them,
-   which set a display of their own */
-.pf-part[hidden],
-.pf-part-b > [hidden],
-.pf-part .pf-rows > [hidden],
-.pf-none[hidden] {
-	display: none !important;
-}
-.pf-none {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 6px;
-	padding: 72px 0;
-	text-align: center;
-}
-.pf-none-ic {
-	width: 44px;
-	height: 44px;
-	margin-bottom: 8px;
-	border-radius: 50%;
-	display: grid;
-	place-items: center;
-	color: var(--t3);
-	background: var(--fill-2);
-	box-shadow: inset 0 0 0 1px var(--l1);
-	.ico {
-		width: 18px;
-		height: 18px;
-	}
-}
-.pf-none {
-	.t {
-		font-size: 14px;
-		font-weight: 550;
-		color: var(--t1);
-	}
-	.s {
-		font-size: 12px;
-		color: var(--t3);
-	}
-}
-
-/* row states: changed (accent dot hung left of the label, Reset on hover/focus), warning, off, keyboard focus */
-.pf-row {
-	position: relative;
-}
-.pf-dot {
-	position: absolute;
-	left: 6px;
-	top: 20px;
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background: var(--accent);
-	animation: pfDot 0.2s var(--out);
-}
-.pf-lbl {
-	.t .ico.pf-warn-ic {
-		width: 13px;
-		height: 13px;
-		margin: 0 6px -2px 0;
-		color: var(--warn);
-	}
-	.h.pf-warn {
-		color: var(--warn-ink);
-	}
-}
-.pf-row {
-	&.off {
-		opacity: 0.5;
-		.pf-ctl {
-			pointer-events: none;
-		}
-	}
-	/* keyboard focus on a row (a host's `.focus`, the kit page's own :focus-visible) */
-	&.focus,
-	&:focus-visible {
-		border-radius: 12px;
-		box-shadow:
-			inset 0 0 0 1.5px var(--accent-ring),
-			0 0 0 3px var(--accent-border);
-	}
-	.pf-rows > &.focus:not(:first-child),
-	.pf-rows > &:focus-visible:not(:first-child) {
-		box-shadow:
-			inset 0 0 0 1.5px var(--accent-ring),
-			0 0 0 3px var(--accent-border);
-	}
-}
-/* keyboard focus on a section (a host's `.focus`): its title in accent, its card ringed as a focused row is */
-.pf-sec.focus {
-	> .pf-sec-t {
-		color: var(--accent-ink);
-	}
-	> .pf-rows {
-		box-shadow:
-			0 0 0 1.5px var(--accent-ring),
-			0 0 0 4.5px var(--accent-border);
-	}
-}
-.pf-reset {
-	height: 24px;
-	padding: 0 8px;
-	border-radius: 6px;
-	font-size: 12px;
-	color: var(--t3);
-	opacity: 0;
-	transition:
-		opacity 0.15s,
-		background 0.15s,
-		color 0.15s;
-	.pf-row:hover &,
-	.pf-row.focus &,
-	.pf-row:focus-visible &,
-	.pf-row:focus-within &,
-	&:focus-visible {
-		opacity: 1;
-	}
-	&:hover {
-		background: var(--fill-2);
-		color: var(--t1);
-		transition:
-			opacity 0.15s,
-			background 0s,
-			color 0s;
-	}
-}
-.pf-lbl mark {
-	padding: 0 1px;
-	border-radius: 3px;
-	color: inherit;
-	background: var(--accent-tint-strong);
-}
-
-/* In-flow choice forms position their popup locally. Retained menus use the top-layer anchor. */
-.pf-pop {
-	position: relative;
-}
-.pf-pick {
-	max-width: 260px;
-	.v {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		&.num {
-			font-variant-numeric: tabular-nums;
-		}
-	}
-	.ico {
-		color: var(--t3);
-	}
-}
-.pf-menu {
-	transform-origin: 100% 0;
-	max-width: min(420px, var(--pf-room, 420px));
-	max-height: 340px;
-	overflow-y: auto;
-	scrollbar-width: thin;
-}
-.pf-pop > .pf-menu {
-	position: absolute;
-	top: calc(100% + 4px);
-	right: 0;
-	left: auto;
-}
-.pop.pf-menu .mi {
-	height: auto;
-	min-height: 34px;
-	padding: 6px 10px 6px 6px;
-	text-align: left;
-}
-.pf-menu .mi.sel {
-	background: var(--row-cur);
-}
-.pf-check {
-	width: 16px;
-	flex: none;
-	display: grid;
-	place-items: center;
-	color: var(--accent-ink);
-	.ico {
-		width: 13px;
-		height: 13px;
-		color: inherit;
-	}
-}
-.pf-ml {
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-	gap: 1px;
-	.t {
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		&.num {
-			font-variant-numeric: tabular-nums;
-		}
-	}
-	.d {
-		font-size: 12px;
-		line-height: 1.4;
-		color: var(--t3);
-		white-space: normal;
-	}
-}
-
-/* multiselect: toggle chips; ordered: grip, position, label, switch */
-.pf-chips {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-}
-.pf-chip {
-	height: 28px;
-	gap: 6px;
-	padding: 0 11px;
-	border-radius: var(--ctl-r);
-	font-size: 12px;
-	color: var(--t2);
-	background: var(--fill-2);
-	/* hover only moves the ink, so the fill a click toggles still eases under the pointer */
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease);
-	&:hover {
-		color: var(--t1);
-		transition:
-			background 0.15s var(--ease),
-			color 0s;
-	}
-	&:active {
-		background: var(--fill-4);
-	}
-	&.on {
-		color: var(--accent-ink);
-		background: var(--accent-tint);
-	}
-	&:focus-visible {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-}
-.pf-chip.sel,
-.pf-oi.sel {
-	outline: 2px solid var(--accent-ring);
-	outline-offset: 1px;
-}
-.pf-order {
-	display: flex;
-	flex-direction: column;
-	gap: 1px;
-	padding: 3px;
-	border-radius: 10px;
-	background: var(--bg-1);
-	box-shadow: inset 0 0 0 1px var(--l2);
-}
-.pf-oi {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	min-height: 40px;
-	padding: 4px 10px 4px 4px;
-	border-radius: 8px;
-	font-size: 13px;
-	color: var(--t2);
-	transition: background 0.15s;
-	&:hover {
-		background: var(--fill-2);
-		transition: background 0s;
-	}
-	&.on {
-		color: var(--t1);
-	}
-	&.drag {
-		opacity: 0.55;
-	}
-	.n {
-		width: 18px;
-		text-align: right;
-		font-size: 12px;
-		font-variant-numeric: tabular-nums;
-		color: var(--t4);
-	}
-	&.on .n {
-		color: var(--accent-ink);
-	}
-	.pf-ml {
-		flex: 1;
-	}
-}
-.pf-grip {
-	width: 18px;
-	height: 24px;
-	display: grid;
-	place-items: center;
-	color: var(--t4);
-	cursor: grab;
-	.ico {
-		width: 13px;
-		height: 13px;
-	}
-}
-.pf-sw.sm {
-	width: 30px;
-	height: 18px;
-	.knob {
-		width: 14px;
-		height: 14px;
-	}
-	&.on .knob {
-		transform: translateX(12px);
-	}
-	&.on:active .knob {
-		transform: translateX(12px) scaleX(1.22);
-	}
-}
-
-/* narrow: the nav collapses to an icon rail (the page sets .rail under its breakpoint) */
-.pf.rail {
-	.pf-nav {
-		width: 56px;
-		padding: 14px 8px;
-		align-items: center;
-	}
-	.pf-brand {
-		padding: 0;
-	}
-	.pf-brand > span:not(.pf-mark),
-	.pf-search,
-	.nav-head,
-	.nav-row .lbl {
-		display: none;
-	}
-	.nav-row {
-		width: 36px;
-		justify-content: center;
-		padding: 0;
-		.meta {
-			position: absolute;
-			top: 2px;
-			right: 2px;
-			font-size: 10px;
-		}
-	}
-	.pf-doc {
-		padding: 40px 24px 96px;
-	}
-	/* Close on the page name's line (the doc's 40 plus half the 30px name less half its own 24), on the cards' right edge */
-	.pf-top {
-		top: 43px;
-		right: 24px;
-	}
-}
-
-/* sheet (Form::Sheet): docked beside a live surface, which the app sizes and places; a header (title, close, search, the pages
-   as an icon tab strip over a hairline) over a narrow document whose rows wrap their controls under the label when short of room;
-   stacked (.stack, a phone): the pages as a full-screen list (.listing), each page pushed over it under a back button (.searching: results);
-   closed, the root keeps .leaving (inert) until the exit a host's sheet draws on it ends: a host that still gives the sheet a box can draw its exit */
-.pf.sheet {
-	flex-direction: column;
-	background: light-dark(var(--bg-5), var(--bg-3));
-	box-shadow: inset 1px 0 0 var(--l2);
-	&.on {
-		animation: pfSheet 0.32s var(--out);
-	}
-}
-.pf.sheet {
-	html.glass & {
-		background: var(--fill-1);
-	}
-	.pf-nav {
-		width: auto;
-		flex: none;
-		gap: 8px;
-		padding: 8px 12px 0;
-		overflow: visible;
-		background: none;
-		box-shadow: inset 0 -1px 0 var(--l1);
-	}
-	.pf-brand {
-		height: 36px;
-		gap: 9px;
-		padding: 0 0 0 2px;
-		font-size: 14px;
-		font-weight: 550;
-	}
-	.pf-mark {
-		width: 22px;
-		height: 22px;
-		border-radius: 7px;
-		.ico {
-			width: 13px;
-			height: 13px;
-		}
-	}
-}
-.pf .pf-back {
-	display: none;
-}
-.pf-close {
-	width: 26px;
-	height: 26px;
-	margin-left: auto;
-	color: var(--t3);
-	.ico {
-		width: 14px;
-		height: 14px;
-	}
-}
-.pf.sheet {
-	.pf-search {
-		margin: 0;
-	}
 	.pf-groups {
-		flex-direction: row;
-		align-items: center;
-		gap: 0;
-		height: 36px;
-	}
-	.pf-group {
-		position: relative;
 		display: flex;
-		align-items: center;
-		&:not(:first-child) {
-			margin-left: 8px;
-			padding-left: 9px;
-			&::before {
-				content: '';
-				position: absolute;
-				left: 0;
-				top: 7px;
-				bottom: 7px;
-				width: 1px;
-				background: var(--l2);
-			}
-		}
-	}
-	.nav-head {
-		display: none;
-	}
-	.pf-items {
-		flex-direction: row;
-		gap: 2px;
-	}
-	.pf-nav .nav-row {
-		width: 32px;
-		height: 28px;
-		justify-content: center;
-		padding: 0;
-		border-radius: 7px;
-		color: var(--t3);
-		/* the kit's label sits in .pf-txt; a host drawing the plain nav row (a web surface) has a bare .lbl */
-		> .lbl,
-		.pf-txt,
-		.pf-chev {
-			display: none;
-		}
-		.meta {
-			position: absolute;
-			top: -1px;
-			right: -2px;
-			min-width: 14px;
-			height: 14px;
-			padding: 0 3px;
-			margin: 0;
-			border-radius: 999px;
-			text-align: center;
-			line-height: 14px;
-			font: 500 10px/1 var(--sans);
-			font-variant-numeric: tabular-nums;
-			color: #fff;
-			background: var(--accent-fill);
-			box-shadow: 0 0 0 2px var(--bg-3);
-			pointer-events: none;
-		}
-		/* the open page's row takes no tint: a column of pages' plate lies under it */
-		&:hover:not(.on) {
-			background: var(--fill-2);
-			color: var(--t1);
-		}
-		/* an icon tab is a button, not a row: it dips (the kit's rows only tint) */
-		&:active {
-			transform: scale(0.97);
-		}
-	}
-}
-.pf.sheet:not(.wide) .pf-nav .nav-row {
-	&.on {
-		background: none;
-		box-shadow: none;
-		color: var(--accent-ink);
-		.ico {
-			stroke: currentColor;
-			color: var(--accent);
-		}
-		&::after {
-			content: '';
-			position: absolute;
-			left: 8px;
-			right: 8px;
-			bottom: -4px;
-			height: 2px;
-			border-radius: 1px;
-			background: var(--accent);
-		}
-	}
-	&:focus-visible {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-}
-.pf.sheet {
-	.pf-doc {
-		max-width: none;
-		margin: 0;
-		padding: 18px 16px 64px;
-	}
-	.pf-title {
-		margin-bottom: 6px;
-		font-size: 20px;
-		line-height: 1.3;
-		font-weight: 550;
-		letter-spacing: -0.02em;
-	}
-	.pf-lead {
-		font-size: 12px;
-		line-height: 1.5;
-		text-wrap: balance;
-	}
-	.pf-sec {
-		margin-top: 26px;
-	}
-	.pf-sec-t {
-		padding-left: 12px;
-	}
-	.pf-row {
-		flex-wrap: wrap;
-		gap: 10px 16px;
-		min-height: 52px;
-		padding: 10px 14px;
-	}
-	.pf-lbl {
-		flex: 1 1 180px;
-		.t {
-			font-size: 13px;
-		}
-		.h {
-			font-size: 12px;
-		}
-	}
-	.pf-ctl {
-		margin-left: auto;
-	}
-	.pf-row {
-		&.stack {
-			flex-wrap: nowrap;
-			gap: 10px;
-			padding: 11px 14px 12px;
-			.pf-lbl {
-				flex: none;
-			}
-			.pf-ctl {
-				margin-left: 0;
-			}
-			.pf-in {
-				flex: 1;
-				width: auto;
-			}
-		}
-		&.pf-key {
-			min-height: 40px;
-			padding: 7px 14px;
-		}
-	}
-	.pf-dot {
-		left: 4px;
-		top: 18px;
-	}
-	.pf-found .pf-title {
-		font-size: 17px;
-	}
-	.pf-none {
-		padding: 48px 0;
-	}
-	.pf-dl {
-		grid-template-columns: 110px 1fr;
-		padding: 0 14px 12px;
-	}
-}
-
-/* wide (prefs::set_wide: a sheet with room, a desktop settings window): the pages as a labeled column beside the document
-   (the full page's nav at the sheet's density, the open page tinted), close at the document's top corner, the page's name
-   its only header, pinned as the page scrolls and frosting what passes under it, and the document a centered measure.
-   The brand, the page's name and the close button share one line, 28px down */
-.pf.sheet.wide {
-	flex-direction: row;
-	.pf-nav {
-		width: 212px;
-		gap: 10px;
-		padding: 10px 10px 12px;
-		overflow-y: auto;
-		box-shadow: inset -1px 0 0 var(--l1);
-	}
-	/* the header keeps its height over pages that scroll */
-	.pf-brand {
-		flex: none;
-		padding: 0 6px;
-	}
-	.pf-search {
-		flex: none;
-	}
-	.pf-close {
-		position: absolute;
-		top: 15px;
-		right: 10px;
-		z-index: 5;
-		margin: 0;
-	}
-	/* one column however short the sheet: the nav scrolls */
-	.pf-groups {
-		flex: none;
 		flex-direction: column;
-		flex-wrap: nowrap;
-		align-items: stretch;
 		gap: 16px;
-		height: auto;
-		margin-top: 6px;
-	}
-	.pf-group {
-		display: block;
-		&:not(:first-child) {
-			margin-left: 0;
-			padding-left: 0;
-			&::before {
-				display: none;
-			}
-		}
-	}
-	.nav-head {
-		display: flex;
 	}
 	.pf-items {
+		display: flex;
 		flex-direction: column;
 		gap: 1px;
 	}
-	.pf-nav .nav-row {
-		width: auto;
-		height: 30px;
-		justify-content: flex-start;
-		gap: 9px;
-		padding: 0 8px;
-		border-radius: 8px;
+	/* a vertical nav's selection is one card under the rows (prefs.rs `place_plate`) that glides to each page chosen on the
+   snappy spring, its look unchanged as it travels; the open row clears its own card, and its hover and press tints, while
+   the plate is under it */
+	.pf-plate {
+		display: none;
+	}
+	.pf-groups.plated {
+		position: relative;
+		isolation: isolate;
+		> .pf-plate {
+			display: block;
+			position: absolute;
+			z-index: -1;
+			/* the rows' radius */
+			border-radius: 8px;
+			background: var(--sel-bg);
+			box-shadow: var(--sel-shadow);
+			pointer-events: none;
+		}
+		.nav-row.on {
+			background: transparent;
+			&:not(:focus-visible) {
+				box-shadow: none;
+			}
+		}
+	}
+	.pf-nav {
+		.nav-row {
+			height: 30px;
+			font-size: 13px;
+			.ico {
+				width: 15px;
+				height: 15px;
+			}
+			&.off {
+				opacity: 0.42;
+				cursor: default;
+				&:hover {
+					background: transparent;
+					color: var(--t2);
+				}
+			}
+		}
+		.nav-head {
+			cursor: default;
+			.n {
+				max-width: 118px;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+		}
+	}
+	.pf-group:hover .nav-head .n {
+		display: inline;
+	}
+
+	/* search */
+	.pf-search {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: var(--ctl-h);
+		margin: -6px 0 -2px;
+		padding: 0 10px;
+		border-radius: var(--ctl-r);
+		color: var(--t3);
+		background: var(--bg-1);
+		box-shadow: inset 0 0 0 1px var(--l1);
+		transition: box-shadow 0.15s;
+		&:focus-within {
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+		}
+		> .ico {
+			width: 14px;
+			height: 14px;
+			flex: none;
+		}
+		.fld-x .ico {
+			width: 10px;
+			height: 10px;
+		}
+		input {
+			flex: 1;
+			min-width: 0;
+			height: 100%;
+			padding: 0;
+			border: 0;
+			background: transparent;
+			font-size: 13px;
+			color: var(--t1);
+			&::placeholder {
+				color: var(--t4);
+			}
+		}
+	}
+
+	/* Preference editors use the shared multiline field with the page's mono text. */
+	.pf .fld-area-input.mono {
+		font-size: 12px;
+	}
+
+	/* document */
+	.pf-scroll {
+		flex: 1;
+		min-width: 0;
+		overflow-y: auto;
+		overflow-x: hidden;
+		scrollbar-width: thin;
+	}
+	.pf-top {
+		position: absolute;
+		top: 14px;
+		right: 18px;
+		z-index: 5;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		.kbd {
+			color: var(--t3);
+		}
+	}
+	.pf-doc {
+		max-width: 740px;
+		margin: 0 auto;
+		padding: 46px 48px 120px;
+		&.arrive {
+			animation: pfIn 0.45s var(--out);
+		}
+	}
+
+	/* the line over a search's title (its match count); a page has none: the nav already says which page this is */
+	.pf-eyebrow {
+		font-size: 12px;
+		letter-spacing: 0.02em;
+		color: var(--accent-ink);
+		margin-bottom: 10px;
+	}
+	.pf-title {
+		margin: 0 0 8px;
+		font-size: 28px;
+		line-height: 1.15;
+		font-weight: 600;
+		letter-spacing: -0.028em;
+		color: var(--t1);
+	}
+	.pf-lead {
+		margin: 0;
+		max-width: 580px;
+		font-size: 14px;
+		line-height: 1.6;
+		color: var(--t3);
+	}
+
+	.pf-sec {
+		margin-top: 30px;
+	}
+	/* a section's title starts on its rows' text edge (the card's edge plus the row inset) */
+	.pf-sec-t {
+		margin: 0 0 10px 2px;
+		padding-left: 16px;
+		font-size: var(--fs-chrome);
+		line-height: 16px;
+		font-weight: 550;
+		letter-spacing: 0;
+		color: var(--t1);
+	}
+	.pf-rows {
+		position: relative;
+		border-radius: 12px;
+		background: var(--bg-4);
+		box-shadow:
+			0 0 0 1px var(--l2),
+			0 1px 2px rgba(0, 0, 0, 0.03);
+	}
+	/* a row: the title (and one line of help) on the left, the control centered on the label block; the control
+   counts as one 20px line (a 28px control hangs into the padding), so a one-line row stays 38px */
+	.pf-row {
+		display: flex;
+		align-items: center;
+		gap: 24px;
+		min-height: 38px;
+		padding: 9px 16px;
+	}
+	/* separators inset to the labels' edge, and as far from the card's right edge (a phone's run out to it) */
+	.pf-rows > *:not(:first-child) {
+		background-image: linear-gradient(var(--l1), var(--l1));
+		background-size: calc(100% - 32px) 1px;
+		background-position: 16px 0;
+		background-repeat: no-repeat;
+	}
+	.pf.sheet.stack .pf-rows > *:not(:first-child) {
+		background-size: calc(100% - 16px) 1px;
+	}
+	.pf-lbl {
+		flex: 1;
+		min-width: 0;
+		.t {
+			font-size: var(--fs-chrome);
+			line-height: 20px;
+			font-weight: 500;
+			color: var(--t1);
+			overflow-wrap: anywhere;
+		}
+		/* help: the hint's first clause, wrapped (never cut); the rest is the section's footnote and the row's tooltip */
+		.h {
+			margin-top: 0;
+			font-size: var(--fs-meta);
+			line-height: 16px;
+			color: var(--t3);
+			max-width: 60ch;
+			text-wrap: pretty;
+		}
+	}
+	.pf-ctl {
+		flex: 0 1 auto;
+		min-width: 0;
+		max-width: 60%;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-block: calc((20px - var(--ctl-h)) / 2);
+		min-height: var(--ctl-h);
+		&.wide {
+			width: 300px;
+		}
+		/* a field never overflows its row */
+		> .fld,
+		> .pf-in {
+			min-width: 0;
+			max-width: 100%;
+		}
+	}
+	/* the footnote under a section's rows: the help past each row's first line */
+	.pf-fn {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 8px 16px 0;
+		font-size: var(--fs-meta);
+		line-height: 16px;
+		color: var(--t3);
+		max-width: 66ch;
+		p {
+			margin: 0;
+		}
+		/* each paragraph names its row */
+		.pf-fn-row {
+			color: var(--t2);
+			font-weight: 500;
+		}
+	}
+	.pf-ctl .btn[disabled],
+	.pf-ctl .pf-sw[disabled],
+	.pf-btns .btn[disabled] {
+		opacity: 0.45;
+		pointer-events: none;
+	}
+	.pf-btns {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	/* the page's buttons and popup choices (`.btn.sm`, `.pf-pick`) match its segmented controls: 28px, 6px corners,
+   13px labels; the phone's stacked sheet sizes them for touch */
+	.pf:not(.stack) .btn.sm {
+		height: var(--ctl-h);
+		padding: 0 10px;
+		gap: 6px;
+		border-radius: var(--ctl-r);
+		font-size: var(--fs-chrome);
+	}
+	.pf-row {
+		&.stack {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 12px;
+			padding: 13px 16px 14px;
+			/* a block, so what it holds (a picker grid, a field) spans the row; as a flex row its
+		   items would shrink to their content */
+			> .pf-ctl {
+				display: block;
+				width: 100%;
+				min-height: 0;
+				margin-block: 0;
+				max-width: none;
+			}
+			/* several controls (a text and background pair): side by side across the row, wrapping when narrow */
+			> .pf-ctl:has(> :nth-child(2)) {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 8px 12px;
+			}
+		}
+		&.pf-key {
+			min-height: 44px;
+			padding: 8px 16px;
+			.pf-lbl {
+				.t {
+					font-weight: 400;
+				}
+				.h {
+					margin-top: 0;
+					font-size: 12px;
+				}
+			}
+			.pf-ctl {
+				flex: 0 1 auto;
+				max-width: 100%;
+				min-width: 0;
+				flex-wrap: wrap;
+				justify-content: flex-end;
+				gap: 6px 10px;
+			}
+			.pf-reset {
+				width: 20px;
+				height: 20px;
+				padding: 0;
+				display: grid;
+				place-items: center;
+				.ico {
+					width: 12px;
+					height: 12px;
+				}
+			}
+		}
+	}
+	/* each chord: its × on hover; the + recorder after the chords, then listening in place */
+	.pf-chord {
+		position: relative;
+		display: inline-flex;
+		gap: 3px;
+		+ .pf-chord {
+			opacity: 0.6;
+		}
+		&:hover {
+			opacity: 1;
+		}
+	}
+	.pf-chord-x {
+		position: absolute;
+		top: -6px;
+		right: -7px;
+		width: 15px;
+		height: 15px;
+		display: grid;
+		place-items: center;
+		border-radius: 50%;
+		color: var(--t2);
+		background: var(--bg-4);
+		box-shadow:
+			0 0 0 1px var(--l3),
+			0 1px 2px rgba(0, 0, 0, 0.12);
+		opacity: 0;
+		transition:
+			opacity 0.12s,
+			color 0.12s,
+			background 0.12s;
+		.ico {
+			width: 9px;
+			height: 9px;
+		}
+		.pf-chord:hover &,
+		&:focus-visible {
+			opacity: 1;
+		}
+		&:focus-visible {
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+		&:hover {
+			color: #fff;
+			background: var(--bad-fill);
+			box-shadow: none;
+			transition:
+				opacity 0.12s,
+				color 0s,
+				background 0s;
+		}
+	}
+	.pf-add {
+		height: 20px;
+		min-width: 20px;
+		padding: 0 4px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		border-radius: 5px;
+		color: var(--t3);
+		box-shadow: inset 0 0 0 1px var(--l2);
+		opacity: 0;
+		transition:
+			opacity 0.15s,
+			color 0.15s,
+			background 0.15s;
+		.ico {
+			width: 11px;
+			height: 11px;
+		}
+		.pf-rec {
+			display: none;
+			font-size: 12px;
+			white-space: nowrap;
+		}
+		.pf-row:hover &,
+		.pf-row.focus &,
+		.pf-row:focus-visible &,
+		.pf-row:focus-within &,
+		&:focus-visible {
+			opacity: 1;
+		}
+		&:focus-visible {
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+		/* the tint lands with the pointer and eases out behind it (every control here) */
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+			transition:
+				opacity 0.15s,
+				color 0s,
+				background 0s;
+		}
+		&.rec {
+			opacity: 1;
+			padding: 0 8px;
+			color: var(--accent-ink);
+			background: var(--accent-tint);
+			.ico {
+				display: none;
+			}
+			.pf-rec {
+				display: inline;
+			}
+			&.bad {
+				color: var(--bad-ink);
+				background: var(--bad-tint);
+				box-shadow: inset 0 0 0 1px var(--bad-ring);
+			}
+		}
+	}
+
+	/* text fields */
+	.pf-in {
+		width: 260px;
+		height: var(--ctl-h);
+		padding: 0 10px;
+		border: 0;
+		/* a text field is a well (kit `.fld`) */
+		border-radius: var(--ctl-r);
+		text-overflow: ellipsis;
+		&:focus {
+			text-overflow: clip;
+		}
+		background: var(--bg-1);
+		box-shadow: inset 0 0 0 1px var(--l1);
+		font-size: 13px;
+		color: var(--t1);
+		transition: box-shadow 0.15s;
+		&.mono {
+			font-size: 12px;
+		}
+		&.num {
+			font-variant-numeric: tabular-nums;
+		}
+		&::placeholder {
+			color: var(--t4);
+		}
+	}
+	.pf-in:focus,
+	.pf-area:focus {
+		box-shadow: inset 0 0 0 1px var(--accent-ring);
+	}
+	.pf-area {
+		width: 100%;
+		height: 150px;
+		padding: 10px 12px;
+		border: 0;
+		border-radius: var(--ctl-r);
+		background: var(--bg-1);
+		box-shadow: inset 0 0 0 1px var(--l1);
+		font-size: 12px;
+		line-height: 1.6;
+		color: var(--t1);
+		transition: box-shadow 0.15s;
+	}
+
+	/* switch: the knob travels on a transform (spring) and swells with a scale from its leading edge while held */
+	.pf-sw {
+		position: relative;
+		width: 36px;
+		height: 22px;
+		flex: none;
+		border-radius: 999px;
+		background: var(--fill-4);
+		box-shadow: inset 0 0 0 1px var(--l1);
+		transition: background 0.25s var(--out);
+		.knob {
+			position: absolute;
+			top: 2px;
+			left: 2px;
+			width: 18px;
+			height: 18px;
+			/* a pill, not 50%: the knob widens while held and must stay a capsule; the pane's
+		   lightest face in the light, the ink's in the dark */
+			border-radius: 999px;
+			background: light-dark(var(--bg-3), var(--t1));
+			box-shadow:
+				0 1px 3px rgba(0, 0, 0, 0.25),
+				0 0 0 0.5px rgba(0, 0, 0, 0.06);
+			/* a click lands on a snappy spring; the swell follows the press */
+			transform-origin: left center;
+			transition: transform 500ms spring(500ms, 0.15);
+		}
+		/* held: the knob swells toward its travel (from its leading edge; from the far end when on) */
+		&:active .knob {
+			transform: scaleX(1.22);
+		}
+		&.on {
+			background: var(--accent-fill);
+			box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+			.knob {
+				transform: translateX(14px);
+				transform-origin: right center;
+			}
+			&:active .knob {
+				transform: translateX(14px) scaleX(1.22);
+			}
+		}
+		/* the track's own hairline would replace the theme's focus ring */
+		&:focus-visible {
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+	}
+
+	/* stepper */
+	.pf-step {
+		display: flex;
+		align-items: center;
+		height: var(--ctl-h);
+		border-radius: var(--ctl-r);
+		box-shadow: inset 0 0 0 1px var(--l2);
+		button {
+			width: 30px;
+			height: var(--ctl-h);
+			display: grid;
+			place-items: center;
+			border-radius: var(--ctl-r);
+			color: var(--t3);
+			transition:
+				color 0.15s var(--ease),
+				background 0.15s var(--ease),
+				transform 0.3s var(--out);
+			&:hover {
+				color: var(--t1);
+				background: var(--fill-2);
+				transition:
+					color 0s,
+					background 0s,
+					transform 0.3s var(--out);
+			}
+			&:active {
+				background: var(--fill-3);
+				transition: none;
+			}
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+		}
+		.v {
+			min-width: 92px;
+			text-align: center;
+			font-size: 12px;
+			font-variant-numeric: tabular-nums;
+			color: var(--t1);
+		}
+	}
+
+	/* a size beside its family's field (`stepper_input`): just the number */
+	.pf-in + .pf-step,
+	.pf-font-drop + .pf-step {
+		flex: none;
+		.v {
+			min-width: 28px;
+		}
+	}
+	/* a font field (`font`): its chevron lies over the field's end (20px, 5px in: back over the row's 8px gap), the text
+   clear of it, and the row lays out as if it were not there */
+	.pf-in.pf-font {
+		padding-right: 30px;
+	}
+	.pf-ctl > .pf-font-drop {
+		margin: 0 5px 0 -33px;
+	}
+	.pf-in.open + .pf-font-drop {
+		color: var(--accent-ink);
+	}
+
+	/* segmented: the kit's one segmented control (.seg.mode-seg with its sliding .mthumb, slide_thumb); .pf-seg only
+   lays it out in a row */
+	.pf-seg.mode-seg {
+		margin-right: 0;
+		button {
+			white-space: nowrap;
+		}
+	}
+	.mthumb.none {
+		display: none;
+	}
+	.pf-row.stack .pf-seg {
+		flex: 1;
+	}
+
+	/* status lines, definition lists, item lists */
+	.pf-status {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 50px;
+		padding: 10px 16px;
 		font-size: 13px;
 		color: var(--t2);
-		.pf-txt {
-			display: block;
-			flex: 1;
+		> .ico {
+			width: 16px;
+			height: 16px;
+			flex: none;
+			color: var(--t3);
+		}
+		&.ok > .ico {
+			color: var(--ok);
+		}
+		&.warn > .ico {
+			color: var(--warn);
+		}
+		.dim {
+			margin-left: auto;
 			min-width: 0;
 			overflow: hidden;
 			text-overflow: ellipsis;
 			white-space: nowrap;
+			font-size: 12px;
+			color: var(--t4);
 		}
-		.pf-sub {
-			display: none;
+		code {
+			padding: 2px 7px;
+			border-radius: 5px;
+			font-size: 12px;
+			color: var(--t1);
+			background: var(--fill-2);
 		}
-		.meta {
-			position: static;
-			min-width: 0;
-			height: auto;
-			padding: 0;
-			border-radius: 0;
-			font: 12px var(--sans);
-			font-variant-numeric: tabular-nums;
+		.icon-btn {
+			width: 24px;
+			height: 24px;
+			.ico {
+				width: 13px;
+				height: 13px;
+			}
+		}
+		&.loading {
+			margin-top: 28px;
+			border-radius: 12px;
+			background: var(--bg-4);
+			box-shadow: 0 0 0 1px var(--l2);
 			color: var(--t3);
-			background: none;
-			box-shadow: none;
 		}
-		/* a row, not an icon tab: it tints, no dip */
-		&:active {
-			transform: none;
+	}
+	.pf-rows > .pf-dl {
+		box-shadow: none;
+	}
+	.pf-dl {
+		display: grid;
+		grid-template-columns: 130px 1fr;
+		gap: 6px 16px;
+		margin: 0;
+		padding: 0 16px 14px 42px;
+		font-size: 12px;
+		dt {
+			color: var(--t3);
 		}
-		/* the lifted card carries the full ink */
-		&.on {
+		dd {
+			margin: 0;
 			color: var(--t1);
 		}
 	}
-	.pf-doc {
-		max-width: 680px;
-		margin: 0 auto;
-		padding: 0 32px 64px;
+	.pf-list {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		padding: 4px;
 	}
-	.pf-sec {
-		margin-top: 30px;
-	}
-	/* a tile or row scrolled to (the selected theme, a landed-on row) stops under the pinned header,
-	   never half beneath it: the header is 52px (14 + 28 + 10), plus 8 of air */
-	.pf-scroll {
-		scroll-padding-top: 60px;
-	}
-	.pf-head {
-		position: sticky;
-		top: 0;
-		z-index: 4;
-		margin: 0 -32px;
-		padding: 14px 32px 10px;
-		border-bottom: 0;
-		/* a scroll edge, not a bar: no paint of its own, what scrolls under it blurred to a smudge by a
-		   plain blur (never glass inside the sheet's glass), fading out at its bottom edge */
-		background: transparent;
-		backdrop-filter: blur(20px);
-		mask-image: linear-gradient(#000 calc(100% - 12px), transparent);
-		& + * {
-			margin-top: 10px;
+	.pf-item {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		height: 36px;
+		padding: 0 6px 0 12px;
+		border-radius: 8px;
+		font-size: 12px;
+		color: var(--t1);
+		transition: background 0.15s;
+		&:hover {
+			background: var(--fill-2);
+			transition: background 0s;
+		}
+		> .ico {
+			width: 15px;
+			height: 15px;
+			flex: none;
+			color: var(--accent);
+		}
+		.mono {
+			flex: 1;
+			min-width: 0;
+		}
+		.icon-btn {
+			width: 24px;
+			height: 24px;
+			opacity: 0;
+			.ico {
+				width: 13px;
+				height: 13px;
+			}
+		}
+		&:hover .icon-btn,
+		&:focus-visible .icon-btn,
+		&:focus-within .icon-btn {
+			opacity: 1;
+		}
+		&:focus-visible {
+			box-shadow:
+				inset 0 0 0 1.5px var(--accent-ring),
+				0 0 0 3px var(--accent-border);
 		}
 	}
-	.pf-title {
-		margin: 0;
-		font-size: 20px;
-		line-height: 28px;
-		letter-spacing: -0.02em;
+	.pf-empty {
+		padding: 14px 12px;
+		font-size: 12px;
+		color: var(--t3);
 	}
-	.pf-found .pf-title {
-		font-size: 20px;
+	.pf-inline {
+		display: flex;
+		gap: 8px;
+		padding: 10px 12px 12px;
+		.pf-in {
+			flex: 1;
+			width: auto;
+		}
 	}
-}
+	.pf-hint {
+		font-size: 12px;
+		color: var(--t3);
+	}
 
-/* stacked (prefs::set_stacked, a phone): a full-screen column; the header is a back button and the page's name, the list a
-   column of touch rows under the search field, a page pushed in from the right over it; .listing / .searching say which shows */
-.pf.sheet.stack {
-	box-shadow: none;
-	.pf-nav {
-		gap: 0;
-		padding: 0;
-		box-shadow: none;
+	/* search results: each page's matches under its heading */
+	.pf-found {
+		padding-bottom: 18px;
+		.pf-title {
+			margin: 0;
+			font-size: 22px;
+			letter-spacing: -0.022em;
+		}
 	}
-	.pf-brand {
-		flex: none;
-		height: 52px;
+	.pf-part {
+		margin-top: 26px;
+	}
+	.pf-part-h {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 26px;
+		margin-left: -6px;
+		padding: 0 8px 0 6px;
+		border-radius: 7px;
+		font-size: 13px;
+		font-weight: 550;
+		color: var(--t1);
+		transition: background 0.15s;
+		&:hover {
+			background: var(--fill-2);
+			transition: background 0s;
+		}
+		> .ico {
+			width: 14px;
+			height: 14px;
+			color: var(--t3);
+			&:last-child {
+				width: 12px;
+				height: 12px;
+				color: var(--t4);
+				transition: transform 0.2s var(--out);
+			}
+		}
+		&:hover > .ico:last-child {
+			transform: translateX(2px);
+			color: var(--t3);
+		}
+		/* a disabled page's heading in search results, dimmed as its nav row */
+		&.off {
+			opacity: 0.42;
+			cursor: default;
+			&:hover {
+				background: transparent;
+			}
+			&:hover > .ico:last-child {
+				transform: none;
+				color: var(--t4);
+			}
+		}
+	}
+	.pf-part .pf-sec {
+		margin-top: 10px;
+	}
+	/* what a query doesn't match is [hidden] (prefs.rs `filter`): pages, their sections, and the rows and blocks in them,
+   which set a display of their own */
+	.pf-part[hidden],
+	.pf-part-b > [hidden],
+	.pf-part .pf-rows > [hidden],
+	.pf-none[hidden] {
+		display: none !important;
+	}
+	.pf-none {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
 		gap: 6px;
-		padding: 0 8px;
+		padding: 72px 0;
+		text-align: center;
 	}
-	.pf-mark,
-	.pf-close {
-		display: none;
-	}
-	.pf-back {
+	.pf-none-ic {
+		width: 44px;
+		height: 44px;
+		margin-bottom: 8px;
+		border-radius: 50%;
 		display: grid;
 		place-items: center;
-		flex: none;
-		width: 36px;
-		height: 36px;
-		color: var(--t1);
+		color: var(--t3);
+		background: var(--fill-2);
+		box-shadow: inset 0 0 0 1px var(--l1);
 		.ico {
 			width: 18px;
 			height: 18px;
 		}
 	}
-	.pf-name {
-		flex: 1;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-size: 17px;
-		font-weight: 550;
-		letter-spacing: -0.014em;
-	}
-	.pf-search {
-		display: none;
-		flex: none;
-		height: 40px;
-		margin: 0 16px 8px;
-		padding: 0 14px;
-		border-radius: var(--ctl-r-touch);
-		input {
-			font-size: 15px;
+	.pf-none {
+		.t {
+			font-size: 14px;
+			font-weight: 550;
+			color: var(--t1);
+		}
+		.s {
+			font-size: 12px;
+			color: var(--t3);
 		}
 	}
-	&.listing .pf-search,
-	&.searching .pf-search {
-		display: flex;
-	}
-	/* a page (or results): the list hides, the document pushes in */
-	.pf-groups {
-		display: none;
-	}
-	.pf-scroll {
-		animation: pfPush 0.32s var(--out);
-	}
-	.pf-doc {
-		padding: 6px 16px 48px;
-		&.arrive {
-			animation: none;
-		}
-	}
-	.pf-eyebrow {
-		display: none;
-	}
-	.pf-title {
-		font-size: 22px;
-		line-height: 1.25;
-		font-weight: 550;
-		letter-spacing: -0.02em;
-	}
-	.pf-lead {
-		font-size: 13px;
-		line-height: 1.5;
-		color: var(--t3);
-	}
+
+	/* row states: changed (accent dot hung left of the label, Reset on hover/focus), warning, off, keyboard focus */
 	.pf-row {
-		min-height: 56px;
-		padding: 12px 16px;
+		position: relative;
+	}
+	.pf-dot {
+		position: absolute;
+		left: 6px;
+		top: 20px;
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: var(--accent);
+		animation: pfDot 0.2s var(--out);
 	}
 	.pf-lbl {
-		.t {
-			font-size: 15px;
+		/* in the label's first line, centered on its capitals: (cap height - 1em) / 2 */
+		.t .ico.pf-warn-ic {
+			display: inline-block;
+			width: 1em;
+			height: 1em;
+			margin-right: 6px;
+			vertical-align: -0.15em;
+			color: var(--warn);
 		}
-		.h {
-			font-size: 13px;
+		.h.pf-warn {
+			color: var(--warn-ink);
 		}
 	}
-	/* the list: the nav takes the height, groups under quiet labels, full-width rows that press but never select */
-	&.listing {
-		.pf-nav {
-			flex: 1;
-			min-height: 0;
-			overflow-y: auto;
-			scrollbar-width: none;
-			padding: 0 0 24px;
+	.pf-row {
+		&.off {
+			opacity: 0.5;
+			.pf-ctl {
+				pointer-events: none;
+			}
 		}
-		.pf-scroll {
+		/* keyboard focus on a row (a host's `.focus`, the kit page's own :focus-visible) */
+		&.focus,
+		&:focus-visible {
+			border-radius: 12px;
+			box-shadow:
+				inset 0 0 0 1.5px var(--accent-ring),
+				0 0 0 3px var(--accent-border);
+		}
+		.pf-rows > &.focus:not(:first-child),
+		.pf-rows > &:focus-visible:not(:first-child) {
+			box-shadow:
+				inset 0 0 0 1.5px var(--accent-ring),
+				0 0 0 3px var(--accent-border);
+		}
+	}
+	/* keyboard focus on a section (a host's `.focus`): its title in accent, its card ringed as a focused row is */
+	.pf-sec.focus {
+		> .pf-sec-t {
+			color: var(--accent-ink);
+		}
+		> .pf-rows {
+			box-shadow:
+				0 0 0 1.5px var(--accent-ring),
+				0 0 0 4.5px var(--accent-border);
+		}
+	}
+	.pf-reset {
+		height: 24px;
+		padding: 0 8px;
+		border-radius: 6px;
+		font-size: 12px;
+		color: var(--t3);
+		opacity: 0;
+		transition:
+			opacity 0.15s,
+			background 0.15s,
+			color 0.15s;
+		.pf-row:hover &,
+		.pf-row.focus &,
+		.pf-row:focus-visible &,
+		.pf-row:focus-within &,
+		&:focus-visible {
+			opacity: 1;
+		}
+		&:hover {
+			background: var(--fill-2);
+			color: var(--t1);
+			transition:
+				opacity 0.15s,
+				background 0s,
+				color 0s;
+		}
+	}
+	.pf-lbl mark {
+		padding: 0 1px;
+		border-radius: 3px;
+		color: inherit;
+		background: var(--accent-tint-strong);
+	}
+
+	/* In-flow choice forms position their popup locally. Retained menus use the top-layer anchor. */
+	.pf-pop {
+		position: relative;
+	}
+	.pf-pick {
+		max-width: 260px;
+		.v {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			&.num {
+				font-variant-numeric: tabular-nums;
+			}
+		}
+		.ico {
+			color: var(--t3);
+		}
+	}
+	.pf-menu {
+		transform-origin: 100% 0;
+		max-width: min(420px, var(--pf-room, 420px));
+		max-height: 340px;
+		overflow-y: auto;
+		scrollbar-width: thin;
+	}
+	.pf-pop > .pf-menu {
+		position: absolute;
+		top: calc(100% + 4px);
+		right: 0;
+		left: auto;
+	}
+	.pop.pf-menu .mi {
+		height: auto;
+		min-height: 34px;
+		padding: 6px 10px 6px 6px;
+		text-align: left;
+	}
+	.pf-menu .mi.sel {
+		background: var(--row-cur);
+	}
+	.pf-check {
+		width: 16px;
+		flex: none;
+		display: grid;
+		place-items: center;
+		color: var(--accent-ink);
+		.ico {
+			width: 13px;
+			height: 13px;
+			color: inherit;
+		}
+	}
+	.pf-ml {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		gap: 1px;
+		.t {
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			&.num {
+				font-variant-numeric: tabular-nums;
+			}
+		}
+		.d {
+			font-size: 12px;
+			line-height: 1.4;
+			color: var(--t3);
+			white-space: normal;
+		}
+	}
+
+	/* multiselect: toggle chips; ordered: grip, position, label, switch */
+	.pf-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.pf-chip {
+		height: 28px;
+		gap: 6px;
+		padding: 0 11px;
+		border-radius: var(--ctl-r);
+		font-size: 12px;
+		color: var(--t2);
+		background: var(--fill-2);
+		/* hover only moves the ink, so the fill a click toggles still eases under the pointer */
+		transition:
+			background 0.15s var(--ease),
+			color 0.15s var(--ease);
+		&:hover {
+			color: var(--t1);
+			transition:
+				background 0.15s var(--ease),
+				color 0s;
+		}
+		&:active {
+			background: var(--fill-4);
+		}
+		&.on {
+			color: var(--accent-ink);
+			background: var(--accent-tint);
+		}
+		&:focus-visible {
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+	}
+	.pf-chip.sel,
+	.pf-oi.sel {
+		outline: 2px solid var(--accent-ring);
+		outline-offset: 1px;
+	}
+	.pf-order {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		padding: 3px;
+		border-radius: 10px;
+		background: var(--bg-1);
+		box-shadow: inset 0 0 0 1px var(--l2);
+	}
+	.pf-oi {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 40px;
+		padding: 4px 10px 4px 4px;
+		border-radius: 8px;
+		font-size: 13px;
+		color: var(--t2);
+		transition: background 0.15s;
+		&:hover {
+			background: var(--fill-2);
+			transition: background 0s;
+		}
+		&.on {
+			color: var(--t1);
+		}
+		&.drag {
+			opacity: 0.55;
+		}
+		.n {
+			width: 18px;
+			text-align: right;
+			font-size: 12px;
+			font-variant-numeric: tabular-nums;
+			color: var(--t4);
+		}
+		&.on .n {
+			color: var(--accent-ink);
+		}
+		.pf-ml {
+			flex: 1;
+		}
+	}
+	.pf-grip {
+		width: 18px;
+		height: 24px;
+		display: grid;
+		place-items: center;
+		color: var(--t4);
+		cursor: grab;
+		.ico {
+			width: 13px;
+			height: 13px;
+		}
+	}
+	.pf-sw.sm {
+		width: 30px;
+		height: 18px;
+		.knob {
+			width: 14px;
+			height: 14px;
+		}
+		&.on .knob {
+			transform: translateX(12px);
+		}
+		&.on:active .knob {
+			transform: translateX(12px) scaleX(1.22);
+		}
+	}
+
+	/* narrow: the nav collapses to an icon rail (the page sets .rail under its breakpoint) */
+	.pf.rail {
+		.pf-nav {
+			width: 56px;
+			padding: 14px 8px;
+			align-items: center;
+		}
+		.pf-brand {
+			padding: 0;
+		}
+		.pf-brand > span:not(.pf-mark),
+		.pf-search,
+		.nav-head,
+		.nav-row .lbl {
 			display: none;
 		}
+		.nav-row {
+			width: 36px;
+			justify-content: center;
+			padding: 0;
+			.meta {
+				position: absolute;
+				top: 2px;
+				right: 2px;
+				font-size: 10px;
+			}
+		}
+		.pf-doc {
+			padding: 40px 24px 96px;
+		}
+		/* Close on the page name's line (the doc's 40 plus half the 30px name less half its own 24), on the cards' right edge */
+		.pf-top {
+			top: 43px;
+			right: 24px;
+		}
+	}
+
+	/* sheet (Form::Sheet): docked beside a live surface, which the app sizes and places; a header (title, close, search, the pages
+   as an icon tab strip over a hairline) over a narrow document whose rows wrap their controls under the label when short of room;
+   stacked (.stack, a phone): the pages as a full-screen list (.listing), each page pushed over it under a back button (.searching: results);
+   closed, the root keeps .leaving (inert) until the exit a host's sheet draws on it ends: a host that still gives the sheet a box can draw its exit */
+	.pf.sheet {
+		flex-direction: column;
+		background: light-dark(var(--bg-5), var(--bg-3));
+		box-shadow: inset 1px 0 0 var(--l2);
+		&.on {
+			animation: pfSheet 0.32s var(--out);
+		}
+	}
+	.pf.sheet {
+		html.glass & {
+			background: var(--fill-1);
+		}
+		.pf-nav {
+			width: auto;
+			flex: none;
+			gap: 8px;
+			padding: 8px 12px 0;
+			overflow: visible;
+			background: none;
+			box-shadow: inset 0 -1px 0 var(--l1);
+		}
+		.pf-brand {
+			height: 36px;
+			gap: 9px;
+			padding: 0 0 0 2px;
+			font-size: 14px;
+			font-weight: 550;
+		}
+		.pf-mark {
+			width: 22px;
+			height: 22px;
+			border-radius: 7px;
+			.ico {
+				width: 13px;
+				height: 13px;
+			}
+		}
+	}
+	.pf .pf-back {
+		display: none;
+	}
+	.pf-close {
+		width: 26px;
+		height: 26px;
+		margin-left: auto;
+		color: var(--t3);
+		.ico {
+			width: 14px;
+			height: 14px;
+		}
+	}
+	.pf.sheet {
+		.pf-search {
+			margin: 0;
+		}
 		.pf-groups {
+			flex-direction: row;
+			align-items: center;
+			gap: 0;
+			height: 36px;
+		}
+		.pf-group {
+			position: relative;
 			display: flex;
+			align-items: center;
+			&:not(:first-child) {
+				margin-left: 8px;
+				padding-left: 9px;
+				&::before {
+					content: '';
+					position: absolute;
+					left: 0;
+					top: 7px;
+					bottom: 7px;
+					width: 1px;
+					background: var(--l2);
+				}
+			}
+		}
+		.nav-head {
+			display: none;
+		}
+		.pf-items {
+			flex-direction: row;
+			gap: 2px;
+		}
+		.pf-nav .nav-row {
+			width: 32px;
+			height: 28px;
+			justify-content: center;
+			padding: 0;
+			border-radius: 7px;
+			color: var(--t3);
+			/* the kit's label sits in .pf-txt; a host drawing the plain nav row (a web surface) has a bare .lbl */
+			> .lbl,
+			.pf-txt,
+			.pf-chev {
+				display: none;
+			}
+			.meta {
+				position: absolute;
+				top: -1px;
+				right: -2px;
+				min-width: 14px;
+				height: 14px;
+				padding: 0 3px;
+				margin: 0;
+				border-radius: 999px;
+				text-align: center;
+				line-height: 14px;
+				font: 500 10px/1 var(--sans);
+				font-variant-numeric: tabular-nums;
+				color: #fff;
+				background: var(--accent-fill);
+				box-shadow: 0 0 0 2px var(--bg-3);
+				pointer-events: none;
+			}
+			/* the open page's row takes no tint: a column of pages' plate lies under it */
+			&:hover:not(.on) {
+				background: var(--fill-2);
+				color: var(--t1);
+			}
+			/* an icon tab is a button, not a row: it dips (the kit's rows only tint) */
+			&:active {
+				transform: scale(0.97);
+			}
+		}
+	}
+	.pf.sheet:not(.wide) .pf-nav .nav-row {
+		&.on {
+			background: none;
+			box-shadow: none;
+			color: var(--accent-ink);
+			.ico {
+				stroke: currentColor;
+				color: var(--accent);
+			}
+			&::after {
+				content: '';
+				position: absolute;
+				left: 8px;
+				right: 8px;
+				bottom: -4px;
+				height: 2px;
+				border-radius: 1px;
+				background: var(--accent);
+			}
+		}
+		&:focus-visible {
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+	}
+	.pf.sheet {
+		.pf-doc {
+			max-width: none;
+			margin: 0;
+			padding: 18px 16px 64px;
+		}
+		.pf-title {
+			margin-bottom: 6px;
+			font-size: 20px;
+			line-height: 1.3;
+			font-weight: 550;
+			letter-spacing: -0.02em;
+		}
+		.pf-lead {
+			font-size: 12px;
+			line-height: 1.5;
+			text-wrap: balance;
+		}
+		.pf-sec {
+			margin-top: 26px;
+		}
+		.pf-sec-t {
+			padding-left: 12px;
+		}
+		.pf-row {
+			flex-wrap: wrap;
+			gap: 10px 16px;
+			min-height: 52px;
+			padding: 10px 14px;
+		}
+		.pf-lbl {
+			flex: 1 1 180px;
+			.t {
+				font-size: 13px;
+			}
+			.h {
+				font-size: 12px;
+			}
+		}
+		.pf-ctl {
+			margin-left: auto;
+		}
+		.pf-row {
+			&.stack {
+				flex-wrap: nowrap;
+				gap: 10px;
+				padding: 11px 14px 12px;
+				.pf-lbl {
+					flex: none;
+				}
+				.pf-ctl {
+					margin-left: 0;
+				}
+				.pf-in {
+					flex: 1;
+					width: auto;
+				}
+			}
+			&.pf-key {
+				min-height: 40px;
+				padding: 7px 14px;
+			}
+		}
+		.pf-dot {
+			left: 4px;
+			top: 18px;
+		}
+		.pf-found .pf-title {
+			font-size: 17px;
+		}
+		.pf-none {
+			padding: 48px 0;
+		}
+		.pf-dl {
+			grid-template-columns: 110px 1fr;
+			padding: 0 14px 12px;
+		}
+	}
+
+	/* wide (prefs::set_wide: a sheet with room, a desktop settings window): the pages as a labeled column beside the document
+   (the full page's nav at the sheet's density, the open page tinted), close at the document's top corner, the page's name
+   its only header, pinned as the page scrolls and frosting what passes under it, and the document a centered measure.
+   The brand, the page's name and the close button share one line, 28px down */
+	.pf.sheet.wide {
+		flex-direction: row;
+		.pf-nav {
+			width: 212px;
+			gap: 10px;
+			padding: 10px 10px 12px;
+			overflow-y: auto;
+			box-shadow: inset -1px 0 0 var(--l1);
+		}
+		/* the header keeps its height over pages that scroll */
+		.pf-brand {
+			flex: none;
+			padding: 0 6px;
+		}
+		.pf-search {
+			flex: none;
+		}
+		.pf-close {
+			position: absolute;
+			top: 15px;
+			right: 10px;
+			z-index: 5;
+			margin: 0;
+		}
+		/* one column however short the sheet: the nav scrolls */
+		.pf-groups {
+			flex: none;
 			flex-direction: column;
 			flex-wrap: nowrap;
 			align-items: stretch;
-			gap: 0;
+			gap: 16px;
 			height: auto;
-			animation: pfPop 0.26s var(--out);
+			margin-top: 6px;
 		}
 		.pf-group {
-			flex-direction: column;
-			align-items: stretch;
+			display: block;
 			&:not(:first-child) {
 				margin-left: 0;
 				padding-left: 0;
@@ -1742,495 +1530,710 @@
 		}
 		.nav-head {
 			display: flex;
-			height: auto;
-			padding: 18px 20px 6px;
-			border-radius: 0;
-			font-size: 13px;
-			color: var(--t3);
 		}
 		.pf-items {
 			flex-direction: column;
-			gap: 0;
+			gap: 1px;
 		}
 		.pf-nav .nav-row {
 			width: auto;
-			height: auto;
-			min-height: 60px;
+			height: 30px;
 			justify-content: flex-start;
-			gap: 16px;
-			padding: 10px 16px 10px 20px;
-			border-radius: 0;
-			color: var(--t1);
-			white-space: nowrap;
-			transition:
-				background 0.3s,
-				color 0.15s;
-			> .ico {
-				width: 20px;
-				height: 20px;
-				color: var(--t2);
-			}
+			gap: 9px;
+			padding: 0 8px;
+			border-radius: 8px;
+			font-size: 13px;
+			color: var(--t2);
 			.pf-txt {
-				display: flex;
-				flex-direction: column;
-				gap: 2px;
+				display: block;
 				flex: 1;
 				min-width: 0;
-			}
-			.lbl {
-				flex: none;
-				font-size: 15px;
-				font-weight: 500;
 				overflow: hidden;
 				text-overflow: ellipsis;
+				white-space: nowrap;
 			}
 			.pf-sub {
-				overflow: hidden;
-				text-overflow: ellipsis;
-				font-size: 13px;
-				color: var(--t3);
-			}
-			.pf-chev {
-				order: 1;
-				display: flex;
-				flex: none;
-				color: var(--t4);
-				.ico {
-					width: 14px;
-					height: 14px;
-					color: var(--t4);
-				}
+				display: none;
 			}
 			.meta {
 				position: static;
-				flex: none;
-				box-shadow: none;
-			}
-			&:hover {
-				background: var(--fill-2);
-				transition: none;
-			}
-			&:active {
-				background: var(--fill-2);
-				transform: none;
-				transition: none;
-			}
-			&.on {
+				min-width: 0;
+				height: auto;
+				padding: 0;
+				border-radius: 0;
+				font: 12px var(--sans);
+				font-variant-numeric: tabular-nums;
+				color: var(--t3);
 				background: none;
 				box-shadow: none;
+			}
+			/* a row, not an icon tab: it tints, no dip */
+			&:active {
+				transform: none;
+			}
+			/* the lifted card carries the full ink */
+			&.on {
 				color: var(--t1);
+			}
+		}
+		.pf-doc {
+			max-width: 680px;
+			margin: 0 auto;
+			padding: 0 32px 64px;
+		}
+		.pf-sec {
+			margin-top: 30px;
+		}
+		/* a tile or row scrolled to (the selected theme, a landed-on row) stops under the pinned header,
+	   never half beneath it: the header is 52px (14 + 28 + 10), plus 8 of air */
+		.pf-scroll {
+			scroll-padding-top: 60px;
+		}
+		.pf-head {
+			position: sticky;
+			top: 0;
+			z-index: 4;
+			margin: 0 -32px;
+			padding: 14px 32px 10px;
+			border-bottom: 0;
+			/* a scroll edge, not a bar: no paint of its own, what scrolls under it blurred to a smudge by a
+		   plain blur (never glass inside the sheet's glass), fading out at its bottom edge */
+			background: transparent;
+			backdrop-filter: blur(20px);
+			mask-image: linear-gradient(#000 calc(100% - 12px), transparent);
+			& + * {
+				margin-top: 10px;
+			}
+		}
+		.pf-title {
+			margin: 0;
+			font-size: 20px;
+			line-height: 28px;
+			letter-spacing: -0.02em;
+		}
+		.pf-found .pf-title {
+			font-size: 20px;
+		}
+	}
+
+	/* stacked (prefs::set_stacked, a phone): a full-screen column; the header is a back button and the page's name, the list a
+   column of touch rows under the search field, a page pushed in from the right over it; .listing / .searching say which shows */
+	.pf.sheet.stack {
+		box-shadow: none;
+		.pf-nav {
+			gap: 0;
+			padding: 0;
+			box-shadow: none;
+		}
+		.pf-brand {
+			flex: none;
+			height: 52px;
+			gap: 6px;
+			padding: 0 8px;
+		}
+		.pf-mark,
+		.pf-close {
+			display: none;
+		}
+		.pf-back {
+			display: grid;
+			place-items: center;
+			flex: none;
+			width: 36px;
+			height: 36px;
+			color: var(--t1);
+			.ico {
+				width: 18px;
+				height: 18px;
+			}
+		}
+		.pf-name {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font-size: 17px;
+			font-weight: 550;
+			letter-spacing: -0.014em;
+		}
+		.pf-search {
+			display: none;
+			flex: none;
+			height: 40px;
+			margin: 0 16px 8px;
+			padding: 0 14px;
+			border-radius: var(--ctl-r-touch);
+			input {
+				font-size: 15px;
+			}
+		}
+		&.listing .pf-search,
+		&.searching .pf-search {
+			display: flex;
+		}
+		/* a page (or results): the list hides, the document pushes in */
+		.pf-groups {
+			display: none;
+		}
+		.pf-scroll {
+			animation: pfPush 0.32s var(--out);
+		}
+		.pf-doc {
+			padding: 6px 16px 48px;
+			&.arrive {
+				animation: none;
+			}
+		}
+		.pf-eyebrow {
+			display: none;
+		}
+		.pf-title {
+			font-size: 22px;
+			line-height: 1.25;
+			font-weight: 550;
+			letter-spacing: -0.02em;
+		}
+		.pf-lead {
+			font-size: 13px;
+			line-height: 1.5;
+			color: var(--t3);
+		}
+		.pf-row {
+			min-height: 56px;
+			padding: 12px 16px;
+		}
+		.pf-lbl {
+			.t {
+				font-size: 15px;
+			}
+			.h {
+				font-size: 13px;
+			}
+		}
+		/* the list: the nav takes the height, groups under quiet labels, full-width rows that press but never select */
+		&.listing {
+			.pf-nav {
+				flex: 1;
+				min-height: 0;
+				overflow-y: auto;
+				scrollbar-width: none;
+				padding: 0 0 24px;
+			}
+			.pf-scroll {
+				display: none;
+			}
+			.pf-groups {
+				display: flex;
+				flex-direction: column;
+				flex-wrap: nowrap;
+				align-items: stretch;
+				gap: 0;
+				height: auto;
+				animation: pfPop 0.26s var(--out);
+			}
+			.pf-group {
+				flex-direction: column;
+				align-items: stretch;
+				&:not(:first-child) {
+					margin-left: 0;
+					padding-left: 0;
+					&::before {
+						display: none;
+					}
+				}
+			}
+			.nav-head {
+				display: flex;
+				height: auto;
+				padding: 18px 20px 6px;
+				border-radius: 0;
+				font-size: 13px;
+				color: var(--t3);
+			}
+			.pf-items {
+				flex-direction: column;
+				gap: 0;
+			}
+			.pf-nav .nav-row {
+				width: auto;
+				height: auto;
+				min-height: 60px;
+				justify-content: flex-start;
+				gap: 16px;
+				padding: 10px 16px 10px 20px;
+				border-radius: 0;
+				color: var(--t1);
+				white-space: nowrap;
+				transition:
+					background 0.3s,
+					color 0.15s;
 				> .ico {
-					stroke: currentColor;
+					width: 20px;
+					height: 20px;
 					color: var(--t2);
 				}
-				&::after {
-					display: none;
+				.pf-txt {
+					display: flex;
+					flex-direction: column;
+					gap: 2px;
+					flex: 1;
+					min-width: 0;
 				}
-				&:hover,
+				.lbl {
+					flex: none;
+					font-size: 15px;
+					font-weight: 500;
+					overflow: hidden;
+					text-overflow: ellipsis;
+				}
+				.pf-sub {
+					overflow: hidden;
+					text-overflow: ellipsis;
+					font-size: 13px;
+					color: var(--t3);
+				}
+				.pf-chev {
+					order: 1;
+					display: flex;
+					flex: none;
+					color: var(--t4);
+					.ico {
+						width: 14px;
+						height: 14px;
+						color: var(--t4);
+					}
+				}
+				.meta {
+					position: static;
+					flex: none;
+					box-shadow: none;
+				}
+				&:hover {
+					background: var(--fill-2);
+					transition: none;
+				}
 				&:active {
 					background: var(--fill-2);
+					transform: none;
+					transition: none;
 				}
-			}
-			&.off:hover,
-			&.off:active {
-				background: transparent;
-			}
-			&:focus-visible {
-				box-shadow:
-					inset 0 0 0 1px var(--accent),
-					inset 0 0 0 4px var(--accent-border);
+				&.on {
+					background: none;
+					box-shadow: none;
+					color: var(--t1);
+					> .ico {
+						stroke: currentColor;
+						color: var(--t2);
+					}
+					&::after {
+						display: none;
+					}
+					&:hover,
+					&:active {
+						background: var(--fill-2);
+					}
+				}
+				&.off:hover,
+				&.off:active {
+					background: transparent;
+				}
+				&:focus-visible {
+					box-shadow:
+						inset 0 0 0 1px var(--accent),
+						inset 0 0 0 4px var(--accent-border);
+				}
 			}
 		}
 	}
-}
-/* stacked, a finger's grammar (prefs.rs: set_stacked): Back says where it goes (‹ Settings), the list's
+	/* stacked, a finger's grammar (prefs.rs: set_stacked): Back says where it goes (‹ Settings), the list's
    title is large over the search field and its pages sit in grouped cards; a page's name is centered and
    its headline and lead give way to the rows. Rows: a tap anywhere flips a switch (51×31), a few choices
    are a full-width segment under the label, many are a menu at the row's end, a stepper's halves are
    46px with its value tappable to type, a text row shows its value and pushes its editor. A hint's
    first sentence is the subtitle, the rest a footnote under the group. */
-.pf.sheet.stack {
-	.pf-brand {
-		position: relative;
-		height: 52px;
-		padding: 0 6px;
-	}
-	/* the phone's one Back (Tern's top bar): accent ink, regular weight; a name that doesn't fit wraps onto a
-	   second line the button clips, leaving the glyph alone, each part the button's height so the glyph centers */
-	.pf-back {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		width: auto;
-		max-width: 46%;
-		height: 44px;
-		overflow: hidden;
-		gap: 0;
-		padding: 0 10px 0 2px;
-		border-radius: var(--ctl-r-touch);
-		color: var(--accent-ink);
-		-stencil-vibrancy: none;
-		.ico {
-			flex: none;
-			width: 22px;
-			height: 100%;
-		}
-		&:active {
-			background-color: var(--fill-2);
-		}
-	}
-	.pf-back-l {
-		height: 100%;
-		align-content: center;
-		white-space: nowrap;
-		font-size: 17px;
-		font-weight: 400;
-		letter-spacing: -0.01em;
-	}
-	.pf-name {
-		position: absolute;
-		left: 50%;
-		max-width: 44%;
-		transform: translateX(-50%);
-		text-align: center;
-		pointer-events: none;
-	}
-	&.listing,
-	&.searching {
+	.pf.sheet.stack {
 		.pf-brand {
+			position: relative;
+			height: 52px;
+			padding: 0 6px;
+		}
+		/* the phone's one Back (Tern's top bar): accent ink, regular weight; a name that doesn't fit wraps onto a
+	   second line the button clips, leaving the glyph alone, each part the button's height so the glyph centers */
+		.pf-back {
+			display: flex;
 			flex-wrap: wrap;
-			height: auto;
-			padding-top: 4px;
+			align-items: center;
+			width: auto;
+			max-width: 46%;
+			height: 44px;
+			overflow: hidden;
+			gap: 0;
+			padding: 0 10px 0 2px;
+			border-radius: var(--ctl-r-touch);
+			color: var(--accent-ink);
+			-stencil-vibrancy: none;
+			.ico {
+				flex: none;
+				width: 22px;
+				height: 100%;
+			}
+			&:active {
+				background-color: var(--fill-2);
+			}
+		}
+		.pf-back-l {
+			height: 100%;
+			align-content: center;
+			white-space: nowrap;
+			font-size: 17px;
+			font-weight: 400;
+			letter-spacing: -0.01em;
 		}
 		.pf-name {
-			position: static;
-			flex: 1 1 100%;
-			max-width: none;
-			transform: none;
-			padding: 4px 14px 12px;
-			text-align: left;
-			font-size: 32px;
-			line-height: 38px;
-			letter-spacing: -0.03em;
+			position: absolute;
+			left: 50%;
+			max-width: 44%;
+			transform: translateX(-50%);
+			text-align: center;
+			pointer-events: none;
 		}
-		.pf-search {
-			height: 44px;
-			.fld-x {
-				width: 32px;
-				height: 32px;
+		&.listing,
+		&.searching {
+			.pf-brand {
+				flex-wrap: wrap;
+				height: auto;
+				padding-top: 4px;
+			}
+			.pf-name {
+				position: static;
+				flex: 1 1 100%;
+				max-width: none;
+				transform: none;
+				padding: 4px 14px 12px;
+				text-align: left;
+				font-size: 32px;
+				line-height: 38px;
+				letter-spacing: -0.03em;
+			}
+			.pf-search {
+				height: 44px;
+				.fld-x {
+					width: 32px;
+					height: 32px;
+				}
 			}
 		}
-	}
-	/* a finger leaves no focus ring behind; a row's words wrap rather than cut beside a chip */
-	&.listing .pf-nav .nav-row {
-		white-space: normal;
-		&:focus-visible {
+		/* a finger leaves no focus ring behind; a row's words wrap rather than cut beside a chip */
+		&.listing .pf-nav .nav-row {
+			white-space: normal;
+			&:focus-visible {
+				box-shadow: none;
+			}
+		}
+		/* a finger leaves no focus ring behind */
+		.pf-back:focus-visible,
+		.nav-row:focus-visible,
+		.pf-row:focus-visible {
 			box-shadow: none;
+			outline: none;
 		}
-	}
-	/* a finger leaves no focus ring behind */
-	.pf-back:focus-visible,
-	.nav-row:focus-visible,
-	.pf-row:focus-visible {
-		box-shadow: none;
-		outline: none;
-	}
-	&.listing {
-		.pf-groups > .pf-group,
-		.pf-groups > .pf-group:not(:first-child) {
-			padding: 0 16px;
-			margin: 0;
-		}
-		.nav-head {
-			padding: 18px 4px 8px;
-		}
-		.pf-items {
-			border-radius: 12px;
-			overflow: hidden;
-			background: var(--bg-4);
-			box-shadow: 0 0 0 1px var(--l2);
-			> .nav-row:not(:first-child) {
-				box-shadow: inset 0 1px 0 var(--l1);
+		&.listing {
+			.pf-groups > .pf-group,
+			.pf-groups > .pf-group:not(:first-child) {
+				padding: 0 16px;
+				margin: 0;
+			}
+			.nav-head {
+				padding: 18px 4px 8px;
+			}
+			.pf-items {
+				border-radius: 12px;
+				overflow: hidden;
+				background: var(--bg-4);
+				box-shadow: 0 0 0 1px var(--l2);
+				> .nav-row:not(:first-child) {
+					box-shadow: inset 0 1px 0 var(--l1);
+				}
+			}
+			.pf-nav .nav-row {
+				min-height: 64px;
+				padding: 10px 14px 10px 16px;
+				&:hover {
+					background: transparent;
+				}
+				&:active,
+				&.on:active {
+					background-color: var(--fill-2);
+				}
 			}
 		}
-		.pf-nav .nav-row {
-			min-height: 64px;
-			padding: 10px 14px 10px 16px;
-			&:hover {
-				background: transparent;
-			}
-			&:active,
-			&.on:active {
-				background-color: var(--fill-2);
-			}
-		}
-	}
-	.tn-pf-chip {
-		display: inline-flex;
-		align-items: center;
-		flex: none;
-		gap: 6px;
-		height: 24px;
-		padding: 0 10px;
-		/* controls-lint: allow status chip, not a control */
-		border-radius: 999px;
-		font-size: 12px;
-		color: var(--warn-ink);
-		background: var(--warn-tint);
-		/* controls-lint: allow status chip, not a control */
-		box-shadow: inset 0 0 0 1px var(--warn-border);
-		.d {
-			width: 6px;
-			height: 6px;
-			border-radius: 50%;
-			background: currentColor;
-		}
-		&[data-tone='bad'] {
-			color: var(--bad-ink);
-			background: var(--bad-tint);
+		.tn-pf-chip {
+			display: inline-flex;
+			align-items: center;
+			flex: none;
+			gap: 6px;
+			height: 24px;
+			padding: 0 10px;
 			/* controls-lint: allow status chip, not a control */
-			box-shadow: inset 0 0 0 1px var(--bad-border);
-		}
-	}
-	/* a page: no eyebrow, headline or lead over its rows */
-	.pf-head:not(.pf-found) {
-		display: none;
-	}
-	.pf-found {
-		display: none;
-	}
-	.pf-doc {
-		padding-top: 4px;
-		&.pf-push {
-			animation: pfPush 0.32s var(--out);
-		}
-		&.pf-pop {
-			animation: pfPop 0.26s var(--out);
-		}
-	}
-	.pf-sec {
-		margin-top: 20px;
-	}
-	.pf-sec-t {
-		margin-bottom: 8px;
-		padding-left: 4px;
-		font-size: 13px;
-		font-weight: 500;
-		color: var(--t3);
-	}
-	.pf-row {
-		min-height: 64px;
-		padding: 10px 16px;
-		&.stack {
-			flex-direction: column;
-			align-items: stretch;
-			gap: 10px;
-			padding: 12px 16px 14px;
-			.pf-ctl {
-				margin-left: 0;
+			border-radius: 999px;
+			font-size: 12px;
+			color: var(--warn-ink);
+			background: var(--warn-tint);
+			/* controls-lint: allow status chip, not a control */
+			box-shadow: inset 0 0 0 1px var(--warn-border);
+			.d {
+				width: 6px;
+				height: 6px;
+				border-radius: 50%;
+				background: currentColor;
+			}
+			&[data-tone='bad'] {
+				color: var(--bad-ink);
+				background: var(--bad-tint);
+				/* controls-lint: allow status chip, not a control */
+				box-shadow: inset 0 0 0 1px var(--bad-border);
 			}
 		}
-		&.pf-link:active {
-			background-color: var(--fill-2);
+		/* a page: no eyebrow, headline or lead over its rows */
+		.pf-head:not(.pf-found) {
+			display: none;
 		}
-		&.pf-flash {
-			animation: pfFlash 0.7s var(--out);
+		.pf-found {
+			display: none;
 		}
-	}
-	.pf-rows > .pf-row:first-child {
-		border-radius: 12px 12px 0 0;
-	}
-	.pf-rows > .pf-row:last-child {
-		border-radius: 0 0 12px 12px;
-	}
-	.pf-rows > .pf-row:only-child {
-		border-radius: 12px;
-	}
-	.pf-lbl {
-		.t {
-			font-size: 15px;
+		.pf-doc {
+			padding-top: 4px;
+			&.pf-push {
+				animation: pfPush 0.32s var(--out);
+			}
+			&.pf-pop {
+				animation: pfPop 0.26s var(--out);
+			}
 		}
-		.h {
+		.pf-sec {
+			margin-top: 20px;
+		}
+		.pf-sec-t {
+			margin-bottom: 8px;
+			padding-left: 4px;
 			font-size: 13px;
-			line-height: 18px;
-		}
-	}
-	.pf-fn {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		padding: 8px 6px 0;
-		font-size: 12px;
-		line-height: 17px;
-		color: var(--t3);
-		p {
-			margin: 0;
-		}
-	}
-	&.searching .pf-fn {
-		display: none;
-	}
-	/* switch: 51×31 */
-	.pf-sw {
-		width: 51px;
-		height: 31px;
-		.knob {
-			top: 2px;
-			left: 2px;
-			width: 27px;
-			height: 27px;
-		}
-		&.on .knob {
-			transform: translateX(20px);
-		}
-		&.on:active .knob {
-			transform: translateX(20px) scaleX(1.15);
-		}
-		&:active .knob {
-			transform: scaleX(1.15);
-		}
-	}
-	/* a few choices: a full-width 44px segment, its options and plate the outline's full height */
-	.pf-row.stack .pf-seg {
-		height: 44px;
-		border-radius: var(--ctl-r-touch);
-		button {
-			font-size: 14px;
-		}
-	}
-	/* many choices: the value and a chevron, a menu under it */
-	.pf-pick {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		height: 44px;
-		padding: 0 4px 0 12px;
-		border-radius: var(--ctl-r-touch);
-		font-size: 15px;
-		color: var(--t2);
-		.ico {
-			width: 16px;
-			height: 16px;
+			font-weight: 500;
 			color: var(--t3);
 		}
-		&:active {
-			background-color: var(--fill-2);
+		.pf-row {
+			min-height: 64px;
+			padding: 10px 16px;
+			&.stack {
+				flex-direction: column;
+				align-items: stretch;
+				gap: 10px;
+				padding: 12px 16px 14px;
+				.pf-ctl {
+					margin-left: 0;
+				}
+			}
+			&.pf-link:active:not(:has(.pf-step:active)) {
+				background-color: var(--fill-2);
+			}
+			&.pf-flash {
+				animation: pfFlash 0.7s var(--out);
+			}
 		}
-	}
-	/* a stepper: bare − value +, 46px tap halves, the value tappable */
-	.pf-step {
-		height: 44px;
-		box-shadow: none;
-		button {
-			width: 46px;
+		.pf-rows > .pf-row:first-child {
+			border-radius: 12px 12px 0 0;
+		}
+		.pf-rows > .pf-row:last-child {
+			border-radius: 0 0 12px 12px;
+		}
+		.pf-rows > .pf-row:only-child {
+			border-radius: 12px;
+		}
+		.pf-lbl {
+			.t {
+				font-size: 15px;
+			}
+			.h {
+				font-size: 13px;
+				line-height: 18px;
+			}
+		}
+		.pf-fn {
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+			padding: 8px 6px 0;
+			font-size: 12px;
+			line-height: 17px;
+			color: var(--t3);
+			p {
+				margin: 0;
+			}
+		}
+		&.searching .pf-fn {
+			display: none;
+		}
+		/* switch: 51×31 */
+		.pf-sw {
+			width: 51px;
+			height: 31px;
+			.knob {
+				top: 2px;
+				left: 2px;
+				width: 27px;
+				height: 27px;
+			}
+			&.on .knob {
+				transform: translateX(20px);
+			}
+			&.on:active .knob {
+				transform: translateX(20px) scaleX(1.15);
+			}
+			&:active .knob {
+				transform: scaleX(1.15);
+			}
+		}
+		/* a few choices: a full-width 44px segment, its options and plate the outline's full height */
+		.pf-row.stack .pf-seg {
 			height: 44px;
 			border-radius: var(--ctl-r-touch);
-			color: var(--t2);
-			&:hover {
-				background: none;
-			}
-			&:active {
-				background-color: var(--fill-2);
+			button {
+				font-size: 14px;
 			}
 		}
-		.v.tap {
-			display: grid;
-			place-items: center;
-			min-width: 72px;
-			height: 44px;
-		}
-	}
-	.pf-step-in {
-		width: 88px;
-		height: 36px;
-		border: none;
-		border-radius: var(--ctl-r-touch);
-		text-align: center;
-		font-size: 15px;
-		font-variant-numeric: tabular-nums;
-		color: var(--t1);
-		background: var(--bg-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-	}
-	/* a text row: its value, a chevron */
-	.pf-val {
-		max-width: 52vw;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-size: 14px;
-		color: var(--t1);
-		.dim {
-			color: var(--t3);
-		}
-		&.empty {
-			color: var(--t4);
-		}
-	}
-	.pf-chev {
-		display: flex;
-		color: var(--t4);
-		.ico {
-			width: 14px;
-			height: 14px;
-		}
-	}
-	.pf-row.pf-link .pf-ctl {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
-	/* the editor */
-	.pf-edit {
-		.pf-in {
-			height: 44px;
-			font-size: 16px;
-			color: var(--t1);
-		}
-		.pf-pick-s {
+		/* many choices: the value and a chevron, a menu under it */
+		.pf-pick {
 			display: flex;
 			align-items: center;
-			width: 100%;
-			min-height: 48px;
-			text-align: left;
+			gap: 6px;
+			height: 44px;
+			padding: 0 4px 0 12px;
+			border-radius: var(--ctl-r-touch);
 			font-size: 15px;
-			.pf-chk {
-				margin-left: auto;
-				color: var(--accent-ink);
+			color: var(--t2);
+			.ico {
+				width: 16px;
+				height: 16px;
+				color: var(--t3);
 			}
 			&:active {
 				background-color: var(--fill-2);
 			}
 		}
-	}
-	/* search: each section says where it lives, and goes there */
-	.pf-part-h {
-		display: none;
-	}
-	.pf-crumb {
-		display: flex;
-		align-items: center;
-		gap: 2px;
-		min-height: 32px;
-		padding: 0 4px;
-		font-size: 12px;
-		color: var(--t3);
-		.s {
-			color: var(--t4);
+		/* a stepper: bare − value +, 46px tap halves, the value tappable */
+		.pf-step {
+			height: 44px;
+			box-shadow: none;
+			button {
+				width: 46px;
+				height: 44px;
+				border-radius: var(--ctl-r-touch);
+				color: var(--t2);
+				&:hover {
+					background: none;
+				}
+				&:active {
+					background-color: var(--fill-2);
+				}
+			}
+			.v.tap {
+				display: grid;
+				place-items: center;
+				min-width: 72px;
+				height: 44px;
+			}
 		}
-		.ico {
-			width: 12px;
-			height: 12px;
-			margin-left: 2px;
-		}
-		&:active {
+		.pf-step-in {
+			width: 88px;
+			height: 36px;
+			border: none;
+			border-radius: var(--ctl-r-touch);
+			text-align: center;
+			font-size: 15px;
+			font-variant-numeric: tabular-nums;
 			color: var(--t1);
+			background: var(--bg-1);
+			box-shadow: inset 0 0 0 1px var(--l1);
+		}
+		/* a text row: its value, a chevron */
+		.pf-val {
+			max-width: 52vw;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font-size: 14px;
+			color: var(--t1);
+			.dim {
+				color: var(--t3);
+			}
+			&.empty {
+				color: var(--t4);
+			}
+		}
+		.pf-chev {
+			display: flex;
+			color: var(--t4);
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+		}
+		.pf-row.pf-link .pf-ctl {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+		}
+		/* the editor */
+		.pf-edit {
+			.pf-in {
+				height: 44px;
+				font-size: 16px;
+				color: var(--t1);
+			}
+			.pf-pick-s {
+				display: flex;
+				align-items: center;
+				width: 100%;
+				min-height: 48px;
+				text-align: left;
+				font-size: 15px;
+				.pf-chk {
+					margin-left: auto;
+					color: var(--accent-ink);
+				}
+				&:active {
+					background-color: var(--fill-2);
+				}
+			}
+		}
+		/* search: each section says where it lives, and goes there */
+		.pf-part-h {
+			display: none;
+		}
+		.pf-crumb {
+			display: flex;
+			align-items: center;
+			gap: 2px;
+			min-height: 32px;
+			padding: 0 4px;
+			font-size: 12px;
+			color: var(--t3);
+			.s {
+				color: var(--t4);
+			}
+			.ico {
+				width: 12px;
+				height: 12px;
+				margin-left: 2px;
+			}
+			&:active {
+				color: var(--t1);
+			}
+		}
+		.pf-crumb + .pf-sec-t {
+			display: none;
 		}
 	}
-	.pf-crumb + .pf-sec-t {
-		display: none;
-	}
-}
 }
 @keyframes pfIn {
 	from {

@@ -1517,6 +1517,38 @@
 		background: var(--pop-fill);
 		backdrop-filter: var(--pop-filter);
 		-stencil-rim: none;
+	}
+	/* its ink is the glass's, on the parts that still show. On the column it would reach everything
+	   fading out under it, restyled on every focus move for an ink nobody sees. It weighs nothing,
+	   like what a part inherits, and the parts left out here are the ones that fade below */
+	:where(.sf-folded)
+		:where(.sf-col[data-role^='omp.editor'])
+		> :where(
+			:not(
+				[data-role='omp.composer.focus'],
+				[data-role='omp.composer.line'],
+				[data-role='omp.composer.chips'],
+				[data-role='omp.composer.bar'],
+				.sf-editor
+			)
+		),
+	:where(.sf-folded)
+		:where(.sf-row[data-role='omp.composer.bar'])
+		> :where(
+			:not(
+				[data-role='omp.composer.model'],
+				[data-role='omp.composer.effort'],
+				[data-role='omp.composer.mode'],
+				[data-role='omp.composer.rate'],
+				[data-role='omp.composer.extras'],
+				[data-role='omp.composer.send'],
+				[data-role='omp.composer.stop'],
+				[data-role='omp.composer.skip'],
+				.sf-attach,
+				.sf-place,
+				.sf-tags
+			)
+		) {
 		-stencil-vibrancy: primary;
 		--t1: var(--glass-t1);
 		--t2: var(--glass-t2);
@@ -2299,7 +2331,10 @@
 	.sf-overlay[data-role='omp.autocomplete'] .sf-list {
 		--sf-row: 32px;
 	}
-	.sf-layer.sf-short-list .sf-overlay[data-role='omp.autocomplete'] .sf-list > .sf-list-scroll.max {
+	.sf-layer.sf-short-list
+		.sf-overlay[data-role='omp.autocomplete']
+		.sf-list
+		> .sf-list-scroll.max {
 		max-height: calc(var(--sf-popup-rows) * var(--sf-row)) !important;
 	}
 	.sf-overlay[data-role='omp.autocomplete'] .sf-item {

@@ -84,7 +84,9 @@ impl Renderer<'_> {
 			if !self.views.update(self.ui, &view, node) {
 				return false;
 			}
-		} else if !old.same_markup(node) {
+		} else if !old.same_markup(node) || (old != node && self.views.claims(node)) {
+			// A declined node whose content now is one the host draws goes
+			// through `render` anew.
 			return false;
 		}
 		self.update_inner(id, node);

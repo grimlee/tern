@@ -736,8 +736,9 @@ pub enum Request {
 	/// Windows only.
 	SharedHosts,
 	/// A click on button `act` of row `row` of plugin `plugin`'s widget
-	/// `widget`'s card, for the plugin's host half
-	/// ([`WIDGET_ACTION_LEVEL`], fire-and-forget). Windows only.
+	/// `widget`'s card, or the `value` its slider was let go at, for the
+	/// plugin's host half ([`WIDGET_ACTION_LEVEL`], a slider's
+	/// [`WIDGET_SLIDER_LEVEL`], fire-and-forget). Windows only.
 	WidgetAction {
 		/// The plugin's id.
 		plugin: String,
@@ -745,8 +746,10 @@ pub enum Request {
 		widget: String,
 		/// The row's id.
 		row:    String,
-		/// The button's id.
+		/// The button's id (`change` for the row's slider).
 		act:    String,
+		/// The value the row's slider ended on (`None` for a button).
+		value:  Option<f64>,
 	},
 	/// A message from plugin `plugin`'s window half to its host half here
 	/// (`cx.hosts:send`), answered by [`Reply::PluginAnswer`] with `ticket`

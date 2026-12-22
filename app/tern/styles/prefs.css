@@ -17,290 +17,1408 @@
 }
 
 @scope (.pf) {
-/* ---------- a remote tab: under each row's label, the machine it applies at (a tag), or for a setting
+	/* ---------- a remote tab: under each row's label, the machine it applies at (a tag), or for a setting
    each machine keeps, a choice of the two; a host row waits, dimmed and inert, for the host's settings */
-.pf-lbl .tn-at {
-	display: flex;
-	width: max-content;
-	margin-top: 5px;
-}
-.tn-at-tag {
-	padding: 1px 6px;
-	border-radius: 5px;
-	font-size: 11px;
-	font-weight: 500;
-	color: var(--t3);
-	box-shadow: inset 0 0 0 1px var(--l2);
-}
-.pf-row.tn-at-wait .pf-ctl {
-	opacity: 0.45;
-	pointer-events: none;
-}
-
-/* Scheduled tasks share the Hosts page's quiet, hairline-separated rows. */
-.tn-ct-list {
-	list-style: none;
-	padding: 0;
-	margin: 0;
-}
-.tn-ct {
-	padding: 12px;
-	border-bottom: 1px solid var(--l1);
-	.tn-ct-head {
+	.pf-lbl .tn-at {
 		display: flex;
-		align-items: baseline;
-		flex-wrap: wrap;
-		gap: 6px;
-		font-size: 12px;
+		width: max-content;
+		margin-top: 5px;
 	}
-	.tn-ct-title {
-		padding: 0;
-		background: none;
-		color: var(--t1);
-		font-size: 13px;
-		font-weight: 550;
-		text-align: left;
-	}
-	.tn-ct-meta {
+	.tn-at-tag {
+		padding: 1px 6px;
+		border-radius: 5px;
+		font-size: 11px;
+		font-weight: 500;
 		color: var(--t3);
-		font-size: 12px;
-		line-height: 1.5;
-		overflow-wrap: anywhere;
-		margin-top: 3px;
+		box-shadow: inset 0 0 0 1px var(--l2);
 	}
-	.tn-ct-acts {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px;
-		margin-top: 8px;
+	.pf-row.tn-at-wait .pf-ctl {
+		opacity: 0.45;
+		pointer-events: none;
 	}
-	.tn-ct-history {
-		list-style: none;
-		padding: 8px 10px;
-		margin: 8px 0 0;
-		background: var(--bg-1);
-		border-radius: var(--r-ctl);
-		font: 11px/1.6 var(--sans);
-		color: var(--t2);
-		user-select: text;
-		overflow-wrap: anywhere;
-	}
-	.tn-ct-editor {
-		margin-top: 12px;
-		padding-top: 12px;
-		border-top: 1px solid var(--l1);
-	}
-	.tn-ct-field {
-		display: flex;
-		flex-direction: column;
-		gap: 5px;
-		margin-bottom: 10px;
-		color: var(--t2);
-		font-size: 12px;
-		.pf-in,
-		.fld-area,
-		.fld-area::part(input) {
-			width: 100%;
-		}
-		.fld-area::part(input) {
-			height: 64px;
-		}
-	}
-	.tn-ct-error {
-		color: var(--bad-ink);
-		font-size: 12px;
-		user-select: text;
-	}
-}
 
-/* ---------- the window: centered over the stage (so it keeps clear of every layout's tab bar and status line), as wide
+	/* Scheduled tasks share the Hosts page's quiet, hairline-separated rows. */
+	.tn-ct-list {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+	}
+	.tn-ct {
+		padding: 12px;
+		border-bottom: 1px solid var(--l1);
+		.tn-ct-head {
+			display: flex;
+			align-items: baseline;
+			flex-wrap: wrap;
+			gap: 6px;
+			font-size: 12px;
+		}
+		.tn-ct-title {
+			padding: 0;
+			background: none;
+			color: var(--t1);
+			font-size: 13px;
+			font-weight: 550;
+			text-align: left;
+		}
+		.tn-ct-meta {
+			color: var(--t3);
+			font-size: 12px;
+			line-height: 1.5;
+			overflow-wrap: anywhere;
+			margin-top: 3px;
+		}
+		.tn-ct-acts {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 4px;
+			margin-top: 8px;
+		}
+		.tn-ct-history {
+			list-style: none;
+			padding: 8px 10px;
+			margin: 8px 0 0;
+			background: var(--bg-1);
+			border-radius: var(--r-ctl);
+			font: 11px/1.6 var(--sans);
+			color: var(--t2);
+			user-select: text;
+			overflow-wrap: anywhere;
+		}
+		.tn-ct-editor {
+			margin-top: 12px;
+			padding-top: 12px;
+			border-top: 1px solid var(--l1);
+		}
+		.tn-ct-field {
+			display: flex;
+			flex-direction: column;
+			gap: 5px;
+			margin-bottom: 10px;
+			color: var(--t2);
+			font-size: 12px;
+			.pf-in,
+			.fld-area,
+			.fld-area::part(input) {
+				width: 100%;
+			}
+			.fld-area::part(input) {
+				height: 64px;
+			}
+		}
+		.tn-ct-error {
+			color: var(--bad-ink);
+			font-size: 12px;
+			user-select: text;
+		}
+	}
+
+	/* ---------- the window: centered over the stage (so it keeps clear of every layout's tab bar and status line), as wide
    as a settings window wants at the font size (view/prefs mirrors the width and the margin) and as tall, or four fifths
    of a tall stage, short of the stage by a margin; with room (view/prefs sets the kit's .wide) its pages are a labeled
    column, else the icon strip. The dim stays laid out and fades both ways, as the glimpse's does; it lifts while a
    theme is tried on or the window is held see-through (html.tn-pf-try), so the panes show in their true colors */
 }
 @scope (.tn-pf-scrim) {
-:scope {
-	position: absolute;
-	inset: 0;
-	z-index: 30;
-	background: var(--modal-dim);
-	opacity: 0;
-	pointer-events: none;
-	transition: opacity 0.11s var(--ease);
-	&.on {
-		opacity: 1;
-		pointer-events: auto;
-		backdrop-filter: var(--modal-dim-filter);
-		transition: opacity 0.18s var(--ease);
-	}
-	html.tn-pf-try &.on {
+	:scope {
+		position: absolute;
+		inset: 0;
+		z-index: 30;
+		background: var(--modal-dim);
 		opacity: 0;
+		pointer-events: none;
+		transition: opacity 0.11s var(--ease);
+		&.on {
+			opacity: 1;
+			pointer-events: auto;
+			backdrop-filter: var(--modal-dim-filter);
+			transition: opacity 0.18s var(--ease);
+		}
+		html.tn-pf-try &.on {
+			opacity: 0;
+		}
 	}
-}
 }
 @scope (.pf) {
-.tn-stage > :scope {
-	container-type: inline-size;
-	container-name: prefs-sheet;
-	position: absolute;
-	z-index: 31;
-	left: calc(50% - var(--tn-pf-w) / 2);
-	top: calc(50% - var(--tn-pf-h) / 2);
-	width: var(--tn-pf-w);
-	height: var(--tn-pf-h);
-	border-radius: 16px;
-	overflow: hidden;
-	> .pf-nav,
-	> .pf-scroll {
-		zoom: var(--tn-zoom, 1);
+	.tn-stage > :scope {
+		container-type: inline-size;
+		container-name: prefs-sheet;
+		position: absolute;
+		z-index: 31;
+		left: calc(50% - var(--tn-pf-w) / 2);
+		top: calc(50% - var(--tn-pf-h) / 2);
+		width: var(--tn-pf-w);
+		height: var(--tn-pf-h);
+		border-radius: 16px;
+		overflow: hidden;
+		> .pf-nav,
+		> .pf-scroll {
+			zoom: var(--tn-zoom, 1);
+		}
 	}
-}
-/* wherever the sheet hangs (the phone shell lays it over the whole window, phone.css) */
-:scope.sheet {
-	/* a larger font outgrows the strip of page icons: it wraps onto a second line rather than clipping (the
+	/* wherever the sheet hangs (the phone shell lays it over the whole window, phone.css) */
+	:scope.sheet {
+		/* a larger font outgrows the strip of page icons: it wraps onto a second line rather than clipping (the
 	   stage's own sheet keeps one row instead, below) */
-	.pf-groups {
-		flex-wrap: wrap;
-		row-gap: 4px;
-		height: auto;
-		min-height: 36px;
+		.pf-groups {
+			flex-wrap: wrap;
+			row-gap: 4px;
+			height: auto;
+			min-height: 36px;
+		}
+		/* likewise a control wider than the row: a wide field takes the row, a segmented control wraps its options */
+		.pf-ctl {
+			max-width: 100%;
+		}
+		.pf-seg {
+			flex-wrap: wrap;
+			max-width: 100%;
+		}
 	}
-	/* likewise a control wider than the row: a wide field takes the row, a segmented control wraps its options */
-	.pf-ctl {
-		max-width: 100%;
-	}
-	.pf-seg {
-		flex-wrap: wrap;
-		max-width: 100%;
-	}
-}
-/* ---------- the stage's own sheet (the phone shell reparents its stack to <body>; a program's settings sit in
+	/* ---------- the stage's own sheet (the phone shell reparents its stack to <body>; a program's settings sit in
    .sf-prefs under their skin): quiet field rings, a segmented thumb that travels, controls that answer on the
    press and, while it is too narrow for its column of pages, one margin for header, search, strip and cards
    with the pages on one row */
-.tn-stage > :scope.sheet {
-	/* held see-through (view/prefs peek): gone at once, back a little slower */
-	transition: opacity 0.2s var(--out);
-	html.tn-pf-peek & {
-		opacity: 0;
-		transition: opacity 0.12s var(--ease);
-	}
-	/* arrival: the window rises 6px while its glass materializes (the window itself never faded), and its
+	.tn-stage > :scope.sheet {
+		/* held see-through (view/prefs peek): gone at once, back a little slower */
+		transition: opacity 0.2s var(--out);
+		html.tn-pf-peek & {
+			opacity: 0;
+			transition: opacity 0.12s var(--ease);
+		}
+		/* arrival: the window rises 6px while its glass materializes (the window itself never faded), and its
 	   content resolves 40ms behind; short enough for ⌘, */
-	&.on {
-		animation: tnPfIn 0.22s var(--out);
-		> .pf-nav,
-		> .pf-scroll {
-			animation: tnPfFill 0.2s var(--out) 0.04s backwards;
+		&.on {
+			animation: tnPfIn 0.22s var(--out);
+			> .pf-nav,
+			> .pf-scroll {
+				animation: tnPfFill 0.2s var(--out) 0.04s backwards;
+			}
 		}
-	}
-	/* closed (the kit keeps `leaving` on it for the fade): it fades where it stood, with the dim */
-	&.leaving {
-		display: flex;
-		pointer-events: none;
-		animation: tnPfOut 0.12s var(--ease) both;
-	}
-	/* a page chosen from the pages dissolves in place; one reached from the keyboard (search, arrows) just shows */
-	.pf-doc.arrive {
-		animation: tnPfFill 0.1s var(--ease);
-	}
-	.pf-nav:has(:focus-visible) + .pf-scroll .pf-doc.arrive {
-		animation: none;
-	}
-	/* hold to see the panes behind the window: beside the ×, in the header's row or, wide, at the document's corner */
-	.tn-pf-eye {
-		width: 26px;
-		height: 26px;
-		margin-left: auto;
-		color: var(--t3);
-		.ico {
-			width: 14px;
-			height: 14px;
+		/* closed (the kit keeps `leaving` on it for the fade): it fades where it stood, with the dim */
+		&.leaving {
+			display: flex;
+			pointer-events: none;
+			animation: tnPfOut 0.12s var(--ease) both;
 		}
-		& + .pf-close {
-			margin-left: 2px;
+		/* a page chosen from the pages dissolves in place; one reached from the keyboard (search, arrows) just shows */
+		.pf-doc.arrive {
+			animation: tnPfFill 0.1s var(--ease);
 		}
-	}
-	&.wide .tn-pf-eye {
-		position: absolute;
-		top: 15px;
-		right: 38px;
-		z-index: 5;
-		margin: 0;
-	}
-	/* wide: the column of pages is the window's sidebar, a shade off the document like a settings window's, with
+		.pf-nav:has(:focus-visible) + .pf-scroll .pf-doc.arrive {
+			animation: none;
+		}
+		/* hold to see the panes behind the window: beside the ×, in the header's row or, wide, at the document's corner */
+		.tn-pf-eye {
+			width: 26px;
+			height: 26px;
+			margin-left: auto;
+			color: var(--t3);
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+			& + .pf-close {
+				margin-left: 2px;
+			}
+		}
+		&.wide .tn-pf-eye {
+			position: absolute;
+			top: 15px;
+			right: 38px;
+			z-index: 5;
+			margin: 0;
+		}
+		/* wide: the column of pages is the window's sidebar, a shade off the document like a settings window's, with
 	   the build and settings.json at its foot */
-	&.wide > .pf-nav {
+		&.wide > .pf-nav {
+			background: var(--fill-1);
+		}
+		.tn-pf-foot {
+			display: none;
+		}
+		&.wide .tn-pf-foot {
+			display: flex;
+			flex: none;
+			align-items: center;
+			gap: 6px;
+			margin-top: auto;
+			padding: 10px 6px 0;
+			box-shadow: inset 0 1px 0 var(--l1);
+			font-size: 12px;
+			color: var(--t3);
+			.v {
+				flex: 1;
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+				font: 11px var(--sans);
+				font-variant-numeric: tabular-nums;
+			}
+			.btn {
+				height: 22px;
+				padding: 0 7px;
+				gap: 5px;
+				border-radius: 6px;
+				font: 11px var(--sans);
+				color: var(--t3);
+				background: none;
+				box-shadow: none;
+				.ico {
+					width: 12px;
+					height: 12px;
+				}
+				&:hover {
+					color: var(--t1);
+					background: var(--fill-2);
+				}
+			}
+		}
+		/* wide: four themes a row */
+		&.wide .tn-pg {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
+		&:not(.wide) {
+			.pf-nav {
+				--pf-margin: 16px;
+				padding: 8px var(--pf-margin) 0;
+			}
+			/* the bare ×: its glyph, not its hit box, ends on the margin */
+			.pf-close {
+				margin-right: -6px;
+			}
+		}
+		/* focus starts in the search field: a hairline of accent, no glow (the find bar's field) */
+		.pf-search {
+			transition: box-shadow 0.15s var(--ease);
+			&:focus-within {
+				box-shadow: inset 0 0 0 1px var(--accent-ring);
+				transition: box-shadow 0s;
+			}
+		}
+		/* the page strip is one row at every width: the icons give up width evenly down to their glyphs (16px),
+	   and under that (a very large font in a narrow window) the row scrolls sideways, its ends fading in the
+	   sheet's margin */
+		&:not(.wide) {
+			.pf-groups {
+				flex-wrap: nowrap;
+				height: 36px;
+				min-height: 0;
+				margin: 0 calc(-1 * var(--pf-margin));
+				padding: 0 10px;
+				overflow-x: auto;
+				overflow-y: hidden;
+				scrollbar-width: none;
+				scroll-padding: 0 10px;
+				mask-image: linear-gradient(
+					90deg,
+					transparent,
+					#000 10px,
+					#000 calc(100% - 10px),
+					transparent
+				);
+			}
+			/* the groups give their icons to the row itself (so all of them shrink as one line); a group's hairline
+		   hangs before its first icon */
+			.pf-group,
+			.pf-items {
+				display: contents;
+			}
+			.pf-group:not(:first-child) {
+				&::before {
+					display: none;
+				}
+				.nav-row:first-child {
+					margin-left: 13px;
+					&::before {
+						content: '';
+						position: absolute;
+						left: -7px;
+						top: 7px;
+						bottom: 7px;
+						width: 1px;
+						background: var(--l2);
+					}
+				}
+			}
+			.pf-nav .nav-row {
+				flex: 0 1 34px;
+				width: auto;
+				min-width: 16px;
+				/* the underline keeps its 16px whatever the icon's share of the row */
+				&.on::after {
+					left: 50%;
+					right: auto;
+					width: 16px;
+					margin-left: -8px;
+				}
+			}
+		}
+
+		/* rhythm: a row's content starts 10px under its hairline; what wraps under a label (a control, a
+	   full-width field) sits 8px below it; a one-line row is 38px; status rows share the rows' 14px inset */
+		.pf-row {
+			row-gap: 8px;
+			min-height: 38px;
+			&.stack {
+				gap: 8px;
+				padding: 10px 14px 12px;
+			}
+			&.pf-key {
+				min-height: 38px;
+			}
+		}
+		.pf-status {
+			padding: 10px 14px;
+		}
+		/* a card of facts alone: the kit's sheet takes a definition list's top padding (it sits under a row there) */
+		.tn-pf-facts {
+			padding: 12px 14px;
+		}
+
+		/* text fields: the search field's quiet ring, there on the press */
+		.pf-in,
+		.fld-area::part(input) {
+			transition: box-shadow 0.15s var(--ease);
+			&:focus {
+				box-shadow: inset 0 0 0 1px var(--accent-ring);
+				transition: box-shadow 0s;
+			}
+		}
+		.fld {
+			transition: box-shadow 0.15s var(--ease);
+			&:focus-within {
+				box-shadow: inset 0 0 0 1px var(--accent-ring);
+				transition: box-shadow 0s;
+			}
+			&.bad:focus-within {
+				box-shadow: inset 0 0 0 1px var(--bad-ring);
+			}
+		}
+		/* a path field (the git block's picker) is the frame of its inner field: the frame takes the ring */
+		.pp-field {
+			transition: box-shadow 0.15s var(--ease);
+			&:focus-within {
+				box-shadow: inset 0 0 0 1px var(--accent-ring);
+				transition: box-shadow 0s;
+			}
+			> .fld,
+			> .fld:focus-within {
+				box-shadow: none;
+			}
+		}
+	}
+	/* reduced motion: the window and its content come in on one short fade, never a blank slab first */
+	@media (prefers-reduced-motion: reduce) {
+		.tn-stage > .pf.sheet.on {
+			animation: tnPfFade 0.15s var(--ease);
+			> .pf-nav,
+			> .pf-scroll {
+				animation: none;
+			}
+		}
+		.tn-stage > .pf.sheet .pf-doc.arrive {
+			animation: none;
+		}
+	}
+	@keyframes tnPfFade {
+		from {
+			opacity: 0;
+		}
+	}
+	@keyframes tnPfIn {
+		from {
+			background-color: transparent;
+			backdrop-filter: none;
+			transform: translateY(6px) scale(0.985);
+		}
+	}
+	@keyframes tnPfFill {
+		from {
+			opacity: 0;
+		}
+	}
+	@keyframes tnPfOut {
+		to {
+			opacity: 0;
+			filter: blur(2px);
+			backdrop-filter: none;
+		}
+	}
+	html.tn-themed .pf.sheet {
 		background: var(--fill-1);
 	}
-	.tn-pf-foot {
+	/* the window's material: the modals' glass and shadow under every theme and layout (after the kit's sheet tints, and
+   a themed sheet's above) */
+	html .tn-stage > .pf.sheet {
+		background: var(--modal-fill);
+		backdrop-filter: var(--modal-filter);
+		box-shadow: var(--modal-shadow);
+		-stencil-backdrop-sense: auto;
+		&:-stencil-backdrop-busy {
+			box-shadow: var(--modal-shadow-busy);
+		}
+	}
+	/* wide: the document's head is no second glass and no slab: it is the window's own face, and only once the page
+   scrolls under it does a scroll edge appear, the kit's soft blur fading in over the first 24px (a scroll-driven edge) */
+	.tn-stage > .pf.sheet.wide {
+		timeline-scope: --tn-pf-doc;
+		.pf-scroll {
+			scroll-timeline-name: --tn-pf-doc;
+			scroll-timeline-axis: block;
+		}
+		.pf-head {
+			animation: tnPfHeadEdge linear both;
+			animation-timeline: --tn-pf-doc;
+			animation-range: 0 24px;
+		}
+	}
+	@keyframes tnPfHeadEdge {
+		from {
+			backdrop-filter: blur(0px);
+		}
+	}
+	/* the form, on the compact tier: one control height, centered on the label block and counted as one title
+   line (a stacked row keeps its label at the left edge, the control under it), hairlines inset to the labels'
+   edge */
+	.tn-stage > .pf.sheet {
+		.pf-row {
+			min-height: 38px;
+		}
+		.pf-row:not(.stack) {
+			align-items: center;
+			> .pf-ctl {
+				margin-block: calc((19.5px - var(--ctl-h, 28px)) / 2);
+			}
+		}
+		.pf-in,
+		.pp-field,
+		.pp-field .fld,
+		.pf-ctl .btn.sm,
+		.pf-ctl select {
+			height: var(--ctl-h, 28px);
+		}
+		.pf-rows > * + * {
+			box-shadow: none;
+			background-image: linear-gradient(var(--l1), var(--l1));
+			background-position: 16px 0;
+			background-size: calc(100% - 32px) 1px;
+			background-repeat: no-repeat;
+		}
+		.pf-mark {
+			box-shadow: inset 0 1px 0 rgb(255 255 255/25%);
+		}
+	}
+
+	.pf-row.tn-color-idle {
 		display: none;
 	}
-	&.wide .tn-pf-foot {
+	.tn-color-settings .tn-op-knob {
+		width: 100%;
+	}
+
+	/* ---------- prompt styles (prompt.rs): each style's name over a sample of its prompt, drawn by the grid's renderer on the
+   terminal's background; the chosen one ringed in accent with a check, like the theme gallery's tiles */
+	.tn-ps {
 		display: flex;
-		flex: none;
+		flex-direction: column;
+		gap: 8px;
+		width: 100%;
+	}
+	.tn-ps-o {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 6px 6px 6px;
+		border-radius: 10px;
+		text-align: left;
+		box-shadow: 0 0 0 1px var(--l1);
+		transition: box-shadow 0.15s var(--ease);
+		&:hover {
+			box-shadow: 0 0 0 1px var(--l4);
+			transition: box-shadow 0s;
+		}
+		&.on {
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+		&:focus-visible {
+			outline: none;
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+		&.on:focus-visible {
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+	}
+	.tn-ps-h {
+		display: flex;
 		align-items: center;
 		gap: 6px;
-		margin-top: auto;
-		padding: 10px 6px 0;
-		box-shadow: inset 0 1px 0 var(--l1);
+		min-width: 0;
+		padding: 0 4px;
 		font-size: 12px;
+		font-weight: 500;
+		color: var(--t2);
+		white-space: nowrap;
+		.cap {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			font-weight: 400;
+			color: var(--t3);
+		}
+		.ico {
+			display: none;
+			flex: none;
+			width: 12px;
+			height: 12px;
+			margin-left: auto;
+			color: var(--accent-ink);
+		}
+		.tn-ps-o.on & {
+			color: var(--t1);
+		}
+	}
+	.tn-ps-o.on .tn-ps-h .ico {
+		display: block;
+	}
+	.tn-ps-sw {
+		container-type: inline-size;
+		container-name: prompt-swatch;
+		display: block;
+		padding: 7px 9px;
+		border-radius: 7px;
+		background: var(--tv-bg);
+		box-shadow: inset 0 0 0 1px var(--l2);
+	}
+	@container prompt-swatch (width < 240px) {
+		.tn-ps-sw > * {
+			font-size: 11.5px;
+		}
+	}
+
+	/* a part's options: side by side while the sheet is wide enough for two samples */
+	.tn-psh {
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: 6px;
+		> .tn-ps-o {
+			flex: 1 1 260px;
+			min-width: 0;
+			gap: 4px;
+			padding: 5px;
+		}
+		.tn-ps-sw {
+			padding: 5px 8px;
+		}
+		/* the short samples (a character, a branch, a path, a time) take two to a line */
+		&[data-part='char'],
+		&[data-part='git'],
+		&[data-part='dir'],
+		&[data-part='clock'] {
+			> .tn-ps-o {
+				flex-basis: 150px;
+			}
+		}
+	}
+	/* the preset's own option of a part says so; the chosen preset says Custom while parts differ from it */
+	.tn-ps-h {
+		.own,
+		.tag {
+			display: none;
+			flex: none;
+			padding: 1px 6px;
+			border-radius: 999px;
+			font-size: 11px;
+			font-weight: 400;
+			line-height: 15px;
+		}
+		.own {
+			color: var(--t3);
+			box-shadow: inset 0 0 0 1px var(--l2);
+		}
+		.tag {
+			color: var(--accent-ink);
+			background: var(--accent-tint);
+		}
+		.tn-ps-o.pre & .own,
+		.tn-ps-o.custom & .tag {
+			display: block;
+		}
+	}
+	/* "Your parts over Classic" and its reset button, over the presets */
+	.tn-pp-state {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		&:empty {
+			display: none;
+		}
+		.cap {
+			flex: 1;
+			min-width: 0;
+			font-size: 12px;
+			color: var(--t3);
+		}
+	}
+	/* the user's own prompt character, under the built-in ones: ringed like a chosen option while it is the one */
+	.tn-pp-own {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 10px;
+		width: 100%;
+		margin-top: 8px;
+		padding: 6px 6px 6px 10px;
+		border-radius: 10px;
+		box-shadow: 0 0 0 1px var(--l1);
+		transition: box-shadow 0.15s var(--ease);
+		.t {
+			font-size: 12px;
+			font-weight: 500;
+			color: var(--t2);
+		}
+		.pf-in {
+			flex: 1;
+			min-width: 120px;
+		}
+		.err {
+			display: none;
+			width: 100%;
+			font-size: 12px;
+			color: var(--bad-ink);
+		}
+		&.on {
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+			.t {
+				color: var(--t1);
+			}
+		}
+		&.bad .err {
+			display: block;
+		}
+	}
+
+	/* ---------- prompt segments (segments.rs): a live preview, the Left and Right lists to reorder, the catalog to add from */
+	.tn-sd {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		width: 100%;
+		min-width: 0;
+		.gone {
+			display: none;
+		}
+		/* the preview scrolls sideways when the bar is wider than the sheet */
+		.tn-sd-pv {
+			overflow-x: auto;
+			overflow-y: hidden;
+			border-radius: 8px;
+			background: var(--bg-3);
+			box-shadow: inset 0 0 0 1px var(--l2);
+		}
+		.tn-sd-sw {
+			background: none;
+			box-shadow: none;
+			border-radius: 0;
+		}
+		.tn-sd-cols {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 8px;
+		}
+		.tn-sd-side {
+			display: flex;
+			flex-direction: column;
+			min-width: 0;
+			padding: 4px;
+			border-radius: 10px;
+			background: var(--bg-1);
+			box-shadow: inset 0 0 0 1px var(--l1);
+		}
+		.tn-sd-sh {
+			display: flex;
+			align-items: baseline;
+			justify-content: space-between;
+			padding: 3px 6px 5px;
+			font-size: 12px;
+			font-weight: 500;
+			color: var(--t2);
+			.n {
+				font-size: 11px;
+				font-weight: 400;
+				color: var(--t3);
+				font-variant-numeric: tabular-nums;
+			}
+		}
+		.tn-sd-list {
+			display: flex;
+			flex-direction: column;
+			gap: 1px;
+			min-height: 36px;
+			max-height: 300px;
+			overflow-y: auto;
+			&.dragging {
+				user-select: none;
+				.tn-sd-it:not(.lifted) {
+					transition: transform 0.18s var(--out);
+				}
+			}
+		}
+		.tn-sd-none {
+			padding: 10px 6px;
+			font-size: 12px;
+			color: var(--t3);
+			text-align: center;
+		}
+		.tn-sd-it {
+			position: relative;
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			min-height: 34px;
+			padding: 2px 6px 2px 4px;
+			border-radius: 7px;
+			cursor: grab;
+			&:hover {
+				background: var(--fill-2);
+			}
+			&:focus-visible {
+				outline: none;
+				box-shadow:
+					inset 0 0 0 1px var(--accent),
+					0 0 0 3px var(--accent-border);
+			}
+			&.lifted {
+				z-index: 2;
+				cursor: grabbing;
+				background: var(--bg-4);
+				box-shadow:
+					0 0 0 1px var(--l2),
+					0 6px 16px rgb(0 0 0/14%);
+			}
+			.tx {
+				display: flex;
+				flex-direction: column;
+				flex: 1;
+				min-width: 0;
+			}
+			.t,
+			.v {
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+			.t {
+				font-size: 13px;
+				line-height: 16px;
+				color: var(--t1);
+			}
+			.v {
+				font-size: 11px;
+				line-height: 14px;
+				color: var(--t3);
+			}
+			/* move and remove float over the row's end while it is hovered or focused, so names keep the width */
+			> button {
+				position: absolute;
+				top: 50%;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				width: 20px;
+				height: 20px;
+				margin-top: -10px;
+				border-radius: 5px;
+				color: var(--t2);
+				background: var(--bg-3);
+				box-shadow: 0 0 0 1px var(--l2);
+				opacity: 0;
+				transition: opacity 0.12s;
+				.ico {
+					width: 12px;
+					height: 12px;
+				}
+				&:hover {
+					color: var(--t1);
+					background: var(--fill-3);
+				}
+			}
+			> .mv {
+				right: 28px;
+			}
+			> .x {
+				right: 4px;
+			}
+			&:hover > button,
+			&:focus-visible > button {
+				opacity: 1;
+			}
+			&.lifted > button {
+				opacity: 0;
+			}
+		}
+		.gl {
+			display: flex;
+			flex: none;
+			align-items: center;
+			justify-content: center;
+			width: 18px;
+			font: 13px/1 var(--mono);
+			color: var(--t2);
+			&.ico-gl .ico {
+				width: 13px;
+				height: 13px;
+				color: var(--t3);
+			}
+		}
+		.tn-sd-find {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			.tn-sd-q {
+				position: relative;
+				flex: 1;
+				min-width: 0;
+				.fld {
+					width: 100%;
+				}
+			}
+			.tn-sd-to {
+				flex: none;
+			}
+		}
+		.tn-sd-catlist {
+			max-height: 340px;
+			margin-top: 8px;
+			padding: 4px;
+			overflow-y: auto;
+			border-radius: 10px;
+			box-shadow: inset 0 0 0 1px var(--l1);
+		}
+		.tn-sd-nomatch {
+			display: none;
+			padding: 14px 8px;
+			font-size: 12px;
+			color: var(--t3);
+			text-align: center;
+		}
+		.tn-sd-catlist.none .tn-sd-nomatch {
+			display: block;
+		}
+		.tn-sd-fam + .tn-sd-fam {
+			margin-top: 6px;
+		}
+		.tn-sd-fh {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			height: 24px;
+			padding: 0 6px;
+			font-size: 12px;
+			font-weight: 500;
+			color: var(--t3);
+			.ico {
+				width: 12px;
+				height: 12px;
+			}
+		}
+		.tn-sd-c {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			padding: 5px 8px 5px 4px;
+			border-radius: 7px;
+			cursor: default;
+			&:hover {
+				background: var(--fill-2);
+			}
+			&:focus-visible {
+				outline: none;
+				box-shadow:
+					inset 0 0 0 1px var(--accent),
+					0 0 0 3px var(--accent-border);
+			}
+			.tx {
+				display: flex;
+				flex-direction: column;
+				flex: 1;
+				min-width: 0;
+			}
+			.t {
+				font-size: 13px;
+				line-height: 17px;
+				font-weight: 500;
+				color: var(--t1);
+				.nm {
+					margin-left: 6px;
+					font-size: 11px;
+					font-weight: 400;
+					color: var(--t4);
+				}
+			}
+			.a {
+				font-size: 12px;
+				line-height: 15px;
+				color: var(--t3);
+			}
+			.at {
+				flex: none;
+				font: 11px/1 var(--sans);
+				color: var(--accent-ink);
+			}
+			&.on {
+				background: var(--row-cur);
+				.at {
+					padding: 3px 6px;
+					border-radius: 999px;
+					background: var(--fill-3);
+				}
+			}
+		}
+		.tn-sd-foot {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			min-height: 26px;
+			.cap {
+				font-size: 12px;
+				color: var(--t3);
+			}
+		}
+	}
+
+	/* ---------- theme gallery: each theme's background, text and hues */
+	.tn-pg {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 8px;
+		padding: 12px;
+		max-height: 392px;
+		overflow-y: auto;
+		/* a tile scrolled to (arrow keys, a preview) lands a gap (8px) from the edge, so four whole rows show and
+	   the rows beyond start exactly outside; rows passing either end by wheel fade instead of being cut */
+		scroll-padding: 8px;
+		mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 8px), transparent);
+	}
+	/* a line of how-to in a section's card: how the rows under it answer the pointer; under the theme gallery it says
+   how the tiles do, tucked under them with no hairline of its own */
+	.pf-rows > .tn-pf-hint {
+		margin: 0;
+		padding: 9px 14px 10px;
+		font-size: 12px;
+		line-height: 16px;
 		color: var(--t3);
-		.v {
+	}
+	.pf-rows > .tn-pg + .tn-pf-hint {
+		padding-top: 2px;
+		box-shadow: none;
+	}
+	.tn-pg-t {
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		padding: 4px 4px 7px;
+		border-radius: 10px;
+		text-align: left;
+		box-shadow: 0 0 0 1px var(--l1);
+		transition:
+			box-shadow 0.15s var(--ease),
+			transform 0.3s var(--out);
+		&:hover {
+			box-shadow: 0 0 0 1px var(--l4);
+			transition:
+				box-shadow 0s,
+				transform 0.3s var(--out);
+		}
+		&:active {
+			transform: scale(0.97);
+			transition: transform 0.1s var(--out);
+		}
+		&.sel {
+			box-shadow:
+				0 0 0 1px var(--accent-ring),
+				0 0 0 4px var(--accent-border);
+		}
+		/* the kept theme: the ring a selected card wears everywhere (peek, Mission Control) */
+		&.on {
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+		&:focus-visible {
+			outline: none;
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+		&.on:focus-visible {
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+	}
+	.tn-pg-sw {
+		display: flex;
+		flex-direction: column;
+		justify-content: space-between;
+		height: 52px;
+		padding: 8px 9px;
+		border-radius: 7px;
+		box-shadow: inset 0 0 0 1px var(--l2);
+	}
+	.tn-pg-fg {
+		font: 600 12px/1 var(--sans);
+	}
+	.tn-pg-dots {
+		display: flex;
+		gap: 4px;
+		i {
+			width: 8px;
+			height: 8px;
+			border-radius: 50%;
+		}
+	}
+	.tn-pg-n {
+		display: flex;
+		align-items: center;
+		gap: 5px;
+		min-width: 0;
+		padding: 0 4px;
+		font-size: 12px;
+		font-weight: 500;
+		color: var(--t2);
+		white-space: nowrap;
+		.nm {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.tn-pg-t.on &,
+		.tn-pg-t.sel & {
+			color: var(--t1);
+		}
+	}
+	.tn-pg-n .ico {
+		display: none;
+		width: 12px;
+		height: 12px;
+		flex: none;
+		color: var(--accent-ink);
+		.tn-pg-t.on & {
+			display: block;
+		}
+	}
+
+	/* ---------- two steppers in one row (Appearance › Padding: across, down), each just its number */
+	.pf-ctl.pair .pf-step .v {
+		min-width: 44px;
+	}
+
+	/* ---------- facts and copyable values */
+	.tn-pf-facts {
+		padding: 14px 16px 14px 16px;
+		dd {
+			user-select: text;
+		}
+	}
+	/* Plugins page: a plugin's status badge beside its switch */
+	.tn-pf-badge {
+		height: 20px;
+		padding: 0 8px;
+		border-radius: 999px;
+		display: inline-flex;
+		align-items: center;
+		font-size: 11px;
+		font-weight: 500;
+		color: var(--t3);
+		background: var(--fill-2);
+		&.ok {
+			color: var(--ok-ink);
+		}
+		&.bad {
+			color: var(--bad-ink);
+		}
+	}
+	.tn-pf-in {
+		flex: 1;
+		min-width: 0;
+	}
+	.tn-pf-val {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+		height: 32px;
+		padding: 0 4px 0 10px;
+		border-radius: 8px;
+		background: var(--bg-1);
+		box-shadow: inset 0 0 0 1px var(--l2);
+		> span {
 			flex: 1;
 			min-width: 0;
 			overflow: hidden;
 			text-overflow: ellipsis;
 			white-space: nowrap;
-			font: 11px var(--sans);
+			font-size: 13px;
+			color: var(--t2);
+			user-select: text;
+		}
+		.icon-btn {
+			width: 26px;
+			height: 26px;
+			.ico {
+				width: 13px;
+				height: 13px;
+			}
+		}
+	}
+
+	/* ---------- hosts */
+	.tn-ph {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		min-height: 54px;
+		padding: 8px 8px 8px 14px;
+		border-radius: 9px;
+		transition: background 0.15s var(--ease);
+		&:hover {
+			background: var(--fill-2);
+			transition: background 0s;
+		}
+		&.off .tn-ph-who {
+			opacity: 0.7;
+		}
+	}
+	.tn-ph-who {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		.t {
+			display: flex;
+			align-items: baseline;
+			gap: 8px;
+			min-width: 0;
+		}
+		.nm {
+			font-size: 13px;
+			font-weight: 550;
+			color: var(--t1);
+		}
+		.dim {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font-size: 12px;
+			color: var(--t4);
+		}
+		.s {
+			font-size: 12px;
+			color: var(--t3);
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			user-select: text;
+		}
+	}
+	.tn-ph-acts {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		.icon-btn {
+			width: 26px;
+			height: 26px;
+			opacity: 0;
+			.ico {
+				width: 13px;
+				height: 13px;
+			}
+		}
+	}
+	/* A quiet or private host's toggle stays in view: it is the row's state. */
+	.tn-ph:hover .tn-ph-acts .icon-btn,
+	.tn-ph-acts .icon-btn:focus-visible,
+	.tn-ph-acts .icon-btn[aria-pressed='true'] {
+		opacity: 1;
+	}
+
+	/* ---------- pinned host keys */
+	.tn-pk {
+		gap: 12px;
+		.tn-pk-host {
+			flex: none;
+			width: 130px;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			color: var(--t1);
+		}
+		.tn-pk-fp {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font-size: 12px;
+			color: var(--t3);
+			user-select: text;
+		}
+	}
+
+	/* ---------- Databases page (prefs/databases.rs): the location folder, file type rows, number and color fields */
+	.pf-db-path {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 12px;
+		color: var(--t2);
+		user-select: text;
+		&.dim {
+			color: var(--t4);
+		}
+	}
+	.pf-db-ft {
+		height: auto;
+		gap: 4px;
+		padding: 8px 6px 8px 8px;
+	}
+	.pf-db-ft-in {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.pf-db-ft {
+		.pf-in {
+			width: 100%;
+			height: 28px;
+		}
+		.icon-btn[disabled] {
+			opacity: 0;
+			pointer-events: none;
+		}
+	}
+	.pf-db-num {
+		width: 110px;
+		text-align: right;
+	}
+	.pf-in.pf-db-bad,
+	.pf-in.pf-db-bad:focus {
+		box-shadow:
+			inset 0 0 0 1px var(--bad),
+			0 0 0 3px var(--bad-border);
+	}
+	.pf-db-color {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		.pf-in {
+			flex: 1;
+			min-width: 0;
+			width: auto;
+		}
+	}
+	.pf-db-sw {
+		flex: none;
+		width: 18px;
+		height: 18px;
+		border-radius: 5px;
+		box-shadow: inset 0 0 0 1px var(--l2);
+		&.none {
+			background: linear-gradient(
+				135deg,
+				transparent 46%,
+				var(--t4) 46%,
+				var(--t4) 54%,
+				transparent 54%
+			);
+		}
+	}
+	.fld-area.pf-db-sql::part(input) {
+		height: 96px;
+	}
+
+	/* ---------- General › Browser extensions (view/webext.rs, macOS): each extension's name and version over what it may
+   do (or how loading went), with its Remove button */
+	.tn-webext-row {
+		> .ico {
+			color: var(--t3);
+		}
+		.tn-webext-t {
+			flex: 1;
+			min-width: 0;
+			display: grid;
+			grid-template-columns: minmax(0, auto) 1fr;
+			column-gap: 6px;
+			row-gap: 2px;
+			align-items: baseline;
+		}
+		.tn-webext-name,
+		.tn-webext-meta {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		.tn-webext-v,
+		.tn-webext-meta {
+			font-size: var(--fs-meta);
+			color: var(--t3);
+		}
+		.tn-webext-v {
 			font-variant-numeric: tabular-nums;
 		}
-		.btn {
-			height: 22px;
-			padding: 0 7px;
-			gap: 5px;
-			border-radius: 6px;
-			font: 11px var(--sans);
-			color: var(--t3);
-			background: none;
-			box-shadow: none;
-			.ico {
-				width: 12px;
-				height: 12px;
+		.tn-webext-meta {
+			grid-column: 1 / -1;
+			&:empty {
+				display: none;
 			}
-			&:hover {
-				color: var(--t1);
-				background: var(--fill-2);
+			&.bad {
+				color: var(--bad-ink);
 			}
 		}
 	}
-	/* wide: four themes a row */
-	&.wide .tn-pg {
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+
+	/* ---------- General › Browser (prefs/pages.rs): the website data profiles the user made, each with its delete button */
+	.pf-web-prof {
+		> .ico {
+			color: var(--t3);
+		}
+		.pf-web-prof-t {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
 	}
-	&:not(.wide) {
+	@container prefs-sheet (width < 712px) {
 		.pf-nav {
 			--pf-margin: 16px;
 			padding: 8px var(--pf-margin) 0;
 		}
-		/* the bare ×: its glyph, not its hit box, ends on the margin */
 		.pf-close {
 			margin-right: -6px;
 		}
-	}
-	/* focus starts in the search field: a hairline of accent, no glow (the find bar's field) */
-	.pf-search {
-		transition: box-shadow 0.15s var(--ease);
-		&:focus-within {
-			box-shadow: inset 0 0 0 1px var(--accent-ring);
-			transition: box-shadow 0s;
-		}
-	}
-	/* the page strip is one row at every width: the icons give up width evenly down to their glyphs (16px),
-	   and under that (a very large font in a narrow window) the row scrolls sideways, its ends fading in the
-	   sheet's margin */
-	&:not(.wide) {
 		.pf-groups {
 			flex-wrap: nowrap;
 			height: 36px;
@@ -319,1137 +1437,19 @@
 				transparent
 			);
 		}
-		/* the groups give their icons to the row itself (so all of them shrink as one line); a group's hairline
-		   hangs before its first icon */
 		.pf-group,
 		.pf-items {
 			display: contents;
 		}
-		.pf-group:not(:first-child) {
-			&::before {
-				display: none;
-			}
-			.nav-row:first-child {
-				margin-left: 13px;
-				&::before {
-					content: '';
-					position: absolute;
-					left: -7px;
-					top: 7px;
-					bottom: 7px;
-					width: 1px;
-					background: var(--l2);
-				}
-			}
-		}
-		.pf-nav .nav-row {
-			flex: 0 1 34px;
-			width: auto;
-			min-width: 16px;
-			/* the underline keeps its 16px whatever the icon's share of the row */
-			&.on::after {
-				left: 50%;
-				right: auto;
-				width: 16px;
-				margin-left: -8px;
-			}
-		}
-	}
-
-	/* rhythm: a row's content starts 10px under its hairline; what wraps under a label (a control, a
-	   full-width field) sits 8px below it; a one-line row is 38px; status rows share the rows' 14px inset */
-	.pf-row {
-		row-gap: 8px;
-		min-height: 38px;
-		&.stack {
-			gap: 8px;
-			padding: 10px 14px 12px;
-		}
-		&.pf-key {
-			min-height: 38px;
-		}
-	}
-	.pf-status {
-		padding: 10px 14px;
-	}
-	/* a card of facts alone: the kit's sheet takes a definition list's top padding (it sits under a row there) */
-	.tn-pf-facts {
-		padding: 12px 14px;
-	}
-
-	/* text fields: the search field's quiet ring, there on the press */
-	.pf-in,
-	.fld-area::part(input) {
-		transition: box-shadow 0.15s var(--ease);
-		&:focus {
-			box-shadow: inset 0 0 0 1px var(--accent-ring);
-			transition: box-shadow 0s;
-		}
-	}
-	.fld {
-		transition: box-shadow 0.15s var(--ease);
-		&:focus-within {
-			box-shadow: inset 0 0 0 1px var(--accent-ring);
-			transition: box-shadow 0s;
-		}
-		&.bad:focus-within {
-			box-shadow: inset 0 0 0 1px var(--bad-ring);
-		}
-	}
-	/* a path field (the git block's picker) is the frame of its inner field: the frame takes the ring */
-	.pp-field {
-		transition: box-shadow 0.15s var(--ease);
-		&:focus-within {
-			box-shadow: inset 0 0 0 1px var(--accent-ring);
-			transition: box-shadow 0s;
-		}
-		> .fld,
-		> .fld:focus-within {
-			box-shadow: none;
-		}
-	}
-}
-/* reduced motion: the window and its content come in on one short fade, never a blank slab first */
-@media (prefers-reduced-motion: reduce) {
-	.tn-stage > .pf.sheet.on {
-		animation: tnPfFade 0.15s var(--ease);
-		> .pf-nav,
-		> .pf-scroll {
-			animation: none;
-		}
-	}
-	.tn-stage > .pf.sheet .pf-doc.arrive {
-		animation: none;
-	}
-}
-@keyframes tnPfFade {
-	from {
-		opacity: 0;
-	}
-}
-@keyframes tnPfIn {
-	from {
-		background-color: transparent;
-		backdrop-filter: none;
-		transform: translateY(6px) scale(0.985);
-	}
-}
-@keyframes tnPfFill {
-	from {
-		opacity: 0;
-	}
-}
-@keyframes tnPfOut {
-	to {
-		opacity: 0;
-		filter: blur(2px);
-		backdrop-filter: none;
-	}
-}
-html.tn-themed .pf.sheet {
-	background: var(--fill-1);
-}
-/* the window's material: the modals' glass and shadow under every theme and layout (after the kit's sheet tints, and
-   a themed sheet's above) */
-html .tn-stage > .pf.sheet {
-	background: var(--modal-fill);
-	backdrop-filter: var(--modal-filter);
-	box-shadow: var(--modal-shadow);
-	-stencil-backdrop-sense: auto;
-	&:-stencil-backdrop-busy {
-		box-shadow: var(--modal-shadow-busy);
-	}
-}
-/* wide: the document's head is no second glass and no slab: it is the window's own face, and only once the page
-   scrolls under it does a scroll edge appear, the kit's soft blur fading in over the first 24px (a scroll-driven edge) */
-.tn-stage > .pf.sheet.wide {
-	timeline-scope: --tn-pf-doc;
-	.pf-scroll {
-		scroll-timeline-name: --tn-pf-doc;
-		scroll-timeline-axis: block;
-	}
-	.pf-head {
-		animation: tnPfHeadEdge linear both;
-		animation-timeline: --tn-pf-doc;
-		animation-range: 0 24px;
-	}
-}
-@keyframes tnPfHeadEdge {
-	from {
-		backdrop-filter: blur(0px);
-	}
-}
-/* the form, on the compact tier: one control height, centered on the label block and counted as one title
-   line (a stacked row keeps its label at the left edge, the control under it), hairlines inset to the labels'
-   edge */
-.tn-stage > .pf.sheet {
-	.pf-row {
-		min-height: 38px;
-	}
-	.pf-row:not(.stack) {
-		align-items: center;
-		> .pf-ctl {
-			margin-block: calc((19.5px - var(--ctl-h, 28px)) / 2);
-		}
-	}
-	.pf-in,
-	.pp-field,
-	.pp-field .fld,
-	.pf-ctl .btn.sm,
-	.pf-ctl select {
-		height: var(--ctl-h, 28px);
-	}
-	.pf-rows > * + * {
-		box-shadow: none;
-		background-image: linear-gradient(var(--l1), var(--l1));
-		background-position: 16px 0;
-		background-size: calc(100% - 32px) 1px;
-		background-repeat: no-repeat;
-	}
-	.pf-mark {
-		box-shadow: inset 0 1px 0 rgb(255 255 255/25%);
-	}
-}
-
-.pf-row.tn-color-idle {
-	display: none;
-}
-.tn-color-settings .tn-op-knob {
-	width: 100%;
-}
-
-/* ---------- prompt styles (prompt.rs): each style's name over a sample of its prompt, drawn by the grid's renderer on the
-   terminal's background; the chosen one ringed in accent with a check, like the theme gallery's tiles */
-.tn-ps {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	width: 100%;
-}
-.tn-ps-o {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	padding: 6px 6px 6px;
-	border-radius: 10px;
-	text-align: left;
-	box-shadow: 0 0 0 1px var(--l1);
-	transition: box-shadow 0.15s var(--ease);
-	&:hover {
-		box-shadow: 0 0 0 1px var(--l4);
-		transition: box-shadow 0s;
-	}
-	&.on {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-	&:focus-visible {
-		outline: none;
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-	&.on:focus-visible {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-}
-.tn-ps-h {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	min-width: 0;
-	padding: 0 4px;
-	font-size: 12px;
-	font-weight: 500;
-	color: var(--t2);
-	white-space: nowrap;
-	.cap {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		font-weight: 400;
-		color: var(--t3);
-	}
-	.ico {
-		display: none;
-		flex: none;
-		width: 12px;
-		height: 12px;
-		margin-left: auto;
-		color: var(--accent-ink);
-	}
-	.tn-ps-o.on & {
-		color: var(--t1);
-	}
-}
-.tn-ps-o.on .tn-ps-h .ico {
-	display: block;
-}
-.tn-ps-sw {
-	container-type: inline-size;
-	container-name: prompt-swatch;
-	display: block;
-	padding: 7px 9px;
-	border-radius: 7px;
-	background: var(--tv-bg);
-	box-shadow: inset 0 0 0 1px var(--l2);
-}
-@container prompt-swatch (width < 240px) {
-	.tn-ps-sw > * {
-		font-size: 11.5px;
-	}
-}
-
-/* a part's options: side by side while the sheet is wide enough for two samples */
-.tn-psh {
-	flex-direction: row;
-	flex-wrap: wrap;
-	gap: 6px;
-	> .tn-ps-o {
-		flex: 1 1 260px;
-		min-width: 0;
-		gap: 4px;
-		padding: 5px;
-	}
-	.tn-ps-sw {
-		padding: 5px 8px;
-	}
-	/* the short samples (a character, a branch, a path, a time) take two to a line */
-	&[data-part='char'],
-	&[data-part='git'],
-	&[data-part='dir'],
-	&[data-part='clock'] {
-		> .tn-ps-o {
-			flex-basis: 150px;
-		}
-	}
-}
-/* the preset's own option of a part says so; the chosen preset says Custom while parts differ from it */
-.tn-ps-h {
-	.own,
-	.tag {
-		display: none;
-		flex: none;
-		padding: 1px 6px;
-		border-radius: 999px;
-		font-size: 11px;
-		font-weight: 400;
-		line-height: 15px;
-	}
-	.own {
-		color: var(--t3);
-		box-shadow: inset 0 0 0 1px var(--l2);
-	}
-	.tag {
-		color: var(--accent-ink);
-		background: var(--accent-tint);
-	}
-	.tn-ps-o.pre & .own,
-	.tn-ps-o.custom & .tag {
-		display: block;
-	}
-}
-/* "Your parts over Classic" and its reset button, over the presets */
-.tn-pp-state {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	&:empty {
-		display: none;
-	}
-	.cap {
-		flex: 1;
-		min-width: 0;
-		font-size: 12px;
-		color: var(--t3);
-	}
-}
-/* the user's own prompt character, under the built-in ones: ringed like a chosen option while it is the one */
-.tn-pp-own {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 6px 10px;
-	width: 100%;
-	margin-top: 8px;
-	padding: 6px 6px 6px 10px;
-	border-radius: 10px;
-	box-shadow: 0 0 0 1px var(--l1);
-	transition: box-shadow 0.15s var(--ease);
-	.t {
-		font-size: 12px;
-		font-weight: 500;
-		color: var(--t2);
-	}
-	.pf-in {
-		flex: 1;
-		min-width: 120px;
-	}
-	.err {
-		display: none;
-		width: 100%;
-		font-size: 12px;
-		color: var(--bad-ink);
-	}
-	&.on {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-		.t {
-			color: var(--t1);
-		}
-	}
-	&.bad .err {
-		display: block;
-	}
-}
-
-/* ---------- prompt segments (segments.rs): a live preview, the Left and Right lists to reorder, the catalog to add from */
-.tn-sd {
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-	width: 100%;
-	min-width: 0;
-	.gone {
-		display: none;
-	}
-	/* the preview scrolls sideways when the bar is wider than the sheet */
-	.tn-sd-pv {
-		overflow-x: auto;
-		overflow-y: hidden;
-		border-radius: 8px;
-		background: var(--bg-3);
-		box-shadow: inset 0 0 0 1px var(--l2);
-	}
-	.tn-sd-sw {
-		background: none;
-		box-shadow: none;
-		border-radius: 0;
-	}
-	.tn-sd-cols {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 8px;
-	}
-	.tn-sd-side {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-		padding: 4px;
-		border-radius: 10px;
-		background: var(--bg-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-	}
-	.tn-sd-sh {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		padding: 3px 6px 5px;
-		font-size: 12px;
-		font-weight: 500;
-		color: var(--t2);
-		.n {
-			font-size: 11px;
-			font-weight: 400;
-			color: var(--t3);
-			font-variant-numeric: tabular-nums;
-		}
-	}
-	.tn-sd-list {
-		display: flex;
-		flex-direction: column;
-		gap: 1px;
-		min-height: 36px;
-		max-height: 300px;
-		overflow-y: auto;
-		&.dragging {
-			user-select: none;
-			.tn-sd-it:not(.lifted) {
-				transition: transform 0.18s var(--out);
-			}
-		}
-	}
-	.tn-sd-none {
-		padding: 10px 6px;
-		font-size: 12px;
-		color: var(--t3);
-		text-align: center;
-	}
-	.tn-sd-it {
-		position: relative;
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		min-height: 34px;
-		padding: 2px 6px 2px 4px;
-		border-radius: 7px;
-		cursor: grab;
-		&:hover {
-			background: var(--fill-2);
-		}
-		&:focus-visible {
-			outline: none;
-			box-shadow:
-				inset 0 0 0 1px var(--accent),
-				0 0 0 3px var(--accent-border);
-		}
-		&.lifted {
-			z-index: 2;
-			cursor: grabbing;
-			background: var(--bg-4);
-			box-shadow:
-				0 0 0 1px var(--l2),
-				0 6px 16px rgb(0 0 0/14%);
-		}
-		.tx {
-			display: flex;
-			flex-direction: column;
-			flex: 1;
-			min-width: 0;
-		}
-		.t,
-		.v {
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-		.t {
-			font-size: 13px;
-			line-height: 16px;
-			color: var(--t1);
-		}
-		.v {
-			font-size: 11px;
-			line-height: 14px;
-			color: var(--t3);
-		}
-		/* move and remove float over the row's end while it is hovered or focused, so names keep the width */
-		> button {
-			position: absolute;
-			top: 50%;
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			width: 20px;
-			height: 20px;
-			margin-top: -10px;
-			border-radius: 5px;
-			color: var(--t2);
-			background: var(--bg-3);
-			box-shadow: 0 0 0 1px var(--l2);
-			opacity: 0;
-			transition: opacity 0.12s;
-			.ico {
-				width: 12px;
-				height: 12px;
-			}
-			&:hover {
-				color: var(--t1);
-				background: var(--fill-3);
-			}
-		}
-		> .mv {
-			right: 28px;
-		}
-		> .x {
-			right: 4px;
-		}
-		&:hover > button,
-		&:focus-visible > button {
-			opacity: 1;
-		}
-		&.lifted > button {
-			opacity: 0;
-		}
-	}
-	.gl {
-		display: flex;
-		flex: none;
-		align-items: center;
-		justify-content: center;
-		width: 18px;
-		font: 13px/1 var(--mono);
-		color: var(--t2);
-		&.ico-gl .ico {
-			width: 13px;
-			height: 13px;
-			color: var(--t3);
-		}
-	}
-	.tn-sd-find {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		.tn-sd-q {
-			position: relative;
-			flex: 1;
-			min-width: 0;
-			.fld {
-				width: 100%;
-			}
-		}
-		.tn-sd-to {
-			flex: none;
-		}
-	}
-	.tn-sd-catlist {
-		max-height: 340px;
-		margin-top: 8px;
-		padding: 4px;
-		overflow-y: auto;
-		border-radius: 10px;
-		box-shadow: inset 0 0 0 1px var(--l1);
-	}
-	.tn-sd-nomatch {
-		display: none;
-		padding: 14px 8px;
-		font-size: 12px;
-		color: var(--t3);
-		text-align: center;
-	}
-	.tn-sd-catlist.none .tn-sd-nomatch {
-		display: block;
-	}
-	.tn-sd-fam + .tn-sd-fam {
-		margin-top: 6px;
-	}
-	.tn-sd-fh {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		height: 24px;
-		padding: 0 6px;
-		font-size: 12px;
-		font-weight: 500;
-		color: var(--t3);
-		.ico {
-			width: 12px;
-			height: 12px;
-		}
-	}
-	.tn-sd-c {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 5px 8px 5px 4px;
-		border-radius: 7px;
-		cursor: default;
-		&:hover {
-			background: var(--fill-2);
-		}
-		&:focus-visible {
-			outline: none;
-			box-shadow:
-				inset 0 0 0 1px var(--accent),
-				0 0 0 3px var(--accent-border);
-		}
-		.tx {
-			display: flex;
-			flex-direction: column;
-			flex: 1;
-			min-width: 0;
-		}
-		.t {
-			font-size: 13px;
-			line-height: 17px;
-			font-weight: 500;
-			color: var(--t1);
-			.nm {
-				margin-left: 6px;
-				font-size: 11px;
-				font-weight: 400;
-				color: var(--t4);
-			}
-		}
-		.a {
-			font-size: 12px;
-			line-height: 15px;
-			color: var(--t3);
-		}
-		.at {
-			flex: none;
-			font: 11px/1 var(--sans);
-			color: var(--accent-ink);
-		}
-		&.on {
-			background: var(--row-cur);
-			.at {
-				padding: 3px 6px;
-				border-radius: 999px;
-				background: var(--fill-3);
-			}
-		}
-	}
-	.tn-sd-foot {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		min-height: 26px;
-		.cap {
-			font-size: 12px;
-			color: var(--t3);
-		}
-	}
-}
-
-/* ---------- theme gallery: each theme's background, text and hues */
-.tn-pg {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 8px;
-	padding: 12px;
-	max-height: 392px;
-	overflow-y: auto;
-	/* a tile scrolled to (arrow keys, a preview) lands a gap (8px) from the edge, so four whole rows show and
-	   the rows beyond start exactly outside; rows passing either end by wheel fade instead of being cut */
-	scroll-padding: 8px;
-	mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 8px), transparent);
-}
-/* a line of how-to in a section's card: how the rows under it answer the pointer; under the theme gallery it says
-   how the tiles do, tucked under them with no hairline of its own */
-.pf-rows > .tn-pf-hint {
-	margin: 0;
-	padding: 9px 14px 10px;
-	font-size: 12px;
-	line-height: 16px;
-	color: var(--t3);
-}
-.pf-rows > .tn-pg + .tn-pf-hint {
-	padding-top: 2px;
-	box-shadow: none;
-}
-.tn-pg-t {
-	display: flex;
-	flex-direction: column;
-	gap: 7px;
-	padding: 4px 4px 7px;
-	border-radius: 10px;
-	text-align: left;
-	box-shadow: 0 0 0 1px var(--l1);
-	transition:
-		box-shadow 0.15s var(--ease),
-		transform 0.3s var(--out);
-	&:hover {
-		box-shadow: 0 0 0 1px var(--l4);
-		transition:
-			box-shadow 0s,
-			transform 0.3s var(--out);
-	}
-	&:active {
-		transform: scale(0.97);
-		transition: transform 0.1s var(--out);
-	}
-	&.sel {
-		box-shadow:
-			0 0 0 1px var(--accent-ring),
-			0 0 0 4px var(--accent-border);
-	}
-	/* the kept theme: the ring a selected card wears everywhere (peek, Mission Control) */
-	&.on {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-	&:focus-visible {
-		outline: none;
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-	&.on:focus-visible {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-}
-.tn-pg-sw {
-	display: flex;
-	flex-direction: column;
-	justify-content: space-between;
-	height: 52px;
-	padding: 8px 9px;
-	border-radius: 7px;
-	box-shadow: inset 0 0 0 1px var(--l2);
-}
-.tn-pg-fg {
-	font: 600 12px/1 var(--sans);
-}
-.tn-pg-dots {
-	display: flex;
-	gap: 4px;
-	i {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-	}
-}
-.tn-pg-n {
-	display: flex;
-	align-items: center;
-	gap: 5px;
-	min-width: 0;
-	padding: 0 4px;
-	font-size: 12px;
-	font-weight: 500;
-	color: var(--t2);
-	white-space: nowrap;
-	.nm {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.tn-pg-t.on &,
-	.tn-pg-t.sel & {
-		color: var(--t1);
-	}
-}
-.tn-pg-n .ico {
-	display: none;
-	width: 12px;
-	height: 12px;
-	flex: none;
-	color: var(--accent-ink);
-	.tn-pg-t.on & {
-		display: block;
-	}
-}
-
-/* ---------- two steppers in one row (Appearance › Padding: across, down), each just its number */
-.pf-ctl.pair .pf-step .v {
-	min-width: 44px;
-}
-
-/* ---------- facts and copyable values */
-.tn-pf-facts {
-	padding: 14px 16px 14px 16px;
-	dd {
-		user-select: text;
-	}
-}
-/* Plugins page: a plugin's status badge beside its switch */
-.tn-pf-badge {
-	height: 20px;
-	padding: 0 8px;
-	border-radius: 999px;
-	display: inline-flex;
-	align-items: center;
-	font-size: 11px;
-	font-weight: 500;
-	color: var(--t3);
-	background: var(--fill-2);
-	&.ok {
-		color: var(--ok-ink);
-	}
-	&.bad {
-		color: var(--bad-ink);
-	}
-}
-.tn-pf-in {
-	flex: 1;
-	min-width: 0;
-}
-.tn-pf-val {
-	flex: 1;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	min-width: 0;
-	height: 32px;
-	padding: 0 4px 0 10px;
-	border-radius: 8px;
-	background: var(--bg-1);
-	box-shadow: inset 0 0 0 1px var(--l2);
-	> span {
-		flex: 1;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-size: 13px;
-		color: var(--t2);
-		user-select: text;
-	}
-	.icon-btn {
-		width: 26px;
-		height: 26px;
-		.ico {
-			width: 13px;
-			height: 13px;
-		}
-	}
-}
-
-/* ---------- hosts */
-.tn-ph {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	min-height: 54px;
-	padding: 8px 8px 8px 14px;
-	border-radius: 9px;
-	transition: background 0.15s var(--ease);
-	&:hover {
-		background: var(--fill-2);
-		transition: background 0s;
-	}
-	&.off .tn-ph-who {
-		opacity: 0.7;
-	}
-}
-.tn-ph-who {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	.t {
-		display: flex;
-		align-items: baseline;
-		gap: 8px;
-		min-width: 0;
-	}
-	.nm {
-		font-size: 13px;
-		font-weight: 550;
-		color: var(--t1);
-	}
-	.dim {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-size: 12px;
-		color: var(--t4);
-	}
-	.s {
-		font-size: 12px;
-		color: var(--t3);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		user-select: text;
-	}
-}
-.tn-ph-acts {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	.icon-btn {
-		width: 26px;
-		height: 26px;
-		opacity: 0;
-		.ico {
-			width: 13px;
-			height: 13px;
-		}
-	}
-}
-/* A quiet or private host's toggle stays in view: it is the row's state. */
-.tn-ph:hover .tn-ph-acts .icon-btn,
-.tn-ph-acts .icon-btn:focus-visible,
-.tn-ph-acts .icon-btn[aria-pressed='true'] {
-	opacity: 1;
-}
-
-/* ---------- pinned host keys */
-.tn-pk {
-	gap: 12px;
-	.tn-pk-host {
-		flex: none;
-		width: 130px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		color: var(--t1);
-	}
-	.tn-pk-fp {
-		flex: 1;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-size: 12px;
-		color: var(--t3);
-		user-select: text;
-	}
-}
-
-/* ---------- Databases page (prefs/databases.rs): the location folder, file type rows, number and color fields */
-.pf-db-path {
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 12px;
-	color: var(--t2);
-	user-select: text;
-	&.dim {
-		color: var(--t4);
-	}
-}
-.pf-db-ft {
-	height: auto;
-	gap: 4px;
-	padding: 8px 6px 8px 8px;
-}
-.pf-db-ft-in {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-}
-.pf-db-ft {
-	.pf-in {
-		width: 100%;
-		height: 28px;
-	}
-	.icon-btn[disabled] {
-		opacity: 0;
-		pointer-events: none;
-	}
-}
-.pf-db-num {
-	width: 110px;
-	text-align: right;
-}
-.pf-in.pf-db-bad,
-.pf-in.pf-db-bad:focus {
-	box-shadow:
-		inset 0 0 0 1px var(--bad),
-		0 0 0 3px var(--bad-border);
-}
-.pf-db-color {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	.pf-in {
-		flex: 1;
-		min-width: 0;
-		width: auto;
-	}
-}
-.pf-db-sw {
-	flex: none;
-	width: 18px;
-	height: 18px;
-	border-radius: 5px;
-	box-shadow: inset 0 0 0 1px var(--l2);
-	&.none {
-		background: linear-gradient(
-			135deg,
-			transparent 46%,
-			var(--t4) 46%,
-			var(--t4) 54%,
-			transparent 54%
-		);
-	}
-}
-.fld-area.pf-db-sql::part(input) {
-	height: 96px;
-}
-
-/* ---------- General › Browser extensions (view/webext.rs, macOS): each extension's name and version over what it may
-   do (or how loading went), with its Remove button */
-.tn-webext-row {
-	> .ico {
-		color: var(--t3);
-	}
-	.tn-webext-t {
-		flex: 1;
-		min-width: 0;
-		display: grid;
-		grid-template-columns: minmax(0, auto) 1fr;
-		column-gap: 6px;
-		row-gap: 2px;
-		align-items: baseline;
-	}
-	.tn-webext-name,
-	.tn-webext-meta {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.tn-webext-v,
-	.tn-webext-meta {
-		font-size: var(--fs-meta);
-		color: var(--t3);
-	}
-	.tn-webext-v {
-		font-variant-numeric: tabular-nums;
-	}
-	.tn-webext-meta {
-		grid-column: 1 / -1;
-		&:empty {
+		.tn-pf-foot {
 			display: none;
 		}
-		&.bad {
-			color: var(--bad-ink);
+		.tn-pf-eye {
+			position: static;
+			margin: 0 0 0 auto;
+		}
+		.tn-pg {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 	}
-}
-
-/* ---------- General › Browser (prefs/pages.rs): the website data profiles the user made, each with its delete button */
-.pf-web-prof {
-	> .ico {
-		color: var(--t3);
-	}
-	.pf-web-prof-t {
-		flex: 1;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-}
-@container prefs-sheet (width < 712px) {
-	.pf-nav {
-		--pf-margin: 16px;
-		padding: 8px var(--pf-margin) 0;
-	}
-	.pf-close {
-		margin-right: -6px;
-	}
-	.pf-groups {
-		flex-wrap: nowrap;
-		height: 36px;
-		min-height: 0;
-		margin: 0 calc(-1 * var(--pf-margin));
-		padding: 0 10px;
-		overflow-x: auto;
-		overflow-y: hidden;
-		scrollbar-width: none;
-		scroll-padding: 0 10px;
-		mask-image: linear-gradient(
-			90deg,
-			transparent,
-			#000 10px,
-			#000 calc(100% - 10px),
-			transparent
-		);
-	}
-	.pf-group,
-	.pf-items {
-		display: contents;
-	}
-	.tn-pf-foot {
-		display: none;
-	}
-	.tn-pf-eye {
-		position: static;
-		margin: 0 0 0 auto;
-	}
-	.tn-pg {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-	}
-}
 }

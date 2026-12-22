@@ -1,0 +1,14 @@
+# A plugin's own icon in phone search: with the repository's fixtures loaded, "say hi" finds the
+# hello plugin's command wearing the package's icons/hello.svg.
+size 390 844 3
+phone
+home-indicator 34
+ready
+plugins fixtures
+click .ph-menu
+wait 600
+click .dw-search
+wait 300
+type "say hi"
+wait 300
+shot phone-plugin-search

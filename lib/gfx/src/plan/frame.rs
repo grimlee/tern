@@ -91,6 +91,11 @@ impl Canvas {
 		// Glyph keys and bearings are baked at the frame's device density
 		// (a fragment's canvas may raster below it, like a scaled layer).
 		surf.glyph_scale = device_scale;
+		#[cfg(windows)]
+		{
+			surf.lcd = scale == device_scale && window.is_none_or(|w| w.lcd);
+			surf.lcd_opaque = (surf.lcd && c.0[3] == 1.0).then_some(surf.bounds);
+		}
 		self.damage.root_reads.clear();
 		self.surfaces.read_mid.clear();
 		self.surfaces.read_mid.push(false);
@@ -399,6 +404,10 @@ impl Canvas {
 				.push(Seg::Draws(std::mem::take(&mut self.leaves.draws)));
 			surf.pending = None;
 			let missing = self.bufs.missing;
+			#[cfg(windows)]
+			{
+				surf.lcd_opaque = d.lcd_opaque;
+			}
 			self.plan_leaf(cx.scene.command(d.at), sh, surf, d.at);
 			std::mem::swap(&mut surf.clips, &mut self.leaves.clips[d.clips]);
 			surf.pending = None;
@@ -604,6 +613,10 @@ impl Canvas {
 			bounds: Rect::from_origin_size(origin, Size::new(size[0] / scale, size[1] / scale)),
 			globals,
 			clear,
+			#[cfg(windows)]
+			lcd: false,
+			#[cfg(windows)]
+			lcd_opaque: None,
 			clips: Vec::new(),
 			segs: Vec::new(),
 			depth,
@@ -665,6 +678,10 @@ impl Canvas {
 			let (scene, cmd) = read(at);
 			*cursor += 1;
 			surf.pending = None;
+			#[cfg(windows)]
+			if surf.lcd {
+				self.track_lcd_background(surf, scene, cmd);
+			}
 			match cmd {
 				Cmd::PopLayer => {
 					if !top {
@@ -674,6 +691,10 @@ impl Canvas {
 				Cmd::PushLayer(layer) => {
 					let layer = sh.slots.resolve(scene.data.layer(*layer));
 					self.plan_layer(cx, sh, cursor, surf, &layer, top);
+					#[cfg(windows)]
+					if layer.blend != BlendMode::Normal || layer.reads_backdrop() {
+						surf.lcd_opaque = None;
+					}
 				},
 				Cmd::PushClip(rect, radii) => self.push_clip(surf, moved(rect), *radii),
 				Cmd::PopClip => {
@@ -710,7 +731,8 @@ impl Canvas {
 				_ => self.plan_leaf((scene, cmd), sh, surf, at),
 			}
 			if !matches!(cmd, Cmd::PushLayer(_) | Cmd::Fragment { .. }) {
-				self.finish_item(sh, surf, self.damage.hashes.cmd[at]);
+				let hash = super::prims::lcd_hash(self.damage.hashes.cmd[at], surf, cmd);
+				self.finish_item(sh, surf, hash);
 			}
 		}
 	}

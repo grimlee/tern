@@ -172,6 +172,15 @@ def _ksi_setup(rc_file, ctx):
 			if w and w[0] == "diff" and ext_diff(w[1:]):
 				return []
 			return [("GIT_PAGER", "cat")] if w and w[0] in paged else []
+		if prog == "jj":
+			jj_valued = ("-R", "--repository", "--at-op", "--at-operation", "--config", "--config-file", "--color")
+			while w and w[0].startswith("-"):
+				if w[0] == "--":
+					w.pop(0)
+					break
+				if w.pop(0) in jj_valued and w:
+					w.pop(0)
+			return [("JJ_PAGER", "cat")] if w and w[0] in ("st", "status", "log", "diff") else []
 		if prog == "docker":
 			building = w[:1] == ["build"] or (w[:1] in (["compose"], ["buildx"]) and w[1:2] == ["build"])
 			return [("BUILDKIT_PROGRESS", "plain")] if building else []
@@ -334,7 +343,7 @@ def _ksi_setup(rc_file, ctx):
 	# through `tern acp`.
 	tern = str(env.get("TERN_ACP", ""))
 	if tern and shutil.which(tern):
-		for cli in ("claude", "codex", "copilot", "agy"):
+		for cli in ("claude", "codex", "copilot", "agy", "vibe"):
 			if cli not in XSH.aliases:
 				XSH.aliases[cli] = [tern, "acp", f"--typed={cli}"]
 

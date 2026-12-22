@@ -5985,6 +5985,9 @@ vi = "không có plugin {id} trong {value_2}"
 zh-Hans = "{value_2} 中没有插件 {id}"
 zh-Hant = "{value_2} 中沒有外掛 {id}"
 
+[cli.plugins_cli.no_scenarios]
+en = "no scenarios in {path}"
+
 [cli.plugins_cx_actions.unknown_action]
 en = "Unknown action `{id}`."
 ar = "الإجراء `{id}` غير معروف."
@@ -7965,6 +7968,18 @@ vi = "return cx.db:query({id}, 'SELECT a FROM t')"
 zh-Hans = "return cx.db:query({id}, 'SELECT a FROM t')"
 zh-Hant = "return cx.db:query({id}, 'SELECT a FROM t')"
 
+[cli.plugins_cx_lsp.not_granted]
+en = "lsp capability not granted"
+
+[cli.plugins_cx_lsp.absolute_path]
+en = "path must be an absolute path"
+
+[cli.plugins_cx_lsp.position]
+en = "line and col must be integers starting at 1"
+
+[cli.plugins_cx_lsp.timeout]
+en = "timeout: language server query timed out"
+
 [cli.plugins_cx_docs.line_is_one_based]
 en = "line is one-based"
 ar = "يبدأ ترقيم line من 1"
@@ -9269,6 +9284,9 @@ ur = "git ریپوزٹری لوڈ کرنے کا مقررہ وقت ختم ہو گ
 vi = "quá thời gian tải kho lưu trữ git"
 zh-Hans = "加载 Git 仓库超时"
 zh-Hant = "載入 Git 儲存庫逾時"
+
+[cli.plugins_cx_layout.cells_must_be_a_finite_number]
+en = "cells must be a finite number"
 
 [cli.plugins_cx_layout.could_not_start]
 en = "could not start {value_1}"
@@ -14580,50 +14598,50 @@ vi = "tern.chrome.refresh: không phải từ trình định dạng"
 zh-Hans = "tern.chrome.refresh: 调用并非来自格式化函数"
 zh-Hant = "tern.chrome.refresh: 呼叫並非來自格式化函式"
 
-[cli.plugins_window.tern_files_button_bad_id_letters_digits]
-en = "tern.files.button: bad id `{id}` (letters, digits, `_` and `-`)"
-ar = "tern.files.button: المعرّف `{id}` غير صالح (يُسمح بالأحرف والأرقام و`_` و`-`)"
-bg = "tern.files.button: невалиден идентификатор `{id}` (букви, цифри, `_` и `-`)"
-bn = "tern.files.button: ভুল id `{id}` (অক্ষর, সংখ্যা, `_` এবং `-`)"
-cs = "tern.files.button: neplatné ID `{id}` (povolena jsou písmena, číslice, `_` a `-`)"
-da = "tern.files.button: ugyldigt id `{id}` (bogstaver, cifre, `_` og `-`)"
-de = "tern.files.button: ungültige ID `{id}` (Buchstaben, Ziffern, `_` und `-`)"
-el = "tern.files.button: μη έγκυρο id `{id}` (γράμματα, ψηφία, `_` και `-`)"
-es = "tern.files.button: id incorrecto `{id}` (letras, dígitos, `_` y `-`)"
-et = "tern.files.button: sobimatu ID `{id}` (lubatud on tähed, numbrid, `_` ja `-`)"
-fa = "tern.files.button: شناسهٔ نامعتبر `{id}` (فقط حروف، ارقام، `_` و `-`)"
-fi = "tern.files.button: virheellinen id `{id}` (kirjaimia, numeroita, `_` ja `-`)"
-fil = "tern.files.button: invalid na id na `{id}` (mga letra, numero, `_` at `-`)"
-fr = "tern.files.button : identifiant `{id}` non valide (lettres, chiffres, `_` et `-`)"
-he = "tern.files.button: מזהה לא תקין `{id}` (אותיות, ספרות, `_` ו־`-`)"
-hi = "tern.files.button: अमान्य आईडी `{id}` (अक्षर, अंक, `_` और `-` मान्य हैं)"
-hr = "tern.files.button: nevaljan ID `{id}` (dopušteni su slova, znamenke, `_` i `-`)"
-hu = "tern.files.button: érvénytelen azonosító: `{id}` (betűk, számjegyek, `_` és `-` használhatók)"
-id = "tern.files.button: ID `{id}` tidak valid (gunakan huruf, angka, `_`, dan `-`)"
-it = "tern.files.button: ID non valido `{id}` (usare lettere, cifre, `_` e `-`)"
-ja = "tern.files.button: 無効な ID `{id}`（英字、数字、`_`、`-` のみ）"
-kk = "tern.files.button: жарамсыз идентификатор `{id}` (әріптер, цифрлар, `_` және `-`)"
-ko = "tern.files.button: 잘못된 ID `{id}` (문자, 숫자, `_`, `-`만 허용)"
-lt = "tern.files.button: netinkamas identifikatorius `{id}` (leidžiamos raidės, skaitmenys, `_` ir `-`)"
-ms = "tern.files.button: ID `{id}` tidak sah (huruf, digit, `_` dan `-`)"
-nb = "tern.files.button: ugyldig ID `{id}` (bokstaver, sifre, `_` og `-`)"
-nl = "tern.files.button: ongeldige id `{id}` (letters, cijfers, `_` en `-`)"
-pl = "tern.files.button: nieprawidłowy identyfikator `{id}` (litery, cyfry, `_` i `-`)"
-pt-BR = "tern.files.button: id inválido `{id}` (letras, dígitos, `_` e `-`)"
-pt-PT = "tern.files.button: id inválido `{id}` (letras, dígitos, `_` e `-`)"
-ro = "tern.files.button: identificator nevalid `{id}` (litere, cifre, `_` și `-`)"
-ru = "tern.files.button: недопустимый идентификатор `{id}` (разрешены буквы, цифры, `_` и `-`)"
-si = "tern.files.button: වලංගු නොවන ID එකකි: `{id}` (අකුරු, ඉලක්කම්, `_` සහ `-` පමණි)"
-sk = "tern.files.button: neplatný identifikátor `{id}` (písmená, číslice, `_` a `-`)"
-sr = "tern.files.button: неважећи идентификатор `{id}` (слова, цифре, `_` и `-`)"
-sv = "tern.files.button: ogiltigt ID `{id}` (bokstäver, siffror, `_` och `-`)"
-th = "tern.files.button: id `{id}` ไม่ถูกต้อง (ใช้ได้เฉพาะตัวอักษร ตัวเลข `_` และ `-`)"
-tr = "tern.files.button: geçersiz id `{id}` (harfler, rakamlar, `_` ve `-`)"
-uk = "tern.files.button: неприпустимий ідентифікатор `{id}` (літери, цифри, `_` і `-`)"
-ur = "tern.files.button: غلط آئی ڈی `{id}` (حروف، ہندسے، `_` اور `-`)"
-vi = "tern.files.button: id không hợp lệ `{id}` (chữ cái, chữ số, `_` và `-`)"
-zh-Hans = "tern.files.button: 无效的 ID `{id}`（仅限字母、数字、`_` 和 `-`）"
-zh-Hant = "tern.files.button: 無效的 ID `{id}`（僅限字母、數字、`_` 和 `-`）"
+[cli.plugins_window.button_bad_id_letters_digits]
+en = "{api}: bad id `{id}` (letters, digits, `_` and `-`)"
+ar = "{api}: المعرّف `{id}` غير صالح (يُسمح بالأحرف والأرقام و`_` و`-`)"
+bg = "{api}: невалиден идентификатор `{id}` (букви, цифри, `_` и `-`)"
+bn = "{api}: ভুল id `{id}` (অক্ষর, সংখ্যা, `_` এবং `-`)"
+cs = "{api}: neplatné ID `{id}` (povolena jsou písmena, číslice, `_` a `-`)"
+da = "{api}: ugyldigt id `{id}` (bogstaver, cifre, `_` og `-`)"
+de = "{api}: ungültige ID `{id}` (Buchstaben, Ziffern, `_` und `-`)"
+el = "{api}: μη έγκυρο id `{id}` (γράμματα, ψηφία, `_` και `-`)"
+es = "{api}: id incorrecto `{id}` (letras, dígitos, `_` y `-`)"
+et = "{api}: sobimatu ID `{id}` (lubatud on tähed, numbrid, `_` ja `-`)"
+fa = "{api}: شناسهٔ نامعتبر `{id}` (فقط حروف، ارقام، `_` و `-`)"
+fi = "{api}: virheellinen id `{id}` (kirjaimia, numeroita, `_` ja `-`)"
+fil = "{api}: invalid na id na `{id}` (mga letra, numero, `_` at `-`)"
+fr = "{api} : identifiant `{id}` non valide (lettres, chiffres, `_` et `-`)"
+he = "{api}: מזהה לא תקין `{id}` (אותיות, ספרות, `_` ו־`-`)"
+hi = "{api}: अमान्य आईडी `{id}` (अक्षर, अंक, `_` और `-` मान्य हैं)"
+hr = "{api}: nevaljan ID `{id}` (dopušteni su slova, znamenke, `_` i `-`)"
+hu = "{api}: érvénytelen azonosító: `{id}` (betűk, számjegyek, `_` és `-` használhatók)"
+id = "{api}: ID `{id}` tidak valid (gunakan huruf, angka, `_`, dan `-`)"
+it = "{api}: ID non valido `{id}` (usare lettere, cifre, `_` e `-`)"
+ja = "{api}: 無効な ID `{id}`（英字、数字、`_`、`-` のみ）"
+kk = "{api}: жарамсыз идентификатор `{id}` (әріптер, цифрлар, `_` және `-`)"
+ko = "{api}: 잘못된 ID `{id}` (문자, 숫자, `_`, `-`만 허용)"
+lt = "{api}: netinkamas identifikatorius `{id}` (leidžiamos raidės, skaitmenys, `_` ir `-`)"
+ms = "{api}: ID `{id}` tidak sah (huruf, digit, `_` dan `-`)"
+nb = "{api}: ugyldig ID `{id}` (bokstaver, sifre, `_` og `-`)"
+nl = "{api}: ongeldige id `{id}` (letters, cijfers, `_` en `-`)"
+pl = "{api}: nieprawidłowy identyfikator `{id}` (litery, cyfry, `_` i `-`)"
+pt-BR = "{api}: id inválido `{id}` (letras, dígitos, `_` e `-`)"
+pt-PT = "{api}: id inválido `{id}` (letras, dígitos, `_` e `-`)"
+ro = "{api}: identificator nevalid `{id}` (litere, cifre, `_` și `-`)"
+ru = "{api}: недопустимый идентификатор `{id}` (разрешены буквы, цифры, `_` и `-`)"
+si = "{api}: වලංගු නොවන ID එකකි: `{id}` (අකුරු, ඉලක්කම්, `_` සහ `-` පමණි)"
+sk = "{api}: neplatný identifikátor `{id}` (písmená, číslice, `_` a `-`)"
+sr = "{api}: неважећи идентификатор `{id}` (слова, цифре, `_` и `-`)"
+sv = "{api}: ogiltigt ID `{id}` (bokstäver, siffror, `_` och `-`)"
+th = "{api}: id `{id}` ไม่ถูกต้อง (ใช้ได้เฉพาะตัวอักษร ตัวเลข `_` และ `-`)"
+tr = "{api}: geçersiz id `{id}` (harfler, rakamlar, `_` ve `-`)"
+uk = "{api}: неприпустимий ідентифікатор `{id}` (літери, цифри, `_` і `-`)"
+ur = "{api}: غلط آئی ڈی `{id}` (حروف، ہندسے، `_` اور `-`)"
+vi = "{api}: id không hợp lệ `{id}` (chữ cái, chữ số, `_` và `-`)"
+zh-Hans = "{api}: 无效的 ID `{id}`（仅限字母、数字、`_` 和 `-`）"
+zh-Hant = "{api}: 無效的 ID `{id}`（僅限字母、數字、`_` 和 `-`）"
 
 [cli.plugins_window.tern_css_bad_name_letters_digits_and]
 en = "tern.css: bad name `{sheet}` (letters, digits, `_` and `-`; not `styles`)"
@@ -15074,6 +15092,9 @@ ur = "بائنڈنگ {n}"
 vi = "bind {n}"
 zh-Hans = "绑定 {n}"
 zh-Hant = "繫結 {n}"
+
+[cli.plugins_window.command_block]
+en = "block must name one of this plugin's blocks as \"{plugin}.<block>\", not {value}"
 
 [cli.plugins_window.command]
 en = "command {what}"

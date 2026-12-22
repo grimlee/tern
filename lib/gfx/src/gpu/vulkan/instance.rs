@@ -12,7 +12,7 @@ use parking_lot::RwLock;
 
 use super::device::Device;
 use crate::gpu::{
-	AdapterInfo, AdapterKind, Api, Error, Faults, InstanceDesc, MAX_GROUPS,
+	AdapterInfo, AdapterKind, Api, Error, Faults, InstanceDesc, MAX_GROUPS, PciAddress,
 	backend::{self, Wait},
 };
 
@@ -399,9 +399,25 @@ impl Adapter {
 			vk::PhysicalDeviceType::CPU => AdapterKind::Cpu,
 			_ => AdapterKind::Other,
 		};
+		let pci_address = if has(&extensions, ext::pci_bus_info::NAME) {
+			let mut pci = vk::PhysicalDevicePCIBusInfoPropertiesEXT::default();
+			let mut properties2 = vk::PhysicalDeviceProperties2::default().push_next(&mut pci);
+			// SAFETY: the device advertises the extension queried.
+			unsafe { raw.get_physical_device_properties2(physical, &mut properties2) };
+			Some(PciAddress {
+				domain:   pci.pci_domain,
+				bus:      pci.pci_bus,
+				device:   pci.pci_device,
+				function: pci.pci_function,
+			})
+		} else {
+			None
+		};
 		let info = AdapterInfo {
 			name,
 			vendor: properties.vendor_id,
+			device_id: Some(properties.device_id),
+			pci_address,
 			kind,
 			api: Api::Vulkan,
 			driver,

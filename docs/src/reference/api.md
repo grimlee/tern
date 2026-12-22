@@ -74,6 +74,7 @@ serves both entries.
 | `tern.chrome.program_icon` | no | yes | [Window](api-window.md#ternchromeprogram_icon) |
 | `tern.chrome.widget` | yes | yes | [Host](api-host.md#ternchromewidget), [Window](api-window.md#ternchromewidget) |
 | `tern.files.button` | no | yes | [Window](api-window.md#ternfilesbutton) |
+| `tern.git.button`, `file_item`, `line_item` | no | yes | [Window](api-window.md#terngit) |
 | `tern.css` | no | yes | [Window](api-window.md#terncss) |
 
 `tern.on` exists in both contexts with different event sets; an event name
@@ -85,7 +86,7 @@ The handler context `cx` differs by what called the handler:
 | --- | --- | --- | --- |
 | Effect cx | Lens `open` and `event`, host event handlers | `toast`, `open`, `copy` | [Host](api-host.md#effect-cx) |
 | Block cx | Every block handler | Effect cx plus `pane`, `cwd`, `cols`, `rows`, `render`, `save`, `exit`, `frame`, `blob` | [Host](api-host.md#block-cx) |
-| Window cx | Commands, binds, overrides, routes, Files pane buttons, window events, window timers, process and fetch callbacks | `session`, `layout`, `run`, `open`, `new_block`, `command`, `toast`, `copy` | [Window](api-window.md#window-cx) |
+| Window cx | Commands, binds, overrides, routes, Files pane buttons, git buttons and menu items, window events, window timers, process and fetch callbacks | `session`, `layout`, `run`, `open`, `new_block`, `command`, `toast`, `copy` | [Window](api-window.md#window-cx) |
 
 Chrome formatters receive no `cx`. Host timer, process and fetch callbacks
 receive none either.

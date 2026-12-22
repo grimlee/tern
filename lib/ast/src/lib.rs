@@ -79,6 +79,9 @@ mod tests {
 		assert_eq!(Lang::from_path(Path::new("Dockerfile.dev")), Some(Lang::Dockerfile));
 		assert_eq!(Lang::from_path(Path::new(".zshrc")), Some(Lang::Bash));
 		assert_eq!(Lang::from_path(Path::new("kernel.C")), Some(Lang::Cpp));
+		for cpp_mod in ["mod.cppm", "mod.ixx", "mod.mxx", "mod.ccm", "mod.cxxm"] {
+			assert_eq!(Lang::from_path(Path::new(cpp_mod)), Some(Lang::Cpp), "{cpp_mod}");
+		}
 		assert_eq!(Lang::from_alias("ts"), Some(Lang::TypeScript));
 		assert_eq!(Lang::from_alias("golang"), Some(Lang::Go));
 		assert!(Lang::Rust.is_builtin());
@@ -418,5 +421,33 @@ func main() {}
 		let mut bad = payload.to_vec();
 		bad[8] ^= 0xff;
 		assert!(matches!(verify_wasm_bytes(&good, &bad), Err(GrammarError::Integrity { .. })));
+	}
+
+	#[test]
+	fn cpp_module_file_parses_ordinary_declarations_with_cpp_grammar() {
+		let lang = Lang::from_path(Path::new("src/math.cppm")).expect("cpp module lang");
+		assert_eq!(lang, Lang::Cpp);
+		let src = "\
+export module math:part;
+import :helpers;
+
+struct Counter {
+    int value;
+    int next() {
+        return ++value;
+    }
+};
+
+int add(int a, int b) {
+    return a + b;
+}
+";
+		let tree = parse_str(lang, src).unwrap().unwrap();
+		let names: Vec<String> = flatten(&outline(&tree, &src, lang))
+			.into_iter()
+			.map(|(_, sym)| sym.name.clone())
+			.collect();
+		assert!(names.iter().any(|n| n == "Counter"), "outline names: {names:?}");
+		assert!(names.iter().any(|n| n == "add"), "outline names: {names:?}");
 	}
 }

@@ -686,6 +686,7 @@ fn peer_join(app: &mut Tern, from: &str, identity: &str) -> Result<(), String> {
 		kind: ClientKind::Remote,
 		since,
 		window: Some(app.session.window_key().to_owned()),
+		controls: false,
 	});
 	Ok(())
 }

@@ -2,7 +2,45 @@
 //! width, the gutter) and moving it: reveals, jumps gliding to their place,
 //! placing a byte at a height, restoring an anchor.
 
-use crate::{Anchor, CodeView, Document, Layout, MARGIN_COLS, MARGIN_ROWS, paint};
+use stencil_ui::{NodeId, ScrollBehavior};
+
+use crate::{Anchor, CodeHandle, CodeView, Document, Layout, MARGIN_COLS, MARGIN_ROWS, paint};
+
+impl CodeHandle {
+	/// Reveals the focused inline editor's caret in its scrolling page.
+	/// Call on selection changes and when the page's viewport resizes, not
+	/// when it scrolls: the user can still scroll away from the caret.
+	pub fn reveal_in_page(ui: &mut stencil_ui::Document, page: NodeId) {
+		let Some(root) = ui.focused() else {
+			return;
+		};
+		let code = Self::from_root(root);
+		if !code
+			.view(ui)
+			.is_some_and(|view| view.layout == Layout::Inline)
+			|| !ui.inclusive_ancestors(root).any(|node| node == page)
+		{
+			return;
+		}
+		let Some(caret) = code
+			.with(ui, |ui, view, doc| view.caret_box(ui, doc))
+			.flatten()
+		else {
+			return;
+		};
+		let port = ui.rect(page).raw();
+		let margin = ((port.h - caret.h) * 0.5).clamp(0.0, 24.0);
+		let delta = if caret.y < port.y + margin {
+			caret.y - port.y - margin
+		} else if caret.y + caret.h > port.y + port.h - margin {
+			caret.y + caret.h - (port.y + port.h - margin)
+		} else {
+			return;
+		};
+		let offset = ui.node(page).scroll;
+		ui.scroll_to(page, offset.x, offset.y + delta, ScrollBehavior::Instant);
+	}
+}
 
 impl CodeView {
 	/// Row height (px).

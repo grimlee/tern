@@ -1,0 +1,165 @@
+{
+  "assignees": [
+    {
+      "id": "U_fixture1003",
+      "is_bot": false,
+      "login": "linus",
+      "name": "Linus Ek"
+    }
+  ],
+  "author": {
+    "id": "U_fixture1004",
+    "is_bot": false,
+    "login": "mira",
+    "name": "Mira Sato"
+  },
+  "body": "On Windows 11 the client connects to a host (also over loopback), the QUIC handshake completes, and then the login never arrives: after 30 seconds the client says **Couldn't sign in to the host**.\n\n### Steps\n\n1. Run a host on the same machine: `tern host --listen 127.0.0.1:7443`.\n2. Add it in Settings › Hosts and connect.\n\n### Expected\n\nThe host's sessions show up.\n\n### Environment\n\n- Tern 0.8.4, Windows 11 24H2 (x64)\n- Host on the same machine, no firewall rules\n",
+  "closedAt": null,
+  "closedByPullRequestsReferences": [],
+  "comments": [
+    {
+      "id": "IC_fixture7900000339",
+      "author": {
+        "login": "linus"
+      },
+      "authorAssociation": "MEMBER",
+      "body": "Can you run the client with `TERN_LOG=quic=trace` and attach the host's log from the same minute? I'd like to see whether the login frame leaves the client at all.",
+      "createdAt": "2026-09-27T07:15:48Z",
+      "includesCreatedEdit": false,
+      "isMinimized": false,
+      "minimizedReason": "",
+      "reactionGroups": [],
+      "url": "https://github.com/stencil-hq/tern/issues/86#issuecomment-7900000339",
+      "viewerDidAuthor": false
+    },
+    {
+      "id": "IC_fixture7900000452",
+      "author": {
+        "login": "mira"
+      },
+      "authorAssociation": "CONTRIBUTOR",
+      "body": "Here's the client side. The handshake finishes, then nothing for 30 s:\n\n```text\n07:38:12.004 quic  handshake complete rtt=0.4ms\n07:38:12.006 login send frame=Login len=412\n07:38:42.007 login timeout waiting for Welcome\n```\n\nThe host log has no `Login` line at all.",
+      "createdAt": "2026-09-27T07:41:09Z",
+      "includesCreatedEdit": false,
+      "isMinimized": false,
+      "minimizedReason": "",
+      "reactionGroups": [
+        {
+          "content": "THUMBS_UP",
+          "users": {
+            "totalCount": 1
+          }
+        },
+        {
+          "content": "EYES",
+          "users": {
+            "totalCount": 2
+          }
+        }
+      ],
+      "url": "https://github.com/stencil-hq/tern/issues/86#issuecomment-7900000452",
+      "viewerDidAuthor": false
+    },
+    {
+      "id": "IC_fixture7900000565",
+      "author": {
+        "login": "linus"
+      },
+      "authorAssociation": "MEMBER",
+      "body": "That points at the stream, not the handshake: the frame is queued on a stream the host never accepts. Windows' loopback hands us a different local port after the handshake, I think. I'll try a build that binds the socket explicitly.",
+      "createdAt": "2026-09-27T09:30:27Z",
+      "includesCreatedEdit": true,
+      "isMinimized": false,
+      "minimizedReason": "",
+      "reactionGroups": [
+        {
+          "content": "HEART",
+          "users": {
+            "totalCount": 1
+          }
+        }
+      ],
+      "url": "https://github.com/stencil-hq/tern/issues/86#issuecomment-7900000565",
+      "viewerDidAuthor": false
+    },
+    {
+      "id": "IC_fixture7900000678",
+      "author": {
+        "login": "mira"
+      },
+      "authorAssociation": "CONTRIBUTOR",
+      "body": "The build with the bound socket logs in over loopback and over the LAN. 🎉",
+      "createdAt": "2026-09-27T10:12:55Z",
+      "includesCreatedEdit": false,
+      "isMinimized": false,
+      "minimizedReason": "",
+      "reactionGroups": [
+        {
+          "content": "HOORAY",
+          "users": {
+            "totalCount": 3
+          }
+        }
+      ],
+      "url": "https://github.com/stencil-hq/tern/issues/86#issuecomment-7900000678",
+      "viewerDidAuthor": false
+    }
+  ],
+  "createdAt": "2026-09-27T06:49:17Z",
+  "isPinned": false,
+  "labels": [
+    {
+      "id": "LA_fixture_bug",
+      "name": "bug",
+      "description": "Something isn't working",
+      "color": "d73a4a"
+    },
+    {
+      "id": "LA_fixture_prio:p2",
+      "name": "prio:p2",
+      "description": "Priority 2 of 3",
+      "color": "fbca04"
+    },
+    {
+      "id": "LA_fixture_remote",
+      "name": "remote",
+      "description": "Area: remote",
+      "color": "bfd4f2"
+    },
+    {
+      "id": "LA_fixture_triaged",
+      "name": "triaged",
+      "description": "Triaged",
+      "color": "0e8a16"
+    }
+  ],
+  "milestone": {
+    "number": 4,
+    "title": "v0.9",
+    "description": "The plugin release",
+    "dueOn": "2026-10-15T00:00:00Z"
+  },
+  "number": 86,
+  "projectItems": [
+    {
+      "status": {
+        "optionId": "47fc9ee4",
+        "name": "In progress"
+      },
+      "title": "Tern roadmap"
+    }
+  ],
+  "reactionGroups": [
+    {
+      "content": "THUMBS_UP",
+      "users": {
+        "totalCount": 4
+      }
+    }
+  ],
+  "state": "OPEN",
+  "stateReason": "",
+  "title": "Windows client: QUIC handshake completes but the login never reaches the host",
+  "updatedAt": "2026-09-27T10:12:55Z",
+  "url": "https://github.com/stencil-hq/tern/issues/86"
+}

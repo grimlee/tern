@@ -15,7 +15,7 @@ use super::{
 	nodes, open,
 };
 use crate::view::{
-	Tern,
+	Tern, diff,
 	git::{self, Origin, dialog, editor, fmt, menus},
 };
 
@@ -24,6 +24,7 @@ enum HeadAction {
 	SetMode(OpenMode),
 	ToggleScope(bool),
 	ToggleWrap,
+	ToggleRendered,
 	CycleWs,
 	SetSplit(bool),
 	SetImageSplit(bool),
@@ -56,9 +57,10 @@ pub(super) fn install(doc: &mut Document, root: NodeId, id: u64) {
 					},
 				);
 			},
-			HeadAction::ToggleWrap => toggle_wrap(app, id),
+			HeadAction::ToggleWrap => diff::toggle_wrap(app),
+			HeadAction::ToggleRendered => super::rendered::toggle(app, id),
 			HeadAction::CycleWs => cycle_whitespace(app, id),
-			HeadAction::SetSplit(split) => set_split(app, split),
+			HeadAction::SetSplit(split) => diff::set_split(app, split),
 			HeadAction::SetImageSplit(split) => set_image_split(app, id, split),
 			HeadAction::Hunk(delta) => hunk(app, id, delta),
 			HeadAction::OpenSearch => super::open_search(app, id),
@@ -157,16 +159,24 @@ pub fn sync(app: &mut Tern, id: u64) {
 		.iter()
 		.any(|p| repo.pending_kind(p.ticket) == Some(PendingKind::Worktree));
 	let file_mode = open.mode == OpenMode::File;
+	// A Markdown diff offers Rendered Markdown; shown, its changes are the
+	// marked blocks, and whitespace and wrapping do not apply.
+	let markdown = super::rendered::offered(app, id);
+	let md_on = markdown && super::rendered::on(app);
+	let rendered = super::rendered::position(app, id);
 	let hunks = if file_mode {
 		editor::change_position(app, id).unwrap_or((0, 0))
+	} else if let Some(position) = rendered {
+		position
 	} else {
 		(open.hunk, doc.map_or_default(|d| d.hunks.len()))
 	};
+	let counted = file_mode || rendered.is_some();
 	let from = req.old_path.as_deref().filter(|o| *o != req.path);
 	let stats = doc.filter(|d| !d.binary).map(|d| (d.adds, d.dels));
-	let split = super::splits(app);
+	let split = diff::splits(app);
 	let ws = repo.whitespace;
-	let wrap = super::wraps(app);
+	let wrap = diff::wraps(app);
 	let kind = doc
 		.and_then(|d| d.assets.as_deref())
 		.map(|a| super::media::change_kind(a, &req.path));
@@ -234,12 +244,7 @@ pub fn sync(app: &mut Tern, id: u64) {
 		}
 	});
 	let (cur, n) = hunks;
-	let hunk_label = match (n, open.mode) {
-		(0, _) => String::from("0/0"),
-		(_, OpenMode::File) if cur == 0 => format!("–/{n}"),
-		(_, OpenMode::File) => format!("{cur}/{n}"),
-		_ => format!("{}/{n}", cur + 1),
-	};
+	let hunk_label = counter(cur, n, counted);
 	let find_label = if file_mode {
 		tr!("git.diff_head.find_in_file")
 	} else {
@@ -350,6 +355,15 @@ pub fn sync(app: &mut Tern, id: u64) {
 							true
 						}}/>
 				}
+				if markdown {
+					<button class="kd-chip kd-md" class:on={md_on}
+						aria-pressed={if md_on { "true" } else { "false" }}
+						title={tr!("git.diff_head.rendered_markdown")}
+						aria-label={tr!("git.diff_head.rendered_markdown")}
+						on:click={HeadAction::ToggleRendered}>
+						<i:eye/>
+					</button>
+				}
 				if file_mode {
 					<button class="kd-chip" class:on={wrap}
 						aria-pressed={if wrap { "true" } else { "false" }}
@@ -358,7 +372,7 @@ pub fn sync(app: &mut Tern, id: u64) {
 						on:click={HeadAction::ToggleWrap}>
 						<i:wrap/>
 					</button>
-				} else {
+				} else if rendered.is_none() {
 					<span class="kd-w">
 						<button class="kd-chip" class:on={ws != Whitespace::Exact}
 							title={ws_title} aria-label={tr!("git.diff_head.cycle_whitespace_handling")}
@@ -468,19 +482,15 @@ pub(super) fn set_image_split(app: &mut Tern, id: u64, split: bool) {
 	}
 }
 
-/// Sets and persists split / unified.
-pub(super) fn set_split(app: &mut Tern, split: bool) {
-	let phone = crate::view::phone::on(app);
-	let git = &mut app.session.settings.git;
-	let on = if phone {
-		&mut git.phone_diff_split
-	} else {
-		&mut git.diff_split
-	};
-	if *on != split {
-		*on = split;
-		app.session.save_settings();
-		app.render();
+/// A change counter's label: change `cur` of `n`. `counted` changes (a
+/// rendered or whole-file view's, numbered from 1) show a dash before the
+/// first; hunks are numbered from 0.
+pub(super) fn counter(cur: usize, n: usize, counted: bool) -> String {
+	match (n, counted) {
+		(0, _) => String::from("0/0"),
+		(_, true) if cur == 0 => format!("–/{n}"),
+		(_, true) => format!("{cur}/{n}"),
+		_ => format!("{}/{n}", cur + 1),
 	}
 }
 
@@ -488,11 +498,29 @@ pub(super) fn set_split(app: &mut Tern, split: bool) {
 /// adjacent file at either end (a review's: of its side,
 /// [`git::review::step_change`]).
 pub fn hunk(app: &mut Tern, id: u64, delta: isize) {
+	let from = open(app, id).map(|o| o.request.path.clone());
+	step_hunk(app, id, delta);
+	// Stepped back into the previous file: its rendered view lands on its
+	// last change, as its rows land on their last hunk.
+	if delta < 0 && open(app, id).map(|o| &o.request.path) != from.as_ref() {
+		super::rendered::land_last(app, id);
+	}
+}
+
+/// [`hunk`]'s step.
+fn step_hunk(app: &mut Tern, id: u64, delta: isize) {
 	let review = git::review::is(app, id);
-	if open(app, id).is_some_and(|o| o.mode == OpenMode::File) && editor::shown(app, id) {
-		// The whole file: its code view's changes; past either end, the
-		// adjacent file.
-		if editor::step_change(app, id, delta) {
+	let file = open(app, id).is_some_and(|o| o.mode == OpenMode::File) && editor::shown(app, id);
+	let rendered = super::rendered::shown(app, id);
+	if file || rendered {
+		// The whole file: its code view's changes; a rendered Markdown diff:
+		// its marked changes; past either end, the adjacent file.
+		let stepped = if rendered {
+			super::rendered::step(app, id, delta)
+		} else {
+			editor::step_change(app, id, delta)
+		};
+		if stepped {
 			return;
 		}
 		if review {
@@ -531,20 +559,6 @@ pub fn step_file(app: &mut Tern, id: u64, delta: isize) {
 pub fn cycle_whitespace(app: &mut Tern, _id: u64) {
 	let settings = &mut app.session.settings.git;
 	settings.diff_whitespace = settings.diff_whitespace.next();
-	app.session.save_settings();
-	app.render();
-}
-
-/// Toggles and persists wrapping long lines.
-pub fn toggle_wrap(app: &mut Tern, _id: u64) {
-	let phone = crate::view::phone::on(app);
-	let settings = &mut app.session.settings.git;
-	let on = if phone {
-		&mut settings.phone_diff_wrap
-	} else {
-		&mut settings.diff_wrap
-	};
-	*on = !*on;
 	app.session.save_settings();
 	app.render();
 }
@@ -630,7 +644,7 @@ pub(super) fn picked_lines(o: &Open) -> usize {
 		o.rows
 			.iter()
 			.filter_map(|&row| doc.rows.get(row))
-			.filter(|row| super::model::is_change(row.kind))
+			.filter(|row| diff::model::is_change(row.kind))
 			.count()
 	})
 }

@@ -42,7 +42,7 @@ pub enum TextSnap {
 	Pixel,
 }
 
-/// How a glyph's A8 coverage is produced; part of its [`GlyphKey`], so
+/// How a glyph's coverage is produced; part of its [`GlyphKey`], so
 /// differently rasterized copies never share an atlas entry.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum GlyphMask {
@@ -60,6 +60,28 @@ pub enum GlyphMask {
 	/// CoreGraphics font smoothing at a strength (0–255), its coverage as
 	/// drawn ([`FontSmoothing::Thicken`]).
 	Thickened(u8),
+	/// `ClearType`: the coverage of each of an LCD's color stripes in `stripes`
+	/// order, each through the mask gamma table `0..=7` its own channel of the
+	/// text color selects (`tables`, red, green, blue): Chrome's LCD text on
+	/// Windows. Rasterized as RGBA (alpha unused); only for the variants the
+	/// renderer draws over opaque backgrounds ([`GlyphKey::subpixel`]).
+	#[cfg(dwrite)]
+	Lcd {
+		/// Gamma table indices of the red, green and blue stripes.
+		tables:  [u8; 3],
+		/// The stripes' order left to right.
+		stripes: Stripes,
+	},
+}
+
+/// The order of an LCD's color stripes left to right within each pixel.
+#[cfg(dwrite)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Stripes {
+	/// Red, green, blue: most panels.
+	Rgb,
+	/// Blue, green, red.
+	Bgr,
 }
 
 impl GlyphMask {
@@ -69,8 +91,8 @@ impl GlyphMask {
 		backend::glyph_mask(smoothing, rgb)
 	}
 
-	/// The mask's 11 key bits: the mode in bits 0–2, its gamma table or
-	/// strength in bits 3–10.
+	/// The mask's 13 key bits: the mode in bits 0–2, its gamma table,
+	/// strength or `ClearType` tables and stripes in bits 3–12.
 	const fn bits(self) -> u64 {
 		match self {
 			Self::Antialiased => 0,
@@ -78,6 +100,12 @@ impl GlyphMask {
 			Self::Smoothed(table) => 2 | ((table as u64 & 7) << 3),
 			Self::PreBlended(table) => 3 | ((table as u64 & 7) << 3),
 			Self::Thickened(strength) => 4 | ((strength as u64) << 3),
+			#[cfg(dwrite)]
+			Self::Lcd { tables: [r, g, b], stripes } => {
+				let tables = (r as u64 & 7) | ((g as u64 & 7) << 3) | ((b as u64 & 7) << 6);
+				let bgr = matches!(stripes, Stripes::Bgr) as u64;
+				5 | (tables << 3) | (bgr << 12)
+			},
 		}
 	}
 
@@ -89,6 +117,15 @@ impl GlyphMask {
 			2 => Self::Smoothed(value & 7),
 			3 => Self::PreBlended(value & 7),
 			4 => Self::Thickened(value),
+			#[cfg(dwrite)]
+			5 => Self::Lcd {
+				tables:  [(bits >> 3) as u8 & 7, (bits >> 6) as u8 & 7, (bits >> 9) as u8 & 7],
+				stripes: if bits & (1 << 12) == 0 {
+					Stripes::Rgb
+				} else {
+					Stripes::Bgr
+				},
+			},
 			_ => Self::Antialiased,
 		}
 	}
@@ -99,7 +136,7 @@ impl GlyphMask {
 /// | x-subpixel bin`.
 ///
 /// The sized font interns face, variation position, synthetic italic and
-/// device pixel size; the mask is the [`GlyphMask`] (11 bits) and the bin is
+/// device pixel size; the mask is the [`GlyphMask`] (13 bits) and the bin is
 /// `0..=3`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GlyphKey(pub u64);
@@ -121,6 +158,19 @@ impl GlyphKey {
 	/// Packs a sized font, glyph, x bin and coverage mask.
 	pub const fn new(sized: u32, glyph: u16, bin: u8, mask: GlyphMask) -> Self {
 		Self(((sized as u64) << 32) | ((glyph as u64) << 16) | (mask.bits() << 2) | (bin & 3) as u64)
+	}
+
+	/// Its `ClearType` variant for text in `ink` ([`GlyphMask::Lcd`]), while
+	/// the system smooths text with `ClearType`: only for the grayscale text
+	/// masks [`GlyphMask::new`] picks, as color glyph coverage
+	/// ([`Self::alpha_only`]) has no stripes.
+	#[cfg(dwrite)]
+	pub fn subpixel(self, ink: Rgb8) -> Option<Self> {
+		if self.0 & Self::ALPHA_ONLY != 0 || !matches!(self.mask(), GlyphMask::PreBlended(_)) {
+			return None;
+		}
+		let mask = backend::subpixel_mask(ink)?;
+		Some(Self::new(self.sized(), self.glyph(), self.bin(), mask))
 	}
 
 	/// Sized font id.
@@ -157,8 +207,9 @@ pub struct GlyphBitmap {
 	pub left:   i32,
 	/// Top edge above the baseline (positive up), in device px.
 	pub top:    i32,
-	/// A8 coverage, row-major, `width` bytes per row; RGBA premultiplied
-	/// (`4 * width` bytes per row) when `color`.
+	/// A8 coverage, row-major, `width` bytes per row; RGBA (`4 * width`
+	/// bytes per row) when `color` (premultiplied) or when its key's mask is
+	/// `GlyphMask::Lcd` (stripe coverage).
 	pub data:   Vec<u8>,
 	/// Color glyph (emoji) in premultiplied RGBA.
 	pub color:  bool,

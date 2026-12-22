@@ -70,6 +70,12 @@ impl Host {
 			.cast()
 	}
 
+	/// Refresh rate of the window's current display (not the app's frame cap).
+	pub fn refresh_hz(&self) -> f64 {
+		let period = self.state.frames.period();
+		if period > 0 { 1e9 / period as f64 } else { 0.0 }
+	}
+
 	/// Always `true`: Choreographer paces frames; the swapchain owns its
 	/// buffers.
 	pub const fn can_present(&self) -> bool {

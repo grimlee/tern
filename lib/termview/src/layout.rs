@@ -90,7 +90,11 @@ impl Grid {
 					b.height = ui.box_size(b.el).h;
 					b.height
 				});
-			Span { row, h: f64::from(h).max(row_h) }
+			let covered = screen
+				.surfaces()
+				.get(key)
+				.map_or(1, |s| i64::try_from(s.covered_rows().max(1)).unwrap_or(1));
+			Span { row, rows: covered, h: f64::from(h).max(row_h) }
 		}));
 		let used = || i64::from(screen.used_rows());
 		let cleared = owner.is_none() && screen.cleared();
@@ -111,7 +115,7 @@ impl Grid {
 		let end = if let Some((row, _)) = owner {
 			row + 1
 		} else if !cleared
-			&& (self.surfaces.anchors.iter().any(|&(row, _)| row >= 0) || self.view.spans.grid_bar)
+			&& (self.view.spans.next.iter().any(|s| s.row + s.rows > 0) || self.view.spans.grid_bar)
 		{
 			used()
 		} else {
@@ -145,7 +149,13 @@ impl Grid {
 		// Scrolled out of the viewport, the cursor is at most on the last
 		// row in use.
 		self.view.cursor_at = screen.cursor_cell().map_or_else(
-			|| end.min(used()) - 1,
+			|| {
+				if owner.is_none() && !screen.alt_screen() {
+					screen.cursor_cell_range().0
+				} else {
+					end.min(used()) - 1
+				}
+			},
 			|(row, _)| i64::from(row) - i64::try_from(offset).unwrap_or(0),
 		);
 		let spans = &mut self.view.spans;
@@ -263,10 +273,9 @@ impl Grid {
 	/// and keeps the position relative to it.
 	pub(super) fn settle(&mut self, term: &mut Terminal, s: f64) {
 		let (top, px) = self.view.layout.at(s);
-		let first_row = if self.view.layout.block(top).is_some() {
-			top + 1
-		} else {
-			top
+		let first_row = match self.view.layout.block(top) {
+			Some(b) => top + b.rows,
+			None => top,
 		};
 		let screen = term.screen();
 		let (history, pushed) = (screen.history_len(), screen.lines_pushed());
@@ -321,7 +330,7 @@ impl Spans {
 		let gap = |row: i64, spaced: bool| {
 			let above = row > first && !(cleared && row == 0);
 			let rows = if spaced && above { 2.0 } else { 1.0 };
-			Span { row, h: rows * row_h }
+			Span { row, rows: 1, h: rows * row_h }
 		};
 		let mut changed = false;
 		let history = barred.then(|| (screen.history_bars_stamp(), first, row_h));

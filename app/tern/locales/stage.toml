@@ -24435,6 +24435,9 @@ vi = "`keymap_prefix`: `{spelled}` là một chuỗi"
 zh-Hans = "`keymap_prefix`：`{spelled}` 是一个按键序列"
 zh-Hant = "`keymap_prefix`：`{spelled}` 是一個按鍵序列"
 
+[stage.keymap.scoped_needs_one_chord]
+en = "`{spelled}`: `{name}` runs in a block, so it takes one key that starts no sequence"
+
 [stage.keymap.runs_on_one_chord_not_a_sequence]
 en = "`{spelled}`: `{name}` runs on one chord, not a sequence"
 ar = "‏`{spelled}`: يُشغَّل `{name}` بضغطة مفاتيح واحدة، لا بتسلسل"

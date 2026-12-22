@@ -2,7 +2,8 @@
 //! collab agents, Cursor's `cursor/task`, Antigravity's `invoke_subagent`),
 //! `ask` (`AskUserQuestion`), `plan_mode` (`ExitPlanMode`, `EnterPlanMode`,
 //! Codex plan review, Cursor's `cursor/create_plan`), `skill`,
-//! `agent_control` (`SendMessage`/`TaskStop`/`ListAgents`/`Monitor`),
+//! `agent_control` (`SendMessage`/`TaskStop`/`ListAgents`/`Monitor`,
+//! Antigravity's `send_message`/`manage_subagents`),
 //! `review` (Codex guardian) and `compaction`. A native subagent
 //! (`subagent_spawned`) is a synthetic `task` call (`rawInput {name,
 //! prompt}`, titled by its name) drawn as Claude's agent card.
@@ -12,7 +13,8 @@ use tern_sdk::ui::{self, AgentStats, AgentStatus, AgentTool, BadgeSpec, Node, Sp
 
 use super::{
 	Action, Card, Clamp, Cx, context_text, error_message, error_text, fail, input, input_bool,
-	input_value, non_execution, note_text, output_text, plain_title, texts, tool_response, unfence,
+	input_value, json_view, non_execution, note_text, output_text, plain_title, texts,
+	tool_response, unfence,
 };
 use crate::{
 	model::{Tool, ToolStatus},
@@ -930,22 +932,57 @@ pub(super) fn skill(tool: &Tool, _cx: &Cx<'_>) -> Card {
 // ---------------------------------------------------------------------------
 
 /// Messages to and control of running agents (Claude `SendMessage`,
-/// `TaskStop`, `ListAgents`, `Monitor`): a titled head with the recipient,
-/// task or description as target; the message as Markdown, the result as a
-/// note (`ListAgents`: Markdown); inline without a body.
-pub(super) fn agent_control(tool: &Tool, _cx: &Cx<'_>) -> Card {
+/// `TaskStop`, `ListAgents`, `Monitor`; Antigravity's `send_message`
+/// `{Recipient, Message}` and `manage_subagents {Action, ConversationIds}`):
+/// a titled head with the recipient, task or description as target; the
+/// message as Markdown, the result as a note (`ListAgents`: Markdown), or a
+/// JSON tree when it is structured; inline without a body. Antigravity names
+/// subagents by conversation id: the tray's name for it, else its first 8
+/// characters.
+pub(super) fn agent_control(tool: &Tool, cx: &Cx<'_>) -> Card {
 	let given = tool.given.as_deref().unwrap_or("");
 	let response = tool_response(tool);
 	let field = |key: &str| response.and_then(|r| r.get(key));
+	let agent = |id: &str| {
+		cx.transcript
+			.agent_label(id)
+			.unwrap_or_else(|| id.get(..8).unwrap_or(id))
+			.to_owned()
+	};
 	let mut card = match given {
-		"SendMessage" => {
+		"SendMessage" | "send_message" => {
 			let mut card =
 				Card::new(stencil_i18n::tr!("view_tools_agents.send_message").into_owned(), "text");
-			card.target = first_input(tool, &["to", "recipient", "agent_id", "agentId", "name"]);
-			if let Some(message) = first_input(tool, &["message", "content", "prompt", "text"]) {
+			card.target = input(tool, "Recipient")
+				.map(agent)
+				.or_else(|| first_input(tool, &["to", "recipient", "agent_id", "agentId", "name"]));
+			if let Some(message) =
+				first_input(tool, &["message", "Message", "content", "prompt", "text"])
+			{
 				card.body.push(ui::md(message.trim()).key("message").into());
 			}
 			card
+		},
+		"manage_subagents" if input(tool, "Action") == Some("kill") => {
+			let ids: Vec<String> = input_value(tool, "ConversationIds")
+				.and_then(Value::as_array)
+				.into_iter()
+				.flatten()
+				.filter_map(Value::as_str)
+				.map(agent)
+				.collect();
+			let mut card = Card::new(
+				stencil_i18n::tr!("view_tools_agents.stop_agents", count = ids.len()),
+				"text",
+			);
+			card.target = (!ids.is_empty()).then(|| ids.join(", "));
+			card
+		},
+		"manage_subagents" if input(tool, "Action") == Some("kill_all") => {
+			Card::new(stencil_i18n::tr!("view_tools_agents.stop_all_agents"), "text")
+		},
+		"manage_subagents" if input(tool, "Action") == Some("list") => {
+			Card::new(stencil_i18n::tr!("view_tools_agents.list_agents").into_owned(), "text")
 		},
 		"TaskStop" => {
 			let mut card =
@@ -995,14 +1032,21 @@ pub(super) fn agent_control(tool: &Tool, _cx: &Cx<'_>) -> Card {
 			card
 		},
 	};
-	if tool.status == ToolStatus::Done
-		&& let Some(text) = output_text(tool)
-	{
-		card.body.push(if given == "ListAgents" {
-			ui::md(text.trim()).key("output").into()
-		} else {
-			note_text(text.trim())
-		});
+	if tool.status == ToolStatus::Done {
+		if let Some(text) = output_text(tool) {
+			card.body.push(if given == "ListAgents" {
+				ui::md(text.trim()).key("output").into()
+			} else {
+				note_text(text.trim())
+			});
+		} else if let Some(result) = &tool.raw_output
+			&& match result {
+				Value::Object(o) => !o.is_empty(),
+				Value::Array(a) => !a.is_empty(),
+				_ => false,
+			} {
+			card.body.push(json_view(result.clone()));
+		}
 	}
 	card.inline = card.body.is_empty();
 	if tool.status == ToolStatus::Error && !card.body.is_empty() {
@@ -1185,8 +1229,8 @@ mod tests {
 	use serde_json::{Value, json};
 	use tern_sdk::ui::Node;
 
-	use super::super::testkit::{CWD, all, apply, live, render, tool};
-	use crate::{msg::Msg, transcript::Transcript};
+	use super::super::testkit::{CWD, all, apply, end, live, render, render_in, tool};
+	use crate::{msg::Msg, transcript::Transcript, view::Main};
 
 	/// The `agent` nodes under `n`.
 	fn agents(n: &Node<Msg>) -> Vec<&Node<Msg>> {
@@ -1571,6 +1615,116 @@ mod tests {
 		let n = tool(&nodes, "thr-C1");
 		assert_eq!((s(n, "status"), s(n, "note")), (Some("done"), Some("disconnected")));
 		assert_eq!(s(agents(n)[0], "status"), Some("done"));
+	}
+
+	#[test]
+	fn antigravity_messages_and_stops_name_the_subagent() {
+		const CHILD: &str = "01c47052-81cc-4bdc-ba2d-fc48a1e0a269";
+		let mut t = live();
+		// agy 1.6.1's calls, as sent.
+		apply(&mut t, &[
+			json!({"sessionUpdate":"tool_call","toolCallId":"call_IS","name":"invoke_subagent",
+			"title":"Run invoke_subagent","kind":"other","status":"completed",
+			"rawInput":{"Prompt":"Echo what I send you.","Role":"Echoer","TypeName":"self"}}),
+		]);
+		assert!(t.agy_launch("call_IS").is_some());
+		t.observe(
+			"parent",
+			crate::agy::Update {
+				call:    "call_IS".into(),
+				session: CHILD.into(),
+				status:  crate::model::ToolStatus::Running,
+				steps:   Vec::new(),
+			},
+			1_100,
+		);
+		let call = |id: &str, name: &str, input: Value| {
+			json!({"sessionUpdate":"tool_call","toolCallId":id,"name":name,"title":format!("Run {name}"),
+				"kind":"other","status":"completed","rawInput":input})
+		};
+		apply(&mut t, &[
+			call("call_SM", "send_message", json!({"Message":"ping-42","Recipient":CHILD})),
+			call(
+				"call_SU",
+				"send_message",
+				json!({"Message":"hi","Recipient":"9e83ed5e-6e76-4dad-bbad-d4ad32516ca1"}),
+			),
+			call("call_KL", "manage_subagents", json!({"Action":"kill","ConversationIds":[CHILD]})),
+			call(
+				"call_K2",
+				"manage_subagents",
+				json!({"Action":"kill","ConversationIds":[CHILD, "9e83ed5e-6e76-4dad-bbad-d4ad32516ca1"]}),
+			),
+			call("call_KA", "manage_subagents", json!({"Action":"kill_all"})),
+			call("call_LS", "manage_subagents", json!({"Action":"list"})),
+			json!({"sessionUpdate":"tool_call","toolCallId":"call_LJ","name":"manage_subagents",
+				"title":"Run manage_subagents","kind":"other","status":"completed","rawInput":{"Action":"list"},
+				"rawOutput":{"subagents":[{"conversationId":CHILD,"status":"running"}]}}),
+		]);
+		let nodes = render(&t);
+		let head = |id: &str| {
+			let n = tool(&nodes, id);
+			assert_eq!(s(n, "role"), Some("omp.tool.agent_control"), "{id}");
+			(s(n, "title"), s(n, "target"), all(n, "md").len())
+		};
+		assert_eq!(head("call_SM"), (Some("Send message"), Some("Echoer"), 1));
+		// A conversation the tray doesn't know: agy's short id.
+		assert_eq!(head("call_SU"), (Some("Send message"), Some("9e83ed5e"), 1));
+		assert_eq!(head("call_KL"), (Some("Stop agent"), Some("Echoer"), 0));
+		assert_eq!(head("call_K2"), (Some("Stop agents"), Some("Echoer, 9e83ed5e"), 0));
+		assert_eq!(head("call_KA"), (Some("Stop all agents"), None, 0));
+		assert_eq!(head("call_LS"), (Some("List agents"), None, 0));
+		// A structured result stays a JSON tree.
+		assert_eq!(head("call_LJ"), (Some("List agents"), None, 0));
+		assert_eq!(all(tool(&nodes, "call_LJ"), "json").len(), 1);
+	}
+
+	#[test]
+	fn antigravity_rows_drawn_before_the_tray_finds_a_subagent_take_its_name() {
+		const CHILD: &str = "01c47052-81cc-4bdc-ba2d-fc48a1e0a269";
+		let call = |id: &str, name: &str, input: Value| {
+			json!({"sessionUpdate":"tool_call","toolCallId":id,"name":name,"title":format!("Run {name}"),
+				"kind":"other","status":"completed","rawInput":input})
+		};
+		let mut t = live();
+		apply(&mut t, &[call(
+			"call_IS",
+			"invoke_subagent",
+			json!({"Prompt":"Echo what I send you.","Role":"Echoer","TypeName":"self"}),
+		)]);
+		assert!(t.agy_launch("call_IS").is_some());
+		apply(&mut t, &[call(
+			"call_SM",
+			"send_message",
+			json!({"Message":"ping-42","Recipient":CHILD}),
+		)]);
+		end(&mut t);
+		// The subagent outlives its turn; the next one stops it.
+		t.submit("stop it", 0, 5_100);
+		apply(&mut t, &[call(
+			"call_KL",
+			"manage_subagents",
+			json!({"Action":"kill","ConversationIds":[CHILD]}),
+		)]);
+		let mut main = Main::new();
+		let targets = |nodes: &[Node<Msg>]| {
+			["call_SM", "call_KL"].map(|id| s(tool(nodes, id), "target").map(str::to_owned))
+		};
+		let short = Some("01c47052".to_owned());
+		assert_eq!(targets(&render_in(&mut main, &t)), [short.clone(), short]);
+		// Found, and still running: the launch card doesn't change.
+		t.observe(
+			"parent",
+			crate::agy::Update {
+				call:    "call_IS".into(),
+				session: CHILD.into(),
+				status:  crate::model::ToolStatus::Running,
+				steps:   Vec::new(),
+			},
+			5_200,
+		);
+		let named = Some("Echoer".to_owned());
+		assert_eq!(targets(&render_in(&mut main, &t)), [named.clone(), named]);
 	}
 
 	#[test]

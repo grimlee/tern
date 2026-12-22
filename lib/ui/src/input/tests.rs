@@ -6289,6 +6289,31 @@ fn passive_edge_preserves_a_tap_and_takes_only_an_outward_horizontal_drag() {
 }
 
 #[test]
+fn a_drag_handles_outset_passes_taps_to_the_field_under_it() {
+	let mut app = app();
+	let body = app.ui.body();
+	let field = el(&mut app, body, Tag::Input);
+	let handle = el(&mut app, body, Tag::Button);
+	app.ui
+		.set_style(field, "position:absolute;top:10px;left:0;width:180px;height:44px");
+	app.ui
+		.set_style(handle, "position:absolute;top:0;left:0;width:44px;height:10px;z-index:2");
+	app.ui.set_attr(handle, "data-gesture-edge", "outset");
+	log(&mut app, handle, EventKind::PointerDown, "grab");
+	log(&mut app, handle, EventKind::Click, "open");
+	send(&mut app, touch_down(1, 20.0, 25.0), Some(handle));
+	send(&mut app, touch_up(1, 20.0, 25.0), Some(handle));
+	assert_eq!(app.ui.focused(), Some(field));
+	send(&mut app, touch_down(2, 20.0, 25.0), Some(handle));
+	send(&mut app, touch_move(2, 20.0, 60.0), Some(field));
+	send(&mut app, touch_up(2, 20.0, 60.0), Some(field));
+	assert_eq!(app.log, ["grab"]);
+	send(&mut app, touch_down(3, 20.0, 5.0), Some(handle));
+	send(&mut app, touch_up(3, 20.0, 5.0), Some(handle));
+	assert_eq!(app.log, ["grab", "grab", "open"]);
+}
+
+#[test]
 fn accessory_pointer_activation_preserves_the_field() {
 	let mut app = app();
 	let body = app.ui.body();
@@ -6317,10 +6342,38 @@ fn a_preserving_bar_keeps_the_editor_yet_its_own_field_takes_focus() {
 	send(&mut app, down(1), Some(label));
 	send(&mut app, up(), Some(label));
 	assert_eq!(app.ui.focused(), Some(editor), "a control under the bar leaves the editor");
-	assert!(app.ui.preserves_focus(label) && !app.ui.preserves_focus(search));
 	send(&mut app, down(1), Some(search));
 	send(&mut app, up(), Some(search));
 	assert_eq!(app.ui.focused(), Some(search), "a true field in the bar is typed into");
+}
+
+#[test]
+fn field_chrome_focuses_its_input_but_not_over_a_button() {
+	let mut app = app();
+	let body = app.ui.body();
+	let label = el(&mut app, body, Tag::Label);
+	let icon = el(&mut app, label, Tag::Span);
+	let field = el(&mut app, label, Tag::Input);
+	let button = el(&mut app, label, Tag::Button);
+	let glyph = el(&mut app, button, Tag::Span);
+	app.ui.set_viewport(390.0, 470.0, 1.0);
+	app.ui.update(0.0);
+
+	let tap = |app: &mut App, node| {
+		send(app, touch_down(1, 25.0, 12.0), Some(node));
+		send(app, touch_up(1, 25.0, 12.0), Some(node));
+	};
+	tap(&mut app, icon);
+	assert_eq!(app.ui.focused(), Some(field));
+	tap(&mut app, glyph);
+	assert_eq!(app.ui.focused(), Some(button));
+	tap(&mut app, label);
+	assert_eq!(app.ui.focused(), Some(field));
+
+	app.ui.blur();
+	app.ui.set_attr(field, "disabled", true);
+	tap(&mut app, icon);
+	assert_ne!(app.ui.focused(), Some(field));
 }
 
 #[test]

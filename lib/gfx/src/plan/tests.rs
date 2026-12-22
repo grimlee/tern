@@ -483,7 +483,7 @@ fn oversize_images_upload_intrinsic_tiles_once_and_retire_with_source() {
 	let mut scene = Scene::new(stencil_color::Rgba8::TRANSPARENT);
 	scene.deferred(&source, Affine2::IDENTITY);
 	let mut glyphs = NoGlyphs;
-	renderer.plan_frame(&gpu, &scene, &mut glyphs, 32, 32, 1.0, Rgba::TRANSPARENT, None);
+	renderer.plan_frame(&gpu, &scene, &mut glyphs, 32, 32, 1.0, Rgba::TRANSPARENT);
 	let uploaded = renderer.sh.images.len();
 	assert!(uploaded > 1, "an image past the size limit is tiled, not downscaled");
 	assert!(
@@ -494,8 +494,8 @@ fn oversize_images_upload_intrinsic_tiles_once_and_retire_with_source() {
 			.all(|image| image.size[0] <= 16 && image.size[1] <= 16)
 	);
 	let handles: Vec<_> = renderer.sh.images.keys().copied().collect();
-	renderer.plan_frame(&gpu, &scene, &mut glyphs, 32, 32, 1.0, Rgba::TRANSPARENT, None);
-	renderer.plan_frame(&gpu, &scene, &mut glyphs, 64, 64, 2.0, Rgba::TRANSPARENT, None);
+	renderer.plan_frame(&gpu, &scene, &mut glyphs, 32, 32, 1.0, Rgba::TRANSPARENT);
+	renderer.plan_frame(&gpu, &scene, &mut glyphs, 64, 64, 2.0, Rgba::TRANSPARENT);
 	assert_eq!(renderer.sh.images.len(), uploaded);
 	assert!(
 		handles.iter().all(|id| renderer.sh.images.contains_key(id)),
@@ -503,7 +503,7 @@ fn oversize_images_upload_intrinsic_tiles_once_and_retire_with_source() {
 	);
 	scene.clear(stencil_color::Rgba8::TRANSPARENT);
 	drop(source);
-	renderer.plan_frame(&gpu, &scene, &mut glyphs, 32, 32, 1.0, Rgba::TRANSPARENT, None);
+	renderer.plan_frame(&gpu, &scene, &mut glyphs, 32, 32, 1.0, Rgba::TRANSPARENT);
 	assert!(renderer.sh.deferred_rasters.is_empty());
 	assert!(renderer.sh.images.is_empty(), "dead retained sources release GPU images");
 }
@@ -742,7 +742,7 @@ fn planned_at_scale(scene: &Scene, scale: f32) -> (usize, Vec<Prim>) {
 	let gpu = Gpu::new().unwrap();
 	let mut renderer = Renderer::new(&gpu);
 	let mut glyphs = NoGlyphs;
-	renderer.plan_frame(&gpu, scene, &mut glyphs, 64, 64, scale, Rgba::TRANSPARENT, None);
+	renderer.plan_frame(&gpu, scene, &mut glyphs, 64, 64, scale, Rgba::TRANSPARENT);
 	let rasters = renderer
 		.root
 		.bufs

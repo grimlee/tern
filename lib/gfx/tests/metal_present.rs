@@ -6,8 +6,8 @@ use std::ptr::NonNull;
 use objc2_quartz_core::CAMetalLayer;
 use stencil_color::Rgba;
 use stencil_gfx::{
-	GlyphImage, GlyphInstance, GlyphKey, GlyphSource, Gpu, Paint, Presented, Radii, Rect, Renderer,
-	Scene, Surface, gpu::metal::committed_command_buffers,
+	GlyphFormat, GlyphImage, GlyphInstance, GlyphKey, GlyphSource, Gpu, Paint, Presented, Radii,
+	Rect, Renderer, Scene, Surface, gpu::metal::committed_command_buffers,
 };
 
 /// Frames measured after setting up.
@@ -23,7 +23,7 @@ impl GlyphSource for Blocks {
 			left:   0,
 			top:    3,
 			data:   vec![255; 9],
-			color:  false,
+			format: GlyphFormat::Mask,
 		})
 	}
 }

@@ -2,7 +2,8 @@
 //! the command line.
 //!
 //! Built over [`super::script`] and [`super::open`] ([`SYNTAX`] lists them);
-//! `tern plugin` over [`crate::plugins::cli`].
+//! `tern plugin` over [`crate::plugins::cli`], `tern agents` over
+//! [`super::agents`].
 //! Blocks are named by id, `@focused`, title or program name, as
 //! `session/block` to look in one session. Output is short and plain; `--json`
 //! prints what any command found or did as JSON instead.
@@ -19,6 +20,7 @@ use serde::Serialize;
 use stencil_term::{CaptureFormat, Mods, MouseAction, MouseButton};
 
 use super::{
+	agents,
 	client::{Client, Restarted},
 	open::{self, Place, Target},
 	script::{self, Block, Created, Inspection, Launch, Move, Script, Tree},
@@ -30,7 +32,7 @@ use crate::{
 };
 
 /// The commands, as `tern <command>` (`crate::completion` completes each).
-pub(crate) const COMMANDS: [&str; 32] = [
+pub(crate) const COMMANDS: [&str; 35] = [
 	"ls",
 	"inspect",
 	"new",
@@ -39,6 +41,8 @@ pub(crate) const COMMANDS: [&str; 32] = [
 	"move",
 	"pip",
 	"dock",
+	"park",
+	"unpark",
 	"rename",
 	"focus",
 	"close",
@@ -51,6 +55,7 @@ pub(crate) const COMMANDS: [&str; 32] = [
 	"send",
 	"capture",
 	"process",
+	"agents",
 	"events",
 	"open",
 	"db",
@@ -68,7 +73,7 @@ pub(crate) const COMMANDS: [&str; 32] = [
 /// Every command's syntax, a line each (some take two), as `tern <command>
 /// --help` and a wrong call show them (`crate::completion` completes every
 /// flag they name).
-pub(crate) const SYNTAX: [(&str, &str); 46] = [
+pub(crate) const SYNTAX: [(&str, &str); 53] = [
 	("ls", "tern ls [--json]                          "),
 	("inspect", "tern inspect [--json]                     "),
 	("new", "tern new session NAME [LAUNCH]            "),
@@ -80,6 +85,8 @@ pub(crate) const SYNTAX: [(&str, &str); 46] = [
 	("move", "tern move BLOCK window KEY [--whole-tab]"),
 	("pip", "tern pip BLOCK [--over BLOCK] [--corner tl|tr|bl|br]"),
 	("dock", "tern dock BLOCK [left|right|up|down]      "),
+	("park", "tern park BLOCK                           "),
+	("unpark", "tern unpark BLOCK [SESSION] [--no-focus]  "),
 	("rename", "tern rename SESSION|BLOCK NAME            "),
 	("focus", "tern focus BLOCK                          "),
 	("close", "tern close BLOCK"),
@@ -93,6 +100,9 @@ pub(crate) const SYNTAX: [(&str, &str); 46] = [
 	("send", "tern send BLOCK mouse press|release|move COL ROW [--button B] [--mods M]"),
 	("capture", "tern capture BLOCK [--html|--ansi] [--scrollback] [--surfaces]"),
 	("process", "tern process BLOCK [--json]"),
+	("agents", "tern agents [--all-windows] [--json]      "),
+	("agents", "tern agents transcript AGENT [--last N] [--json]"),
+	("agents", "tern agents wait AGENT [--timeout SECONDS] [--json]"),
 	("events", "tern events [--filter KIND,...]           "),
 	("open", "tern open [--split right|down|--tab|--preview] [--wait] PATH[:LINE[:COL]]..."),
 	(
@@ -110,6 +120,8 @@ pub(crate) const SYNTAX: [(&str, &str); 46] = [
 	("plugin", "tern plugin remove ID"),
 	("plugin", "tern plugin link DIR | unlink ID          "),
 	("plugin", "tern plugin types DIR                     "),
+	("plugin", "tern plugin test DIR [SCENARIO...] [--out DIR]"),
+	("plugin", "                                          "),
 	("plugin", "      "),
 	("restart", "tern restart [--json]                     "),
 	("reopen", "tern reopen [KEY...] [--json]             "),
@@ -134,6 +146,8 @@ const SYNTAX_DESCRIPTIONS: [Option<&str>; SYNTAX.len()] = [
 	None,
 	None,
 	Some("daemon.cli.dock_summary"),
+	Some("daemon.cli.park_summary"),
+	Some("daemon.cli.unpark_summary"),
 	Some("daemon.cli.rename_summary"),
 	Some("daemon.cli.focus_summary"),
 	None,
@@ -145,6 +159,9 @@ const SYNTAX_DESCRIPTIONS: [Option<&str>; SYNTAX.len()] = [
 	None,
 	None,
 	None,
+	None,
+	None,
+	Some("daemon.cli.agents_summary"),
 	None,
 	None,
 	Some("daemon.cli.events_summary"),
@@ -160,6 +177,8 @@ const SYNTAX_DESCRIPTIONS: [Option<&str>; SYNTAX.len()] = [
 	None,
 	Some("daemon.cli.plugin_summary_5"),
 	Some("daemon.cli.plugin_summary_6"),
+	None,
+	Some("daemon.cli.plugin_test_summary"),
 	Some("daemon.cli.plugin_summary_7"),
 	Some("daemon.cli.restart_summary"),
 	Some("daemon.cli.reopen_summary"),
@@ -187,7 +206,7 @@ fn block_note() -> std::borrow::Cow<'static, str> {
 }
 
 /// Details of the commands that have more to say than their syntax.
-const DETAILS: [(&str, &str); 16] = [
+const DETAILS: [(&str, &str); 19] = [
 	("record", "daemon.cli.record_details"),
 	("move", "daemon.cli.move_details"),
 	("download", "daemon.cli.download_details"),
@@ -196,8 +215,11 @@ const DETAILS: [(&str, &str); 16] = [
 	("capture", "daemon.cli.capture_details"),
 	("quick", "daemon.cli.quick_details"),
 	("wait", "daemon.cli.wait_details"),
+	("agents", "daemon.cli.agents_details"),
 	("pip", "daemon.cli.pip_details"),
 	("dock", "daemon.cli.dock_details"),
+	("park", "daemon.cli.park_details"),
+	("unpark", "daemon.cli.unpark_details"),
 	("open", "daemon.cli.open_details"),
 	("db", "daemon.cli.db_details"),
 	("browser", "daemon.cli.browser_details"),
@@ -262,7 +284,7 @@ fn usage(name: &str) -> String {
 }
 
 /// Flags that take a value.
-const VALUED: [&str; 14] = [
+const VALUED: [&str; 16] = [
 	"--window",
 	"--cwd",
 	"--until",
@@ -277,6 +299,8 @@ const VALUED: [&str; 14] = [
 	"--table",
 	"--import-csv",
 	"--project",
+	"--last",
+	"--out",
 ];
 /// The flags of a block's launch.
 const LAUNCH: [&str; 3] = ["--cwd", "--keep-open", "--end-on-success"];
@@ -461,9 +485,8 @@ impl Args {
 			.and_then(|(_, v)| v.as_deref())
 	}
 
-	/// The block to start: the command after `--`, `--cwd` (else, with
-	/// `here`, this process's directory), `--keep-open` and
-	/// `--end-on-success`.
+	/// Launch flags. The words after `--` travel separately until the
+	/// script knows which shell the block would run.
 	fn launch(&self, here: bool) -> Launch {
 		let cwd = self.value("--cwd").map(str::to_owned).or_else(|| {
 			here
@@ -472,12 +495,7 @@ impl Args {
 				.map(|d| d.to_string_lossy().into_owned())
 		});
 		Launch {
-			// Quoted for the shell the block runs in, the configured one.
-			command: match super::state::Flavor::of(&crate::settings::Settings::load().shell_program())
-			{
-				Some(shell) => shell.command_line(&self.command),
-				None => crate::browse::command_line(&self.command),
-			},
+			command: None,
 			cwd,
 			keep_open: self.has("--keep-open"),
 			end_on_success: self.has("--end-on-success"),
@@ -550,7 +568,10 @@ fn run(name: &str, args: &Args) -> Result<ExitCode, Fail> {
 		},
 		("new", ["session", session]) => {
 			args.allow(&LAUNCH)?;
-			let created = args.script()?.new_session(session, &args.launch(true))?;
+			let created =
+				args
+					.script()?
+					.new_session_with_args(session, &args.launch(true), &args.command)?;
 			print_created(created, json)?;
 			Ok(ExitCode::SUCCESS)
 		},
@@ -561,7 +582,7 @@ fn run(name: &str, args: &Args) -> Result<ExitCode, Fail> {
 				[session] => script.session(session)?,
 				_ => script.shown_session()?,
 			};
-			let created = script.new_tab(session, &args.launch(true))?;
+			let created = script.new_tab_with_args(session, &args.launch(true), &args.command)?;
 			print_created(created, json)?;
 			Ok(ExitCode::SUCCESS)
 		},
@@ -579,7 +600,7 @@ fn run(name: &str, args: &Args) -> Result<ExitCode, Fail> {
 			};
 			let mut script = args.script()?;
 			let block = script.resolve(block)?;
-			let created = script.split(block, axis, &args.launch(false))?;
+			let created = script.split_with_args(block, axis, &args.launch(false), &args.command)?;
 			print_created(created, json)?;
 			Ok(ExitCode::SUCCESS)
 		},
@@ -683,6 +704,26 @@ fn run(name: &str, args: &Args) -> Result<ExitCode, Fail> {
 			let mut script = args.script()?;
 			let pane = script.resolve(block)?;
 			script.dock(pane, dir)?;
+			done(json, "block", pane)?;
+			Ok(ExitCode::SUCCESS)
+		},
+		("park", [block]) => {
+			args.allow(&[])?;
+			let script = args.script()?;
+			let pane = script.resolve(block)?;
+			script.park(pane)?;
+			done(json, "block", pane)?;
+			Ok(ExitCode::SUCCESS)
+		},
+		("unpark", [block, session @ ..]) if session.len() <= 1 => {
+			args.allow(&["--no-focus"])?;
+			let script = args.script()?;
+			let pane = script.resolve(block)?;
+			let session = session
+				.first()
+				.map(|session| script.session(session))
+				.transpose()?;
+			script.unpark(pane, session, !args.has("--no-focus"))?;
 			done(json, "block", pane)?;
 			Ok(ExitCode::SUCCESS)
 		},
@@ -1061,6 +1102,54 @@ fn run(name: &str, args: &Args) -> Result<ExitCode, Fail> {
 			}
 			Ok(ExitCode::SUCCESS)
 		},
+		("agents", []) => {
+			args.allow(&["--all-windows"])?;
+			let everywhere = args.has("--all-windows");
+			let script = args.script()?;
+			let rows = if everywhere {
+				agents::everywhere(&script)?
+			} else {
+				agents::list(&script)?
+			};
+			if json {
+				print_json(&rows)?;
+			} else {
+				out(&agents::text(&rows, everywhere));
+			}
+			Ok(ExitCode::SUCCESS)
+		},
+		("agents", ["transcript", agent]) => {
+			args.allow(&["--last"])?;
+			let last = args
+				.value("--last")
+				.map(|n| {
+					n.parse::<u16>().map_err(|_| {
+						Fail::Usage(stencil_i18n::tr!(
+							"daemon.cli.last_takes_a_count",
+							n = stencil_i18n::Arg::display(&n),
+						))
+					})
+				})
+				.transpose()?;
+			let messages = agents::transcript(&args.script()?, agent, last)?;
+			if json {
+				print_json(&messages)?;
+			} else {
+				out(&agents::transcript_text(&messages));
+			}
+			Ok(ExitCode::SUCCESS)
+		},
+		("agents", ["wait", agent]) => {
+			args.allow(&["--timeout"])?;
+			let timeout = args.timeout()?.unwrap_or(agents::WAIT);
+			let row = agents::wait(&args.script()?, agent, timeout)?;
+			if json {
+				print_json(&row)?;
+			} else if let Some(message) = row["last_message"].as_str() {
+				out(message);
+			}
+			Ok(ExitCode::SUCCESS)
+		},
 		("events", []) => {
 			args.allow(&["--filter"])?;
 			let events = match args.value("--filter") {
@@ -1286,6 +1375,11 @@ fn run(name: &str, args: &Args) -> Result<ExitCode, Fail> {
 			}
 			Ok(ExitCode::SUCCESS)
 		},
+		#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+		("plugin", ["test", dir, scenarios @ ..]) => {
+			args.allow(&["--out"])?;
+			Ok(plugin::test(dir, scenarios, args.value("--out"))?)
+		},
 		_ => Err(Fail::Usage(if handles(name) {
 			stencil_i18n::tr!(
 				"daemon.cli.takes_other_arguments",
@@ -1459,13 +1553,7 @@ fn record(args: &Args, dir: Option<&Path>, stop: bool) -> Result<ExitCode, Fail>
 	}
 	// Each answer is the control protocol's JSON: `ok`, else its `error`.
 	let ask = |line: &str| -> Result<serde_json::Value, Fail> {
-		let reply: serde_json::Value =
-			serde_json::from_str(&client.control(line)?).map_err(io::Error::other)?;
-		if reply["ok"] == true {
-			return Ok(reply);
-		}
-		let why = reply["error"].as_str().unwrap_or("the window refused");
-		Err(Fail::Io(io::Error::other(why.to_owned())))
+		Ok(script::answered(&client.control(line, None)?)?)
 	};
 	let recording =
 		|state: &serde_json::Value| state["recording"]["dir"].as_str().map(str::to_owned);
@@ -1908,6 +1996,7 @@ fn block_line(block: &Block, detail: bool) -> String {
 	}
 	if !block.live
 		&& block.browser.is_none()
+		&& block.file.is_none()
 		&& !block.procs
 		&& block.git.is_none()
 		&& block.sqlite.is_none()
@@ -1954,6 +2043,10 @@ fn tree_text(tree: &Tree, detail: bool) -> String {
 				zoomed = stencil_i18n::Arg::display(&zoomed),
 			));
 			lines.extend(tab.blocks.iter().map(|b| block_line(b, detail)));
+		}
+		if !session.parked.is_empty() {
+			lines.push(stencil_i18n::tr!("daemon.cli.parked").into_owned());
+			lines.extend(session.parked.iter().map(|b| block_line(b, detail)));
 		}
 	}
 	if !tree.detached.is_empty() {
@@ -2109,9 +2202,96 @@ mod tests {
 		assert_eq!(args.value("--cwd"), Some("/tmp"));
 		assert!(args.has("--keep-open") && args.has("--json"));
 		let launch = args.launch(false);
-		assert_eq!(launch.command.as_deref(), Some(r"make --cwd 'it'\''s'"));
+		let (_, argv, _) = launch.resolve(String::from("/bin/sh"), &args.command);
+		assert_eq!(argv, ["-c", r"make --cwd 'it'\''s'"]);
 		assert!(launch.keep_open);
 		assert!(Args::parse(strings(&["x", "--until"])).is_err(), "a valued flag needs its value");
 		assert!(args.allow(&["--cwd"]).is_err(), "--keep-open is not allowed there");
+	}
+
+	#[test]
+	fn cmd_launch_preserves_the_program_and_arguments_without_a_shell() {
+		for words in [
+			&["cmd.exe", "/c", "echo hi"][..],
+			&["python", "argvprobe.py", "a b", r#"c "d" e"#, "k&l"],
+			&[r"C:\Program Files\tool.exe", r"C:\tools\x.py", r"C:\a b\", "", "%PATH%", "--"],
+		] {
+			let args =
+				Args::parse(strings(&["tab", "--"]).into_iter().chain(strings(words))).expect("parses");
+			let (program, argv, command) = args
+				.launch(true)
+				.resolve(String::from(r"C:\Windows\System32\CMD.EXE"), &args.command);
+			assert_eq!(program, words[0]);
+			assert_eq!(argv, &words[1..]);
+			assert_eq!(command, None, "no shell text to reinterpret on restart");
+		}
+	}
+
+	#[test]
+	fn cmd_launch_reaches_the_terminal() {
+		#[cfg(windows)]
+		let (words, expected) = (strings(&["--", "cmd.exe", "/c", "echo hi"]), "hi");
+		#[cfg(unix)]
+		let (words, expected) = (
+			strings(&[
+				"--",
+				"/bin/sh",
+				"-c",
+				r#"printf '[%s]' "$@""#,
+				"probe",
+				"a b",
+				r#"c "d" e"#,
+				"k&l",
+				r"C:\tools\x.py",
+				"",
+			]),
+			r#"[a b][c "d" e][k&l][C:\tools\x.py][]"#,
+		);
+		let args = Args::parse(words).expect("parses");
+		let (program, argv, _) = args
+			.launch(false)
+			.resolve(String::from("cmd.exe"), &args.command);
+		let argv: Vec<_> = argv.iter().map(String::as_str).collect();
+		let mut term = stencil_term::Terminal::spawn_command(
+			&program,
+			&argv,
+			&std::env::temp_dir(),
+			80,
+			8,
+			stencil_thread::Wake::Noop,
+		)
+		.expect("spawn");
+		let deadline = Instant::now() + Duration::from_secs(5);
+		loop {
+			term.pump();
+			let output = term
+				.screen()
+				.capture(CaptureFormat::Text, stencil_term::Capture::default());
+			if output.trim() == expected && term.exit_status() == Some(0) {
+				break;
+			}
+			assert!(Instant::now() < deadline, "unexpected output: {output:?}");
+			std::thread::sleep(Duration::from_millis(10));
+		}
+	}
+
+	#[test]
+	fn launch_keeps_shell_commands_and_other_shells() {
+		let resolve = |shell: &str, words: &[&str]| {
+			let args =
+				Args::parse(strings(&["--"]).into_iter().chain(strings(words))).expect("parses");
+			args.launch(false).resolve(shell.to_owned(), &args.command)
+		};
+		let (program, argv, command) = resolve("cmd", &["echo hello & echo world"]);
+		assert_eq!(program, "cmd");
+		assert_eq!(argv, ["/c", "echo hello & echo world"]);
+		assert_eq!(command.as_deref(), Some("echo hello & echo world"));
+		assert_eq!(resolve("cmd", &[]), (String::from("cmd"), Vec::new(), None));
+		let (program, argv, _) = resolve("cmd.exe", &["echo", "hello"]);
+		assert_eq!(program, "cmd.exe");
+		assert_eq!(argv, ["/c", "echo hello"]);
+		let (program, argv, _) = resolve("pwsh.exe", &[r"C:\a b\x.exe", "it's"]);
+		assert_eq!(program, "pwsh.exe");
+		assert_eq!(argv, ["-c", r"& 'C:\a b\x.exe' 'it''s'"]);
 	}
 }

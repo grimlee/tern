@@ -65,7 +65,7 @@ pub struct PluginPane {
 	pub args:       Vec<String>,
 	/// Its title in the catalog (the pane's title until the block sets one).
 	pub title:      String,
-	/// Its icon name (`tern_surface::icons::named`).
+	/// Its icon name (`tern_surface::icons::resolve`).
 	pub icon:       String,
 	/// Its type is declared fullscreen: the block has its tab to itself
 	/// ([`super::fullscreen`]; older structures have none).
@@ -374,8 +374,34 @@ impl Session {
 		});
 		tracing::debug!(host, "plugin catalog changed");
 		self.out.toasts.extend(toast);
+		self.refresh_block_icons(host);
 		self.plugin.version += 1;
 		self.touch();
+	}
+
+	/// Host `host`'s open plugin blocks wear their type's icon from its
+	/// current catalog: an edited icon file is a new name.
+	fn refresh_block_icons(&mut self, host: HostId) {
+		let Some(h) = self.host(host) else {
+			return;
+		};
+		let catalog = &h.plugins.catalog;
+		let changed: Vec<(usize, String)> = self
+			.panes
+			.iter()
+			.enumerate()
+			.filter(|(_, pane)| hosts::host_of(pane.id) == host)
+			.filter_map(|(at, pane)| {
+				let plugin = pane.plugin.as_ref()?;
+				let (_, block) = catalog.block(&plugin.kind)?;
+				(block.icon != plugin.icon).then(|| (at, block.icon.clone()))
+			})
+			.collect();
+		for (at, icon) in changed {
+			if let Some(plugin) = &mut self.panes[at].plugin {
+				plugin.icon = icon;
+			}
+		}
 	}
 
 	/// Pane `pane`'s lens block `block` has view `view` (JSON; `None`: its
@@ -614,9 +640,20 @@ impl Session {
 		}
 	}
 
-	/// Hands `action`, a click on a button of plugin `plugin`'s widget card,
-	/// to the plugin's host half on host `host` (its daemon, or this
-	/// machine's plugins here).
+	/// Whether host `host`'s plugins hear the value their widget cards'
+	/// sliders were let go at: its daemon is new enough
+	/// ([`crate::daemon::client::Client::runs_widget_sliders`]), or this
+	/// machine's plugins run here.
+	pub fn runs_widget_sliders(&self, host: HostId) -> bool {
+		match self.host(host).and_then(|h| h.link.client.as_ref()) {
+			Some(client) => client.runs_widget_sliders(),
+			None => cfg!(desktop) && host == hosts::LOCAL,
+		}
+	}
+
+	/// Hands `action`, a click on a button of plugin `plugin`'s widget card
+	/// or the value its slider was let go at, to the plugin's host half on
+	/// host `host` (its daemon, or this machine's plugins here).
 	pub fn widget_action(
 		&self,
 		host: HostId,
@@ -1766,8 +1803,49 @@ mod tests {
 		let pane = s.pane(id).expect("the pane");
 		assert_eq!(pane.plugin.as_ref().map(|p| p.args.clone()), Some(vec![String::from("3")]));
 		assert_eq!(pane.title(), Some("Counter"));
-		assert_eq!(pane.icon(), tern_icons::Icon::Puzzle);
+		assert_eq!(pane.icon(), tern_icons::Icon::Puzzle.any());
 		assert!(!pane.runs_program(), "closing a block asks nothing");
 		assert_eq!(s.focus_id(), Some(id));
+	}
+
+	#[test]
+	fn an_open_block_wears_its_package_icon_as_the_file_changes() {
+		let catalog = |svg: &str| {
+			let key = tern_surface::icons::package_key("iconic", "mark", svg);
+			let catalog = Catalog {
+				plugins: vec![Entry {
+					id: "iconic".into(),
+					icon: key.clone(),
+					icons: [("mark".to_owned(), svg.to_owned())].into(),
+					status: Status::Ready,
+					host: true,
+					blocks: vec![tern_plugins::catalog::BlockType {
+						id: "b".into(),
+						title: "B".into(),
+						icon: key,
+						palette: true,
+						..Default::default()
+					}],
+					..Entry::default()
+				}],
+				..Catalog::default()
+			};
+			catalog.to_json()
+		};
+		let old = "<svg viewBox='0 0 16 16' stroke='currentColor'><path d='M2 8h12'/></svg>";
+		let new = "<svg viewBox='0 0 16 16' stroke='currentColor'><path d='M8 2v12'/></svg>";
+		let mut s = Session::new(Settings::default(), PathBuf::from("/tmp"), true);
+		s.hear_catalog(super::LOCAL, Some(&catalog(old)));
+		let id = s
+			.new_plugin_block(super::LOCAL, "iconic.b", Vec::new(), None, super::Where::Default)
+			.expect("a block");
+		let first = s.pane(id).expect("the pane").icon();
+		assert_ne!(first, tern_icons::Icon::Puzzle.any(), "the package's icon");
+
+		s.hear_catalog(super::LOCAL, Some(&catalog(new)));
+		let drawn = s.pane(id).expect("the pane").icon();
+		let key = tern_surface::icons::package_key("iconic", "mark", new);
+		assert_eq!(Some(drawn), tern_surface::icons::resolve(&key), "the edited file");
+		assert_ne!(drawn, first);
 	}
 }

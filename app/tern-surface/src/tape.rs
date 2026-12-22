@@ -17,8 +17,8 @@
 //!
 //! What it shows, top to bottom:
 //! - a head: Work Tape, a LIVE badge while the cursor follows the live edge,
-//!   Back to Glance; lanes, elapsed time and how many failed, the zoom (−, the
-//!   time shown, +, Fit) and Follow live;
+//!   Back to Glance; lanes, elapsed time and how many failed, Fit, the zoom (−,
+//!   the time shown, +) and Follow live;
 //! - the overview ([`overview`]): the whole axis as one density strip per kind
 //!   of work ([`Cat`], by the span's `tool`; a job's life is Run), the window
 //!   the tracks show framed on it, its legend beside it;
@@ -75,9 +75,9 @@
 //! [.empty]` holds, in order:
 //! - `div.sf-tape-head`: `div.sf-tape-top` (`h1`, `span.sf-tape-live`,
 //!   `button.sf-tape-back`), `div.sf-tape-sub` (`span.sf-tape-n`,
-//!   `span.sf-tape-el`, `span.sf-tape-failed`, `div.sf-tape-zoom` with
-//!   `button.sf-tape-zout`, `span.sf-tape-zv`, `button.sf-tape-zin`;
-//!   `button.sf-tape-fit`, `button.sf-tape-follow`);
+//!   `span.sf-tape-el`, `span.sf-tape-failed`, `div.sf-tape-controls` with
+//!   `button.sf-tape-fit`, `div.sf-tape-zoom` (`button.sf-tape-zout`,
+//!   `span.sf-tape-zv`, `button.sf-tape-zin`) and `button.sf-tape-follow`);
 //! - `div.sf-tape-orow`: `div.sf-tape-legend` of `span.sf-tape-lg[data-cat]`
 //!   and the painted `div.sf-tape-over`;
 //! - `div.sf-tape-axis`: `span.sf-tape-axis-h` and `div.sf-tape-ticks` >
@@ -1110,19 +1110,27 @@ fn build(cx: &mut Cx<'_>, el: NodeId, id: &str) -> Dom {
 	let n = label(ui, sub, "sf-tape-n", "");
 	let elapsed = label(ui, sub, "sf-tape-el", "");
 	let failed = label(ui, sub, "sf-tape-failed", "");
-	add(ui, sub, Tag::Span, "sf-tape-gap");
-	let zoom = add(ui, sub, Tag::Div, "sf-tape-zoom");
-	ui.set_attr(zoom, "role", "group");
-	ui.set_attr(zoom, "aria-label", tr!("tape.zoom"));
+	let controls = add(ui, sub, Tag::Div, "sf-tape-controls");
+	// Fit comes and goes to the left so + stays under the pointer.
+	let fit = button(
+		cx,
+		controls,
+		"sf-tape-fit",
+		&tr!("tape.fit"),
+		Some(&tr!("tape.fit_key")),
+		id,
+		Press::Fit,
+	);
+	let zoom = add(cx.ui, controls, Tag::Div, "sf-tape-zoom");
+	cx.ui.set_attr(zoom, "role", "group");
+	cx.ui.set_attr(zoom, "aria-label", tr!("tape.zoom"));
 	let zout =
 		button(cx, zoom, "sf-tape-zout", "−", Some(&tr!("tape.zoom_out")), id, Press::ZoomOut);
 	let zval = label(cx.ui, zoom, "sf-tape-zv", "");
 	button(cx, zoom, "sf-tape-zin", "+", Some(&tr!("tape.zoom_in")), id, Press::ZoomIn);
-	let fit =
-		button(cx, sub, "sf-tape-fit", &tr!("tape.fit"), Some(&tr!("tape.fit_key")), id, Press::Fit);
 	let follow = button(
 		cx,
-		sub,
+		controls,
 		"sf-tape-follow",
 		&tr!("tape.follow"),
 		Some(&tr!("tape.follow_key")),

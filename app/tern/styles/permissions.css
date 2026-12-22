@@ -8,165 +8,165 @@
 
 @scope (.mdl.tn-perm-card) {
 	:scope {
-	.tn-perm {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-	}
+		.tn-perm {
+			display: flex;
+			flex-direction: column;
+			gap: 12px;
+		}
 
-	/* ---------- the app tiles */
-	.tn-perm-apps {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px;
-		padding: 10px;
-		border-radius: var(--r-card);
-		background: var(--fill-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-	}
-	.tn-perm-app {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		height: 36px;
-		padding: 0 12px 0 5px;
-		border-radius: 10px;
-		font-size: 13px;
-		font-weight: 500;
-		letter-spacing: -0.003em;
-		color: var(--t1);
-		background: var(--bg-4);
-		box-shadow: var(--card-shadow);
-		cursor: grab;
-		transition:
-			box-shadow 0.15s var(--ease),
-			transform 0.3s var(--out);
-		.tn-perm-ic {
-			display: grid;
-			place-items: center;
-			width: 26px;
-			height: 26px;
-			svg {
+		/* ---------- the app tiles */
+		.tn-perm-apps {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 8px;
+			padding: 10px;
+			border-radius: var(--r-card);
+			background: var(--fill-1);
+			box-shadow: inset 0 0 0 1px var(--l1);
+		}
+		.tn-perm-app {
+			display: inline-flex;
+			align-items: center;
+			gap: 8px;
+			height: 36px;
+			padding: 0 12px 0 5px;
+			border-radius: 10px;
+			font-size: 13px;
+			font-weight: 500;
+			letter-spacing: -0.003em;
+			color: var(--t1);
+			background: var(--bg-4);
+			box-shadow: var(--card-shadow);
+			cursor: grab;
+			transition:
+				box-shadow 0.15s var(--ease),
+				transform 0.3s var(--out);
+			.tn-perm-ic {
+				display: grid;
+				place-items: center;
 				width: 26px;
 				height: 26px;
+				svg {
+					width: 26px;
+					height: 26px;
+				}
+			}
+			&:hover {
+				box-shadow: var(--lift-shadow);
+				transition:
+					box-shadow 0s,
+					transform 0.3s var(--out);
+			}
+			&:active {
+				cursor: grabbing;
+				transform: scale(0.97);
+				transition: transform 0.1s var(--out);
+			}
+			&.off {
+				cursor: default;
+				opacity: 0.55;
 			}
 		}
-		&:hover {
-			box-shadow: var(--lift-shadow);
-			transition:
-				box-shadow 0s,
-				transform 0.3s var(--out);
+		.tn-perm-drag {
+			margin: 0 0 0 4px;
+			font-size: 12px;
+			color: var(--t3);
 		}
-		&:active {
-			cursor: grabbing;
-			transform: scale(0.97);
-			transition: transform 0.1s var(--out);
-		}
-		&.off {
-			cursor: default;
-			opacity: 0.55;
-		}
-	}
-	.tn-perm-drag {
-		margin: 0 0 0 4px;
-		font-size: 12px;
-		color: var(--t3);
-	}
 
-	/* ---------- the rows */
-	.tn-perm-rows {
-		display: flex;
-		flex-direction: column;
-	}
-	/* a fixed actions column, so every row's text wraps to one measure */
-	.tn-perm-row {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) 150px;
-		align-items: flex-start;
-		gap: 16px;
-		padding: 12px 0;
-		box-shadow: inset 0 1px 0 var(--l1);
-		&:first-child {
-			box-shadow: none;
+		/* ---------- the rows */
+		.tn-perm-rows {
+			display: flex;
+			flex-direction: column;
 		}
-		&:last-child {
-			padding-bottom: 0;
+		/* a fixed actions column, so every row's text wraps to one measure */
+		.tn-perm-row {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) 150px;
+			align-items: flex-start;
+			gap: 16px;
+			padding: 12px 0;
+			box-shadow: inset 0 1px 0 var(--l1);
+			&:first-child {
+				box-shadow: none;
+			}
+			&:last-child {
+				padding-bottom: 0;
+			}
 		}
-	}
-	.tn-perm-text {
-		flex: 1 1 auto;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-	.tn-perm-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px;
-		min-height: 20px;
-	}
-	.tn-perm-t {
-		margin: 0;
-		font-size: 13px;
-		font-weight: 550;
-		letter-spacing: -0.006em;
-		color: var(--t1);
-	}
-	.tn-perm-why {
-		margin: 0;
-		font-size: 13px;
-		line-height: 18px;
-		letter-spacing: -0.003em;
-		color: var(--t2);
-		text-wrap: balance;
-	}
-	.tn-perm-how {
-		margin: 0;
-		text-wrap: balance;
-		font-size: 12px;
-		line-height: 17px;
-		color: var(--t3);
-	}
-	.tn-perm-acts {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: flex-end;
-		align-items: center;
-		gap: 6px;
-	}
+		.tn-perm-text {
+			flex: 1 1 auto;
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+			gap: 2px;
+		}
+		.tn-perm-head {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 8px;
+			min-height: 20px;
+		}
+		.tn-perm-t {
+			margin: 0;
+			font-size: 13px;
+			font-weight: 550;
+			letter-spacing: -0.006em;
+			color: var(--t1);
+		}
+		.tn-perm-why {
+			margin: 0;
+			font-size: 13px;
+			line-height: 18px;
+			letter-spacing: -0.003em;
+			color: var(--t2);
+			text-wrap: balance;
+		}
+		.tn-perm-how {
+			margin: 0;
+			text-wrap: balance;
+			font-size: 12px;
+			line-height: 17px;
+			color: var(--t3);
+		}
+		.tn-perm-acts {
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: flex-end;
+			align-items: center;
+			gap: 6px;
+		}
 
-	/* a chip per app, where macOS tells: on, or not yet */
-	.tn-perm-st {
-		display: inline-flex;
-		gap: 6px;
-	}
-	.tn-perm-chip {
-		--tc: var(--warn);
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		height: 18px;
-		padding: 0 7px;
-		/* controls-lint: allow status chip, not a control */
-		border-radius: 999px;
-		font-size: 11px;
-		font-weight: 500;
-		white-space: nowrap;
-		color: var(--warn-ink, var(--tc));
-		background: rgb(from var(--tc) r g b/12%);
-		&.on {
-			--tc: var(--ok);
-			color: var(--ok-ink, var(--tc));
+		/* a chip per app, where macOS tells: on, or not yet */
+		.tn-perm-st {
+			display: inline-flex;
+			gap: 6px;
 		}
-	}
-	.tn-perm-dot {
-		width: 6px;
-		height: 6px;
-		border-radius: 999px;
-		background: currentColor;
-	}
+		.tn-perm-chip {
+			--tc: var(--warn);
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			height: 18px;
+			padding: 0 7px;
+			/* controls-lint: allow status chip, not a control */
+			border-radius: 999px;
+			font-size: 11px;
+			font-weight: 500;
+			white-space: nowrap;
+			color: var(--warn-ink, var(--tc));
+			background: rgb(from var(--tc) r g b/12%);
+			&.on {
+				--tc: var(--ok);
+				color: var(--ok-ink, var(--tc));
+			}
+		}
+		.tn-perm-dot {
+			width: 6px;
+			height: 6px;
+			border-radius: 999px;
+			background: currentColor;
+		}
 	}
 }

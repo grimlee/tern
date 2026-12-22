@@ -46,7 +46,7 @@ mod version;
 
 use stencil_i18n::tr;
 use stencil_kit::{
-	Popover, PopoverAnchor, PopoverDismiss, PopoverHandle, PopoverOwner,
+	Popover, PopoverAnchor, PopoverDismiss, PopoverHandle, PopoverOwner, Slider, SliderAction,
 	motion::{self, Keyframe, timing},
 };
 use stencil_ui::{
@@ -57,7 +57,7 @@ use stencil_ui::{
 	placement::Side,
 	sheet, ui,
 };
-use tern_plugins::widget::{CardChart, CardRow, WidgetAction};
+use tern_plugins::widget::{CardChart, CardRow, CardSlider, WidgetAction};
 
 use super::{
 	Tern,
@@ -414,6 +414,7 @@ fn show(app: &mut Tern, key: NodeId, pinned: bool) {
 				widget: widget.clone(),
 				row:    click.row.clone(),
 				act:    click.act.clone(),
+				value:  click.value,
 			};
 			crate::view::defer(doc, move |app| {
 				let pane = app
@@ -578,8 +579,9 @@ pub(super) fn sync(app: &mut Tern) {
 /// may link (opened as a plugin view's `href` span opens) and buttons whose
 /// clicks reach the plugin ([`crate::plugins::widget_action`]); a heading
 /// row starts a new section, a `tabs` row draws its buttons as the kit's
-/// segmented control, and a row's meter or chart (the `chart` element's
-/// bars or spark, a tooltip per bar) takes a line under it.
+/// segmented control, a row's meter or chart (the `chart` element's
+/// bars or spark, a tooltip per bar) takes a line under it, and a row's
+/// slider (the kit's) hands the value it is let go at to the plugin.
 ///
 /// Styles: `styles/cards/plugin.css`.
 pub struct Plain {
@@ -595,6 +597,8 @@ pub struct Plain {
 	rows:   Vec<CardRow>,
 	/// Its rows' buttons reach the plugin (else they show disabled).
 	acts:   bool,
+	/// Its rows' sliders reach the plugin (else they show disabled).
+	slides: bool,
 }
 
 impl Plain {
@@ -607,6 +611,7 @@ impl Plain {
 			lines: Vec::new(),
 			rows: Vec::new(),
 			acts: false,
+			slides: false,
 		}
 	}
 }
@@ -630,16 +635,18 @@ impl Card for Plain {
 			_ => None,
 		});
 		let name = super::name(cx.app, &self.placed);
-		let (rows, acts) = match self.placed.kind() {
+		let (rows, acts, slides) = match self.placed.kind() {
 			Some(Kind::Plugin { plugin, widget }) => {
 				let pane = cx.pane.as_ref();
 				let rows = crate::plugins::widget(cx.app, plugin, widget, pane)
 					.map_or_default(|view| view.card);
 				let buttons = rows.iter().any(|r| !r.actions.is_empty());
 				let acts = buttons && crate::plugins::widget_acts(cx.app, plugin, widget, pane);
-				(rows, acts)
+				let sliders = rows.iter().any(|r| r.slider.is_some());
+				let slides = sliders && crate::plugins::widget_slides(cx.app, plugin, widget, pane);
+				(rows, acts, slides)
 			},
-			_ => (Vec::new(), false),
+			_ => (Vec::new(), false, false),
 		};
 		let lines: Vec<String> = if rows.is_empty() {
 			title
@@ -656,15 +663,19 @@ impl Card for Plain {
 		self.lines = lines;
 		self.rows = rows;
 		self.acts = acts;
+		self.slides = slides;
 		true
 	}
 
 	fn paint(&mut self, doc: &mut Document, body: NodeId) {
 		let icon = self.glyph.as_ref().and_then(Glyph::icon);
 		let acts = self.acts;
+		let slides = self.slides;
 		let sections = sections(&self.rows);
 		let buttons_title =
 			(!acts).then(|| tr!("widgets.cards.update_tern_on_this_widget_s_host_to_use_its_buttons"));
+		let slider_title = (!slides)
+			.then(|| tr!("widgets.cards.update_tern_on_this_widget_s_host_to_use_its_sliders"));
 		ui!(patch doc, body =>
 			<div>
 				<div class="wgc-head">
@@ -697,7 +708,7 @@ impl Card for Plain {
 												<button type="button" role="tab" class:on={button.selected}
 													aria-selected={button.selected.to_string()} disabled={!acts}
 													title={buttons_title.clone()}
-													on:click={PluginClick { enabled: acts, row: item.row.id.clone().unwrap_or_default(), act: button.id.clone() }}>{button.label.as_str()}</button>
+													on:click={PluginClick { enabled: acts, row: item.row.id.clone().unwrap_or_default(), act: button.id.clone(), value: None }}>{button.label.as_str()}</button>
 											}
 										</div>
 									} else {
@@ -705,7 +716,7 @@ impl Card for Plain {
 											<button class="wgc-btn wgc-plugin-act" type="button" class:on={button.selected}
 												aria-pressed={button.selected.then_some("true")} disabled={!acts}
 												title={buttons_title.clone()}
-												on:click={PluginClick { enabled: acts, row: item.row.id.clone().unwrap_or_default(), act: button.id.clone() }}>{button.label.as_str()}</button>
+												on:click={PluginClick { enabled: acts, row: item.row.id.clone().unwrap_or_default(), act: button.id.clone(), value: None }}>{button.label.as_str()}</button>
 										}
 									}
 									if let Some(meter) = item.row.meter {
@@ -723,6 +734,11 @@ impl Card for Plain {
 												<span class="mk" style:--v={*v} title={mark.tip()} data-tone={mark.tone.as_deref()}/>
 											}
 										</div>
+									}
+									if let Some(slider) = item.row.slider.as_ref() {
+										<Slider class:wgc-plugin-slider={true}
+											props={row_slider(item.row, slider, slides, slider_title.as_deref())}
+											on:action={slider_release(item.row, slider, slides)}/>
 									}
 								</div>
 							}
@@ -784,11 +800,65 @@ fn meter_level(tone: Option<&str>) -> Option<&'static str> {
 	}
 }
 
+/// The kit slider drawing a card row's `slider`: a step per value from
+/// `min` to `max` (its text beside the track and spoken, the value for
+/// assistive tech), on the one its value sits nearest; disabled, `title`
+/// saying why, unless its release reaches the plugin (`slides`).
+fn row_slider(row: &CardRow, slider: &CardSlider, slides: bool, title: Option<&str>) -> Slider {
+	let steps = slider.steps();
+	let label = row
+		.label
+		.as_deref()
+		.or_else(|| Some(row.text.as_str()).filter(|t| !t.is_empty()))
+		.or(row.id.as_deref())
+		.unwrap_or_default();
+	let (values, texts) = steps
+		.into_iter()
+		.map(|(value, text)| (value.to_string(), text))
+		.unzip();
+	let slider = Slider::new(label, texts)
+		.values(values)
+		.value(slider.at())
+		.disabled(!slides);
+	match title {
+		Some(title) => slider.title(title),
+		None => slider,
+	}
+}
+
+/// What a card row's slider does on a [`SliderAction`]: the step a press,
+/// drag or key ended on reaches the plugin as that step's value
+/// ([`CardSlider::ACT`]); the steps it passes on the way do not.
+fn slider_release(
+	row: &CardRow,
+	slider: &CardSlider,
+	slides: bool,
+) -> impl Fn(&mut Document, NodeId, &SliderAction) -> bool + 'static {
+	let row = row.id.clone().unwrap_or_default();
+	let values: Vec<f64> = slider.steps().into_iter().map(|(value, _)| value).collect();
+	move |doc, node, act| {
+		let SliderAction::Commit(i) = *act else {
+			return true;
+		};
+		if let Some(&value) = values.get(i) {
+			doc.emit(node, PluginClick {
+				enabled: slides,
+				row:     row.clone(),
+				act:     CardSlider::ACT.to_owned(),
+				value:   Some(value),
+			});
+		}
+		true
+	}
+}
+
+/// A click on a card row's button, or the value its slider was let go at.
 #[derive(Clone)]
 struct PluginClick {
 	enabled: bool,
 	row:     String,
 	act:     String,
+	value:   Option<f64>,
 }
 
 fn open_link(doc: &mut Document, ev: &mut Event) {

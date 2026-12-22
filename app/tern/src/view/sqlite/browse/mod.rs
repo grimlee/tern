@@ -2335,7 +2335,9 @@ fn follow_link(app: &mut Tern, id: u64, row: usize, col: usize) {
 			return;
 		}
 		if text.contains("://") || text.starts_with("mailto:") {
-			app.system.open_url(text);
+			if !crate::view::github::route(app, id, &text) {
+				app.system.open_url(text);
+			}
 		} else {
 			let path = std::path::PathBuf::from(&text);
 			if path.exists() {

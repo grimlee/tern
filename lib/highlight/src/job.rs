@@ -57,8 +57,8 @@ const CHECKPOINT: usize = 32;
 /// Input for one stream.
 #[derive(Clone, Debug)]
 enum Piece {
-	/// Lines, continuing the stream.
-	Lines(Arc<[String]>),
+	/// These lines of a text, continuing the stream.
+	Lines(Arc<[String]>, Range<usize>),
 	/// Borrowed line slices of one source snapshot; no per-line strings.
 	Source(Arc<str>, Arc<[Range<usize>]>),
 	/// A discontinuity (a hunk boundary): parser state starts over.
@@ -123,15 +123,16 @@ impl Stream {
 						self.taken = end;
 					}
 				},
-				Piece::Lines(chunk) => {
-					let end = chunk.len().min(self.taken + BATCH - lines);
-					parts.push(Part::Lines(Arc::clone(chunk), self.taken..end));
-					lines += end - self.taken;
-					if end == chunk.len() {
+				Piece::Lines(chunk, rows) => {
+					let at = rows.start + self.taken;
+					let end = rows.end.min(at + BATCH - lines);
+					parts.push(Part::Lines(Arc::clone(chunk), at..end));
+					lines += end - at;
+					if end == rows.end {
 						self.queue.pop_front();
 						self.taken = 0;
 					} else {
-						self.taken = end;
+						self.taken = end - rows.start;
 					}
 				},
 			}
@@ -679,10 +680,15 @@ impl Job {
 
 	/// Queues `lines` on `stream`, continuing it.
 	pub fn push(&self, stream: usize, lines: Arc<[String]>) {
-		if lines.is_empty() {
-			return;
+		let rows = 0..lines.len();
+		self.push_range(stream, lines, rows);
+	}
+
+	/// Queues lines `rows` of `lines` on `stream`, continuing it.
+	pub fn push_range(&self, stream: usize, lines: Arc<[String]>, rows: Range<usize>) {
+		if !rows.is_empty() {
+			self.queue(stream, Piece::Lines(lines, rows));
 		}
-		self.queue(stream, Piece::Lines(lines));
 	}
 
 	/// Queues source-backed lines without making one heap string per line.

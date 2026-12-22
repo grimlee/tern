@@ -16,24 +16,16 @@ mod system;
 use std::sync::LazyLock;
 
 use skrifa::{
-	GlyphId, MetadataProvider,
-	instance::{LocationRef, Size},
-	outline::{
-		DrawError, DrawSettings, Engine, GlyphStyles, HintingInstance, HintingOptions,
-		OutlineGlyphCollection, OutlineGlyphFormat, SmoothMode, Target,
-	},
+	MetadataProvider,
+	outline::{DrawError, Engine, HintingInstance},
 };
 use stencil_color::Rgb8;
-use tiny_skia::PathBuilder;
 
 pub use self::system::{
 	Installed, fallback, installed_families, installed_generation, latin, register_font_folder,
 	system,
 };
-use super::{
-	color,
-	outline::{self, PathPen},
-};
+use super::{color, outline};
 use crate::{
 	fonts::{Face, FontInstance, SizedFont},
 	raster::{
@@ -58,14 +50,6 @@ pub struct SizedHandle {
 	/// outlines then draw unhinted).
 	hinter: Option<Result<HintingInstance, DrawError>>,
 }
-
-/// FreeType's light target: vertical-only grid fitting with outlines kept at
-/// their linear x, like Skia's `kSlight` (which also keeps linear metrics).
-const LIGHT: Target = Target::Smooth {
-	mode:                    SmoothMode::Light,
-	symmetric_rendering:     true,
-	preserve_linear_metrics: true,
-};
 
 /// Chrome's mask gamma on Linux (`SK_GAMMA_EXPONENT=1.2`,
 /// `SK_GAMMA_CONTRAST=0.2`).
@@ -100,56 +84,15 @@ pub fn rasterize(
 	}
 	let font_ref = skrifa::FontRef::from_index(&face.data, face.index).ok()?;
 	let outlines = font_ref.outline_glyphs();
-	let Some(shape) = outlines.get(GlyphId::from(glyph)) else {
-		return Some(GlyphBitmap::default());
-	};
 	let hinter = sized
 		.platform
 		.hinter
-		.get_or_insert_with(|| light_hinter(&mut face.platform, &outlines, font, sized.px))
+		.get_or_insert_with(|| {
+			outline::light_hinter(&mut face.platform.engine, &outlines, font, sized.px)
+		})
 		.as_ref()
 		.ok();
-	let mut pen = PathPen(PathBuilder::new());
-	// A glyph the hinter fails on draws as designed.
-	if hinter.is_none_or(|hinter| {
-		shape
-			.draw(DrawSettings::hinted(hinter, false), &mut pen)
-			.is_err()
-	}) {
-		pen = PathPen(PathBuilder::new());
-		let settings = DrawSettings::unhinted(Size::new(sized.px), LocationRef::new(&font.coords));
-		shape.draw(settings, &mut pen).ok()?;
-	}
-	let mut bitmap = outline::fill(pen.0, font.skew, bin)?;
+	let mut bitmap = outline::rasterize(&outlines, font, sized.px, glyph, bin, hinter)?;
 	pre_blend(&PRE_BLEND, mask, &mut bitmap.data);
 	Some(bitmap)
-}
-
-/// The light hinter for `font` at `px` device px, with the engine FreeType
-/// picks for `FT_LOAD_TARGET_LIGHT` (cached in `face`): the PostScript
-/// hinter for CFF outlines and the TrueType interpreter for "tricky" fonts,
-/// whose outlines only come out right through their instructions; the
-/// autohinter for everything else, TrueType instructions or not, since the
-/// TrueType driver does not hint lightly. Fails when the font's hinting
-/// programs do.
-fn light_hinter(
-	face: &mut FaceHandle,
-	outlines: &OutlineGlyphCollection<'_>,
-	font: &FontInstance,
-	px: f32,
-) -> Result<HintingInstance, DrawError> {
-	let engine = face.engine.get_or_insert_with(|| {
-		let postscript =
-			matches!(outlines.format(), Some(OutlineGlyphFormat::Cff | OutlineGlyphFormat::Cff2));
-		if postscript || outlines.require_interpreter() {
-			Engine::Interpreter
-		} else {
-			Engine::Auto(Some(GlyphStyles::new(outlines)))
-		}
-	});
-	let options = HintingOptions { engine: engine.clone(), target: LIGHT };
-	HintingInstance::new(outlines, Size::new(px), LocationRef::new(&font.coords), options)
-		.inspect_err(|error| {
-			tracing::warn!(error = %error, size = px, "font hinting unavailable");
-		})
 }

@@ -276,6 +276,16 @@ message Screen {
   // OSC 66 block. Unset from writers that predate it, which the reader takes
   // as set.
   optional bool blocks = 53;
+  // The OSC 1337 user variables (`Screen::user_vars`), oldest first: a
+  // window attaching after a program reported one (omp its session file)
+  // still reads it. Left out of public copies.
+  repeated UserVar user_vars = 54;
+}
+
+// An OSC 1337 user variable (`SetUserVar`).
+message UserVar {
+  string name = 1;
+  string value = 2;
 }
 
 // The frame a held synchronized update draws (`screen/sync.rs`, `Frame`).

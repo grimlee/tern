@@ -8,6 +8,7 @@ authors.workspace = true
 license.workspace = true
 
 [dependencies]
+encoding_rs.workspace = true
 stencil-filetype.workspace = true
 flate2.workspace = true
 miniz_oxide.workspace = true

@@ -152,7 +152,8 @@
 
 	/* holds press in: a Task card's row, an agent picker's row, the composer while its hold lists
 	   the agents (agents.rs) */
-	html.tn-phone :is(.sf-agent-row.ag-enter, :is(.ag-hub, .ag-defs) .pk-row[data-pk='row'], .ag-hold) {
+	html.tn-phone
+		:is(.sf-agent-row.ag-enter, :is(.ag-hub, .ag-defs) .pk-row[data-pk='row'], .ag-hold) {
 		-stencil-hold: var(--tp-hold-wide, 0.97);
 	}
 }

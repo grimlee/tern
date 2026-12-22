@@ -4,7 +4,7 @@
 //! and the unchanged lines outside the hunks ([`Region`]), folded into gap
 //! rows until revealed ([`Reveal`], [`unfold`]).
 
-use std::collections::BTreeMap;
+use std::{cmp::Reverse, collections::BTreeMap};
 
 use stencil_diff::layout::{self, Kind, Layout, Region, Reveal, Row, Side, Vis};
 use stencil_git::model::{DiffDoc, DiffRow, Line, RowKind};
@@ -93,6 +93,38 @@ pub fn regions(doc: &DiffDoc, old_len: u32, new_len: u32) -> Vec<Region> {
 	}
 	push(doc.hunks.len(), next, (old_len + 1, new_len + 1));
 	out
+}
+
+/// The unchanged regions `doc`'s hunk headers alone tell of: before each
+/// hunk. What follows the last one takes the sides' lengths ([`regions`]).
+pub fn regions_between(doc: &DiffDoc) -> Vec<Region> {
+	let Some(last) = doc.hunks.last() else {
+		return Vec::new();
+	};
+	let end = |start: u32, lines: u32| (start + lines).saturating_sub(u32::from(lines > 0));
+	regions(doc, end(last.old_start, last.old_lines), end(last.new_start, last.new_lines))
+}
+
+/// The whole old side of `doc`, read back from its whole `new` side: the
+/// lines between the hunks are the same on both. `None` when `new` is too
+/// short to be the side the diff was made from.
+pub fn old_side(doc: &DiffDoc, new: &[String]) -> Option<Vec<String>> {
+	let mut old = Vec::with_capacity(new.len());
+	let mut at = 0;
+	for hunk in &doc.hunks {
+		let start = (hunk.new_start + u32::from(hunk.new_lines == 0)).checked_sub(1)? as usize;
+		old.extend_from_slice(new.get(at..start)?);
+		let rows = &doc.rows[hunk_rows(doc, hunk.row)];
+		old.extend(
+			rows
+				.iter()
+				.filter_map(|r| r.old.as_ref())
+				.map(|l| l.text.clone()),
+		);
+		at = start + hunk.new_lines as usize;
+	}
+	old.extend_from_slice(new.get(at..)?);
+	Some(old)
 }
 
 /// Whether every line of `doc` reads as its side does (`old` and `new` give
@@ -236,6 +268,68 @@ pub fn side_line(doc: &DiffDoc, v: Vis, side: reviews::Side) -> Option<u32> {
 		Vis::Ctx { old, new: n } | Vis::Gap { old, new: n, .. } => Some(if new { n } else { old }),
 		Vis::Hunk { .. } | Vis::File { .. } | Vis::Note { .. } => None,
 	}
+}
+
+/// The last visual row of `layout` showing a line up to `line` on `side`
+/// (a folded gap that holds it, when hidden): what a comment on it goes
+/// under.
+pub fn row_of(doc: &DiffDoc, layout: &Layout, side: reviews::Side, line: u32) -> usize {
+	layout
+		.vis
+		.iter()
+		.rposition(|&v| side_line(doc, v, side).is_some_and(|no| no <= line))
+		.unwrap_or(0)
+}
+
+/// The lines above a match that tell it from the same text elsewhere.
+const CONTEXT: usize = 3;
+
+/// The line (of `known`, one side's lines by number) nearest to where code
+/// that has changed since used to be: `code` is what it read, down to the
+/// line in question, which was line `was` then.
+///
+/// That line itself is looked for first, as it was or rewritten in part,
+/// then the ones above it, last to first; of equal finds the one under the
+/// same lines wins, then the closest. A line of a few signs (`}`) counts only
+/// under the same line as before. `None` when nothing of `code` is left.
+pub fn relocate(known: &BTreeMap<u32, &str>, code: &[String], was: u32) -> Option<u32> {
+	code.iter().enumerate().rev().find_map(|(i, text)| {
+		let back = u32::try_from(code.len() - 1 - i).unwrap_or(u32::MAX);
+		let at = was.saturating_sub(back);
+		let bare = text.trim().len() < 4;
+		known
+			.iter()
+			.filter_map(|(&no, &line)| {
+				let same = line == text;
+				if !same && (bare || !alike(line, text)) {
+					return None;
+				}
+				let under = code[..i]
+					.iter()
+					.rev()
+					.take(CONTEXT)
+					.zip((1..no).rev())
+					.take_while(|&(above, no)| known.get(&no).is_some_and(|line| line == above))
+					.count();
+				(!bare || under > 0).then_some(((same, under, Reverse(no.abs_diff(at))), no))
+			})
+			.max()
+			.map(|(_, no)| no)
+	})
+}
+
+/// Whether two lines read as one edited in place: most of the longer is the
+/// start and the end they share.
+fn alike(a: &str, b: &str) -> bool {
+	let (a, b) = (a.trim().as_bytes(), b.trim().as_bytes());
+	let start = a.iter().zip(b).take_while(|(a, b)| a == b).count();
+	let end = a[start..]
+		.iter()
+		.rev()
+		.zip(b[start..].iter().rev())
+		.take_while(|(a, b)| a == b)
+		.count();
+	(start + end) * 5 >= a.len().max(b.len()) * 3
 }
 
 /// Whether visual row `v` of `doc` shows one of lines `start..=end` on
@@ -421,6 +515,64 @@ mod tests {
 			}
 		}
 		d
+	}
+
+	/// The old side reads back from the new one through hunks that replace,
+	/// only remove and only add lines, and what their headers tell of the
+	/// lines between them is what the whole sides say.
+	#[test]
+	fn the_old_side_reads_back_from_the_new_one() {
+		let patch = "--- a/f\n+++ b/f\n@@ -2,2 +2,1 @@\n b\n-c\n@@ -5,0 +5,2 @@\n+x\n+y\n";
+		let mut d = doc();
+		let parsed = stencil_git::diff::parse(patch.as_bytes());
+		(d.rows, d.hunks) = stencil_git::diff::align(&parsed.hunks, stencil_git::Encoding::Utf8);
+		let side = |text: &str| text.chars().map(String::from).collect::<Vec<_>>();
+		let (old, new) = (side("abcdef"), side("abdexyf"));
+		assert_eq!(old_side(&d, &new).as_ref(), Some(&old));
+		assert_eq!(old_side(&d, &new[..1]), None, "a side too short for the diff");
+		let between = regions_between(&d);
+		assert_eq!(between, [Region { hunk: 0, old: 1, new: 1, len: 1 }, Region {
+			hunk: 1,
+			old:  4,
+			new:  3,
+			len:  2,
+		}]);
+		let whole = regions(&d, 6, 7);
+		assert_eq!(whole[..2], between);
+		assert_eq!(whole[2..], [Region { hunk: 2, old: 6, new: 7, len: 1 }]);
+	}
+
+	#[test]
+	fn changed_code_is_found_near_what_is_left_of_it() {
+		let text = [
+			"fn a() {",
+			"\tinit();",
+			"}",
+			"static PACKAGES: LazyLock<Mutex<Packages>> = LazyLock::new(Mutex::default);",
+			"fn b() {",
+			"\tinit();",
+			"}",
+		];
+		let known: BTreeMap<u32, &str> = (10..).zip(text).collect();
+		let find = |code: &[&str], was| {
+			let code: Vec<String> = code.iter().map(|&l| l.to_owned()).collect();
+			relocate(&known, &code, was)
+		};
+		// Moved: the same line, told from its twin by what is above it, else
+		// by distance.
+		assert_eq!(find(&["fn b() {", "\tinit();"], 11), Some(15));
+		assert_eq!(find(&["\tinit();"], 40), Some(15));
+		assert_eq!(find(&["\tinit();"], 2), Some(11));
+		// Rewritten in place.
+		let was =
+			"static PACKAGES: LazyLock<Mutex<HashMap<String, Icon>>> = LazyLock::new(Mutex::default);";
+		assert_eq!(find(&["/// Icons.", was], 90), Some(13));
+		// Gone: the nearest line above it that is left.
+		assert_eq!(find(&["fn b() {", "\tcheck_everything_twice();"], 90), Some(14));
+		// A lone brace is no evidence, one under the same line is.
+		assert_eq!(find(&["\tnothing_like_it();", "}"], 12), None);
+		assert_eq!(find(&["\tinit();", "}"], 16), Some(16));
+		assert_eq!(find(&[], 12), None);
 	}
 
 	#[test]

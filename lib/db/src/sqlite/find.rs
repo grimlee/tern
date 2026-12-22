@@ -2,13 +2,16 @@
 //! `SqliteTableModel::nextMatch`, `replaceInValue`).
 //!
 //! A [`Search`] names the query, the row values searched and where to
-//! start; [`order`] walks its cells from there, wrapping once. On the
-//! engine's side ([`find_next`]) the query is read page by page
-//! ([`Pages`]), so rows a grid hasn't loaded are searched too, and cells
-//! are matched with a [`Matcher`] in the dialect SQL `REGEXP` runs.
+//! start; [`runs`] gives its cells in order from there, wrapping once. On
+//! the engine's side ([`find_next`]) a run is read row by row
+//! ([`each_match`]), in parts from the end the search starts at, each
+//! twice as long as the one before. Rows a grid hasn't loaded are searched
+//! too, the query does not run again for every page, and cells are matched
+//! with a [`Matcher`] in the dialect SQL `REGEXP` runs.
 
+use std::ops::Range;
 #[cfg(native)]
-use std::borrow::Cow;
+use std::{borrow::Cow, ops::ControlFlow};
 
 use serde::{Deserialize, Serialize};
 
@@ -19,9 +22,10 @@ use crate::sqlite::{
 	regex::{Flags, Regex},
 };
 
-/// Rows a search reads per page.
+/// Rows a search reads first, nearest its start; each later read is twice
+/// as long as the one before.
 #[cfg(native)]
-const PAGE: usize = 2000;
+const FIRST_READ_ROWS: usize = 2000;
 
 /// The find options.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,25 +67,25 @@ impl Search {
 	}
 }
 
-/// The cells in search order from `search.start`, wrapping once
-/// (row-major over `cols`; the start cell last unless `include`).
-pub fn order(search: &Search) -> impl Iterator<Item = (usize, usize)> + '_ {
+/// The cells in search order from `search.start`, as two runs.
+///
+/// Cells are numbered row-major over `cols`. A search walks the first run,
+/// then the second (the wrap), each upwards, or downwards when it goes
+/// back. The start cell comes last unless `include`.
+pub fn runs(search: &Search) -> [Range<usize>; 2] {
 	let width = search.cols.len();
 	let total = search.rows * width;
-	let at = search.start.0 * width + search.start.1;
-	let (first, steps) = if search.include {
-		(0, total)
+	if total == 0 {
+		return [0..0, 0..0];
+	}
+	let at = (search.start.0 * width + search.start.1) % total;
+	if search.back {
+		let end = at + usize::from(search.include);
+		[0..end, end..total]
 	} else {
-		(1, total)
-	};
-	(first..first + steps).map(move |k| {
-		let i = if search.back {
-			(at + total * 2 - k) % total
-		} else {
-			(at + k) % total
-		};
-		(i / width, i % width)
-	})
+		let from = at + usize::from(!search.include);
+		[from..total, 0..from]
+	}
 }
 
 /// What a search looks for, compiled with the engine's regex (the one
@@ -183,49 +187,40 @@ pub fn searchable<'a>(
 	}
 }
 
-/// Pages of a search's query, read lazily.
+/// Hands `visit` each match among `cells`, lowest first, until it breaks.
+///
+/// `cells` are cell numbers ([`runs`]), read by one statement, a row at a
+/// time. `visit` gets the match's cell number, its place (row, row value),
+/// its row's values and its text.
 #[cfg(native)]
-pub struct Pages<'a> {
-	/// The connection.
-	conn:   &'a Conn,
-	/// What is searched.
-	search: &'a Search,
-	/// The page held: its first row and rows.
-	page:   Option<(usize, Vec<Vec<Value>>)>,
-}
-
-#[cfg(native)]
-impl<'a> Pages<'a> {
-	/// Nothing read yet.
-	pub const fn new(conn: &'a Conn, search: &'a Search) -> Self {
-		Self { conn, search, page: None }
+pub fn each_match(
+	conn: &Conn,
+	search: &Search,
+	matcher: &Matcher,
+	cells: Range<usize>,
+	mut visit: impl FnMut(usize, (usize, usize), &[Value], &str) -> ControlFlow<()>,
+) -> crate::sqlite::Result<()> {
+	if cells.is_empty() {
+		return Ok(());
 	}
-
-	/// Row `r`'s values.
-	pub fn row(&mut self, r: usize) -> crate::sqlite::Result<Option<&[Value]>> {
-		let held = self
-			.page
-			.as_ref()
-			.is_some_and(|(s, rows)| r >= *s && r < s + rows.len());
-		if !held {
-			let start = if self.search.back {
-				(r + 1).saturating_sub(PAGE)
-			} else {
-				r
-			};
-			let (offset, limit) =
-				(u64::try_from(start).unwrap_or(u64::MAX), u64::try_from(PAGE).unwrap_or(u64::MAX));
-			let rows = self
-				.conn
-				.fetch(&self.search.sql, offset, limit, self.search.encoding())?;
-			self.page = Some((start, rows.rows));
+	let width = search.cols.len();
+	let encoding = search.encoding();
+	let rows = cells.start / width..cells.end.div_ceil(width);
+	let mut row = rows.start;
+	conn.fetch_each(&search.sql, rows.start as u64, rows.len() as u64, encoding, &mut |values| {
+		for (i, &col) in search.cols.iter().enumerate() {
+			let cell = row * width + i;
+			if cells.contains(&cell)
+				&& let Some(text) = values.get(col).and_then(|v| searchable(v, encoding))
+				&& matcher.matches(&text)
+				&& visit(cell, (row, col), &values, &text).is_break()
+			{
+				return ControlFlow::Break(());
+			}
 		}
-		Ok(self
-			.page
-			.as_ref()
-			.and_then(|(s, rows)| rows.get(r - s))
-			.map(Vec::as_slice))
-	}
+		row += 1;
+		ControlFlow::Continue(())
+	})
 }
 
 /// The first match in search order: (row, row value).
@@ -235,30 +230,82 @@ pub fn find_next(
 	search: &Search,
 	matcher: &Matcher,
 ) -> crate::sqlite::Result<Option<(usize, usize)>> {
-	if search.cols.is_empty() || search.rows == 0 {
-		return Ok(None);
-	}
-	let encoding = search.encoding();
-	let mut pages = Pages::new(conn, search);
-	for (row, i) in order(search) {
-		let col = search.cols[i];
-		let Some(values) = pages.row(row)? else {
-			continue;
+	for run in runs(search) {
+		let found = if search.back {
+			last_match(conn, search, matcher, run)?
+		} else {
+			first_match(conn, search, matcher, run)?
 		};
-		if values
-			.get(col)
-			.and_then(|v| searchable(v, encoding))
-			.is_some_and(|t| matcher.matches(&t))
-		{
-			return Ok(Some((row, col)));
+		if found.is_some() {
+			return Ok(found);
 		}
+	}
+	Ok(None)
+}
+
+/// The first match among `cells`.
+///
+/// A statement that asks for a whole sorted run sorts all of it before it
+/// returns a row, however near the match is. So the cells are read in parts
+/// from their start: `FIRST_READ_ROWS` rows, then twice as many each time.
+#[cfg(native)]
+fn first_match(
+	conn: &Conn,
+	search: &Search,
+	matcher: &Matcher,
+	cells: Range<usize>,
+) -> crate::sqlite::Result<Option<(usize, usize)>> {
+	let mut start = cells.start;
+	let mut len = FIRST_READ_ROWS * search.cols.len();
+	while start < cells.end {
+		let to = start.saturating_add(len).min(cells.end);
+		let mut found = None;
+		each_match(conn, search, matcher, start..to, |_, at, _, _| {
+			found = Some(at);
+			ControlFlow::Break(())
+		})?;
+		if found.is_some() {
+			return Ok(found);
+		}
+		start = to;
+		len = len.saturating_mul(2);
+	}
+	Ok(None)
+}
+
+/// The last match among `cells`.
+///
+/// A statement reads upwards only, so the cells are read in parts from
+/// their end: `FIRST_READ_ROWS` rows, then twice as many each time. The
+/// first part with a match holds the last one.
+#[cfg(native)]
+fn last_match(
+	conn: &Conn,
+	search: &Search,
+	matcher: &Matcher,
+	cells: Range<usize>,
+) -> crate::sqlite::Result<Option<(usize, usize)>> {
+	let mut end = cells.end;
+	let mut len = FIRST_READ_ROWS * search.cols.len();
+	while end > cells.start {
+		let from = end.saturating_sub(len).max(cells.start);
+		let mut found = None;
+		each_match(conn, search, matcher, from..end, |_, at, _, _| {
+			found = Some(at);
+			ControlFlow::Continue(())
+		})?;
+		if found.is_some() {
+			return Ok(found);
+		}
+		end = from;
+		len = len.saturating_mul(2);
 	}
 	Ok(None)
 }
 
 #[cfg(test)]
 mod tests {
-	use super::{Matcher, Options, Search, order};
+	use super::{Matcher, Options, Search, runs};
 
 	fn opts(case: bool, whole: bool, regex: bool) -> Options {
 		Options { case, whole, regex }
@@ -297,7 +344,7 @@ mod tests {
 	}
 
 	#[test]
-	fn search_order_wraps_from_the_start_cell() {
+	fn search_runs_split_at_the_start_cell() {
 		let s = |start, include, back| Search {
 			sql: String::new(),
 			encoding: None,
@@ -307,12 +354,16 @@ mod tests {
 			include,
 			back,
 		};
-		let next: Vec<_> = order(&s((0, 1), false, false)).collect();
-		assert_eq!(next, [(1, 0), (1, 1), (0, 0), (0, 1)]);
-		let with: Vec<_> = order(&s((0, 1), true, false)).collect();
-		assert_eq!(with[0], (0, 1));
-		assert_eq!(with.len(), 4);
-		let back: Vec<_> = order(&s((0, 1), false, true)).collect();
-		assert_eq!(back, [(0, 0), (1, 1), (1, 0), (0, 1)]);
+		// Cells 0..4 (two rows of two): the start (0, 1) is cell 1.
+		assert_eq!(runs(&s((0, 1), false, false)), [2..4, 0..2]);
+		assert_eq!(runs(&s((0, 1), true, false)), [1..4, 0..1]);
+		// A search back walks each run downwards.
+		assert_eq!(runs(&s((0, 1), false, true)), [0..1, 1..4]);
+		assert_eq!(runs(&s((0, 1), true, true)), [0..2, 2..4]);
+		// A start past the last cell wraps into the table.
+		assert_eq!(runs(&s((2, 1), true, false)), [1..4, 0..1]);
+		// No rows or no searched values: nothing to search.
+		assert_eq!(runs(&Search { rows: 0, ..s((0, 0), true, false) }), [0..0, 0..0]);
+		assert_eq!(runs(&Search { cols: Vec::new(), ..s((0, 0), true, false) }), [0..0, 0..0]);
 	}
 }

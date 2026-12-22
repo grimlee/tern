@@ -120,7 +120,7 @@ Details worth knowing:
 Guide: [`docs/src/guide/agents.md`](docs/src/guide/agents.md).
 
 - **omp, native.** omp, the oh-my-pi coding agent, draws its conversation through the Surface Protocol: folded tool calls and thinking, inline or split edits, subagent and background-job cards, a draft editor, image annotation and run review. Tern can install omp and keep it updated (Install omp in the palette; [`app/tern/src/managed.rs`](app/tern/src/managed.rs)).
-- **ACP agents in Tern's chat.** With Settings › Agents › ACP chats on, typing `claude`, `codex`, `copilot` or `agy` opens that agent in a native chat over the Agent Client Protocol, flags and all. Settings › Agents › Custom agents adds any ACP command; Settings › Agents › MCP servers gives them tools ([`lib/acp/src/lib.rs`](lib/acp/src/lib.rs)).
+- **ACP agents in Tern's chat.** With Settings › Agents › ACP chats on, typing `claude`, `codex`, `copilot`, `agy` or `vibe` opens that agent in a native chat over the Agent Client Protocol, flags and all. Settings › Agents › Custom agents adds any ACP command; Settings › Agents › MCP servers gives them tools ([`lib/acp/src/lib.rs`](lib/acp/src/lib.rs)).
 - **Subagents.** In Claude Code, Codex and Antigravity chats each subagent gets a card you can follow live.
 - **When an agent needs you.** Approvals, questions and failed commands wait as cards at the top right. ⇧⌘I moves the keys to them, and again opens the Notification Center; Peek next waiting (⇧⌘U) brings up the pane that has waited longest; Bring to the middle shows a waiting agent from another tab over the one you are in.
 - **Program status.** Tools that speak OSC 7501 (omp, agent chats) show on their pane whether they are working, waiting, finished or failed, also over ssh.
@@ -244,6 +244,7 @@ Guide: [`docs/src/guide/git.md`](docs/src/guide/git.md). Code: [`lib/git`](lib/g
 - **Review changes** walks the working tree, the branch since it left the default branch, its pull request (with `gh`) or any commit. Line comments follow their lines as the file changes and survive restarts; Ask agent and Send comments to agent hand them to the repository's agent.
 - **AI help** through omp: Explain with AI on a commit, commit messages from staged changes, and Stage with AI… for a described subset.
 - Image diffs have a before/after slider; diffs expand context 20 lines at a time.
+- Markdown diffs can be read rendered: one document with removed words, lines and blocks struck through beside the added ones, or both versions side by side ([`app/tern/src/view/git/diff/rendered`](app/tern/src/view/git/diff/rendered/mod.rs)).
 
 ### Plugins and SDKs
 
@@ -260,7 +261,7 @@ Book: [`docs/src/concepts/`](docs/src/concepts/architecture.md), [`docs/src/guid
 | --- | --- | --- |
 | Rust | crate `tern-sdk` | [`sdk/rust`](sdk/rust) |
 | Python | `tern-sdk` on PyPI | [`sdk/python`](sdk/python) |
-| Go | `github.com/stencil-hq/tern-sdk/go/tern` | [`sdk/go/tern`](sdk/go/tern) |
+| Go | `github.com/stencil-hq/tern/sdk/go/tern` | [`sdk/go/tern`](sdk/go/tern) |
 | TypeScript | `@stencil-hq/tern`, with TSX | [`sdk/typescript`](sdk/typescript) |
 
 ### The `tern` command line
@@ -384,7 +385,7 @@ Values print back to CSS that parses to an equal value. Not implemented: `@suppo
 | Platform | Font access and rasterization |
 | --- | --- |
 | macOS | CoreText, with Skia's `SkScalerContext_Mac` setup per `-webkit-font-smoothing` |
-| Windows | DirectWrite, with Skia's `SkScalerContext_DW` setup and Chrome's mask gamma (the ClearType Text Tuner's when set) |
+| Windows | DirectWrite, with light vertical hinting for small TrueType text that lacks hints, and Chrome's mask gamma (the ClearType Text Tuner's when set) |
 | Linux, Android, web | Pure Rust: fontconfig and XDG font directories, skrifa outlines filled by tiny-skia |
 
 ### GPU renderer

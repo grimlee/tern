@@ -14,7 +14,7 @@ pub(crate) use exec::{
 	EMPTY_TREE, diff_sides, first_parent, git_diff, is_binary, patch_under, unstaged_patch,
 };
 #[cfg(desktop)]
-pub use exec::{bases, diff, file, whole};
+pub use exec::{bases, diff, file, whole, whole_sides};
 
 use crate::{
 	Encoding,

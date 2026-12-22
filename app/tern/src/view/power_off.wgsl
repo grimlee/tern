@@ -61,13 +61,15 @@ fn power_blur(s: vec2f, sigma: f32, extent: vec2f) -> vec4f {
 		let x = power_pairs(s.x, spacing, w);
 		let y = power_pairs(s.y, spacing, w);
 		let u = clamp(x[0], vec4f(0.5), vec4f(extent.x - 0.5)) / dims.x;
-		for (var j = 0; j < 4; j++) {
+		var j = 0;
+		while (j < 4) {
 			let v = clamp(y[0][j], 0.5, extent.y - 0.5) / dims.y;
 			let row = x[1].x * textureSampleLevel(src, lin, vec2f(u.x, v), 0.0)
 				+ x[1].y * textureSampleLevel(src, lin, vec2f(u.y, v), 0.0)
 				+ x[1].z * textureSampleLevel(src, lin, vec2f(u.z, v), 0.0)
 				+ x[1].w * textureSampleLevel(src, lin, vec2f(u.w, v), 0.0);
 			sum += row * y[1][j];
+			j += 1;
 		}
 	} else {
 		// Sparse taps can't pair. Reuse horizontal coordinates across rows
@@ -75,13 +77,15 @@ fn power_blur(s: vec2f, sigma: f32, extent: vec2f) -> vec4f {
 		let dx = vec4f(0.0, 1.0, 2.0, 3.0) * spacing;
 		let lo = clamp(s.x - dx, vec4f(0.5), vec4f(extent.x - 0.5)) / dims.x;
 		let hi = clamp(s.x + dx, vec4f(0.5), vec4f(extent.x - 0.5)) / dims.x;
-		for (var j = -POWER_BLUR_REACH; j <= POWER_BLUR_REACH; j++) {
+		var j = -POWER_BLUR_REACH;
+		while (j <= POWER_BLUR_REACH) {
 			let v = clamp(s.y + f32(j) * spacing, 0.5, extent.y - 0.5) / dims.y;
 			let row = w.x * textureSampleLevel(src, lin, vec2f(lo.x, v), 0.0)
 				+ w.y * (textureSampleLevel(src, lin, vec2f(lo.y, v), 0.0) + textureSampleLevel(src, lin, vec2f(hi.y, v), 0.0))
 				+ w.z * (textureSampleLevel(src, lin, vec2f(lo.z, v), 0.0) + textureSampleLevel(src, lin, vec2f(hi.z, v), 0.0))
 				+ w.w * (textureSampleLevel(src, lin, vec2f(lo.w, v), 0.0) + textureSampleLevel(src, lin, vec2f(hi.w, v), 0.0));
 			sum += row * w[abs(j)];
+			j += 1;
 		}
 	}
 	return sum;
@@ -110,9 +114,11 @@ fn filter_main(q: vec2i, pos: vec4f) -> vec4f {
 			let last = vec2i(extent) - 1;
 			let x = clamp(i32(s.x), 0, last.x);
 			var sum = vec4f(0.0);
-			for (var i = 0; i < POWER_TAPS; i += 1) {
+			var i = 0;
+			while (i < POWER_TAPS) {
 				let y = s.y + zoom.y * ((f32(i) + 0.5) / f32(POWER_TAPS) - 0.5);
 				sum += textureLoad(src, vec2i(x, clamp(i32(y), 0, last.y)), 0);
+				i += 1;
 			}
 			color = sum / f32(POWER_TAPS);
 		}

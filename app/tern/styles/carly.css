@@ -17,21 +17,6 @@
    thing scales with the font (`--tn-zoom`); its top clears the layout's bar
    (`--tn-bar`, window px). */
 
-/* Carly's brand palette: the glow inside her pill, the block's gradient, the blue of the
-   actions that start her (report.css) and the block's bubbles */
-:root {
-	--carly-pink: #ff4f9a;
-	--carly-violet: #7b5cff;
-	--carly-blue: #4f8cff;
-	/* Messages' blue (systemBlue): the block's own bubbles and send (carly-block.css) */
-	--carly-bubble: light-dark(#007aff, #0a84ff);
-	--carly-bubble-hover: color-mix(in oklab, var(--carly-bubble), light-dark(black, white) 14%);
-	--carly-bubble-press: color-mix(in oklab, var(--carly-bubble), light-dark(black, white) 24%);
-	--carly-bubble-sel: rgb(255 255 255/32%);
-	--carly-glass-shadow: rgb(0 0 0/5.4%);
-	--carly-block-gradient: linear-gradient(120deg, #ff4f9a, #8b5cf6 55%, #3b82f6);
-}
-
 @layer defaults {
 	@scope (#carly.tn-carly) {
 		:scope {
@@ -45,1041 +30,964 @@
 }
 
 @scope (#carly.tn-carly) {
-:scope {
-	position: fixed;
-	z-index: 96;
-	top: calc(var(--tn-bar, 38px) / var(--tn-zoom, 1) + 10px);
-	right: 12px;
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	width: 440px;
-	max-width: calc(100vw / var(--tn-zoom, 1) - 24px);
-	zoom: var(--tn-zoom, 1);
-	transform-origin: 50% 0;
-	animation: cyIn 0.45s var(--out);
+	:scope {
+		position: fixed;
+		z-index: 96;
+		top: calc(var(--tn-bar, 38px) / var(--tn-zoom, 1) + 10px);
+		right: 12px;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		width: 440px;
+		max-width: calc(100vw / var(--tn-zoom, 1) - 24px);
+		zoom: var(--tn-zoom, 1);
+		transform-origin: 50% 0;
+		animation: cyIn 0.45s var(--out);
 
-	&[hidden] {
-		display: none;
-	}
+		&[hidden] {
+			display: none;
+		}
 
-	/* The root takes focus from presses on the card: no ring. */
-	&:focus-visible {
-		box-shadow: none;
-	}
+		/* The root takes focus from presses on the card: no ring. */
+		&:focus-visible {
+			box-shadow: none;
+		}
 
-	/* The pill: the floats' glass, Siri's colors glowing inside it. It
+		/* The pill: the floats' glass, Siri's colors glowing inside it. It
 	   fades in itself (`cyFade`) while its glass forms: an opacity on the
 	   root would isolate the glass from the window behind (a backdrop
 	   root), leaving it clear until the fade ended. */
-	.cy-pill {
-		position: relative;
-		isolation: isolate;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		height: 48px;
-		padding: 0 9px 0 13px;
-		margin-left: 0px;
-		/* controls-lint: allow Carly orb pill: floating glass bar */
-		border-radius: 24px;
-		overflow: hidden;
-		animation: cyFade 0.28s var(--out);
-		/* the fold into the orb and back: the box springs, the glass follows */
-		transition:
-			margin-left 0.62s spring(600ms, 0.18),
-			height 0.5s spring(520ms, 0.24),
-			border-radius 0.5s spring(520ms, 0.24),
-			padding 0.4s var(--out),
-			backdrop-filter 0.5s var(--out),
-			transform 0.14s var(--ease);
-		background: var(--pop-fill);
-		/* controls-lint: allow Carly orb pill: floating glass bar */
-		backdrop-filter: var(--pop-filter);
-		/* controls-lint: allow Carly orb pill: floating glass bar */
-		box-shadow:
-			0 1px 2px rgb(0 0 0/8%),
-			0 6px 16px rgb(0 0 0/10%),
-			0 24px 56px -18px rgb(0 0 0/22%);
-
-		[data-theme='dark'] & {
+		.cy-pill {
+			position: relative;
+			isolation: isolate;
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			height: 48px;
+			padding: 0 9px 0 13px;
+			margin-left: 0px;
+			/* controls-lint: allow Carly orb pill: floating glass bar */
+			border-radius: 24px;
+			overflow: hidden;
+			animation: cyFade 0.28s var(--out);
+			/* the fold into the orb and back: the box springs, the glass follows */
+			transition:
+				margin-left 0.62s spring(600ms, 0.18),
+				height 0.5s spring(520ms, 0.24),
+				border-radius 0.5s spring(520ms, 0.24),
+				padding 0.4s var(--out),
+				backdrop-filter 0.5s var(--out),
+				transform 0.14s var(--ease);
+			background: var(--pop-fill);
+			/* controls-lint: allow Carly orb pill: floating glass bar */
+			backdrop-filter: var(--pop-filter);
 			/* controls-lint: allow Carly orb pill: floating glass bar */
 			box-shadow:
-				0 1px 1px rgb(0 0 0/40%),
-				0 6px 16px rgb(0 0 0/25%),
-				0 24px 56px -18px rgb(0 0 0/60%);
+				0 1px 2px rgb(0 0 0/8%),
+				0 6px 16px rgb(0 0 0/10%),
+				0 24px 56px -18px rgb(0 0 0/22%);
+
+			[data-theme='dark'] & {
+				/* controls-lint: allow Carly orb pill: floating glass bar */
+				box-shadow:
+					0 1px 1px rgb(0 0 0/40%),
+					0 6px 16px rgb(0 0 0/25%),
+					0 24px 56px -18px rgb(0 0 0/60%);
+			}
+
+			@media (prefers-contrast: more) {
+				background: var(--bg-6);
+				backdrop-filter: none;
+			}
+
+			/* Siri's chromatic fringes at the ends, while she works (below). */
+			&::after {
+				content: '';
+				position: absolute;
+				inset: 0;
+				z-index: 1;
+				border-radius: inherit;
+				pointer-events: none;
+			}
 		}
 
-		@media (prefers-contrast: more) {
-			background: var(--bg-6);
-			backdrop-filter: none;
-		}
-
-		/* Siri's chromatic fringes at the ends, while she works (below). */
-		&::after {
-			content: '';
-			position: absolute;
-			inset: 0;
-			z-index: 1;
-			border-radius: inherit;
-			pointer-events: none;
-		}
-	}
-
-	/* Siri's colors glowing inside the glass, drifting; brighter while she
+		/* Siri's colors glowing inside the glass, drifting; brighter while she
 	   thinks or hears. */
-	.cy-glow {
-		position: absolute;
-		inset: 0 -24%;
-		z-index: -1;
-		pointer-events: none;
-		background:
-			radial-gradient(34% 150% at 82% 70%, rgb(from var(--carly-pink) r g b/55%), transparent 70%),
-			radial-gradient(30% 130% at 62% 130%, rgb(from var(--carly-violet) r g b/42%), transparent 70%),
-			radial-gradient(26% 120% at 24% -30%, rgb(from var(--carly-blue) r g b/28%), transparent 70%);
-		/* none at rest (neutral glass); it rises, drifting, only while she works */
-		opacity: 0;
-		animation: cyDrift 8s ease-in-out infinite alternate paused;
-		transition: opacity 0.4s var(--ease);
-	}
+		.cy-glow {
+			position: absolute;
+			inset: 0 -24%;
+			z-index: -1;
+			pointer-events: none;
+			background:
+				radial-gradient(
+					34% 150% at 82% 70%,
+					rgb(from var(--carly-pink) r g b/55%),
+					transparent 70%
+				),
+				radial-gradient(
+					30% 130% at 62% 130%,
+					rgb(from var(--carly-violet) r g b/42%),
+					transparent 70%
+				),
+				radial-gradient(
+					26% 120% at 24% -30%,
+					rgb(from var(--carly-blue) r g b/28%),
+					transparent 70%
+				);
+			/* none at rest (neutral glass); it rises, drifting, only while she works */
+			opacity: 0;
+			animation: cyDrift 8s ease-in-out infinite alternate paused;
+			transition: opacity 0.4s var(--ease);
+		}
 
-	/* What the pill holds (her glyph, the field, the microphone or the
+		/* What the pill holds (her glyph, the field, the microphone or the
 	   spinner): one track, which folds away while the voice talks and comes
 	   back once the bar has opened again. */
-	.cy-face {
-		position: relative;
-		z-index: 2;
-		flex: 1;
-		min-width: 0;
-		height: 100%;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		transition:
-			opacity 0.22s var(--ease) 0.2s,
-			filter 0.22s var(--ease) 0.2s,
-			visibility 0s;
-	}
+		.cy-face {
+			position: relative;
+			z-index: 2;
+			flex: 1;
+			min-width: 0;
+			height: 100%;
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			transition:
+				opacity 0.22s var(--ease) 0.2s,
+				filter 0.22s var(--ease) 0.2s,
+				visibility 0s;
+		}
 
-	/* Her glyph: three colored orbits inside a faint ring, turning while she
+		/* Her glyph: three colored orbits inside a faint ring, turning while she
 	   thinks and holding still at rest, so an open pill left idle draws
 	   nothing. */
-	.cy-orb {
-		position: relative;
-		z-index: 2;
-		flex: none;
-		width: 22px;
-		height: 22px;
-		padding: 0;
-		border: 0;
-		border-radius: 50%;
-		cursor: default;
-		background: radial-gradient(
-			circle,
-			light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.06)) 0,
-			transparent 72%
-		);
-		box-shadow: inset 0 0 0 1.25px light-dark(rgba(24, 26, 44, 0.16), rgba(255, 255, 255, 0.22));
-		transition: transform 0.3s var(--out);
-
-		.cy-blob {
-			position: absolute;
-			inset: 4px;
-			border: 1.5px solid;
+		.cy-orb {
+			position: relative;
+			z-index: 2;
+			flex: none;
+			width: 22px;
+			height: 22px;
+			padding: 0;
+			border: 0;
 			border-radius: 50%;
+			cursor: default;
+			background: radial-gradient(
+				circle,
+				light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.06)) 0,
+				transparent 72%
+			);
+			box-shadow: inset 0 0 0 1.25px
+				light-dark(rgba(24, 26, 44, 0.16), rgba(255, 255, 255, 0.22));
+			transition: transform 0.3s var(--out);
+
+			.cy-blob {
+				position: absolute;
+				inset: 4px;
+				border: 1.5px solid;
+				border-radius: 50%;
+				pointer-events: none;
+				transform: rotate(-30deg) scaleY(0.38);
+				animation: cyOrbit 7s linear infinite paused;
+
+				&.a {
+					border-color: rgb(from var(--carly-pink) r g b/95%);
+				}
+
+				&.b {
+					transform: rotate(30deg) scaleY(0.38);
+					border-color: rgb(from var(--carly-blue) r g b/95%);
+					animation-duration: 9s;
+					animation-delay: -3s;
+					animation-direction: reverse;
+				}
+
+				&.c {
+					transform: rotate(90deg) scaleY(0.38);
+					border-color: rgb(from var(--carly-violet) r g b/90%);
+					animation-duration: 12s;
+					animation-delay: -7s;
+				}
+			}
+
+			&:active {
+				transform: scale(0.95);
+				transition: transform 0.1s var(--out);
+			}
+
+			/* her ring is a shadow too: the keyboard's goes over it */
+			&:focus-visible {
+				box-shadow:
+					0 0 0 1px var(--accent),
+					0 0 0 4px var(--accent-border);
+			}
+		}
+
+		.cy-editor {
+			flex: 1;
+			min-width: 0;
+			height: 100%;
+			.fld.fld-area {
+				height: 100%;
+				padding: 0;
+				gap: 0;
+				background: none;
+				box-shadow: none;
+			}
+			.fld-area::part(row) {
+				height: 100%;
+			}
+		}
+
+		/* What a paste became (view/carly/attach.rs) sits in the text as a token
+	   (the field's atom: the Nerd glyph, then `#N`), in the accent as omp's
+	   composer shows its own; the Nerd-patched mono face draws the glyph. */
+		.cy-input::highlight(carly-attachment) {
+			color: var(--accent-ink);
+		}
+		.cy-editor .fld-area::part(input) {
+			position: relative;
+			z-index: 2;
+			flex: 1;
+			min-width: 0;
+			/* one 20px line centered in the pill (the kit's content sizing off:
+		   the pill, not the text, sets the height); a long question scrolls
+		   sideways, as a text box's does, instead of wrapping */
+			box-sizing: border-box;
+			field-sizing: fixed;
+			align-self: center;
+			height: 20px;
+			min-height: 0;
+			max-height: none;
+			padding: 0;
+			white-space: pre;
+			scrollbar-width: none;
+			border: 0;
+			background: none;
+			font:
+				600 16px/20px var(--sans),
+				'Ioskeley Mono Term';
+			letter-spacing: -0.012em;
+			color: var(--t1);
+			caret-color: var(--carly-pink);
+			transition: opacity 0.2s var(--ease);
+		}
+
+		.cy-input::placeholder {
+			font-weight: 400;
+			color: var(--t3);
+		}
+
+		/* She is working on it: the question stays, dimmed, until she is done. */
+		.cy-input[disabled] {
+			color: var(--t3);
+		}
+
+		.cy-mic {
+			position: relative;
+			z-index: 2;
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 30px;
+			height: 30px;
+			padding: 0;
+			border: 0;
+			border-radius: 50%;
+			background: none;
+			color: var(--t3);
+			transition:
+				background 0.15s var(--ease),
+				color 0.15s var(--ease),
+				box-shadow 0.2s var(--ease),
+				transform 0.3s var(--out);
+
+			.ico {
+				width: 17px;
+				height: 17px;
+			}
+
+			&:hover {
+				background: var(--fill-2);
+				color: var(--t1);
+				transition:
+					background 0s,
+					color 0s,
+					box-shadow 0.2s var(--ease),
+					transform 0.3s var(--out);
+			}
+
+			&:active {
+				background: var(--fill-3);
+				transform: scale(0.97);
+				transition:
+					background 0s,
+					color 0s,
+					box-shadow 0.2s var(--ease),
+					transform 0.1s var(--out);
+			}
+
+			/* Space held in the field dictates: red while it records, as omp's composer shows it;
+		   breathing while omp opens the microphone or transcribes */
+			&[data-dictation] {
+				color: var(--t1);
+				background: var(--fill-2);
+				animation: cyPulse 1.2s var(--ease) infinite;
+			}
+
+			&[data-dictation='recording'] {
+				color: var(--bad-ink);
+				background: var(--bad-tint);
+				box-shadow: 0 0 0 4px var(--bad-border);
+				animation: none;
+			}
+
+			/* A hosted Carly (a phone's, a remote window's) has no voice. */
+			&[hidden] {
+				display: none;
+			}
+		}
+
+		/* Thinking: the microphone gives way to a ring of Siri-colored ticks
+	   (each turned to its place inline) fading one after the other around
+	   the button's stop square. */
+		.cy-spin {
+			display: none;
+			position: relative;
+			z-index: 2;
+			flex: none;
+			place-items: center;
+			width: 26px;
+			height: 26px;
+			margin: 0 2px;
+			padding: 0;
+			border: 0;
+			border-radius: 50%;
+			background: none;
+
+			/* The stop itself: the Carly block's (carly-block.css `.cb-stop`),
+		   a filled disc with a square, centered inside the ticks. */
+			.cy-stop {
+				display: grid;
+				place-items: center;
+				width: 16px;
+				height: 16px;
+				border-radius: 50%;
+				color: var(--bg-3);
+				background: var(--t1);
+				transition:
+					background 0.15s var(--ease),
+					transform 0.3s var(--out);
+			}
+
+			.cb-square {
+				width: 6px;
+				height: 6px;
+				border-radius: 1.5px;
+				background: currentColor;
+			}
+
+			&:hover .cy-stop {
+				background: var(--t2);
+				transition:
+					background 0s,
+					transform 0.3s var(--out);
+			}
+
+			&:active .cy-stop {
+				transform: scale(0.95);
+				transition:
+					background 0s,
+					transform 0.1s var(--out);
+			}
+
+			.cy-tick {
+				position: absolute;
+				top: 0;
+				left: 12px;
+				width: 2px;
+				height: 3px;
+				border-radius: 1px;
+				transform-origin: 1px 13px;
+				background: var(--t3);
+				animation: cyTick 0.96s linear infinite;
+				animation-delay: calc(var(--i) * 80ms - 960ms);
+			}
+		}
+
+		/* The × on the pill's corner, only while the pointer is over the pill
+	   (or the × itself); the pointer heading for it across the gap keeps the
+	   pill hovered (-stencil-aim). */
+		.cy-close {
+			position: absolute;
+			z-index: 3;
+			-stencil-aim: auto;
+			/* outside the capsule's corner, a 2px gap from its curve (concentric) */
+			top: -11px;
+			left: -11px;
+			display: grid;
+			place-items: center;
+			width: 20px;
+			height: 20px;
+			padding: 0;
+			border: 0;
+			border-radius: 50%;
+			color: var(--t2);
+			/* a small part that floats: the popovers' glass and shadow ladder
+		   (themes.css), formed as it shows */
+			background: var(--pop-fill);
+			backdrop-filter: none;
+			box-shadow: var(--pop-shadow);
+			opacity: 0;
+			transform: scale(0.8);
 			pointer-events: none;
-			transform: rotate(-30deg) scaleY(0.38);
-			animation: cyOrbit 7s linear infinite paused;
-
-			&.a {
-				border-color: rgb(from var(--carly-pink) r g b/95%);
+			transition:
+				opacity 0.15s var(--ease),
+				transform 0.22s var(--out),
+				backdrop-filter 0.15s var(--ease),
+				color 0.15s var(--ease);
+			@media (prefers-contrast: more) {
+				background: var(--bg-6);
 			}
 
-			&.b {
-				transform: rotate(30deg) scaleY(0.38);
-				border-color: rgb(from var(--carly-blue) r g b/95%);
-				animation-duration: 9s;
-				animation-delay: -3s;
-				animation-direction: reverse;
+			.ico {
+				width: 10px;
+				height: 10px;
+				stroke-width: 2.2;
 			}
 
-			&.c {
-				transform: rotate(90deg) scaleY(0.38);
-				border-color: rgb(from var(--carly-violet) r g b/90%);
-				animation-duration: 12s;
-				animation-delay: -7s;
+			&:hover {
+				color: var(--t1);
 			}
 		}
 
-		&:active {
+		.cy-pill:hover + .cy-close,
+		.cy-close:hover,
+		.cy-close:focus-visible {
+			opacity: 1;
+			transform: none;
+			backdrop-filter: var(--pop-filter);
+			pointer-events: auto;
+			@media (prefers-contrast: more) {
+				backdrop-filter: none;
+			}
+		}
+
+		.cy-close:hover {
+			transition:
+				opacity 0.15s var(--ease),
+				transform 0.22s var(--out),
+				backdrop-filter 0.15s var(--ease),
+				color 0s;
+		}
+
+		.cy-close:active {
 			transform: scale(0.95);
-			transition: transform 0.1s var(--out);
+			transition:
+				opacity 0s,
+				transform 0.1s var(--out),
+				backdrop-filter 0s,
+				color 0s;
 		}
 
-		/* her ring is a shadow too: the keyboard's goes over it */
-		&:focus-visible {
+		.cy-close:focus-visible {
 			box-shadow:
 				0 0 0 1px var(--accent),
 				0 0 0 4px var(--accent-border);
 		}
-	}
 
-	.cy-editor {
-		flex: 1;
-		min-width: 0;
-		height: 100%;
-		.fld.fld-area {
-			height: 100%;
-			padding: 0;
-			gap: 0;
-			background: none;
-			box-shadow: none;
-		}
-		.fld-area::part(row) {
-			height: 100%;
-		}
-	}
-
-	/* What a paste became (view/carly/attach.rs) sits in the text as a token
-	   (the field's atom: the Nerd glyph, then `#N`), in the accent as omp's
-	   composer shows its own; the Nerd-patched mono face draws the glyph. */
-	.cy-input::highlight(carly-attachment) {
-		color: var(--accent-ink);
-	}
-	.cy-editor .fld-area::part(input) {
-		position: relative;
-		z-index: 2;
-		flex: 1;
-		min-width: 0;
-		/* one 20px line centered in the pill (the kit's content sizing off:
-		   the pill, not the text, sets the height); a long question scrolls
-		   sideways, as a text box's does, instead of wrapping */
-		box-sizing: border-box;
-		field-sizing: fixed;
-		align-self: center;
-		height: 20px;
-		min-height: 0;
-		max-height: none;
-		padding: 0;
-		white-space: pre;
-		scrollbar-width: none;
-		border: 0;
-		background: none;
-		font:
-			600 16px/20px var(--sans),
-			'Ioskeley Mono Term';
-		letter-spacing: -0.012em;
-		color: var(--t1);
-		caret-color: var(--carly-pink);
-		transition: opacity 0.2s var(--ease);
-	}
-
-	.cy-input::placeholder {
-		font-weight: 400;
-		color: var(--t3);
-	}
-
-	/* She is working on it: the question stays, dimmed, until she is done. */
-	.cy-input[disabled] {
-		color: var(--t3);
-	}
-
-	.cy-mic {
-		position: relative;
-		z-index: 2;
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 30px;
-		height: 30px;
-		padding: 0;
-		border: 0;
-		border-radius: 50%;
-		background: none;
-		color: var(--t3);
-		transition:
-			background 0.15s var(--ease),
-			color 0.15s var(--ease),
-			box-shadow 0.2s var(--ease),
-			transform 0.3s var(--out);
-
-		.ico {
-			width: 17px;
-			height: 17px;
-		}
-
-		&:hover {
-			background: var(--fill-2);
-			color: var(--t1);
-			transition:
-				background 0s,
-				color 0s,
-				box-shadow 0.2s var(--ease),
-				transform 0.3s var(--out);
-		}
-
-		&:active {
-			background: var(--fill-3);
-			transform: scale(0.97);
-			transition:
-				background 0s,
-				color 0s,
-				box-shadow 0.2s var(--ease),
-				transform 0.1s var(--out);
-		}
-
-		/* Space held in the field dictates: red while it records, as omp's composer shows it;
-		   breathing while omp opens the microphone or transcribes */
-		&[data-dictation] {
-			color: var(--t1);
-			background: var(--fill-2);
-			animation: cyPulse 1.2s var(--ease) infinite;
-		}
-
-		&[data-dictation='recording'] {
-			color: var(--bad-ink);
-			background: var(--bad-tint);
-			box-shadow: 0 0 0 4px var(--bad-border);
-			animation: none;
-		}
-
-		/* A hosted Carly (a phone's, a remote window's) has no voice. */
-		&[hidden] {
-			display: none;
-		}
-	}
-
-	/* Thinking: the microphone gives way to a ring of Siri-colored ticks
-	   (each turned to its place inline) fading one after the other around
-	   the button's stop square. */
-	.cy-spin {
-		display: none;
-		position: relative;
-		z-index: 2;
-		flex: none;
-		place-items: center;
-		width: 26px;
-		height: 26px;
-		margin: 0 2px;
-		padding: 0;
-		border: 0;
-		border-radius: 50%;
-		background: none;
-
-		/* The stop itself: the Carly block's (carly-block.css `.cb-stop`),
-		   a filled disc with a square, centered inside the ticks. */
-		.cy-stop {
-			display: grid;
-			place-items: center;
-			width: 16px;
-			height: 16px;
-			border-radius: 50%;
-			color: var(--bg-3);
-			background: var(--t1);
-			transition:
-				background 0.15s var(--ease),
-				transform 0.3s var(--out);
-		}
-
-		.cb-square {
-			width: 6px;
-			height: 6px;
-			border-radius: 1.5px;
-			background: currentColor;
-		}
-
-		&:hover .cy-stop {
-			background: var(--t2);
-			transition:
-				background 0s,
-				transform 0.3s var(--out);
-		}
-
-		&:active .cy-stop {
-			transform: scale(0.95);
-			transition:
-				background 0s,
-				transform 0.1s var(--out);
-		}
-
-		.cy-tick {
-			position: absolute;
-			top: 0;
-			left: 12px;
-			width: 2px;
-			height: 3px;
-			border-radius: 1px;
-			transform-origin: 1px 13px;
-			background: var(--t3);
-			animation: cyTick 0.96s linear infinite;
-			animation-delay: calc(var(--i) * 80ms - 960ms);
-		}
-	}
-
-	/* The × on the pill's corner, only while the pointer is over the pill
-	   (or the × itself); the pointer heading for it across the gap keeps the
-	   pill hovered (-stencil-aim). */
-	.cy-close {
-		position: absolute;
-		z-index: 3;
-		-stencil-aim: auto;
-		/* outside the capsule's corner, a 2px gap from its curve (concentric) */
-		top: -11px;
-		left: -11px;
-		display: grid;
-		place-items: center;
-		width: 20px;
-		height: 20px;
-		padding: 0;
-		border: 0;
-		border-radius: 50%;
-		color: var(--t2);
-		/* a small part that floats: the popovers' glass and shadow ladder
-		   (themes.css), formed as it shows */
-		background: var(--pop-fill);
-		backdrop-filter: none;
-		box-shadow: var(--pop-shadow);
-		opacity: 0;
-		transform: scale(0.8);
-		pointer-events: none;
-		transition:
-			opacity 0.15s var(--ease),
-			transform 0.22s var(--out),
-			backdrop-filter 0.15s var(--ease),
-			color 0.15s var(--ease);
-		@media (prefers-contrast: more) {
-			background: var(--bg-6);
-		}
-
-		.ico {
-			width: 10px;
-			height: 10px;
-			stroke-width: 2.2;
-		}
-
-		&:hover {
-			color: var(--t1);
-		}
-	}
-
-	.cy-pill:hover + .cy-close,
-	.cy-close:hover,
-	.cy-close:focus-visible {
-		opacity: 1;
-		transform: none;
-		backdrop-filter: var(--pop-filter);
-		pointer-events: auto;
-		@media (prefers-contrast: more) {
-			backdrop-filter: none;
-		}
-	}
-
-	.cy-close:hover {
-		transition:
-			opacity 0.15s var(--ease),
-			transform 0.22s var(--out),
-			backdrop-filter 0.15s var(--ease),
-			color 0s;
-	}
-
-	.cy-close:active {
-		transform: scale(0.95);
-		transition:
-			opacity 0s,
-			transform 0.1s var(--out),
-			backdrop-filter 0s,
-			color 0s;
-	}
-
-	.cy-close:focus-visible {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-
-	/* The card: her last answer under the pill, on the glass the popovers
+		/* The card: her last answer under the pill, on the glass the popovers
 	   float on (themes.css) with their shadow ladder; it forms as it buds. */
-	.cy-card {
-		position: relative;
-		border-radius: 22px;
-		overflow: hidden;
-		background: var(--pop-fill);
-		backdrop-filter: var(--pop-filter);
-		box-shadow: var(--pop-shadow);
-		animation: cyCard 0.34s var(--out);
-		@media (prefers-contrast: more) {
-			background: var(--bg-6);
-			backdrop-filter: none;
-		}
+		.cy-card {
+			position: relative;
+			border-radius: 22px;
+			overflow: hidden;
+			background: var(--pop-fill);
+			backdrop-filter: var(--pop-filter);
+			box-shadow: var(--pop-shadow);
+			animation: cyCard 0.34s var(--out);
+			@media (prefers-contrast: more) {
+				background: var(--bg-6);
+				backdrop-filter: none;
+			}
 
-		&[hidden] {
-			display: none;
-		}
-	}
-
-	/* No scrollbars: a long answer scrolls under the fingers, and wide
-	   content wraps. */
-	.cy-log {
-		max-height: min(58vh, 540px);
-		overflow-x: hidden;
-		overflow-y: auto;
-		scrollbar-width: none;
-		padding: 14px 18px 16px;
-		overflow-wrap: anywhere;
-		/* a long log runs out softly at the foot instead of slicing a row
-		   (over the bottom padding, so nothing fades at rest) */
-		-webkit-mask-image: linear-gradient(#000 calc(100% - 16px), transparent);
-		mask-image: linear-gradient(#000 calc(100% - 16px), transparent);
-	}
-
-	.cy-turn {
-		animation: cyRise 0.26s var(--out) both;
-	}
-
-	/* An alert's origin (nobody asked): the bell and "Heartbeat". */
-	.cy-head {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		margin-bottom: 8px;
-		font: 500 13px/1.4 var(--sans);
-		color: var(--ink-pen);
-
-		.cy-ic {
-			display: inline-flex;
-
-			.ico {
-				width: 13px;
-				height: 13px;
+			&[hidden] {
+				display: none;
 			}
 		}
-	}
 
-	/* What the voice heard, over her spoken answer: the user's words, as
+		/* No scrollbars: a long answer scrolls under the fingers, and wide
+	   content wraps. */
+		.cy-log {
+			max-height: min(58vh, 540px);
+			overflow-x: hidden;
+			overflow-y: auto;
+			scrollbar-width: none;
+			padding: 14px 18px 16px;
+			overflow-wrap: anywhere;
+			/* a long log runs out softly at the foot instead of slicing a row
+		   (over the bottom padding, so nothing fades at rest) */
+			-webkit-mask-image: linear-gradient(#000 calc(100% - 16px), transparent);
+			mask-image: linear-gradient(#000 calc(100% - 16px), transparent);
+		}
+
+		.cy-turn {
+			animation: cyRise 0.26s var(--out) both;
+		}
+
+		/* An alert's origin (nobody asked): the bell and "Heartbeat". */
+		.cy-head {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			margin-bottom: 8px;
+			font: 500 13px/1.4 var(--sans);
+			color: var(--ink-pen);
+
+			.cy-ic {
+				display: inline-flex;
+
+				.ico {
+					width: 13px;
+					height: 13px;
+				}
+			}
+		}
+
+		/* What the voice heard, over her spoken answer: the user's words, as
 	   Siri shows them, dim until they are final. */
-	.cy-heard {
-		margin-bottom: 8px;
-		font: 550 15px/1.4 var(--sans);
-		letter-spacing: -0.006em;
-		color: var(--t1);
-		user-select: text;
-		transition: opacity 0.2s var(--ease);
+		.cy-heard {
+			margin-bottom: 8px;
+			font: 550 15px/1.4 var(--sans);
+			letter-spacing: -0.006em;
+			color: var(--t1);
+			user-select: text;
+			transition: opacity 0.2s var(--ease);
 
-		&.partial {
-			opacity: 0.55;
+			&.partial {
+				opacity: 0.55;
+			}
+
+			&[hidden] {
+				display: none;
+			}
 		}
 
-		&[hidden] {
-			display: none;
+		/* Her work (the steps, below): its own line over the answer. */
+		.cy-steps {
+			margin-bottom: 10px;
 		}
-	}
 
-	/* Her work (the steps, below): its own line over the answer. */
-	.cy-steps {
-		margin-bottom: 10px;
-	}
+		.cy-reply {
+			font-size: 14.5px;
+			line-height: 1.5;
+			color: var(--t1);
+			user-select: text;
 
-	.cy-reply {
-		font-size: 14.5px;
-		line-height: 1.5;
-		color: var(--t1);
-		user-select: text;
+			.md {
+				> :first-child {
+					margin-top: 0;
+				}
 
-		.md {
-			> :first-child {
+				/* A click opens a link, a secondary press offers to copy it. */
+				a[href],
+				.ilink {
+					color: var(--accent-ink);
+					text-decoration: none;
+					cursor: pointer;
+					border-radius: 3px;
+				}
+
+				a[href]:hover,
+				.ilink:hover {
+					background: var(--accent-tint);
+				}
+
+				> :last-child {
+					margin-bottom: 0;
+				}
+
+				/* Code wraps instead of scrolling sideways. */
+				pre {
+					overflow: hidden;
+					white-space: pre-wrap;
+				}
+
+				.tbl,
+				.mfig-body {
+					scrollbar-width: none;
+				}
+			}
+		}
+
+		/* What the service or a tool said, as it said it: an error state in the
+	   house's shape (hosts.css `.tn-hp-err`), as in her blocks. */
+		.cy-error {
+			margin-top: 8px;
+			padding: 7px 9px;
+			border-radius: 8px;
+			background: var(--bad-tint);
+			box-shadow: inset 0 0 0 1px var(--bad-border);
+			font: 11.5px/1.45 var(--sans);
+			color: var(--bad-ink);
+			overflow-wrap: anywhere;
+			user-select: text;
+
+			&:first-child {
 				margin-top: 0;
 			}
 
-			/* A click opens a link, a secondary press offers to copy it. */
-			a[href],
-			.ilink {
-				color: var(--accent-ink);
-				text-decoration: none;
-				cursor: pointer;
-				border-radius: 3px;
-			}
-
-			a[href]:hover,
-			.ilink:hover {
-				background: var(--accent-tint);
-			}
-
-			> :last-child {
-				margin-bottom: 0;
-			}
-
-			/* Code wraps instead of scrolling sideways. */
-			pre {
-				overflow: hidden;
-				white-space: pre-wrap;
-			}
-
-			.tbl,
-			.mfig-body {
-				scrollbar-width: none;
+			&[hidden] {
+				display: none;
 			}
 		}
-	}
 
-	/* What the service or a tool said, as it said it: an error state in the
-	   house's shape (hosts.css `.tn-hp-err`), as in her blocks. */
-	.cy-error {
-		margin-top: 8px;
-		padding: 7px 9px;
-		border-radius: 8px;
-		background: var(--bad-tint);
-		box-shadow: inset 0 0 0 1px
-			var(--bad-border);
-		font: 11.5px/1.45 var(--sans);
-		color: var(--bad-ink);
-		overflow-wrap: anywhere;
-		user-select: text;
-
-		&:first-child {
-			margin-top: 0;
-		}
-
-		&[hidden] {
-			display: none;
-		}
-	}
-
-	/* Why a hosted Carly is out of reach (connecting, offline, an older
+		/* Why a hosted Carly is out of reach (connecting, offline, an older
 	   Tern, open in another window), at the card's top with Use here; the
 	   field is disabled while it shows. */
-	.cy-link {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 9px 12px 9px 18px;
-		border-bottom: 1px solid var(--l1);
-		background: var(--fill-1);
-		font: 12.5px/1.4 var(--sans);
-		color: var(--t2);
+		.cy-link {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			padding: 9px 12px 9px 18px;
+			border-bottom: 1px solid var(--l1);
+			background: var(--fill-1);
+			font: 12.5px/1.4 var(--sans);
+			color: var(--t2);
 
-		&[hidden] {
-			display: none;
+			&[hidden] {
+				display: none;
+			}
 		}
-	}
 
-	.cy-link-t {
-		flex: 1;
-		min-width: 0;
-		user-select: text;
-	}
-
-	.cy-take {
-		flex: none;
-
-		&[hidden] {
-			display: none;
+		.cy-link-t {
+			flex: 1;
+			min-width: 0;
+			user-select: text;
 		}
-	}
 
-	.cy-notice {
-		padding: 10px 18px 12px;
-		border-top: 1px solid var(--l1);
-		font: 12.5px/1.4 var(--sans);
-		color: var(--t3);
+		.cy-take {
+			flex: none;
 
-		&[hidden] {
-			display: none;
+			&[hidden] {
+				display: none;
+			}
 		}
-	}
 
-	/* With no answer above, a notice needs no rule: the link's own bottom
+		.cy-notice {
+			padding: 10px 18px 12px;
+			border-top: 1px solid var(--l1);
+			font: 12.5px/1.4 var(--sans);
+			color: var(--t3);
+
+			&[hidden] {
+				display: none;
+			}
+		}
+
+		/* With no answer above, a notice needs no rule: the link's own bottom
 	   rule, if it shows, divides them. */
-	.cy-log[hidden] + .cy-notice {
-		border-top: 0;
-	}
+		.cy-log[hidden] + .cy-notice {
+			border-top: 0;
+		}
 
-	/* Siri's chromatic fringes at the pill's ends, only while she works,
+		/* Siri's chromatic fringes at the pill's ends, only while she works,
 	   hears or speaks. */
-	/* her violet floor in the sphere, only while the voice is live */
-	&[data-phase='listening'] .cy-sphere,
-	&[data-phase='speaking'] .cy-sphere {
-		box-shadow:
-			inset 0 -8px 14px -8px rgb(from var(--carly-violet) r g b/55%),
-			inset 0 0 0 1px light-dark(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.16));
-	}
+		/* her violet floor in the sphere, only while the voice is live */
+		&[data-phase='listening'] .cy-sphere,
+		&[data-phase='speaking'] .cy-sphere {
+			box-shadow:
+				inset 0 -8px 14px -8px rgb(from var(--carly-violet) r g b/55%),
+				inset 0 0 0 1px light-dark(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.16));
+		}
 
-	&[data-phase='thinking'] .cy-pill::after,
-	&[data-phase='listening'] .cy-pill::after,
-	&[data-phase='speaking'] .cy-pill::after {
-		box-shadow:
-			inset 2px 0 3px -1px rgba(255, 90, 140, 0.26),
-			inset -2px 0 3px -1px rgba(70, 140, 255, 0.3);
-	}
+		&[data-phase='thinking'] .cy-pill::after,
+		&[data-phase='listening'] .cy-pill::after,
+		&[data-phase='speaking'] .cy-pill::after {
+			box-shadow:
+				inset 2px 0 3px -1px rgba(255, 90, 140, 0.26),
+				inset -2px 0 3px -1px rgba(70, 140, 255, 0.3);
+		}
 
-	/* Thinking: the orbits turn and hurry, the glow rises and drifts, the
+		/* Thinking: the orbits turn and hurry, the glow rises and drifts, the
 	   spinner turns. */
-	&[data-phase='thinking'] {
-		.cy-glow {
-			opacity: 0.6;
-			animation-duration: 2.6s;
-			animation-play-state: running;
-		}
-
-		.cy-blob {
-			animation-duration: 1.4s;
-			animation-play-state: running;
-
-			&.b {
-				animation-duration: 1.8s;
+		&[data-phase='thinking'] {
+			.cy-glow {
+				opacity: 0.6;
+				animation-duration: 2.6s;
+				animation-play-state: running;
 			}
 
-			&.c {
-				animation-duration: 2.3s;
+			.cy-blob {
+				animation-duration: 1.4s;
+				animation-play-state: running;
+
+				&.b {
+					animation-duration: 1.8s;
+				}
+
+				&.c {
+					animation-duration: 2.3s;
+				}
+			}
+
+			.cy-mic {
+				display: none;
+			}
+
+			.cy-spin {
+				display: grid;
 			}
 		}
 
-		.cy-mic {
-			display: none;
-		}
-
-		.cy-spin {
-			display: grid;
-		}
-	}
-
-	/* The voice: a glass sphere, the window behind bent through the pill's
+		/* The voice: a glass sphere, the window behind bent through the pill's
 	   lens into a ball, dusk over its upper half and a lit floor under its
 	   horizon, her colors living below. A circle of the orb's size at the
 	   bar's microphone end, so the bar folds into it. A click stops the
 	   voice. */
-	.cy-sphere {
-		position: absolute;
-		top: 50%;
-		right: 0;
-		z-index: 0;
-		width: 60px;
-		height: 60px;
-		margin-top: -30px;
-		padding: 0;
-		border: 0;
-		border-radius: 50%;
-		cursor: default;
-		visibility: hidden;
-		opacity: 0;
-		transform: scale(0.6);
-		pointer-events: none;
-		background:
-			radial-gradient(
-				70% 46% at 50% 100%,
-				rgb(from var(--carly-blue) r g b/32%),
-				rgba(255, 255, 255, 0) 70%
-			),
-			linear-gradient(
-				180deg,
-				light-dark(rgb(0 0 0/40%), rgb(0 0 0/58%)) 0%,
-				light-dark(rgb(0 0 0/18%), rgb(0 0 0/30%)) 42%,
-				rgba(0, 0, 0, 0) 50%
-			);
-		box-shadow: inset 0 0 0 1px light-dark(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.16));
-		transition:
-			opacity 0.12s var(--ease),
-			transform 0.2s var(--ease),
-			visibility 0s 0.12s;
-
-		/* her colors, alive under the horizon */
-		&::before {
-			content: '';
+		.cy-sphere {
 			position: absolute;
-			inset: 0;
-			border-radius: inherit;
-			background-image: color-field(
-				anchor(rgb(from var(--carly-pink) r g b/70%), 30% 78%, 34px, 22% 8%, 0.9 0.7, 0 1),
-				anchor(rgb(from var(--carly-violet) r g b/66%), 50% 92%, 34px, 18% 6%, 1.2 0.8, 2 3),
-				anchor(rgb(from var(--carly-blue) r g b/70%), 70% 74%, 34px, 22% 8%, 0.7 1.1, 4 1)
-			);
-			/* below the horizon only: the dusk above stays clear */
-			mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 42%, #000 64%);
-			opacity: var(--cy-glow-opacity);
-			-stencil-time: 0s;
-			/* alive only while the sphere shows (`.live`, below) */
-			animation: cyLive 60s linear infinite paused;
-			transition: opacity 0.12s var(--ease);
-		}
-
-		/* the light on the glass: a window top left, the floor's glint */
-		&::after {
-			content: '';
-			position: absolute;
-			inset: 0;
-			border-radius: inherit;
+			top: 50%;
+			right: 0;
+			z-index: 0;
+			width: 60px;
+			height: 60px;
+			margin-top: -30px;
+			padding: 0;
+			border: 0;
+			border-radius: 50%;
+			cursor: default;
+			visibility: hidden;
+			opacity: 0;
+			transform: scale(0.6);
+			pointer-events: none;
 			background:
 				radial-gradient(
-					18% 9% at 40% 11%,
-					rgba(255, 255, 255, 0.85),
-					rgba(255, 255, 255, 0) 80%
+					70% 46% at 50% 100%,
+					rgb(from var(--carly-blue) r g b/32%),
+					rgba(255, 255, 255, 0) 70%
+				),
+				linear-gradient(
+					180deg,
+					light-dark(rgb(0 0 0/40%), rgb(0 0 0/58%)) 0%,
+					light-dark(rgb(0 0 0/18%), rgb(0 0 0/30%)) 42%,
+					rgba(0, 0, 0, 0) 50%
+				);
+			box-shadow: inset 0 0 0 1px
+				light-dark(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.16));
+			transition:
+				opacity 0.12s var(--ease),
+				transform 0.2s var(--ease),
+				visibility 0s 0.12s;
+
+			/* her colors, alive under the horizon */
+			&::before {
+				content: '';
+				position: absolute;
+				inset: 0;
+				border-radius: inherit;
+				background-image: color-field(
+					anchor(rgb(from var(--carly-pink) r g b/70%), 30% 78%, 34px, 22% 8%, 0.9 0.7, 0 1),
+					anchor(rgb(from var(--carly-violet) r g b/66%), 50% 92%, 34px, 18% 6%, 1.2 0.8, 2 3),
+					anchor(rgb(from var(--carly-blue) r g b/70%), 70% 74%, 34px, 22% 8%, 0.7 1.1, 4 1)
+				);
+				/* below the horizon only: the dusk above stays clear */
+				mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 42%, #000 64%);
+				opacity: var(--cy-glow-opacity);
+				-stencil-time: 0s;
+				/* alive only while the sphere shows (`.live`, below) */
+				animation: cyLive 60s linear infinite paused;
+				transition: opacity 0.12s var(--ease);
+			}
+
+			/* the light on the glass: a window top left, the floor's glint */
+			&::after {
+				content: '';
+				position: absolute;
+				inset: 0;
+				border-radius: inherit;
+				background:
+					radial-gradient(
+						18% 9% at 40% 11%,
+						rgba(255, 255, 255, 0.85),
+						rgba(255, 255, 255, 0) 80%
+					),
+					radial-gradient(
+						58% 16% at 50% 95%,
+						light-dark(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.2)),
+						rgba(255, 255, 255, 0) 72%
+					);
+			}
+
+			/* its rim would hide the keyboard's ring */
+			&:focus-visible {
+				box-shadow:
+					0 0 0 1px var(--accent),
+					0 0 0 4px var(--accent-border);
+			}
+		}
+
+		/* The horizon: a line of light across the sphere, white at its heart,
+	   her pink and blue toward its ends, swelling with the sound. */
+		.cy-horizon {
+			position: absolute;
+			z-index: 1;
+			top: 49%;
+			left: 0;
+			right: 0;
+			height: 8px;
+			margin-top: -4px;
+			border-radius: 50%;
+			background:
+				radial-gradient(
+					46% 28% at 50% 50%,
+					#fff 0%,
+					rgba(255, 255, 255, 0.85) 36%,
+					rgba(255, 255, 255, 0) 100%
 				),
 				radial-gradient(
-					58% 16% at 50% 95%,
-					light-dark(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.2)),
-					rgba(255, 255, 255, 0) 72%
+					38% 50% at 28% 50%,
+					rgb(from var(--carly-pink) r g b/75%),
+					rgb(from var(--carly-pink) r g b/0%) 100%
+				),
+				radial-gradient(
+					38% 50% at 72% 50%,
+					rgb(from var(--carly-blue) r g b/80%),
+					rgb(from var(--carly-blue) r g b/0%) 100%
 				);
+			mix-blend-mode: plus-lighter;
+			transform: scaleY(var(--cy-glow-scale));
+			transition: transform 0.12s var(--ease);
 		}
 
-		/* its rim would hide the keyboard's ring */
-		&:focus-visible {
-			box-shadow:
-				0 0 0 1px var(--accent),
-				0 0 0 4px var(--accent-border);
-		}
-	}
-
-	/* The horizon: a line of light across the sphere, white at its heart,
-	   her pink and blue toward its ends, swelling with the sound. */
-	.cy-horizon {
-		position: absolute;
-		z-index: 1;
-		top: 49%;
-		left: 0;
-		right: 0;
-		height: 8px;
-		margin-top: -4px;
-		border-radius: 50%;
-		background:
-			radial-gradient(
-				46% 28% at 50% 50%,
-				#fff 0%,
-				rgba(255, 255, 255, 0.85) 36%,
-				rgba(255, 255, 255, 0) 100%
-			),
-			radial-gradient(
-				38% 50% at 28% 50%,
-				rgb(from var(--carly-pink) r g b/75%),
-				rgb(from var(--carly-pink) r g b/0%) 100%
-			),
-			radial-gradient(
-				38% 50% at 72% 50%,
-				rgb(from var(--carly-blue) r g b/80%),
-				rgb(from var(--carly-blue) r g b/0%) 100%
-			);
-		mix-blend-mode: plus-lighter;
-		transform: scaleY(var(--cy-glow-scale));
-		transition: transform 0.12s var(--ease);
-	}
-
-	/* Live: the bar draws in toward the microphone (its track anchored at
+		/* Live: the bar draws in toward the microphone (its track anchored at
 	   the right as the field folds away) and rounds into the sphere, which
 	   breathes with the sound. The root lets the pointer through where the
 	   bar was. */
-	&.live {
-		pointer-events: none;
+		&.live {
+			pointer-events: none;
 
-		.cy-pill,
-		.cy-card,
-		.cy-close {
-			pointer-events: auto;
-		}
-
-		.cy-pill {
-			justify-content: flex-end;
-			margin-left: calc(100% - 60px);
-			height: 60px;
-			padding: 0;
-			/* controls-lint: allow Carly orb pill: floating glass bar */
-			border-radius: 30px;
-			/* the orb: clear glass, her colors the only thing on it */
-			/* controls-lint: allow Carly orb pill: floating glass bar */
-			backdrop-filter: glass(clear);
-			transform: scale(var(--cy-orb-scale));
-		}
-
-		.cy-face {
-			flex: none;
-			min-width: 380px;
-			opacity: 0;
-			filter: blur(6px);
-			visibility: hidden;
-			transition:
-				opacity 0.12s var(--ease),
-				filter 0.12s var(--ease),
-				visibility 0s 0.12s;
-		}
-
-		.cy-glow {
-			opacity: 0;
-		}
-
-		.cy-sphere {
-			visibility: visible;
-			opacity: 1;
-			transform: none;
-			pointer-events: auto;
-			transition:
-				opacity 0.3s var(--out) 0.14s,
-				transform 0.5s spring(520ms, 0.3) 0.1s,
-				visibility 0s;
-
-			&::before {
-				animation-play-state: running;
+			.cy-pill,
+			.cy-card,
+			.cy-close {
+				pointer-events: auto;
 			}
-		}
 
-		/* the × sits on the sphere's shoulder */
-		.cy-close {
-			top: -1px;
-			left: auto;
-			right: 41px;
-		}
+			.cy-pill {
+				justify-content: flex-end;
+				margin-left: calc(100% - 60px);
+				height: 60px;
+				padding: 0;
+				/* controls-lint: allow Carly orb pill: floating glass bar */
+				border-radius: 30px;
+				/* the orb: clear glass, her colors the only thing on it */
+				/* controls-lint: allow Carly orb pill: floating glass bar */
+				backdrop-filter: glass(clear);
+				transform: scale(var(--cy-orb-scale));
+			}
 
-		/* Connecting: the sphere gathers, pulsing, its horizon a thread. */
-		&[data-phase='connecting'] {
+			.cy-face {
+				flex: none;
+				min-width: 380px;
+				opacity: 0;
+				filter: blur(6px);
+				visibility: hidden;
+				transition:
+					opacity 0.12s var(--ease),
+					filter 0.12s var(--ease),
+					visibility 0s 0.12s;
+			}
+
+			.cy-glow {
+				opacity: 0;
+			}
+
 			.cy-sphere {
-				animation: cyPulse 1.2s var(--ease) infinite;
+				visibility: visible;
+				opacity: 1;
+				transform: none;
+				pointer-events: auto;
+				transition:
+					opacity 0.3s var(--out) 0.14s,
+					transform 0.5s spring(520ms, 0.3) 0.1s,
+					visibility 0s;
+
+				&::before {
+					animation-play-state: running;
+				}
 			}
 
-			.cy-horizon {
-				transform: scaleY(0.3);
-			}
-		}
-
-		/* Speaking: her colors and the horizon rise with her voice. */
-		&[data-phase='speaking'] {
-			.cy-sphere::before {
-				opacity: var(--cy-speech-opacity);
+			/* the × sits on the sphere's shoulder */
+			.cy-close {
+				top: -1px;
+				left: auto;
+				right: 41px;
 			}
 
-			.cy-horizon {
-				transform: scaleY(var(--cy-speech-scale));
-			}
-		}
+			/* Connecting: the sphere gathers, pulsing, its horizon a thread. */
+			&[data-phase='connecting'] {
+				.cy-sphere {
+					animation: cyPulse 1.2s var(--ease) infinite;
+				}
 
-		/* Working on what she heard: the horizon turns like a gyroscope and
+				.cy-horizon {
+					transform: scaleY(0.3);
+				}
+			}
+
+			/* Speaking: her colors and the horizon rise with her voice. */
+			&[data-phase='speaking'] {
+				.cy-sphere::before {
+					opacity: var(--cy-speech-opacity);
+				}
+
+				.cy-horizon {
+					transform: scaleY(var(--cy-speech-scale));
+				}
+			}
+
+			/* Working on what she heard: the horizon turns like a gyroscope and
 		   her colors hurry. */
-		&[data-phase='working'] {
-			.cy-sphere::before {
-				animation-duration: 20s;
+			&[data-phase='working'] {
+				.cy-sphere::before {
+					animation-duration: 20s;
+				}
+
+				.cy-horizon {
+					animation: cyTurn 1.6s linear infinite;
+				}
 			}
 
-			.cy-horizon {
-				animation: cyTurn 1.6s linear infinite;
+			&[data-phase='muted'] .cy-sphere {
+				opacity: 0.7;
+				filter: saturate(0.15);
 			}
-		}
 
-		&[data-phase='muted'] .cy-sphere {
-			opacity: 0.7;
-			filter: saturate(0.15);
-		}
-
-		&[data-phase='error'] .cy-sphere {
-			box-shadow: inset 0 0 0 1.5px var(--bad-ring);
+			&[data-phase='error'] .cy-sphere {
+				box-shadow: inset 0 0 0 1.5px var(--bad-ring);
+			}
 		}
 	}
-}
 }
 /* The work fold's look is shared by the card and the Carly blocks, which
    sit outside `#carly`: this scope carries both roots. */
 @scope (#carly.tn-carly, .tn-cy-block) {
-
-/* Her work, in the card and in Carly blocks (carly-block.css places it):
+	/* Her work, in the card and in Carly blocks (carly-block.css places it):
    one row per tool call (`.cmd`: a command her Lua ran, mono). Two or more
    go under a head as omp's work fold draws them: "Working" over the last
    rows while she works, "+3" counting the ones it holds, "Worked for 31.0s"
    holding them all once she is done; unfolded, every row, on the head's
    column. One step alone stands where the head would. */
-.cy-steps {
-	/* The fold: the rows are the second track of the steps' grid, 1fr open
+	.cy-steps {
+		/* The fold: the rows are the second track of the steps' grid, 1fr open
 	   and 0fr folded (the kit's fold, base.css `.nav-items`), so they glide
 	   out from under the head and back, and a click mid-way turns around. */
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	grid-template-rows: auto 1fr;
-	transition: grid-template-rows 0.3s var(--out);
-
-	&:has(> .cy-steps-list[hidden]) {
-		grid-template-rows: auto 0fr;
-	}
-
-	&[hidden] {
-		display: none;
-	}
-}
-
-.cy-steps-head,
-.cy-step {
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	height: 22px;
-	font: 12.5px/1 var(--sans);
-	color: var(--t2);
-
-	&[hidden] {
-		display: none;
-	}
-
-	.ic {
-		flex: none;
 		display: grid;
-		place-items: center;
-		width: 14px;
-		height: 14px;
-		color: var(--t3);
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto 1fr;
+		transition: grid-template-rows 0.3s var(--out);
 
-		.ico {
-			width: 12px;
-			height: 12px;
-		}
-	}
-
-	.lbl {
-		min-width: 0;
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-
-	&.cmd .lbl {
-		font: 11.5px/1 var(--mono);
-	}
-
-	&.run .ic {
-		color: var(--live-ink);
-
-		.ico {
-			animation: cyPulse 1.2s var(--ease) infinite;
-		}
-	}
-
-	&.bad {
-		.ic,
-		.lbl {
-			color: var(--bad-ink);
-		}
-	}
-}
-
-.cy-steps-head {
-	/* a bare line whose plate reaches 6px past its words on either side,
-	   so a tint has room without moving them; quiet, as omp's work head */
-	gap: 5px;
-	max-width: calc(100% + 12px);
-	margin: 0 -6px;
-	padding: 0 6px;
-	border: 0;
-	border-radius: 6px;
-	background: none;
-	font-weight: 500;
-	color: var(--t3);
-	transition:
-		color 0.15s var(--ease),
-		background 0.15s var(--ease);
-
-	.meta {
-		flex: none;
-		font-variant-numeric: tabular-nums;
-
-		&.failed {
-			color: var(--bad-ink);
-
-			&::before {
-				content: '·';
-				margin-right: 5px;
-				color: var(--t3);
-			}
+		&:has(> .cy-steps-list[hidden]) {
+			grid-template-rows: auto 0fr;
 		}
 
 		&[hidden] {
@@ -1087,244 +995,332 @@
 		}
 	}
 
-	.chev {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 14px;
-		height: 14px;
-		margin-left: -1px;
-		color: var(--t3);
-		transform: rotate(-90deg);
-		transition:
-			transform 0.26s var(--out),
-			color 0.15s var(--ease);
+	.cy-steps-head,
+	.cy-step {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		height: 22px;
+		font: 12.5px/1 var(--sans);
+		color: var(--t2);
 
-		.ico {
-			width: 12px;
-			height: 12px;
+		&[hidden] {
+			display: none;
+		}
+
+		.ic {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 14px;
+			height: 14px;
+			color: var(--t3);
+
+			.ico {
+				width: 12px;
+				height: 12px;
+			}
+		}
+
+		.lbl {
+			min-width: 0;
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+
+		&.cmd .lbl {
+			font: 11.5px/1 var(--mono);
+		}
+
+		&.run .ic {
+			color: var(--live-ink);
+
+			.ico {
+				animation: cyPulse 1.2s var(--ease) infinite;
+			}
+		}
+
+		&.bad {
+			.ic,
+			.lbl {
+				color: var(--bad-ink);
+			}
 		}
 	}
 
-	&:hover {
-		color: var(--t1);
-		background: var(--fill-2);
+	.cy-steps-head {
+		/* a bare line whose plate reaches 6px past its words on either side,
+	   so a tint has room without moving them; quiet, as omp's work head */
+		gap: 5px;
+		max-width: calc(100% + 12px);
+		margin: 0 -6px;
+		padding: 0 6px;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+		font-weight: 500;
+		color: var(--t3);
 		transition:
-			color 0s,
-			background 0s;
+			color 0.15s var(--ease),
+			background 0.15s var(--ease);
+
+		.meta {
+			flex: none;
+			font-variant-numeric: tabular-nums;
+
+			&.failed {
+				color: var(--bad-ink);
+
+				&::before {
+					content: '·';
+					margin-right: 5px;
+					color: var(--t3);
+				}
+			}
+
+			&[hidden] {
+				display: none;
+			}
+		}
 
 		.chev {
-			color: var(--t1);
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 14px;
+			height: 14px;
+			margin-left: -1px;
+			color: var(--t3);
+			transform: rotate(-90deg);
 			transition:
 				transform 0.26s var(--out),
-				color 0s;
+				color 0.15s var(--ease);
+
+			.ico {
+				width: 12px;
+				height: 12px;
+			}
+		}
+
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+			transition:
+				color 0s,
+				background 0s;
+
+			.chev {
+				color: var(--t1);
+				transition:
+					transform 0.26s var(--out),
+					color 0s;
+			}
+		}
+
+		/* the press lands a step deeper on its frame */
+		&:active {
+			background: var(--fill-3);
+			transition:
+				color 0s,
+				background 0s;
+		}
+
+		&:focus-visible {
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+
+		&[aria-expanded='true'] .chev {
+			transform: none;
 		}
 	}
 
-	/* the press lands a step deeper on its frame */
-	&:active {
-		background: var(--fill-3);
-		transition:
-			color 0s,
-			background 0s;
-	}
-
-	&:focus-visible {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-
-	&[aria-expanded='true'] .chev {
-		transform: none;
-	}
-}
-
-/* Folded, the rows stay laid out under a 0fr track: out of sight, and out
+	/* Folded, the rows stay laid out under a 0fr track: out of sight, and out
    of reach of the pointer and of assistive technology once they have
    faded. Their icons stand on the head's first letter, as omp's lines. */
-.cy-steps-list {
-	min-height: 0;
-	overflow: hidden;
-	transition:
-		opacity 0.2s var(--ease),
-		visibility 0s;
-
-	> .cy-step:first-child {
-		margin-top: 2px;
-	}
-
-	&[hidden] {
-		opacity: 0;
-		visibility: hidden;
+	.cy-steps-list {
+		min-height: 0;
+		overflow: hidden;
 		transition:
-			opacity 0.12s var(--ease),
-			visibility 0s 0.12s;
+			opacity 0.2s var(--ease),
+			visibility 0s;
+
+		> .cy-step:first-child {
+			margin-top: 2px;
+		}
+
+		&[hidden] {
+			opacity: 0;
+			visibility: hidden;
+			transition:
+				opacity 0.12s var(--ease),
+				visibility 0s 0.12s;
+		}
 	}
-}
 
-.cy-steps.single .cy-steps-list > .cy-step:first-child {
-	margin-top: 0;
-}
+	.cy-steps.single .cy-steps-list > .cy-step:first-child {
+		margin-top: 0;
+	}
 
-.cy-step {
-	animation: cyRise 0.22s var(--out) both;
-}
+	.cy-step {
+		animation: cyRise 0.22s var(--out) both;
+	}
 
-/* Arrival: a droplet that settles, transform only (the pill fades itself:
+	/* Arrival: a droplet that settles, transform only (the pill fades itself:
    `cyFade`). */
-@keyframes cyIn {
-	0% {
-		transform: translateY(-8px) scale(0.92, 0.8);
+	@keyframes cyIn {
+		0% {
+			transform: translateY(-8px) scale(0.92, 0.8);
+		}
+
+		55% {
+			transform: translateY(1px) scale(1.01, 1.03);
+		}
+
+		80% {
+			transform: scale(0.997, 0.99);
+		}
+
+		100% {
+			transform: none;
+		}
 	}
 
-	55% {
-		transform: translateY(1px) scale(1.01, 1.03);
+	@keyframes cyFade {
+		from {
+			opacity: 0;
+		}
 	}
 
-	80% {
-		transform: scale(0.997, 0.99);
+	@keyframes cyCard {
+		from {
+			opacity: 0;
+			transform: translateY(-8px);
+			backdrop-filter: none;
+		}
 	}
 
-	100% {
-		transform: none;
-	}
-}
-
-@keyframes cyFade {
-	from {
-		opacity: 0;
-	}
-}
-
-@keyframes cyCard {
-	from {
-		opacity: 0;
-		transform: translateY(-8px);
-		backdrop-filter: none;
-	}
-}
-
-@keyframes cyRise {
-	from {
-		opacity: 0;
-		transform: translateY(5px);
-	}
-}
-
-@keyframes cyTick {
-	from {
-		opacity: 1;
+	@keyframes cyRise {
+		from {
+			opacity: 0;
+			transform: translateY(5px);
+		}
 	}
 
-	to {
-		opacity: 0.18;
-	}
-}
+	@keyframes cyTick {
+		from {
+			opacity: 1;
+		}
 
-@keyframes cyOrbit {
-	from {
-		transform: rotate(0deg) scaleY(0.38);
+		to {
+			opacity: 0.18;
+		}
 	}
 
-	to {
-		transform: rotate(360deg) scaleY(0.38);
-	}
-}
+	@keyframes cyOrbit {
+		from {
+			transform: rotate(0deg) scaleY(0.38);
+		}
 
-/* A link's menu opened from her replies (view/carly/mod.rs `links`): over
+		to {
+			transform: rotate(360deg) scaleY(0.38);
+		}
+	}
+
+	/* A link's menu opened from her replies (view/carly/mod.rs `links`): over
    her, who sits above the other menus (`.pop` is 95). */
 }
 @scope (.pop.cy-menu) {
-:scope {
-	z-index: 97;
-}
+	:scope {
+		z-index: 97;
+	}
 }
 @scope (#carly.tn-carly) {
+	@keyframes cyDrift {
+		from {
+			transform: translateX(-12%);
+		}
 
-@keyframes cyDrift {
-	from {
-		transform: translateX(-12%);
-	}
-
-	to {
-		transform: translateX(12%);
-	}
-}
-
-@keyframes cyPulse {
-	50% {
-		opacity: 0.55;
-	}
-}
-
-/* The clock of the sphere's living colors (`color-field`). */
-@keyframes cyLive {
-	from {
-		-stencil-time: 0s;
-	}
-
-	to {
-		-stencil-time: 60s;
-	}
-}
-
-@keyframes cyTurn {
-	from {
-		transform: rotate(0deg) scaleY(0.8);
-	}
-
-	to {
-		transform: rotate(360deg) scaleY(0.8);
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	#carly.tn-carly {
-		.cy-sphere::before,
-		.cy-horizon {
-			animation: none;
+		to {
+			transform: translateX(12%);
 		}
 	}
-}
 
-/* On the phone her pill is the shared floating foot bar (phone.css `--ph-bar-*`), lifted clear of the home
+	@keyframes cyPulse {
+		50% {
+			opacity: 0.55;
+		}
+	}
+
+	/* The clock of the sphere's living colors (`color-field`). */
+	@keyframes cyLive {
+		from {
+			-stencil-time: 0s;
+		}
+
+		to {
+			-stencil-time: 60s;
+		}
+	}
+
+	@keyframes cyTurn {
+		from {
+			transform: rotate(0deg) scaleY(0.8);
+		}
+
+		to {
+			transform: rotate(360deg) scaleY(0.8);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		#carly.tn-carly {
+			.cy-sphere::before,
+			.cy-horizon {
+				animation: none;
+			}
+		}
+	}
+
+	/* On the phone her pill is the shared floating foot bar (phone.css `--ph-bar-*`), lifted clear of the home
    indicator. Its words and symbols are vibrant (the placeholder, a question she is working on and the
    resting microphone secondary); what has its own color (the recording microphone, the Siri ticks, the
    stop on its disc) keeps it. */
-html.tn-phone #carly.tn-carly .cy-pill {
-	height: var(--ph-bar-h);
-	margin: 0 var(--ph-bar-inset) var(--ph-bar-inset);
-	border-radius: var(--ph-bar-r);
-	box-shadow: var(--ph-bar-shadow);
-	/* small glass flips with its backdrop both ways (phone.css --ph-bar-*) */
-	-stencil-backdrop-sense: auto;
-	--t1: var(--glass-t1);
-	--t2: var(--glass-t2);
-	--t3: var(--glass-t3);
-	--t4: var(--glass-t4);
-	--l1: var(--glass-l1);
-	--l2: var(--glass-l2);
-	-stencil-vibrancy: primary;
-	.cy-input[disabled],
-	.cy-mic {
-		-stencil-vibrancy: secondary;
-	}
-	.cy-input::placeholder {
-		-stencil-vibrancy: secondary;
-	}
-	.cy-mic:is(:hover, [data-dictation]) {
+	html.tn-phone #carly.tn-carly .cy-pill {
+		height: var(--ph-bar-h);
+		margin: 0 var(--ph-bar-inset) var(--ph-bar-inset);
+		border-radius: var(--ph-bar-r);
+		box-shadow: var(--ph-bar-shadow);
+		/* small glass flips with its backdrop both ways (phone.css --ph-bar-*) */
+		-stencil-backdrop-sense: auto;
+		--t1: var(--glass-t1);
+		--t2: var(--glass-t2);
+		--t3: var(--glass-t3);
+		--t4: var(--glass-t4);
+		--l1: var(--glass-l1);
+		--l2: var(--glass-l2);
 		-stencil-vibrancy: primary;
+		.cy-input[disabled],
+		.cy-mic {
+			-stencil-vibrancy: secondary;
+		}
+		.cy-input::placeholder {
+			-stencil-vibrancy: secondary;
+		}
+		.cy-mic:is(:hover, [data-dictation]) {
+			-stencil-vibrancy: primary;
+		}
+		.cy-mic[data-dictation='recording'],
+		.cy-spin {
+			-stencil-vibrancy: none;
+		}
+		&:-stencil-backdrop-dark {
+			color-scheme: dark;
+		}
+		&:-stencil-backdrop-light:where([data-theme='dark'] *) {
+			color-scheme: light;
+		}
 	}
-	.cy-mic[data-dictation='recording'],
-	.cy-spin {
-		-stencil-vibrancy: none;
-	}
-	&:-stencil-backdrop-dark {
-		color-scheme: dark;
-	}
-	&:-stencil-backdrop-light:where([data-theme='dark'] *) {
-		color-scheme: light;
-	}
-}
 }

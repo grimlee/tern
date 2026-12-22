@@ -66,12 +66,15 @@ const SHADERS: &str = "shaders";
 /// The folder in `root` ([`SHADERS`]) that version `version` keeps its
 /// compiled shaders in. Other versions' folders are removed first: a release
 /// never reads the shaders of another, which would otherwise pile up with
-/// each update. A failed removal is logged and tried again next launch.
+/// each update. Marks the GPU backends keep across versions stay (a Metal
+/// archive write that crashed on this device and OS). A failed removal is
+/// logged and tried again next launch.
 #[cfg(any(windows, target_os = "linux", target_os = "android", target_os = "macos", test))]
 fn shader_cache(root: &Path, version: &str) -> PathBuf {
 	if let Ok(entries) = std::fs::read_dir(root) {
 		for entry in entries.flatten() {
-			if entry.file_name() == version {
+			let name = entry.file_name();
+			if name == version || stencil_ui::gfx::gpu::cache::outlives_update(&name) {
 				continue;
 			}
 			let path = entry.path();
@@ -182,9 +185,12 @@ mod tests {
 		std::fs::create_dir_all(root.join("0.9.6")).unwrap();
 		std::fs::write(root.join("0.9.6").join("b.dxbc"), b"DXBC").unwrap();
 		std::fs::write(root.join("stray"), b"").unwrap();
+		let mark = stencil_ui::gfx::gpu::cache::Key::new("mtlar", &1).mark(&root.join("0.9.6"));
+		std::fs::write(&mark, b"").unwrap();
 		assert_eq!(shader_cache(&root, "0.9.6"), root.join("0.9.6"));
 		assert!(!root.join("0.9.5").exists());
 		assert!(!root.join("stray").exists());
+		assert!(mark.exists(), "a crash mark outlives the update");
 		assert!(root.join("0.9.6").join("b.dxbc").exists());
 	}
 }

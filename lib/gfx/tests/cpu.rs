@@ -3,8 +3,9 @@
 
 use stencil_color::{Rgba, Rgba8};
 use stencil_gfx::{
-	Filter, GlyphImage, GlyphInstance, GlyphKey, GlyphSource, Gpu, GpuChoice, GpuOptions, Gradient,
-	GradientGeometry, Image, Layer, Paint, Radii, Rect, Renderer, Scene, Shadow, Stop,
+	Filter, GlyphFormat, GlyphImage, GlyphInstance, GlyphKey, GlyphSource, Gpu, GpuChoice,
+	GpuOptions, Gradient, GradientGeometry, Image, Layer, Paint, Radii, Rect, Renderer, Scene,
+	Shadow, Stop,
 };
 use stencil_math::Vec2;
 
@@ -20,7 +21,7 @@ impl GlyphSource for Blocks {
 			left:   0,
 			top:    3,
 			data:   vec![255; 9],
-			color:  false,
+			format: GlyphFormat::Mask,
 		})
 	}
 }

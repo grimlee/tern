@@ -19,606 +19,750 @@
 }
 
 @scope (html.tn-phone) {
-:scope {
+	:scope {
+		.gb.gp {
+			position: relative;
+			/* the graph's room under the floating bar */
+			--gp-foot: calc(var(--gp-bar) + var(--ph-island) + 16px);
+		}
 
-	.gb.gp {
-		position: relative;
-		/* the graph's room under the floating bar */
-		--gp-foot: calc(var(--gp-bar) + var(--ph-island) + 16px);
-	}
-
-	/* ---------- the header row: segment and Select, or the range header */
-	.gb.gp .gb-tools {
-		zoom: 1;
-		height: auto;
-		padding: 8px 12px;
-		gap: 10px;
-		overflow: visible;
-		box-shadow: inset 0 -1px 0 var(--l1);
-		> .gb-tb-root > * {
-			display: none;
-		}
-	}
-	.gb.gp.gp-paged .gb-tools {
-		display: none;
-	}
-	.gp-top {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		flex: 1;
-		min-width: 0;
-		height: 44px;
-	}
-	.gp-seg {
-		position: relative;
-		flex: 1;
-		display: flex;
-		height: 40px;
-		border-radius: var(--ctl-r-touch);
-		box-shadow: inset 0 0 0 1px var(--l2);
-		overflow: hidden;
-		/* the selected half: a flat plate, the divider on its inner edge */
-		.gp-thumb {
-			position: absolute;
-			inset: 0 auto 0 0;
-			width: 50%;
-			background: var(--fill-2);
-			transition: transform 0.5s spring(500ms, 0.15);
-		}
-		&.refs .gp-thumb {
-			transform: translateX(100%);
-		}
-		&.gone {
-			display: none;
-		}
-	}
-	.gp-tab {
-		position: relative;
-		flex: 1;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 6px;
-		font: 500 15px/20px var(--sans);
-		color: var(--t3);
-		transition: color 0.2s var(--ease);
-		&[aria-selected='true'] {
-			color: var(--t1);
-		}
-		& + .gp-tab {
-			box-shadow: inset 1px 0 0 var(--l2);
-		}
-		.gp-n {
-			min-width: 20px;
-			height: 20px;
-			padding: 0 6px;
-			border-radius: 999px;
-			background: var(--fill-3);
-			font: 500 12px/20px var(--sans);
-			font-variant-numeric: tabular-nums;
-			color: var(--t2);
-		}
-		.gp-n.gone {
-			display: none;
-		}
-	}
-	.gp-select {
-		flex: none;
-		height: 40px;
-		padding: 0 14px;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--fill-2);
-		font: 500 14px/20px var(--sans);
-		color: var(--t1);
-		&.gone {
-			display: none;
-		}
-	}
-	.gp-rhead {
-		flex: 1;
-		display: flex;
-		align-items: baseline;
-		gap: 10px;
-		min-width: 0;
-		padding-left: 4px;
-		&[hidden] {
-			display: none;
-		}
-		.gp-rn {
-			font: 550 16px/20px var(--sans);
-			color: var(--t1);
-		}
-		.gp-rspan {
-			flex: 1;
-			min-width: 0;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-			font-size: 13px;
-			color: var(--t3);
-		}
-		.gp-cancel {
-			align-self: center;
-			height: 40px;
-			padding: 0 12px;
-			border-radius: var(--ctl-r-touch);
-			font: 500 16px/20px var(--sans);
-			color: var(--accent-ink);
-		}
-	}
-
-	/* ---------- the sync bar and the range bar: floating glass in the thumb
-	   zone, the composer pill's sibling */
-	:is(.gp-bar, .gp-rbar, .gp-pill) {
-		position: absolute;
-		z-index: 6;
-		/* the house floating foot bar (phone.css --ph-bar-*), concentric with the screen */
-		left: var(--ph-bar-inset);
-		right: var(--ph-bar-inset);
-		bottom: var(--ph-bar-foot);
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		height: var(--ph-bar-h);
-		padding: 6px;
-		border-radius: var(--ph-bar-r);
-		/* the sync and range bars hold 8px text buttons: concentric with them */
-		&:is(.gp-bar, .gp-rbar) {
-			border-radius: calc(var(--ctl-r-touch) + 6px);
-		}
-		background: var(--pop-fill);
-		/* controls-lint: allow floating bar shape */
-		backdrop-filter: var(--pop-filter);
-		box-shadow: var(--ph-bar-shadow);
-		animation: gpBarIn 0.45s var(--out);
-		/* small glass flips with its backdrop both ways (phone.css --ph-bar-*) */
-		-stencil-backdrop-sense: auto;
-		--t1: var(--glass-t1);
-		--t2: var(--glass-t2);
-		--t3: var(--glass-t3);
-		--t4: var(--glass-t4);
-		--l1: var(--glass-l1);
-		--l2: var(--glass-l2);
-		--fill-2: var(--glass-l1);
-		--fill-3: var(--glass-l2);
-		/* vibrant words and symbols on the thin button faces; the filled primary, the ahead
-		   count and a detached head keep their own colors */
-		-stencil-vibrancy: primary;
-		.gp-b:is(.primary, .gp-prim, .gp-view),
-		.gp-branch .ab,
-		.gp-branch.detached .nm {
-			-stencil-vibrancy: none;
-		}
-		.gp-push:not(.primary) {
-			-stencil-vibrancy: secondary;
-		}
-		&:-stencil-backdrop-dark {
-			color-scheme: dark;
-		}
-		&:-stencil-backdrop-light:where([data-theme='dark'] *) {
-			color-scheme: light;
-		}
-		&[hidden] {
-			display: none;
-		}
-	}
-	.gp-b {
-		flex: none;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 6px;
-		height: 44px;
-		min-width: 44px;
-		padding: 0 13px;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--fill-2);
-		font: 500 16px/20px var(--sans);
-		color: var(--t1);
-		white-space: nowrap;
-		svg {
-			width: 17px;
-			height: 17px;
-		}
-		&[disabled] {
-			opacity: 0.4;
-		}
-		.gp-c {
-			min-width: 22px;
-			height: 22px;
-			padding: 0 6px;
-			border-radius: 999px;
-			background: var(--fill-3);
-			font: 600 13px/22px var(--sans);
-			font-variant-numeric: tabular-nums;
-			text-align: center;
-		}
-		/* the solid primary: a sync with work to do, a page's main action */
-		&:is(.primary, .gp-prim, .gp-view) {
-			background-color: var(--accent-fill);
-			box-shadow: none;
-			color: #fff;
-			font-weight: 600;
-			transition: transform 0.3s spring(200ms, 0.3);
-			.gp-c {
-				background: var(--accent-fill-press);
-			}
-			&:active {
-				transform: scale(0.95);
-				transition: none;
-			}
-		}
-		/* busy: the glyph spins in its slot */
-		&.busy .gp-ic svg {
-			animation: gpSpin 0.8s linear infinite;
-		}
-	}
-	.gp-branch {
-		flex: 1;
-		min-width: 104px;
-		justify-content: flex-start;
-		.nm {
-			min-width: 0;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			font: 500 15px/20px var(--sans);
-		}
-		/* Push carries the ahead count; the pill keeps the name's room */
-		.ab {
-			display: none;
-			margin-left: auto;
-			font: 500 13px/20px var(--sans);
-			color: var(--accent-ink);
-			font-variant-numeric: tabular-nums;
-		}
-		&.detached .nm {
-			color: var(--warn-ink);
-		}
-	}
-	.gp-push:not(.primary) {
-		color: var(--t2);
-	}
-	.gp-more {
-		padding: 0;
-		width: 44px;
-		background-color: transparent;
-		color: var(--t2);
-		&:active {
-			background-color: var(--fill-2);
-		}
-	}
-	/* the sync bar on the 314pt island: the branch pill takes what's left
-	   (its name ellipsizes), Pull is a bare 44pt glyph (its word stays its
-	   accessible name), Push keeps its word and count */
-	.gp-bar {
-		gap: 4px;
-		.gp-branch {
-			flex: 1 1 auto;
-			min-width: 0;
-			gap: 5px;
-			padding: 0 12px;
-		}
-		.gp-pull {
-			width: 44px;
-			padding: 0;
-			&:not(.primary) {
-				background-color: transparent;
-				color: var(--t2);
-				&:active {
-					background-color: var(--fill-2);
-				}
-			}
-			.lb {
-				position: absolute;
-				width: 1px;
-				height: 1px;
-				overflow: hidden;
-				clip-path: inset(50%);
-				white-space: nowrap;
-			}
-		}
-	}
-	.gp-rbar {
-		.gp-copy {
-			flex: 1;
-			background-color: transparent;
-			box-shadow: none;
-		}
-		.gp-view {
-			flex: 1.4;
-		}
-	}
-
-	/* ---------- History: the graph as two-line rows, the lanes a gutter */
-	.gb.gp {
-		.kg-head,
-		.kg-bar,
-		.kg-link,
-		.kg-sum,
-		.kg-wip-ic,
-		.kg-author .av-img {
-			display: none;
-		}
-		.kg-search {
-			height: 48px;
-			input {
-				font-size: 16px;
-			}
-			.icon-btn {
-				width: 40px;
-				height: 40px;
-			}
-		}
-		.kg-scroll {
-			padding-bottom: var(--gp-foot);
-		}
-		.kg-rows {
-			min-width: 0;
-		}
-		.kg-row {
-			height: var(--kg-phone-row);
-			display: grid;
-			grid-template-columns: calc(var(--kg-lanes) * var(--kg-phone-lanes)) auto auto minmax(
-					0,
-					1fr
-				) auto;
-			grid-template-rows: 32px 30px;
-			padding-right: 16px;
-			column-gap: 0;
-			/* a hairline under the text, clear of the lanes */
-			background: linear-gradient(var(--l1), var(--l1)) no-repeat right bottom /
-				calc(100% - var(--kg-lanes) * var(--kg-phone-lanes)) 1px;
-			&:hover {
-				background-color: transparent;
-			}
-			&.sel {
-				background-color: var(--accent-tint);
-			}
-		}
-		.kg-c {
+		/* ---------- the header row: segment and Select, or the range header */
+		.gb.gp .gb-tools {
+			zoom: 1;
+			height: auto;
+			padding: 8px 12px;
+			gap: 10px;
 			overflow: visible;
-		}
-		.kg-c.kg-lanes {
-			grid-column: 1;
-			grid-row: 1 / 3;
-			width: auto;
-			zoom: var(--kg-phone-lanes);
-			overflow-x: clip;
-		}
-		/* more lanes than the gutter holds: they fade where it cuts them */
-		.kg.clip .kg-c.kg-lanes {
-			mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
-		}
-		.kg-c.kg-msg {
-			grid-column: 2 / 5;
-			grid-row: 1;
-			align-items: flex-end;
-			padding: 0 10px 2px 2px;
-			overflow: hidden;
-			font: 500 16px/22px var(--sans);
-			letter-spacing: -0.01em;
-		}
-		.kg-c.kg-date {
-			grid-column: 5;
-			grid-row: 1;
-			align-items: flex-end;
-			width: auto;
-			padding: 0 0 3px;
-			font: 13px/20px var(--sans);
-			font-variant-numeric: tabular-nums;
-		}
-		.kg-c.kg-refs {
-			grid-column: 2;
-			grid-row: 2;
-			align-items: flex-start;
-			width: auto;
-			padding: 4px 6px 0 2px;
-			overflow: hidden;
-			&:empty {
-				padding: 0 0 0 2px;
-			}
-		}
-		.kg-c.kg-sha {
-			grid-column: 3;
-			grid-row: 2;
-			align-items: flex-start;
-			width: auto;
-			padding: 6px 0 0;
-			font: 13px/18px var(--sans);
-		}
-		.kg.no-author .kg-c.kg-author,
-		.kg-c.kg-author {
-			display: flex;
-			grid-column: 4 / 6;
-			grid-row: 2;
-			align-items: flex-start;
-			width: auto;
-			padding: 6px 0 0;
-			font: 13px/18px var(--sans);
-			color: var(--t3);
-			overflow: hidden;
-			&::before {
-				content: '·';
-				margin: 0 6px;
-				color: var(--t4);
-			}
-		}
-		.kg.no-sha .kg-c.kg-author::before {
-			content: none;
-		}
-		.kg-chips {
-			gap: 6px;
-		}
-		/* a commit row's hold lifts its peek; a working tree's opens nothing */
-		.kg-row:not(.wip) {
-			-stencil-hold: var(--tp-hold-wide);
-		}
-		.kg-chip {
-			-stencil-hold: var(--tp-hold);
-			height: 22px;
-			padding: 0 8px;
-			/* controls-lint: allow data chip */
-			border-radius: 999px;
-			font: 500 13px/22px var(--sans);
-		}
-		/* a working tree: its name over its counts (a linked one's chip leading them); none of a
-		   commit's SHA, author or date */
-		.kg-row.wip {
-			.kg-c.kg-msg {
-				grid-column: 2 / 6;
-				grid-row: 1 / 3;
-				flex-wrap: wrap;
-				align-items: center;
-				align-content: center;
-				row-gap: 4px;
-				padding-bottom: 0;
-			}
-			.kg-c:is(.kg-sha, .kg-author, .kg-date) {
+			box-shadow: inset 0 -1px 0 var(--l1);
+			> .gb-tb-root > * {
 				display: none;
 			}
-			.kg-subj {
-				flex: 0 0 100%;
+		}
+		.gb.gp.gp-paged .gb-tools {
+			display: none;
+		}
+		.gp-top {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			flex: 1;
+			min-width: 0;
+			height: 44px;
+		}
+		.gp-seg {
+			position: relative;
+			flex: 1;
+			display: flex;
+			height: 40px;
+			border-radius: var(--ctl-r-touch);
+			box-shadow: inset 0 0 0 1px var(--l2);
+			overflow: hidden;
+			/* the selected half: a flat plate, the divider on its inner edge */
+			.gp-thumb {
+				position: absolute;
+				inset: 0 auto 0 0;
+				width: 50%;
+				background: var(--fill-2);
+				transition: transform 0.5s spring(500ms, 0.15);
 			}
-			.kg-counts {
-				display: flex;
-				gap: 6px;
+			&.refs .gp-thumb {
+				transform: translateX(100%);
+			}
+			&.gone {
+				display: none;
+			}
+		}
+		.gp-tab {
+			position: relative;
+			flex: 1;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			gap: 6px;
+			font: 500 15px/20px var(--sans);
+			color: var(--t3);
+			transition: color 0.2s var(--ease);
+			&[aria-selected='true'] {
+				color: var(--t1);
+			}
+			& + .gp-tab {
+				box-shadow: inset 1px 0 0 var(--l2);
+			}
+			.gp-n {
+				min-width: 20px;
+				height: 20px;
+				padding: 0 6px;
+				border-radius: 999px;
+				background: var(--fill-3);
+				font: 500 12px/20px var(--sans);
+				font-variant-numeric: tabular-nums;
+				color: var(--t2);
+			}
+			.gp-n.gone {
+				display: none;
+			}
+		}
+		.gp-select {
+			flex: none;
+			height: 40px;
+			padding: 0 14px;
+			border-radius: var(--ctl-r-touch);
+			background-color: var(--fill-2);
+			font: 500 14px/20px var(--sans);
+			color: var(--t1);
+			&.gone {
+				display: none;
+			}
+		}
+		.gp-rhead {
+			flex: 1;
+			display: flex;
+			align-items: baseline;
+			gap: 10px;
+			min-width: 0;
+			padding-left: 4px;
+			&[hidden] {
+				display: none;
+			}
+			.gp-rn {
+				font: 550 16px/20px var(--sans);
+				color: var(--t1);
+			}
+			.gp-rspan {
+				flex: 1;
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+				font-size: 13px;
+				color: var(--t3);
+			}
+			.gp-cancel {
+				align-self: center;
+				height: 40px;
+				padding: 0 12px;
+				border-radius: var(--ctl-r-touch);
+				font: 500 16px/20px var(--sans);
+				color: var(--accent-ink);
+			}
+		}
+
+		/* ---------- the sync bar and the range bar: floating glass in the thumb
+	   zone, the composer pill's sibling */
+		:is(.gp-bar, .gp-rbar, .gp-pill) {
+			position: absolute;
+			z-index: 6;
+			/* the house floating foot bar (phone.css --ph-bar-*), concentric with the screen */
+			left: var(--ph-bar-inset);
+			right: var(--ph-bar-inset);
+			bottom: var(--ph-bar-foot);
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			height: var(--ph-bar-h);
+			padding: 6px;
+			border-radius: var(--ph-bar-r);
+			/* the sync and range bars hold 8px text buttons: concentric with them */
+			&:is(.gp-bar, .gp-rbar) {
+				border-radius: calc(var(--ctl-r-touch) + 6px);
+			}
+			background: var(--pop-fill);
+			/* controls-lint: allow floating bar shape */
+			backdrop-filter: var(--pop-filter);
+			box-shadow: var(--ph-bar-shadow);
+			animation: gpBarIn 0.45s var(--out);
+			/* small glass flips with its backdrop both ways (phone.css --ph-bar-*) */
+			-stencil-backdrop-sense: auto;
+			--t1: var(--glass-t1);
+			--t2: var(--glass-t2);
+			--t3: var(--glass-t3);
+			--t4: var(--glass-t4);
+			--l1: var(--glass-l1);
+			--l2: var(--glass-l2);
+			--fill-2: var(--glass-l1);
+			--fill-3: var(--glass-l2);
+			/* vibrant words and symbols on the thin button faces; the filled primary, the ahead
+		   count and a detached head keep their own colors */
+			-stencil-vibrancy: primary;
+			.gp-b:is(.primary, .gp-prim, .gp-view),
+			.gp-branch .ab,
+			.gp-branch.detached .nm {
+				-stencil-vibrancy: none;
+			}
+			.gp-push:not(.primary) {
+				-stencil-vibrancy: secondary;
+			}
+			&:-stencil-backdrop-dark {
+				color-scheme: dark;
+			}
+			&:-stencil-backdrop-light:where([data-theme='dark'] *) {
+				color-scheme: light;
+			}
+			&[hidden] {
+				display: none;
+			}
+		}
+		.gp-b {
+			flex: none;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			gap: 6px;
+			height: 44px;
+			min-width: 44px;
+			padding: 0 13px;
+			border-radius: var(--ctl-r-touch);
+			background-color: var(--fill-2);
+			font: 500 16px/20px var(--sans);
+			color: var(--t1);
+			white-space: nowrap;
+			svg {
+				width: 17px;
+				height: 17px;
+			}
+			&[disabled] {
+				opacity: 0.4;
+			}
+			.gp-c {
+				min-width: 22px;
+				height: 22px;
+				padding: 0 6px;
+				border-radius: 999px;
+				background: var(--fill-3);
+				font: 600 13px/22px var(--sans);
+				font-variant-numeric: tabular-nums;
+				text-align: center;
+			}
+			/* the solid primary: a sync with work to do, a page's main action */
+			&:is(.primary, .gp-prim, .gp-view) {
+				background-color: var(--accent-fill);
+				box-shadow: none;
+				color: #fff;
+				font-weight: 600;
+				transition: transform 0.3s spring(200ms, 0.3);
+				.gp-c {
+					background: var(--accent-fill-press);
+				}
+				&:active {
+					transform: scale(0.95);
+					transition: none;
+				}
+			}
+			/* busy: the glyph spins in its slot */
+			&.busy .gp-ic svg {
+				animation: gpSpin 0.8s linear infinite;
+			}
+		}
+		.gp-branch {
+			flex: 1;
+			min-width: 104px;
+			justify-content: flex-start;
+			.nm {
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				font: 500 15px/20px var(--sans);
+			}
+			/* Push carries the ahead count; the pill keeps the name's room */
+			.ab {
+				display: none;
+				margin-left: auto;
+				font: 500 13px/20px var(--sans);
+				color: var(--accent-ink);
+				font-variant-numeric: tabular-nums;
+			}
+			&.detached .nm {
+				color: var(--warn-ink);
+			}
+		}
+		.gp-push:not(.primary) {
+			color: var(--t2);
+		}
+		.gp-more {
+			padding: 0;
+			width: 44px;
+			background-color: transparent;
+			color: var(--t2);
+			&:active {
+				background-color: var(--fill-2);
+			}
+		}
+		/* the sync bar on the 314pt island: the branch pill takes what's left
+	   (its name ellipsizes), Pull is a bare 44pt glyph (its word stays its
+	   accessible name), Push keeps its word and count */
+		.gp-bar {
+			gap: 4px;
+			.gp-branch {
+				flex: 1 1 auto;
+				min-width: 0;
+				gap: 5px;
+				padding: 0 12px;
+			}
+			.gp-pull {
+				width: 44px;
+				padding: 0;
+				&:not(.primary) {
+					background-color: transparent;
+					color: var(--t2);
+					&:active {
+						background-color: var(--fill-2);
+					}
+				}
+				.lb {
+					position: absolute;
+					width: 1px;
+					height: 1px;
+					overflow: hidden;
+					clip-path: inset(50%);
+					white-space: nowrap;
+				}
+			}
+		}
+		.gp-rbar {
+			.gp-copy {
+				flex: 1;
+				background-color: transparent;
+				box-shadow: none;
+			}
+			.gp-view {
+				flex: 1.4;
+			}
+		}
+
+		/* ---------- History: the graph as two-line rows, the lanes a gutter */
+		.gb.gp {
+			.kg-head,
+			.kg-bar,
+			.kg-link,
+			.kg-sum,
+			.kg-wip-ic,
+			.kg-author .av-img {
+				display: none;
+			}
+			.kg-search {
+				height: 48px;
+				input {
+					font-size: 16px;
+				}
+				.icon-btn {
+					width: 40px;
+					height: 40px;
+				}
+			}
+			.kg-scroll {
+				padding-bottom: var(--gp-foot);
+			}
+			.kg-rows {
 				min-width: 0;
 			}
-			.cnt {
+			.kg-row {
+				height: var(--kg-phone-row);
+				display: grid;
+				grid-template-columns: calc(var(--kg-lanes) * var(--kg-phone-lanes)) auto auto minmax(
+						0,
+						1fr
+					) auto;
+				grid-template-rows: 32px 30px;
+				padding-right: 16px;
+				column-gap: 0;
+				/* a hairline under the text, clear of the lanes */
+				background: linear-gradient(var(--l1), var(--l1)) no-repeat right bottom /
+					calc(100% - var(--kg-lanes) * var(--kg-phone-lanes)) 1px;
+				&:hover {
+					background-color: transparent;
+				}
+				&.sel {
+					background-color: var(--accent-tint);
+				}
+			}
+			.kg-c {
+				overflow: visible;
+			}
+			.kg-c.kg-lanes {
+				grid-column: 1;
+				grid-row: 1 / 3;
+				width: auto;
+				zoom: var(--kg-phone-lanes);
+				overflow-x: clip;
+			}
+			/* more lanes than the gutter holds: they fade where it cuts them */
+			.kg.clip .kg-c.kg-lanes {
+				mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+			}
+			.kg-c.kg-msg {
+				grid-column: 2 / 5;
+				grid-row: 1;
+				align-items: flex-end;
+				padding: 0 10px 2px 2px;
+				overflow: hidden;
+				font: 500 16px/22px var(--sans);
+				letter-spacing: -0.01em;
+			}
+			.kg-c.kg-date {
+				grid-column: 5;
+				grid-row: 1;
+				align-items: flex-end;
+				width: auto;
+				padding: 0 0 3px;
+				font: 13px/20px var(--sans);
+				font-variant-numeric: tabular-nums;
+			}
+			.kg-c.kg-refs {
+				grid-column: 2;
+				grid-row: 2;
+				align-items: flex-start;
+				width: auto;
+				padding: 4px 6px 0 2px;
+				overflow: hidden;
+				&:empty {
+					padding: 0 0 0 2px;
+				}
+			}
+			.kg-c.kg-sha {
+				grid-column: 3;
+				grid-row: 2;
+				align-items: flex-start;
+				width: auto;
+				padding: 6px 0 0;
+				font: 13px/18px var(--sans);
+			}
+			.kg.no-author .kg-c.kg-author,
+			.kg-c.kg-author {
+				display: flex;
+				grid-column: 4 / 6;
+				grid-row: 2;
+				align-items: flex-start;
+				width: auto;
+				padding: 6px 0 0;
+				font: 13px/18px var(--sans);
+				color: var(--t3);
+				overflow: hidden;
+				&::before {
+					content: '·';
+					margin: 0 6px;
+					color: var(--t4);
+				}
+			}
+			.kg.no-sha .kg-c.kg-author::before {
+				content: none;
+			}
+			.kg-chips {
+				gap: 6px;
+			}
+			/* a commit row's hold lifts its peek; a working tree's opens nothing */
+			.kg-row:not(.wip) {
+				-stencil-hold: var(--tp-hold-wide);
+			}
+			.kg-chip {
+				-stencil-hold: var(--tp-hold);
 				height: 22px;
 				padding: 0 8px;
+				/* controls-lint: allow data chip */
 				border-radius: 999px;
 				font: 500 13px/22px var(--sans);
 			}
-		}
-		/* a long press lifts the row under the finger */
-		.kg-row.gp-lift {
-			transform: scale(1.02);
-			background: var(--fill-2);
-			transition: transform 0.3s spring(500ms, 0.15);
-		}
-	}
-
-	/* ---------- range mode: checks take the left edge, the lanes slide right */
-	/* the padding snaps (no layout animates); entering, the rows' content slides from where it was
-	   and the check circles fade in, once (pages.rs adds .gp-range-in for 500ms) */
-	.gb.gp.gp-range-in .kg-row {
-		> * {
-			animation: gpRangeIn 0.5s spring(500ms, 0) both;
-		}
-		&::before {
-			animation: gpRangeCheck 0.3s var(--ease) both;
-		}
-	}
-	.gb.gp.gp-ranging {
-		.kg-row {
-			padding-left: 40px;
-			&::before {
-				content: '';
-				position: absolute;
-				left: 10px;
-				top: 19px;
-				width: 22px;
-				height: 22px;
-				border-radius: 999px;
-				box-shadow: inset 0 0 0 1.5px var(--l4);
-				background: none;
-			}
-			&.wip::before {
-				opacity: 0.4;
-			}
-			&.gp-pick {
-				background: var(--accent-tint);
-				&::before {
-					content: '✓';
-					box-shadow: none;
-					background: var(--accent-fill);
-					color: #fff;
-					font: 600 13px/22px var(--sans);
-					text-align: center;
+			/* a working tree: its name over its counts (a linked one's chip leading them); none of a
+		   commit's SHA, author or date */
+			.kg-row.wip {
+				.kg-c.kg-msg {
+					grid-column: 2 / 6;
+					grid-row: 1 / 3;
+					flex-wrap: wrap;
+					align-items: center;
+					align-content: center;
+					row-gap: 4px;
+					padding-bottom: 0;
+				}
+				.kg-c:is(.kg-sha, .kg-author, .kg-date) {
+					display: none;
+				}
+				.kg-subj {
+					flex: 0 0 100%;
+				}
+				.kg-counts {
+					display: flex;
+					gap: 6px;
+					min-width: 0;
+				}
+				.cnt {
+					height: 22px;
+					padding: 0 8px;
+					border-radius: 999px;
+					font: 500 13px/22px var(--sans);
 				}
 			}
-			&.gp-pick-top {
-				border-top-left-radius: 14px;
-				border-top-right-radius: 14px;
-			}
-			&.gp-pick-end {
-				border-bottom-left-radius: 14px;
-				border-bottom-right-radius: 14px;
+			/* a long press lifts the row under the finger */
+			.kg-row.gp-lift {
+				transform: scale(1.02);
+				background: var(--fill-2);
+				transition: transform 0.3s spring(500ms, 0.15);
 			}
 		}
-	}
 
-	/* ---------- Refs: one filter over a digest of touch rows */
-	.gp-refs,
-	.gp-page {
-		display: none;
-		position: absolute;
-		inset: 0;
-		z-index: 2;
-		overflow-y: auto;
-		scrollbar-width: none;
-		background: var(--bg-3);
-		padding: 12px 16px var(--gp-foot);
-	}
-	.gb.gp.gp-refs-on .gp-refs {
-		display: block;
-	}
-	.gb.gp.gp-refs-on .kg {
-		visibility: hidden;
-	}
-	.gp-filter {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		height: 44px;
-		padding: 0 16px;
-		border-radius: var(--ctl-r-touch);
-		background: var(--bg-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-		color: var(--t3);
-		input {
+		/* ---------- range mode: checks take the left edge, the lanes slide right */
+		/* the padding snaps (no layout animates); entering, the rows' content slides from where it was
+	   and the check circles fade in, once (pages.rs adds .gp-range-in for 500ms) */
+		.gb.gp.gp-range-in .kg-row {
+			> * {
+				animation: gpRangeIn 0.5s spring(500ms, 0) both;
+			}
+			&::before {
+				animation: gpRangeCheck 0.3s var(--ease) both;
+			}
+		}
+		.gb.gp.gp-ranging {
+			.kg-row {
+				padding-left: 40px;
+				&::before {
+					content: '';
+					position: absolute;
+					left: 10px;
+					top: 19px;
+					width: 22px;
+					height: 22px;
+					border-radius: 999px;
+					box-shadow: inset 0 0 0 1.5px var(--l4);
+					background: none;
+				}
+				&.wip::before {
+					opacity: 0.4;
+				}
+				&.gp-pick {
+					background: var(--accent-tint);
+					&::before {
+						content: '✓';
+						box-shadow: none;
+						background: var(--accent-fill);
+						color: #fff;
+						font: 600 13px/22px var(--sans);
+						text-align: center;
+					}
+				}
+				&.gp-pick-top {
+					border-top-left-radius: 14px;
+					border-top-right-radius: 14px;
+				}
+				&.gp-pick-end {
+					border-bottom-left-radius: 14px;
+					border-bottom-right-radius: 14px;
+				}
+			}
+		}
+
+		/* ---------- Refs: one filter over a digest of touch rows */
+		.gp-refs,
+		.gp-page {
+			display: none;
+			position: absolute;
+			inset: 0;
+			z-index: 2;
+			overflow-y: auto;
+			scrollbar-width: none;
+			background: var(--bg-3);
+			padding: 12px 16px var(--gp-foot);
+		}
+		.gb.gp.gp-refs-on .gp-refs {
+			display: block;
+		}
+		.gb.gp.gp-refs-on .kg {
+			visibility: hidden;
+		}
+		.gp-filter {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			height: 44px;
+			padding: 0 16px;
+			border-radius: var(--ctl-r-touch);
+			background: var(--bg-1);
+			box-shadow: inset 0 0 0 1px var(--l1);
+			color: var(--t3);
+			input {
+				flex: 1;
+				min-width: 0;
+				height: 40px;
+				padding: 0;
+				border: none;
+				outline: none;
+				background: transparent;
+				box-shadow: none;
+				font: 16px/20px var(--sans);
+				color: var(--t1);
+			}
+			svg {
+				width: 17px;
+				height: 17px;
+			}
+		}
+		.gp-sec {
+			margin-top: 18px;
+			&.folded .gp-tw svg {
+				transform: rotate(-90deg);
+			}
+		}
+		.gp-sh {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			margin-bottom: 8px;
+			.gp-shb {
+				display: inline-flex;
+				align-items: center;
+				gap: 6px;
+				height: 44px;
+				padding: 0 8px 0 2px;
+				border-radius: 10px;
+				font: 550 16px/20px var(--sans);
+				color: var(--t2);
+			}
+			.gp-n {
+				min-width: 22px;
+				height: 22px;
+				padding: 0 7px;
+				border-radius: 999px;
+				background: var(--fill-3);
+				font: 500 12px/22px var(--sans);
+				font-variant-numeric: tabular-nums;
+				color: var(--t2);
+				text-align: center;
+			}
+		}
+		.gp-tw svg {
+			width: 13px;
+			height: 13px;
+			color: var(--t3);
+			transition: transform 0.35s spring(500ms, 0);
+		}
+		/* the prefs' add form shares the name (git-prefs.css): its padding would push the + aside */
+		.gp-add {
+			display: grid;
+			place-items: center;
+			width: 44px;
+			height: 44px;
+			padding: 0;
+			border-radius: var(--ctl-r-touch);
+			color: var(--t2);
+			&:active {
+				background-color: var(--fill-2);
+			}
+			svg {
+				width: 16px;
+				height: 16px;
+			}
+		}
+		.gp-card {
+			border-radius: 16px;
+			background: var(--fill-1);
+			box-shadow: inset 0 0 0 1px var(--l1);
+			overflow: hidden;
+		}
+		/* hold: its mode menu */
+		.gp-pull {
+			-stencil-hold: var(--tp-hold);
+		}
+		/* the rows a long press opens actions on (pages.rs) */
+		:is(.gp-brow, .gp-stash, .gp-tag) {
+			-stencil-hold: var(--tp-hold-wide);
+		}
+		.gp-row {
+			position: relative;
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			width: 100%;
+			min-height: 56px;
+			padding: 8px 14px;
+			text-align: left;
+			color: var(--t1);
+			& + .gp-row {
+				box-shadow: inset 0 1px 0 var(--l1);
+			}
+			&.nested {
+				padding-left: 30px;
+			}
+			&.gp-dir {
+				min-height: 48px;
+				&.folded .gp-tw svg {
+					transform: rotate(-90deg);
+				}
+			}
+			/* a refs list's `+N more` row (pages.rs) */
+			&.gp-mref {
+				min-height: 48px;
+				.gp-nm {
+					color: var(--accent-ink);
+				}
+			}
+			/* the current branch: a neutral plate and its check */
+			&.cur {
+				background-color: var(--fill-3);
+				.gp-ri {
+					color: var(--t1);
+				}
+			}
+			&.gp-remote.folded .gp-tw svg {
+				transform: rotate(-90deg);
+			}
+			&.gp-remote .gp-tw {
+				margin-left: auto;
+			}
+		}
+		.gp-ri {
+			flex: none;
+			display: inline-flex;
+			color: var(--t3);
+			svg {
+				width: 17px;
+				height: 17px;
+			}
+			&.ok {
+				color: var(--ok-ink);
+			}
+		}
+		.gp-two {
 			flex: 1;
 			min-width: 0;
-			height: 40px;
-			padding: 0;
-			border: none;
-			outline: none;
-			background: transparent;
-			box-shadow: none;
-			font: 16px/20px var(--sans);
+			display: flex;
+			flex-direction: column;
+			gap: 2px;
+		}
+		.gp-nm {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font: 500 16px/22px var(--sans);
 			color: var(--t1);
+			.dim {
+				color: var(--t3);
+			}
 		}
-		svg {
-			width: 17px;
-			height: 17px;
+		.gp-sub {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font: 13px/18px var(--sans);
+			color: var(--t3);
 		}
-	}
-	.gp-sec {
-		margin-top: 18px;
-		&.folded .gp-tw svg {
-			transform: rotate(-90deg);
+		.gp-row > .gp-sub {
+			flex: 1;
+			min-width: 0;
 		}
-	}
-	.gp-sh {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin-bottom: 8px;
-		.gp-shb {
-			display: inline-flex;
-			align-items: center;
-			gap: 6px;
-			height: 44px;
-			padding: 0 8px 0 2px;
-			border-radius: 10px;
-			font: 550 16px/20px var(--sans);
+		.gp-dir .gp-nm {
+			flex: 1;
+		}
+		.gp-ab {
+			flex: none;
+			height: 24px;
+			padding: 0 8px;
+			border-radius: var(--ctl-r-sm);
+			background: var(--fill-2);
+			font: 500 13px/24px var(--sans);
+			font-variant-numeric: tabular-nums;
 			color: var(--t2);
 		}
-		.gp-n {
-			min-width: 22px;
+		.gp-row .gp-n {
 			height: 22px;
+			min-width: 22px;
 			padding: 0 7px;
 			border-radius: 999px;
 			background: var(--fill-3);
@@ -627,1286 +771,1141 @@
 			color: var(--t2);
 			text-align: center;
 		}
-	}
-	.gp-tw svg {
-		width: 13px;
-		height: 13px;
-		color: var(--t3);
-		transition: transform 0.35s spring(500ms, 0);
-	}
-	/* the prefs' add form shares the name (git-prefs.css): its padding would push the + aside */
-	.gp-add {
-		display: grid;
-		place-items: center;
-		width: 44px;
-		height: 44px;
-		padding: 0;
-		border-radius: var(--ctl-r-touch);
-		color: var(--t2);
-		&:active {
-			background-color: var(--fill-2);
-		}
-		svg {
-			width: 16px;
-			height: 16px;
-		}
-	}
-	.gp-card {
-		border-radius: 16px;
-		background: var(--fill-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-		overflow: hidden;
-	}
-	/* hold: its mode menu */
-	.gp-pull {
-		-stencil-hold: var(--tp-hold);
-	}
-	/* the rows a long press opens actions on (pages.rs) */
-	:is(.gp-brow, .gp-stash, .gp-tag) {
-		-stencil-hold: var(--tp-hold-wide);
-	}
-	.gp-row {
-		position: relative;
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		width: 100%;
-		min-height: 56px;
-		padding: 8px 14px;
-		text-align: left;
-		color: var(--t1);
-		& + .gp-row {
-			box-shadow: inset 0 1px 0 var(--l1);
-		}
-		&.nested {
-			padding-left: 30px;
-		}
-		&.gp-dir {
-			min-height: 48px;
-			&.folded .gp-tw svg {
-				transform: rotate(-90deg);
-			}
-		}
-		/* a refs list's `+N more` row (pages.rs) */
-		&.gp-mref {
-			min-height: 48px;
-			.gp-nm {
-				color: var(--accent-ink);
-			}
-		}
-		/* the current branch: a neutral plate and its check */
-		&.cur {
-			background-color: var(--fill-3);
-			.gp-ri {
-				color: var(--t1);
-			}
-		}
-		&.gp-remote.folded .gp-tw svg {
-			transform: rotate(-90deg);
-		}
-		&.gp-remote .gp-tw {
-			margin-left: auto;
-		}
-	}
-	.gp-ri {
-		flex: none;
-		display: inline-flex;
-		color: var(--t3);
-		svg {
-			width: 17px;
-			height: 17px;
-		}
-		&.ok {
-			color: var(--ok-ink);
-		}
-	}
-	.gp-two {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-	.gp-nm {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font: 500 16px/22px var(--sans);
-		color: var(--t1);
-		.dim {
-			color: var(--t3);
-		}
-	}
-	.gp-sub {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font: 13px/18px var(--sans);
-		color: var(--t3);
-	}
-	.gp-row > .gp-sub {
-		flex: 1;
-		min-width: 0;
-	}
-	.gp-dir .gp-nm {
-		flex: 1;
-	}
-	.gp-ab {
-		flex: none;
-		height: 24px;
-		padding: 0 8px;
-		border-radius: var(--ctl-r-sm);
-		background: var(--fill-2);
-		font: 500 13px/24px var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--t2);
-	}
-	.gp-row .gp-n {
-		height: 22px;
-		min-width: 22px;
-		padding: 0 7px;
-		border-radius: 999px;
-		background: var(--fill-3);
-		font: 500 12px/22px var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--t2);
-		text-align: center;
-	}
-	.gp-chev {
-		flex: none;
-		display: inline-flex;
-		color: var(--t4);
-		svg {
-			width: 14px;
-			height: 14px;
-		}
-	}
-	.gp-mini {
-		flex: none;
-		height: 32px;
-		padding: 0 14px;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--fill-2);
-		font: 500 14px/20px var(--sans);
-		color: var(--t1);
-	}
-	.gp-chip {
-		flex: none;
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		height: 26px;
-		padding: 0 10px;
-		/* controls-lint: allow data chip */
-		border-radius: 999px;
-		background: var(--fill-2);
-		/* controls-lint: allow data chip */
-		box-shadow: inset 0 0 0 1px var(--l2);
-		font: 500 14px/26px var(--sans);
-		color: var(--t2);
-		svg {
-			width: 13px;
-			height: 13px;
-		}
-		&.tg.new {
-			--tc: var(--warn);
-			background: rgb(from var(--tc) r g b/10%);
-			/* controls-lint: allow data chip */
-			box-shadow: inset 0 0 0 1px rgb(from var(--tc) r g b/35%);
-			color: var(--tc);
-		}
-		&.br {
-			--tc: var(--lane-1, var(--accent));
-			background: rgb(from var(--tc) r g b/12%);
-			/* controls-lint: allow data chip */
-			box-shadow: inset 0 0 0 1px rgb(from var(--tc) r g b/35%);
-			color: var(--tc);
-		}
-	}
-	.gp-none {
-		margin: 18px 4px 0;
-		font: 13px/18px var(--sans);
-		color: var(--t4);
-	}
-
-	/* ---------- a branch's page */
-	.gb.gp.gp-paged .gp-page:not(:empty) {
-		display: block;
-		animation: gpPush 0.45s var(--out);
-	}
-	.gb.gp.insp-open .gp-page,
-	.gb.gp.surface-open .gp-page {
-		visibility: hidden;
-	}
-	.gp-page {
-		padding-top: 18px;
-	}
-	.gp-chips {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-	}
-	.gp-title {
-		margin: 14px 0 4px;
-		font: 500 26px/32px var(--sans);
-		letter-spacing: -0.02em;
-		color: var(--t1);
-		overflow-wrap: anywhere;
-		.dim {
-			color: var(--t3);
-		}
-	}
-	.gp-lead {
-		margin: 0;
-		font: 15px/22px var(--sans);
-		color: var(--t2);
-	}
-	.gp-shalink {
-		display: inline-block;
-		padding: 6px 2px;
-		margin: -6px 0;
-		font: 15px/22px var(--sans);
-		color: var(--accent-ink);
-	}
-	.gp-psec {
-		margin-top: 22px;
-	}
-	.gp-ph {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		margin: 0 0 4px;
-		font: 500 14px/20px var(--sans);
-		color: var(--t3);
-		.gp-n {
-			font: 13px/20px var(--sans);
-			font-variant-numeric: tabular-nums;
+		.gp-chev {
+			flex: none;
+			display: inline-flex;
 			color: var(--t4);
-		}
-	}
-	.gp-prow {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		width: 100%;
-		min-height: 60px;
-		padding: 8px 0;
-		text-align: left;
-		--gp-av: 32px;
-		/* the hairline starts past the avatar and the gap */
-		& + .gp-prow {
-			box-shadow:
-				inset calc(var(--gp-av) + 12px) 0 0 var(--bg-3),
-				inset 0 1px 0 var(--l1);
-		}
-	}
-	.gp-av {
-		flex: none;
-		display: inline-flex;
-		.av-img {
-			width: var(--gp-av);
-			height: var(--gp-av);
-			font-size: 12px;
-		}
-	}
-	.gp-pnone {
-		padding: 10px 0;
-		font: 14px/20px var(--sans);
-		color: var(--t4);
-	}
-	.gb.gp:not(.gp-paged) .gp-bpill,
-	.gb.gp.insp-open .gp-bpill,
-	.gb.gp.surface-open .gp-bpill {
-		display: none;
-	}
-	.gp-bpill {
-		.gp-b {
-			flex: 1;
-			min-width: 0;
-		}
-		.gp-dots {
-			flex: none;
-			width: 44px;
-			padding: 0;
-			background-color: transparent;
-			box-shadow: none;
-		}
-		.gp-b:not(.gp-prim, .gp-dots) {
-			background-color: transparent;
-			box-shadow: none;
-		}
-	}
-	/* a page's actions as a toolbar (a commit's, a branch's): each a glyph over its caption,
-	   sharing the island evenly, the primary on its filled face */
-	.gp-pill.gp-tools .gp-b:not(.gp-dots) {
-		flex: 1 1 0;
-		min-width: 0;
-		flex-direction: column;
-		gap: 3px;
-		padding: 0 6px;
-		border-radius: 22px;
-		font: 500 11px/13px var(--sans);
-		svg {
-			width: 19px;
-			height: 19px;
-		}
-		span {
-			max-width: 100%;
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-	}
-
-	/* ---------- menus: a long press's actions (under a commit's peek) */
-	.gp-layer {
-		position: fixed;
-		inset: 0;
-		z-index: 90;
-		zoom: 1;
-	}
-	.gp-dim {
-		position: absolute;
-		inset: 0;
-		background: rgba(0, 0, 0, 0.32);
-		backdrop-filter: blur(12px);
-		animation: gpFade 0.2s var(--out);
-	}
-	.gp-stack {
-		position: absolute;
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		width: min(300px, calc(100vw - 24px));
-		animation: gpBud 0.42s spring(500ms, 0.15);
-	}
-	.gp-layer.peeking .gp-stack {
-		top: calc(var(--ph-top, 52px) + 12px);
-		bottom: calc(var(--tn-home, 0px) + 8px);
-		left: 16px;
-		right: 16px;
-		width: auto;
-		.gp-peek {
-			flex: none;
-		}
-		.gp-menu {
-			width: 86%;
-			min-height: 0;
-			flex: 0 1 auto;
-			overflow-y: auto;
-			scrollbar-width: none;
-		}
-	}
-	.gp-menu {
-		border-radius: 18px;
-		background: var(--pop-fill);
-		backdrop-filter: var(--pop-filter);
-		box-shadow: var(--pop-shadow);
-		overflow: hidden;
-		animation: gpBud 0.42s spring(500ms, 0.15) 40ms both;
-	}
-	.gp-mg + .gp-mg {
-		border-top: 8px solid var(--bg-1);
-	}
-	.gp-mi {
-		display: flex;
-		align-items: center;
-		gap: 14px;
-		width: 100%;
-		height: 48px;
-		padding: 0 18px;
-		text-align: left;
-		font: 16px/20px var(--sans);
-		color: var(--t1);
-		& + .gp-mi {
-			box-shadow: inset 0 1px 0 var(--l1);
-		}
-		> svg {
-			flex: none;
-			width: 18px;
-			height: 18px;
-			color: var(--t2);
-		}
-		.lb {
-			flex: 1;
-			min-width: 0;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-		.nt {
-			font-size: 13px;
-			color: var(--t3);
-		}
-		&.bad,
-		&.bad > svg {
-			color: var(--bad-ink);
-		}
-		&[disabled] {
-			opacity: 0.4;
-		}
-		&.open .gp-tw svg {
-			transform: rotate(90deg);
-		}
-	}
-	.gp-unfold {
-		display: grid;
-		grid-template-rows: 0fr;
-		transition: grid-template-rows 0.35s spring(500ms, 0);
-		&.open {
-			grid-template-rows: 1fr;
-		}
-		.gp-ui {
-			min-height: 0;
-			overflow: hidden;
-			background: var(--bg-1);
-		}
-		.gp-mi {
-			padding-left: 50px;
-		}
-	}
-	.gp-peek {
-		padding: 16px 18px 14px;
-		border-radius: 22px;
-		background: var(--pop-fill);
-		backdrop-filter: var(--pop-filter);
-		box-shadow: var(--pop-shadow);
-		.kpk-head {
-			display: flex;
-			align-items: center;
-			gap: 12px;
-		}
-		.kpk-av .av-img {
-			width: 40px;
-			height: 40px;
-			font-size: 14px;
-		}
-		.kpk-who {
-			flex: 1;
-			min-width: 0;
-			display: flex;
-			flex-direction: column;
-			.nm {
-				font: 550 16px/22px var(--sans);
-				color: var(--t1);
-			}
-			.em {
-				font: 13px/18px var(--sans);
-				color: var(--t3);
+			svg {
+				width: 14px;
+				height: 14px;
 			}
 		}
-		.kpk-date {
-			align-self: flex-start;
-			font: 13px/18px var(--sans);
-			font-variant-numeric: tabular-nums;
-			color: var(--t3);
-		}
-		.kpk-subj {
-			margin-top: 12px;
-			font: 550 19px/25px var(--sans);
-			letter-spacing: -0.015em;
+		.gp-mini {
+			flex: none;
+			height: 32px;
+			padding: 0 14px;
+			border-radius: var(--ctl-r-touch);
+			background-color: var(--fill-2);
+			font: 500 14px/20px var(--sans);
 			color: var(--t1);
 		}
-		.kpk-refs {
-			display: flex;
-			flex-wrap: wrap;
-			gap: 6px;
-			margin-top: 10px;
-		}
-		.kpk-local {
+		.gp-chip {
+			flex: none;
 			display: inline-flex;
 			align-items: center;
 			gap: 5px;
-			height: 24px;
-			padding: 0 9px;
-			border-radius: 7px;
-			background: rgb(from var(--ink-pen) r g b/12%);
-			box-shadow: inset 0 0 0 1px rgb(from var(--ink-pen) r g b/35%);
-			font: 500 13px/24px var(--sans);
-			color: var(--ink-pen);
-			svg {
-				width: 12px;
-				height: 12px;
-			}
-		}
-		.kpk-foot {
-			display: flex;
-			align-items: center;
-			gap: 8px;
-			margin-top: 12px;
-			padding-top: 10px;
-			box-shadow: inset 0 1px 0 var(--l1);
-		}
-		.kpk-sha {
-			flex: 1;
-			min-width: 0;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-			font: 13px/18px var(--sans);
-			color: var(--t3);
-		}
-		.gp-copy-sha {
-			display: inline-flex;
-			align-items: center;
-			justify-content: center;
-			width: 36px;
-			height: 36px;
-			margin: -8px -8px -8px 0;
-			color: var(--t3);
-			svg {
-				width: 16px;
-				height: 16px;
-			}
-		}
-	}
-
-	/* ---------- a destructive confirm: a bottom action sheet naming its scope */
-	.gp-confirm .gp-sheet {
-		position: absolute;
-		left: 10px;
-		right: 10px;
-		bottom: calc(var(--tn-home, 0px) + 8px);
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		animation: gpSheet 0.45s spring(450ms, 0);
-	}
-	.gp-cgroup,
-	.gp-cancelb {
-		border-radius: 20px;
-		background: var(--modal-fill);
-		backdrop-filter: var(--modal-filter);
-		box-shadow: var(--pop-shadow);
-		overflow: hidden;
-	}
-	.gp-cq {
-		padding: 18px 20px 16px;
-		text-align: center;
-	}
-	.gp-ct {
-		margin: 0;
-		font: 600 16px/22px var(--sans);
-		color: var(--t1);
-		text-wrap: balance;
-	}
-	.gp-cb {
-		margin: 6px 0 0;
-		font: 14px/20px var(--sans);
-		color: var(--t2);
-		text-wrap: balance;
-	}
-	.gp-scope {
-		display: inline-flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 6px;
-		margin-top: 12px;
-		max-height: 30vh;
-		overflow-y: auto;
-	}
-	.gp-sl {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		font-size: 14px;
-		line-height: 20px;
-		color: var(--t1);
-		.gp-st {
-			width: 22px;
-			height: 22px;
-			border-radius: 6px;
-			background: var(--warn-tint);
-			color: var(--warn-ink);
-			font-size: 12px;
-			line-height: 22px;
-			text-align: center;
-		}
-		&.A .gp-st {
-			background: var(--ok-tint);
-			color: var(--ok-ink);
-		}
-		&.D .gp-st {
-			background: var(--bad-tint);
-			color: var(--bad-ink);
-		}
-		.add {
-			color: var(--ok-ink);
-		}
-		.del {
-			color: var(--bad-ink);
-		}
-		.nt {
-			color: var(--t3);
-		}
-	}
-	.gp-ca {
-		display: block;
-		width: 100%;
-		text-align: center;
-		height: 56px;
-		font: 500 17px/22px var(--sans);
-		color: var(--t1);
-		box-shadow: inset 0 1px 0 var(--l2);
-		&.bad {
-			color: var(--bad-ink);
-			font-weight: 550;
-		}
-	}
-	.gp-cancelb {
-		font-weight: 600;
-	}
-}
-
-/* ---------- the commit, stash and range pages (inside the inspector) */
-html.tn-phone .gb-inspector .ki.gp-ki {
-	.ki-head {
-		zoom: 1;
-	}
-	.ki-scroll {
-		padding-bottom: calc(var(--gp-bar) + var(--tn-home, 0px) + 24px);
-	}
-	.gp-chead {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		width: 100%;
-		height: 48px;
-		padding: 0 6px 0 16px;
-		.gp-ctag {
-			flex: 1;
-			font: 500 16px/20px var(--sans);
-			color: var(--t1);
-		}
-	}
-	.gp-step {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 44px;
-		height: 44px;
-		border-radius: var(--ctl-r-touch);
-		&:active {
+			height: 26px;
+			padding: 0 10px;
+			/* controls-lint: allow data chip */
+			border-radius: 999px;
 			background: var(--fill-2);
+			/* controls-lint: allow data chip */
+			box-shadow: inset 0 0 0 1px var(--l2);
+			font: 500 14px/26px var(--sans);
+			color: var(--t2);
+			svg {
+				width: 13px;
+				height: 13px;
+			}
+			&.tg.new {
+				--tc: var(--warn);
+				background: rgb(from var(--tc) r g b/10%);
+				/* controls-lint: allow data chip */
+				box-shadow: inset 0 0 0 1px rgb(from var(--tc) r g b/35%);
+				color: var(--tc);
+			}
+			&.br {
+				--tc: var(--lane-1, var(--accent));
+				background: rgb(from var(--tc) r g b/12%);
+				/* controls-lint: allow data chip */
+				box-shadow: inset 0 0 0 1px rgb(from var(--tc) r g b/35%);
+				color: var(--tc);
+			}
 		}
-		color: var(--t2);
-		svg {
-			width: 18px;
-			height: 18px;
+		.gp-none {
+			margin: 18px 4px 0;
+			font: 13px/18px var(--sans);
+			color: var(--t4);
 		}
-	}
-	.gp-cmsg {
-		padding: 14px 18px 8px;
-		.ki-refs {
+
+		/* ---------- a branch's page */
+		.gb.gp.gp-paged .gp-page:not(:empty) {
+			display: block;
+			animation: gpPush 0.45s var(--out);
+		}
+		.gb.gp.insp-open .gp-page,
+		.gb.gp.surface-open .gp-page {
+			visibility: hidden;
+		}
+		.gp-page {
+			padding-top: 18px;
+		}
+		.gp-chips {
 			display: flex;
 			flex-wrap: wrap;
 			gap: 8px;
 		}
-		.ki-subject {
-			margin: 12px 0 0;
-			font: 600 25px/31px var(--sans);
-			letter-spacing: -0.025em;
-			text-wrap: balance;
+		.gp-title {
+			margin: 14px 0 4px;
+			font: 500 26px/32px var(--sans);
+			letter-spacing: -0.02em;
+			color: var(--t1);
+			overflow-wrap: anywhere;
+			.dim {
+				color: var(--t3);
+			}
 		}
-		/* the body: no nested scroll and no resize grip under a finger; a long one is cut and
-		   fades into Show more, which opens it whole */
-		.ki-body {
-			overflow-y: hidden;
-			padding: 10px 12px;
-			border-radius: 12px;
+		.gp-lead {
+			margin: 0;
 			font: 15px/22px var(--sans);
-			&.cut {
-				mask-image: linear-gradient(#000 calc(100% - 40px), transparent calc(100% - 6px));
-			}
-		}
-		.ki-grip {
-			display: none;
-		}
-		.ki-msg-foot {
-			height: auto;
-		}
-		.ki-more {
-			height: 40px;
-			padding: 0 12px;
-			font-size: 15px;
-		}
-	}
-	.gp-np {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		height: 26px;
-		padding: 0 10px;
-		border-radius: 8px;
-		background: rgb(from var(--ink-pen) r g b/12%);
-		box-shadow: inset 0 0 0 1px rgb(from var(--ink-pen) r g b/35%);
-		font: 500 14px/26px var(--sans);
-		color: var(--ink-pen);
-		&.st {
-			background: var(--fill-2);
-			box-shadow: inset 0 0 0 1px var(--l2);
 			color: var(--t2);
 		}
-		svg {
-			width: 13px;
-			height: 13px;
+		.gp-shalink {
+			display: inline-block;
+			padding: 6px 2px;
+			margin: -6px 0;
+			font: 15px/22px var(--sans);
+			color: var(--accent-ink);
 		}
-	}
-	.gp-explain {
-		display: inline-flex;
-		align-items: center;
-		gap: 10px;
-		height: 44px;
-		margin-top: 6px;
-		padding: 0 4px;
-		border-radius: var(--ctl-r-touch);
-		font: 16px/20px var(--sans);
-		color: var(--t2);
-		&.busy span {
-			animation: gpFade 0.9s ease-in-out infinite alternate;
+		.gp-psec {
+			margin-top: 22px;
 		}
-	}
-	.gp-kv {
-		margin: 8px 16px;
-		padding: 0;
-		border-radius: 16px;
-		background: var(--fill-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-		overflow: hidden;
-	}
-	.gp-kvr {
-		display: flex;
-		align-items: center;
-		gap: 14px;
-		width: 100%;
-		min-height: 52px;
-		padding: 0 16px;
-		text-align: left;
-		& + .gp-kvr {
-			box-shadow: inset 0 1px 0 var(--l1);
-		}
-		.k {
-			flex: none;
-			width: 60px;
-			font: 15px/20px var(--sans);
-			color: var(--t3);
-		}
-		.v {
-			flex: 1;
-			min-width: 0;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-			font-size: 15px;
-			color: var(--t2);
-			b {
-				margin-right: 8px;
-				font-weight: 400;
-				color: var(--accent-ink);
-			}
-		}
-		.gp-kvi {
-			display: inline-flex;
-			color: var(--t3);
-			svg {
-				width: 16px;
-				height: 16px;
-			}
-			&.done {
-				color: var(--ok-ink);
-			}
-		}
-	}
-	.ki-ftools,
-	.ki-counts {
-		display: none;
-	}
-	.ki-commits .ki-crow {
-		height: 56px;
-		gap: 12px;
-		font-size: 16px;
-		.av-img {
-			width: 32px;
-			height: 32px;
-			font-size: 12px;
-		}
-		.h {
-			font-size: 13px;
-		}
-	}
-	.ki-close {
-		width: 44px;
-		height: 44px;
-	}
-	.ki-fn {
-		font-size: 12px;
-	}
-	.ki-committer .av-img.sm {
-		width: 20px;
-		height: 20px;
-		font-size: 11px;
-	}
-	.gp-pill {
-		position: absolute;
-		.gp-b {
-			flex: 1;
-			min-width: 0;
-			background-color: transparent;
-			box-shadow: none;
-		}
-		.gp-b.gp-prim {
-			background-color: var(--accent-fill);
-		}
-		.gp-b.gp-bad {
-			color: var(--bad-ink);
-		}
-		.gp-b.gp-dots {
-			flex: none;
-			width: 44px;
-			padding: 0;
-		}
-	}
-}
-
-/* ---------- sheets: the branch switcher and the repository's actions */
-html.tn-phone {
-	.gp-bs {
-		padding-bottom: 96px;
-	}
-	.ps-sheet.gp-bsheet.has-foot > .ps-foot {
-		background: var(--bg-4);
-		box-shadow: 0 -1px 0 var(--l1);
-	}
-	.gp-bsheet .ps-primary {
-		justify-content: center;
-		text-align: center;
-	}
-	.gp-asheet .ps-tiles {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-	.gp-fsw[aria-checked='true'] .ps-sw {
-		background: var(--ok);
-		i {
-			transform: translateX(20px);
-		}
-	}
-	.gp-bs .gp-filter {
-		margin: 4px 0 8px;
-	}
-	.gp-bsh {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		margin: 14px 4px 4px;
-		font: 500 14px/20px var(--sans);
-		color: var(--t3);
-		.gp-n {
-			font: 13px/20px var(--sans);
-			font-variant-numeric: tabular-nums;
-			color: var(--t4);
-		}
-	}
-	.gp-bsrow {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		width: 100%;
-		height: 52px;
-		padding: 0 14px;
-		border-radius: 14px;
-		text-align: left;
-		color: var(--t1);
-		transition: background-color 0.3s spring(500ms, 0.15);
-		&.sel {
-			background-color: var(--row-cur);
-		}
-		&.cur .gp-ri {
-			color: var(--ok-ink);
-		}
-		.gp-nm {
-			flex: 1;
-		}
-	}
-	.gp-bscreate {
-		color: var(--accent-ink);
-		svg {
-			width: 16px;
-			height: 16px;
-		}
-	}
-	.gp-bsnew {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		height: 50px;
-		padding: 0 12px;
-		font: 500 16px/20px var(--sans);
-		color: var(--t2);
-		svg {
-			width: 16px;
-			height: 16px;
-		}
-	}
-	.gp-bsheet .ps-primary[disabled] {
-		opacity: 0.4;
-	}
-	.gp-pseg {
-		display: flex;
-		margin: 0 var(--ps-card-in) 14px;
-		border-radius: var(--ctl-r-touch);
-		box-shadow: inset 0 0 0 1px var(--l2);
-		overflow: hidden;
-		.gp-pm {
-			flex: 1 1 0;
-			min-width: 0;
+		.gp-ph {
 			display: flex;
 			align-items: center;
-			justify-content: center;
-			padding: 0 4px;
-			white-space: nowrap;
-			height: 40px;
+			gap: 8px;
+			margin: 0 0 4px;
 			font: 500 14px/20px var(--sans);
 			color: var(--t3);
-			& + .gp-pm {
-				box-shadow: inset 1px 0 0 var(--l2);
+			.gp-n {
+				font: 13px/20px var(--sans);
+				font-variant-numeric: tabular-nums;
+				color: var(--t4);
 			}
-			&.on {
-				background-color: var(--fill-2);
+		}
+		.gp-prow {
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			width: 100%;
+			min-height: 60px;
+			padding: 8px 0;
+			text-align: left;
+			--gp-av: 32px;
+			/* the hairline starts past the avatar and the gap */
+			& + .gp-prow {
+				box-shadow:
+					inset calc(var(--gp-av) + 12px) 0 0 var(--bg-3),
+					inset 0 1px 0 var(--l1);
+			}
+		}
+		.gp-av {
+			flex: none;
+			display: inline-flex;
+			.av-img {
+				width: var(--gp-av);
+				height: var(--gp-av);
+				font-size: 12px;
+			}
+		}
+		.gp-pnone {
+			padding: 10px 0;
+			font: 14px/20px var(--sans);
+			color: var(--t4);
+		}
+		.gb.gp:not(.gp-paged) .gp-bpill,
+		.gb.gp.insp-open .gp-bpill,
+		.gb.gp.surface-open .gp-bpill {
+			display: none;
+		}
+		.gp-bpill {
+			.gp-b {
+				flex: 1;
+				min-width: 0;
+			}
+			.gp-dots {
+				flex: none;
+				width: 44px;
+				padding: 0;
+				background-color: transparent;
+				box-shadow: none;
+			}
+			.gp-b:not(.gp-prim, .gp-dots) {
+				background-color: transparent;
+				box-shadow: none;
+			}
+		}
+		/* a page's actions as a toolbar (a commit's, a branch's): each a glyph over its caption,
+	   sharing the island evenly, the primary on its filled face */
+		.gp-pill.gp-tools .gp-b:not(.gp-dots) {
+			flex: 1 1 0;
+			min-width: 0;
+			flex-direction: column;
+			gap: 3px;
+			padding: 0 6px;
+			border-radius: 22px;
+			font: 500 11px/13px var(--sans);
+			svg {
+				width: 19px;
+				height: 19px;
+			}
+			span {
+				max-width: 100%;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+		}
+
+		/* ---------- menus: a long press's actions (under a commit's peek) */
+		.gp-layer {
+			position: fixed;
+			inset: 0;
+			z-index: 90;
+			zoom: 1;
+		}
+		.gp-dim {
+			position: absolute;
+			inset: 0;
+			background: rgba(0, 0, 0, 0.32);
+			backdrop-filter: blur(12px);
+			animation: gpFade 0.2s var(--out);
+		}
+		.gp-stack {
+			position: absolute;
+			display: flex;
+			flex-direction: column;
+			gap: 12px;
+			width: min(300px, calc(100vw - 24px));
+			animation: gpBud 0.42s spring(500ms, 0.15);
+		}
+		.gp-layer.peeking .gp-stack {
+			top: calc(var(--ph-top, 52px) + 12px);
+			bottom: calc(var(--tn-home, 0px) + 8px);
+			left: 16px;
+			right: 16px;
+			width: auto;
+			.gp-peek {
+				flex: none;
+			}
+			.gp-menu {
+				width: 86%;
+				min-height: 0;
+				flex: 0 1 auto;
+				overflow-y: auto;
+				scrollbar-width: none;
+			}
+		}
+		.gp-menu {
+			border-radius: 18px;
+			background: var(--pop-fill);
+			backdrop-filter: var(--pop-filter);
+			box-shadow: var(--pop-shadow);
+			overflow: hidden;
+			animation: gpBud 0.42s spring(500ms, 0.15) 40ms both;
+		}
+		.gp-mg + .gp-mg {
+			border-top: 8px solid var(--bg-1);
+		}
+		.gp-mi {
+			display: flex;
+			align-items: center;
+			gap: 14px;
+			width: 100%;
+			height: 48px;
+			padding: 0 18px;
+			text-align: left;
+			font: 16px/20px var(--sans);
+			color: var(--t1);
+			& + .gp-mi {
+				box-shadow: inset 0 1px 0 var(--l1);
+			}
+			> svg {
+				flex: none;
+				width: 18px;
+				height: 18px;
+				color: var(--t2);
+			}
+			.lb {
+				flex: 1;
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+			.nt {
+				font-size: 13px;
+				color: var(--t3);
+			}
+			&.bad,
+			&.bad > svg {
+				color: var(--bad-ink);
+			}
+			&[disabled] {
+				opacity: 0.4;
+			}
+			&.open .gp-tw svg {
+				transform: rotate(90deg);
+			}
+		}
+		.gp-unfold {
+			display: grid;
+			grid-template-rows: 0fr;
+			transition: grid-template-rows 0.35s spring(500ms, 0);
+			&.open {
+				grid-template-rows: 1fr;
+			}
+			.gp-ui {
+				min-height: 0;
+				overflow: hidden;
+				background: var(--bg-1);
+			}
+			.gp-mi {
+				padding-left: 50px;
+			}
+		}
+		.gp-peek {
+			padding: 16px 18px 14px;
+			border-radius: 22px;
+			background: var(--pop-fill);
+			backdrop-filter: var(--pop-filter);
+			box-shadow: var(--pop-shadow);
+			.kpk-head {
+				display: flex;
+				align-items: center;
+				gap: 12px;
+			}
+			.kpk-av .av-img {
+				width: 40px;
+				height: 40px;
+				font-size: 14px;
+			}
+			.kpk-who {
+				flex: 1;
+				min-width: 0;
+				display: flex;
+				flex-direction: column;
+				.nm {
+					font: 550 16px/22px var(--sans);
+					color: var(--t1);
+				}
+				.em {
+					font: 13px/18px var(--sans);
+					color: var(--t3);
+				}
+			}
+			.kpk-date {
+				align-self: flex-start;
+				font: 13px/18px var(--sans);
+				font-variant-numeric: tabular-nums;
+				color: var(--t3);
+			}
+			.kpk-subj {
+				margin-top: 12px;
+				font: 550 19px/25px var(--sans);
+				letter-spacing: -0.015em;
+				color: var(--t1);
+			}
+			.kpk-refs {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 6px;
+				margin-top: 10px;
+			}
+			.kpk-local {
+				display: inline-flex;
+				align-items: center;
+				gap: 5px;
+				height: 24px;
+				padding: 0 9px;
+				border-radius: 7px;
+				background: rgb(from var(--ink-pen) r g b/12%);
+				box-shadow: inset 0 0 0 1px rgb(from var(--ink-pen) r g b/35%);
+				font: 500 13px/24px var(--sans);
+				color: var(--ink-pen);
+				svg {
+					width: 12px;
+					height: 12px;
+				}
+			}
+			.kpk-foot {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				margin-top: 12px;
+				padding-top: 10px;
+				box-shadow: inset 0 1px 0 var(--l1);
+			}
+			.kpk-sha {
+				flex: 1;
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+				font: 13px/18px var(--sans);
+				color: var(--t3);
+			}
+			.gp-copy-sha {
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				width: 36px;
+				height: 36px;
+				margin: -8px -8px -8px 0;
+				color: var(--t3);
+				svg {
+					width: 16px;
+					height: 16px;
+				}
+			}
+		}
+
+		/* ---------- a destructive confirm: a bottom action sheet naming its scope */
+		.gp-confirm .gp-sheet {
+			position: absolute;
+			left: 10px;
+			right: 10px;
+			bottom: calc(var(--tn-home, 0px) + 8px);
+			display: flex;
+			flex-direction: column;
+			gap: 10px;
+			animation: gpSheet 0.45s spring(450ms, 0);
+		}
+		.gp-cgroup,
+		.gp-cancelb {
+			border-radius: 20px;
+			background: var(--modal-fill);
+			backdrop-filter: var(--modal-filter);
+			box-shadow: var(--pop-shadow);
+			overflow: hidden;
+		}
+		.gp-cq {
+			padding: 18px 20px 16px;
+			text-align: center;
+		}
+		.gp-ct {
+			margin: 0;
+			font: 600 16px/22px var(--sans);
+			color: var(--t1);
+			text-wrap: balance;
+		}
+		.gp-cb {
+			margin: 6px 0 0;
+			font: 14px/20px var(--sans);
+			color: var(--t2);
+			text-wrap: balance;
+		}
+		.gp-scope {
+			display: inline-flex;
+			flex-direction: column;
+			align-items: flex-start;
+			gap: 6px;
+			margin-top: 12px;
+			max-height: 30vh;
+			overflow-y: auto;
+		}
+		.gp-sl {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			font-size: 14px;
+			line-height: 20px;
+			color: var(--t1);
+			.gp-st {
+				width: 22px;
+				height: 22px;
+				border-radius: 6px;
+				background: var(--warn-tint);
+				color: var(--warn-ink);
+				font-size: 12px;
+				line-height: 22px;
+				text-align: center;
+			}
+			&.A .gp-st {
+				background: var(--ok-tint);
+				color: var(--ok-ink);
+			}
+			&.D .gp-st {
+				background: var(--bad-tint);
+				color: var(--bad-ink);
+			}
+			.add {
+				color: var(--ok-ink);
+			}
+			.del {
+				color: var(--bad-ink);
+			}
+			.nt {
+				color: var(--t3);
+			}
+		}
+		.gp-ca {
+			display: block;
+			width: 100%;
+			text-align: center;
+			height: 56px;
+			font: 500 17px/22px var(--sans);
+			color: var(--t1);
+			box-shadow: inset 0 1px 0 var(--l2);
+			&.bad {
+				color: var(--bad-ink);
+				font-weight: 550;
+			}
+		}
+		.gp-cancelb {
+			font-weight: 600;
+		}
+	}
+
+	/* ---------- the commit, stash and range pages (inside the inspector) */
+	html.tn-phone .gb-inspector .ki.gp-ki {
+		.ki-head {
+			zoom: 1;
+		}
+		.ki-scroll {
+			padding-bottom: calc(var(--gp-bar) + var(--tn-home, 0px) + 24px);
+		}
+		.gp-chead {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			width: 100%;
+			height: 48px;
+			padding: 0 6px 0 16px;
+			.gp-ctag {
+				flex: 1;
+				font: 500 16px/20px var(--sans);
 				color: var(--t1);
 			}
 		}
-	}
-
-	/* ---------- form dialogs: the phone's one bottom sheet, floating over the keyboard */
-	#dlg .dlg-card {
-		position: fixed;
-		left: var(--ph-sheet-inset);
-		right: var(--ph-sheet-inset);
-		bottom: var(--ph-sheet-inset);
-		top: auto;
-		width: auto;
-		max-width: none;
-		zoom: 1;
-		transform: none;
-		border-radius: var(--ph-sheet-r);
-		animation: gpSheet 0.45s spring(450ms, 0);
-		.dlg-body input {
-			height: 48px;
-			font-size: 17px;
-		}
-		.dlg-foot {
-			gap: 10px;
-			button {
-				height: 50px;
-				flex: 1;
-				border-radius: var(--ctl-r-touch);
-				font-size: 16px;
-			}
-			.dlg-go {
-				background: var(--accent-fill);
-				color: #fff;
-			}
-		}
-	}
-	#dlg .mdl-x {
-		width: 44px;
-		height: 44px;
-	}
-	/* Clone and Add remote: URL · GitHub · Gitea, the resolved URL, Clone into */
-	#dlg .dlg-seg {
-		padding: 0;
-		border-radius: var(--ctl-r-touch);
-		background: none;
-		box-shadow: inset 0 0 0 1px var(--l2);
-		overflow: hidden;
-		button {
-			height: 40px;
-			border-radius: 0;
-			& + button {
-				box-shadow: inset 1px 0 0 var(--l2);
-			}
-			&.on {
+		.gp-step {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			width: 44px;
+			height: 44px;
+			border-radius: var(--ctl-r-touch);
+			&:active {
 				background: var(--fill-2);
 			}
-			font-size: 15px;
-			.ico {
-				width: 16px;
-				height: 16px;
-			}
-		}
-	}
-	#dlg .dlg-preview {
-		height: auto;
-		padding: 0 4px;
-		background: none;
-		box-shadow: none;
-		font-size: 13px;
-		&.empty {
-			color: var(--t3);
-		}
-	}
-	.gp-into {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		width: 100%;
-		min-height: 56px;
-		padding: 0 14px 0 10px;
-		text-align: left;
-		.gp-into-ic {
-			display: grid;
-			place-items: center;
-			flex: none;
-			width: 36px;
-			height: 36px;
 			color: var(--t2);
 			svg {
 				width: 18px;
 				height: 18px;
 			}
 		}
-		.gp-into-p {
-			flex: 1;
-			min-width: 0;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-			font-size: 15px;
-			color: var(--t1);
+		.gp-cmsg {
+			padding: 14px 18px 8px;
+			.ki-refs {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 8px;
+			}
+			.ki-subject {
+				margin: 12px 0 0;
+				font: 600 25px/31px var(--sans);
+				letter-spacing: -0.025em;
+				text-wrap: balance;
+			}
+			/* the body: no nested scroll and no resize grip under a finger; a long one is cut and
+		   fades into Show more, which opens it whole */
+			.ki-body {
+				overflow-y: hidden;
+				padding: 10px 12px;
+				border-radius: 12px;
+				font: 15px/22px var(--sans);
+				&.cut {
+					mask-image: linear-gradient(#000 calc(100% - 40px), transparent calc(100% - 6px));
+				}
+			}
+			.ki-grip {
+				display: none;
+			}
+			.ki-msg-foot {
+				height: auto;
+			}
+			.ki-more {
+				height: 40px;
+				padding: 0 12px;
+				font-size: 15px;
+			}
 		}
-		.gp-into-c {
+		.gp-np {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			height: 26px;
+			padding: 0 10px;
+			border-radius: 8px;
+			background: rgb(from var(--ink-pen) r g b/12%);
+			box-shadow: inset 0 0 0 1px rgb(from var(--ink-pen) r g b/35%);
+			font: 500 14px/26px var(--sans);
+			color: var(--ink-pen);
+			&.st {
+				background: var(--fill-2);
+				box-shadow: inset 0 0 0 1px var(--l2);
+				color: var(--t2);
+			}
+			svg {
+				width: 13px;
+				height: 13px;
+			}
+		}
+		.gp-explain {
+			display: inline-flex;
+			align-items: center;
+			gap: 10px;
+			height: 44px;
+			margin-top: 6px;
+			padding: 0 4px;
+			border-radius: var(--ctl-r-touch);
+			font: 16px/20px var(--sans);
+			color: var(--t2);
+			&.busy span {
+				animation: gpFade 0.9s ease-in-out infinite alternate;
+			}
+		}
+		.gp-kv {
+			margin: 8px 16px;
+			padding: 0;
+			border-radius: 16px;
+			background: var(--fill-1);
+			box-shadow: inset 0 0 0 1px var(--l1);
+			overflow: hidden;
+		}
+		.gp-kvr {
 			display: flex;
 			align-items: center;
-			gap: 4px;
-			flex: none;
-			font-size: 14px;
-			color: var(--t3);
-			svg {
-				width: 14px;
-				height: 14px;
+			gap: 14px;
+			width: 100%;
+			min-height: 52px;
+			padding: 0 16px;
+			text-align: left;
+			& + .gp-kvr {
+				box-shadow: inset 0 1px 0 var(--l1);
+			}
+			.k {
+				flex: none;
+				width: 60px;
+				font: 15px/20px var(--sans);
+				color: var(--t3);
+			}
+			.v {
+				flex: 1;
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+				font-size: 15px;
+				color: var(--t2);
+				b {
+					margin-right: 8px;
+					font-weight: 400;
+					color: var(--accent-ink);
+				}
+			}
+			.gp-kvi {
+				display: inline-flex;
+				color: var(--t3);
+				svg {
+					width: 16px;
+					height: 16px;
+				}
+				&.done {
+					color: var(--ok-ink);
+				}
+			}
+		}
+		.ki-ftools,
+		.ki-counts {
+			display: none;
+		}
+		.ki-commits .ki-crow {
+			height: 56px;
+			gap: 12px;
+			font-size: 16px;
+			.av-img {
+				width: 32px;
+				height: 32px;
+				font-size: 12px;
+			}
+			.h {
+				font-size: 13px;
+			}
+		}
+		.ki-close {
+			width: 44px;
+			height: 44px;
+		}
+		.ki-fn {
+			font-size: 12px;
+		}
+		.ki-committer .av-img.sm {
+			width: 20px;
+			height: 20px;
+			font-size: 11px;
+		}
+		.gp-pill {
+			position: absolute;
+			.gp-b {
+				flex: 1;
+				min-width: 0;
+				background-color: transparent;
+				box-shadow: none;
+			}
+			.gp-b.gp-prim {
+				background-color: var(--accent-fill);
+			}
+			.gp-b.gp-bad {
+				color: var(--bad-ink);
+			}
+			.gp-b.gp-dots {
+				flex: none;
+				width: 44px;
+				padding: 0;
 			}
 		}
 	}
-	.gp-into-in {
-		display: none;
-	}
-	/* the folder picker sheet: over the form that opened it (#dlg, z 95) */
-	.ps-scrim:has(+ .ps-sheet.gp-folders) {
-		z-index: 96;
-	}
-	.ps-sheet.gp-folders {
-		z-index: 97;
-	}
-	.gp-folders {
-		.gp-fhere {
+
+	/* ---------- sheets: the branch switcher and the repository's actions */
+	html.tn-phone {
+		.gp-bs {
+			padding-bottom: 96px;
+		}
+		.ps-sheet.gp-bsheet.has-foot > .ps-foot {
+			background: var(--bg-4);
+			box-shadow: 0 -1px 0 var(--l1);
+		}
+		.gp-bsheet .ps-primary {
+			justify-content: center;
+			text-align: center;
+		}
+		.gp-asheet .ps-tiles {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.gp-fsw[aria-checked='true'] .ps-sw {
+			background: var(--ok);
+			i {
+				transform: translateX(20px);
+			}
+		}
+		.gp-bs .gp-filter {
+			margin: 4px 0 8px;
+		}
+		.gp-bsh {
 			display: flex;
 			align-items: center;
 			gap: 8px;
-			margin: 0 16px 14px;
-			overflow: hidden;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-			font-size: 14px;
-			color: var(--t2);
+			margin: 14px 4px 4px;
+			font: 500 14px/20px var(--sans);
+			color: var(--t3);
+			.gp-n {
+				font: 13px/20px var(--sans);
+				font-variant-numeric: tabular-nums;
+				color: var(--t4);
+			}
+		}
+		.gp-bsrow {
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			width: 100%;
+			height: 52px;
+			padding: 0 14px;
+			border-radius: 14px;
+			text-align: left;
+			color: var(--t1);
+			transition: background-color 0.3s spring(500ms, 0.15);
+			&.sel {
+				background-color: var(--row-cur);
+			}
+			&.cur .gp-ri {
+				color: var(--ok-ink);
+			}
+			.gp-nm {
+				flex: 1;
+			}
+		}
+		.gp-bscreate {
+			color: var(--accent-ink);
 			svg {
-				flex: none;
 				width: 16px;
 				height: 16px;
 			}
 		}
-		.gp-fnone {
-			margin: 4px 16px;
-			font-size: 14px;
-			color: var(--t3);
-		}
-	}
-	/* a form: Cancel leads the header, the action trails it (git-repo-10) */
-	#dlg .dlg-card.gp-hacts {
-		.mdl-head {
+		.gp-bsnew {
+			display: inline-flex;
+			align-items: center;
 			gap: 8px;
-			padding: 14px 12px 8px;
+			height: 50px;
+			padding: 0 12px;
+			font: 500 16px/20px var(--sans);
+			color: var(--t2);
+			svg {
+				width: 16px;
+				height: 16px;
+			}
 		}
-		.mdl-ic,
-		.mdl-x,
-		.dlg-foot {
+		.gp-bsheet .ps-primary[disabled] {
+			opacity: 0.4;
+		}
+		.gp-pseg {
+			display: flex;
+			margin: 0 var(--ps-card-in) 14px;
+			border-radius: var(--ctl-r-touch);
+			box-shadow: inset 0 0 0 1px var(--l2);
+			overflow: hidden;
+			.gp-pm {
+				flex: 1 1 0;
+				min-width: 0;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				padding: 0 4px;
+				white-space: nowrap;
+				height: 40px;
+				font: 500 14px/20px var(--sans);
+				color: var(--t3);
+				& + .gp-pm {
+					box-shadow: inset 1px 0 0 var(--l2);
+				}
+				&.on {
+					background-color: var(--fill-2);
+					color: var(--t1);
+				}
+			}
+		}
+
+		/* ---------- form dialogs: the phone's one bottom sheet, floating over the keyboard */
+		#dlg .dlg-card {
+			position: fixed;
+			left: var(--ph-sheet-inset);
+			right: var(--ph-sheet-inset);
+			bottom: var(--ph-sheet-inset);
+			top: auto;
+			width: auto;
+			max-width: none;
+			zoom: 1;
+			transform: none;
+			border-radius: var(--ph-sheet-r);
+			animation: gpSheet 0.45s spring(450ms, 0);
+			.dlg-body input {
+				height: 48px;
+				font-size: 17px;
+			}
+			.dlg-foot {
+				gap: 10px;
+				button {
+					height: 50px;
+					flex: 1;
+					border-radius: var(--ctl-r-touch);
+					font-size: 16px;
+				}
+				.dlg-go {
+					background: var(--accent-fill);
+					color: #fff;
+				}
+			}
+		}
+		#dlg .mdl-x {
+			width: 44px;
+			height: 44px;
+		}
+		/* Clone and Add remote: URL · GitHub · Gitea, the resolved URL, Clone into */
+		#dlg .dlg-seg {
+			padding: 0;
+			border-radius: var(--ctl-r-touch);
+			background: none;
+			box-shadow: inset 0 0 0 1px var(--l2);
+			overflow: hidden;
+			button {
+				height: 40px;
+				border-radius: 0;
+				& + button {
+					box-shadow: inset 1px 0 0 var(--l2);
+				}
+				&.on {
+					background: var(--fill-2);
+				}
+				font-size: 15px;
+				.ico {
+					width: 16px;
+					height: 16px;
+				}
+			}
+		}
+		#dlg .dlg-preview {
+			height: auto;
+			padding: 0 4px;
+			background: none;
+			box-shadow: none;
+			font-size: 13px;
+			&.empty {
+				color: var(--t3);
+			}
+		}
+		.gp-into {
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			width: 100%;
+			min-height: 56px;
+			padding: 0 14px 0 10px;
+			text-align: left;
+			.gp-into-ic {
+				display: grid;
+				place-items: center;
+				flex: none;
+				width: 36px;
+				height: 36px;
+				color: var(--t2);
+				svg {
+					width: 18px;
+					height: 18px;
+				}
+			}
+			.gp-into-p {
+				flex: 1;
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+				font-size: 15px;
+				color: var(--t1);
+			}
+			.gp-into-c {
+				display: flex;
+				align-items: center;
+				gap: 4px;
+				flex: none;
+				font-size: 14px;
+				color: var(--t3);
+				svg {
+					width: 14px;
+					height: 14px;
+				}
+			}
+		}
+		.gp-into-in {
 			display: none;
 		}
-		.mdl-titles {
-			text-align: center;
+		/* the folder picker sheet: over the form that opened it (#dlg, z 95) */
+		.ps-scrim:has(+ .ps-sheet.gp-folders) {
+			z-index: 96;
 		}
-		.mdl-t {
-			font-size: 17px;
+		.ps-sheet.gp-folders {
+			z-index: 97;
 		}
-		.mdl-head .mdl-cancel {
-			flex: none;
-			height: 44px;
-			padding: 0 10px;
-			background: transparent;
-			box-shadow: none;
-			font: 400 16px/20px var(--sans);
+		.gp-folders {
+			.gp-fhere {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				margin: 0 16px 14px;
+				overflow: hidden;
+				white-space: nowrap;
+				text-overflow: ellipsis;
+				font-size: 14px;
+				color: var(--t2);
+				svg {
+					flex: none;
+					width: 16px;
+					height: 16px;
+				}
+			}
+			.gp-fnone {
+				margin: 4px 16px;
+				font-size: 14px;
+				color: var(--t3);
+			}
+		}
+		/* a form: Cancel leads the header, the action trails it (git-repo-10) */
+		#dlg .dlg-card.gp-hacts {
+			.mdl-head {
+				gap: 8px;
+				padding: 14px 12px 8px;
+			}
+			.mdl-ic,
+			.mdl-x,
+			.dlg-foot {
+				display: none;
+			}
+			.mdl-titles {
+				text-align: center;
+			}
+			.mdl-t {
+				font-size: 17px;
+			}
+			.mdl-head .mdl-cancel {
+				flex: none;
+				height: 44px;
+				padding: 0 10px;
+				background: transparent;
+				box-shadow: none;
+				font: 400 16px/20px var(--sans);
+				color: var(--t2);
+			}
+			.mdl-head .dlg-go {
+				flex: none;
+				min-width: 0;
+				height: 44px;
+				padding: 0 10px;
+				background: transparent;
+				box-shadow: none;
+				font: 600 16px/20px var(--sans);
+				color: var(--accent-ink);
+				-stencil-vibrancy: none;
+				.kbd {
+					display: none;
+				}
+			}
+		}
+		.gp-fchips {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 8px;
+			margin: 10px 0 14px;
+		}
+		.gp-fchip {
+			height: 32px;
+			padding: 0 14px;
+			border-radius: var(--ctl-r-touch);
+			background-color: var(--fill-2);
+			font-size: 14px;
 			color: var(--t2);
 		}
-		.mdl-head .dlg-go {
-			flex: none;
-			min-width: 0;
-			height: 44px;
-			padding: 0 10px;
-			background: transparent;
-			box-shadow: none;
-			font: 600 16px/20px var(--sans);
+		.gp-fcard {
+			margin-top: 6px;
+			border-radius: 16px;
+			background: var(--fill-1);
+			box-shadow: inset 0 0 0 1px var(--l1);
+		}
+		.gp-frow {
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			width: 100%;
+			min-height: 52px;
+			padding: 0 16px;
+			font-size: 15px;
+			color: var(--t1);
+			& + .gp-frow {
+				box-shadow: inset 0 1px 0 var(--l1);
+			}
+			/* the start point */
+			&:not(.gp-fsw) > span {
+				color: var(--t2);
+			}
+		}
+		.gp-fsw {
+			justify-content: space-between;
+			text-align: left;
+		}
+	}
+
+	/* ---------- not a repository: one calm message, Create and Clone */
+	html.tn-phone .gp-norepo {
+		.gp-empty {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			gap: 16px;
+			padding: 24px 12px 8px;
+			text-align: center;
+		}
+		.gp-ering {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			width: 84px;
+			height: 84px;
+			border-radius: 999px;
 			color: var(--accent-ink);
-			-stencil-vibrancy: none;
-			.kbd {
-				display: none;
+			box-shadow:
+				inset 0 0 0 1px var(--accent-ring),
+				0 0 0 14px var(--accent-border);
+			svg {
+				width: 26px;
+				height: 26px;
+			}
+		}
+		.gp-etext {
+			margin: 0;
+			font: 15px/22px var(--sans);
+			color: var(--t2);
+			text-wrap: balance;
+			/* the folder */
+			span {
+				color: var(--t1);
+			}
+		}
+		.ps-foot {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 4px;
+		}
+		.ps-primary {
+			flex: none;
+		}
+		.gp-bsnew {
+			justify-content: center;
+		}
+	}
+
+	@keyframes gpSpin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+	@keyframes gpFade {
+		from {
+			opacity: 0;
+		}
+	}
+	@keyframes gpBarIn {
+		from {
+			opacity: 0;
+			transform: translateY(8px);
+		}
+	}
+	@keyframes gpPush {
+		from {
+			opacity: 0;
+			transform: translateX(24px);
+		}
+	}
+	@keyframes gpBud {
+		from {
+			opacity: 0;
+			transform: scale(0.94);
+		}
+	}
+	@keyframes gpSheet {
+		from {
+			opacity: 0;
+			transform: translateY(14px);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		html.tn-phone {
+			:is(.gp-stack, .gp-menu, .gp-confirm .gp-sheet, .gb.gp .gp-page) {
+				animation: gpFade 0.15s var(--out);
+			}
+			.gb.gp .kg-row.gp-lift {
+				transform: none;
+			}
+			.gp-b.busy .gp-ic svg {
+				animation: gpFade 0.8s linear infinite alternate;
 			}
 		}
 	}
-	.gp-fchips {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-		margin: 10px 0 14px;
-	}
-	.gp-fchip {
-		height: 32px;
-		padding: 0 14px;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--fill-2);
-		font-size: 14px;
-		color: var(--t2);
-	}
-	.gp-fcard {
-		margin-top: 6px;
-		border-radius: 16px;
-		background: var(--fill-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-	}
-	.gp-frow {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		width: 100%;
-		min-height: 52px;
-		padding: 0 16px;
-		font-size: 15px;
-		color: var(--t1);
-		& + .gp-frow {
-			box-shadow: inset 0 1px 0 var(--l1);
-		}
-		/* the start point */
-		&:not(.gp-fsw) > span {
-			color: var(--t2);
+	@keyframes gpRangeIn {
+		from {
+			translate: -40px 0;
 		}
 	}
-	.gp-fsw {
-		justify-content: space-between;
-		text-align: left;
-	}
-}
-
-/* ---------- not a repository: one calm message, Create and Clone */
-html.tn-phone .gp-norepo {
-	.gp-empty {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 16px;
-		padding: 24px 12px 8px;
-		text-align: center;
-	}
-	.gp-ering {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 84px;
-		height: 84px;
-		border-radius: 999px;
-		color: var(--accent-ink);
-		box-shadow:
-			inset 0 0 0 1px var(--accent-ring),
-			0 0 0 14px var(--accent-border);
-		svg {
-			width: 26px;
-			height: 26px;
+	@keyframes gpRangeCheck {
+		from {
+			opacity: 0;
 		}
 	}
-	.gp-etext {
-		margin: 0;
-		font: 15px/22px var(--sans);
-		color: var(--t2);
-		text-wrap: balance;
-		/* the folder */
-		span {
-			color: var(--t1);
-		}
-	}
-	.ps-foot {
-		flex-direction: column;
-		align-items: stretch;
-		gap: 4px;
-	}
-	.ps-primary {
-		flex: none;
-	}
-	.gp-bsnew {
-		justify-content: center;
-	}
-}
-
-@keyframes gpSpin {
-	to {
-		transform: rotate(360deg);
-	}
-}
-@keyframes gpFade {
-	from {
-		opacity: 0;
-	}
-}
-@keyframes gpBarIn {
-	from {
-		opacity: 0;
-		transform: translateY(8px);
-	}
-}
-@keyframes gpPush {
-	from {
-		opacity: 0;
-		transform: translateX(24px);
-	}
-}
-@keyframes gpBud {
-	from {
-		opacity: 0;
-		transform: scale(0.94);
-	}
-}
-@keyframes gpSheet {
-	from {
-		opacity: 0;
-		transform: translateY(14px);
-	}
-}
-@media (prefers-reduced-motion: reduce) {
-	html.tn-phone {
-		:is(.gp-stack, .gp-menu, .gp-confirm .gp-sheet, .gb.gp .gp-page) {
-			animation: gpFade 0.15s var(--out);
-		}
-		.gb.gp .kg-row.gp-lift {
-			transform: none;
-		}
-		.gp-b.busy .gp-ic svg {
-			animation: gpFade 0.8s linear infinite alternate;
-		}
-	}
-}
-@keyframes gpRangeIn {
-	from {
-		translate: -40px 0;
-	}
-}
-@keyframes gpRangeCheck {
-	from {
-		opacity: 0;
-	}
-}
 }

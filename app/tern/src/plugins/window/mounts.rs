@@ -1,8 +1,8 @@
 //! `tern.ui`: a window entry mounts its plugin's UI bundle in the window's
 //! named slots (`sidebar.panel`, `statusbar.widget`, `statusbar.popover`,
-//! `overlay.modal`, `context.menu`) or in one of its own command lens blocks
-//! (`inline.lens`), with no pane behind it. The entry hands the model and
-//! hears the bundle's events; the DOM side is
+//! `overlay.modal`, `overlay.panel`, `context.menu`) or in one of its own
+//! command lens blocks (`inline.lens`), with no pane behind it. The entry hands
+//! the model and hears the bundle's events; the DOM side is
 //! [`crate::view::replica::mount`].
 //!
 //! A mount lives until the entry unmounts it, it is dismissed, its host leaves
@@ -102,7 +102,7 @@ impl Live {
 	/// Retires every mount: the VMs that wanted them are going.
 	pub(super) fn retire_all(&mut self, app: &mut Tern) {
 		for o in self.open.drain(..) {
-			o.mount.retire(&mut app.ui);
+			o.mount.retire(app);
 		}
 		self.closing.clear();
 		self.inbox.borrow_mut().clear();
@@ -115,7 +115,7 @@ impl Live {
 			.partition(|o| o.plugin == plugin);
 		self.open = kept;
 		for o in gone {
-			o.mount.retire(&mut app.ui);
+			o.mount.retire(app);
 		}
 		self.closing.retain(|c| c.plugin != plugin);
 		self.inbox.borrow_mut().retain(|i| match i {
@@ -261,7 +261,7 @@ pub(super) fn sync(app: &mut Tern) {
 				}
 				kept.push(o);
 			},
-			_ => o.mount.retire(&mut app.ui),
+			_ => o.mount.retire(app),
 		}
 	}
 	let mut fresh: Vec<(String, Rc<UiBundle>, String, Target, u64, Json)> = Vec::new();
@@ -396,7 +396,7 @@ pub(super) fn deliver(app: &mut Tern) {
 					continue;
 				}
 				let o = app.plugins.mounts.open.remove(at);
-				o.mount.retire(&mut app.ui);
+				o.mount.retire(app);
 				if let Some(closed) = take_request(app, &plugin, &id).and_then(|r| r.closed) {
 					app.plugins.mounts.closing.push(Closing {
 						plugin,
@@ -450,6 +450,7 @@ mod tests {
 			ui.el("go", "", "button")
 			ui.text("go", model.label)
 			ui.bind("go", "click")
+			ui.el("q", "", "input")
 		end,
 		update = function(ui, model) ui.text("go", model.label) end,
 	}"#;
@@ -632,6 +633,275 @@ mod tests {
 		poll(&mut app);
 		assert_eq!(panel(&app), None, "a dismissed menu is retired");
 		assert_eq!(label_of(&app, "seen"), "go:click|dismissed");
+	}
+
+	/// Regression: Escape reached the focused terminal's program instead of
+	/// dismissing a floating mount, whose layer left the keys to the window.
+	#[test]
+	fn escape_dismisses_a_floating_mount_over_a_focused_terminal() {
+		for slot in ["statusbar.popover", "context.menu", "overlay.modal"] {
+			let (mut app, _dir) = window(&format!(
+				r#"local tern = require("tern")
+				tern.ui.mount("panel", {{
+					slot = "{slot}",
+					model = {{ label = "One" }},
+					closed = function(reason)
+						tern.ui.mount("seen", {{ slot = "statusbar.widget", model = {{ label = reason }} }})
+					end,
+				}})"#
+			));
+			let node = panel(&app).expect("mounted");
+			assert_eq!(app.ui.top_layer(), Some(node), "{slot} floats");
+			// The focused pane runs a program, which hears what Escape the
+			// window leaves it.
+			let pane = app.session.focus_id().expect("a pane");
+			app.session.pane_mut(pane).expect("the pane").term = Some(stencil_term::Terminal::remote(
+				stencil_term::Screen::new(80, 24),
+				crate::session::tests::Played,
+				&stencil_term::Inbox::new(),
+			));
+			app.ui.set_viewport(1280.0, 800.0, 1.0);
+			app.render();
+			let input = app.stage.grid(&app.ui, pane).expect("its grid").input();
+			app.ui.focus(input);
+			crate::view::extrakeys::press_key(&mut app, stencil_ui::Key::Escape);
+			app.drain_deferred();
+			poll(&mut app);
+			assert_eq!(panel(&app), None, "Escape dismisses a {slot} mount");
+			assert_eq!(label_of(&app, "seen"), "dismissed", "{slot}");
+		}
+	}
+
+	/// Lets the window take what landed and draw a frame.
+	fn frame(app: &mut Tern) {
+		app.ui.dispatch_pending();
+		app.drain_deferred();
+		poll(app);
+		app.render();
+		app.ui.update(app.ui.now + 16.0);
+		app.ui.run_callbacks();
+		app.drain_deferred();
+	}
+
+	/// `event` as the window hands it over (the blocks' programs lent to
+	/// their grids), then a frame.
+	fn send(app: &mut Tern, event: stencil_ui::InputEvent) {
+		stencil_window::Doc::ui(app).handle_input(event);
+		frame(app);
+	}
+
+	/// A primary press and release at `(x, y)`, as a pointer makes them.
+	fn press(app: &mut Tern, (x, y): (f32, f32)) {
+		use stencil_ui::{InputEvent, Modifiers, Pointer, PointerButton};
+
+		let (button, pointer, mods) = (PointerButton::Primary, Pointer::MOUSE, Modifiers::default());
+		send(app, InputEvent::PointerDown { x, y, button, clicks: 1, pointer, mods });
+		send(app, InputEvent::PointerUp { x, y, button, pointer, mods });
+	}
+
+	/// A plain `key` pressed where the keys are.
+	fn key(app: &mut Tern, key: stencil_ui::Key) {
+		send(app, stencil_ui::InputEvent::KeyDown {
+			key,
+			mods: stencil_ui::Modifiers::default(),
+			repeat: false,
+			physical: Default::default(),
+		});
+	}
+
+	/// `text` typed where the keys are.
+	fn type_text(app: &mut Tern, text: &str) {
+		send(app, stencil_ui::InputEvent::Text(text.to_owned()));
+	}
+
+	/// Mount `node`'s field.
+	fn field(app: &Tern, node: stencil_ui::NodeId) -> stencil_ui::NodeId {
+		app.ui.query_all_in(node, "input").expect("parses")[0]
+	}
+
+	/// The center of `node`'s box.
+	fn center(app: &mut Tern, node: stencil_ui::NodeId) -> (f32, f32) {
+		app.ui.rect(node).raw().center().into()
+	}
+
+	/// Gives the focused block a program whose input the receiver gets, in
+	/// a laid-out window.
+	fn typing(app: &mut Tern) -> (u64, flume::Receiver<Vec<u8>>) {
+		struct Input(flume::Sender<Vec<u8>>);
+		impl stencil_term::Link for Input {
+			fn write(&mut self, bytes: &[u8]) {
+				let _ = self.0.send(bytes.to_vec());
+			}
+
+			fn resize(&mut self, _: u16, _: u16, _: u16, _: u16) {}
+
+			fn paste(&mut self, text: &str, _: Vec<(String, Vec<u8>)>) {
+				self.write(text.as_bytes());
+			}
+
+			fn exit_status(&mut self) -> Option<i32> {
+				None
+			}
+
+			fn clear(&mut self) {}
+		}
+
+		app.ui.set_viewport(1280.0, 800.0, 1.0);
+		let pane = app.session.focus_id().expect("a block");
+		let (tx, rx) = flume::unbounded();
+		let mut term = stencil_term::Terminal::remote(
+			stencil_term::Screen::new(80, 24),
+			Input(tx),
+			&stencil_term::Inbox::new(),
+		);
+		term.respond(|_| {});
+		app.session.pane_mut(pane).expect("the block").term = Some(term);
+		frame(app);
+		rx.drain().for_each(drop);
+		(pane, rx)
+	}
+
+	/// Whether block `id`'s grid reads the keys.
+	fn keyed(app: &mut Tern, id: u64) -> bool {
+		let Tern { ui, stage, .. } = app;
+		stage.grid(ui, id).is_some_and(|g| g.focused(ui))
+	}
+
+	/// What the program got since the last look.
+	fn typed(rx: &flume::Receiver<Vec<u8>>) -> Vec<u8> {
+		rx.drain().flatten().collect()
+	}
+
+	#[test]
+	fn overlay_panel_floats_without_trapping_input_or_light_dismissing() {
+		let (mut app, _dir) = window(
+			r#"local tern = require("tern")
+			local heard = ""
+			tern.ui.mount("panel", {
+				slot = "overlay.panel",
+				model = { label = "Float" },
+				event = function(ev) heard = ev.key .. ":" .. ev.ev end,
+				closed = function(reason)
+					tern.ui.mount("seen", {
+						slot = "statusbar.widget",
+						model = { label = heard .. "|" .. reason },
+					})
+				end,
+			})"#,
+		);
+		let (pane, rx) = typing(&mut app);
+		let node = panel(&app).expect("mounted");
+		assert_eq!(app.ui.top_layer(), Some(node), "an overlay panel floats");
+		assert_eq!(
+			app.ui.input_trap(),
+			stencil_ui::top_layer::InputTrap::None,
+			"an overlay panel never traps background input"
+		);
+		assert!(app.ui.is_native_hole(node), "an overlay panel carves a native hole above webviews");
+		// A press on the block outside it reaches the block and leaves it open.
+		let root = app.stage.pane_root(pane).expect("the block's view");
+		let at = center(&mut app, root);
+		let hit = app.ui.hit_test(at.0, at.1).expect("something is there");
+		assert!(!app.ui.inclusive_ancestors(hit).any(|n| n == node), "the press misses the panel");
+		press(&mut app, at);
+		assert_eq!(panel(&app), Some(node), "outside presses do not dismiss an overlay panel");
+		assert!(keyed(&mut app, pane), "the press gave the block the keys");
+		type_text(&mut app, "a");
+		assert_eq!(typed(&rx), b"a", "and typing reaches its program");
+		// A press on its button reaches the bundle; Escape in its field
+		// dismisses it.
+		let button = app.ui.query_all_in(node, "button").expect("parses")[0];
+		let at = center(&mut app, button);
+		press(&mut app, at);
+		let input = field(&app, node);
+		let at = center(&mut app, input);
+		press(&mut app, at);
+		assert_eq!(app.ui.focused(), Some(input), "a press in its field gives it the keys");
+		key(&mut app, stencil_ui::Key::Escape);
+		assert_eq!(panel(&app), None, "Escape dismisses an overlay panel");
+		assert_eq!(label_of(&app, "seen"), "go:click|dismissed");
+		assert!(keyed(&mut app, pane), "the keys it held went back to the block");
+		type_text(&mut app, "b");
+		assert_eq!(typed(&rx), b"b");
+	}
+
+	#[test]
+	fn an_overlay_panel_stays_under_a_dialog_open_before_it() {
+		let (mut app, _dir) = window(
+			r#"local tern = require("tern")
+			tern.bind("cmd+1", function()
+				tern.ui.mount("panel", { slot = "overlay.panel", model = { label = "Float" } })
+			end)"#,
+		);
+		typing(&mut app);
+		crate::view::palette::open(&mut app);
+		frame(&mut app);
+		assert!(crate::view::palette::is_open(&app));
+		let dialog = app.ui.top_layer().expect("the palette");
+		assert!(run_action(&mut app, "plugin.side.bind.0"));
+		frame(&mut app);
+		let node = panel(&app).expect("mounted");
+		let button = app.ui.query_all_in(node, "button").expect("parses")[0];
+		assert_eq!(app.ui.top_layer(), Some(dialog), "the dialog keeps Escape");
+		assert!(!app.ui.layer_allows(button), "and the panel takes no input meanwhile");
+		key(&mut app, stencil_ui::Key::Escape);
+		for _ in 0..30 {
+			frame(&mut app);
+		}
+		assert!(!crate::view::palette::is_open(&app), "Escape closed the dialog");
+		assert_eq!(panel(&app), Some(node), "not the panel under it");
+		assert_eq!(app.ui.top_layer(), Some(node));
+		assert!(app.ui.layer_allows(button));
+	}
+
+	#[test]
+	fn unmounting_a_focused_overlay_panel_gives_the_keys_back_to_the_block() {
+		let (mut app, _dir) = window(
+			r#"local tern = require("tern")
+			tern.ui.mount("panel", { slot = "overlay.panel", model = { label = "Float" } })
+			tern.bind("cmd+1", function() tern.ui.unmount("panel") end)"#,
+		);
+		let (pane, rx) = typing(&mut app);
+		let node = panel(&app).expect("mounted");
+		let input = field(&app, node);
+		let at = center(&mut app, input);
+		press(&mut app, at);
+		assert_eq!(app.ui.focused(), Some(input), "the panel's field has the keys");
+		assert!(run_action(&mut app, "plugin.side.bind.0"));
+		frame(&mut app);
+		assert_eq!(panel(&app), None);
+		assert!(keyed(&mut app, pane), "they went back to the block");
+		type_text(&mut app, "x");
+		assert_eq!(typed(&rx), b"x");
+	}
+
+	#[test]
+	fn an_overlay_panel_sits_top_right_until_its_plugin_places_it() {
+		let (mut app, _dir) = window(
+			r#"local tern = require("tern")
+			tern.ui.mount("panel", { slot = "overlay.panel", model = { label = "Float" } })"#,
+		);
+		typing(&mut app);
+		let node = panel(&app).expect("mounted");
+		let rect = app.ui.rect(node).raw();
+		assert!((rect.x + rect.w - (1280.0 - 12.0)).abs() < 0.5, "top right by default: {rect:?}");
+		let desktop = rect.y;
+		// The phone shell's top bar is taller: the panel clears it.
+		let root = app.ui.root();
+		app.ui.add_class(root, "tn-phone");
+		frame(&mut app);
+		assert!(app.ui.rect(node).raw().y > desktop, "below the phone's top bar");
+		app.ui.remove_class(root, "tn-phone");
+		// A plugin's own `:scope` rule moves it to another corner.
+		app.ui.add_sheet(
+			"plugin:local:side:styles",
+			"@scope (.plugin-mount[data-plugin=\"side\"][data-ui=\"main\"]) {\n:scope { top: auto; \
+			 right: auto; left: 12px; bottom: 12px; }\n}",
+		);
+		frame(&mut app);
+		let rect = app.ui.rect(node).raw();
+		assert!((rect.x - 12.0).abs() < 0.5, "the plugin's corner: {rect:?}");
+		assert!((rect.y + rect.h - (800.0 - 12.0)).abs() < 0.5, "the plugin's corner: {rect:?}");
 	}
 
 	#[test]

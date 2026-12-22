@@ -43,8 +43,31 @@ struct Read {
 	source: String,
 	/// The `viewBox` width and height.
 	size:   Size,
-	/// The `IconStyle` variant.
-	style:  &'static str,
+	/// How it paints.
+	style:  Style,
+}
+
+/// How an icon paints: `stencil_icons::IconStyle`'s variants, for the
+/// build script and for SVG read at run time alike.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+	/// A root `stroke` attribute.
+	Stroke,
+	/// `currentColor` alone.
+	Fill,
+	/// `currentColor` beside colors of its own.
+	Mixed,
+	/// Colors of its own only.
+	Color,
+}
+
+/// What [`inspect`] reads from one SVG.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Inspected {
+	/// The `viewBox` width and height.
+	pub size:  Size,
+	/// How it paints.
+	pub style: Style,
 }
 
 /// Writes `$OUT_DIR/<enum_name>.rs`: `pub enum <enum_name>` with one variant
@@ -209,7 +232,7 @@ fn data(s: &mut String, enum_name: &str, own: &[Entry]) {
 			s,
 			"\t::stencil_icons::IconData {{\n\t\tname:   {:?},\n\t\tsource: {source:?},\n\t\tsize:   \
 			 ::stencil_icons::Size::new({w:?}, {h:?}),\n\t\tstyle:  \
-			 ::stencil_icons::IconStyle::{style},\n\t}},",
+			 ::stencil_icons::IconStyle::{style:?},\n\t}},",
 			e.name
 		);
 	}
@@ -287,74 +310,111 @@ fn entry(path: PathBuf) -> Entry {
 /// Reads and checks one icon file.
 fn read(path: &Path) -> Read {
 	let source = fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-	let root = source
-		.find("<svg")
-		.and_then(|start| {
-			source[start..]
-				.find('>')
-				.map(|end| &source[start..start + end])
-		})
-		.unwrap_or_else(|| panic!("{}: no <svg> root", path.display()));
-	let view_box = attr(root, "viewBox")
-		.unwrap_or_else(|| panic!("{}: the root needs a viewBox", path.display()));
-	let numbers: Vec<f32> = view_box
-		.split([' ', ','])
+	let Inspected { size, style } =
+		inspect(&source).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+	Read { source, size, style }
+}
+
+/// The `viewBox` size and paint style of a standalone SVG, by the rules the
+/// generated sets follow.
+///
+/// # Errors
+/// Not XML, no `<svg>` root, no `viewBox` on it, or a `viewBox` that is not
+/// four numbers with a positive width and height.
+pub fn inspect(source: &str) -> Result<Inspected, String> {
+	let options = stencil_xml::ParsingOptions { allow_dtd: true, ..Default::default() };
+	let doc = stencil_xml::Document::parse_with_options(source, options)
+		.map_err(|e| format!("not XML: {e}"))?;
+	let root = doc.root_element();
+	if !root.has_tag_name("svg") {
+		return Err("no <svg> root".to_owned());
+	}
+	let view_box = root
+		.attribute("viewBox")
+		.ok_or("the root needs a viewBox")?;
+	let numbers = view_box
+		.split(|c: char| c.is_ascii_whitespace() || c == ',')
 		.filter(|s| !s.is_empty())
-		.map(|n| {
-			n.parse()
-				.unwrap_or_else(|_| panic!("{}: bad viewBox {view_box:?}", path.display()))
-		})
-		.collect();
+		.map(str::parse)
+		.collect::<Result<Vec<f32>, _>>()
+		.map_err(|_| format!("bad viewBox {view_box:?}"))?;
 	let [_, _, w, h] = numbers[..] else {
-		panic!("{}: viewBox needs four numbers, got {view_box:?}", path.display());
+		return Err(format!("viewBox needs four numbers, got {view_box:?}"));
 	};
-	let style = if attr(root, "stroke").is_some() {
-		"Stroke"
-	} else if !source.contains("currentColor") {
-		"Color"
-	} else if own_paint(&source) {
-		"Mixed"
+	if !(w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0) {
+		return Err(format!("viewBox needs a positive width and height, got {view_box:?}"));
+	}
+	let paint = Paint::of(&doc);
+	let style = if root.attribute("stroke").is_some() {
+		Style::Stroke
+	} else if !paint.current {
+		Style::Color
+	} else if paint.own {
+		Style::Mixed
 	} else {
-		"Fill"
+		Style::Fill
 	};
-	Read { source, size: Size { w, h }, style }
+	Ok(Inspected { size: Size { w, h }, style })
 }
 
-/// Whether `source` paints a color of its own: a `fill`, `stroke`,
-/// `stop-color` or `flood-color` attribute or declaration other than
-/// `currentColor`, `none`, `inherit` or `transparent`.
-fn own_paint(source: &str) -> bool {
-	const PAINTS: [&str; 4] = ["fill", "stroke", "stop-color", "flood-color"];
-	const NEUTRAL: [&str; 4] = ["currentColor", "none", "inherit", "transparent"];
-	PAINTS.iter().any(|name| {
-		source.match_indices(name).any(|(at, _)| {
-			let starts = source[..at]
-				.chars()
-				.next_back()
-				.is_some_and(|c| c.is_whitespace() || matches!(c, ';' | '"' | '{'));
-			let rest = source[at + name.len()..].trim_start();
-			let value = if let Some(v) = rest.strip_prefix("=\"") {
-				v.split('"').next()
-			} else if let Some(v) = rest.strip_prefix(':') {
-				v.split([';', '"', '}']).next()
-			} else {
-				None
-			};
-			starts && value.is_some_and(|v| !NEUTRAL.iter().any(|n| v.trim().eq_ignore_ascii_case(n)))
-		})
-	})
+/// The paint an SVG's `fill`, `stroke`, `stop-color` and `flood-color`
+/// attributes and declarations (`style` attributes and `<style>` sheets)
+/// name.
+#[derive(Default)]
+struct Paint {
+	/// Some are `currentColor`.
+	current: bool,
+	/// Some are a color of the file's own: not `currentColor`, `none`,
+	/// `inherit` or `transparent`.
+	own:     bool,
 }
 
-/// The value of attribute `name` in a start tag.
-fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
-	let key = format!(" {name}=\"");
-	let start = tag.find(&key)? + key.len();
-	tag[start..].find('"').map(|end| &tag[start..start + end])
+impl Paint {
+	fn of(doc: &stencil_xml::Document<'_>) -> Self {
+		let mut paint = Self::default();
+		for node in doc.descendants().filter(stencil_xml::Node::is_element) {
+			for attr in node.attributes() {
+				match attr.name() {
+					"style" => paint.declarations(attr.value()),
+					name => paint.see(name, attr.value()),
+				}
+			}
+			if node.has_tag_name("style") {
+				for text in node.children().filter_map(|child| child.text()) {
+					paint.declarations(text);
+				}
+			}
+		}
+		paint
+	}
+
+	/// The `name: value` declarations of CSS text `css`.
+	fn declarations(&mut self, css: &str) {
+		for declaration in css.split([';', '{', '}']) {
+			if let Some((name, value)) = declaration.split_once(':') {
+				self.see(name.trim(), value);
+			}
+		}
+	}
+
+	fn see(&mut self, name: &str, value: &str) {
+		const PAINTS: [&str; 4] = ["fill", "stroke", "stop-color", "flood-color"];
+		const NEUTRAL: [&str; 3] = ["none", "inherit", "transparent"];
+		if !PAINTS.contains(&name) {
+			return;
+		}
+		let value = value.trim();
+		if value.eq_ignore_ascii_case("currentColor") {
+			self.current = true;
+		} else if !NEUTRAL.iter().any(|n| value.eq_ignore_ascii_case(n)) {
+			self.own = true;
+		}
+	}
 }
 
 #[cfg(test)]
 mod tests {
-	use super::{attr, data, entry, own_paint};
+	use super::{Style, data, entry, inspect};
 
 	#[test]
 	fn generated_data_embeds_svg_text_not_the_build_input_path() {
@@ -378,10 +438,58 @@ mod tests {
 		entry("svg/Chev_R.svg".into());
 	}
 
+	fn style(svg: &str) -> Style {
+		inspect(svg).unwrap_or_else(|e| panic!("{svg}: {e}")).style
+	}
+
 	#[test]
 	fn paint_of_its_own_beside_current_color_is_mixed() {
-		assert!(own_paint(r##"<svg><path fill="currentColor"/><path fill="#c70007"/></svg>"##));
-		assert!(!own_paint(r#"<svg><path fill="currentColor"/><path fill="none"/></svg>"#));
-		assert_eq!(attr(r#"<svg viewBox="0 0 16 16" stroke="x""#, "viewBox"), Some("0 0 16 16"));
+		let v = r#"<svg viewBox="0 0 16 16">"#;
+		assert_eq!(
+			style(&format!(r##"{v}<path fill="currentColor"/><path fill="#c70007"/></svg>"##)),
+			Style::Mixed
+		);
+		assert_eq!(
+			style(&format!(r#"{v}<path fill="currentColor"/><path fill="none"/></svg>"#)),
+			Style::Fill
+		);
+		assert_eq!(
+			style(&format!(
+				"{v}<style>.a {{ fill: currentColor }} .b {{ stop-color: #fff }}</style></svg>"
+			)),
+			Style::Mixed
+		);
+		assert_eq!(style(&format!(r#"{v}<path style="fill:#e0249a"/></svg>"#)), Style::Color);
+	}
+
+	#[test]
+	fn any_well_formed_root_reads() {
+		let color = inspect(
+			"<?xml version='1.0'?>\n<!-- <svg viewBox='nope'> -->\n<svg \
+			 xmlns='http://www.w3.org/2000/svg' viewBox = '0\t0\n16,16'><rect width='16' \
+			 height='16' fill='#e0559b'/></svg>",
+		)
+		.unwrap();
+		assert_eq!((color.style, color.size.w, color.size.h), (Style::Color, 16.0, 16.0));
+		assert_eq!(
+			style("<svg\n  viewBox='0 0 24 24'\n  stroke = \"currentColor\"><path d='M1 1'/></svg>"),
+			Style::Stroke
+		);
+		assert!(
+			inspect(r#"<svg viewBox="0 0 0 16"/>"#)
+				.unwrap_err()
+				.contains("positive")
+		);
+		assert!(
+			inspect(r#"<svg viewBox="0 0 16"/>"#)
+				.unwrap_err()
+				.contains("four numbers")
+		);
+		assert_eq!(inspect("<path/>").unwrap_err(), "no <svg> root");
+		assert!(
+			inspect("<svg viewBox='0 0 1 1'>")
+				.unwrap_err()
+				.starts_with("not XML")
+		);
 	}
 }

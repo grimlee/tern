@@ -36,7 +36,9 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.CorrectionInfo;
 import android.view.inputmethod.EditorInfo;
@@ -1122,6 +1124,16 @@ public final class StencilActivity extends NativeActivity {
             } else {
                 endPick();
             }
+        }
+    }
+
+    /** Called on the UI thread with the same preference as the native surface. */
+    public void setPreferredRefreshRate(float hz) {
+        Window window = getWindow();
+        WindowManager.LayoutParams params = window.getAttributes();
+        if (params.preferredRefreshRate != hz) {
+            params.preferredRefreshRate = hz;
+            window.setAttributes(params);
         }
     }
 

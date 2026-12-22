@@ -10,356 +10,356 @@
 @scope (.sq-browse) {
 	/* Data Browser tabs: shown once there are two. */
 	.kit-tabs.sq-br-tabs {
-	display: none;
-	flex: none;
-	align-items: flex-end;
-	gap: 2px;
-	height: 32px;
-	padding: 0 8px;
-	overflow-x: auto;
-	scrollbar-width: none;
-	box-shadow: inset 0 -1px 0 var(--l1);
-	&.on {
-		display: flex;
-	}
-}
-.sq-br-tabs .kit-tab-item {
-	display: flex;
-	align-items: center;
-	flex: 0 1 180px;
-	min-width: 90px;
-	height: 26px;
-}
-.sq-br-tabs .kit-tab.sq-br-tab {
-	position: relative;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	flex: 1;
-	min-width: 0;
-	height: 26px;
-	padding: 0 4px 0 10px;
-	border: none;
-	border-radius: 7px 7px 0 0;
-	font-size: 12px;
-	color: var(--t3);
-	cursor: default;
-	transition:
-		color 0.15s var(--ease),
-		background 0.15s var(--ease);
-	&:hover {
-		color: var(--t1);
-		background: var(--fill-2);
-		transition:
-			color 0s,
-			background 0s;
-	}
-	&.on {
-		color: var(--t1);
-		background: var(--bg-4);
-		/* controls-lint: allow document tab merging into its page */
-		box-shadow:
-			0 0 0 1px var(--l2),
-			0 1px 0 var(--bg-4);
-		transition: none;
-	}
-}
-.sq-br-tabs::part(icon) {
-	flex: none;
-	width: 13px;
-	height: 13px;
-}
-.sq-br-tabs::part(label) {
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.sq-br-tabs .kit-tab-close {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	flex: none;
-	width: 18px;
-	height: 18px;
-	border-radius: 5px;
-	color: var(--t4);
-	opacity: 0;
-	transition: opacity 0.15s var(--ease);
-	.ico {
-		width: 11px;
-		height: 11px;
-	}
-	.kit-tab-item:hover &,
-	.kit-tab-item:focus-within &,
-	.sq-br-tab.on + & {
-		opacity: 1;
-	}
-	&:hover {
-		color: var(--t1);
-		background: var(--fill-3);
-	}
-}
-
-/* Toolbar. */
-.sq-br-bar {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	height: 40px;
-	padding: 0 8px 0 10px;
-	box-shadow: inset 0 -1px 0 var(--l1);
-	overflow: hidden;
-}
-.sq-br-picker {
-	flex: 0 1 240px;
-	min-width: 120px;
-	margin-right: 4px;
-	.sel {
-		width: 100%;
-	}
-}
-.sq-br-new {
-	height: 26px;
-	gap: 6px;
-	padding: 0 8px 0 7px;
-	font-size: 12px;
-	color: var(--t2);
-	.ico {
-		width: 14px;
-		height: 14px;
-	}
-}
-.sq-br-more {
-	width: 18px;
-	margin: 0 0 0 -2px;
-	.ico {
-		width: 12px;
-		height: 12px;
-	}
-}
-.sq-br-bar [disabled] {
-	color: var(--t4);
-	pointer-events: none;
-}
-.sq-br-coltools {
-	display: flex;
-	align-items: center;
-	flex: 1 1 auto;
-	min-width: 0;
-	justify-content: flex-end;
-}
-
-/* Column bar (filled by the column tools). */
-.sq-br-colbar {
-	flex: none;
-	display: flex;
-	flex-direction: column;
-	&:empty {
 		display: none;
+		flex: none;
+		align-items: flex-end;
+		gap: 2px;
+		height: 32px;
+		padding: 0 8px;
+		overflow-x: auto;
+		scrollbar-width: none;
+		box-shadow: inset 0 -1px 0 var(--l1);
+		&.on {
+			display: flex;
+		}
 	}
-}
-
-/* Find & replace. */
-.sq-br-find {
-	flex: none;
-	padding: 6px 10px;
-	box-shadow: inset 0 -1px 0 var(--l1);
-	background: var(--fill-1);
-	animation: sq-br-in 0.22s var(--out);
-	&[hidden] {
-		display: none;
-	}
-}
-.sq-br-find > .ed-find {
-	position: static;
-	min-width: 0;
-	padding: 0;
-	border-radius: 0;
-	background: transparent;
-	backdrop-filter: none;
-	box-shadow: none;
-	animation: none;
-}
-@keyframes sq-br-in {
-	from {
-		opacity: 0;
-		transform: translateY(-4px);
-	}
-	to {
-		opacity: 1;
-		transform: none;
-	}
-}
-
-/* Grids (one per tab) and the state card over them. */
-.sq-br-body {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	display: flex;
-}
-.sq-br-grid {
-	/* the selection vocabulary on the grid: a selected column's head takes the row heads' tint, the
-	   current cell the house ring drawn inside its box, the editor the same ring under the one
-	   shadow of what floats */
-	&.gr .gr-h.on {
-		background: var(--fill-3);
-	}
-	&.gr.focused .gr-c.cur::after {
-		box-shadow:
-			inset 0 0 0 1px var(--accent),
-			inset 0 0 0 3px var(--accent-border);
-	}
-	.gr-ed,
-	.gr-ed:focus-visible {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border),
-			var(--pop-shadow);
-	}
-	/* The Data Browser font (settings: browse_font, browse_font_size) on every
-     cell kind; per-cell format fonts stay inline over it. */
-	.gr-c,
-	.gr-c.num,
-	.gr-c.binary,
-	.gr-ed {
-		font-size: var(--sq-cell-size);
-	}
-}
-.sq-own-font .gr-c,
-.sq-own-font .gr-c.num,
-.sq-own-font .gr-c.binary,
-.sq-own-font .gr-ed {
-	font-family: var(--sq-cell-font);
-}
-.sq-br-grid[hidden] {
-	display: none;
-}
-.sq-br-state {
-	display: none;
-	position: absolute;
-	inset: 30px 0 0;
-	z-index: 5;
-	align-items: center;
-	justify-content: center;
-	pointer-events: none;
-	&.on {
+	.sq-br-tabs .kit-tab-item {
 		display: flex;
+		align-items: center;
+		flex: 0 1 180px;
+		min-width: 90px;
+		height: 26px;
 	}
-	.sq-empty {
-		pointer-events: auto;
-		animation: sq-br-in 0.3s var(--out);
-	}
-}
-.sq-br-error {
-	max-width: 520px;
-	&::part(title) {
-		color: var(--t1);
-	}
-	&::part(icon) {
-		color: var(--bad);
-		background: var(--bad-tint);
-		box-shadow: 0 0 0 6px var(--bad-border);
-	}
-}
-.sq-br-msg {
-	max-width: 480px;
-	margin: 4px 0;
-	padding: 8px 10px;
-	border-radius: 8px;
-	font-size: 12px;
-	line-height: 1.45;
-	white-space: pre-wrap;
-	color: var(--bad-ink);
-	background: var(--bad-tint);
-	box-shadow: inset 0 0 0 1px var(--bad-border);
-	user-select: text;
-}
-
-/* The inline editor's value list (foreign keys, completion). */
-.sq-br-list {
-	display: flex;
-	flex-direction: column;
-	min-width: 160px;
-	max-width: 360px;
-	max-height: 220px;
-	margin-top: 4px;
-	padding: 4px;
-	overflow-y: auto;
-	border-radius: 10px;
-	/* it follows the typing in the cell's editor, so it is there on the key: the popover glass, no arrival */
-	background: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	box-shadow: var(--pop-shadow);
-}
-.sq-br-opt {
-	flex: none;
-	height: 24px;
-	padding: 0 8px;
-	border-radius: 6px;
-	font: 12.5px/24px var(--sans);
-	color: var(--t1);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	&:hover {
-		background: var(--fill-2);
-	}
-	&.on {
-		color: var(--t1);
-		background: var(--row-cur);
-	}
-	&.null {
-		font-style: italic;
+	.sq-br-tabs .kit-tab.sq-br-tab {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex: 1;
+		min-width: 0;
+		height: 26px;
+		padding: 0 4px 0 10px;
+		border: none;
+		border-radius: 7px 7px 0 0;
+		font-size: 12px;
 		color: var(--t3);
+		cursor: default;
+		transition:
+			color 0.15s var(--ease),
+			background 0.15s var(--ease);
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+			transition:
+				color 0s,
+				background 0s;
+		}
+		&.on {
+			color: var(--t1);
+			background: var(--bg-4);
+			/* controls-lint: allow document tab merging into its page */
+			box-shadow:
+				0 0 0 1px var(--l2),
+				0 1px 0 var(--bg-4);
+			transition: none;
+		}
 	}
-}
-
-/* Foot: pages, record label, go to row, statistics. */
-.sq-br-foot {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	height: 32px;
-	padding: 0 8px;
-	box-shadow: inset 0 1px 0 var(--l1);
-	font-size: 12px;
-	color: var(--t3);
-	&::part(nav) {
-		width: 24px;
-		height: 24px;
-	}
-	&::part(nav-icon) {
+	.sq-br-tabs::part(icon) {
+		flex: none;
 		width: 13px;
 		height: 13px;
 	}
-	&:not(.can-nav)::part(nav) {
+	.sq-br-tabs::part(label) {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.sq-br-tabs .kit-tab-close {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex: none;
+		width: 18px;
+		height: 18px;
+		border-radius: 5px;
+		color: var(--t4);
+		opacity: 0;
+		transition: opacity 0.15s var(--ease);
+		.ico {
+			width: 11px;
+			height: 11px;
+		}
+		.kit-tab-item:hover &,
+		.kit-tab-item:focus-within &,
+		.sq-br-tab.on + & {
+			opacity: 1;
+		}
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-3);
+		}
+	}
+
+	/* Toolbar. */
+	.sq-br-bar {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		height: 40px;
+		padding: 0 8px 0 10px;
+		box-shadow: inset 0 -1px 0 var(--l1);
+		overflow: hidden;
+	}
+	.sq-br-picker {
+		flex: 0 1 240px;
+		min-width: 120px;
+		margin-right: 4px;
+		.sel {
+			width: 100%;
+		}
+	}
+	.sq-br-new {
+		height: 26px;
+		gap: 6px;
+		padding: 0 8px 0 7px;
+		font-size: 12px;
+		color: var(--t2);
+		.ico {
+			width: 14px;
+			height: 14px;
+		}
+	}
+	.sq-br-more {
+		width: 18px;
+		margin: 0 0 0 -2px;
+		.ico {
+			width: 12px;
+			height: 12px;
+		}
+	}
+	.sq-br-bar [disabled] {
 		color: var(--t4);
 		pointer-events: none;
 	}
-}
-.sq-br-foot::part(label) {
-	justify-content: center;
-	min-width: 120px;
-	padding: 0 6px;
-	text-align: center;
-	font-size: 11.5px;
-	font-variant-numeric: tabular-nums;
-	color: var(--t2);
-	white-space: nowrap;
-}
-.sq-br-foot::part(goto) {
-	display: flex;
-	width: 96px;
-	margin-left: 8px;
-}
-.sq-br-foot::part(field) {
-	flex: 1;
-}
+	.sq-br-coltools {
+		display: flex;
+		align-items: center;
+		flex: 1 1 auto;
+		min-width: 0;
+		justify-content: flex-end;
+	}
+
+	/* Column bar (filled by the column tools). */
+	.sq-br-colbar {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		&:empty {
+			display: none;
+		}
+	}
+
+	/* Find & replace. */
+	.sq-br-find {
+		flex: none;
+		padding: 6px 10px;
+		box-shadow: inset 0 -1px 0 var(--l1);
+		background: var(--fill-1);
+		animation: sq-br-in 0.22s var(--out);
+		&[hidden] {
+			display: none;
+		}
+	}
+	.sq-br-find > .ed-find {
+		position: static;
+		min-width: 0;
+		padding: 0;
+		border-radius: 0;
+		background: transparent;
+		backdrop-filter: none;
+		box-shadow: none;
+		animation: none;
+	}
+	@keyframes sq-br-in {
+		from {
+			opacity: 0;
+			transform: translateY(-4px);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+
+	/* Grids (one per tab) and the state card over them. */
+	.sq-br-body {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		display: flex;
+	}
+	.sq-br-grid {
+		/* the selection vocabulary on the grid: a selected column's head takes the row heads' tint, the
+	   current cell the house ring drawn inside its box, the editor the same ring under the one
+	   shadow of what floats */
+		&.gr .gr-h.on {
+			background: var(--fill-3);
+		}
+		&.gr.focused .gr-c.cur::after {
+			box-shadow:
+				inset 0 0 0 1px var(--accent),
+				inset 0 0 0 3px var(--accent-border);
+		}
+		.gr-ed,
+		.gr-ed:focus-visible {
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border),
+				var(--pop-shadow);
+		}
+		/* The Data Browser font (settings: browse_font, browse_font_size) on every
+     cell kind; per-cell format fonts stay inline over it. */
+		.gr-c,
+		.gr-c.num,
+		.gr-c.binary,
+		.gr-ed {
+			font-size: var(--sq-cell-size);
+		}
+	}
+	.sq-own-font .gr-c,
+	.sq-own-font .gr-c.num,
+	.sq-own-font .gr-c.binary,
+	.sq-own-font .gr-ed {
+		font-family: var(--sq-cell-font);
+	}
+	.sq-br-grid[hidden] {
+		display: none;
+	}
+	.sq-br-state {
+		display: none;
+		position: absolute;
+		inset: 30px 0 0;
+		z-index: 5;
+		align-items: center;
+		justify-content: center;
+		pointer-events: none;
+		&.on {
+			display: flex;
+		}
+		.sq-empty {
+			pointer-events: auto;
+			animation: sq-br-in 0.3s var(--out);
+		}
+	}
+	.sq-br-error {
+		max-width: 520px;
+		&::part(title) {
+			color: var(--t1);
+		}
+		&::part(icon) {
+			color: var(--bad);
+			background: var(--bad-tint);
+			box-shadow: 0 0 0 6px var(--bad-border);
+		}
+	}
+	.sq-br-msg {
+		max-width: 480px;
+		margin: 4px 0;
+		padding: 8px 10px;
+		border-radius: 8px;
+		font-size: 12px;
+		line-height: 1.45;
+		white-space: pre-wrap;
+		color: var(--bad-ink);
+		background: var(--bad-tint);
+		box-shadow: inset 0 0 0 1px var(--bad-border);
+		user-select: text;
+	}
+
+	/* The inline editor's value list (foreign keys, completion). */
+	.sq-br-list {
+		display: flex;
+		flex-direction: column;
+		min-width: 160px;
+		max-width: 360px;
+		max-height: 220px;
+		margin-top: 4px;
+		padding: 4px;
+		overflow-y: auto;
+		border-radius: 10px;
+		/* it follows the typing in the cell's editor, so it is there on the key: the popover glass, no arrival */
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--pop-shadow);
+	}
+	.sq-br-opt {
+		flex: none;
+		height: 24px;
+		padding: 0 8px;
+		border-radius: 6px;
+		font: 12.5px/24px var(--sans);
+		color: var(--t1);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		&:hover {
+			background: var(--fill-2);
+		}
+		&.on {
+			color: var(--t1);
+			background: var(--row-cur);
+		}
+		&.null {
+			font-style: italic;
+			color: var(--t3);
+		}
+	}
+
+	/* Foot: pages, record label, go to row, statistics. */
+	.sq-br-foot {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		height: 32px;
+		padding: 0 8px;
+		box-shadow: inset 0 1px 0 var(--l1);
+		font-size: 12px;
+		color: var(--t3);
+		&::part(nav) {
+			width: 24px;
+			height: 24px;
+		}
+		&::part(nav-icon) {
+			width: 13px;
+			height: 13px;
+		}
+		&:not(.can-nav)::part(nav) {
+			color: var(--t4);
+			pointer-events: none;
+		}
+	}
+	.sq-br-foot::part(label) {
+		justify-content: center;
+		min-width: 120px;
+		padding: 0 6px;
+		text-align: center;
+		font-size: 11.5px;
+		font-variant-numeric: tabular-nums;
+		color: var(--t2);
+		white-space: nowrap;
+	}
+	.sq-br-foot::part(goto) {
+		display: flex;
+		width: 96px;
+		margin-left: 8px;
+	}
+	.sq-br-foot::part(field) {
+		flex: 1;
+	}
 	.sq-br-foot::part(stats) {
 		display: none;
 		padding: 0 4px;

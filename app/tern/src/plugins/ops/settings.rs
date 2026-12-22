@@ -494,9 +494,11 @@ pub fn set_many(app: &mut Tern, changes: &Map<String, Value>) -> Result<(), Stri
 		|| old.keymap_prefix != next.keymap_prefix
 		|| old.swap_ctrl_cmd != next.swap_ctrl_cmd;
 	if keys {
-		let (_, mut errors) = crate::view::keymap::Keymap::new(&next, &[]);
+		let (_, mut errors) =
+			crate::view::keymap::Keymap::new(&next, &crate::plugins::PluginKeys::default());
 		if !errors.is_empty() {
-			let (_, previous) = crate::view::keymap::Keymap::new(old, &[]);
+			let (_, previous) =
+				crate::view::keymap::Keymap::new(old, &crate::plugins::PluginKeys::default());
 			errors.retain(|error| !previous.contains(error));
 			if !errors.is_empty() {
 				return Err(errors.join("; "));

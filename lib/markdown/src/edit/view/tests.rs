@@ -14,8 +14,8 @@ use crate::{
 	edit::{
 		MarkType,
 		builder::{
-			Built, Child, a, block, blockquote, br, callout, code, doc_, em, h, h1, hr, img,
-			inline_math, li, p, pre, pre_info, strike, strong, task, td, th, ul,
+			Built, Child, a, block, blockquote, br, callout, code, doc_, em, h, h1, hr, html_block,
+			img, inline_math, li, p, pre, pre_info, strike, strong, task, td, th, ul,
 		},
 		commands::Dir,
 		model::{Attrs, Fragment, Mark, MarkSet, Node, NodeType, Slice},
@@ -952,6 +952,92 @@ fn host_views_draw_figures_as_units_and_highlight_code() {
 	view.destroy(&mut ui, &mut views);
 	assert_eq!(views.destroyed, 2);
 	assert!(!ui.contains(root));
+}
+
+/// Host views claiming an HTML block by its content: one opening with
+/// `<img` is drawn as a `figure.pic`, any other is left to the default DOM.
+struct Pictures {
+	/// Whether [`NodeViews::claims`] is answered (a host that does not opt
+	/// in keeps the default's never).
+	claim:   bool,
+	/// Nodes offered to [`NodeViews::render`].
+	offered: usize,
+}
+
+impl Pictures {
+	/// Whether `node` is an HTML block of a picture.
+	fn is_picture(node: &Node) -> bool {
+		node.kind() == NodeType::HtmlBlock && node.text_content().starts_with("<img")
+	}
+}
+
+impl NodeViews for Pictures {
+	fn render(&mut self, ui: &mut Document, node: &Node) -> Option<NodeView> {
+		self.offered += 1;
+		if !Self::is_picture(node) {
+			return None;
+		}
+		let fig = ui.create(Tag::Figure);
+		ui.add_class(fig, "pic");
+		Some(NodeView { dom: fig, content_dom: None })
+	}
+
+	fn update(&mut self, _ui: &mut Document, _view: &NodeView, node: &Node) -> bool {
+		Self::is_picture(node)
+	}
+
+	fn claims(&mut self, node: &Node) -> bool {
+		self.claim && Self::is_picture(node)
+	}
+}
+
+/// Whether the block at `pos` is drawn by the host (`figure.pic`).
+fn is_pic(ui: &Document, view: &DocView, pos: usize) -> bool {
+	view
+		.node_dom(pos)
+		.is_some_and(|dom| ui.has_class(dom, "pic"))
+}
+
+#[test]
+fn a_declined_block_is_offered_again_when_the_host_claims_its_new_content() {
+	let at = p!["a"].node().node_size();
+	let with = |html: &str| doc_![p!["a"], html_block(html)].node().clone();
+	let (mut ui, mut view) = mount();
+	let mut views = Pictures { claim: true, offered: 0 };
+	view.update(&mut ui, &with("<!-- note -->"), &mut views);
+	assert!(!is_pic(&ui, &view, at));
+
+	view.update(&mut ui, &with("<img src=\"a.png\">"), &mut views);
+	assert!(is_pic(&ui, &view, at), "the claimed content draws through the host");
+
+	view.update(&mut ui, &with("<!-- again -->"), &mut views);
+	assert!(!is_pic(&ui, &view, at), "content the host declines is the default DOM again");
+	ui.update(0.0);
+	let dom = view.node_dom(at).expect("drawn");
+	assert_eq!(dom_text(&ui, dom), "<!-- again -->");
+}
+
+#[test]
+fn a_host_that_does_not_claim_is_not_asked_again_when_a_block_changes() {
+	let at = p!["a"].node().node_size();
+	let with = |para: &str, html: &str| doc_![p![para], html_block(html)].node().clone();
+	let (mut ui, mut view) = mount();
+	let mut views = Pictures { claim: false, offered: 0 };
+	view.update(&mut ui, &with("a", "<!-- note -->"), &mut views);
+	let drawn = views.offered;
+	view.update(&mut ui, &with("ab", "<!-- note -->"), &mut views);
+	view.update(&mut ui, &with("ab", "<img src=\"a.png\">"), &mut views);
+	assert_eq!(views.offered, drawn, "no node is offered again");
+	assert!(!is_pic(&ui, &view, at));
+
+	// Opted in, a typed paragraph is still not offered: only a node the
+	// host claims is.
+	let mut views = Pictures { claim: true, offered: 0 };
+	let (mut ui, mut view) = mount();
+	view.update(&mut ui, &with("a", "<!-- note -->"), &mut views);
+	let drawn = views.offered;
+	view.update(&mut ui, &with("ab", "<!-- note -->"), &mut views);
+	assert_eq!(views.offered, drawn);
 }
 
 /// Host views drawing inline math as a box shorter than the line (as a

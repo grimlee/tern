@@ -9,80 +9,80 @@
 @scope (.tn-up) {
 	:scope {
 		position: relative;
-	display: none;
-	flex: none;
-	align-items: center;
-	gap: 6px;
-	height: 24px;
-	padding: 0 10px 0 8px;
-	border-radius: var(--ctl-r-sm);
-	font-size: 12px;
-	font-weight: 500;
-	letter-spacing: -0.003em;
-	white-space: nowrap;
-	color: var(--accent-ink);
-	background: var(--accent-tint);
-	-webkit-app-region: no-drag;
-	transition:
-		background 0.15s var(--ease),
-		transform 0.3s var(--out);
-	.ico {
-		position: relative;
-		width: 13px;
-		height: 13px;
-	}
-	.lbl {
-		position: relative;
-	}
-	&:hover {
-		background: var(--accent-tint-strong);
+		display: none;
+		flex: none;
+		align-items: center;
+		gap: 6px;
+		height: 24px;
+		padding: 0 10px 0 8px;
+		border-radius: var(--ctl-r-sm);
+		font-size: 12px;
+		font-weight: 500;
+		letter-spacing: -0.003em;
+		white-space: nowrap;
+		color: var(--accent-ink);
+		background: var(--accent-tint);
+		-webkit-app-region: no-drag;
 		transition:
-			background 0s,
+			background 0.15s var(--ease),
 			transform 0.3s var(--out);
-	}
-	&:active {
-		background: var(--accent-tint-strong);
-		transition: transform 0.1s var(--out);
-	}
-	&:focus-visible {
-		outline: none;
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-	html.tn-update & {
-		display: inline-flex;
-		animation: tnUpIn 0.4s var(--out);
-	}
-	/* living color: an accent/live field drifts through the chip once as it
-	   arrives (.arrive, update.rs), then fades out, leaving the flat tint. */
-	.tn-up-fx {
-		position: absolute;
-		inset: 0;
-		border-radius: inherit;
-		pointer-events: none;
-		opacity: 0;
-		background-image: color-field(
-			anchor(var(--accent-ring), 10% 50%, 72px, 14% 20%, 0.9 0.7, 0 0),
-			anchor(var(--live-tint-strong), 58% 50%, 64px, 16% 25%, 0.7 1, 1.5 2),
-			anchor(var(--accent-tint-strong), 100% 50%, 64px, 10% 20%, 1.1 0.6, 3 1)
-		);
-		-stencil-time: 1.6s;
-	}
-	&.arrive {
-		.tn-up-fx {
-			animation: tnUpField 1.6s var(--out) both;
+		.ico {
+			position: relative;
+			width: 13px;
+			height: 13px;
 		}
-		/* the words resolve from blur once the material is in */
 		.lbl {
-			-stencil-text-effect: reveal;
-			-stencil-text-scale: 0.96 0.96;
-			-stencil-text-blur: 4px;
-			-stencil-text-stagger: 0.03;
-			-stencil-text-duration: 360ms;
-			animation: tnUpSay 0.7s linear 0.12s both;
+			position: relative;
 		}
-	}
+		&:hover {
+			background: var(--accent-tint-strong);
+			transition:
+				background 0s,
+				transform 0.3s var(--out);
+		}
+		&:active {
+			background: var(--accent-tint-strong);
+			transition: transform 0.1s var(--out);
+		}
+		&:focus-visible {
+			outline: none;
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+		html.tn-update & {
+			display: inline-flex;
+			animation: tnUpIn 0.4s var(--out);
+		}
+		/* living color: an accent/live field drifts through the chip once as it
+	   arrives (.arrive, update.rs), then fades out, leaving the flat tint. */
+		.tn-up-fx {
+			position: absolute;
+			inset: 0;
+			border-radius: inherit;
+			pointer-events: none;
+			opacity: 0;
+			background-image: color-field(
+				anchor(var(--accent-ring), 10% 50%, 72px, 14% 20%, 0.9 0.7, 0 0),
+				anchor(var(--live-tint-strong), 58% 50%, 64px, 16% 25%, 0.7 1, 1.5 2),
+				anchor(var(--accent-tint-strong), 100% 50%, 64px, 10% 20%, 1.1 0.6, 3 1)
+			);
+			-stencil-time: 1.6s;
+		}
+		&.arrive {
+			.tn-up-fx {
+				animation: tnUpField 1.6s var(--out) both;
+			}
+			/* the words resolve from blur once the material is in */
+			.lbl {
+				-stencil-text-effect: reveal;
+				-stencil-text-scale: 0.96 0.96;
+				-stencil-text-blur: 4px;
+				-stencil-text-stagger: 0.03;
+				-stencil-text-duration: 360ms;
+				animation: tnUpSay 0.7s linear 0.12s both;
+			}
+		}
 	}
 }
 @keyframes tnUpIn {
@@ -123,37 +123,37 @@
 /* ---------- where each chrome keeps it */
 @scope (#tabbar) {
 	:scope .tn-up {
-	margin: 0 4px;
-	html.lay-rail & {
-		align-self: flex-start;
-		margin: 10px 0 0 2px;
-	}
-	html.lay-float & {
-		height: 22px;
-		margin: 0 2px 0 6px;
-	}
-	html.lay-studio & {
-		margin: 0 2px 0 6px;
-	}
+		margin: 0 4px;
+		html.lay-rail & {
+			align-self: flex-start;
+			margin: 10px 0 0 2px;
+		}
+		html.lay-float & {
+			height: 22px;
+			margin: 0 2px 0 6px;
+		}
+		html.lay-studio & {
+			margin: 0 2px 0 6px;
+		}
 	}
 }
 /* the vertical tab column's foot: rail and studio, whose tab bar shrinks
    to the column's head row with vertical tabs, too narrow for it */
 @scope (html.tn-update) {
 	:scope {
-	#sidebar .tn-up {
-		display: none;
-	}
-	&.tabs-v:is(.lay-rail, .lay-studio) {
-		#tabbar .tn-up {
+		#sidebar .tn-up {
 			display: none;
 		}
-		#sidebar .tn-up {
-			display: inline-flex;
-			align-self: flex-start;
-			margin: 8px 0 0 4px;
+		&.tabs-v:is(.lay-rail, .lay-studio) {
+			#tabbar .tn-up {
+				display: none;
+			}
+			#sidebar .tn-up {
+				display: inline-flex;
+				align-self: flex-start;
+				margin: 8px 0 0 4px;
+			}
 		}
-	}
 	}
 }
 

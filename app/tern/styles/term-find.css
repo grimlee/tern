@@ -30,109 +30,109 @@
 
 @scope (html.tn-phone) {
 	:scope {
-	.tn-find {
-		position: fixed;
-		z-index: 40;
-		top: auto;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		zoom: 1;
-		min-width: 0;
-		height: calc(var(--ph-find) + var(--tn-home));
-		margin: 0;
-		padding: 0 6px var(--tn-home) 12px;
-		justify-content: center;
-		gap: 0;
-		border-radius: 0;
-		background: var(--bg-2);
-		backdrop-filter: none;
-		box-shadow: 0 -1px 0 var(--l2);
-		transform: none;
-		transition: none;
-		animation: tnFindIn 0.22s var(--out);
-		.find-row {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) auto;
-			align-items: center;
-			column-gap: 6px;
-			height: var(--ph-find);
-		}
-		/* scrollback has nothing to replace, and the phone's own ↑ ↓ and Done
+		.tn-find {
+			position: fixed;
+			z-index: 40;
+			top: auto;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			zoom: 1;
+			min-width: 0;
+			height: calc(var(--ph-find) + var(--tn-home));
+			margin: 0;
+			padding: 0 6px var(--tn-home) 12px;
+			justify-content: center;
+			gap: 0;
+			border-radius: 0;
+			background: var(--bg-2);
+			backdrop-filter: none;
+			box-shadow: 0 -1px 0 var(--l2);
+			transform: none;
+			transition: none;
+			animation: tnFindIn 0.22s var(--out);
+			.find-row {
+				display: grid;
+				grid-template-columns: minmax(0, 1fr) auto;
+				align-items: center;
+				column-gap: 6px;
+				height: var(--ph-find);
+			}
+			/* scrollback has nothing to replace, and the phone's own ↑ ↓ and Done
 		   stand in for the options row */
-		.find-row[hidden],
-		.find-replace,
-		.find-opts {
-			display: none;
-		}
-		.find-search {
-			grid-row: 1;
-			grid-column: 1;
-			height: var(--tp-ctl);
-			gap: 8px;
-			padding: 0 100px 0 14px;
-			border-radius: var(--ctl-r-touch);
-			background: var(--bg-1);
-			box-shadow: inset 0 0 0 1px var(--l1);
-			&:focus-within {
-				box-shadow: inset 0 0 0 1px var(--accent-ring);
-			}
-			> .ico {
-				width: 16px;
-				height: 16px;
-				color: var(--t3);
-			}
-			.fld-x {
+			.find-row[hidden],
+			.find-replace,
+			.find-opts {
 				display: none;
 			}
-			.find-in {
-				font: var(--tp-text) var(--sans);
+			.find-search {
+				grid-row: 1;
+				grid-column: 1;
+				height: var(--tp-ctl);
+				gap: 8px;
+				padding: 0 100px 0 14px;
+				border-radius: var(--ctl-r-touch);
+				background: var(--bg-1);
+				box-shadow: inset 0 0 0 1px var(--l1);
+				&:focus-within {
+					box-shadow: inset 0 0 0 1px var(--accent-ring);
+				}
+				> .ico {
+					width: 16px;
+					height: 16px;
+					color: var(--t3);
+				}
+				.fld-x {
+					display: none;
+				}
+				.find-in {
+					font: var(--tp-text) var(--sans);
+				}
+			}
+			.find-count {
+				grid-row: 1;
+				grid-column: 1;
+				justify-self: end;
+				min-width: 0;
+				padding: 0 16px 0 0;
+				font: var(--tp-meta) var(--sans);
+				font-variant-numeric: tabular-nums;
+				color: var(--t3);
+				pointer-events: none;
+			}
+			.find-toggle,
+			.find-button {
+				display: none;
+			}
+			.tn-find-ph {
+				display: flex;
+				align-items: center;
+				gap: 4px;
 			}
 		}
-		.find-count {
-			grid-row: 1;
-			grid-column: 1;
-			justify-self: end;
-			min-width: 0;
-			padding: 0 16px 0 0;
-			font: var(--tp-meta) var(--sans);
-			font-variant-numeric: tabular-nums;
-			color: var(--t3);
-			pointer-events: none;
+		.tn-find-step {
+			display: grid;
+			place-items: center;
+			width: var(--tp-ctl);
+			height: var(--tp-ctl);
+			border-radius: 50%;
+			color: var(--t1);
+			background-color: var(--fill-2);
+			.ico {
+				width: 18px;
+				height: 18px;
+			}
+			&.down .ico {
+				transform: rotate(180deg);
+			}
 		}
-		.find-toggle,
-		.find-button {
-			display: none;
+		.tn-find-done {
+			height: var(--tp-ctl);
+			padding: 0 10px 0 8px;
+			font: 600 17px var(--sans);
+			color: var(--accent-ink);
+			-stencil-vibrancy: none;
 		}
-		.tn-find-ph {
-			display: flex;
-			align-items: center;
-			gap: 4px;
-		}
-	}
-	.tn-find-step {
-		display: grid;
-		place-items: center;
-		width: var(--tp-ctl);
-		height: var(--tp-ctl);
-		border-radius: 50%;
-		color: var(--t1);
-		background-color: var(--fill-2);
-		.ico {
-			width: 18px;
-			height: 18px;
-		}
-		&.down .ico {
-			transform: rotate(180deg);
-		}
-	}
-	.tn-find-done {
-		height: var(--tp-ctl);
-		padding: 0 10px 0 8px;
-		font: 600 17px var(--sans);
-		color: var(--accent-ink);
-		-stencil-vibrancy: none;
-	}
 	}
 }
 @keyframes tnFindIn {

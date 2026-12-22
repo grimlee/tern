@@ -11,6 +11,13 @@
 //! video and audio ([`crate::webview::media_page`], as on macOS), and
 //! everything else under the origin is refused. The app keeps seeing the
 //! `file:` URL it loaded.
+//!
+//! Other local pages load as their `file:` URLs, but `WebView2` reads one that
+//! names no encoding in the system's legacy one (windows-1252 under Western
+//! locales) unless it spots UTF-8 early in the file: an HTML file saved as
+//! UTF-8 without `<meta charset>` shows `·` as `Â·`. The same handler answers
+//! such a page's document request with its bytes as UTF-8 ([`unnamed_utf8`]),
+//! at the same URL.
 
 use std::{
 	fs::File,
@@ -32,6 +39,10 @@ use crate::WebViewId;
 /// viewer ask again for the rest, and a range is read on the window's
 /// thread.
 const PART: u64 = 2 << 20;
+
+/// The largest local page [`unnamed_utf8`] reads, on the window's thread; a
+/// bigger one loads as `WebView2` reads it.
+const PAGE_MAX: u64 = 8 << 20;
 
 /// The file a web view shows through its private origin.
 pub struct Scope {
@@ -71,6 +82,13 @@ pub enum Answer {
 		/// Its content type.
 		mime:  &'static str,
 	},
+	/// `200` with a local page's bytes, read as UTF-8 ([`unnamed_utf8`]).
+	Utf8 {
+		/// The bytes.
+		bytes: Vec<u8>,
+		/// Its content type, without a charset.
+		mime:  &'static str,
+	},
 	/// `416`: the range lies past the end of a file of this size.
 	Unsatisfiable(u64),
 	/// `404`: not the file, or it cannot be read.
@@ -102,6 +120,13 @@ impl Answer {
 				// SAFETY: copies the bytes into a new stream.
 				let body = unsafe { SHCreateMemStream(Some(&bytes)) };
 				(206, "Partial Content", headers, body)
+			},
+			Self::Utf8 { bytes, mime } => {
+				let headers =
+					format!("Content-Type: {mime}; charset=utf-8\r\nContent-Length: {}", bytes.len());
+				// SAFETY: copies the bytes into a new stream.
+				let body = unsafe { SHCreateMemStream(Some(&bytes)) };
+				(200, "OK", headers, body)
 			},
 			Self::Unsatisfiable(size) => {
 				(416, "Range Not Satisfiable", format!("Content-Range: bytes */{size}"), None)
@@ -225,6 +250,49 @@ impl Scope {
 			Some(Range::Unsatisfiable) => Answer::Unsatisfiable(size),
 		}
 	}
+}
+
+/// The answer to the document request for `file:` URL `url` when its page
+/// reads right only as UTF-8: an HTML or text file of at most [`PAGE_MAX`]
+/// bytes that is valid UTF-8 and names no encoding (no `<meta charset>`).
+/// `None` leaves the request to `WebView2`, which also honors a BOM.
+pub fn unnamed_utf8(url: &str) -> Option<Answer> {
+	use stencil_filetype::FileType;
+	let path = file_path(url)?;
+	let kind = FileType::from_name(path.file_name()?.as_encoded_bytes())?;
+	let mime = match kind {
+		FileType::Html => stencil_filetype::mime::TEXT_HTML,
+		FileType::PlainText => stencil_filetype::mime::TEXT_PLAIN,
+		_ => return None,
+	};
+	let mut file = File::open(&path).ok()?;
+	let size = file.metadata().ok()?.len();
+	if size > PAGE_MAX {
+		return None;
+	}
+	let mut bytes = Vec::with_capacity(usize::try_from(size).ok()?);
+	file.read_to_end(&mut bytes).ok()?;
+	let named = kind == FileType::Html && names_charset(&bytes);
+	(std::str::from_utf8(&bytes).is_ok() && !named).then_some(Answer::Utf8 { bytes, mime })
+}
+
+/// Whether `html` names its encoding: a `<meta charset>`, or a `<meta
+/// http-equiv>` whose Content-Type carries one.
+fn names_charset(html: &[u8]) -> bool {
+	let find = |hay: &[u8], needle: &[u8]| {
+		hay.windows(needle.len())
+			.position(|w| w.eq_ignore_ascii_case(needle))
+	};
+	let mut rest = html;
+	while let Some(at) = find(rest, b"<meta") {
+		let tag = &rest[at..];
+		let end = tag.iter().position(|&b| b == b'>').unwrap_or(tag.len());
+		if find(&tag[..end], b"charset").is_some() {
+			return true;
+		}
+		rest = &tag[end..];
+	}
+	false
 }
 
 /// `len` bytes of `path` from `start` (fewer at its end).
@@ -371,6 +439,33 @@ mod tests {
 			Scope::of(WebViewId(7), "file:///C:/site/index.html").is_none(),
 			"an HTML page loads as its file: URL, never served as a download"
 		);
+		let _ = std::fs::remove_dir_all(&dir);
+	}
+
+	#[test]
+	fn only_unnamed_utf8_pages_are_answered_as_utf8() {
+		let dir = std::env::temp_dir().join(format!("stencil-webfile-utf8-{}", std::process::id()));
+		std::fs::create_dir_all(&dir).expect("temp dir");
+		let url = |name: &str, bytes: &[u8]| {
+			std::fs::write(dir.join(name), bytes).expect("write");
+			format!("file:///{}", dir.join(name).to_string_lossy().replace('\\', "/"))
+		};
+		let page = "<!doctype html><p>a · b</p>".as_bytes();
+		assert!(matches!(
+			unnamed_utf8(&url("page.html", page)),
+			Some(Answer::Utf8 { ref bytes, mime: "text/html" }) if bytes == page
+		));
+		assert!(matches!(
+			unnamed_utf8(&url("note.txt", "a · b".as_bytes())),
+			Some(Answer::Utf8 { mime: "text/plain", .. })
+		));
+		let declared = url("declared.html", b"<META Charset=\"windows-1252\"><p>caf\xe9</p>");
+		assert!(unnamed_utf8(&declared).is_none(), "a page naming its encoding keeps it");
+		let equiv = r#"<meta http-equiv="Content-Type" content="text/html; charset=utf-8"><p>·</p>"#;
+		assert!(unnamed_utf8(&url("equiv.html", equiv.as_bytes())).is_none());
+		assert!(unnamed_utf8(&url("legacy.html", b"<p>caf\xe9</p>")).is_none(), "not UTF-8");
+		assert!(unnamed_utf8(&url("clip.mp4", b"0123")).is_none(), "not a page");
+		assert!(unnamed_utf8("https://example.com/page.html").is_none());
 		let _ = std::fs::remove_dir_all(&dir);
 	}
 }

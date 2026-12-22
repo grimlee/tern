@@ -60,12 +60,16 @@ pub(crate) fn note(ui: &mut UiDocument, el: NodeId) {
 	ui.ext::<Noted>().0.push(el);
 }
 
-/// Notes the Markdown links (`a[href]`) under `root`, a chunk just drawn.
+/// Notes the Markdown links (`a[href]`) under `root`, a chunk just drawn,
+/// but those the program claims (`a[data-claimed]`), which name no file.
 pub(crate) fn note_links(ui: &mut UiDocument, root: NodeId) {
 	let mut stack = vec![root];
 	let mut links = Vec::new();
 	while let Some(n) = stack.pop() {
-		if ui.node(n).tag() == Some(Tag::A) && ui.attr(n, "href").is_some() {
+		if ui.node(n).tag() == Some(Tag::A)
+			&& ui.attr(n, "href").is_some()
+			&& ui.attr(n, "data-claimed").is_none()
+		{
 			links.push(n);
 		}
 		stack.extend_from_slice(ui.children(n));
@@ -139,11 +143,14 @@ pub(crate) fn rebased(href: &str, base: &str) -> Option<String> {
 /// Joins the relative path links under `root` (`a[href]`, `href` spans
 /// `.sf-link[data-href]`) to directory `base` ([`rebased`]), so opening,
 /// [`sweep`]'s icons and previews read them from there; their text stays as
-/// written.
+/// written. A link the program claims (`a[data-claimed]`) stays as written: a
+/// scheme with a `.` (`com.example:open`) reads as a relative path here.
 pub(crate) fn rebase_links(ui: &mut UiDocument, root: NodeId, base: &str) {
 	let mut stack = vec![root];
 	while let Some(n) = stack.pop() {
-		let attr = if ui.node(n).tag() == Some(Tag::A) {
+		let attr = if ui.attr(n, "data-claimed").is_some() {
+			None
+		} else if ui.node(n).tag() == Some(Tag::A) {
 			Some("href")
 		} else if ui.has_class(n, "sf-link") {
 			Some("data-href")

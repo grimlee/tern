@@ -798,8 +798,8 @@ impl Document {
 		self.focus.as_deref()
 	}
 
-	/// How many `focus` ops left no `editor` or `input` focused (`null`, or
-	/// a node of another kind), unchanged focus included: each one ends the
+	/// How many `focus` ops left no `editor`, `input` or `otp` focused (`null`,
+	/// or a node of another kind), unchanged focus included: each one ends the
 	/// user's typing, so a host lowers a touch keyboard the program's field
 	/// raised. Increases with every such op, so a host compares instead of
 	/// draining.
@@ -1381,9 +1381,9 @@ impl Document {
 				} else {
 					Some(self.node_id(target)?)
 				};
-				let field = focus
-					.as_ref()
-					.is_some_and(|id| matches!(self.nodes[id].kind, Kind::Editor | Kind::Input));
+				let field = focus.as_ref().is_some_and(|id| {
+					matches!(self.nodes[id].kind, Kind::Editor | Kind::Input | Kind::Otp)
+				});
 				if !field {
 					self.unfocused += 1;
 				}

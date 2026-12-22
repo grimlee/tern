@@ -72,6 +72,6 @@ impl fmt::Display for Relay {
 
 impl Channel for Relay {
 	fn send(&mut self, line: &str) -> io::Result<String> {
-		self.client.control(line)
+		self.client.control(line, None)
 	}
 }

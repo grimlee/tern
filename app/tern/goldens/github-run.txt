@@ -1,0 +1,27 @@
+# Actions run pages in a GitHub block (fixtures: CI run #1234 of pull
+# request #91, failed in its test job; a Tern run in progress on main).
+# The run's summary: its jobs as cards, the test job's annotations, two
+# artifacts; then the failed test job, its failed step open on its log
+# (its groups folded, the error line marked); then a narrow pane, where the
+# jobs sidebar folds into a job menu; then the run still in progress.
+ready
+github fixtures "goldens/fixtures/github"
+github open "https://github.com/stencil-hq/tern/actions/runs/7000000001"
+github wait
+zoom
+shot github-run-summary
+github go "https://github.com/stencil-hq/tern/actions/runs/7000000001/job/8000000002"
+github wait
+shot github-run-job
+size 720 820
+shot github-run-narrow
+github go "https://github.com/stencil-hq/tern/actions/runs/7000000001"
+github wait
+shot github-run-narrow-summary
+size 1280 800
+github go "https://github.com/stencil-hq/tern/actions/runs/7000000002"
+github wait
+shot github-run-live
+github go "https://github.com/stencil-hq/tern/actions/runs/7000000002/job/8000000013"
+github wait
+shot github-run-live-job

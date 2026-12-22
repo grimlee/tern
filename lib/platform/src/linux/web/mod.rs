@@ -276,6 +276,11 @@ impl WebViews {
 		let Some(web) = self.find(id) else {
 			return;
 		};
+		if let Some(look) = look
+			&& web.present.borrow().look().offstage != look.offstage
+		{
+			web.with_page(|page| page.set_muted(look.offstage));
+		}
 		{
 			let mut present = web.present.borrow_mut();
 			present.place(rect, look, web.visible.get());

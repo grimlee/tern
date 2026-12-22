@@ -1,4 +1,4 @@
-# Intercepts typed ACP agent CLIs (`claude`, `codex`, `copilot`, `agy`) at
+# Intercepts typed ACP agent CLIs (`claude`, `codex`, `copilot`, `agy`, `vibe`) at
 # Enter so aliases, `command <cli>`, leading `VAR=val` / `env` prefixes, simple
 # wrapper functions and absolute paths open in Tern's ACP chat instead of
 # bypassing the shell functions in kitty.bash. Sourced by kitty.bash when
@@ -229,9 +229,11 @@ __tern_acp_resolve() {
 		__tern_acp_unquote "$tok"
 		cmd=$_tern_acp_word
 		case $cmd in
-			claude|codex|copilot|agy)
+			claude|codex|copilot|agy|vibe)
 				cli=$cmd
 				;;
+			# No `vibe` by path: the fallback would run the bare name PATH
+			# resolves, not the binary an explicit path names.
 			/*/claude|/*/codex|/*/copilot|/*/agy)
 				cli=${cmd##*/}
 				rewrote=1

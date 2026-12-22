@@ -20,7 +20,10 @@ use std::{
 	fs, io,
 	net::SocketAddr,
 	path::{Path, PathBuf},
-	sync::atomic::{AtomicU64, Ordering},
+	sync::{
+		Arc,
+		atomic::{AtomicU64, Ordering},
+	},
 };
 
 use parking_lot::Mutex;
@@ -36,78 +39,171 @@ const MOST: usize = 64;
 /// at, the most recent first.
 type Entries = Vec<(NodeId, SocketAddr)>;
 
+/// In-memory entries for one `direct_addresses` file and their monotonic
+/// revision.
+struct MemState {
+	/// Entries currently visible to this process.
+	entries: Entries,
+	/// Bumped on every mutation that changes `entries`.
+	version: u64,
+}
+
+/// Per-file in-memory state and serialised disk writer.
+struct FileState {
+	/// In-memory entries read/updated quickly without holding any disk lock.
+	mem:  Mutex<MemState>,
+	/// Highest revision flushed to disk; held across disk writes so concurrent
+	/// background flushes never write older snapshots over newer ones.
+	disk: Mutex<u64>,
+}
+
 /// Each file read so far.
-static FILES: Mutex<Option<HashMap<PathBuf, Entries>>> = Mutex::new(None);
+static FILES: Mutex<Option<HashMap<PathBuf, Arc<FileState>>>> = Mutex::new(None);
 
 /// The file that goes with the `known_hosts` at `known_hosts`.
 pub(super) fn beside(known_hosts: &Path) -> PathBuf {
 	known_hosts.with_file_name(FILE)
 }
 
-/// The direct address host `id` last answered at, as `file` remembers it.
+/// Returns the shared [`FileState`] for `file`, reading the file once on first
+/// use.
+fn state_of(file: &Path) -> Arc<FileState> {
+	let mut files = FILES.lock();
+	let map = files.get_or_insert_with(HashMap::new);
+	if let Some(state) = map.get(file) {
+		return Arc::clone(state);
+	}
+	let state = Arc::new(FileState {
+		mem:  Mutex::new(MemState { entries: read(file), version: 0 }),
+		disk: Mutex::new(0),
+	});
+	map.insert(file.to_path_buf(), Arc::clone(&state));
+	state
+}
+
+/// The direct address host `id` last answered at, as `file` remembers it in
+/// process memory without waiting on disk writes.
 pub(super) fn remembered(file: &Path, id: NodeId) -> Option<SocketAddr> {
-	with(file, |entries| {
-		let found = entries
-			.iter()
-			.find(|(at, _)| *at == id)
-			.map(|&(_, addr)| addr);
-		(found, false)
-	})
+	let state = state_of(file);
+	let mem = state.mem.lock();
+	mem.entries
+		.iter()
+		.find(|(at, _)| *at == id)
+		.map(|&(_, addr)| addr)
 }
 
 /// Remembers in `file` that host `id` answered directly at `addr`.
 /// Blocks (it writes the file when that changed what it says).
+#[cfg(test)]
 pub(super) fn remember(file: &Path, id: NodeId, addr: SocketAddr) {
-	with(file, |entries| {
-		if entries.first() == Some(&(id, addr)) {
-			return ((), false);
-		}
-		entries.retain(|(at, _)| *at != id);
-		entries.insert(0, (id, addr));
-		entries.truncate(MOST);
-		((), true)
-	});
+	if let Some((state, version)) = mutate(file, |entries| apply_remember(entries, id, addr)) {
+		flush(file, &state, version);
+	}
+}
+
+/// Updates process memory immediately so all callers see `addr` for `id`, and
+/// writes the updated snapshot to `file` on the background pool.
+pub(super) fn remember_in_background(file: &Path, id: NodeId, addr: SocketAddr) {
+	if let Some((state, version)) = mutate(file, |entries| apply_remember(entries, id, addr)) {
+		schedule_flush(file, state, version);
+	}
 }
 
 /// Forgets in `file` the direct address of host `id` (a dial to it failed,
 /// or lost to the relay). Blocks (it writes the file when it held one).
+#[cfg(test)]
 pub(super) fn forget(file: &Path, id: NodeId) {
-	with(file, |entries| {
-		let before = entries.len();
-		entries.retain(|(at, _)| *at != id);
-		((), entries.len() != before)
-	});
+	if let Some((state, version)) = mutate(file, |entries| apply_forget(entries, id)) {
+		flush(file, &state, version);
+	}
+}
+
+/// Forgets `id`'s direct address in process memory immediately so every link in
+/// the process sees the removal at once, and persists the update to `file` in
+/// the background.
+pub(super) fn forget_in_background(file: &Path, id: NodeId) {
+	if let Some((state, version)) = mutate(file, |entries| apply_forget(entries, id)) {
+		schedule_flush(file, state, version);
+	}
 }
 
 /// Moves in `file` the direct address of host `old` to `new` (the host's
 /// new key, which the old one vouched for), in its place; one `new` had
 /// already goes. Blocks (it writes the file when it held `old`'s).
 pub(super) fn rekey(file: &Path, old: NodeId, new: NodeId) {
-	with(file, |entries| {
+	if let Some((state, version)) = mutate(file, |entries| {
 		let Some(at) = entries.iter().position(|(id, _)| *id == old) else {
-			return ((), false);
+			return false;
 		};
 		entries[at].0 = new;
 		let mut kept = false;
 		entries.retain(|(id, _)| *id != new || !std::mem::replace(&mut kept, true));
-		((), true)
-	});
+		true
+	}) {
+		flush(file, &state, version);
+	}
 }
 
-/// Runs `change` on `file`'s entries (read on first use), writing them back
-/// when it says they changed. The lock is held throughout, so writes to a
-/// file land in the order they were made.
-fn with<T>(file: &Path, change: impl FnOnce(&mut Entries) -> (T, bool)) -> T {
-	let mut files = FILES.lock();
-	let entries = files
-		.get_or_insert_with(HashMap::new)
-		.entry(file.to_path_buf())
-		.or_insert_with(|| read(file));
-	let (out, changed) = change(entries);
-	if changed && let Err(error) = write(file, entries) {
-		tracing::debug!(path = %file.display(), error = %error, "cannot save the direct addresses");
+fn apply_remember(entries: &mut Entries, id: NodeId, addr: SocketAddr) -> bool {
+	if entries.first() == Some(&(id, addr)) {
+		return false;
 	}
-	out
+	entries.retain(|(at, _)| *at != id);
+	entries.insert(0, (id, addr));
+	entries.truncate(MOST);
+	true
+}
+
+fn apply_forget(entries: &mut Entries, id: NodeId) -> bool {
+	let before = entries.len();
+	entries.retain(|(at, _)| *at != id);
+	entries.len() != before
+}
+
+/// Applies `change` to `file`'s in-memory entries under its memory lock alone,
+/// returning `Some((state, version))` when a background/sync flush is needed.
+fn mutate(file: &Path, change: impl FnOnce(&mut Entries) -> bool) -> Option<(Arc<FileState>, u64)> {
+	let state = state_of(file);
+	let mut mem = state.mem.lock();
+	if !change(&mut mem.entries) {
+		return None;
+	}
+	mem.version = mem.version.saturating_add(1);
+	let version = mem.version;
+	drop(mem);
+	Some((state, version))
+}
+
+/// Schedules an ordered disk flush for `file` up to at least `target`.
+fn schedule_flush(file: &Path, state: Arc<FileState>, target: u64) {
+	let path = file.to_path_buf();
+	if let Err(error) = stencil_thread::blocking::run(stencil_thread::Qos::Background, move || {
+		flush(&path, &state, target);
+	}) {
+		tracing::debug!(path = %file.display(), %error, "cannot schedule direct address write");
+	}
+}
+
+/// Serialises writes to `file` and skips superseded snapshots so out-of-order
+/// flushes can never overwrite newer in-memory state.
+fn flush(file: &Path, state: &FileState, target: u64) {
+	let mut written = state.disk.lock();
+	if *written >= target {
+		return;
+	}
+	let (snapshot, version) = {
+		let mem = state.mem.lock();
+		if *written >= mem.version {
+			return;
+		}
+		(mem.entries.clone(), mem.version)
+	};
+	match write(file, &snapshot) {
+		Ok(()) => *written = version,
+		Err(error) => {
+			tracing::debug!(path = %file.display(), error = %error, "cannot save the direct addresses");
+		},
+	}
 }
 
 /// What `file` says: nothing when it is missing or unreadable.
@@ -202,5 +298,41 @@ mod tests {
 		remember(&file, host(3), addr(3));
 		rekey(&file, old, new);
 		assert_eq!(read(&file), vec![(host(3), addr(3)), (new, addr(2))]);
+	}
+
+	/// Background updates change process memory immediately without waiting on
+	/// disk writes, and queued flushes settle on the latest snapshot.
+	#[test]
+	fn background_updates_are_immediately_visible_and_flush_in_order() {
+		let dir = tempfile::tempdir().expect("tmp");
+		let file = beside(&dir.path().join("known_hosts"));
+		let id = host(9);
+		remember(&file, id, addr(10));
+
+		// Hold the per-file disk lock to simulate a slow disk write while
+		// foreground readers and mutations run without blocking.
+		let state = state_of(&file);
+		let disk_guard = state.disk.lock();
+		forget_in_background(&file, id);
+		assert_eq!(remembered(&file, id), None, "in-memory forget is immediate while disk stalls");
+
+		remember_in_background(&file, id, addr(20));
+		assert_eq!(
+			remembered(&file, id),
+			Some(addr(20)),
+			"subsequent background remember is immediately visible"
+		);
+		let target_version = state.mem.lock().version;
+		drop(disk_guard);
+
+		let limit = std::time::Instant::now() + std::time::Duration::from_secs(2);
+		loop {
+			if *state.disk.lock() >= target_version {
+				break;
+			}
+			assert!(std::time::Instant::now() < limit, "background flush timed out");
+			std::thread::sleep(std::time::Duration::from_millis(10));
+		}
+		assert_eq!(read(&file), vec![(id, addr(20))]);
 	}
 }

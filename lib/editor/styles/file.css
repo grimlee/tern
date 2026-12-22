@@ -5,1024 +5,1022 @@
    terminals and files read as one surface. */
 
 @scope (.ed, .ed-info, .ed-compare, .ed-docx, .ed-diagram) {
-:scope.ed {
-	--ed-bar-h: 34px;
-	position: relative;
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-	min-height: 0;
-	background: var(--bg-3);
-	color: var(--tv-fg);
-}
+	:scope.ed {
+		--ed-bar-h: 34px;
+		position: relative;
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+		background: var(--bg-3);
+		color: var(--tv-fg);
+	}
 
-/* ---------- toolbar */
-/* One line that never overlaps and never drops the mode control or ⋯. As
+	/* ---------- toolbar */
+	/* One line that never overlaps and never drops the mode control or ⋯. As
    the bar narrows (file/fit.rs measures it and sets the steps): folder
    crumbs give way from the middle, the facts hide (.no-facts), the last
    folder gives way, back/forward hide (.no-nav), the mode control folds into
    one toggle (.compact-mode), and the file name ellipsizes last. */
-.ed-bar {
-	flex: none;
-	display: flex;
-	flex-wrap: nowrap;
-	align-items: center;
-	gap: 4px;
-	height: var(--ed-bar-h);
-	padding: 0 6px 0 8px;
-	overflow: hidden;
-	box-shadow: inset 0 -1px 0 var(--l1);
-	font-size: 13px;
-	color: var(--t2);
-	min-width: 0;
-}
-.ed-bar {
-	.kit-toolbar-lead,
-	.kit-toolbar-title,
-	.kit-toolbar-actions,
-	.kit-toolbar-menu,
-	.kit-toolbar-lead > span {
+	.ed-bar {
+		flex: none;
 		display: flex;
+		flex-wrap: nowrap;
 		align-items: center;
 		gap: 4px;
+		height: var(--ed-bar-h);
+		padding: 0 6px 0 8px;
+		overflow: hidden;
+		box-shadow: inset 0 -1px 0 var(--l1);
+		font-size: 13px;
+		color: var(--t2);
 		min-width: 0;
 	}
-	.kit-toolbar-lead,
-	.kit-toolbar-actions,
-	.kit-toolbar-menu {
+	.ed-bar {
+		.kit-toolbar-lead,
+		.kit-toolbar-title,
+		.kit-toolbar-actions,
+		.kit-toolbar-menu,
+		.kit-toolbar-lead > span {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			min-width: 0;
+		}
+		.kit-toolbar-lead,
+		.kit-toolbar-actions,
+		.kit-toolbar-menu {
+			flex: none;
+		}
+		.kit-toolbar-title {
+			flex: 1 1 auto;
+		}
+	}
+	.ed-nav {
+		width: 24px;
+		height: 24px;
+		border-radius: 7px;
 		flex: none;
+		display: inline-grid;
+		place-items: center;
+		color: var(--t3);
+		.ed-bar.no-nav & {
+			display: none;
+		}
+		&[disabled] {
+			opacity: 0.35;
+			pointer-events: none;
+		}
+		.ico {
+			width: 13px;
+			height: 13px;
+		}
 	}
-	.kit-toolbar-title {
-		flex: 1 1 auto;
-	}
-}
-.ed-nav {
-	width: 24px;
-	height: 24px;
-	border-radius: 7px;
-	flex: none;
-	display: inline-grid;
-	place-items: center;
-	color: var(--t3);
-	.ed-bar.no-nav & {
-		display: none;
-	}
-	&[disabled] {
-		opacity: 0.35;
-		pointer-events: none;
-	}
-	.ico {
-		width: 13px;
-		height: 13px;
-	}
-}
-/* the location as crumbs: each folder a button that browses beside it
+	/* the location as crumbs: each folder a button that browses beside it
    (the host's popover opens under it, .open while it shows), chevrons
    between. file/fit.rs drops whole crumbs from the middle to the room, `…`
    in their place; only the name ellipsizes, last. */
-.ed-loc {
-	display: flex;
-	align-items: center;
-	flex: 0 1 auto;
-	min-width: 0;
-	height: 24px;
-	overflow: hidden;
-	font: 12px/22px var(--sans);
-	white-space: nowrap;
-	.ed-sep {
-		width: 10px;
-		height: 10px;
-		margin: 0 1px;
-		color: var(--t4);
-	}
-}
-.ed-trail,
-.ed-step {
-	display: flex;
-	align-items: center;
-	flex: none;
-}
-.ed-step.cut {
-	display: none;
-}
-.ed-gap {
-	display: none;
-	padding: 0 1px 0 4px;
-	color: var(--t4);
-	&.on {
+	.ed-loc {
 		display: flex;
+		align-items: center;
+		flex: 0 1 auto;
+		min-width: 0;
+		height: 24px;
+		overflow: hidden;
+		font: 12px/22px var(--sans);
+		white-space: nowrap;
+		.ed-sep {
+			width: 10px;
+			height: 10px;
+			margin: 0 1px;
+			color: var(--t4);
+		}
 	}
-}
-.ed-crumb {
-	flex: none;
-	height: 22px;
-	padding: 0 4px;
-	border-radius: 5px;
-	color: var(--t3);
-	white-space: pre;
-	/* the plate is there at once and leaves over .15s; a press dips and lets go over .3s; the keyboard's ring is
-	   drawn inside the segment (the location clips what spills past its 24px) */
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease),
-		transform 0.3s var(--out);
-	&:hover {
-		background: var(--fill-2);
-		color: var(--t1);
-		transition:
-			background 0s,
-			color 0s,
-			transform 0.3s var(--out);
+	.ed-trail,
+	.ed-step {
+		display: flex;
+		align-items: center;
+		flex: none;
 	}
-	&:active {
-		transform: scale(0.97);
-		transition: transform 0.1s var(--out);
-	}
-	&.open {
-		background: var(--fill-3);
-		color: var(--t1);
-	}
-	&:focus-visible {
-		outline: none;
-		color: var(--t1);
-		box-shadow:
-			inset 0 0 0 1px var(--accent),
-			inset 0 0 0 3px var(--accent-border);
-	}
-}
-.ed-loc-name {
-	flex: 0 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	color: var(--t1);
-	font-weight: 500;
-	.ed-loc.preview & {
-		font-style: italic;
-	}
-	/* a note's title: nothing beside it to browse */
-	&[disabled] {
-		pointer-events: none;
-	}
-}
-/* a data file's place after its name (config.toml › server › port): the
-   outline's selection, or the caret's entry in Source; the current key
-   reads strongest, earlier ones ellipsize first */
-.ed-keys {
-	display: flex;
-	align-items: center;
-	flex: 0 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	&:empty {
+	.ed-step.cut {
 		display: none;
 	}
-	.ed-kstep {
-		flex: 0 1 auto;
-		min-width: 0;
+	.ed-gap {
+		display: none;
+		padding: 0 1px 0 4px;
+		color: var(--t4);
+		&.on {
+			display: flex;
+		}
 	}
-	.ed-key {
-		flex: 0 1 auto;
-		min-width: 0;
-		max-width: 180px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		&.cur {
+	.ed-crumb {
+		flex: none;
+		height: 22px;
+		padding: 0 4px;
+		border-radius: 5px;
+		color: var(--t3);
+		white-space: pre;
+		/* the plate is there at once and leaves over .15s; a press dips and lets go over .3s; the keyboard's ring is
+	   drawn inside the segment (the location clips what spills past its 24px) */
+		transition:
+			background 0.15s var(--ease),
+			color 0.15s var(--ease),
+			transform 0.3s var(--out);
+		&:hover {
+			background: var(--fill-2);
+			color: var(--t1);
+			transition:
+				background 0s,
+				color 0s,
+				transform 0.3s var(--out);
+		}
+		&:active {
+			transform: scale(0.97);
+			transition: transform 0.1s var(--out);
+		}
+		&.open {
+			background: var(--fill-3);
 			color: var(--t1);
 		}
+		&:focus-visible {
+			outline: none;
+			color: var(--t1);
+			box-shadow:
+				inset 0 0 0 1px var(--accent),
+				inset 0 0 0 3px var(--accent-border);
+		}
 	}
-}
-.ed-dchips {
-	flex: none;
-}
-/* a note's title is a title, not a path */
-.ed-loc.note {
-	font: 500 13px/22px var(--sans);
-	letter-spacing: -0.003em;
-}
-.ed-dirty {
-	display: none;
-	flex: none;
-	width: 7px;
-	height: 7px;
-	margin: 0 0 0 3px;
-	border-radius: 50%;
-	background: var(--t2);
-	&.on {
-		display: block;
+	.ed-loc-name {
+		flex: 0 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		color: var(--t1);
+		font-weight: 500;
+		.ed-loc.preview & {
+			font-style: italic;
+		}
+		/* a note's title: nothing beside it to browse */
+		&[disabled] {
+			pointer-events: none;
+		}
 	}
-	&.saving {
-		background: none;
-		box-shadow: inset 0 0 0 1.5px var(--t3);
-		animation: edSave 0.8s linear infinite;
-	}
-}
-.ed-loc-in {
-	display: none;
-	flex: 1 1 auto;
-	min-width: 120px;
-	height: 24px;
-	padding: 0 8px;
-	border-radius: var(--ctl-r);
-	font: 12px var(--sans);
-	color: var(--t1);
-	background: var(--bg-1);
-	/* it shows focused: a hairline of accent, no glow */
-	box-shadow: inset 0 0 0 1px var(--accent-ring);
-}
-.ed-bar {
-	&.loc-edit {
-		.ed-loc {
+	/* a data file's place after its name (config.toml › server › port): the
+   outline's selection, or the caret's entry in Source; the current key
+   reads strongest, earlier ones ellipsize first */
+	.ed-keys {
+		display: flex;
+		align-items: center;
+		flex: 0 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		&:empty {
 			display: none;
 		}
-		.ed-loc-in {
-			display: block;
+		.ed-kstep {
+			flex: 0 1 auto;
+			min-width: 0;
+		}
+		.ed-key {
+			flex: 0 1 auto;
+			min-width: 0;
+			max-width: 180px;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			&.cur {
+				color: var(--t1);
+			}
 		}
 	}
-	.ed-off {
-		display: none;
+	.ed-dchips {
+		flex: none;
 	}
-}
-.ed-sp {
-	flex: 1;
-	min-width: 0;
-}
-.ed-tools,
-.ed-modes,
-.ed-chips {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	flex: none;
-}
-.ed-chips {
-	flex: 0 1 auto;
-	min-width: 0;
-	overflow: hidden;
-}
-.ed-chips:empty,
-.ed-tools:empty,
-.ed-modes:empty {
-	display: none;
-}
-/* the host's facts (Ln 12, Col 4 · 1920 × 1080): the first to give way */
-.ed-facts {
-	flex: none;
-	margin: 0 2px;
-	font: 12px var(--sans);
-	font-variant-numeric: tabular-nums;
-	color: var(--t3);
-	white-space: nowrap;
-	&:empty,
-	.ed-bar.no-facts & {
-		display: none;
+	/* a note's title is a title, not a path */
+	.ed-loc.note {
+		font: 500 13px/22px var(--sans);
+		letter-spacing: -0.003em;
 	}
-}
-/* the mode control folded into one toggle to the other mode */
-.ed-mode-t {
-	display: none;
-	flex: none;
-	.ed-bar.compact-mode &,
-	.ed-bar.measure & {
+	.ed-dirty {
+		display: none;
+		flex: none;
+		width: 7px;
+		height: 7px;
+		margin: 0 0 0 3px;
+		border-radius: 50%;
+		background: var(--t2);
+		&.on {
+			display: block;
+		}
+		&.saving {
+			background: none;
+			box-shadow: inset 0 0 0 1.5px var(--t3);
+			animation: edSave 0.8s linear infinite;
+		}
+	}
+	.ed-loc-in {
+		display: none;
+		flex: 1 1 auto;
+		min-width: 120px;
+		height: 24px;
+		padding: 0 8px;
+		border-radius: var(--ctl-r);
+		font: 12px var(--sans);
+		color: var(--t1);
+		background: var(--bg-1);
+		/* it shows focused: a hairline of accent, no glow */
+		box-shadow: inset 0 0 0 1px var(--accent-ring);
+	}
+	.ed-bar {
+		&.loc-edit {
+			.ed-loc {
+				display: none;
+			}
+			.ed-loc-in {
+				display: block;
+			}
+		}
+		.ed-off {
+			display: none;
+		}
+	}
+	.ed-sp {
+		flex: 1;
+		min-width: 0;
+	}
+	.ed-tools,
+	.ed-modes,
+	.ed-chips {
 		display: flex;
+		align-items: center;
+		gap: 4px;
+		flex: none;
 	}
-}
-.ed-bar .ed-mode-t:empty,
-.ed-bar.compact-mode .ed-modes {
-	display: none;
-}
-.ed-mode-t {
-	.icon-btn {
+	.ed-chips {
+		flex: 0 1 auto;
+		min-width: 0;
+		overflow: hidden;
+	}
+	.ed-chips:empty,
+	.ed-tools:empty,
+	.ed-modes:empty {
+		display: none;
+	}
+	/* the host's facts (Ln 12, Col 4 · 1920 × 1080): the first to give way */
+	.ed-facts {
+		flex: none;
+		margin: 0 2px;
+		font: 12px var(--sans);
+		font-variant-numeric: tabular-nums;
+		color: var(--t3);
+		white-space: nowrap;
+		&:empty,
+		.ed-bar.no-facts & {
+			display: none;
+		}
+	}
+	/* the mode control folded into one toggle to the other mode */
+	.ed-mode-t {
+		display: none;
+		flex: none;
+		.ed-bar.compact-mode &,
+		.ed-bar.measure & {
+			display: flex;
+		}
+	}
+	.ed-bar .ed-mode-t:empty,
+	.ed-bar.compact-mode .ed-modes {
+		display: none;
+	}
+	.ed-mode-t {
+		.icon-btn {
+			width: 26px;
+			height: 26px;
+			border-radius: 7px;
+			color: var(--t3);
+			&:hover {
+				color: var(--t1);
+			}
+		}
+		.ico {
+			width: 14px;
+			height: 14px;
+		}
+	}
+	/* measuring (file/fit.rs): every part at its natural width */
+	.ed-bar.measure {
+		.ed-loc,
+		.ed-chips,
+		.ed-loc-name {
+			flex: none;
+		}
+		.ed-step.cut,
+		.ed-gap {
+			display: flex;
+		}
+		.ed-sp {
+			flex: none;
+			width: 0;
+		}
+		.kit-toolbar-title {
+			flex: none;
+		}
+	}
+	/* the mode control: the kit's outlined segmented group at bar scale, one icon a mode (Rendered, Source, Image, Model,
+   Table; a scene's navigation) */
+	:is(.ed-modes, .ed-mdl-nav) .seg {
+		&.mode-seg {
+			height: 24px;
+			margin: 0;
+			border-radius: var(--ctl-r-sm);
+		}
+		&::part(segment) {
+			padding: 0 9px;
+			font-size: 12px;
+			&:is(.ico-seg) {
+				padding: 0 7px;
+			}
+		}
+		/* the glyph inside an icon segment: a descendant of the part */
+		.ico-seg .ico {
+			width: 14px;
+			height: 14px;
+		}
+	}
+	/* ⋯, and after it the close button of a view that is a block of its own
+   (FileView::add_close) */
+	.ed-more,
+	.ed-close {
 		width: 26px;
 		height: 26px;
 		border-radius: 7px;
+		flex: none;
 		color: var(--t3);
-		&:hover {
-			color: var(--t1);
+		.ico {
+			width: 14px;
+			height: 14px;
 		}
 	}
-	.ico {
-		width: 14px;
-		height: 14px;
-	}
-}
-/* measuring (file/fit.rs): every part at its natural width */
-.ed-bar.measure {
-	.ed-loc,
-	.ed-chips,
-	.ed-loc-name {
-		flex: none;
-	}
-	.ed-step.cut,
-	.ed-gap {
-		display: flex;
-	}
-	.ed-sp {
-		flex: none;
-		width: 0;
-	}
-	.kit-toolbar-title {
-		flex: none;
-	}
-}
-/* the mode control: the kit's outlined segmented group at bar scale, one icon a mode (Rendered, Source, Image, Model,
-   Table; a scene's navigation) */
-:is(.ed-modes, .ed-mdl-nav) .seg {
-	&.mode-seg {
-		height: 24px;
-		margin: 0;
-		border-radius: var(--ctl-r-sm);
-	}
-	&::part(segment) {
-		padding: 0 9px;
-		font-size: 12px;
-		&:is(.ico-seg) {
-			padding: 0 7px;
-		}
-	}
-	/* the glyph inside an icon segment: a descendant of the part */
-	.ico-seg .ico {
-		width: 14px;
-		height: 14px;
-	}
-}
-/* ⋯, and after it the close button of a view that is a block of its own
-   (FileView::add_close) */
-.ed-more,
-.ed-close {
-	width: 26px;
-	height: 26px;
-	border-radius: 7px;
-	flex: none;
-	color: var(--t3);
-	.ico {
-		width: 14px;
-		height: 14px;
-	}
-}
 
-/* chips: quiet facts about the file, flat (no capsule, no ring); the
+	/* chips: quiet facts about the file, flat (no capsule, no ring); the
    ancestor class is required to beat kit's `.kit-chip` capsule, whose
    scope root is the chip itself */
-:is(.ed-bar, .ed-chips) .ed-chip {
-	height: 20px;
-	align-items: center;
-	padding: 0 8px;
-	border-radius: var(--ctl-r-sm);
-	gap: 4px;
-	flex: none;
-	font: 500 11px/1 var(--sans);
-	white-space: nowrap;
-	color: var(--t3);
-	background: var(--fill-2);
-	.ico {
-		width: 11px;
-		height: 11px;
-	}
-	&.lock {
-		width: 20px;
-		padding: 0;
-		justify-content: center;
-		&.flash {
-			animation: edFlash 0.5s var(--out);
-		}
-	}
-}
-.ed-chip {
-	&.warn {
-		color: var(--warn-ink);
-		background: var(--warn-tint);
-	}
-	&.accent {
-		color: var(--accent-ink);
-		background: var(--accent-tint);
-	}
-	&.updated {
-		animation: tnRise 0.25s var(--out);
-		transition: opacity 0.6s var(--ease);
-		&.gone {
-			opacity: 0;
-		}
-	}
-}
-button.ed-chip {
-	cursor: default;
-	transition: background 0.15s var(--ease);
-	&:hover {
-		background: var(--warn-tint-strong);
-		transition: background 0s;
-	}
-}
-/* the git baseline: how many changes, against what (click: next change) */
-.ed-chip.git {
-	display: none;
-	padding: 0 8px 0 3px;
-	gap: 5px;
-	font-family: var(--sans);
-	font-weight: 400;
-	font-size: 11px;
-	&.on {
-		display: inline-flex;
-		animation: tnRise 0.25s var(--out);
-	}
-	.ed-chip-n {
-		min-width: 14px;
-		height: 14px;
-		padding: 0 4px;
-		border-radius: 999px;
-		display: inline-flex;
+	:is(.ed-bar, .ed-chips) .ed-chip {
+		height: 20px;
 		align-items: center;
-		justify-content: center;
-		font-variant-numeric: tabular-nums;
-		color: var(--warn-ink);
-		background: var(--warn-tint);
+		padding: 0 8px;
+		border-radius: var(--ctl-r-sm);
+		gap: 4px;
+		flex: none;
+		font: 500 11px/1 var(--sans);
+		white-space: nowrap;
+		color: var(--t3);
+		background: var(--fill-2);
+		.ico {
+			width: 11px;
+			height: 11px;
+		}
+		&.lock {
+			width: 20px;
+			padding: 0;
+			justify-content: center;
+			&.flash {
+				animation: edFlash 0.5s var(--out);
+			}
+		}
 	}
-}
-button.ed-chip.git {
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease);
-	&:hover {
-		background: var(--fill-3);
-		color: var(--t1);
+	.ed-chip {
+		&.warn {
+			color: var(--warn-ink);
+			background: var(--warn-tint);
+		}
+		&.accent {
+			color: var(--accent-ink);
+			background: var(--accent-tint);
+		}
+		&.updated {
+			animation: tnRise 0.25s var(--out);
+			transition: opacity 0.6s var(--ease);
+			&.gone {
+				opacity: 0;
+			}
+		}
+	}
+	button.ed-chip {
+		cursor: default;
+		transition: background 0.15s var(--ease);
+		&:hover {
+			background: var(--warn-tint-strong);
+			transition: background 0s;
+		}
+	}
+	/* the git baseline: how many changes, against what (click: next change) */
+	.ed-chip.git {
+		display: none;
+		padding: 0 8px 0 3px;
+		gap: 5px;
+		font-family: var(--sans);
+		font-weight: 400;
+		font-size: 11px;
+		&.on {
+			display: inline-flex;
+			animation: tnRise 0.25s var(--out);
+		}
+		.ed-chip-n {
+			min-width: 14px;
+			height: 14px;
+			padding: 0 4px;
+			border-radius: 999px;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			font-variant-numeric: tabular-nums;
+			color: var(--warn-ink);
+			background: var(--warn-tint);
+		}
+	}
+	button.ed-chip.git {
 		transition:
-			background 0s,
-			color 0s;
+			background 0.15s var(--ease),
+			color 0.15s var(--ease);
+		&:hover {
+			background: var(--fill-3);
+			color: var(--t1);
+			transition:
+				background 0s,
+				color 0s;
+		}
 	}
-}
 
-/* ---------- disk bars */
-.ed-bars:empty {
-	display: none;
-}
-.ed-conflict {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 36px;
-	padding: 0 8px 0 12px;
-	font-size: 13px;
-	color: var(--t1);
-	background: var(--warn-tint);
-	box-shadow: inset 0 -1px 0 var(--warn-border);
-	animation: edBar 0.28s var(--out);
-	&.deleted {
-		background: var(--bad-tint);
-		box-shadow: inset 0 -1px 0
-			var(--bad-border);
+	/* ---------- disk bars */
+	.ed-bars:empty {
+		display: none;
 	}
-}
-.ed-bar-ic {
-	display: grid;
-	place-items: center;
-	color: var(--warn-ink);
-	.ed-conflict.deleted & {
-		color: var(--bad-ink);
+	.ed-conflict {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 36px;
+		padding: 0 8px 0 12px;
+		font-size: 13px;
+		color: var(--t1);
+		background: var(--warn-tint);
+		box-shadow: inset 0 -1px 0 var(--warn-border);
+		animation: edBar 0.28s var(--out);
+		&.deleted {
+			background: var(--bad-tint);
+			box-shadow: inset 0 -1px 0 var(--bad-border);
+		}
 	}
-	.ico {
-		width: 14px;
-		height: 14px;
+	.ed-bar-ic {
+		display: grid;
+		place-items: center;
+		color: var(--warn-ink);
+		.ed-conflict.deleted & {
+			color: var(--bad-ink);
+		}
+		.ico {
+			width: 14px;
+			height: 14px;
+		}
 	}
-}
-.ed-conflict .btn.sm {
-	height: 24px;
-	flex: none;
-}
-/* a narrow block (or a large font size) shortens the message, never wraps it out of the bar */
-.ed-bar-t {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-/* a video (desktop; the phone keeps its pill): the picture takes the whole view and the toolbar
+	.ed-conflict .btn.sm {
+		height: 24px;
+		flex: none;
+	}
+	/* a narrow block (or a large font size) shortens the message, never wraps it out of the bar */
+	.ed-bar-t {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	/* a video (desktop; the phone keeps its pill): the picture takes the whole view and the toolbar
    is a glass sheet over its top edge, the player's media-HUD material (av.css) with its glass inks, down while the video is paused or shows its controls (`hud`) or the pointer or focus is
    in the bar, up while it plays */
-:scope.ed[data-mode='video']:not(.touch) > .ed-bar {
-	position: absolute;
-	z-index: 5;
-	top: 0;
-	left: 0;
-	right: 0;
-	color-scheme: dark;
-	--t1: var(--glass-t1);
-	--t2: var(--glass-t2);
-	--t3: var(--glass-t3);
-	--t4: var(--glass-t4);
-	--l1: var(--glass-l1);
-	--l2: var(--glass-l2);
-	--l3: var(--glass-l2);
-	--fill-2: var(--glass-l1);
-	--fill-3: var(--glass-l2);
-	--fill-4: var(--glass-l2);
-	--bg-1: var(--glass-l1);
-	color: var(--t2);
-	background: rgb(0 0 0 / 35%);
-	backdrop-filter: glass(clear);
-	box-shadow: var(--pop-shadow);
-	transition: transform 0.22s var(--out);
-}
-:scope.ed[data-mode='video']:not(.touch):has(> .ed-body > .ed-video.playing:not(.hud))
-	> .ed-bar:not(:hover, :focus-within) {
-	transform: translateY(-100%);
-	transition: transform 0.14s var(--ease);
-}
-
-/* ---------- body and cards */
-.ed-body {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	min-width: 0;
-	display: flex;
-	overflow: hidden;
-}
-.ed-card {
-	display: none;
-	position: absolute;
-	inset: 0;
-	z-index: 4;
-	align-items: center;
-	justify-content: center;
-	padding: 16px;
-	&.on {
-		display: flex;
+	:scope.ed[data-mode='video']:not(.touch) > .ed-bar {
+		position: absolute;
+		z-index: 5;
+		top: 0;
+		left: 0;
+		right: 0;
+		color-scheme: dark;
+		--t1: var(--glass-t1);
+		--t2: var(--glass-t2);
+		--t3: var(--glass-t3);
+		--t4: var(--glass-t4);
+		--l1: var(--glass-l1);
+		--l2: var(--glass-l2);
+		--l3: var(--glass-l2);
+		--fill-2: var(--glass-l1);
+		--fill-3: var(--glass-l2);
+		--fill-4: var(--glass-l2);
+		--bg-1: var(--glass-l1);
+		color: var(--t2);
+		background: rgb(0 0 0 / 35%);
+		backdrop-filter: glass(clear);
+		box-shadow: var(--pop-shadow);
+		transition: transform 0.22s var(--out);
 	}
-	/* the skeleton sits at the text's rhythm, shown only past the delay */
-	&.skeleton {
-		align-items: flex-start;
-		justify-content: flex-start;
+	:scope.ed[data-mode='video']:not(.touch):has(> .ed-body > .ed-video.playing:not(.hud))
+		> .ed-bar:not(:hover, :focus-within) {
+		transform: translateY(-100%);
+		transition: transform 0.14s var(--ease);
+	}
+
+	/* ---------- body and cards */
+	.ed-body {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		min-width: 0;
+		display: flex;
+		overflow: hidden;
+	}
+	.ed-card {
+		display: none;
+		position: absolute;
+		inset: 0;
+		z-index: 4;
+		align-items: center;
+		justify-content: center;
+		padding: 16px;
+		&.on {
+			display: flex;
+		}
+		/* the skeleton sits at the text's rhythm, shown only past the delay */
+		&.skeleton {
+			align-items: flex-start;
+			justify-content: flex-start;
+			flex-direction: column;
+			gap: 0;
+			padding: 10px 0 0 63px;
+			opacity: 0;
+			transition: opacity 0.2s var(--ease);
+			&.skeleton-on {
+				opacity: 1;
+			}
+		}
+	}
+	.ed-skel {
+		height: 18px;
+		width: 100%;
+		display: flex;
+		align-items: center;
+		&::before {
+			content: '';
+			height: 9px;
+			width: var(--w);
+			border-radius: 5px;
+			background: linear-gradient(90deg, var(--l2) 0, var(--l3) 40%, var(--l2) 80%);
+			background-size: 300% 100%;
+			animation: edSk 1.6s var(--ease) infinite;
+		}
+	}
+	:scope.ed.loading .ed-body > *:not(.ed-card) {
+		visibility: hidden;
+	}
+
+	.ed-err,
+	.ed-meta {
+		display: flex;
 		flex-direction: column;
-		gap: 0;
-		padding: 10px 0 0 63px;
+		align-items: center;
+		gap: 5px;
+		padding: 20px 24px 18px;
+		min-width: min(280px, 100%);
+		max-width: min(480px, 100%);
+		border-radius: var(--r-card);
+		/* a card in the view, not a float (content, so no glass): solid, the popover color */
+		background: var(--bg-6);
+		box-shadow: var(--pop-shadow);
+		animation: tnRise 0.32s var(--out);
+	}
+	/* a failure is a flat message on the view's own surface: the view has nothing else to show, so a card would
+   stack a surface on an empty one (and in a peek, a card in a card) */
+	.ed-err {
+		background: none;
+		box-shadow: none;
+		animation: none;
+	}
+	.ed-err-ic,
+	.ed-meta-ic {
+		width: 34px;
+		height: 34px;
+		margin-bottom: 5px;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		color: var(--bad-ink);
+		background: var(--bad-tint);
+		box-shadow: inset 0 0 0 1px var(--bad-border);
+	}
+	.ed-meta-ic {
+		color: var(--t2);
+		background: var(--fill-2);
+		box-shadow: inset 0 0 0 1px var(--l2);
+	}
+	.ed-err-ic .ico,
+	.ed-meta-ic .ico {
+		width: 16px;
+		height: 16px;
+	}
+	.ed-err-t,
+	.ed-meta-t {
+		font-size: 14px;
+		font-weight: 550;
+		letter-spacing: -0.012em;
+		color: var(--t1);
+		text-align: center;
+		word-break: break-word;
+	}
+	.ed-err-s {
+		font: 12px/16px var(--sans);
+		color: var(--t3);
+		text-align: center;
+		word-break: break-word;
+		user-select: text;
+	}
+	.ed-err-row {
+		display: flex;
+		gap: 8px;
+		margin-top: 10px;
+		flex-wrap: wrap;
+		justify-content: center;
+	}
+	.ed-meta-dl {
+		display: grid;
+		grid-template-columns: auto auto;
+		gap: 3px 14px;
+		margin: 6px 0 0;
+		font-size: 13px;
+		dt {
+			color: var(--t3);
+			text-align: right;
+		}
+		dd {
+			margin: 0;
+			font: 12px var(--sans);
+			color: var(--t1);
+			font-variant-numeric: tabular-nums;
+			user-select: text;
+		}
+	}
+	.ed-meta-note {
+		font-size: 12px;
+		color: var(--t3);
+		margin-top: 4px;
+		text-align: center;
+		/* a long path breaks inside the card instead of spilling past it */
+		overflow-wrap: anywhere;
+	}
+	.ed-meta-cover {
+		width: 120px;
+		height: 120px;
+		margin-bottom: 6px;
+		border-radius: 6px;
+		overflow: hidden;
+		flex: none;
+		object-fit: contain;
+		box-shadow: 0 0 0 1px var(--l2);
+	}
+	.ed-info .ed-meta-cover {
+		width: 96px;
+		height: 96px;
+		margin: 0 auto 8px;
+	}
+	.ed-meta-pre {
+		width: 100%;
+		box-sizing: border-box;
+		max-height: 200px;
+		overflow: auto;
+		margin: 8px 0 0;
+		padding: 8px 10px;
+		border-radius: 6px;
+		background: var(--fill-2);
+		box-shadow: inset 0 0 0 1px var(--l2);
+		font: 11px/1.45 var(--mono);
+		color: var(--t1);
+		white-space: pre;
+		user-select: text;
+		scrollbar-width: thin;
+	}
+
+	/* ---------- load hairline */
+	.ed-prog {
+		position: absolute;
+		left: 0;
+		top: calc(var(--ed-bar-h) - 1px);
+		z-index: 6;
+		height: 2px;
+		width: 0;
+		border-radius: 0 2px 2px 0;
+		pointer-events: none;
+		background: var(--accent);
 		opacity: 0;
-		transition: opacity 0.2s var(--ease);
-		&.skeleton-on {
+		transition:
+			width 0.3s var(--ease),
+			opacity 0.25s var(--ease);
+		&.on {
 			opacity: 1;
 		}
 	}
-}
-.ed-skel {
-	height: 18px;
-	width: 100%;
-	display: flex;
-	align-items: center;
-	&::before {
-		content: '';
-		height: 9px;
-		width: var(--w);
-		border-radius: 5px;
-		background: linear-gradient(90deg, var(--l2) 0, var(--l3) 40%, var(--l2) 80%);
-		background-size: 300% 100%;
-		animation: edSk 1.6s var(--ease) infinite;
-	}
-}
-:scope.ed.loading .ed-body > *:not(.ed-card) {
-	visibility: hidden;
-}
-
-.ed-err,
-.ed-meta {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 5px;
-	padding: 20px 24px 18px;
-	min-width: min(280px, 100%);
-	max-width: min(480px, 100%);
-	border-radius: var(--r-card);
-	/* a card in the view, not a float (content, so no glass): solid, the popover color */
-	background: var(--bg-6);
-	box-shadow: var(--pop-shadow);
-	animation: tnRise 0.32s var(--out);
-}
-/* a failure is a flat message on the view's own surface: the view has nothing else to show, so a card would
-   stack a surface on an empty one (and in a peek, a card in a card) */
-.ed-err {
-	background: none;
-	box-shadow: none;
-	animation: none;
-}
-.ed-err-ic,
-.ed-meta-ic {
-	width: 34px;
-	height: 34px;
-	margin-bottom: 5px;
-	border-radius: 50%;
-	display: grid;
-	place-items: center;
-	color: var(--bad-ink);
-	background: var(--bad-tint);
-	box-shadow: inset 0 0 0 1px var(--bad-border);
-}
-.ed-meta-ic {
-	color: var(--t2);
-	background: var(--fill-2);
-	box-shadow: inset 0 0 0 1px var(--l2);
-}
-.ed-err-ic .ico,
-.ed-meta-ic .ico {
-	width: 16px;
-	height: 16px;
-}
-.ed-err-t,
-.ed-meta-t {
-	font-size: 14px;
-	font-weight: 550;
-	letter-spacing: -0.012em;
-	color: var(--t1);
-	text-align: center;
-	word-break: break-word;
-}
-.ed-err-s {
-	font: 12px/16px var(--sans);
-	color: var(--t3);
-	text-align: center;
-	word-break: break-word;
-	user-select: text;
-}
-.ed-err-row {
-	display: flex;
-	gap: 8px;
-	margin-top: 10px;
-	flex-wrap: wrap;
-	justify-content: center;
-}
-.ed-meta-dl {
-	display: grid;
-	grid-template-columns: auto auto;
-	gap: 3px 14px;
-	margin: 6px 0 0;
-	font-size: 13px;
-	dt {
-		color: var(--t3);
-		text-align: right;
-	}
-	dd {
-		margin: 0;
-		font: 12px var(--sans);
-		color: var(--t1);
-		font-variant-numeric: tabular-nums;
-		user-select: text;
-	}
-}
-.ed-meta-note {
-	font-size: 12px;
-	color: var(--t3);
-	margin-top: 4px;
-	text-align: center;
-	/* a long path breaks inside the card instead of spilling past it */
-	overflow-wrap: anywhere;
-}
-.ed-meta-cover {
-	width: 120px;
-	height: 120px;
-	margin-bottom: 6px;
-	border-radius: 6px;
-	overflow: hidden;
-	flex: none;
-	object-fit: contain;
-	box-shadow: 0 0 0 1px var(--l2);
-}
-.ed-info .ed-meta-cover {
-	width: 96px;
-	height: 96px;
-	margin: 0 auto 8px;
-}
-.ed-meta-pre {
-	width: 100%;
-	box-sizing: border-box;
-	max-height: 200px;
-	overflow: auto;
-	margin: 8px 0 0;
-	padding: 8px 10px;
-	border-radius: 6px;
-	background: var(--fill-2);
-	box-shadow: inset 0 0 0 1px var(--l2);
-	font: 11px/1.45 var(--mono);
-	color: var(--t1);
-	white-space: pre;
-	user-select: text;
-	scrollbar-width: thin;
-}
-
-/* ---------- load hairline */
-.ed-prog {
-	position: absolute;
-	left: 0;
-	top: calc(var(--ed-bar-h) - 1px);
-	z-index: 6;
-	height: 2px;
-	width: 0;
-	border-radius: 0 2px 2px 0;
-	pointer-events: none;
-	background: var(--accent);
-	opacity: 0;
-	transition:
-		width 0.3s var(--ease),
-		opacity 0.25s var(--ease);
-	&.on {
-		opacity: 1;
-	}
-}
-/* ---------- views: the hidden ones keep their state */
-:scope.ed {
-	.ed-off {
-		display: none;
-	}
-	&.split .ed-body > * {
-		&:not(.ed-card) {
-			flex: 1 1 50%;
-			min-width: 0;
+	/* ---------- views: the hidden ones keep their state */
+	:scope.ed {
+		.ed-off {
+			display: none;
 		}
-		+ *:not(.ed-card) {
+		&.split .ed-body > * {
+			&:not(.ed-card) {
+				flex: 1 1 50%;
+				min-width: 0;
+			}
+			+ *:not(.ed-card) {
+				box-shadow: inset 1px 0 0 var(--l2);
+			}
+		}
+	}
+	/* ---------- Word documents (Document mode): kit's Markdown typography, read-only, in the
+   reading column of the rendered Markdown editor */
+	:scope.ed-docx {
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		overflow-y: auto;
+		overflow-x: hidden;
+		scrollbar-width: thin;
+		outline: none;
+		user-select: text;
+		&.failed {
+			display: flex;
+			> .ed-docx-col {
+				margin: auto;
+				padding: 16px;
+			}
+		}
+	}
+	.ed-docx-col {
+		max-width: 832px;
+		margin: 0 auto;
+		padding: 28px 56px 120px;
+		font: 14px/1.6 var(--sans);
+		letter-spacing: -0.003em;
+		color: var(--t1);
+	}
+	.ed-docx-toc {
+		margin: 0 0 20px;
+		padding: 12px 14px;
+		border-radius: 8px;
+		background: var(--fill-2);
+		box-shadow: inset 0 0 0 1px var(--l2);
+	}
+	.ed-docx-toc-h,
+	.ed-docx-att-h {
+		margin-bottom: 6px;
+		font: 550 11px/1.4 var(--sans);
+		letter-spacing: 0.02em;
+		text-transform: uppercase;
+		color: var(--t3);
+	}
+	.ed-docx-toc-list {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.ed-docx-toc-item {
+		display: block;
+		width: 100%;
+		text-align: left;
+		padding: 3px 6px;
+		border-radius: 5px;
+		font: 13px/1.4 var(--sans);
+		color: var(--t2);
+		transition:
+			background 0.15s var(--ease),
+			color 0.15s var(--ease);
+		&:hover {
+			background: var(--fill-3);
+			color: var(--t1);
+			transition:
+				background 0s,
+				color 0s;
+		}
+		&[data-level='2'] {
+			padding-left: 18px;
+		}
+		&[data-level='3'] {
+			padding-left: 30px;
+		}
+		&[data-level='4'] {
+			padding-left: 42px;
+		}
+		&[data-level='5'],
+		&[data-level='6'] {
+			padding-left: 54px;
+		}
+	}
+	.ed-docx-att-bar {
+		margin: 0 0 20px;
+		padding: 12px 14px;
+		border-radius: 8px;
+		background: var(--fill-2);
+		box-shadow: inset 0 0 0 1px var(--l2);
+	}
+	.ed-docx-att-list {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.ed-docx-att {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 28px;
+		padding: 0 10px;
+		border-radius: var(--ctl-r-sm);
+		background: var(--fill-2);
+		box-shadow: inset 0 0 0 1px var(--l2);
+		font: 12px/1 var(--sans);
+		color: var(--t1);
+		transition: background 0.15s var(--ease);
+		&:hover {
+			background: var(--fill-3);
+			transition: background 0s;
+		}
+		.ed-docx-att-ic {
+			width: 13px;
+			height: 13px;
+			color: var(--t3);
+			flex: none;
+		}
+		.ed-docx-att-size {
+			color: var(--t3);
+			font-variant-numeric: tabular-nums;
+		}
+	}
+	/* ---------- save failed */
+	.ed-conflict.failed {
+		background: var(--bad-tint);
+		box-shadow: inset 0 -1px 0 var(--bad-border);
+		.ed-bar-ic {
+			color: var(--bad-ink);
+		}
+	}
+	.ed-bar-d {
+		font: 12px/1 var(--sans);
+		color: var(--t3);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		min-width: 0;
+	}
+	/* ---------- compare */
+	:scope.ed-compare {
+		position: absolute;
+		inset: 0;
+		z-index: 5;
+		display: flex;
+		flex-direction: column;
+		background: var(--tv-bg, var(--bg));
+	}
+	.ed-cmp-head {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		height: 36px;
+		flex: none;
+		padding: 0 8px 0 12px;
+		box-shadow: inset 0 -1px 0 var(--l2);
+		font-size: 13px;
+	}
+	.ed-cmp-side-t {
+		font-weight: 550;
+		color: var(--t2);
+		&.disk::before,
+		&.mine::before {
+			content: '';
+			display: inline-block;
+			width: 8px;
+			height: 8px;
+			border-radius: 2px;
+			margin-right: 6px;
+			vertical-align: 0;
+		}
+		&.disk::before {
+			background: var(--bad-ring);
+		}
+		&.mine::before {
+			background: var(--ok-ring);
+		}
+	}
+	.ed-cmp-count {
+		color: var(--t3);
+		font-variant-numeric: tabular-nums;
+	}
+	.ed-cmp-list {
+		flex: 1;
+		min-height: 0;
+		overflow: auto;
+		padding: 8px 12px 24px;
+	}
+	.ed-cmp-hunk {
+		margin: 0 0 12px;
+		border-radius: 8px;
+		box-shadow: 0 0 0 1px var(--l2);
+		overflow: hidden;
+	}
+	.ed-cmp-hh {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: 32px;
+		padding: 0 6px 0 10px;
+		background: var(--fill-2);
+		font-size: 12px;
+		color: var(--t2);
+		.btn.sm {
+			height: 22px;
+		}
+	}
+	.ed-cmp-cols {
+		display: flex;
+	}
+	.ed-cmp-side {
+		flex: 1 1 50%;
+		min-width: 0;
+		overflow-x: auto;
+		font: 12px/1.55 var(--code-font, var(--tv-font, var(--mono)));
+		/* code: the terminal's Thicken text (desktop and phone) */
+		-stencil-font-thicken: var(--tv-thicken, none);
+		padding: 4px 0;
+		&.mine {
 			box-shadow: inset 1px 0 0 var(--l2);
 		}
 	}
-}
-/* ---------- Word documents (Document mode): kit's Markdown typography, read-only, in the
-   reading column of the rendered Markdown editor */
-:scope.ed-docx {
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	overflow-y: auto;
-	overflow-x: hidden;
-	scrollbar-width: thin;
-	outline: none;
-	user-select: text;
-	&.failed {
+	.ed-cmp-row {
+		/* the git diff's tints (git-diff.css .gb-surface): OKLab mixes of the status hues over the
+	   block's surface with its own cast taken out, quiet in both themes */
+		--cmp-add: var(--ok);
+		--cmp-del: var(--bad);
+		--cmp-base: light-dark(var(--tv-bg), oklch(from var(--tv-bg) l calc(c * 0.3) h));
 		display: flex;
-		> .ed-docx-col {
-			margin: auto;
-			padding: 16px;
+		white-space: pre;
+		color: var(--t2);
+		&.del {
+			background: color-mix(in oklab, var(--cmp-del) light-dark(12%, 15%), var(--cmp-base));
+			color: var(--t1);
+		}
+		&.add {
+			background: color-mix(in oklab, var(--cmp-add) light-dark(14%, 16%), var(--cmp-base));
+			color: var(--t1);
 		}
 	}
-}
-.ed-docx-col {
-	max-width: 832px;
-	margin: 0 auto;
-	padding: 28px 56px 120px;
-	font: 14px/1.6 var(--sans);
-	letter-spacing: -0.003em;
-	color: var(--t1);
-}
-.ed-docx-toc {
-	margin: 0 0 20px;
-	padding: 12px 14px;
-	border-radius: 8px;
-	background: var(--fill-2);
-	box-shadow: inset 0 0 0 1px var(--l2);
-}
-.ed-docx-toc-h,
-.ed-docx-att-h {
-	margin-bottom: 6px;
-	font: 550 11px/1.4 var(--sans);
-	letter-spacing: 0.02em;
-	text-transform: uppercase;
-	color: var(--t3);
-}
-.ed-docx-toc-list {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-.ed-docx-toc-item {
-	display: block;
-	width: 100%;
-	text-align: left;
-	padding: 3px 6px;
-	border-radius: 5px;
-	font: 13px/1.4 var(--sans);
-	color: var(--t2);
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease);
-	&:hover {
-		background: var(--fill-3);
-		color: var(--t1);
-		transition:
-			background 0s,
-			color 0s;
-	}
-	&[data-level='2'] {
-		padding-left: 18px;
-	}
-	&[data-level='3'] {
-		padding-left: 30px;
-	}
-	&[data-level='4'] {
-		padding-left: 42px;
-	}
-	&[data-level='5'],
-	&[data-level='6'] {
-		padding-left: 54px;
-	}
-}
-.ed-docx-att-bar {
-	margin: 0 0 20px;
-	padding: 12px 14px;
-	border-radius: 8px;
-	background: var(--fill-2);
-	box-shadow: inset 0 0 0 1px var(--l2);
-}
-.ed-docx-att-list {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-}
-.ed-docx-att {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	height: 28px;
-	padding: 0 10px;
-	border-radius: var(--ctl-r-sm);
-	background: var(--fill-2);
-	box-shadow: inset 0 0 0 1px var(--l2);
-	font: 12px/1 var(--sans);
-	color: var(--t1);
-	transition: background 0.15s var(--ease);
-	&:hover {
-		background: var(--fill-3);
-		transition: background 0s;
-	}
-	.ed-docx-att-ic {
-		width: 13px;
-		height: 13px;
-		color: var(--t3);
+	.ed-cmp-ln {
 		flex: none;
+		width: 44px;
+		padding-right: 10px;
+		text-align: right;
+		color: var(--t4);
+		user-select: none;
 	}
-	.ed-docx-att-size {
-		color: var(--t3);
-		font-variant-numeric: tabular-nums;
+	.ed-cmp-tx {
+		flex: 1;
+		min-width: 0;
 	}
-}
-/* ---------- save failed */
-.ed-conflict.failed {
-	background: var(--bad-tint);
-	box-shadow: inset 0 -1px 0
-		var(--bad-border);
-	.ed-bar-ic {
-		color: var(--bad-ink);
+	.ed-cmp-more,
+	.ed-cmp-none {
+		padding: 2px 0 2px 54px;
+		font: italic 12px/1.55 var(--sans);
+		color: var(--t4);
 	}
-}
-.ed-bar-d {
-	font: 12px/1 var(--sans);
-	color: var(--t3);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	min-width: 0;
-}
-/* ---------- compare */
-:scope.ed-compare {
-	position: absolute;
-	inset: 0;
-	z-index: 5;
-	display: flex;
-	flex-direction: column;
-	background: var(--tv-bg, var(--bg));
-}
-.ed-cmp-head {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	height: 36px;
-	flex: none;
-	padding: 0 8px 0 12px;
-	box-shadow: inset 0 -1px 0 var(--l2);
-	font-size: 13px;
-}
-.ed-cmp-side-t {
-	font-weight: 550;
-	color: var(--t2);
-	&.disk::before,
-	&.mine::before {
-		content: '';
-		display: inline-block;
-		width: 8px;
-		height: 8px;
-		border-radius: 2px;
-		margin-right: 6px;
-		vertical-align: 0;
-	}
-	&.disk::before {
-		background: var(--bad-ring);
-	}
-	&.mine::before {
-		background: var(--ok-ring);
-	}
-}
-.ed-cmp-count {
-	color: var(--t3);
-	font-variant-numeric: tabular-nums;
-}
-.ed-cmp-list {
-	flex: 1;
-	min-height: 0;
-	overflow: auto;
-	padding: 8px 12px 24px;
-}
-.ed-cmp-hunk {
-	margin: 0 0 12px;
-	border-radius: 8px;
-	box-shadow: 0 0 0 1px var(--l2);
-	overflow: hidden;
-}
-.ed-cmp-hh {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	height: 32px;
-	padding: 0 6px 0 10px;
-	background: var(--fill-2);
-	font-size: 12px;
-	color: var(--t2);
-	.btn.sm {
-		height: 22px;
-	}
-}
-.ed-cmp-cols {
-	display: flex;
-}
-.ed-cmp-side {
-	flex: 1 1 50%;
-	min-width: 0;
-	overflow-x: auto;
-	font: 12px/1.55 var(--code-font, var(--tv-font, var(--mono)));
-	/* code: the terminal's Thicken text (desktop and phone) */
-	-stencil-font-thicken: var(--tv-thicken, none);
-	padding: 4px 0;
-	&.mine {
-		box-shadow: inset 1px 0 0 var(--l2);
-	}
-}
-.ed-cmp-row {
-	/* the git diff's tints (git-diff.css .gb-surface): OKLab mixes of the status hues over the
-	   block's surface with its own cast taken out, quiet in both themes */
-	--cmp-add: var(--ok);
-	--cmp-del: var(--bad);
-	--cmp-base: light-dark(var(--tv-bg), oklch(from var(--tv-bg) l calc(c * 0.3) h));
-	display: flex;
-	white-space: pre;
-	color: var(--t2);
-	&.del {
-		background: color-mix(in oklab, var(--cmp-del) light-dark(12%, 15%), var(--cmp-base));
-		color: var(--t1);
-	}
-	&.add {
-		background: color-mix(in oklab, var(--cmp-add) light-dark(14%, 16%), var(--cmp-base));
-		color: var(--t1);
-	}
-}
-.ed-cmp-ln {
-	flex: none;
-	width: 44px;
-	padding-right: 10px;
-	text-align: right;
-	color: var(--t4);
-	user-select: none;
-}
-.ed-cmp-tx {
-	flex: 1;
-	min-width: 0;
-}
-.ed-cmp-more,
-.ed-cmp-none {
-	padding: 2px 0 2px 54px;
-	font: italic 12px/1.55 var(--sans);
-	color: var(--t4);
-}
-/* ---------- diagram view (Diagram mode, and live preview beside Source) */
-:scope.ed-diagram {
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding: 24px;
-	overflow: auto;
-	outline: none;
-	scrollbar-width: thin;
-	> .mmd {
-		width: 100%;
-		height: 100%;
+	/* ---------- diagram view (Diagram mode, and live preview beside Source) */
+	:scope.ed-diagram {
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		> svg {
+		padding: 24px;
+		overflow: auto;
+		outline: none;
+		scrollbar-width: thin;
+		> .mmd {
 			width: 100%;
 			height: 100%;
-		}
-		&.failed {
-			align-items: flex-start;
-			justify-content: flex-start;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			> svg {
+				width: 100%;
+				height: 100%;
+			}
+			&.failed {
+				align-items: flex-start;
+				justify-content: flex-start;
+			}
 		}
 	}
-}
 }
 
 @keyframes edSave {

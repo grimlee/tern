@@ -55,7 +55,8 @@ fn gaussian(q: vec2i) -> vec4f {
 	if center != 0 {
 		sum = textureLoad(src, q, 0) * fp.v[1].y;
 	}
-	for (var i = center; i <= n / 2; i++) {
+	var i = center;
+	while (i <= n / 2) {
 		let tap = blur_pair(i);
 		let delta = axis * tap.x;
 		if interior {
@@ -65,6 +66,7 @@ fn gaussian(q: vec2i) -> vec4f {
 		} else {
 			sum += (blur_tap(pos - delta, hi, inv_dims) + blur_tap(pos + delta, hi, inv_dims)) * tap.y;
 		}
+		i += 1;
 	}
 	return sum;
 }
@@ -211,12 +213,13 @@ fn fs_filter(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 				var box = vec4f(0.0);
 				let o = vec2f(origin);
 				let end = p0.x + f;
-				for (var dy = 0; dy < f; dy += 2) {
+				var dy = 0;
+				while (dy < f) {
 					let sy = merged_offset(p0.y + dy, margin.y, extent.y, size.y, inside_y);
 					let v = extract_coord(o.y, sy, dims.y);
 					var px = p0.x;
 					// Eight taps per iteration so their fetches overlap.
-					for (; px + 16 <= end; px += 16) {
+					while (px + 16 <= end) {
 						let sx0 = merged_offset(px, margin.x, extent.x, size.x, inside_x);
 						let sx1 = merged_offset(px + 2, margin.x, extent.x, size.x, inside_x);
 						let sx2 = merged_offset(px + 4, margin.x, extent.x, size.x, inside_x);
@@ -241,20 +244,24 @@ fn fs_filter(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 						box += c5;
 						box += c6;
 						box += c7;
+						px += 16;
 					}
-					for (; px < end; px += 2) {
+					while (px < end) {
 						let sx = merged_offset(px, margin.x, extent.x, size.x, inside_x);
 						box += textureSampleLevel(src, lin, vec2f(extract_coord(o.x, sx, dims.x), v), 0.0);
+						px += 2;
 					}
+					dy += 2;
 				}
 				return box * (4.0 / f32(f * f));
 			}
 			var sum = vec4f(0.0);
-			for (var dy = 0; dy < f; dy++) {
+			var dy = 0;
+			while (dy < f) {
 				let my = origin.y + mirrored_offset(p0.y + dy, margin.y, extent.y, size.y, inside_y);
 				var px = p0.x;
 				// Eight taps per iteration so their fetches overlap.
-				for (; px + 8 <= p0.x + f; px += 8) {
+				while (px + 8 <= p0.x + f) {
 					let c0 = textureLoad(src, vec2i(origin.x + mirrored_offset(px, margin.x, extent.x, size.x, inside_x), my), 0);
 					let c1 = textureLoad(src, vec2i(origin.x + mirrored_offset(px + 1, margin.x, extent.x, size.x, inside_x), my), 0);
 					let c2 = textureLoad(src, vec2i(origin.x + mirrored_offset(px + 2, margin.x, extent.x, size.x, inside_x), my), 0);
@@ -271,10 +278,13 @@ fn fs_filter(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 					sum += post(c5);
 					sum += post(c6);
 					sum += post(c7);
+					px += 8;
 				}
-				for (; px < p0.x + f; px++) {
+				while (px < p0.x + f) {
 					sum += post(textureLoad(src, vec2i(origin.x + mirrored_offset(px, margin.x, extent.x, size.x, inside_x), my), 0));
+					px += 1;
 				}
+				dy += 1;
 			}
 			return sum / f32(f * f);
 		}
@@ -360,8 +370,10 @@ fn sense(first: bool) -> vec4f {
 	var color = vec3f(0.0);
 	var y = 0.0;
 	var y2 = 0.0;
-	for (var j = 0u; j < n.y; j++) {
-		for (var i = 0u; i < n.x; i++) {
+	var j = 0u;
+	while (j < n.y) {
+		var i = 0u;
+		while (i < n.x) {
 			let at = origin + floor((vec2f(f32(i), f32(j)) + 0.5) * cell);
 			let c = textureLoad(src, vec2i(at), 0);
 			let rgb = clamp(c.rgb + under * (1.0 - c.a), vec3f(0.0), vec3f(1.0));
@@ -372,7 +384,9 @@ fn sense(first: bool) -> vec4f {
 				y += l;
 				y2 += l * l;
 			}
+			i += 1u;
 		}
+		j += 1u;
 	}
 	let count = f32(n.x * n.y);
 	if first {

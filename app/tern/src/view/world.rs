@@ -41,7 +41,7 @@ use crate::{
 	layout::{Axis, Dir},
 	profile::FontStyle,
 	session::{Alert, Session, TabColor, display_path},
-	settings::{Layout, QuickStyle, Settings, ThemePref},
+	settings::{Layout, QuickStyle, Settings},
 };
 
 /// Settle time after a command (ms): animations, then the theme.
@@ -122,6 +122,10 @@ pub enum World {
 	/// harness timeout.
 	#[op("expect-cursor {text}")]
 	ExpectCursor(String),
+	/// Waits for a CSS selector to match a mounted element in the window.
+	/// Use after input that makes a program send another frame, before `shot`.
+	#[op("expect-node {selector}")]
+	ExpectNode(String),
 	/// Waits (real time) until no shell in any tab runs a command and each
 	/// shows its prompt (whole once it marked a command: shell integration),
 	/// then restarts the focused caret's blink.
@@ -367,6 +371,9 @@ pub enum World {
 	/// Files (Explorer) blocks ([`super::explorer::world`]).
 	#[op(flatten)]
 	Explorer(super::explorer::world::Script),
+	/// GitHub blocks ([`super::github::world`]).
+	#[op(flatten)]
+	GitHub(super::github::world::Script),
 	/// File blocks ([`super::fileworld`]).
 	#[op(flatten)]
 	File(super::fileworld::File),
@@ -439,15 +446,26 @@ pub enum Plugins {
 	/// defaults).
 	#[op("plugins fixtures")]
 	Fixtures,
+	/// Makes this process's plugins the package in a directory, or every
+	/// package in a plugins directory, loaded now (only without a daemon,
+	/// whose plugins are its own), and waits (real time) until they loaded
+	/// and what they sent is in.
+	///
+	/// A plugin of your own in a headless run (`tern shot`, `tern serve`); a
+	/// relative path starts at the working directory. Every package runs,
+	/// whatever `settings.json` turns off, and their data directories are the
+	/// session's own, never the user's. Fails when a package does not load.
+	#[op("plugins load {dir}")]
+	Load(String),
 	/// Runs an action by name, as a key would (`new_tab`,
 	/// `plugin.hello.say_hi`).
 	#[op("plugins run {action}")]
 	Run(String),
 	/// Waits until a surface of the focused pane shows the text.
 	///
-	/// A plugin block's view, a lens block's native view. In real time while
-	/// the plugins work; while they wait on their timers alone, virtual time
-	/// runs until the timers fire.
+	/// A program's main view or dock, or a lens's native view. In real time
+	/// while the plugins work; while they wait on their timers alone, virtual
+	/// time runs until the timers fire.
 	#[op("plugins expect {text}")]
 	Expect(String),
 }
@@ -549,7 +567,7 @@ pub struct Script {
 	until:             Option<Instant>,
 	/// The command line `run` typed, which [`ran`] waits for.
 	typed:             Option<Typed>,
-	/// The text `expect`, `expect-gone` and `expect-cursor` wait for.
+	/// The text or selector the current expectation waits for.
 	expect:            Option<String>,
 	/// What `goto` or `insert-path` still types once the picker's listing
 	/// landed ([`super::picker::set_query`]).
@@ -690,6 +708,16 @@ impl scenario::World for World {
 				};
 				return Ok(Settle::Until { done, then: 100.0 });
 			},
+			Self::ExpectNode(selector) => {
+				// Report a bad selector immediately, not as a timeout.
+				let matches =
+					stencil_harness::dump::query(&mut app.ui, selector).map_err(CommandError::Failed)?;
+				if !matches.is_empty() {
+					return Ok(Settle::NONE);
+				}
+				app.script.expect = Some(selector.clone());
+				return Ok(Settle::Await { on: node_awaiting, then: 0.0 });
+			},
 			Self::Exited => return Ok(Settle::Until { done: exited, then: SETTLED_MS }),
 			Self::Finished => {
 				if !finished(app) {
@@ -707,9 +735,11 @@ impl scenario::World for World {
 			Self::Zoom => s.toggle_zoom(),
 			Self::Equalize => {
 				let floor = super::stage::floor(app);
-				if let Some(id) = app.session.tab().map(|t| t.id) {
-					app.session.equalize(id, floor);
-				}
+				app.session.by_hand(|s| {
+					if let Some(id) = s.tab().map(|t| t.id) {
+						s.equalize(id, floor);
+					}
+				});
 			},
 			Self::Focus(Step::Dir(d)) => {
 				s.focus_dir(*d);
@@ -718,7 +748,7 @@ impl scenario::World for World {
 			Self::Focus(Step::Prev) => s.focus_cycle(-1),
 			Self::Resize(d) => {
 				let floor = super::stage::floor(app);
-				app.session.resize(*d, floor);
+				app.session.by_hand(|s| s.resize(*d, floor));
 			},
 			Self::Tab(TabOp::New) => s.new_tab(),
 			Self::Tab(TabOp::Next) => s.cycle_tab(1),
@@ -882,6 +912,9 @@ impl scenario::World for World {
 			},
 			Self::Park(op) => {
 				op.run(app).map_err(CommandError::Failed)?;
+				if op.at_once() {
+					return Ok(Settle::NONE);
+				}
 				// The hand's motion, turns and face captures run on the app's
 				// clock.
 				let on = |app: &Tern| Awaiting::clock(super::park::ready(app));
@@ -1002,6 +1035,7 @@ impl scenario::World for World {
 			Self::Pip(script) => return script.run(app),
 			Self::Files(command) => return command.run(app),
 			Self::Explorer(command) => return super::explorer::world::run(app, command.clone()),
+			Self::GitHub(script) => return script.run(app),
 			Self::File(command) => return command.run(app),
 			Self::Crumbs(script) => return script.run(app),
 			Self::Procs(script) => {
@@ -1069,6 +1103,24 @@ impl scenario::World for World {
 				crate::plugins::reload(app);
 				return Ok(Settle::Until { done: plugins_loaded, then: SETTLED_MS });
 			},
+			Self::Plugins(Plugins::Load(dir)) => {
+				if app.session.attached() {
+					return Err(CommandError::Failed(
+						stencil_i18n::tr!(
+							"core.world_scenario.plugins_load_a_daemon_runs_this_machine_s_panes"
+						)
+						.into_owned(),
+					));
+				}
+				crate::plugins::use_paths(load_paths(dir).map_err(CommandError::Failed)?);
+				// Every package it names runs: a headless session's settings
+				// are the defaults, a served window's may turn some off.
+				app.session.settings.plugins = true;
+				app.session.settings.plugins_disabled.clear();
+				app.session.reload_plugins();
+				crate::plugins::reload(app);
+				return Ok(Settle::Until { done: plugins_loaded, then: SETTLED_MS });
+			},
 			Self::Plugins(Plugins::Run(name)) => {
 				let action = name
 					.parse::<super::keymap::Action>()
@@ -1084,6 +1136,13 @@ impl scenario::World for World {
 		app.render();
 		// New shells start in the background: wait for their prompts.
 		Ok(Settle::Until { done: ready, then: SETTLED_MS })
+	}
+
+	fn answer(&self, app: &Tern) -> Option<Value> {
+		match self {
+			Self::Sess(command) => command.answer(app),
+			_ => None,
+		}
 	}
 
 	/// A file of the crate's fixtures drops as its copy in the session's
@@ -1333,12 +1392,89 @@ const fn plugins_loaded(_: &Tern) -> bool {
 	true
 }
 
+/// Match the mounted tree, including controls without searchable text.
+fn node_awaiting(app: &Tern) -> Awaiting {
+	if let Some(selector) = app.script.expect.as_deref()
+		&& app
+			.ui
+			.query_all(selector)
+			.is_ok_and(|nodes| !nodes.is_empty())
+	{
+		return Awaiting::Nothing;
+	}
+	wait_for_frame(app, None)
+}
+
+/// The plugins directory and data root `plugins load` puts in place of the
+/// user's for `dir`.
+///
+/// A package (a directory with a `plugin.toml`) is linked from a plugins
+/// directory staged in the session's scratch directory
+/// ([`crate::session::scratch_dir`]); any other directory is the plugins
+/// directory itself. The data root is staged beside the link.
+///
+/// # Errors
+/// `dir` is no directory, holds no package, or holds one that does not load.
+fn load_paths(dir: &str) -> Result<tern_plugins::manifest::Paths, String> {
+	let failed = |path: &Path, error: &dyn fmt::Display| {
+		stencil_i18n::tr!(
+			"core.world_scenario.plugins_load_failed",
+			path = path.to_string_lossy(),
+			error = error.to_string(),
+		)
+	};
+	let dir = std::path::absolute(dir).map_err(|e| failed(Path::new(dir), &e))?;
+	if !dir.is_dir() {
+		return Err(stencil_i18n::tr!(
+			"core.world_scenario.plugins_load_not_a_directory",
+			path = dir.to_string_lossy(),
+		));
+	}
+	let stage = crate::session::scratch_dir().join("tern-plugins-load");
+	let plugins = if dir.join("plugin.toml").is_file() {
+		let links = stage.join("plugins");
+		std::fs::create_dir_all(&links)
+			.and_then(|()| {
+				std::fs::write(links.join("package.path"), dir.as_os_str().as_encoded_bytes())
+			})
+			.map_err(|e| failed(&links, &e))?;
+		links
+	} else {
+		dir.clone()
+	};
+	let installed = tern_plugins::manifest::load(&plugins);
+	if let Some(problem) = installed.problems.first() {
+		return Err(failed(Path::new(&problem.dir), &problem.error));
+	}
+	if installed.packages.is_empty() {
+		return Err(stencil_i18n::tr!(
+			"core.world_scenario.plugins_load_no_package",
+			path = dir.to_string_lossy(),
+		));
+	}
+	Ok(tern_plugins::manifest::Paths { plugins, data: stage.join("data") })
+}
+
 /// What `plugins expect` still waits for: the plugins' work, or, while they
 /// wait on their timers alone, the session's clock. Once the text shows,
 /// what they still send lands too, before app time moves on.
 fn surface_awaiting(app: &Tern) -> Awaiting {
 	if surface_expected(app) {
 		return Awaiting::work(plugins_loaded(app));
+	}
+	wait_for_frame(app, app.session.focus_id())
+}
+
+/// Programs answer in real time, but replay and plugin timers need frames
+/// on the scenario clock. A selector can match in any pane; surface text
+/// can only match in the focused one.
+fn wait_for_frame(app: &Tern, pane: Option<u64>) -> Awaiting {
+	let playing = match pane {
+		Some(id) => app.plays.in_pane(id),
+		None => app.plays.any(),
+	};
+	if playing {
+		return Awaiting::Clock;
 	}
 	#[cfg(desktop)]
 	if app.session.plugins_wait_for_clock() {
@@ -1708,10 +1844,9 @@ pub fn boot(args: &[String], mode: Mode) -> Result<Tern, String> {
 	}
 	let launch = Launch::parse(args, Path::new(""))?;
 	let settings = if headless {
-		// Shots follow the `appearance` command; goldens are written against
-		// the default layout (tiles) and pick others with `layout`.
+		// Goldens are written against the default layout (tiles) and pick
+		// others with `layout`.
 		Settings {
-			theme: ThemePref::System,
 			// A scenario opts in explicitly when it needs a host's installed
 			// server.
 			lsp: crate::settings::lsp::LspSettings { enabled: false, ..Default::default() },
@@ -1932,6 +2067,23 @@ pub(super) fn open_file(
 /// launch's own window would have.
 const TYPED_FLAG: &str = "--typed";
 
+/// The window layer delivers open requests separately, leaving the same
+/// empty command line as a desktop shortcut. Only the latter asks for a
+/// shell window.
+const ACTIVATE_FLAG: &str = "--activate-only";
+
+#[cfg(any(windows, target_os = "linux", test))]
+fn forwarded(mut args: Vec<String>, typed: bool) -> Vec<String> {
+	if args.first().is_some_and(|a| a.starts_with("--open-"))
+		&& stencil_platform::split_launch(args.clone()).args.is_empty()
+	{
+		args.insert(0, ACTIVATE_FLAG.to_owned());
+	} else if typed {
+		args.insert(0, TYPED_FLAG.to_owned());
+	}
+	args
+}
+
 /// Hands this window launch to the Tern already running for this user's
 /// session daemon; whether one took it, its main thread opening or raising
 /// a window for it (this process then exits).
@@ -1952,14 +2104,11 @@ const TYPED_FLAG: &str = "--typed";
 /// their own, as do Terns with a daemon of their own (`TERN_DAEMON_SOCKET`).
 #[cfg(any(windows, target_os = "linux"))]
 pub fn hand_over() -> bool {
-	let mut args: Vec<String> = std::env::args().skip(1).collect();
+	let args: Vec<String> = std::env::args().skip(1).collect();
 	let Some(lock) = instance_lock(&args) else {
 		return false;
 	};
-	if typed() {
-		args.insert(0, TYPED_FLAG.to_owned());
-	}
-	!stencil_platform::single_instance(&lock, args)
+	!stencil_platform::single_instance(&lock, forwarded(args, typed()))
 }
 
 /// Has this restart's Tern take the launches that follow once the Tern it
@@ -2007,6 +2156,10 @@ fn instance_id(socket: &Path) -> String {
 /// them in a window of its own instead (`own_window`), as a launch of a
 /// desktop's terminal does.
 pub(super) fn second_launch(app: &mut Tern, args: &[String], cwd: &Path) {
+	if matches!(args, [flag] if flag == ACTIVATE_FLAG) {
+		app.system.activate_app();
+		return;
+	}
 	let (typed, args) = match args.split_first() {
 		Some((first, rest)) if first == TYPED_FLAG => (true, rest),
 		_ => (false, args),
@@ -2513,6 +2666,27 @@ mod tests {
 		// A typed `tern` without a directory asks for a tab where it ran.
 		assert_eq!(here_or_home(Some(project.clone()), true), (project, true));
 		assert_eq!(here_or_home(None, true), (crate::session::home_dir(), false));
+	}
+
+	#[test]
+	fn forwarded_opens_do_not_ask_for_a_shell_as_well() {
+		use stencil_platform::Event;
+		let cwd = PathBuf::from("work");
+		let events = |words: &[&str], typed| {
+			stencil_window::second_instance(forwarded(strings(words), typed), cwd.clone())
+		};
+		for typed in [false, true] {
+			let opens = events(&["--open-file", "one.md", "--open-file=two.md"], typed);
+			assert!(matches!(opens.as_slice(), [
+				Event::SecondInstance { args, .. }, Event::OpenFiles(paths)
+			] if args == &[ACTIVATE_FLAG] && paths == &[cwd.join("one.md"), cwd.join("two.md")]));
+		}
+		assert!(matches!(events(&[], false).as_slice(), [
+			Event::SecondInstance { args, .. }
+		] if args.is_empty()));
+		assert!(matches!(events(&["--open-file=x", "src"], true).as_slice(), [
+			Event::SecondInstance { args, .. }, Event::OpenFiles(_)
+		] if args == &[TYPED_FLAG, "src"]));
 	}
 
 	/// A launch handed to the running Tern on Linux opens a window of its

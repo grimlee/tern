@@ -262,6 +262,12 @@ impl Divider {
 			Axis::Column => self.area.y + self.area.h * ratio,
 		}
 	}
+
+	/// The split's length along its axis, in fractions of the tab: what a
+	/// ratio step of 1 moves the divider by.
+	pub const fn span(&self) -> f32 {
+		extent(self.area, self.axis)
+	}
 }
 
 /// Where [`Node::place`] puts a new pane.
@@ -701,6 +707,20 @@ impl Node {
 		}
 	}
 
+	/// Every split's id and ratio, outermost first.
+	pub fn ratios(&self) -> Vec<(u64, f32)> {
+		fn walk(node: &Node, out: &mut Vec<(u64, f32)>) {
+			if let Node::Split(s) = node {
+				out.push((s.id, s.ratio));
+				walk(&s.a, out);
+				walk(&s.b, out);
+			}
+		}
+		let mut out = Vec::new();
+		walk(self, &mut out);
+		out
+	}
+
 	/// Sets split `split`'s ratio, clamped so every pane on both sides
 	/// keeps `floor` (the splits beneath give way, the nearest panes first
 	/// in proportion); false when there is no such split.
@@ -801,29 +821,36 @@ impl Node {
 	/// `step` (a fraction of that split's area), keeping `floor`; false
 	/// when no split on the pane's path runs that way.
 	pub fn resize(&mut self, pane: u64, dir: Dir, step: f32, floor: Floor) -> bool {
-		let Some(split) = self.nearest_split(pane, dir.axis()) else {
+		let Some(divider) = self.nearest_divider(pane, dir.axis()) else {
 			return false;
 		};
-		let ratio = self.ratio(split).unwrap_or(0.5);
+		let ratio = self.ratio(divider.split).unwrap_or(0.5);
 		let delta = if dir.forward() { step } else { -step };
-		self.set_ratio(split, ratio + delta, floor)
+		self.set_ratio(divider.split, ratio + delta, floor)
 	}
 
-	/// The deepest split along `axis` on the path from here to pane `pane`.
-	fn nearest_split(&self, pane: u64, axis: Axis) -> Option<u64> {
+	/// The divider of the deepest split along `axis` on the path from here
+	/// to pane `pane` (the one [`Self::resize`] moves).
+	pub fn nearest_divider(&self, pane: u64, axis: Axis) -> Option<Divider> {
+		self.nearest_divider_in(FULL, pane, axis)
+	}
+
+	/// [`Self::nearest_divider`] for this node laid out over `area`.
+	fn nearest_divider_in(&self, area: Rect, pane: u64, axis: Axis) -> Option<Divider> {
 		let Self::Split(s) = self else {
 			return None;
 		};
-		let child = if s.a.contains(pane) {
-			&s.a
+		let (a, b) = cut(area, s.axis, s.ratio);
+		let (child, part) = if s.a.contains(pane) {
+			(&s.a, a)
 		} else if s.b.contains(pane) {
-			&s.b
+			(&s.b, b)
 		} else {
 			return None;
 		};
 		child
-			.nearest_split(pane, axis)
-			.or_else(|| (s.axis == axis).then_some(s.id))
+			.nearest_divider_in(part, pane, axis)
+			.or_else(|| (s.axis == axis).then_some(Divider { split: s.id, axis, area }))
 	}
 
 	/// Gives every pane in a run of same-axis splits an equal share, as far

@@ -597,9 +597,14 @@ enum Condition {
 }
 
 /// Both flags are unions over individual compounds and their incoming
-/// links, so joining a boundary to a subject adds no further tests.
-fn compile_selector(styles: &mut Styles, source: &Selector) -> CompiledSelector {
-	let selector = CompiledSelector::new(source, &mut styles.deps);
+/// links, so joining a boundary to a subject adds no further tests. `roots`
+/// are those of the rule's `@scope`, if any.
+fn compile_selector(
+	styles: &mut Styles,
+	source: &Selector,
+	roots: &[CompiledSelector],
+) -> CompiledSelector {
+	let selector = CompiledSelector::new(source, roots, &mut styles.deps);
 	styles.uses_position = styles.uses_position || selector.uses_position();
 	styles.uses_siblings = styles.uses_siblings || selector.uses_siblings();
 	selector
@@ -622,7 +627,7 @@ fn host_boundary(styles: &mut Styles) -> CompiledSelector {
 		specificity:    0,
 		pseudo_element: None,
 	};
-	CompiledSelector::new(&HOST, &mut styles.deps)
+	CompiledSelector::new(&HOST, &[], &mut styles.deps)
 }
 
 fn boundary(styles: &mut Styles, root: &CompiledSelector, subjects: &[CompiledSelector]) {
@@ -662,7 +667,12 @@ impl Groups {
 		component: Option<&'static str>,
 		source: &[Selector],
 	) -> (Box<[CompiledSelector]>, Option<Rc<Conditions>>) {
-		let subjects: Box<[_]> = source.iter().map(|s| compile_selector(styles, s)).collect();
+		let group = self.intern(styles, conditions, component);
+		let roots = group.as_deref().map_or_default(Conditions::scope_roots);
+		let subjects: Box<[_]> = source
+			.iter()
+			.map(|s| compile_selector(styles, s, roots))
+			.collect();
 		// Even a document rule without conditions can cross a host via ::part.
 		if component.is_some()
 			|| source
@@ -672,7 +682,6 @@ impl Groups {
 			let host = self.host.get_or_insert_with(|| host_boundary(styles));
 			boundary(styles, host, &subjects);
 		}
-		let group = self.intern(styles, conditions, component);
 		if let Some(group) = &group {
 			for condition in &group.chain {
 				if let Condition::Scope { roots, limits, .. } = condition {
@@ -743,7 +752,7 @@ impl Conditions {
 					} else {
 						0
 					};
-					let mut compile = |s: &Selector| compile_selector(styles, s);
+					let mut compile = |s: &Selector| compile_selector(styles, s, &[]);
 					let compiled: Rc<[CompiledSelector]> = roots.iter().map(&mut compile).collect();
 					let limits = limits.iter().map(compile).collect();
 					// The registry matches roots without a host or enclosing scope.
@@ -934,13 +943,20 @@ fn inline(axis: SizeAxis, vertical: bool) -> bool {
 	}
 }
 
+/// Whether an element's `display` lets it answer size queries.
+///
+/// `none` does: nothing below it renders, so its contents keep the answers
+/// they last matched under, and [`Document::invalidate_container_sizes`]
+/// tests them again once it has a box. Hiding and showing a container
+/// re-matches its contents only when an answer changed.
+pub(super) fn answers_queries(style: &super::ComputedStyle) -> bool {
+	!matches!(style.keyword(P::Display), Some(K::Contents | K::Inline | K::TableRow | K::TableCell))
+}
+
 fn eligible(doc: &Document, id: NodeId, q: &ContainerQuery) -> bool {
 	let s = &doc.nodes[id].style.computed;
 	if !matches!(s.keyword(P::ContainerType), Some(K::Size | K::InlineSize))
-		|| matches!(
-			s.keyword(P::Display),
-			Some(K::None | K::Contents | K::Inline | K::TableRow | K::TableCell)
-		)
+		|| !answers_queries(s)
 		|| q.name.as_ref().is_some_and(
 			|name| !matches!(s.get(P::ContainerName), Value::Idents(names) if names.contains(name)),
 		) {
@@ -1046,6 +1062,8 @@ impl Containers {
 impl Document {
 	/// A variable-only change need not run layout. Refresh the observed
 	/// bounds before the cascade descends, including previously missing vars.
+	/// Without a box there is no size to hold them against: the layout that
+	/// gives it one tests them.
 	pub(super) fn container_variables_changed(
 		&self,
 		id: NodeId,
@@ -1056,11 +1074,12 @@ impl Document {
 		let Some(watch) = sizes.observed.get_mut(&id) else {
 			return false;
 		};
+		let boxed = self.nodes[id].layout.has_box;
 		let mut flipped = false;
 		for test in &mut watch.tests {
 			if vars.overlaps(test.reads) || (scheme_changed && !test.lengths.is_empty()) {
 				test.resolve(&self.nodes[id].style.computed);
-				flipped |= test.update(self, id);
+				flipped |= boxed && test.update(self, id);
 			}
 		}
 		flipped
@@ -1081,6 +1100,8 @@ impl Document {
 
 	/// After layout, schedule a descendant re-match for observed breakpoints
 	/// whose truth changed. The query never observes the subject's own size.
+	/// A container that lost its box keeps its answers ([`answers_queries`]);
+	/// getting one again reports its geometry as changed.
 	pub(crate) fn invalidate_container_sizes(&mut self) -> bool {
 		let queue = &mut self.styles.container_sizes.get_mut().changed;
 		if queue.is_empty() {
@@ -1089,6 +1110,7 @@ impl Document {
 		let mut changed = std::mem::take(queue);
 		let mut dirty = false;
 		while let Some(id) = changed.pop() {
+			let boxed = self.nodes[id].layout.has_box;
 			let mut flipped = false;
 			{
 				let mut sizes = self.styles.container_sizes.borrow_mut();
@@ -1100,7 +1122,7 @@ impl Document {
 					if !eligible(self, id, &test.query) {
 						return false;
 					}
-					flipped |= test.update(self, id);
+					flipped |= boxed && test.update(self, id);
 					true
 				});
 				if watch.tests.is_empty() {

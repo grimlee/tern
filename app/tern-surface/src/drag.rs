@@ -5,16 +5,18 @@
 //! mouse or pen press that moves past a few px, or a finger's long press
 //! (which then opens no menu, with a medium haptic) lifts the child out of
 //! the flow (`.sf-lifted`: its size kept, under the pointer where it was
-//! grabbed) and leaves a slot of its size (`div.sf-deco.sf-drag-slot`)
-//! where it would land among its siblings: before the first one past the
-//! pointer, row by row when they run across (a wrapping row of chips).
-//! Outside the container, over a node with `drop: act` (the smallest one
-//! under the pointer), the slot closes and an insertion mark
-//! (`div.sf-deco.sf-drop-mark[.sf-across]`: a line with a ring at its head)
-//! shows the child going before or after that node, in the gap on that side
-//! of it; the node carries `.sf-drop-at[.sf-drop-after][.sf-drop-across]`
-//! meanwhile. Anywhere else the slot stays where the pointer is nearest. A
-//! finger's drag ticks a selection haptic at each new place.
+//! grabbed, shown in the window's top layer so no scrolling or clipping
+//! ancestor cuts it off) and leaves a slot of its size
+//! (`div.sf-deco.sf-drag-slot`) where it would land among its siblings: before
+//! the first one past the pointer, row by row when they run across (a wrapping
+//! row of chips). Outside the container, over a node with `drop: act` (the
+//! smallest one under the pointer), the slot closes and an insertion mark
+//! (`div.sf-deco.sf-drop-mark[.sf-across]`: a line with a ring at its head,
+//! in the top layer under the child) shows the child going before or after
+//! that node, in the gap on that side of it; the node carries
+//! `.sf-drop-at[.sf-drop-after][.sf-drop-across]` meanwhile. Anywhere else the
+//! slot stays where the pointer is nearest. A finger's drag ticks a selection
+//! haptic at each new place.
 //!
 //! Nothing reaches the program until the release, which sends one event:
 //!
@@ -41,6 +43,7 @@ use stencil_ui::{
 	anim::Fill,
 	css::{Length, Property, Transform},
 	gfx::Rect,
+	top_layer::{InputTrap, LayerTier},
 };
 
 use crate::{
@@ -349,7 +352,8 @@ fn release(st: &mut State, ui: &mut Document, list: &str, ev: &mut Event) {
 }
 
 /// Takes the held child out of the flow, a slot of its size left in its
-/// place.
+/// place, and shows it (over its insertion mark, hidden until a `drop` node
+/// takes it) in the window's top layer, above every clipping ancestor.
 fn lift(st: &mut State, ui: &mut Document) {
 	let Some(list_el) = st
 		.chrome
@@ -388,10 +392,22 @@ fn lift(st: &mut State, ui: &mut Document) {
 	ui.insert_before(h.parent, slot, Some(h.el));
 	h.slot = Some(slot);
 	h.target = Some(Target::Slot(h.from));
+	let mark = ui.create(Tag::Div);
+	// Neither draws a node: the view's placement of the children leaves them be.
+	ui.add_class(mark, "sf-deco");
+	ui.add_class(mark, "sf-drop-mark");
+	ui.add_class(mark, "sf-gone");
+	ui.set_attr(mark, "aria-hidden", "true");
+	ui.append(h.parent, mark);
+	h.mark = Some(mark);
 	ui.add_class(h.el, "sf-lifted");
 	ui.style(h.el)
 		.set(Property::Width, z.local(r.w))
 		.set(Property::Height, z.local(r.h));
+	// Passive, as a tooltip: they own no keys, and the child, presented
+	// last, draws over the mark.
+	ui.show_top_layer(mark, LayerTier::Tooltip, InputTrap::None);
+	ui.show_top_layer(h.el, LayerTier::Tooltip, InputTrap::None);
 	ui.add_class(list_el, "sf-dragging");
 	ui.set_pointer_capture(list_el);
 	st.dirty = true;
@@ -492,6 +508,7 @@ fn finish(st: &mut State, ui: &mut Document, commit: bool) {
 	let alive = ui.contains(h.el);
 	let floated = alive.then(|| ui.rect(h.el).raw());
 	if alive {
+		ui.hide_top_layer(h.el);
 		ui.remove_class(h.el, "sf-lifted");
 		ui.style(h.el)
 			.clear(Property::Transform)
@@ -646,19 +663,9 @@ fn unmark(ui: &mut Document, el: NodeId) {
 
 /// Shows the insertion mark on the side of `drop` node `el` the lifted child
 /// would land on (see [`mark_line`]).
-fn place_mark(ui: &mut Document, h: &mut Held, el: NodeId, after: bool, across: bool) {
-	let mark = match h.mark {
-		Some(mark) => mark,
-		None => {
-			let mark = ui.create(Tag::Div);
-			// It draws no node: the view's placement of the children leaves it be.
-			ui.add_class(mark, "sf-deco");
-			ui.add_class(mark, "sf-drop-mark");
-			ui.set_attr(mark, "aria-hidden", "true");
-			ui.append(h.parent, mark);
-			h.mark = Some(mark);
-			mark
-		},
+fn place_mark(ui: &mut Document, h: &Held, el: NodeId, after: bool, across: bool) {
+	let Some(mark) = h.mark else {
+		return;
 	};
 	ui.remove_class(mark, "sf-gone");
 	ui.toggle_class(mark, "sf-across", across);

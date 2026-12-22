@@ -34,7 +34,7 @@
 		13px/16px system-ui,
 		-apple-system,
 		BlinkMacSystemFont,
-		"Segoe UI",
+		'Segoe UI',
 		Roboto,
 		sans-serif;
 	color: CanvasText;
@@ -75,26 +75,26 @@
 		700 24px/1 system-ui,
 		-apple-system,
 		BlinkMacSystemFont,
-		"Segoe UI",
+		'Segoe UI',
 		Roboto,
 		sans-serif;
 	color: #fff;
 	background: SelectedItem;
 }
 @supports (color: AccentColor) {
-	.stencil-alert-icon[data-kind="info"] {
+	.stencil-alert-icon[data-kind='info'] {
 		background: AccentColor;
 		color: AccentColorText;
 	}
 }
-.stencil-alert-icon[data-kind="question"] {
+.stencil-alert-icon[data-kind='question'] {
 	background: GrayText;
 }
-.stencil-alert-icon[data-kind="warning"] {
+.stencil-alert-icon[data-kind='warning'] {
 	color: MarkText;
 	background: Mark;
 }
-.stencil-alert-icon[data-kind="error"] {
+.stencil-alert-icon[data-kind='error'] {
 	background: tomato;
 }
 .stencil-alert-title {

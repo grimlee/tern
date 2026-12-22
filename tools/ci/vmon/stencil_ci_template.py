@@ -22,8 +22,9 @@ fetch every run:
 - cargo-xwin's MSVC CRT + Windows SDK sysroot (~/.cache/cargo-xwin), fetched
   by the cargo-xwin release package-tern.sh pins, before the source layer so
   vmon's step cache keeps it until that pin moves;
-- the Docker images the scripts run: almalinux:8 (glibc legs), alpine:3.22
-  (musl sysroots), amake/innosetup (package-tern-setup.sh's pin);
+- the Docker images the scripts run: almalinux:8 (linux-x86_64's container,
+  linux-arm64's sysroot), alpine:3.22 (musl sysroots), amake/innosetup
+  (package-tern-setup.sh's pin);
 - a git checkout of the pinned commit at actions/checkout's path
   (/home/user/actions-runner/_work/tern/tern, `origin` = the GitHub
   URL; the workflows check out with `clean: false`, so the job fetches into it
@@ -40,8 +41,8 @@ fetch every run:
     serial legs), `cargo check --workspace`, the tern-sdk tests and ci.yml's
     Linux gate (`just clippy`, `just test`'s test build).
 
-The repository is private, so nothing is cloned in the build: the script packs
-the pinned commit's objects from the local clone (`git pack-objects`) and
+The build needs no GitHub credentials: the script packs the pinned commit's
+objects from the local clone (`git pack-objects`) and
 uploads them; the sandbox rebuilds the very commit as a shallow clone, so a
 job's fetch only transfers what is newer.
 
@@ -136,8 +137,8 @@ JAVA_HOME = "/usr/lib/jvm/java-17-openjdk-amd64"
 # The assets ci.yml's and tern.yml's build jobs fetch.
 ASSET_PREFIXES = "lib app tools/oracle/native"
 
-# Every Tern target the vmon jobs build (tern.yml's matrix minus linux-arm64,
-# and the glibc linux-x86_64, which installs its toolchain in its container).
+# Every Tern target the vmon jobs build (tern.yml's matrix minus the glibc
+# linux-x86_64, which installs its toolchain in its container).
 RUST_TARGETS = [
     "aarch64-apple-darwin",
     "x86_64-apple-darwin",
@@ -145,6 +146,7 @@ RUST_TARGETS = [
     "aarch64-pc-windows-msvc",
     "x86_64-unknown-linux-musl",
     "aarch64-unknown-linux-musl",
+    "aarch64-unknown-linux-gnu",
     "aarch64-linux-android",
     "x86_64-linux-android",
     "wasm32-unknown-unknown",
@@ -180,6 +182,7 @@ SERIAL_PREBUILDS = [
     "macos-x86_64",
     "linux-musl-x86_64",
     "linux-musl-arm64",
+    "linux-arm64",
     "android-arm64",
     "android-x86_64",
     "check",
@@ -519,6 +522,7 @@ run macos-arm64 package macos-arm64
 run macos-x86_64 package macos-x86_64
 run linux-musl-x86_64 package linux-musl-x86_64
 run linux-musl-arm64 package linux-musl-arm64
+run linux-arm64 package linux-arm64
 run android-arm64 package android-arm64
 run android-x86_64 package android-x86_64
 run check cargo check --workspace --locked

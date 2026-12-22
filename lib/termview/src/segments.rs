@@ -21,16 +21,21 @@
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Span {
 	/// The range row it replaces or sits above.
-	pub row: i64,
+	pub row:  i64,
+	/// How many range rows it stands in for (`1` for gaps and normal blocks,
+	/// `> 1` for a `ConPTY` shadow block covering trailing grid rows).
+	pub rows: i64,
 	/// Its drawn height (px; a block's at least a row).
-	pub h:   f64,
+	pub h:    f64,
 }
 
 /// A row with a block or a gap, and the px the layout adds before it.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Mark {
 	/// Its range row.
 	row:   i64,
+	/// Covered range rows (`1` for gaps and normal blocks).
+	rows:  i64,
 	/// The gap above it (px, 0 for none).
 	gap:   f64,
 	/// Its block's height, `None` for a grid row.
@@ -39,10 +44,17 @@ struct Mark {
 	extra: f64,
 }
 
+impl Default for Mark {
+	fn default() -> Self {
+		Self { row: 0, rows: 1, gap: 0.0, block: None, extra: 0.0 }
+	}
+}
+
 impl Mark {
-	/// Px it adds itself: its gap and its block's height beyond a row's.
+	/// Px it adds itself: its gap and its block's height beyond the covered
+	/// rows it stands in for.
 	fn adds(&self, row_h: f64) -> f64 {
-		self.gap + self.block.map_or_default(|h| h - row_h)
+		self.gap + self.block.map_or_default(|h| h - rows(self.rows) * row_h)
 	}
 }
 
@@ -50,15 +62,17 @@ impl Mark {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Layout {
 	/// Row height (px).
-	pub row_h: f64,
+	pub row_h:  f64,
 	/// The oldest range row (minus the scrollback's length).
-	pub first: i64,
+	pub first:  i64,
 	/// One past the last range row shown.
-	pub end:   i64,
+	pub end:    i64,
 	/// Rows with a block or a gap, ascending.
-	marks:     Vec<Mark>,
+	marks:      Vec<Mark>,
 	/// Px every mark adds.
-	extra:     f64,
+	extra:      f64,
+	/// Whether any block covers multiple range rows.
+	has_hidden: bool,
 }
 
 impl Layout {
@@ -68,26 +82,89 @@ impl Layout {
 		let mut marks: Vec<Mark> = Vec::with_capacity(blocks.len() + gaps.len());
 		let inside = |s: &&Span| (first..end).contains(&s.row);
 		for b in blocks.iter().filter(inside) {
-			marks.push(Mark { row: b.row, block: Some(b.h), ..Mark::default() });
+			let covered = b.rows.max(1).min((end - b.row).max(1));
+			marks.push(Mark { row: b.row, rows: covered, block: Some(b.h), ..Mark::default() });
 		}
 		for g in gaps.iter().filter(inside) {
-			marks.push(Mark { row: g.row, gap: g.h, ..Mark::default() });
+			marks.push(Mark { row: g.row, rows: 1, gap: g.h, ..Mark::default() });
 		}
 		marks.sort_by_key(|m| m.row);
 		marks.dedup_by(|next, kept| {
 			let same = next.row == kept.row;
 			if same {
 				kept.gap += next.gap;
-				kept.block = kept.block.or(next.block);
+				if kept.block.is_none()
+					&& let Some(h) = next.block
+				{
+					kept.block = Some(h);
+					kept.rows = next.rows;
+				}
 			}
 			same
 		});
+		let mut cleaned: Vec<Mark> = Vec::with_capacity(marks.len());
+		let mut cover: Option<(usize, i64)> = None;
+		for mut m in marks {
+			if let Some((idx, cover_end)) = cover
+				&& m.row < cover_end
+			{
+				if m.block.is_none() {
+					continue;
+				}
+				cleaned[idx].rows = (m.row - cleaned[idx].row).max(1);
+				cover = None;
+			}
+			if cover.is_some_and(|(_, cover_end)| m.row >= cover_end) {
+				cover = None;
+			}
+			if m.block.is_some() && m.rows > 1 {
+				let end_at = m.row.saturating_add(m.rows).min(end);
+				m.rows = (end_at - m.row).max(1);
+				if m.rows > 1 {
+					cover = Some((cleaned.len(), m.row + m.rows));
+				}
+			} else {
+				m.rows = 1;
+			}
+			cleaned.push(m);
+		}
+		let mut marks = cleaned;
 		let mut extra = 0.0;
 		for m in &mut marks {
 			m.extra = extra;
 			extra += m.adds(row_h);
 		}
-		Self { row_h, first, end, marks, extra }
+		let has_hidden = marks.iter().any(|m| m.block.is_some() && m.rows > 1);
+		Self { row_h, first, end, marks, extra, has_hidden }
+	}
+
+	/// Whether any block hides trailing grid/scrollback rows.
+	pub const fn has_hidden(&self) -> bool {
+		self.has_hidden
+	}
+
+	/// Whether `row` is a trailing row hidden behind a multi-row block.
+	pub fn hidden(&self, row: i64) -> bool {
+		if !self.has_hidden {
+			return false;
+		}
+		let i = self.marks.partition_point(|m| m.row < row);
+		i.checked_sub(1)
+			.and_then(|j| self.marks.get(j))
+			.is_some_and(|m| m.block.is_some() && row < m.row + m.rows)
+	}
+
+	/// If `row` is hidden behind a multi-row block, returns the first visible
+	/// range row after that block; otherwise returns `row`.
+	pub fn next_visible(&self, row: i64) -> i64 {
+		if !self.has_hidden {
+			return row;
+		}
+		let i = self.marks.partition_point(|m| m.row < row);
+		match i.checked_sub(1).and_then(|j| self.marks.get(j)) {
+			Some(m) if m.block.is_some() && row < m.row + m.rows => m.row + m.rows,
+			_ => row,
+		}
 	}
 
 	/// Whether the content has any block or gap (the pane then scrolls by
@@ -108,7 +185,7 @@ impl Layout {
 	/// The block anchored at `row`.
 	pub fn block(&self, row: i64) -> Option<Span> {
 		let m = self.mark(row)?;
-		m.block.map(|h| Span { row, h })
+		m.block.map(|h| Span { row, rows: m.rows, h })
 	}
 
 	/// The gap above `row` (px, 0 for none).
@@ -117,9 +194,17 @@ impl Layout {
 	}
 
 	/// Content y of the top of `row` itself, below its gap (rows past the
-	/// end continue at the row height).
+	/// end continue at the row height; rows hidden behind a multi-row block
+	/// clamp to that block's top so `y` remains monotonic).
 	pub fn y(&self, row: i64) -> f64 {
 		let i = self.marks.partition_point(|m| m.row < row);
+		if self.has_hidden
+			&& let Some(prev) = i.checked_sub(1).and_then(|j| self.marks.get(j))
+			&& prev.block.is_some()
+			&& row < prev.row + prev.rows
+		{
+			return rows(prev.row - self.first).mul_add(self.row_h, prev.extra + prev.gap);
+		}
 		let extra = match self.marks.get(i) {
 			Some(m) if m.row == row => m.extra + m.gap,
 			Some(m) => m.extra,
@@ -155,12 +240,20 @@ impl Layout {
 				if y < text + h {
 					return (m.row, y - text);
 				}
-				(m.row + 1, text + h)
+				(m.row + m.rows, text + h)
 			},
 		};
 		#[expect(clippy::cast_possible_truncation, reason = "a row count inside the content")]
 		let n = ((y - top) / self.row_h).floor() as i64;
 		let hit = (row + n).min(self.end - 1);
+		if self.hidden(hit) {
+			let anchor = self
+				.marks
+				.iter()
+				.rfind(|m| m.block.is_some() && m.row <= hit)
+				.map_or(hit, |m| m.row);
+			return (anchor, y - self.y(anchor));
+		}
 		(hit, y - top - rows(hit - row) * self.row_h)
 	}
 
@@ -235,12 +328,18 @@ mod tests {
 	/// 10 px rows `-5..8`, a 45 px block at row 0, a 10 px one at row 3,
 	/// 10 px gaps above rows -2 and 5 and a 4 px one above row 0's block.
 	fn layout() -> Layout {
-		Layout::new(10.0, -5, 8, &[Span { row: 3, h: 10.0 }, Span { row: 0, h: 45.0 }], &[
-			Span { row: 5, h: 10.0 },
-			Span { row: -2, h: 10.0 },
-			Span { row: 0, h: 4.0 },
-			Span { row: 9, h: 10.0 },
-		])
+		Layout::new(
+			10.0,
+			-5,
+			8,
+			&[Span { row: 3, rows: 1, h: 10.0 }, Span { row: 0, rows: 1, h: 45.0 }],
+			&[
+				Span { row: 5, rows: 1, h: 10.0 },
+				Span { row: -2, rows: 1, h: 10.0 },
+				Span { row: 0, rows: 1, h: 4.0 },
+				Span { row: 9, rows: 1, h: 10.0 },
+			],
+		)
 	}
 
 	#[test]
@@ -307,5 +406,72 @@ mod tests {
 		let empty = Layout::new(10.0, 0, 0, &[], &[]);
 		assert_eq!(empty.at(5.0), (0, 0.0));
 		assert!(!empty.segmented());
+	}
+
+	#[test]
+	fn multi_row_blocks_handle_expanded_collapsed_gaps_overlap_and_monotonicity() {
+		// 10 px rows `0..12`, a block at row 2 covering 5 rows (`2..7`):
+		// first expanded (`h = 70.0 > 50.0`), then collapsed (`h = 20.0 < 50.0`).
+		// Also include a gap inside the covered tail (row 4) which must be
+		// dropped, and an overlapping later block starting at row 5 (only for
+		// the overlap subtest) clamping the earlier block to `rows = 3`.
+		let expanded = Layout::new(10.0, 0, 12, &[Span { row: 2, rows: 5, h: 70.0 }], &[
+			Span { row: 4, rows: 1, h: 10.0 },
+			Span { row: 8, rows: 1, h: 10.0 },
+		]);
+		assert!(expanded.has_hidden());
+		assert_eq!(expanded.gap(4), 0.0, "gap inside covered tail is discarded");
+		assert!(!expanded.hidden(2));
+		for r in 3..7 {
+			assert!(expanded.hidden(r), "row {r} hidden");
+			assert_eq!(expanded.next_visible(r), 7);
+		}
+		assert!(!expanded.hidden(7));
+		assert_eq!(expanded.next_visible(7), 7);
+		assert_eq!(expanded.y(2), 20.0);
+		assert_eq!(expanded.y(7), 90.0);
+		assert_eq!((expanded.top(8), expanded.y(8)), (100.0, 110.0));
+		// Rows: 0..2 (20) + block (70) + 7..12 (50) + gap@8 (10) = 150.
+		assert_eq!(expanded.total(), 150.0);
+		assert_eq!(expanded.at(55.0), (2, 35.0));
+		assert_eq!(expanded.at(92.0), (7, 2.0));
+
+		// Collapsed multi-row block: 5 rows compressed into 20 px; y must stay
+		// monotonic across hidden rows and step directly to row 7 after it.
+		let collapsed = Layout::new(10.0, 0, 10, &[Span { row: 2, rows: 5, h: 20.0 }], &[Span {
+			row:  4,
+			rows: 1,
+			h:    10.0,
+		}]);
+		assert_eq!(collapsed.gap(4), 0.0);
+		// Total: 2 rows (20) + block (20) + 3 trailing rows 7..10 (30) = 70.
+		assert_eq!(collapsed.total(), 70.0);
+		assert_eq!(collapsed.y(2), 20.0);
+		assert_eq!(collapsed.y(7), 40.0);
+		assert_eq!(collapsed.at(25.0), (2, 5.0));
+		assert_eq!(collapsed.at(45.0), (7, 5.0));
+		let mut prev_y = -1.0;
+		for r in 0..10 {
+			let y = collapsed.y(r);
+			assert!(y >= prev_y, "y must never go backwards at row {r}: {y} < {prev_y}");
+			prev_y = y;
+		}
+
+		// Overlapping later block at row 5 clamps the earlier block from 5 rows
+		// to 3 (`2..5`).
+		let overlap = Layout::new(
+			10.0,
+			0,
+			8,
+			&[Span { row: 2, rows: 5, h: 20.0 }, Span { row: 5, rows: 1, h: 15.0 }],
+			&[],
+		);
+		assert_eq!(overlap.block(2).map(|s| s.rows), Some(3));
+		assert!(!overlap.hidden(5));
+		assert_eq!(overlap.y(2), 20.0);
+		assert_eq!(overlap.y(5), 40.0);
+		assert_eq!(overlap.y(6), 55.0);
+		// Total: 0..2 (20) + block@2 (20) + block@5 (15) + 6..8 (20) = 75.
+		assert_eq!(overlap.total(), 75.0);
 	}
 }

@@ -780,17 +780,16 @@ fn smoothing_masks_rasterize_separately() {
 	}
 }
 
-/// The portable backend hints like FreeType's light target: the flat tops and
-/// bottoms of `H`, `E` and `T` (cap height, baseline) land on whole device
-/// rows, so a glyph's first and last rows carry as much ink as their
-/// neighbors instead of fading out.
-#[cfg(portable)]
+/// Small faces without TrueType instructions need vertical grid fitting:
+/// the flat tops and bottoms of `H`, `E` and `T` (cap height, baseline) land
+/// on whole device rows rather than fading out at fractional heights.
+#[cfg(any(portable, dwrite))]
 #[test]
 fn light_hinting_lands_flat_edges_on_whole_rows() {
 	let mut fonts = fonts();
-	for size in [11.0, 13.0, 16.25, 19.5, 26.0] {
-		let paragraph =
-			layout(&mut fonts, &text("HET", &mono(size)), None, &ParagraphStyle::default());
+	let mut check = |style: TextStyle| {
+		let size = style.size;
+		let paragraph = layout(&mut fonts, &text("HET", &style), None, &ParagraphStyle::default());
 		let run = &paragraph.lines[0].runs[0];
 		let glyphs =
 			paragraph.run_glyphs(&mut fonts, run, GlyphMask::Antialiased, TextSnap::None, 1.0);
@@ -806,7 +805,13 @@ fn light_hinting_lands_flat_edges_on_whole_rows() {
 			assert!(10 * rows[0] >= 9 * rows[1], "{size}px: faded top row in {rows:?}");
 			assert!(10 * rows[n - 1] >= 9 * rows[n - 2], "{size}px: faded bottom row in {rows:?}");
 		}
+	};
+	for size in [11.0, 12.0, 13.0, 16.25, 19.5] {
+		check(mono(size));
+		check(sans(size));
 	}
+	#[cfg(portable)]
+	check(mono(26.0));
 }
 
 /// Cascade-only faces (the web build's fallbacks) draw what a run's families
@@ -1877,6 +1882,31 @@ fn mixed_vertical_orientation_keeps_latin_advances_and_shapes_upright_text() {
 }
 
 #[test]
+fn glyph_positions_and_advances_survive_switching_direction_between_lines() {
+	let mut fonts = fonts();
+	let style = TextStyle { letter_spacing: 0.375, word_spacing: 1.25, ..sans(15.5) };
+	let lines = ["AV 42", "אבג", "Z", "012345.89"];
+	let para = pre(Direction::Ltr);
+	let mixed = layout(&mut fonts, &text(&lines.join("\n"), &style), None, &para);
+	assert!(mixed.is_bidi());
+	assert_eq!(mixed.lines.len(), lines.len());
+	let mut start = 0;
+	for (line, value) in mixed.lines.iter().zip(lines) {
+		let alone = layout(&mut fonts, &text(value, &style), None, &para);
+		let mut runs = line.runs.clone();
+		for run in &mut runs {
+			run.text_range.start -= start;
+			run.text_range.end -= start;
+			for glyph in &mut run.glyphs {
+				glyph.cluster -= start as u32;
+			}
+		}
+		assert_eq!(runs, alone.lines[0].runs, "{value}");
+		start += value.len() + 1;
+	}
+}
+
+#[test]
 fn rtl_paragraph_reads_right_to_left() {
 	let mut fonts = fonts();
 	// Hebrew alef, bet, gimel: two bytes each.
@@ -2156,6 +2186,39 @@ fn text_box_trim_cuts_to_the_root_font_not_a_taller_box() {
 	close(cut.height, metrics.cap_height);
 	close(cut.lines[0].baseline, metrics.cap_height);
 	close(cut.lines[0].boxes[0].y, metrics.cap_height - 40.0);
+}
+
+#[test]
+fn trimmed_caret_boxes_follow_their_own_span_across_bidi_and_newlines() {
+	let mut fonts = fonts();
+	let items = [
+		run("a", 0),
+		InlineItem::Box {
+			width:    12.0,
+			height:   29.0,
+			baseline: 21.0,
+			align:    BoxAlign::Baseline,
+			span:     1,
+		},
+		run("b\nc", 2),
+	];
+	let trim = TextBoxTrim { start: Some(OverEdge::Cap), end: Some(UnderEdge::Alphabetic) };
+	for direction in [Direction::Ltr, Direction::Rtl] {
+		let para = layout(&mut fonts, &items, None, &ParagraphStyle { trim, ..pre(direction) });
+		let first = &para.lines[0];
+		let chip = para.span_rects(1)[0];
+		let left = para.span_rects(0)[0];
+		let right = para.span_rects(2);
+		let close = |a: f32, b: f32| assert!((a - b).abs() < 1e-3, "{direction:?}: {a} != {b}");
+		close(chip.y, first.boxes[0].y);
+		close(chip.h, 29.0);
+		close(left.y, right[0].y);
+		close(left.h, right[0].h);
+		assert!(left.y > chip.y);
+		close(right[1].y - right[0].y, para.lines[1].baseline - first.baseline);
+		assert_eq!(para.logical_stop_boxes(0).count(), 3, "no box for the line break");
+		assert_eq!(para.logical_stop_boxes(1).collect::<Vec<_>>(), [(2, right[1])]);
+	}
 }
 
 /// Under a device scale text lays out as Blink does under zoom-for-DSF:

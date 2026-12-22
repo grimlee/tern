@@ -8,176 +8,176 @@
 @scope (.tn-sql) {
 	/* ---------- bar: tabs · + · spacer · Execute ⌘⏎ · line · stop · ⋯ */
 	.sq-x-bar {
-	flex: none;
-	height: 38px;
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	padding: 0 6px 0 8px;
-	box-shadow: inset 0 -1px 0 var(--l1);
-}
-.sq-x-tabs {
-	flex: 0 1 auto;
-	min-width: 0;
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	overflow-x: auto;
-	scrollbar-width: none;
-}
-.sq-x-tab {
-	position: relative;
-	flex: none;
-	height: 28px;
-	max-width: 220px;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	padding: 0 6px 0 9px;
-	border-radius: 8px;
-	color: var(--t3);
-	font-size: 12.5px;
-	letter-spacing: -0.003em;
-	white-space: nowrap;
-	cursor: default;
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease);
-	&:hover {
-		background: var(--fill-2);
-		color: var(--t2);
-		transition:
-			background 0s,
-			color 0s;
+		flex: none;
+		height: 38px;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		padding: 0 6px 0 8px;
+		box-shadow: inset 0 -1px 0 var(--l1);
 	}
-	/* the chosen tab: a flat plate, no lift */
-	&.on {
-		background: var(--fill-2);
-		color: var(--t1);
-		transition: none;
+	.sq-x-tabs {
+		flex: 0 1 auto;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		overflow-x: auto;
+		scrollbar-width: none;
 	}
-}
-.sq-x-tab-ic {
-	flex: none;
-	display: grid;
-	place-items: center;
-	width: 14px;
-	height: 14px;
-	color: var(--t4);
-	.ico {
-		width: 13px;
-		height: 13px;
-	}
-	.sq-x-tab.on & {
+	.sq-x-tab {
+		position: relative;
+		flex: none;
+		height: 28px;
+		max-width: 220px;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 0 6px 0 9px;
+		border-radius: 8px;
 		color: var(--t3);
+		font-size: 12.5px;
+		letter-spacing: -0.003em;
+		white-space: nowrap;
+		cursor: default;
+		transition:
+			background 0.15s var(--ease),
+			color 0.15s var(--ease);
+		&:hover {
+			background: var(--fill-2);
+			color: var(--t2);
+			transition:
+				background 0s,
+				color 0s;
+		}
+		/* the chosen tab: a flat plate, no lift */
+		&.on {
+			background: var(--fill-2);
+			color: var(--t1);
+			transition: none;
+		}
 	}
-}
-.sq-x-tab-t {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.sq-x-dot {
-	flex: none;
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background: var(--warn-mark, var(--warn));
-	margin-right: 2px;
-}
-.sq-x-close {
-	flex: none;
-	display: grid;
-	place-items: center;
-	width: 18px;
-	height: 18px;
-	padding: 0;
-	border: 0;
-	border-radius: 5px;
-	background: transparent;
-	color: var(--t4);
-	opacity: 0;
-	transition:
-		opacity 0.15s var(--ease),
-		background 0.15s var(--ease);
-	.ico {
-		width: 11px;
-		height: 11px;
+	.sq-x-tab-ic {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 14px;
+		height: 14px;
+		color: var(--t4);
+		.ico {
+			width: 13px;
+			height: 13px;
+		}
+		.sq-x-tab.on & {
+			color: var(--t3);
+		}
 	}
-	.sq-x-tab:hover &,
-	.sq-x-tab.on &,
-	.sq-x-tab:focus-within & {
-		opacity: 1;
+	.sq-x-tab-t {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
-	&:hover {
-		background: var(--fill-3);
-		color: var(--t1);
+	.sq-x-dot {
+		flex: none;
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: var(--warn-mark, var(--warn));
+		margin-right: 2px;
 	}
-}
-.sq-x-live {
-	width: 7px;
-	height: 7px;
-	border-radius: 50%;
-	background: var(--live);
-	box-shadow: 0 0 0 3px var(--live-border);
-	animation: sqxPulse 1.2s var(--ease) infinite;
-}
-@keyframes sqxPulse {
-	50% {
-		opacity: 0.45;
+	.sq-x-close {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 18px;
+		height: 18px;
+		padding: 0;
+		border: 0;
+		border-radius: 5px;
+		background: transparent;
+		color: var(--t4);
+		opacity: 0;
+		transition:
+			opacity 0.15s var(--ease),
+			background 0.15s var(--ease);
+		.ico {
+			width: 11px;
+			height: 11px;
+		}
+		.sq-x-tab:hover &,
+		.sq-x-tab.on &,
+		.sq-x-tab:focus-within & {
+			opacity: 1;
+		}
+		&:hover {
+			background: var(--fill-3);
+			color: var(--t1);
+		}
 	}
-}
-.sq-x-rename {
-	width: 140px;
-	height: 20px;
-	padding: 0 5px;
-	border: 0;
-	border-radius: 5px;
-	background: var(--bg-1);
-	color: var(--t1);
-	font: inherit;
-	box-shadow:
-		0 0 0 1px var(--accent),
-		0 0 0 3px var(--accent-border);
-	outline: none;
-}
-.sq-x-add {
-	flex: none;
-}
-.sq-x-acts {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	.dis {
-		opacity: 0.38;
-		pointer-events: none;
-	}
-}
-.sq-x-run {
-	height: 26px;
-	padding: 0 6px 0 8px;
-	gap: 6px;
-	font-size: 12px;
-	.ico {
-		width: 12px;
-		height: 12px;
-		color: var(--ok);
-	}
-	.kbds {
-		opacity: 0.7;
-	}
-	&.busy .ico {
-		color: var(--live);
+	.sq-x-live {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--live);
+		box-shadow: 0 0 0 3px var(--live-border);
 		animation: sqxPulse 1.2s var(--ease) infinite;
 	}
-}
-.sq-execute.running .sq-x-stop {
-	color: var(--bad-ink);
-	&:hover {
-		background: var(--bad-tint);
+	@keyframes sqxPulse {
+		50% {
+			opacity: 0.45;
+		}
 	}
-}
+	.sq-x-rename {
+		width: 140px;
+		height: 20px;
+		padding: 0 5px;
+		border: 0;
+		border-radius: 5px;
+		background: var(--bg-1);
+		color: var(--t1);
+		font: inherit;
+		box-shadow:
+			0 0 0 1px var(--accent),
+			0 0 0 3px var(--accent-border);
+		outline: none;
+	}
+	.sq-x-add {
+		flex: none;
+	}
+	.sq-x-acts {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		.dis {
+			opacity: 0.38;
+			pointer-events: none;
+		}
+	}
+	.sq-x-run {
+		height: 26px;
+		padding: 0 6px 0 8px;
+		gap: 6px;
+		font-size: 12px;
+		.ico {
+			width: 12px;
+			height: 12px;
+			color: var(--ok);
+		}
+		.kbds {
+			opacity: 0.7;
+		}
+		&.busy .ico {
+			color: var(--live);
+			animation: sqxPulse 1.2s var(--ease) infinite;
+		}
+	}
+	.sq-execute.running .sq-x-stop {
+		color: var(--bad-ink);
+		&:hover {
+			background: var(--bad-tint);
+		}
+	}
 	.narrow .sq-x-run .lbl,
 	.narrow .sq-x-run .kbds {
 		display: none;
@@ -189,187 +189,188 @@
 		}
 	}
 
-/* ---------- the splits */
-.sq-x-frame {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	display: flex;
-	> .sv {
+	/* ---------- the splits */
+	.sq-x-frame {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		> .sv {
+			flex: 1;
+			min-width: 0;
+			min-height: 0;
+		}
+		.sv-pane {
+			display: flex;
+			min-width: 0;
+			min-height: 0;
+		}
+	}
+
+	/* ---------- editors: one per tab, the current one shows */
+	.sq-x-eds {
+		position: relative;
 		flex: 1;
 		min-width: 0;
 		min-height: 0;
-	}
-	.sv-pane {
 		display: flex;
+	}
+	.sq-x-ed {
+		display: none;
+		flex: 1;
 		min-width: 0;
 		min-height: 0;
+		&.on {
+			display: flex;
+		}
 	}
-}
+	.sq-x-eds .ed-code,
+	.sq-log-ed .ed-code {
+		font-family: var(--sq-ed-font, var(--code-font, var(--tv-font, var(--mono)))), var(--mono);
+	}
 
-/* ---------- editors: one per tab, the current one shows */
-.sq-x-eds {
-	position: relative;
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	display: flex;
-}
-.sq-x-ed {
-	display: none;
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	&.on {
+	/* ---------- results: head (count · Save results ▾), the grid or its empty state */
+	.sq-x-res {
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		box-shadow: inset 0 1px 0 var(--l1);
+		.tiled & {
+			box-shadow: inset 1px 0 0 var(--l1);
+		}
+	}
+	.sq-x-res-head {
+		flex: none;
+		height: 30px;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 0 6px 0 12px;
+	}
+	.sq-x-res-t {
+		font: 550 12px/1 var(--sans);
+		color: var(--t2);
+	}
+	.sq-x-count {
+		font-size: 11.5px;
+		color: var(--t3);
+		font-variant-numeric: tabular-nums;
+	}
+	.sq-x-save {
+		height: 22px;
+		padding: 0 6px;
+		gap: 5px;
+		font-size: 11.5px;
+		.ico {
+			width: 12px;
+			height: 12px;
+		}
+		&.dis {
+			opacity: 0.38;
+			pointer-events: none;
+		}
+	}
+	.sq-x-grid {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		display: none;
+		> .gr {
+			position: absolute;
+			inset: 0;
+		}
+		.sq-x-res.has & {
+			display: flex;
+		}
+	}
+	.sq-x-res.has .sq-x-empty {
+		display: none;
+	}
+	.sq-x-empty {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 4px;
+		padding: 16px;
+		text-align: center;
+	}
+	.sq-x-empty-t {
+		font: 550 13px/1.3 var(--sans);
+		color: var(--t2);
+	}
+	.sq-x-empty-s {
+		font-size: 12px;
+		color: var(--t4);
+	}
+
+	/* ---------- messages: DB4S's status text, mono; failed runs tinted */
+	.sq-x-msg {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		overflow: auto;
+		box-shadow: inset 0 1px 0 var(--l1);
+	}
+	.sq-x-msg-t {
+		flex: 1;
+		margin: 0;
+		padding: 8px 12px 10px 14px;
+		font: var(--sq-res-fs, 12px)/1.5 var(--mono);
+		color: var(--t2);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		user-select: text;
+		.sq-x-msg.ok & {
+			box-shadow: inset 2px 0 0 var(--ok);
+		}
+	}
+	.sq-x-msg.error {
+		background: var(--bad-tint);
+		.sq-x-msg-t {
+			color: var(--t1);
+			box-shadow: inset 2px 0 0 var(--bad);
+		}
+	}
+
+	/* ---------- SQL Log drawer: head (title · User/Application/Error log · count · find · Clear · ×), the read-only log editor */
+	.sq-log-n {
+		font-size: 11.5px;
+		color: var(--t3);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.sq-log-body {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		box-shadow: inset 0 1px 0 var(--l1);
+	}
+	.sq-log-ed {
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
 		display: flex;
 	}
-}
-.sq-x-eds .ed-code, .sq-log-ed .ed-code {
-	font-family: var(--sq-ed-font, var(--code-font, var(--tv-font, var(--mono)))), var(--mono);
-}
-
-/* ---------- results: head (count · Save results ▾), the grid or its empty state */
-.sq-x-res {
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-	box-shadow: inset 0 1px 0 var(--l1);
-	.tiled & {
-		box-shadow: inset 1px 0 0 var(--l1);
-	}
-}
-.sq-x-res-head {
-	flex: none;
-	height: 30px;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 0 6px 0 12px;
-}
-.sq-x-res-t {
-	font: 550 12px/1 var(--sans);
-	color: var(--t2);
-}
-.sq-x-count {
-	font-size: 11.5px;
-	color: var(--t3);
-	font-variant-numeric: tabular-nums;
-}
-.sq-x-save {
-	height: 22px;
-	padding: 0 6px;
-	gap: 5px;
-	font-size: 11.5px;
-	.ico {
-		width: 12px;
-		height: 12px;
-	}
-	&.dis {
-		opacity: 0.38;
-		pointer-events: none;
-	}
-}
-.sq-x-grid {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	display: none;
-	> .gr {
+	.sq-log-none {
+		display: none;
 		position: absolute;
 		inset: 0;
+		align-items: center;
+		justify-content: center;
+		padding: 12px;
+		font-size: 12px;
+		color: var(--t4);
+		text-align: center;
+		pointer-events: none;
+		.sq-log.empty & {
+			display: flex;
+		}
 	}
-	.sq-x-res.has & {
-		display: flex;
-	}
-}
-.sq-x-res.has .sq-x-empty {
-	display: none;
-}
-.sq-x-empty {
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 4px;
-	padding: 16px;
-	text-align: center;
-}
-.sq-x-empty-t {
-	font: 550 13px/1.3 var(--sans);
-	color: var(--t2);
-}
-.sq-x-empty-s {
-	font-size: 12px;
-	color: var(--t4);
-}
-
-/* ---------- messages: DB4S's status text, mono; failed runs tinted */
-.sq-x-msg {
-	flex: 1;
-	min-height: 0;
-	display: flex;
-	overflow: auto;
-	box-shadow: inset 0 1px 0 var(--l1);
-}
-.sq-x-msg-t {
-	flex: 1;
-	margin: 0;
-	padding: 8px 12px 10px 14px;
-	font: var(--sq-res-fs, 12px)/1.5 var(--mono);
-	color: var(--t2);
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-	user-select: text;
-	.sq-x-msg.ok & {
-		box-shadow: inset 2px 0 0 var(--ok);
-	}
-}
-.sq-x-msg.error {
-	background: var(--bad-tint);
-	.sq-x-msg-t {
-		color: var(--t1);
-		box-shadow: inset 2px 0 0 var(--bad);
-	}
-}
-
-/* ---------- SQL Log drawer: head (title · User/Application/Error log · count · find · Clear · ×), the read-only log editor */
-.sq-log-n {
-	font-size: 11.5px;
-	color: var(--t3);
-	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
-}
-.sq-log-body {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	display: flex;
-	box-shadow: inset 0 1px 0 var(--l1);
-}
-.sq-log-ed {
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	display: flex;
-}
-.sq-log-none {
-	display: none;
-	position: absolute;
-	inset: 0;
-	align-items: center;
-	justify-content: center;
-	padding: 12px;
-	font-size: 12px;
-	color: var(--t4);
-	text-align: center;
-	pointer-events: none;
-	.sq-log.empty & {
-		display: flex;
-	}
-}
 	.sq-log.empty .sq-log-ed {
 		visibility: hidden;
 	}

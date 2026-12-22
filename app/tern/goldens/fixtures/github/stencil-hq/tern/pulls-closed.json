@@ -1,0 +1,177 @@
+{
+  "data": {
+    "open": {
+      "issueCount": 9
+    },
+    "closed": {
+      "issueCount": 3
+    },
+    "search": {
+      "issueCount": 3,
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": "Y3Vyc29yOjE="
+      },
+      "nodes": [
+        {
+          "__typename": "PullRequest",
+          "number": 88,
+          "title": "docs: explain remote hosts",
+          "url": "https://github.com/stencil-hq/tern/pull/88",
+          "state": "MERGED",
+          "isDraft": false,
+          "createdAt": "2026-09-25T09:00:12Z",
+          "updatedAt": "2026-09-26T15:10:20Z",
+          "closedAt": "2026-09-26T15:10:18Z",
+          "mergedAt": "2026-09-26T15:10:18Z",
+          "author": {
+            "login": "ada",
+            "avatarUrl": "https://avatars.githubusercontent.com/u/1000001?v=4"
+          },
+          "labels": {
+            "nodes": [
+              {
+                "name": "documentation",
+                "color": "0075ca",
+                "description": "Improvements or additions to documentation"
+              },
+              {
+                "name": "remote",
+                "color": "bfd4f2",
+                "description": "Area: remote"
+              }
+            ]
+          },
+          "assignees": {
+            "nodes": [
+              {
+                "login": "ada",
+                "avatarUrl": "https://avatars.githubusercontent.com/u/1000001?v=4"
+              }
+            ]
+          },
+          "comments": {
+            "totalCount": 3
+          },
+          "headRefName": "remote-hosts-docs",
+          "baseRefName": "main",
+          "reviewDecision": "APPROVED",
+          "milestone": null,
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "state": "SUCCESS"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "__typename": "PullRequest",
+          "number": 85,
+          "title": "feat(notebook): run cells on a remote host",
+          "url": "https://github.com/stencil-hq/tern/pull/85",
+          "state": "CLOSED",
+          "isDraft": false,
+          "createdAt": "2026-09-22T13:40:00Z",
+          "updatedAt": "2026-09-24T18:00:41Z",
+          "closedAt": "2026-09-24T18:00:40Z",
+          "mergedAt": null,
+          "author": {
+            "login": "linus",
+            "avatarUrl": "https://avatars.githubusercontent.com/u/1000003?v=4"
+          },
+          "labels": {
+            "nodes": [
+              {
+                "name": "remote",
+                "color": "bfd4f2",
+                "description": "Area: remote"
+              },
+              {
+                "name": "feat",
+                "color": "fef2c0",
+                "description": "PR type: feat"
+              }
+            ]
+          },
+          "assignees": {
+            "nodes": []
+          },
+          "comments": {
+            "totalCount": 6
+          },
+          "headRefName": "notebook-remote",
+          "baseRefName": "main",
+          "reviewDecision": "CHANGES_REQUESTED",
+          "milestone": null,
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "state": "FAILURE"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "__typename": "PullRequest",
+          "number": 83,
+          "title": "fix(ui): center the toast over the dock",
+          "url": "https://github.com/stencil-hq/tern/pull/83",
+          "state": "CLOSED",
+          "isDraft": false,
+          "createdAt": "2026-09-20T10:11:12Z",
+          "updatedAt": "2026-09-24T09:30:05Z",
+          "closedAt": "2026-09-24T09:30:04Z",
+          "mergedAt": null,
+          "author": {
+            "login": "mira",
+            "avatarUrl": "https://avatars.githubusercontent.com/u/1000004?v=4"
+          },
+          "labels": {
+            "nodes": [
+              {
+                "name": "ui",
+                "color": "bfd4f2",
+                "description": "Area: ui"
+              },
+              {
+                "name": "fix",
+                "color": "c5def5",
+                "description": "PR type: fix"
+              }
+            ]
+          },
+          "assignees": {
+            "nodes": []
+          },
+          "comments": {
+            "totalCount": 1
+          },
+          "headRefName": "toast-center",
+          "baseRefName": "main",
+          "reviewDecision": null,
+          "milestone": null,
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "state": "SUCCESS"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

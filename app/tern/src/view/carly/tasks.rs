@@ -1328,7 +1328,10 @@ fn deliver(app: &mut Tern, events: &[Event]) {
 				json!({"pane":lua_id(*pane),"old":old,"new":new})
 			},
 			// Not an event task watches can name (`tern_carly::schedule`).
-			Event::FloatMoved { .. } | Event::SessionEnded { .. } => continue,
+			Event::FloatMoved { .. }
+			| Event::SplitResized { .. }
+			| Event::ZoomChanged { .. }
+			| Event::SessionEnded { .. } => continue,
 		};
 		payload["ev"] = json!(event.name());
 		let tasks: Vec<_> = store(app)

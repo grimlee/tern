@@ -1039,6 +1039,8 @@ export interface PickerAction {
 export interface PickerProps {
    readonly size?: 'md' | 'lg' | 'screen' | (string & {});
    readonly layout?: 'rows' | 'cards' | 'timeline' | 'tree' | (string & {});
+   /** On phones, `select` leaves activation to a separate action. Needs `picker-tap`. */
+   readonly tap?: 'activate' | 'select' | (string & {});
    /** `aside`: a card of its own beside an anchored `md` sheet, hidden without room (`side` without an anchor). */
    readonly preview?: 'side' | 'below' | 'none' | 'aside' | (string & {});
    readonly title?: Spans;
@@ -1186,7 +1188,7 @@ export interface ScatterPoint {
    readonly title?: string;
 }
 
-/** One series of a `line` or `area` chart with several. */
+/** One series of a `bars`, `line` or `area` chart with several. */
 export interface ChartSeries {
    /** Names its legend chip and its part of the tooltip. */
    readonly label?: string;
@@ -1215,11 +1217,15 @@ export interface ChartProps {
    /** The first series' color; further series without a `token` take the chart palette. */
    readonly token?: string;
    readonly summary?: Spans;
-   /** One series of points, or (`line`, `area`) several series, one line each. */
+   /** One series of points, or (`bars`, `line`, `area`) several series. */
    readonly series?: readonly (number | null | ChartPoint)[] | readonly ChartSeries[];
-   /** `line`/`area`: the x labels by point index; `""` leaves a point unlabelled. */
+   /** `bars`: stack the series instead of grouping them side by side. */
+   readonly stacked?: boolean;
+   /** `bars`/`line`/`area`: a log₁₀ value axis. Non-positive values are gaps. */
+   readonly yLog?: boolean;
+   /** `bars`/`line`/`area`: the x labels by point index; `""` leaves a point unlabelled. */
    readonly labels?: readonly string[];
-   /** `line`/`area`/`donut`: written with every value Tern prints: `$`, `€`, `£`, `¥` lead it, `%`, `×`, `°` attach after it, words follow a space. */
+   /** `bars`/`line`/`area`/`donut`: written with every value Tern prints: `$`, `€`, `£`, `¥` lead it, `%`, `×`, `°` attach after it, words follow a space. */
    readonly unit?: string;
    /** `line`/`area` with one series: the label beside the last point (`true`, the default, its value; `false` none). */
    readonly last?: boolean | Spans;
@@ -1360,7 +1366,19 @@ export interface InputProps extends FieldTextProps {
 
 /** Props of `editor`. */
 export interface EditorProps extends FieldTextProps {
+   /** False disables syntax highlighting while keeping `lang`'s code presentation; default true. */
+   readonly highlight?: boolean;
    readonly maxLines?: number;
+   /** Clip long lines instead of soft-wrapping; default false. */
+   readonly nowrap?: boolean;
+   /** Zero-based logical line at the top; overrides automatic caret scrolling. */
+   readonly topline?: number;
+   /** False preserves scrolling when the caret moves; default true. `topline` takes precedence. */
+   readonly followCursor?: boolean;
+   /** One entry per logical line in a shared gutter column; not part of the text. */
+   readonly gutter?: readonly Spans[];
+   /** One entry per logical line, drawn at its end; not part of the text. */
+   readonly virt?: readonly Spans[];
 }
 
 /** Props of `status`. */

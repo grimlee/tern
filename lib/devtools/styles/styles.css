@@ -1,664 +1,664 @@
 /* styles and computed panes (dt-st, dt-cp): toolbar with filter, :hov and .cls panels, rule sections, declaration rows, in-place editors, completions, swatches, box model diagram, computed rows */
 @scope (.dt-st-sug) {
-:scope {
-	min-width: 180px;
-	padding: 3px;
-	border-radius: 7px;
-	background: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	box-shadow: var(--pop-shadow);
-	.cmpl-row {
-		padding: 0 6px;
-		border-radius: 4px;
-		color: var(--t1);
-		font: 400 var(--dt-code) / 20px var(--mono);
-		.cmpl-w {
-			font: inherit;
-		}
-		&.sel {
-			background: var(--accent-fill);
-			color: #fff;
+	:scope {
+		min-width: 180px;
+		padding: 3px;
+		border-radius: 7px;
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--pop-shadow);
+		.cmpl-row {
+			padding: 0 6px;
+			border-radius: 4px;
+			color: var(--t1);
+			font: 400 var(--dt-code) / 20px var(--mono);
+			.cmpl-w {
+				font: inherit;
+			}
+			&.sel {
+				background: var(--accent-fill);
+				color: #fff;
+			}
 		}
 	}
-}
 }
 @scope (.dt-st) {
-:scope {
-	display: flex;
-	flex: 1 1 0;
-	flex-direction: column;
-	min-height: 0;
-
-	.hid {
-		display: none;
-	}
-
-	/* toolbar */
-	.dt-st-bar {
-		gap: 2px;
-	}
-	.dt-st-search {
+	:scope {
 		display: flex;
 		flex: 1 1 0;
-		align-items: center;
-		gap: 4px;
-		min-width: 60px;
-		height: 20px;
-		padding: 0 6px;
-		border-radius: 5px;
-		background: var(--fill-2);
-		color: var(--t3);
-		.fld {
+		flex-direction: column;
+		min-height: 0;
+
+		.hid {
+			display: none;
+		}
+
+		/* toolbar */
+		.dt-st-bar {
+			gap: 2px;
+		}
+		.dt-st-search {
+			display: flex;
+			flex: 1 1 0;
+			align-items: center;
+			gap: 4px;
+			min-width: 60px;
+			height: 20px;
+			padding: 0 6px;
+			border-radius: 5px;
+			background: var(--fill-2);
+			color: var(--t3);
+			.fld {
+				flex: 1 1 0;
+				min-width: 0;
+				height: 20px;
+				padding: 0;
+				border: 0;
+				background: transparent;
+				box-shadow: none;
+			}
+			.ico {
+				flex: none;
+				width: 12px;
+				height: 12px;
+			}
+		}
+		.dt-st-filter {
 			flex: 1 1 0;
 			min-width: 0;
 			height: 20px;
 			padding: 0;
 			border: 0;
 			background: transparent;
-			box-shadow: none;
+			color: var(--t1);
+			font: 400 12px/20px var(--sans);
+			outline: none;
 		}
-		.ico {
+		.dt-st-btn {
 			flex: none;
-			width: 12px;
-			height: 12px;
+			height: 20px;
+			padding: 0 5px;
+			border: 0;
+			border-radius: 5px;
+			background: transparent;
+			color: var(--t2);
+			font: 500 12px/20px var(--sans);
+			&:hover {
+				background: var(--fill-2);
+				color: var(--t1);
+			}
+			&.on {
+				background: var(--accent-tint);
+				color: var(--accent-ink);
+			}
 		}
-	}
-	.dt-st-filter {
-		flex: 1 1 0;
-		min-width: 0;
-		height: 20px;
-		padding: 0;
-		border: 0;
-		background: transparent;
-		color: var(--t1);
-		font: 400 12px/20px var(--sans);
-		outline: none;
-	}
-	.dt-st-btn {
-		flex: none;
-		height: 20px;
-		padding: 0 5px;
-		border: 0;
-		border-radius: 5px;
-		background: transparent;
-		color: var(--t2);
-		font: 500 12px/20px var(--sans);
-		&:hover {
-			background: var(--fill-2);
+
+		/* :hov and .cls panels */
+		.dt-st-pane {
+			display: flex;
+			flex: none;
+			flex-direction: column;
+			gap: 4px;
+			padding: 6px 10px 8px;
+			background: var(--bg-5);
+			box-shadow: inset 0 -1px 0 var(--l1);
+			&[hidden] {
+				display: none;
+			}
+			.cbx {
+				white-space: nowrap;
+				min-height: 20px;
+				gap: 6px;
+				font: 400 12px/16px var(--sans);
+			}
+			.cbx-box {
+				width: 13px;
+				height: 13px;
+				border-radius: 3px;
+			}
+		}
+		.dt-st-pane-title {
+			color: var(--t3);
+			font-size: 12px;
+		}
+		.dt-st-states,
+		.dt-st-classes {
+			display: flex;
+			flex-wrap: wrap;
+			column-gap: 14px;
+		}
+		.dt-st-states .cbx {
+			width: 132px;
+		}
+		.dt-st-addcls {
+			height: 22px;
+			padding: 0 6px;
+			border: 0;
+			border-radius: 5px;
+			background: var(--bg-1);
+			box-shadow: inset 0 0 0 1px var(--l1);
+			color: var(--t1);
+			font: 400 12px/22px var(--sans);
+			outline: none;
+			&:focus {
+				box-shadow: inset 0 0 0 1px var(--accent);
+			}
+		}
+
+		/* sections */
+		.dt-st-body {
+			position: relative;
+			display: flex;
+			flex: 1 1 0;
+			flex-direction: column;
+			min-height: 0;
+			overflow-y: auto;
+			scrollbar-width: thin;
+			> .dt-empty.hid {
+				display: none;
+			}
+		}
+		.dt-st-list {
+			display: flex;
+			flex-direction: column;
+			padding-bottom: 24px;
 			color: var(--t1);
 		}
-		&.on {
-			background: var(--accent-tint);
-			color: var(--accent-ink);
+		.dt-st-sec {
+			position: relative;
+			padding: 3px 8px 4px;
+			box-shadow: inset 0 -1px 0 var(--l1);
+			&.edit {
+				cursor: text;
+			}
+			&.inh .dt-st-decl.noinh {
+				display: none;
+			}
 		}
-	}
-
-	/* :hov and .cls panels */
-	.dt-st-pane {
-		display: flex;
-		flex: none;
-		flex-direction: column;
-		gap: 4px;
-		padding: 6px 10px 8px;
-		background: var(--bg-5);
-		box-shadow: inset 0 -1px 0 var(--l1);
-		&[hidden] {
-			display: none;
-		}
-		.cbx {
-			white-space: nowrap;
-			min-height: 20px;
-			gap: 6px;
+		.dt-st-inhead {
+			margin: -3px -8px 3px;
+			padding: 2px 8px;
+			background: var(--bg-5);
+			box-shadow:
+				inset 0 -1px 0 var(--l1),
+				inset 0 1px 0 var(--l1);
+			color: var(--t3);
 			font: 400 12px/16px var(--sans);
+			.dt-st-node {
+				padding: 0;
+				border: 0;
+				background: none;
+				color: var(--dt-tag);
+				font: 400 var(--dt-code) / 16px var(--mono);
+				cursor: pointer;
+				&:hover {
+					text-decoration: underline;
+				}
+			}
 		}
-		.cbx-box {
-			width: 13px;
-			height: 13px;
-			border-radius: 3px;
+		.dt-st-head {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: baseline;
+			column-gap: 8px;
 		}
-	}
-	.dt-st-pane-title {
-		color: var(--t3);
-		font-size: 12px;
-	}
-	.dt-st-states,
-	.dt-st-classes {
-		display: flex;
-		flex-wrap: wrap;
-		column-gap: 14px;
-	}
-	.dt-st-states .cbx {
-		width: 132px;
-	}
-	.dt-st-addcls {
-		height: 22px;
-		padding: 0 6px;
-		border: 0;
-		border-radius: 5px;
-		background: var(--bg-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-		color: var(--t1);
-		font: 400 12px/22px var(--sans);
-		outline: none;
-		&:focus {
-			box-shadow: inset 0 0 0 1px var(--accent);
+		.dt-st-media {
+			order: -1;
+			width: 100%;
+			color: var(--t3);
 		}
-	}
-
-	/* sections */
-	.dt-st-body {
-		position: relative;
-		display: flex;
-		flex: 1 1 0;
-		flex-direction: column;
-		min-height: 0;
-		overflow-y: auto;
-		scrollbar-width: thin;
-		> .dt-empty.hid {
-			display: none;
+		.dt-st-selline {
+			flex: 1 1 auto;
+			min-width: 0;
+			overflow-wrap: anywhere;
 		}
-	}
-	.dt-st-list {
-		display: flex;
-		flex-direction: column;
-		padding-bottom: 24px;
-		color: var(--t1);
-	}
-	.dt-st-sec {
-		position: relative;
-		padding: 3px 8px 4px;
-		box-shadow: inset 0 -1px 0 var(--l1);
-		&.edit {
-			cursor: text;
+		.dt-st-sel {
+			color: var(--t1);
+			.dt-st-u {
+				color: var(--t4);
+			}
+			&.edit {
+				cursor: text;
+				&:hover {
+					border-radius: 3px;
+					background: var(--fill-2);
+				}
+			}
+			&.anim {
+				color: var(--t2);
+				font-style: italic;
+			}
 		}
-		&.inh .dt-st-decl.noinh {
-			display: none;
+		.dt-st-brace,
+		.dt-st-close {
+			color: var(--t2);
 		}
-	}
-	.dt-st-inhead {
-		margin: -3px -8px 3px;
-		padding: 2px 8px;
-		background: var(--bg-5);
-		box-shadow:
-			inset 0 -1px 0 var(--l1),
-			inset 0 1px 0 var(--l1);
-		color: var(--t3);
-		font: 400 12px/16px var(--sans);
-		.dt-st-node {
+		.dt-st-src {
+			order: 2;
+			margin-left: auto;
 			padding: 0;
 			border: 0;
 			background: none;
-			color: var(--dt-tag);
-			font: 400 var(--dt-code) / 16px var(--mono);
-			cursor: pointer;
-			&:hover {
+			color: var(--t3);
+			font: 400 11px/var(--dt-row) var(--sans);
+			white-space: nowrap;
+			&.ua {
+				font-family: var(--sans);
+				font-style: italic;
+			}
+			&.dt-link:hover {
+				color: var(--accent-ink);
 				text-decoration: underline;
 			}
 		}
-	}
-	.dt-st-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		column-gap: 8px;
-	}
-	.dt-st-media {
-		order: -1;
-		width: 100%;
-		color: var(--t3);
-	}
-	.dt-st-selline {
-		flex: 1 1 auto;
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-	.dt-st-sel {
-		color: var(--t1);
-		.dt-st-u {
-			color: var(--t4);
+		.dt-st-close {
+			line-height: var(--dt-row);
 		}
-		&.edit {
-			cursor: text;
-			&:hover {
+
+		/* declarations */
+		.dt-st-decls {
+			display: flex;
+			flex-direction: column;
+		}
+		.dt-st-decl {
+			position: relative;
+			display: flex;
+			/* one line per declaration: a long value wraps inside its own box,
+		   hanging under the value column rather than back at column 0 */
+			flex-wrap: nowrap;
+			align-items: baseline;
+			min-height: var(--dt-row);
+			padding-left: 2px;
+			cursor: default;
+			/* the name and its colon never break; the value wraps at word
+		   boundaries inside its own column */
+			.dt-st-name,
+			.dt-st-p,
+			.dt-st-chk,
+			.dt-st-gap {
+				flex: none;
+				/* pre: the colon's trailing space survives at the item's end */
+				white-space: pre;
+				overflow-wrap: normal;
+			}
+			/* value, `!important` and `;` as one inline run that wraps only at the
+		   value's own spaces, never inside a token */
+			.dt-st-vw {
+				min-width: 0;
+				flex: 0 1 auto;
+				overflow-wrap: normal;
+				word-break: normal;
+			}
+			&.over .dt-st-name,
+			&.over .dt-st-val,
+			&.over .dt-st-imp,
+			&.bad .dt-st-name,
+			&.bad .dt-st-val {
+				text-decoration: line-through;
+			}
+			&.over,
+			&.noinh {
+				opacity: 0.55;
+			}
+			&.off {
+				.dt-st-name,
+				.dt-st-val,
+				.dt-st-p,
+				.dt-st-imp {
+					color: var(--t4);
+				}
+			}
+			&.bad .dt-st-name {
+				text-decoration-color: var(--bad);
+			}
+			&:hover .dt-st-chk,
+			&.off .dt-st-chk {
+				opacity: 1;
+			}
+		}
+		.dt-st-chk,
+		.dt-st-gap {
+			flex: none;
+			align-self: center;
+			width: 11px;
+			height: 11px;
+			margin-right: 4px;
+		}
+		.dt-st-chk {
+			position: relative;
+			border-radius: 3px;
+			background: var(--accent-fill);
+			opacity: 0;
+			cursor: pointer;
+			&::after {
+				content: '';
+				position: absolute;
+				left: 3.5px;
+				top: 1.5px;
+				width: 3px;
+				height: 6px;
+				color: #fff;
+				border: solid currentColor;
+				border-width: 0 1.5px 1.5px 0;
+				transform: rotate(45deg);
+			}
+			&[aria-checked='false'] {
+				background: var(--bg-4);
+				box-shadow: inset 0 0 0 1px var(--l4);
+				&::after {
+					display: none;
+				}
+			}
+			&:focus-visible {
+				opacity: 1;
+				box-shadow: 0 0 0 2px var(--accent-ring);
+			}
+		}
+		.dt-st-tw {
+			display: inline-flex;
+			flex: none;
+			align-self: center;
+			align-items: center;
+			justify-content: center;
+			width: 12px;
+			height: 12px;
+			margin-left: -2px;
+			color: var(--t3);
+			cursor: pointer;
+			.ico {
+				width: 10px;
+				height: 10px;
+				transition: transform 0.15s var(--ease);
+			}
+			&.on .ico {
+				transform: rotate(90deg);
+			}
+			&.none {
+				visibility: hidden;
+			}
+		}
+		.dt-st-name {
+			color: var(--dt-prop);
+			&.edit:hover,
+			& + .dt-st-p + .dt-st-val.edit:hover {
 				border-radius: 3px;
 				background: var(--fill-2);
 			}
 		}
-		&.anim {
-			color: var(--t2);
-			font-style: italic;
-		}
-	}
-	.dt-st-brace,
-	.dt-st-close {
-		color: var(--t2);
-	}
-	.dt-st-src {
-		order: 2;
-		margin-left: auto;
-		padding: 0;
-		border: 0;
-		background: none;
-		color: var(--t3);
-		font: 400 11px/var(--dt-row) var(--sans);
-		white-space: nowrap;
-		&.ua {
-			font-family: var(--sans);
-			font-style: italic;
-		}
-		&.dt-link:hover {
-			color: var(--accent-ink);
-			text-decoration: underline;
-		}
-	}
-	.dt-st-close {
-		line-height: var(--dt-row);
-	}
-
-	/* declarations */
-	.dt-st-decls {
-		display: flex;
-		flex-direction: column;
-	}
-	.dt-st-decl {
-		position: relative;
-		display: flex;
-		/* one line per declaration: a long value wraps inside its own box,
-		   hanging under the value column rather than back at column 0 */
-		flex-wrap: nowrap;
-		align-items: baseline;
-		min-height: var(--dt-row);
-		padding-left: 2px;
-		cursor: default;
-		/* the name and its colon never break; the value wraps at word
-		   boundaries inside its own column */
-		.dt-st-name,
-		.dt-st-p,
-		.dt-st-chk,
-		.dt-st-gap {
-			flex: none;
-			/* pre: the colon's trailing space survives at the item's end */
-			white-space: pre;
-			overflow-wrap: normal;
-		}
-		/* value, `!important` and `;` as one inline run that wraps only at the
-		   value's own spaces, never inside a token */
-		.dt-st-vw {
-			min-width: 0;
-			flex: 0 1 auto;
-			overflow-wrap: normal;
-			word-break: normal;
-		}
-		&.over .dt-st-name,
-		&.over .dt-st-val,
-		&.over .dt-st-imp,
-		&.bad .dt-st-name,
-		&.bad .dt-st-val {
-			text-decoration: line-through;
-		}
-		&.over,
-		&.noinh {
-			opacity: 0.55;
-		}
-		&.off {
-			.dt-st-name,
-			.dt-st-val,
-			.dt-st-p,
-			.dt-st-imp {
-				color: var(--t4);
+		.dt-st-val {
+			color: var(--t1);
+			&.edit {
+				cursor: text;
 			}
 		}
-		&.bad .dt-st-name {
-			text-decoration-color: var(--bad);
+		.dt-st-p {
+			color: var(--t2);
+			white-space: pre;
 		}
-		&:hover .dt-st-chk,
-		&.off .dt-st-chk {
-			opacity: 1;
+		.dt-st-imp {
+			color: var(--t2);
 		}
-	}
-	.dt-st-chk,
-	.dt-st-gap {
-		flex: none;
-		align-self: center;
-		width: 11px;
-		height: 11px;
-		margin-right: 4px;
-	}
-	.dt-st-chk {
-		position: relative;
-		border-radius: 3px;
-		background: var(--accent-fill);
-		opacity: 0;
-		cursor: pointer;
-		&::after {
-			content: '';
-			position: absolute;
-			left: 3.5px;
-			top: 1.5px;
-			width: 3px;
+		.dt-st-warn {
+			display: inline-flex;
+			align-self: center;
+			margin-left: 6px;
+			color: var(--warn-ink);
+			.ico {
+				width: 12px;
+				height: 12px;
+			}
+		}
+		.dt-st-long {
+			display: flex;
+			flex-direction: column;
+			padding-left: 30px;
+			.dt-st-decl {
+				min-height: 18px;
+			}
+		}
+		.dt-st-sw {
+			display: inline-block;
+			flex: none;
+			width: 9px;
+			height: 9px;
+			margin: 0 4px 0 1px;
+			border-radius: 2px;
+			box-shadow: inset 0 0 0 1px light-dark(rgba(0, 0, 0, 0.2), rgba(255, 255, 255, 0.25));
+			vertical-align: -1px;
+			&.edit {
+				cursor: pointer;
+				&:hover {
+					box-shadow:
+						inset 0 0 0 1px light-dark(rgba(0, 0, 0, 0.2), rgba(255, 255, 255, 0.25)),
+						0 0 0 2px var(--accent-ring);
+				}
+			}
+		}
+		.dt-st-live {
+			display: inline-block;
+			flex: none;
+			width: 6px;
 			height: 6px;
-			color: #fff;
-			border: solid currentColor;
-			border-width: 0 1.5px 1.5px 0;
-			transform: rotate(45deg);
+			margin: 0 6px 1px 0;
+			border-radius: 50%;
+			background: var(--live);
+			box-shadow: 0 0 0 2px var(--live-border);
 		}
-		&[aria-checked='false'] {
-			background: var(--bg-4);
-			box-shadow: inset 0 0 0 1px var(--l4);
-			&::after {
+		.dt-st-sec.anim {
+			background: var(--live-tint);
+		}
+
+		.dt-st-name,
+		.dt-st-val,
+		.dt-st-sel,
+		.dt-st-tw,
+		.dt-st-sw {
+			&:focus-visible {
+				border-radius: 3px;
+				outline: none;
+				box-shadow: 0 0 0 2px var(--accent-ring);
+			}
+		}
+
+		/* in-place editors and completions */
+		.dt-st-in {
+			height: 18px;
+			min-width: 24px;
+			max-width: 100%;
+			margin: 1px 0;
+			padding: 0 3px;
+			border: 0;
+			border-radius: 3px;
+			background: var(--bg-1);
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 2px 6px -2px rgba(0, 0, 0, 0.2);
+			color: var(--t1);
+			font: 400 var(--dt-code) / 18px var(--mono);
+			outline: none;
+			&.value {
+				flex: 1 1 auto;
+			}
+		}
+		.dt-st-decl.new {
+			padding-left: 2px;
+		}
+
+		/* computed */
+		.dt-cp-body {
+			display: flex;
+			flex: 1 1 0;
+			flex-direction: column;
+			min-height: 0;
+			overflow-y: auto;
+			scrollbar-width: thin;
+			> .dt-empty.hid {
 				display: none;
 			}
 		}
-		&:focus-visible {
-			opacity: 1;
-			box-shadow: 0 0 0 2px var(--accent-ring);
-		}
-	}
-	.dt-st-tw {
-		display: inline-flex;
-		flex: none;
-		align-self: center;
-		align-items: center;
-		justify-content: center;
-		width: 12px;
-		height: 12px;
-		margin-left: -2px;
-		color: var(--t3);
-		cursor: pointer;
-		.ico {
-			width: 10px;
-			height: 10px;
-			transition: transform 0.15s var(--ease);
-		}
-		&.on .ico {
-			transform: rotate(90deg);
-		}
-		&.none {
-			visibility: hidden;
-		}
-	}
-	.dt-st-name {
-		color: var(--dt-prop);
-		&.edit:hover,
-		& + .dt-st-p + .dt-st-val.edit:hover {
-			border-radius: 3px;
-			background: var(--fill-2);
-		}
-	}
-	.dt-st-val {
-		color: var(--t1);
-		&.edit {
-			cursor: text;
-		}
-	}
-	.dt-st-p {
-		color: var(--t2);
-		white-space: pre;
-	}
-	.dt-st-imp {
-		color: var(--t2);
-	}
-	.dt-st-warn {
-		display: inline-flex;
-		align-self: center;
-		margin-left: 6px;
-		color: var(--warn-ink);
-		.ico {
-			width: 12px;
-			height: 12px;
-		}
-	}
-	.dt-st-long {
-		display: flex;
-		flex-direction: column;
-		padding-left: 30px;
-		.dt-st-decl {
-			min-height: 18px;
-		}
-	}
-	.dt-st-sw {
-		display: inline-block;
-		flex: none;
-		width: 9px;
-		height: 9px;
-		margin: 0 4px 0 1px;
-		border-radius: 2px;
-		box-shadow: inset 0 0 0 1px light-dark(rgba(0, 0, 0, 0.2), rgba(255, 255, 255, 0.25));
-		vertical-align: -1px;
-		&.edit {
-			cursor: pointer;
-			&:hover {
-				box-shadow:
-					inset 0 0 0 1px light-dark(rgba(0, 0, 0, 0.2), rgba(255, 255, 255, 0.25)),
-					0 0 0 2px var(--accent-ring);
+		.dt-cp-bar {
+			position: sticky;
+			top: 0;
+			z-index: 1;
+			gap: 10px;
+			background: var(--bg-3);
+			box-shadow:
+				inset 0 -1px 0 var(--l1),
+				inset 0 1px 0 var(--l1);
+			.cbx {
+				flex: none;
+				min-height: 20px;
+				gap: 6px;
+				font-size: 12px;
+			}
+			.cbx-box {
+				width: 13px;
+				height: 13px;
+				border-radius: 3px;
 			}
 		}
-	}
-	.dt-st-live {
-		display: inline-block;
-		flex: none;
-		width: 6px;
-		height: 6px;
-		margin: 0 6px 1px 0;
-		border-radius: 50%;
-		background: var(--live);
-		box-shadow: 0 0 0 2px var(--live-border);
-	}
-	.dt-st-sec.anim {
-		background: var(--live-tint);
-	}
-
-	.dt-st-name,
-	.dt-st-val,
-	.dt-st-sel,
-	.dt-st-tw,
-	.dt-st-sw {
-		&:focus-visible {
-			border-radius: 3px;
-			outline: none;
-			box-shadow: 0 0 0 2px var(--accent-ring);
-		}
-	}
-
-	/* in-place editors and completions */
-	.dt-st-in {
-		height: 18px;
-		min-width: 24px;
-		max-width: 100%;
-		margin: 1px 0;
-		padding: 0 3px;
-		border: 0;
-		border-radius: 3px;
-		background: var(--bg-1);
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 2px 6px -2px rgba(0, 0, 0, 0.2);
-		color: var(--t1);
-		font: 400 var(--dt-code) / 18px var(--mono);
-		outline: none;
-		&.value {
-			flex: 1 1 auto;
-		}
-	}
-	.dt-st-decl.new {
-		padding-left: 2px;
-	}
-
-	/* computed */
-	.dt-cp-body {
-		display: flex;
-		flex: 1 1 0;
-		flex-direction: column;
-		min-height: 0;
-		overflow-y: auto;
-		scrollbar-width: thin;
-		> .dt-empty.hid {
-			display: none;
-		}
-	}
-	.dt-cp-bar {
-		position: sticky;
-		top: 0;
-		z-index: 1;
-		gap: 10px;
-		background: var(--bg-3);
-		box-shadow:
-			inset 0 -1px 0 var(--l1),
-			inset 0 1px 0 var(--l1);
-		.cbx {
+		.dt-cp-box {
+			--dt-cp-ink: #1d1d1f;
+			--dt-cp-edge: rgba(0, 0, 0, 0.35);
+			--dt-cp-label: rgba(0, 0, 0, 0.6);
+			--dt-cp-position: light-dark(#fff, #e8e8ea);
+			--dt-cp-margin: #f9cc9d;
+			--dt-cp-border: #000;
+			--dt-cp-border-bg: #fbdda0;
+			--dt-cp-padding: #c3d08b;
+			--dt-cp-content: #8cb6c0;
+			display: flex;
 			flex: none;
-			min-height: 20px;
-			gap: 6px;
-			font-size: 12px;
+			justify-content: center;
+			padding: 12px 10px;
+			font: 400 11px/14px var(--sans);
+			font-variant-numeric: tabular-nums;
+			color: var(--dt-cp-ink);
+			&.hid {
+				display: none;
+			}
 		}
-		.cbx-box {
-			width: 13px;
-			height: 13px;
-			border-radius: 3px;
+		.dt-cp-ring {
+			position: relative;
+			display: flex;
+			flex-direction: column;
+			align-items: stretch;
+			min-width: 0;
+			padding: 0 2px;
+			border: 1px dashed var(--dt-cp-edge);
+			text-align: center;
+			&.position {
+				border-style: dotted;
+				background: var(--dt-cp-position);
+			}
+			&.margin {
+				background: var(--dt-cp-margin);
+			}
+			&.border {
+				border-style: solid;
+				border-color: var(--dt-cp-border);
+				background: var(--dt-cp-border-bg);
+			}
+			&.padding {
+				background: var(--dt-cp-padding);
+			}
 		}
-	}
-	.dt-cp-box {
-		--dt-cp-ink: #1d1d1f;
-		--dt-cp-edge: rgba(0, 0, 0, 0.35);
-		--dt-cp-label: rgba(0, 0, 0, 0.6);
-		--dt-cp-position: light-dark(#fff, #e8e8ea);
-		--dt-cp-margin: #f9cc9d;
-		--dt-cp-border: #000;
-		--dt-cp-border-bg: #fbdda0;
-		--dt-cp-padding: #c3d08b;
-		--dt-cp-content: #8cb6c0;
-		display: flex;
-		flex: none;
-		justify-content: center;
-		padding: 12px 10px;
-		font: 400 11px/14px var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--dt-cp-ink);
-		&.hid {
-			display: none;
+		.dt-cp-lbl {
+			position: absolute;
+			left: 3px;
+			top: 1px;
+			color: var(--dt-cp-label);
+			font-family: var(--sans);
+			font-size: 10px;
 		}
-	}
-	.dt-cp-ring {
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		align-items: stretch;
-		min-width: 0;
-		padding: 0 2px;
-		border: 1px dashed var(--dt-cp-edge);
-		text-align: center;
-		&.position {
-			border-style: dotted;
-			background: var(--dt-cp-position);
-		}
-		&.margin {
-			background: var(--dt-cp-margin);
-		}
-		&.border {
-			border-style: solid;
-			border-color: var(--dt-cp-border);
-			background: var(--dt-cp-border-bg);
-		}
-		&.padding {
-			background: var(--dt-cp-padding);
-		}
-	}
-	.dt-cp-lbl {
-		position: absolute;
-		left: 3px;
-		top: 1px;
-		color: var(--dt-cp-label);
-		font-family: var(--sans);
-		font-size: 10px;
-	}
-	.dt-cp-n {
-		padding: 1px 6px;
-		white-space: nowrap;
-	}
-	.dt-cp-mid {
-		display: flex;
-		align-items: center;
-		> .dt-cp-n {
-			flex: none;
-			min-width: 24px;
-		}
-	}
-	.dt-cp-slot {
-		display: flex;
-		flex: 1 1 auto;
-		justify-content: center;
-		min-width: 0;
-	}
-	.dt-cp-content {
-		min-width: 96px;
-		padding: 4px 8px;
-		border: 1px solid var(--dt-cp-edge);
-		background: var(--dt-cp-content);
-		white-space: nowrap;
-	}
-	.dt-cp-list {
-		display: flex;
-		flex-direction: column;
-		padding: 2px 0 24px;
-	}
-	.dt-cp-row {
-		&.dim .dt-st-name,
-		&.dim .dt-st-val {
-			color: var(--t3);
-		}
-	}
-	.dt-cp-line {
-		display: flex;
-		align-items: baseline;
-		gap: 4px;
-		min-height: var(--dt-row);
-		padding: 0 8px 0 6px;
-		&:hover {
-			background: var(--dt-hover);
-		}
-		.dt-st-name {
-			flex: none;
-			min-width: 40%;
-			max-width: 55%;
-			overflow: hidden;
-			text-overflow: ellipsis;
+		.dt-cp-n {
+			padding: 1px 6px;
 			white-space: nowrap;
-			&::after {
-				content: ':';
+		}
+		.dt-cp-mid {
+			display: flex;
+			align-items: center;
+			> .dt-cp-n {
+				flex: none;
+				min-width: 24px;
+			}
+		}
+		.dt-cp-slot {
+			display: flex;
+			flex: 1 1 auto;
+			justify-content: center;
+			min-width: 0;
+		}
+		.dt-cp-content {
+			min-width: 96px;
+			padding: 4px 8px;
+			border: 1px solid var(--dt-cp-edge);
+			background: var(--dt-cp-content);
+			white-space: nowrap;
+		}
+		.dt-cp-list {
+			display: flex;
+			flex-direction: column;
+			padding: 2px 0 24px;
+		}
+		.dt-cp-row {
+			&.dim .dt-st-name,
+			&.dim .dt-st-val {
 				color: var(--t3);
 			}
 		}
-		.dt-st-val {
-			flex: 1 1 0;
-			min-width: 0;
-			overflow-wrap: anywhere;
+		.dt-cp-line {
+			display: flex;
+			align-items: baseline;
+			gap: 4px;
+			min-height: var(--dt-row);
+			padding: 0 8px 0 6px;
+			&:hover {
+				background: var(--dt-hover);
+			}
+			.dt-st-name {
+				flex: none;
+				min-width: 40%;
+				max-width: 55%;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+				&::after {
+					content: ':';
+					color: var(--t3);
+				}
+			}
+			.dt-st-val {
+				flex: 1 1 0;
+				min-width: 0;
+				overflow-wrap: anywhere;
+			}
+			.dt-st-live {
+				align-self: center;
+			}
 		}
-		.dt-st-live {
-			align-self: center;
+		.dt-cp-trace {
+			display: flex;
+			flex-direction: column;
+			padding: 0 8px 4px 22px;
+		}
+		.dt-cp-tr {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: baseline;
+			column-gap: 8px;
+			min-height: 18px;
+			&.over .dt-st-val {
+				opacity: 0.55;
+				text-decoration: line-through;
+			}
+			.dt-cp-sel {
+				color: var(--t2);
+			}
+			.dt-cp-from {
+				color: var(--t3);
+				font-family: var(--sans);
+			}
 		}
 	}
-	.dt-cp-trace {
-		display: flex;
-		flex-direction: column;
-		padding: 0 8px 4px 22px;
-	}
-	.dt-cp-tr {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		column-gap: 8px;
-		min-height: 18px;
-		&.over .dt-st-val {
-			opacity: 0.55;
-			text-decoration: line-through;
-		}
-		.dt-cp-sel {
-			color: var(--t2);
-		}
-		.dt-cp-from {
-			color: var(--t3);
-			font-family: var(--sans);
-		}
-	}
-}
 }

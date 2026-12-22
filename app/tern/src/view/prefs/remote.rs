@@ -229,6 +229,14 @@ fn mark(
 	at
 }
 
+/// Leaves the row of slot `ctl` untagged by [`mark_rest`]: it shows a
+/// host's state under a section naming that host and edits no setting.
+pub(super) fn host_status(doc: &mut Document, ctl: NodeId) {
+	if let Some(row) = doc.parent(ctl) {
+		doc.add_class(row, "tn-at-marked");
+	}
+}
+
 /// Whether the remote host's settings arrived, asking for them the first time.
 fn ready(doc: &mut Document, model: &mut TernPrefsModel) -> bool {
 	let Some(host) = model.remote_host else {

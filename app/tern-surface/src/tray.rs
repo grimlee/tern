@@ -88,12 +88,14 @@
 //! selection moving onto it closes an open look (`tray.peek=`); cards with
 //! a look show a chevron-up (`span.sf-deco.sf-tray-cue`) at their top right
 //! while hovered or selected. A card's menu (a secondary press,
-//! [`Output::Menu`] on the tray node) offers Open chat (`tray.open`, the
-//! agent's transcript), Steer… for an agent under way
-//! (`agent.steer`), Stop turn or Cancel while it is live (`tray.stop`), Kill
-//! for an agent (`tray.kill`) and Dismiss once it settled (`tray.dismiss`),
-//! with Dismiss All Finished (`tray.dismiss_all`) when two or more agents
-//! settled; the done card has none. Kill takes a second press within
+//! [`Output::Menu`] on the tray node): for an agent under way, one row of
+//! icons — a red Stop (`tray.stop`) that a press held past the host's hold
+//! time turns into Kill (`tray.kill`, no second press), and Switch model
+//! (`tray.model`) when offered; a live job's Cancel (`tray.stop`); a settled
+//! agent's Kill (`tray.kill`), Dismiss (`tray.dismiss`) and, when two or more
+//! agents settled, Dismiss All Finished (`tray.dismiss_all`). Opening and
+//! steering are a click on the card; the done card and a read-only tray have
+//! no menu. A menu Kill takes a second press within
 //! [`KILL_MS`]: the first draws `button.sf-deco.sf-tray-kill` ("Kill? Press
 //! again") over the card's last line, which sends it, as does the menu's item
 //! again.
@@ -223,14 +225,14 @@
 //! going back there ([`crate::View::tray_focused`]). Nothing in the tray
 //! opens omp's agents hub.
 
-use std::{fmt::NumBuffer, ops::Range};
+use std::{collections::HashSet, fmt::NumBuffer, ops::Range};
 
 use serde_json::{Value, json};
 use stencil_i18n::tr;
 use stencil_term::{Document, Kind, Node};
 use stencil_ui::{
-	Document as UiDocument, Event, EventKind, Key, NodeId, PointerType, ScrollBehavior, ScrollBlock,
-	Tag,
+	Document as UiDocument, Event, EventKind, InlineStyle, Key, Modifiers, NodeId, PointerType,
+	ScrollBehavior, ScrollBlock, Tag,
 	css::{Keyword, Length, Property},
 };
 use tern_icons::Icon;
@@ -361,6 +363,11 @@ const GLIDE_POLL_MS: f64 = 50.0;
 /// How far inside the tray's sides (CSS px) the context line runs: clear of
 /// its corners.
 const CTX_INSET: f32 = 16.0;
+
+/// Where the context line rides the tray ([`ride`]), as `omp-tray.css` reads
+/// it off the meter: how far up its top is, and the insets at the left and
+/// the right.
+const RIDE: [&str; 3] = ["--sf-tray-lift", "--sf-tray-ctx-l", "--sf-tray-ctx-r"];
 /// The dock's gap between its children (CSS px, `surface.css`).
 const DOCK_GAP: f32 = 4.0;
 /// How long (ms) the tray must have been live before the cards come in:
@@ -498,25 +505,45 @@ impl Tier {
 #[derive(Clone, Debug)]
 struct Card {
 	/// Its node.
-	id:      String,
+	id:           String,
 	/// Its `ref`: what the events carry.
-	r#ref:   String,
+	r#ref:        String,
 	/// Its `status`.
-	status:  Status,
+	status:       Status,
 	/// Its `waiting`: it runs, but only waits on its own agents or jobs.
-	waiting: bool,
+	waiting:      bool,
 	/// What the scrubber's label names it.
-	name:    String,
+	name:         String,
 	/// Its element.
-	el:      NodeId,
+	el:           NodeId,
 	/// An agent (`item: agent`): only agents move.
-	agent:   bool,
+	agent:        bool,
+	/// Its session offers a model picker.
+	switch_model: bool,
 	/// It has a closer look (not `look: false`): else nothing expands for
 	/// it and a click opens it.
-	look:    bool,
+	look:         bool,
 	/// How many it stands for (`count`: the done card's finished agents;
 	/// else 1), what the counts per state and a shared dot add up.
-	count:   usize,
+	count:        usize,
+}
+
+impl Card {
+	fn is_agent(&self) -> bool {
+		self.agent && self.r#ref != "done"
+	}
+
+	fn batchable(&self) -> bool {
+		self.is_agent() && self.live()
+	}
+
+	const fn live(&self) -> bool {
+		matches!(self.status, Status::Running | Status::Queued)
+	}
+
+	fn killable(&self) -> bool {
+		self.is_agent() && self.status != Status::Stopped
+	}
 }
 
 /// A drawn tray (see the module docs).
@@ -536,6 +563,10 @@ pub struct Tray {
 	segs:        Vec<NodeId>,
 	/// The selected card's node.
 	sel:         Option<String>,
+	/// Explicit pointer selection, independent of the keyboard's card.
+	group:       Option<HashSet<NodeId>>,
+	/// Where a Shift range starts, even as the range's other end moves.
+	anchor:      Option<NodeId>,
 	/// The card whose closer look the panel shows.
 	open:        Option<String>,
 	/// The `focus` prop last seen (`None`: none seen yet).
@@ -590,6 +621,8 @@ pub struct Tray {
 	quiet:       bool,
 	/// The program can show transcripts, but controls neither jobs nor agents.
 	readonly:    bool,
+	/// The producer supports actions on an explicit group.
+	batch:       bool,
 	/// When [`Tray::want`] last changed (ms).
 	want_since:  f64,
 	/// The cards are wanted: the tray has been live long enough
@@ -633,7 +666,7 @@ pub struct Tray {
 /// Kill pressed once ([`arm_kill`]).
 struct Kill {
 	/// The card's ref.
-	r#ref: String,
+	value: String,
 	/// When its second press is no longer waited for (ms).
 	until: f64,
 	/// The "Kill? Press again" button over the card.
@@ -649,8 +682,9 @@ enum Ask {
 	Open(String),
 	/// `fleet.tape=on`.
 	Tape,
-	/// `tray.kill`: Kill's second press.
-	Kill(String),
+	/// Kill confirmed (a second press or a held Stop), for one card or a
+	/// snapshotted group.
+	Kill { batch: bool, value: String },
 }
 
 impl Tray {
@@ -811,6 +845,7 @@ pub fn render(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted, pass: Pass) {
 			name: card_name(doc, card),
 			el,
 			agent,
+			switch_model: cp.flag("switchModel"),
 			look: cp.bool("look") != Some(false),
 			count: cp.count("count").unwrap_or(1),
 			id: cid,
@@ -871,6 +906,22 @@ pub fn render(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted, pass: Pass) {
 	t.cards = drawn;
 	t.phone = phone;
 	t.readonly = p.flag("readonly");
+	t.batch = p.flag("batch") && !t.readonly;
+	if t.batch {
+		if let Some(group) = &mut t.group {
+			group.retain(|el| t.cards.iter().any(|c| c.el == *el && c.batchable()));
+		}
+		if t
+			.anchor
+			.is_some_and(|el| !t.cards.iter().any(|c| c.el == el && c.is_agent()))
+		{
+			t.anchor = None;
+		}
+		ui.set_attr(strip, "aria-multiselectable", "true");
+	} else {
+		reset_group(t);
+		ui.remove_attr(strip, "aria-multiselectable");
+	}
 	arrange(ui, t, strip);
 	if let Some(d) = &t.dom {
 		ui.toggle_class(d.root, "phone", phone);
@@ -943,7 +994,7 @@ pub fn render(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted, pass: Pass) {
 	let focus = p.num("focus");
 	let ask = t.focus.is_some_and(|seen| seen != focus);
 	t.focus = Some(focus);
-	let shown = !p.flag("hidden") && !t.cards.is_empty();
+	let shown = !cx.env.surfaces.env().no_tray && !p.flag("hidden") && !t.cards.is_empty();
 	if ask && shown && !t.phone && !t.wants && !t.opened {
 		t.opened = true;
 		t.close_at = None;
@@ -1282,20 +1333,15 @@ fn counts(ui: &mut UiDocument, t: &mut Tray) {
 /// Kill on card `r`: its first press waits [`KILL_MS`] for a second, the
 /// card saying so ("Kill? Press again", which sends it too); the second
 /// sends `tray.kill`. Whether this press was the second.
-fn arm_kill(ui: &mut UiDocument, t: &mut Tray, r: &str) -> bool {
-	let now = ui.now;
-	if t
-		.kill
-		.as_ref()
-		.is_some_and(|k| k.r#ref == r && now < k.until)
-	{
+fn arm_kill(ui: &mut UiDocument, t: &mut Tray, value: &str) -> bool {
+	let Some(card) = t.cards.iter().find(|c| c.r#ref == value).map(|c| c.el) else {
+		return false;
+	};
+	if kill_armed(t, value, ui.now) {
 		disarm(ui, t);
 		return true;
 	}
 	disarm(ui, t);
-	let Some(card) = t.cards.iter().find(|c| c.r#ref == r).map(|c| c.el) else {
-		return false;
-	};
 	let el = ui.create(Tag::Button);
 	ui.add_class(el, "sf-deco");
 	ui.add_class(el, "sf-tray-kill");
@@ -1303,18 +1349,27 @@ fn arm_kill(ui: &mut UiDocument, t: &mut Tray, r: &str) -> bool {
 	ui.append_text(el, &tr!("tray.kill_again"));
 	ui.append(card, el);
 	ui.add_class(card, "kill");
-	t.kill = Some(Kill { r#ref: r.to_owned(), until: now + KILL_MS, el });
-	ui.wake_at(now + KILL_MS);
+	let until = ui.now + KILL_MS;
+	t.kill = Some(Kill { value: value.to_owned(), until, el });
+	ui.wake_at(until);
 	false
+}
+
+fn kill_armed(t: &Tray, value: &str, now: f64) -> bool {
+	t.kill
+		.as_ref()
+		.is_some_and(|k| k.value == value && now < k.until)
 }
 
 /// Ends Kill's wait for a second press.
 fn disarm(ui: &mut UiDocument, t: &mut Tray) {
 	let Some(k) = t.kill.take() else { return };
-	if let Some(card) = ui.parent(k.el) {
-		ui.remove_class(card, "kill");
+	if ui.contains(k.el) {
+		if let Some(card) = ui.parent(k.el) {
+			ui.remove_class(card, "kill");
+		}
+		ui.remove(k.el);
 	}
-	ui.remove(k.el);
 }
 
 /// The tray's own act on its node or a card's (a menu's choice,
@@ -1332,6 +1387,16 @@ pub(crate) fn local(cx: &mut Cx<'_>, id: &str, act: &str) -> bool {
 	if !ours {
 		return false;
 	}
+	// A held Stop is Kill, confirmed by the hold itself.
+	let held = if let Some(value) = act.strip_prefix(HELD_BATCH_KILL) {
+		Some((true, value))
+	} else {
+		act.strip_prefix(HELD_KILL).map(|value| (false, value))
+	};
+	if let Some((batch, value)) = held {
+		send(cx.st, &tray, vec![Ask::Kill { batch, value: value.to_owned() }]);
+		return true;
+	}
 	let Some(value) = act.strip_prefix("tray.kill=") else {
 		return false;
 	};
@@ -1341,6 +1406,13 @@ pub(crate) fn local(cx: &mut Cx<'_>, id: &str, act: &str) -> bool {
 	// The second press goes on to the program.
 	!arm_kill(cx.ui, t, value)
 }
+
+/// A held Stop's action on one card (its ref follows), which the tray
+/// sends as `tray.kill` without waiting for a second press.
+const HELD_KILL: &str = "tray.kill.held=";
+/// A held Stop's action on a group (the refs' JSON array follows), sent
+/// as `tray.batch.kill`.
+const HELD_BATCH_KILL: &str = "tray.batch.kill.held=";
 
 /// Whether the panel `panel` fits the pane: the transcript keeps [`ROOM`]
 /// px with it open. The pane is what the layer region covers; one not laid
@@ -1451,6 +1523,7 @@ fn build(cx: &mut Cx<'_>, el: NodeId, id: &str) -> Dom {
 		ev.stop();
 		let asks = match kill_ask(st, ui, &key, ev.target) {
 			Some(asks) => asks,
+			None if group_click(st, ui, &key, card, ev.mods) => return,
 			None => click(st, ui, &key, card),
 		};
 		opening(st, ui, &key, &asks);
@@ -1490,11 +1563,14 @@ fn build(cx: &mut Cx<'_>, el: NodeId, id: &str) -> Dom {
 			let Some(card) = card_at(ui, ev.target) else {
 				return;
 			};
-			let Some(items) = tray_mut(st, &key).and_then(|t| card_menu(t, card, ui.now)) else {
+			let Some(items) = tray_mut(st, &key).and_then(|t| card_menu(ui, t, card)) else {
 				return;
 			};
 			ev.stop();
 			ev.keep_focus();
+			if items.is_empty() {
+				return;
+			}
 			st.out.push(Output::Haptic(crate::Haptic::Medium));
 			st.out.push(Output::Menu {
 				node: key.clone(),
@@ -1513,7 +1589,9 @@ fn build(cx: &mut Cx<'_>, el: NodeId, id: &str) -> Dom {
 		};
 		ev.stop();
 		// A button's second click is its own.
-		if ui.closest(ev.target, "button").is_some() {
+		if ui.closest(ev.target, "button").is_some()
+			|| (selection_modifier(ev.mods) && tray_mut(st, &key).is_some_and(|t| t.batch))
+		{
 			return;
 		}
 		let ask = tray_mut(st, &key).and_then(|t| {
@@ -1624,8 +1702,14 @@ fn build(cx: &mut Cx<'_>, el: NodeId, id: &str) -> Dom {
 		let card = card_at(ui, ev.target);
 		let asks = match card.and_then(|_| kill_ask(st, ui, &key, ev.target)) {
 			Some(asks) => asks,
+			None if card.is_some_and(|card| group_click(st, ui, &key, card, ev.mods)) => return,
 			None => tray_mut(st, &key)
-				.and_then(|t| t.sel_index().map(|i| Ask::Open(t.cards[i].r#ref.clone())))
+				.and_then(|t| {
+					if reset_group(t) {
+						draw(ui, t);
+					}
+					t.sel_index().map(|i| Ask::Open(t.cards[i].r#ref.clone()))
+				})
 				.into_iter()
 				.collect(),
 		};
@@ -1775,54 +1859,41 @@ fn hover(st: &mut State, ui: &mut UiDocument, id: &str, which: usize, ev: &Event
 	}
 }
 
-/// Card element `card`'s menu, run as the tray node's actions (see the
-/// module docs), `now` the press's time. The done card has none: its
-/// closer look lists and opens its agents.
-fn card_menu(t: &Tray, card: NodeId, now: f64) -> Option<Vec<MenuItem>> {
+/// Card `card`'s menu, run as the tray node's actions. The done card has
+/// none: its closer look lists and opens its agents.
+fn card_menu(ui: &mut UiDocument, t: &mut Tray, card: NodeId) -> Option<Vec<MenuItem>> {
+	if let Some(group) = &t.group {
+		if !group.contains(&card) {
+			reset_group(t);
+			draw(ui, t);
+		} else if group.len() > 1 {
+			return Some(batch_menu(t));
+		}
+	}
 	let c = t.cards.iter().find(|c| c.el == card)?;
-	if c.r#ref == "done" {
+	if c.r#ref == "done" || t.readonly {
 		return None;
 	}
-	let item = |act: String, label: std::borrow::Cow<'_, str>, icon: &str| MenuItem {
-		icon: Some(icon.into()),
-		..MenuItem::new(act, label)
-	};
 	let r = &c.r#ref;
-	let label = if c.agent {
-		tr!("tray.open_chat")
-	} else {
-		tr!("tray.open")
-	};
-	let mut items = vec![item(format!("tray.open={r}"), label, "open")];
-	if t.readonly {
-		return Some(items);
+	// A live agent's menu is its toolbar: Stop (held: Kill) and Switch
+	// model. Opening and steering are a click on the card.
+	if c.live() && c.agent {
+		return Some(vec![agent_actions(false, r, c.switch_model)]);
 	}
-	let live = matches!(c.status, Status::Running | Status::Queued);
-	if live && c.agent {
-		items.push(item(format!("agent.steer={r}"), tr!("tray.steer"), "message"));
+	let mut items = Vec::new();
+	if c.live() {
+		items.push(menu_action(format!("tray.stop={r}"), tr!("tray.cancel"), "stop", true));
 	}
-	if live {
-		let label = if c.agent {
-			tr!("tray.stop_turn")
-		} else {
-			tr!("tray.cancel")
-		};
-		items.push(MenuItem { danger: !c.agent, ..item(format!("tray.stop={r}"), label, "stop") });
-	}
-	if c.agent && c.status != Status::Stopped {
-		let armed = t
-			.kill
-			.as_ref()
-			.is_some_and(|k| k.r#ref == *r && now < k.until);
-		let label = if armed {
+	if c.killable() {
+		let label = if kill_armed(t, r, ui.now) {
 			tr!("tray.kill_again")
 		} else {
 			tr!("tray.kill")
 		};
-		items.push(MenuItem { danger: true, ..item(format!("tray.kill={r}"), label, "x") });
+		items.push(menu_action(format!("tray.kill={r}"), label, "x", true));
 	}
 	if matches!(c.status, Status::Done | Status::Failed | Status::Stopped) {
-		items.push(item(format!("tray.dismiss={r}"), tr!("tray.dismiss"), "x"));
+		items.push(menu_item(format!("tray.dismiss={r}"), tr!("tray.dismiss"), "x"));
 		// Every settled agent at once, running ones left alone (omp's
 		// `tray.dismiss_all`).
 		let settled = |c: &&Card| {
@@ -1831,10 +1902,65 @@ fn card_menu(t: &Tray, card: NodeId, now: f64) -> Option<Vec<MenuItem>> {
 				&& matches!(c.status, Status::Done | Status::Failed | Status::Stopped)
 		};
 		if c.agent && t.cards.iter().filter(settled).nth(1).is_some() {
-			items.push(item("tray.dismiss_all=".into(), tr!("tray.dismiss_all"), "x"));
+			items.push(menu_item("tray.dismiss_all=", tr!("tray.dismiss_all"), "x"));
 		}
 	}
-	Some(items)
+	(!items.is_empty()).then_some(items)
+}
+
+fn menu_item(act: impl Into<String>, label: impl Into<String>, icon: &str) -> MenuItem {
+	menu_action(act, label, icon, false)
+}
+
+/// Live agents' toolbar: a red Stop that a held press turns into Kill,
+/// and Switch model when `model`. `value` is one card's ref, or with
+/// `batch` the picked refs' JSON array ([`batch_menu`]).
+fn agent_actions(batch: bool, value: &str, model: bool) -> MenuItem {
+	let act = |name: &str| {
+		if batch {
+			format!("tray.batch.{name}={value}")
+		} else {
+			format!("tray.{name}={value}")
+		}
+	};
+	let held = if batch { HELD_BATCH_KILL } else { HELD_KILL };
+	let stop = MenuItem {
+		hold: Some(Box::new(menu_action(format!("{held}{value}"), tr!("tray.kill"), "x", true))),
+		..menu_action(act("stop"), tr!("tray.stop_hold_kill"), "stop", true)
+	};
+	let mut actions = vec![stop];
+	if model {
+		actions.push(menu_item(act("model"), tr!("tray.switch_model"), "asterisk"));
+	}
+	action_row(actions)
+}
+
+fn menu_action(
+	act: impl Into<String>,
+	label: impl Into<String>,
+	icon: &str,
+	danger: bool,
+) -> MenuItem {
+	MenuItem { icon: Some(icon.into()), danger, ..MenuItem::new(act, label) }
+}
+
+/// One unlabeled row of icon-only actions, side by side.
+fn action_row(actions: Vec<MenuItem>) -> MenuItem {
+	MenuItem { actions, ..MenuItem::default() }
+}
+
+/// The picked live agents' toolbar, every action on the same snapshot in
+/// tray order.
+fn batch_menu(t: &Tray) -> Vec<MenuItem> {
+	let group = t.group.as_ref().expect("group menu");
+	let mut refs = Vec::with_capacity(group.len());
+	let mut switch_model = true;
+	for c in t.cards.iter().filter(|c| group.contains(&c.el)) {
+		refs.push(c.r#ref.as_str());
+		switch_model &= c.switch_model;
+	}
+	let value = serde_json::to_string(&refs).expect("string refs serialize");
+	vec![agent_actions(true, &value, switch_model)]
 }
 
 /// A click on Kill's second press over a card (`target` under it), the
@@ -1842,15 +1968,78 @@ fn card_menu(t: &Tray, card: NodeId, now: f64) -> Option<Vec<MenuItem>> {
 fn kill_ask(st: &mut State, ui: &mut UiDocument, id: &str, target: NodeId) -> Option<Vec<Ask>> {
 	let t = tray_mut(st, id)?;
 	let button = ui.closest(target, "button")?;
-	let r = t.kill.as_ref().filter(|k| k.el == button)?.r#ref.clone();
+	let k = t.kill.as_mut().filter(|k| k.el == button)?;
+	let asks = if ui.now < k.until {
+		vec![Ask::Kill { batch: false, value: std::mem::take(&mut k.value) }]
+	} else {
+		Vec::new()
+	};
 	disarm(ui, t);
-	Some(vec![Ask::Kill(r)])
+	Some(asks)
 }
 
 /// The card element `target` is in.
 fn card_at(ui: &UiDocument, target: NodeId) -> Option<NodeId> {
 	ui.inclusive_ancestors(target)
 		.find(|&n| ui.has_class(n, "sf-tray-card"))
+}
+
+fn selection_modifier(mods: Modifiers) -> bool {
+	!mods.alt && (mods.shift || mods.primary || mods.secondary)
+}
+
+/// A modified click is selection, never an open or a peek.
+fn group_click(
+	st: &mut State,
+	ui: &mut UiDocument,
+	id: &str,
+	card: NodeId,
+	mods: Modifiers,
+) -> bool {
+	if !selection_modifier(mods) {
+		return false;
+	}
+	let Some(t) = tray_mut(st, id).filter(|t| t.batch) else {
+		return false;
+	};
+	let Some(i) = t
+		.cards
+		.iter()
+		.position(|c| c.el == card && c.is_agent() && (mods.shift || c.batchable()))
+	else {
+		return true;
+	};
+	if mods.shift {
+		let from = t
+			.anchor
+			.and_then(|el| t.cards.iter().position(|c| c.el == el))
+			.or_else(|| t.sel_index().filter(|&j| t.cards[j].is_agent()))
+			.unwrap_or(i);
+		t.anchor = Some(t.cards[from].el);
+		let group = t.group.get_or_insert_with(HashSet::new);
+		group.clear();
+		group.extend(
+			t.cards[from.min(i)..=from.max(i)]
+				.iter()
+				.filter(|c| c.batchable())
+				.map(|c| c.el),
+		);
+	} else {
+		t.anchor = Some(card);
+		let group = t.group.get_or_insert_with(HashSet::new);
+		if !group.remove(&card) {
+			group.insert(card);
+		}
+	}
+	t.sel = Some(t.cards[i].id.clone());
+	t.on_main = false;
+	take_focus(ui, t);
+	true
+}
+
+fn reset_group(t: &mut Tray) -> bool {
+	t.anchor = None;
+	t.group.take().is_some()
 }
 
 /// A click on card element `card`: selects it and asks for its closer
@@ -1865,6 +2054,13 @@ fn click(st: &mut State, ui: &mut UiDocument, id: &str, card: NodeId) -> Vec<Ask
 		return Vec::new();
 	};
 	let c = t.cards[i].clone();
+	let cleared = reset_group(t);
+	if t.batch && c.is_agent() {
+		t.anchor = Some(card);
+	}
+	if cleared {
+		draw(ui, t);
+	}
 	if t.tier != Tier::Full {
 		return vec![Ask::Open(c.r#ref)];
 	}
@@ -1930,7 +2126,10 @@ fn keydown(st: &mut State, ui: &mut UiDocument, id: &str, ev: &mut Event) -> Vec
 	let (asks, then) = match key {
 		Key::Escape => {
 			t.esc_at = Some(ev.time);
-			if t.open.is_some() {
+			if reset_group(t) {
+				draw(ui, t);
+				(Vec::new(), Then::Stay)
+			} else if t.open.is_some() {
 				(vec![Ask::Peek(String::new())], Then::Stay)
 			} else {
 				(Vec::new(), Then::Fold)
@@ -2109,7 +2308,14 @@ fn send(st: &mut State, id: &str, asks: Vec<Ask>) {
 	}
 	for ask in asks {
 		let ev = match ask {
-			Ask::Kill(r) => json!({"ev": "action", "id": id, "act": "tray.kill", "value": r}),
+			Ask::Kill { batch, value } => {
+				let act = if batch {
+					"tray.batch.kill"
+				} else {
+					"tray.kill"
+				};
+				json!({"ev": "action", "id": id, "act": act, "value": value})
+			},
 			Ask::Peek(r) => json!({"ev": "action", "id": id, "act": "tray.peek", "value": r}),
 			Ask::Open(r) => json!({"ev": "action", "id": id, "act": "tray.open", "value": r}),
 			Ask::Tape => json!({"ev": "action", "id": id, "act": "fleet.tape", "value": "on"}),
@@ -2397,12 +2603,20 @@ fn mark_status(ui: &mut UiDocument, el: NodeId, c: &Card) {
 fn draw(ui: &mut UiDocument, t: &Tray) {
 	let Some(d) = t.dom.as_ref() else { return };
 	let on_main = t.on_main;
-	let sel = t.sel_index().filter(|_| !on_main);
+	let cursor = t.sel_index();
+	let sel = cursor.filter(|_| !on_main);
 	let viewed = t.viewed_card();
 	main_bar(ui, t, d.main, on_main);
 	for (i, c) in t.cards.iter().enumerate() {
-		ui.set_attr(c.el, "aria-selected", if Some(i) == sel { "true" } else { "false" });
-		ui.toggle_class(c.el, "line", Some(i) == t.sel_index());
+		let grouped = t.group.as_ref().is_some_and(|group| group.contains(&c.el));
+		let selected = if t.group.is_some() {
+			grouped
+		} else {
+			Some(i) == sel
+		};
+		ui.set_attr(c.el, "aria-selected", if selected { "true" } else { "false" });
+		ui.toggle_class(c.el, "grouped", grouped);
+		ui.toggle_class(c.el, "line", Some(i) == cursor);
 		ui.toggle_class(c.el, "viewed", Some(i) == viewed);
 	}
 	match sel {
@@ -2826,12 +3040,12 @@ fn clocks(cx: &mut Cx<'_>, m: &mut Mounted) {
 /// above (`.under`), instead of the composer's top edge, which the tray
 /// covers. In the dots tier there is no tray to top: it stays on the
 /// composer, but while the cards still fold it keeps to their top, or its
-/// labels would lie over them. The meter stays omp's node in the composer;
-/// the dock carries `.sf-tray-ctx` and where to draw it, from the
-/// composer's box: `--sf-tray-lift` (up to the tray's top), `--sf-tray-ctx-l`
-/// and `--sf-tray-ctx-r` (the insets).
+/// labels would lie over them. The meter stays omp's node in the composer:
+/// the dock carries `.sf-tray-ctx` while it rides, the meter where to draw
+/// it ([`RIDE`]), from the composer's box.
 /// Read on every fit, so the line follows the tray's height as it animates
-/// (a tier change, the closer look).
+/// (a tier change, the closer look): on the dock, each step would restyle
+/// everything in the tray.
 fn ride(ui: &mut UiDocument, t: &Tray, dock: NodeId, editor: Option<NodeId>) {
 	let Some(d) = t.dom.as_ref() else { return };
 	let folding = t.tier == Tier::Dots && ui.rect_now(d.root).raw().h > 0.5;
@@ -2872,10 +3086,23 @@ fn ride(ui: &mut UiDocument, t: &Tray, dock: NodeId, editor: Option<NodeId>) {
 	let left = zoom.local(h.x - e.x) + CTX_INSET;
 	let right = zoom.local(e.x + e.w - (h.x + h.w)) + CTX_INSET;
 	ui.add_class(dock, "sf-tray-ctx");
-	ui.style(dock)
-		.var("--sf-tray-lift", Length::Px(lift))
-		.var("--sf-tray-ctx-l", Length::Px(left))
-		.var("--sf-tray-ctx-r", Length::Px(right));
+	let mut style = ui.style(meter);
+	for (name, px) in RIDE.into_iter().zip([lift, left, right]) {
+		style.var(name, Length::Px(px));
+	}
+}
+
+/// `style` with the place the context line rides the tray at ([`ride`])
+/// carried over: a props pass on the meter replaces its inline style, and
+/// the next fit may be frames away.
+pub(crate) fn keep_ride(ui: &UiDocument, meter: NodeId, mut style: InlineStyle) -> InlineStyle {
+	let computed = &ui.node(meter).style().computed;
+	for name in RIDE {
+		if let Some(value) = computed.var(name) {
+			style = style.with_var(name, value);
+		}
+	}
+	style
 }
 
 /// Takes what a tray that is gone left in the dock: the dock order its
@@ -2908,16 +3135,13 @@ fn unhook(ui: &mut UiDocument, dock: NodeId) -> bool {
 }
 
 /// Puts the context line back on the composer's edge ([`ride`]); whether it
-/// was riding the tray.
+/// was riding the tray. What the meter carries says nothing without the
+/// dock's class.
 fn unride(ui: &mut UiDocument, dock: NodeId) -> bool {
 	if !ui.has_class(dock, "sf-tray-ctx") {
 		return false;
 	}
 	ui.remove_class(dock, "sf-tray-ctx");
-	ui.style(dock)
-		.clear_var("--sf-tray-lift")
-		.clear_var("--sf-tray-ctx-l")
-		.clear_var("--sf-tray-ctx-r");
 	true
 }
 
@@ -3102,7 +3326,19 @@ pub(crate) fn sync(cx: &mut Cx<'_>, keyboard: Option<Keyboard>) -> bool {
 		}
 	}
 	let dock = cx.st.regions[1];
-	let mut changed = false;
+	// The program sees the daemon's features, not necessarily this viewer's.
+	// The setting can change without a new frame or a new tray node.
+	let hidden = cx.env.surfaces.env().no_tray || Props(tray.props()).flag("hidden");
+	let mut changed = cx.ui.has_class(el, "sf-hidden") != hidden;
+	if changed {
+		cx.ui.toggle_class(el, "sf-hidden", hidden);
+		if let Some(t) = tray_mut(cx.st, &id) {
+			sync_dots(cx.ui, t);
+		}
+	}
+	if hidden && tray_of(cx.st).is_some_and(|t| t.focused(cx.ui)) {
+		hand_back(cx.st, cx.ui, &id);
+	}
 	// The agent omp shows: viewing it holds the cards open (opening them
 	// when it starts) and marks its card ([`mark`]).
 	let Header { agent, nested, exit } = viewing(doc, crate::view::composer_node(cx.st, doc));
@@ -3429,6 +3665,22 @@ pub fn enter_keys(st: &mut State, ui: &mut UiDocument) -> bool {
 	if changed {
 		st.refit.push(id);
 	}
+	true
+}
+
+/// Clears the explicit pointer selection on Escape outside the tray.
+pub fn clear_selection(st: &mut State, ui: &mut UiDocument, now: f64) -> bool {
+	let Some(id) = st.chrome.tray.clone() else {
+		return false;
+	};
+	let Some(t) = tray_mut(st, &id) else {
+		return false;
+	};
+	if !reset_group(t) {
+		return false;
+	}
+	t.esc_at = Some(now);
+	draw(ui, t);
 	true
 }
 

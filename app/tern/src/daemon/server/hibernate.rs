@@ -15,7 +15,7 @@
 use std::{
 	collections::HashSet,
 	fs::File,
-	io::{Read as _, Seek as _, SeekFrom},
+	io::{Seek as _, SeekFrom},
 };
 
 use serde::{Deserialize, Serialize};
@@ -322,7 +322,7 @@ impl ColdSnapshot {
 fn open(path: &Path) -> io::Result<File> {
 	let mut file = File::open(path)?;
 	let mut magic = [0; 8];
-	file.read_exact(&mut magic)?;
+	io::Read::read_exact(&mut file, &mut magic)?;
 	if &magic == MAGIC {
 		Ok(file)
 	} else {
@@ -333,7 +333,7 @@ fn open(path: &Path) -> io::Result<File> {
 /// The length of the next section of `file`.
 fn section_len(file: &mut File) -> io::Result<u64> {
 	let mut len = [0; 8];
-	file.read_exact(&mut len)?;
+	io::Read::read_exact(file, &mut len)?;
 	let len = u64::from_le_bytes(len);
 	if len > MAX_SECTION {
 		return Err(io::Error::new(io::ErrorKind::InvalidData, "a cold snapshot section too large"));
@@ -345,7 +345,7 @@ fn section_len(file: &mut File) -> io::Result<u64> {
 fn read_section(file: &mut File) -> io::Result<Vec<u8>> {
 	let len = section_len(file)?;
 	let mut bytes = Vec::new();
-	io::Read::by_ref(file).take(len).read_to_end(&mut bytes)?;
+	io::Read::read_to_end(&mut io::Read::take(file, len), &mut bytes)?;
 	if u64::try_from(bytes.len()).ok() == Some(len) {
 		Ok(bytes)
 	} else {
@@ -1086,6 +1086,7 @@ impl Daemon {
 		let surfaces = p.term.screen().surfaces();
 		let blocked = [
 			(!p.sleep.is_awake(), "it sleeps or is changing"),
+			(p.window == QUICK_WINDOW, "it is in the quick terminal"),
 			(!manual && p.keep_awake, "it is pinned awake"),
 			(p.exited.is_some() || !p.open, "its program ended"),
 			(p.shadow.is_some(), "it mirrors a tmux pane"),
@@ -2085,9 +2086,20 @@ impl Daemon {
 					limits,
 					reopens: None,
 				};
-				let env = [(String::from(RESUME_ENV), String::from("1"))];
+				// Only the woken program finds `RESUME_ENV` set: a login shell's
+				// typed line carries it, as a kept shell's does, so neither the
+				// shell nor what it runs later takes itself for that program.
+				let scoped = state::Flavor::of(&launch.program)
+					.filter(|_| !launch.relaunched)
+					.zip(launch.typed.as_deref())
+					.map(|(flavor, line)| flavor.with_env(RESUME_ENV, "1", line));
+				let env = if scoped.is_some() {
+					Vec::new()
+				} else {
+					vec![(String::from(RESUME_ENV), String::from("1"))]
+				};
 				match self.spawn_term(&spawn, &identity, &window, resume_file.as_deref(), &env) {
-					Ok(spawned) => (spawned.term, None, None, launch.typed, resume_file),
+					Ok(spawned) => (spawned.term, None, None, scoped.or(launch.typed), resume_file),
 					Err(error) => {
 						if let Some(path) = resume_file {
 							let _ = std::fs::remove_file(path);
@@ -2553,9 +2565,11 @@ impl Daemon {
 
 	/// Restores saved pane `saved` of a tab not shown asleep, its snapshot
 	/// made from its saved screen, when its program provably resumes: it
-	/// starts only once somebody looks. False when it starts as usual.
+	/// starts only once somebody looks. False when it starts as usual, as
+	/// the quick terminal's always do: they never sleep.
 	pub(super) fn restore_lazily(&mut self, saved: &PaneState, window: &str) -> bool {
 		if !Self::supports_sleep()
+			|| window == QUICK_WINDOW
 			|| saved.plugin.is_some()
 			|| saved.exited.is_some()
 			|| saved.keep_awake

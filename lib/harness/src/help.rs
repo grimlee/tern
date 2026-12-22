@@ -120,7 +120,7 @@ pub fn dev<A: Harness>(color: bool) -> String {
 		format!("{name} --exit-after-first-frame [ARGS]"),
 		format!(
 			"{name} shot [SCENARIO...] [--out DIR] [--size WxH[@S]] [--scale S] [--theme \
-			 light|dark|both] [--flat] [--css DIR] [ARGS]"
+			 light|dark|both] [--flat] [--css DIR] [--prelude FILE] [ARGS]"
 		),
 		format!(
 			"{name} audit [SCENARIO...] [--out DIR] [--size WxH[@S]] [--scale S] [--theme \

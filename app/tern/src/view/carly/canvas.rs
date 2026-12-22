@@ -19,7 +19,7 @@ use stencil_encoding::base64::{Engine as _, STANDARD};
 use tern_carly::{Answer, Image, Tool};
 use web_time::Instant;
 
-use super::tools::{Builtin, Outcome, Pending};
+use super::tools::{Access, Builtin, Outcome, Pending, Visibility};
 use crate::view::{
 	Tern,
 	canvas::{
@@ -58,8 +58,10 @@ pub fn builtins() -> [Builtin; 4] {
 	});
 	[
 		Builtin {
-			run:  |app, call| reply(read(app, &call.args)),
-			tool: Tool {
+			run:        |app, call, _| reply(read(app, &call.args)),
+			access:     Access::Read,
+			visibility: Visibility::Shared,
+			tool:       Tool {
 				name:        "canvas_read".into(),
 				label:       "Read canvas".into(),
 				description: String::from(
@@ -82,8 +84,10 @@ pub fn builtins() -> [Builtin; 4] {
 			},
 		},
 		Builtin {
-			run:  |app, call| shot(app, &call.args),
-			tool: Tool {
+			run:        |app, call, _| shot(app, &call.args),
+			access:     Access::Read,
+			visibility: Visibility::Shared,
+			tool:       Tool {
 				name:        "canvas_shot".into(),
 				label:       "Look at canvas".into(),
 				description: String::from(
@@ -99,8 +103,10 @@ pub fn builtins() -> [Builtin; 4] {
 			},
 		},
 		Builtin {
-			run:  |app, call| reply(edit(app, &call.args)),
-			tool: Tool {
+			run:        |app, call, _| reply(edit(app, &call.args)),
+			access:     Access::Write,
+			visibility: Visibility::Shared,
+			tool:       Tool {
 				name:        "canvas_edit".into(),
 				label:       "Edit canvas".into(),
 				description: String::from(EDIT_GUIDE),
@@ -115,8 +121,18 @@ pub fn builtins() -> [Builtin; 4] {
 			},
 		},
 		Builtin {
-			run:  |app, call| history(app, &call.args).into(),
-			tool: Tool {
+			run:        |app, call, _| history(app, &call.args).into(),
+			access:     Access::ByArgs(|args| {
+				!matches!(
+					args
+						.get("operation")
+						.and_then(Value::as_str)
+						.map_or("", str::trim),
+					"" | "list"
+				)
+			}),
+			visibility: Visibility::Shared,
+			tool:       Tool {
 				name:        "canvas_history".into(),
 				label:       "Canvas history".into(),
 				description: String::from(

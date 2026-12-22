@@ -1,6 +1,8 @@
 //! Pointer handlers on the cells: presses, moves and releases selecting text,
 //! opening links, clicking markers and reporting the mouse to programs.
 
+use stencil_ui::PressFocus;
+
 use super::{wheel::scroll_by, *};
 
 /// How many viewport px a laid-out px of `node` covers: 1 but under a
@@ -29,15 +31,16 @@ impl Grid {
 		shown_scale(ui, self.drawn.rows_el)
 	}
 
-	/// The visible (row, column) under viewport point (`x`, `y`), clamped
-	/// to the grid, and the point's pixel offset from the grid's origin.
-	pub(super) fn cell_at(
+	/// The range (row, column) under viewport point (`x`, `y`), clamped to
+	/// kept columns and never truncated to `0..screen.rows()`, plus the point's
+	/// pixel offset from the grid's origin.
+	pub(super) fn range_at(
 		&self,
 		ui: &Document,
 		term: &Terminal,
 		x: f32,
 		y: f32,
-	) -> Option<((u16, u16), (u32, u32))> {
+	) -> Option<((i64, u16), (u32, u32))> {
 		let m = self.sizing.metrics?;
 		let origin = ui.rect_now(self.drawn.rows_el).raw();
 		let zoom = self.zoom(ui);
@@ -59,7 +62,9 @@ impl Grid {
 		let px = ((dx.max(0.0) * scale) as u32, (dy.max(0.0) * scale) as u32);
 		let col = clamp(dx, m.w, screen.cols());
 		if !self.view.layout.segmented() && !self.view.pixels {
-			return Some(((clamp(dy, m.h, screen.rows()), col), px));
+			let vis = i64::from(clamp(dy, m.h, screen.rows()));
+			let range = vis - i64::try_from(screen.display_offset()).unwrap_or(0);
+			return Some(((range, col), px));
 		}
 		// Through the layout: a point on a block selects up to its anchor
 		// row's start or end, one in the gap above a row (a prompt bar) from
@@ -72,6 +77,20 @@ impl Grid {
 			Some(_) => screen.cols().saturating_sub(1),
 			None => col,
 		};
+		Some(((row, col), px))
+	}
+
+	/// The visible (row, column) under viewport point (`x`, `y`), clamped
+	/// to the grid, and the point's pixel offset from the grid's origin.
+	pub(super) fn cell_at(
+		&self,
+		ui: &Document,
+		term: &Terminal,
+		x: f32,
+		y: f32,
+	) -> Option<((u16, u16), (u32, u32))> {
+		let ((row, col), px) = self.range_at(ui, term, x, y)?;
+		let screen = term.screen();
 		let visible = row + i64::try_from(screen.display_offset()).unwrap_or(0);
 		let last = i64::from(screen.rows().saturating_sub(1))
 			+ i64::from(self.view.pixels && screen.display_offset() > 0);
@@ -124,6 +143,11 @@ const fn mouse_button(button: PointerButton) -> MouseButton {
 /// context menu, the middle button pastes and Back goes back too (a node
 /// with its own `menu` actions stopped the press before it got here).
 pub fn pointerdown(doc: &mut Document, root: NodeId, ev: &mut Event) {
+	// A native field embedded in a surface owns its text and gestures.
+	let focus = doc.input().press_focus();
+	if ev.button == PointerButton::Primary && matches!(focus, PressFocus::Field(_)) {
+		return;
+	}
 	let (plain, touch_select) = {
 		let p = policy(doc, root);
 		(p.plain_links, p.touch_select)
@@ -142,10 +166,13 @@ pub fn pointerdown(doc: &mut Document, root: NodeId, ev: &mut Event) {
 		} else
 		// Surface content keeps the press (its actions, text selection);
 		// keys still go to the program, so the press's default action must
-		// not move focus off the grid (it would blur: surface content has
-		// no text field of its own).
+		// not move focus off the grid.
 		if Grid::on_surface(ui, ev.target) {
-			grid.focus(ui);
+			// A press can still pan or activate an action while another
+			// field holds the keys through the release.
+			if focus != PressFocus::Preserve {
+				grid.focus(ui);
+			}
 			ev.keep_focus();
 			// The middle button pastes into the program (a chat's composer),
 			// the selections staying.
@@ -212,8 +239,8 @@ pub fn pointerdown(doc: &mut Document, root: NodeId, ev: &mut Event) {
 			ev.prevent();
 			grid.fingers.touch = None;
 			let url = term.as_deref().and_then(|term| {
-				let (at, _) = grid.cell_at(ui, term, ev.x, ev.y)?;
-				term.screen().url_at(at.0, at.1)
+				let (at, _) = grid.range_at(ui, term, ev.x, ev.y)?;
+				term.screen().url_at_range(at.0, at.1)
 			});
 			pressed = match url {
 				Some(link) => Pressed::Menu {
@@ -304,24 +331,29 @@ fn grid_press(
 ) -> Pressed {
 	grid.mouse.link = None;
 	grid.mouse.marker = None;
-	let Some((at, px)) = grid.cell_at(ui, term, ev.x, ev.y) else {
+	let Some((at, px)) = grid.range_at(ui, term, ev.x, ev.y) else {
 		return Pressed::Done;
 	};
 	let primary = ev.button == PointerButton::Primary;
 	// The platform's shortcut key: ⌘, or Ctrl on PCs (reported as `meta`).
 	if ev.mods.primary
 		&& primary
-		&& let Some(url) = term.screen().url_at(at.0, at.1)
+		&& let Some(url) = term.screen().url_at_range(at.0, at.1)
 	{
 		return Pressed::Url(url);
 	}
 	let reporting = term.screen().mouse_reporting();
 	// A plain click opens on release: a drag from the URL still selects.
 	if plain && primary && !ev.mods.shift && !reporting && ev.clicks == 1 {
-		grid.mouse.link = term.screen().url_at(at.0, at.1);
+		grid.mouse.link = term.screen().url_at_range(at.0, at.1);
 	}
 	// A marker of long output clicks on release, without ⌘, the same way.
-	if primary && !ev.mods.shift && !reporting && ev.clicks == 1 && term.screen().marker_at(at.0) {
+	if primary
+		&& !ev.mods.shift
+		&& !reporting
+		&& ev.clicks == 1
+		&& term.screen().marker_at_range(at.0)
+	{
 		grid.mouse.marker = Some(at.0);
 	}
 	// Windows Terminal's right-click paste, including CLI programs that
@@ -330,18 +362,21 @@ fn grid_press(
 		&& ev.button == PointerButton::Secondary
 		&& ev.mods == Modifiers::default()
 		&& !term.screen().has_selection()
-		&& term.screen().url_at(at.0, at.1).is_none()
+		&& term.screen().url_at_range(at.0, at.1).is_none()
 	{
 		return Pressed::Paste;
 	}
-	if reporting && !ev.mods.shift {
+	if reporting
+		&& !ev.mods.shift
+		&& let Some((cell, _)) = grid.cell_at(ui, term, ev.x, ev.y)
+	{
 		let button = mouse_button(ev.button);
 		let event = MouseEvent {
 			action: MouseAction::Press,
 			button: Some(button),
 			mods:   term_mods(grid.options.keyboard, ev.mods),
-			col:    at.1,
-			row:    at.0,
+			col:    cell.1,
+			row:    cell.0,
 			x:      px.0,
 			y:      px.1,
 		};
@@ -355,7 +390,7 @@ fn grid_press(
 		let selected = screen.selection_text().is_some_and(|t| !t.is_empty());
 		return Pressed::Menu {
 			selected,
-			link: screen.url_at(at.0, at.1),
+			link: screen.url_at_range(at.0, at.1),
 			selection_url: screen.selection_url(),
 		};
 	}
@@ -373,19 +408,19 @@ fn grid_press(
 	let screen = term.screen_mut();
 	match ev.clicks {
 		2 => {
-			screen.select_word(at);
+			screen.select_word_range(at);
 			grid.mouse.mode = SelectionMode::Word;
 		},
 		n if n >= 3 => {
-			screen.select_line(at.0);
+			screen.select_line_range(at.0);
 			grid.mouse.mode = SelectionMode::Line;
 		},
 		// Shift extends the selection from its anchor, by what made it.
 		_ if ev.mods.shift && screen.has_selection() => {
-			screen.extend_selection(at, grid.mouse.mode);
+			screen.extend_selection_range(at, grid.mouse.mode);
 		},
 		_ => {
-			screen.begin_selection(at);
+			screen.begin_selection_range(at);
 			grid.mouse.mode = SelectionMode::Char;
 		},
 	}
@@ -412,8 +447,10 @@ fn autoscroll(doc: &mut Document, root: NodeId) {
 			return;
 		}
 		grid.scroll_by(ui, term, if up { lines } else { -lines });
-		if let Some((at, _)) = grid.cell_at(ui, term, p.x, p.y) {
-			term.screen_mut().extend_selection(at, grid.mouse.mode);
+		if let Some((at, _)) = grid.range_at(ui, term, p.x, p.y) {
+			term
+				.screen_mut()
+				.extend_selection_range(at, grid.mouse.mode);
 		}
 		grid.draw(ui, term);
 		grid.mouse.auto = true;
@@ -464,7 +501,7 @@ pub fn pointermove(doc: &mut Document, root: NodeId, ev: &mut Event) {
 		{
 			return;
 		}
-		let Some((at, px)) = grid.cell_at(ui, term, ev.x, ev.y) else {
+		let Some((at, _)) = grid.range_at(ui, term, ev.x, ev.y) else {
 			return;
 		};
 		// Inside a lens the document selects individual text. Once a drag
@@ -474,10 +511,6 @@ pub fn pointermove(doc: &mut Document, root: NodeId, ev: &mut Event) {
 			let Some(&(row, _)) = grid.surfaces.anchors.iter().find(|&&(_, k)| k == key) else {
 				return;
 			};
-			let back = i64::try_from(term.screen().display_offset()).unwrap_or(0);
-			let Ok(row) = u16::try_from(row + back) else {
-				return;
-			};
 			if row == at.0 {
 				return;
 			}
@@ -485,7 +518,7 @@ pub fn pointermove(doc: &mut Document, root: NodeId, ev: &mut Event) {
 			grid.mouse.surface_press = false;
 			grid.mouse.mode = SelectionMode::Char;
 			grid.mouse.pointer = Some(Vec2::new(ev.x, ev.y));
-			term.screen_mut().begin_selection((row, 0));
+			term.screen_mut().begin_selection_range((row, 0));
 		}
 		if grid.mouse.pointer.is_some() {
 			if ui.input().selecting_text() {
@@ -493,7 +526,9 @@ pub fn pointermove(doc: &mut Document, root: NodeId, ev: &mut Event) {
 				ui.clear_selection();
 			}
 			grid.mouse.pointer = Some(Vec2::new(ev.x, ev.y));
-			term.screen_mut().extend_selection(at, grid.mouse.mode);
+			term
+				.screen_mut()
+				.extend_selection_range(at, grid.mouse.mode);
 			grid.draw(ui, term);
 			if !grid.mouse.auto && grid.beyond(ui, ev.y).1 > 0.0 {
 				grid.mouse.auto = true;
@@ -501,15 +536,17 @@ pub fn pointermove(doc: &mut Document, root: NodeId, ev: &mut Event) {
 			}
 			return;
 		}
-		let _ = term.mouse(&MouseEvent {
-			action: MouseAction::Motion,
-			button: grid.mouse.held,
-			mods:   term_mods(grid.options.keyboard, ev.mods),
-			col:    at.1,
-			row:    at.0,
-			x:      px.0,
-			y:      px.1,
-		});
+		if let Some((cell, px)) = grid.cell_at(ui, term, ev.x, ev.y) {
+			let _ = term.mouse(&MouseEvent {
+				action: MouseAction::Motion,
+				button: grid.mouse.held,
+				mods:   term_mods(grid.options.keyboard, ev.mods),
+				col:    cell.1,
+				row:    cell.0,
+				x:      px.0,
+				y:      px.1,
+			});
+		}
 	});
 }
 
@@ -537,12 +574,12 @@ fn url_hover(
 	let at = (grid.mouse.pointer.is_none()
 		&& grid.fingers.touch.is_none()
 		&& !Grid::on_surface(ui, ev.target))
-	.then(|| grid.cell_at(ui, term, ev.x, ev.y).map(|(at, _)| at))
+	.then(|| grid.range_at(ui, term, ev.x, ev.y).map(|(at, _)| at))
 	.flatten();
 	if at.is_none() || at != grid.mouse.tip_at {
 		grid.mouse.tip_at = at;
 		let url = at
-			.and_then(|at| screen.url_at(at.0, at.1))
+			.and_then(|at| screen.url_at_range(at.0, at.1))
 			.map(|link| link.url);
 		if url != grid.mouse.tip {
 			match &url {
@@ -557,7 +594,7 @@ fn url_hover(
 	}
 	let on = (opens || marks)
 		&& at.is_some_and(|at| {
-			(opens && grid.mouse.tip.is_some()) || (marks && screen.marker_at(at.0))
+			(opens && grid.mouse.tip.is_some()) || (marks && screen.marker_at_range(at.0))
 		});
 	if on != grid.mouse.on_url {
 		grid.mouse.on_url = on;
@@ -675,8 +712,8 @@ pub fn pointerup(doc: &mut Document, root: NodeId, ev: &Event) {
 			&& ev.button == PointerButton::Primary
 			&& ev.mods == Modifiers::default()
 			&& let Some(term) = term.as_deref_mut()
-			&& let Some((at, _)) = grid.cell_at(ui, term, ev.x, ev.y)
-			&& let Some(delta) = term.screen().input_distance(at)
+			&& let Some((at, _)) = grid.range_at(ui, term, ev.x, ev.y)
+			&& let Some(delta) = term.screen().input_distance_range(at)
 			&& delta != 0
 		{
 			keys::move_input(term, delta);
@@ -692,14 +729,14 @@ pub fn pointerup(doc: &mut Document, root: NodeId, ev: &Event) {
 				&& ev.button == PointerButton::Primary
 				&& term
 					.as_deref()
-					.and_then(|t| grid.cell_at(ui, t, ev.x, ev.y))
+					.and_then(|t| grid.range_at(ui, t, ev.x, ev.y))
 					.is_some_and(|(at, _)| at.0 == row)
 		});
 		let mut output = None;
 		if let Some(row) = marker
 			&& let Some(term) = term.as_deref_mut()
 		{
-			match term.screen_mut().click_marker(row) {
+			match term.screen_mut().click_marker_at_range(row) {
 				Some(MarkerClick::Output(text)) => output = Some(text),
 				Some(_) => grid.draw(ui, term),
 				None => {},

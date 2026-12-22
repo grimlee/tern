@@ -1347,8 +1347,10 @@ impl Editor {
 	/// Puts image `id` in crop mode with the select tool, locked or not: a
 	/// host keeping a picture locked against the pointer (Tern's image
 	/// annotator) crops it here, where [`Command::Crop`] takes only an
-	/// unlocked one. Whether `id` is an image whose pixels the document
-	/// holds.
+	/// unlocked one. The picture stays where it is: a drag moves the box
+	/// over it, and the box reaches past it as far as the camera's frame
+	/// ([`Self::set_frame`]) shows. Whether `id` is an image whose pixels
+	/// the document holds.
 	pub fn crop(&mut self, id: Id) -> bool {
 		self.settle();
 		if !matches!(self.tools.tool(), Tool::Select | Tool::Lasso) {

@@ -274,15 +274,7 @@ fn mount_field(
 	ui.append(root, input);
 	ui.append(parent, root);
 	ui.sync_input_value(input, look.key.identity(), &look.value);
-	// A press on the well (padding, icon, unit) focuses the input; its
-	// buttons handle their own presses.
-	ui.on_event(root, EventKind::PointerDown, move |ui, ev| {
-		if ev.target == input || ui.closest(ev.target, "button").is_some() {
-			return;
-		}
-		ev.prevent();
-		ui.focus(input);
-	});
+	ui.set_attr(root, "data-field", true);
 	(root, input)
 }
 
@@ -291,6 +283,7 @@ fn mount_clear(ui: &mut Document, root: NodeId) -> NodeId {
 	let clear = ui.create(Tag::Button);
 	ui.add_class(clear, "fld-x");
 	ui.set_attr(clear, "part", "clear");
+	ui.set_attr(clear, "data-preserve-focus", true);
 	let label = stencil_i18n::tr!("field.clear");
 	ui.set_attr(clear, "title", label.clone());
 	ui.set_attr(clear, "aria-label", label);
@@ -533,7 +526,6 @@ fn wire_field(
 		}
 	});
 	if let Some(clear) = handle.clear {
-		ui.on_event(clear, EventKind::PointerDown, |_, ev| ev.prevent());
 		ui.on_event(clear, EventKind::Click, move |doc, ev| {
 			ev.stop();
 			handle.set_value(doc, "");
@@ -923,6 +915,7 @@ impl<A: 'static, M: 'static> NumberField<A, M> {
 		let steps = ui.create(Tag::Span);
 		ui.add_class(steps, "fld-step");
 		ui.set_attr(steps, "part", "stepper");
+		ui.set_attr(steps, "data-preserve-focus", true);
 		ui.append(root, steps);
 		if !self.stepper {
 			ui.set_attr(steps, "hidden", true);
@@ -937,7 +930,6 @@ impl<A: 'static, M: 'static> NumberField<A, M> {
 			ui.set_attr(b, "tabindex", "-1");
 			super::decorative_icon(ui, icon, b);
 			ui.append(steps, b);
-			ui.on_event(b, EventKind::PointerDown, |_, ev| ev.prevent());
 			ui.on_event(b, EventKind::Click, move |doc, ev| {
 				let times = if ev.mods.shift { dir * 10 } else { dir };
 				step_number(doc, field, times);

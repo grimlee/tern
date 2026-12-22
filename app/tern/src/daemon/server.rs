@@ -1549,7 +1549,7 @@ impl Daemon {
 				checked = Instant::now();
 			}
 			self.pump_due();
-			self.resume_paused_panes();
+			self.resume_deliveries();
 			self.reap();
 			self.poll_sleepers();
 			if capabilities.elapsed() >= Duration::from_secs(10) {
@@ -2660,8 +2660,8 @@ impl Daemon {
 				}
 			},
 			Request::SharedHosts => self.shared_hosts(from),
-			Request::WidgetAction { plugin, widget, row, act } => {
-				let action = tern_plugins::widget::WidgetAction { widget, row, act };
+			Request::WidgetAction { plugin, widget, row, act, value } => {
+				let action = tern_plugins::widget::WidgetAction { widget, row, act, value };
 				self.widget_action(from, &plugin, action);
 			},
 			Request::PluginMessage { ticket, plugin, data } => {
@@ -2750,7 +2750,7 @@ impl Daemon {
 					self.send(to, &reply);
 				}
 			},
-			Request::Blobs { pane, ids } => self.send_blobs(from, pane, &ids),
+			Request::Blobs { pane, ids } => self.send_blobs(from, pane, ids),
 			// The network service orders its streams by it; here it says
 			// which panes somebody looks at.
 			Request::Shown { panes } => {
@@ -3157,32 +3157,27 @@ impl Daemon {
 	}
 
 	/// Answers client `from`'s [`Request::Blobs`]: sends it alone each of
-	/// blobs `ids` that pane `pane`'s screen holds or this machine's blob
-	/// cache keeps, else another pane's screen holds (its cache copy may
-	/// still be on its way to disk), as a [`Reply::Blob`].
-	fn send_blobs(&self, from: u64, pane: u64, ids: &[String]) {
-		let Some(p) = self.panes.get(&pane) else {
+	/// blobs `ids` that pane `pane` has ([`requested_blob`]) as a
+	/// [`Reply::Blob`]. A metered window gets them as the pane's credit
+	/// allows ([`Self::send_wanted_blobs`]).
+	fn send_blobs(&mut self, from: u64, pane: u64, ids: Vec<String>) {
+		let Some(client) = self.clients.get_mut(&from) else {
 			return;
 		};
+		if client.metered() {
+			client.view.want_blobs(pane, ids);
+			self.send_wanted_blobs(from);
+			return;
+		}
+		let asked = ids.len();
 		let mut found = 0;
 		for id in ids {
-			let blob = p.term.screen().find_blob(id).or_else(|| {
-				self.panes.values().find_map(|other| {
-					let blob = other.term.screen().surfaces().blob(id)?;
-					Some(RelayedBlob {
-						id:    id.clone(),
-						mime:  blob.mime().to_owned(),
-						bytes: blob.shared(),
-					})
-				})
-			});
-			let Some(RelayedBlob { id, mime, bytes }) = blob else {
-				continue;
-			};
-			found += 1;
-			self.send(from, &Reply::Blob { pane, id, mime, bytes: Bytes::from_owner(bytes) });
+			if let Some(reply) = requested_blob(&self.panes, pane, &id) {
+				found += 1;
+				client.send(&reply);
+			}
 		}
-		tracing::debug!(pane, asked = ids.len(), found, "sent a window blobs it lacked");
+		tracing::debug!(pane, asked, found, "sent a window blobs it lacked");
 	}
 
 	/// Sends `reply` to client `to`.
@@ -3229,7 +3224,9 @@ impl Daemon {
 	/// [`wire::JOB_LINES_LEVEL`], omp's job lines (as unstyled rows at the
 	/// dock's edge); below [`wire::INLINE_SCREEN_LEVEL`], a screen surface in
 	/// place of the inline one (as a page over the pane); below
-	/// [`wire::HOLD_LEVEL`], a held key (as its auto-repeat).
+	/// [`wire::HOLD_LEVEL`], a held key (as its auto-repeat); below
+	/// [`wire::LINKS_LEVEL`], an `md`'s claimed links (as their text);
+	/// below [`wire::PICKER_TAP_LEVEL`], a select-only phone tap.
 	fn blind(&self) -> SurfaceBlind {
 		self
 			.clients
@@ -3238,9 +3235,11 @@ impl Daemon {
 			.map(|c| c.conn.version)
 			.min()
 			.map_or_default(|level| SurfaceBlind {
-				jobs:   level < wire::JOB_LINES_LEVEL,
-				inline: level < wire::INLINE_SCREEN_LEVEL,
-				hold:   level < wire::HOLD_LEVEL,
+				jobs:       level < wire::JOB_LINES_LEVEL,
+				inline:     level < wire::INLINE_SCREEN_LEVEL,
+				hold:       level < wire::HOLD_LEVEL,
+				links:      level < wire::LINKS_LEVEL,
+				picker_tap: level < wire::PICKER_TAP_LEVEL,
 			})
 	}
 
@@ -3255,9 +3254,9 @@ impl Daemon {
 	}
 
 	/// Gives every pane's screen [`Self::screen_env`] and [`Self::blind`],
-	/// and tells the programs listening on one whose `tray`, `jobs`,
-	/// `inline` or `hold` came or went (a `features` event, as a window tells an
-	/// older daemon's, [`wire::FEATURES_LEVEL`]).
+	/// and sends listening programs a `features` event when the available
+	/// features change (as a window tells an older daemon's,
+	/// [`wire::FEATURES_LEVEL`]).
 	fn apply_screen_env(&mut self) {
 		let env = self.screen_env();
 		let blind = self.blind();
@@ -3314,6 +3313,8 @@ impl Daemon {
 		} else {
 			let first = self.opens_kept(id, &key.window, fresh);
 			if let Some(kept) = self.kept_for_first(&key.window, fresh, kind) {
+				// What the empty key still held was bare: no window reopens it.
+				self.forget_window("", id);
 				key.window = kept;
 			}
 			key.known = self.revision_of(&key.window);
@@ -4645,6 +4646,24 @@ impl LiveReceipts {
 		};
 		client.send_pane_batch(pane, credit, prefix.chain([last]).chain(after))
 	}
+}
+
+/// Blob `id` that pane `pane`'s screen holds or this machine's blob cache
+/// keeps, else another pane's screen holds (its cache copy may still be on
+/// its way to disk); none for a pane that is gone.
+fn requested_blob(panes: &BTreeMap<u64, Pane>, pane: u64, id: &str) -> Option<Reply> {
+	let RelayedBlob { id, mime, bytes } =
+		panes.get(&pane)?.term.screen().find_blob(id).or_else(|| {
+			panes.values().find_map(|other| {
+				let blob = other.term.screen().surfaces().blob(id)?;
+				Some(RelayedBlob {
+					id:    id.to_owned(),
+					mime:  blob.mime().to_owned(),
+					bytes: blob.shared(),
+				})
+			})
+		})?;
+	Some(Reply::Blob { pane, id, mime, bytes: Bytes::from_owner(bytes) })
 }
 
 /// Accounts for both payload ownership and small frame descriptors.

@@ -101,6 +101,7 @@ use android_activity::{
 };
 pub use host::{Host, Proxy};
 use jni::{JavaVM, jni_sig, jni_str, objects::JObject};
+use parking_lot::Mutex;
 
 use crate::{
 	App, AppPhase, DSize, DVec2, DialogResult, Event, PowerEvent, Vec2, WindowOptions,
@@ -112,6 +113,11 @@ static ACTIVITY: OnceLock<AndroidApp> = OnceLock::new();
 
 /// The command line [`init`] found.
 static ARGS: OnceLock<Vec<String>> = OnceLock::new();
+
+/// Screen measures in dp from the activity's `Resources` configuration:
+/// `[smallestScreenWidthDp, screenWidthDp, screenHeightDp]` (`0` when
+/// undefined). Updated on launch and every configuration change.
+static SCREEN_DP: Mutex<[i32; 3]> = Mutex::new([0; 3]);
 
 /// Readies the process for the app and hands the host the activity
 /// `android_main` received; call it first thing there, before
@@ -171,9 +177,7 @@ pub fn activity() -> Option<&'static AndroidApp> {
 /// least 600 dp, Android's own line between phone and tablet layouts
 /// (`sw600dp`), whichever way the device is turned.
 pub fn large_screen() -> bool {
-	activity()
-		.and_then(|app| app.config().smallest_screen_width_dp())
-		.is_some_and(|dp| dp >= 600)
+	SCREEN_DP.lock()[0] >= 600
 }
 
 /// The screen as the activity's configuration measures it, in dp, none of it
@@ -192,11 +196,71 @@ pub struct ScreenDp {
 /// The screen's measures ([`ScreenDp`]): `None` before the activity is up or
 /// while the system leaves one undefined.
 pub fn screen_dp() -> Option<ScreenDp> {
-	let config = activity()?.config();
-	Some(ScreenDp {
-		smallest: config.smallest_screen_width_dp()?,
-		width:    config.screen_width_dp()?,
-		height:   config.screen_height_dp()?,
+	let [smallest, width, height] = *SCREEN_DP.lock();
+	(smallest > 0 && width > 0 && height > 0).then_some(ScreenDp { smallest, width, height })
+}
+
+/// Values read from the activity's live `Resources` configuration.
+struct ActivityConfig {
+	/// `Configuration.densityDpi` (`0` is `DENSITY_DPI_UNDEFINED`).
+	dpi:      i32,
+	/// `Configuration.uiMode`.
+	ui_mode:  i32,
+	/// `Configuration.smallestScreenWidthDp` (`0` when undefined).
+	smallest: i32,
+	/// `Configuration.screenWidthDp` (`0` when undefined).
+	width:    i32,
+	/// `Configuration.screenHeightDp` (`0` when undefined).
+	height:   i32,
+}
+
+/// Reads density, night mode and screen dp measures from the activity's
+/// `Resources` configuration.
+///
+/// Not [`AndroidApp::config`]: the glue reads that from the `AAssetManager`
+/// `NativeActivity` captured at creation, and a change of the activity's own
+/// configuration (moving to another display, as between a phone and `DeX` or
+/// folding and unfolding a foldable) gives the activity's resources a new asset
+/// manager, leaving the captured one on the first display's values.
+fn read_activity_config(activity: &AndroidApp) -> jni::errors::Result<ActivityConfig> {
+	// SAFETY: the activity's VM pointer stays valid for the process.
+	let vm = unsafe { JavaVM::from_raw(activity.vm_as_ptr().cast()) };
+	vm.attach_current_thread(|env| {
+		// SAFETY: the glue owns this global reference for the activity's
+		// lifetime; `JObject` borrows it without deleting it.
+		let activity = unsafe { JObject::from_raw(env, activity.activity_as_ptr().cast()) };
+		let resources = env
+			.call_method(
+				&activity,
+				jni_str!("getResources"),
+				jni_sig!("()Landroid/content/res/Resources;"),
+				&[],
+			)?
+			.l()?;
+		let config = env
+			.call_method(
+				&resources,
+				jni_str!("getConfiguration"),
+				jni_sig!("()Landroid/content/res/Configuration;"),
+				&[],
+			)?
+			.l()?;
+		let dpi = env
+			.get_field(&config, jni_str!("densityDpi"), jni_sig!("I"))?
+			.i()?;
+		let ui_mode = env
+			.get_field(&config, jni_str!("uiMode"), jni_sig!("I"))?
+			.i()?;
+		let smallest = env
+			.get_field(&config, jni_str!("smallestScreenWidthDp"), jni_sig!("I"))?
+			.i()?;
+		let width = env
+			.get_field(&config, jni_str!("screenWidthDp"), jni_sig!("I"))?
+			.i()?;
+		let height = env
+			.get_field(&config, jni_str!("screenHeightDp"), jni_sig!("I"))?
+			.i()?;
+		Ok(ActivityConfig { dpi, ui_mode, smallest, width, height })
 	})
 }
 
@@ -371,55 +435,25 @@ impl State {
 		Vec2::new(x as f32, y as f32)
 	}
 
-	/// The density's scale (160 dpi is 1) and the night theme, from the
-	/// activity's `Resources` configuration. Not [`AndroidApp::config`]: the
-	/// glue reads that from the `AAssetManager` `NativeActivity` captured at
-	/// creation, and a change of the activity's own configuration (moving to
-	/// another display, as between a phone and DeX) gives the activity's
-	/// resources a new asset manager, leaving the captured one on the first
-	/// display's density. Keeps the last values when the activity does not
-	/// answer.
+	/// Refreshes density scale, night mode and [`SCREEN_DP`] from the
+	/// activity's `Resources` configuration ([`read_activity_config`]). Keeps
+	/// the last values when the activity does not answer.
 	fn read_config(&self) {
 		/// `Configuration.UI_MODE_NIGHT_MASK`.
 		const NIGHT_MASK: i32 = 0x30;
 		/// `Configuration.UI_MODE_NIGHT_YES`.
 		const NIGHT_YES: i32 = 0x20;
-		// SAFETY: the activity's VM pointer stays valid for the process.
-		let vm = unsafe { JavaVM::from_raw(self.activity.vm_as_ptr().cast()) };
-		let config = vm.attach_current_thread(|env| -> jni::errors::Result<(i32, i32)> {
-			// SAFETY: the glue owns this global reference for the activity's
-			// lifetime; `JObject` borrows it without deleting it.
-			let activity = unsafe { JObject::from_raw(env, self.activity.activity_as_ptr().cast()) };
-			let resources = env
-				.call_method(
-					&activity,
-					jni_str!("getResources"),
-					jni_sig!("()Landroid/content/res/Resources;"),
-					&[],
-				)?
-				.l()?;
-			let config = env
-				.call_method(
-					&resources,
-					jni_str!("getConfiguration"),
-					jni_sig!("()Landroid/content/res/Configuration;"),
-					&[],
-				)?
-				.l()?;
-			let dpi = env
-				.get_field(&config, jni_str!("densityDpi"), jni_sig!("I"))?
-				.i()?;
-			let ui_mode = env
-				.get_field(&config, jni_str!("uiMode"), jni_sig!("I"))?
-				.i()?;
-			Ok((dpi, ui_mode))
-		});
-		match config {
-			Ok((dpi, ui_mode)) => {
+		match read_activity_config(&self.activity) {
+			Ok(config) => {
 				// 0 is `DENSITY_DPI_UNDEFINED`.
-				let scale = if dpi > 0 { f64::from(dpi) / 160.0 } else { 1.0 };
+				let scale = if config.dpi > 0 {
+					f64::from(config.dpi) / 160.0
+				} else {
+					1.0
+				};
 				self.scale.set(scale.max(0.5));
-				self.dark.set((ui_mode & NIGHT_MASK) == NIGHT_YES);
+				self.dark.set((config.ui_mode & NIGHT_MASK) == NIGHT_YES);
+				*SCREEN_DP.lock() = [config.smallest, config.width, config.height];
 			},
 			Err(error) => tracing::warn!(%error, "cannot read the activity's configuration"),
 		}
@@ -643,11 +677,15 @@ impl Looper {
 			MainEvent::ContentRectChanged { .. } => self.measure(true),
 			MainEvent::ConfigChanged { .. } => {
 				let dark = self.state.dark.get();
+				let screen = *SCREEN_DP.lock();
 				self.state.read_config();
 				self.state.frames.read_refresh(&self.state.activity);
 				if self.attached && self.state.dark.get() != dark {
 					let dark = self.state.dark.get();
 					self.dispatch(Event::Appearance { dark });
+				}
+				if *SCREEN_DP.lock() != screen {
+					self.host.request_frame();
 				}
 				self.measure(false);
 			},

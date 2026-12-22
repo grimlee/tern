@@ -318,7 +318,9 @@ impl Reaction for TabDrag {
 	const SCREENS: bool = true;
 
 	// Both lists have patched their rows. Re-measure a drag even if only
-	// a label changed, or end it if its tab is no longer listed.
+	// a label changed, or end it if its tab is no longer listed; and again
+	// once the patch is laid out, since a row can change length without
+	// changing element (a status line coming or going).
 	fn react(app: &mut Tern, _: NodeId, _: &(), _: Change) {
 		if app
 			.tab_drag
@@ -327,8 +329,18 @@ impl Reaction for TabDrag {
 			.is_some_and(|p| p.shown_space != app.session.space)
 		{
 			cancel(app);
-		} else if lifted(app) {
+		} else if let Some(list) = app
+			.tab_drag
+			.press
+			.as_ref()
+			.filter(|p| p.lifted)
+			.map(|p| p.list)
+		{
 			place(app);
+			let host = host(app, list);
+			app.ui.after_layout(host, move |doc| {
+				doc.emit(host, RefreshSlots);
+			});
 		}
 	}
 }
@@ -454,23 +466,27 @@ fn scroll_tick(app: &mut Tern) {
 }
 
 /// Shows the held tab at the pointer and the tabs it passed out of its way,
-/// measuring the list first when its elements changed (lifting, a
-/// rebuild); ends the drag when its tab is no longer listed.
+/// measuring the list first when its elements or their places changed
+/// (lifting, a rebuild, a row growing or shrinking); ends the drag when its
+/// tab is no longer listed.
 fn place(app: &mut Tern) {
 	let Some(mut p) = app.tab_drag.press.take() else {
 		return;
 	};
 	let nodes = shown(app, p.list, p.what, p.space);
+	let host = host(app, p.list);
 	let same = nodes.len() == p.slots.len()
-		&& nodes
-			.iter()
-			.zip(&p.slots)
-			.all(|(&(id, node), s)| id == s.id && node == s.node);
+		&& nodes.iter().zip(&p.slots).all(|(&(id, node), s)| {
+			let now = measure(app, &p, host, id, node);
+			id == s.id
+				&& node == s.node
+				&& (now.start - s.start).abs() < 0.5
+				&& (now.size - s.size).abs() < 0.5
+		});
 	if !same {
 		// What remains of the old elements (a closed tab's, fading out)
 		// stops showing the drag.
 		rest(&mut app.ui, &p.slots);
-		let host = host(app, p.list);
 		let needs_layout = nodes.iter().any(|&(_, node)| {
 			let s = app.ui.box_size(node);
 			s.w <= 0.0 && s.h <= 0.0
@@ -482,20 +498,9 @@ fn place(app: &mut Tern) {
 			});
 			return;
 		}
-		let axis = usize::from(p.vertical);
 		p.slots = nodes
 			.iter()
-			.map(|&(id, node)| {
-				let size = app.ui.box_size(node);
-				let len = if p.vertical { size.h } else { size.w };
-				Slot {
-					id,
-					node,
-					start: p.zoom.local(app.ui.offset_in(node, host)[axis]),
-					size: p.zoom.local(len),
-					shift: 0.0,
-				}
-			})
+			.map(|&(id, node)| measure(app, &p, host, id, node))
 			.collect();
 		let Some(from) = p.slots.iter().position(|s| s.id == p.id) else {
 			release(app, &p);
@@ -505,7 +510,7 @@ fn place(app: &mut Tern) {
 		app.ui.add_class(p.slots[from].node, "lifted");
 	}
 	let along = usize::from(p.vertical);
-	let scroll = app.ui.node(host(app, p.list)).scroll[along] - p.scroll_start;
+	let scroll = app.ui.node(host).scroll[along] - p.scroll_start;
 	let travel = p.zoom.local(p.at[along] - p.start[along] + scroll);
 	let (from, held) = (p.from, p.slots[p.from]);
 	// The list's extent from every slot: the first and last slot need not
@@ -560,6 +565,22 @@ fn place(app: &mut Tern) {
 		}
 	}
 	app.tab_drag.press = Some(p);
+}
+
+/// Tab (or group) `id`'s element `node` where the last layout placed it in
+/// `host`, along the drag's axis, unshifted.
+fn measure(app: &Tern, p: &Press, host: NodeId, id: u64, node: NodeId) -> Slot {
+	let size = app.ui.box_size(node);
+	let len = if p.vertical { size.h } else { size.w };
+	Slot {
+		id,
+		node,
+		start: p
+			.zoom
+			.local(app.ui.offset_in(node, host)[usize::from(p.vertical)]),
+		size: p.zoom.local(len),
+		shift: 0.0,
+	}
 }
 
 /// The slot the tab in slot `from`, shown `offset` px from its place, drops
@@ -921,6 +942,62 @@ mod tests {
 		lift(&mut app, (x, y), &[x - 10.0, far]);
 		let_go(&mut app, (far, y));
 		assert_eq!(ids(&app), [long, short]);
+	}
+
+	/// A side tab dropped where it shows lands there even when a row above
+	/// it shrank while it was held: an agent's activity line went away
+	/// as its report cleared, moving the rows up, and the boundaries
+	/// between them moved with them.
+	#[test]
+	#[cfg(native)]
+	fn a_report_clearing_mid_drag_moves_the_drop_boundaries_with_the_rows() {
+		let settings = Settings {
+			shell: String::from("/bin/sh"),
+			tabs: crate::settings::TabOrientation::Vertical,
+			tab_activity: true,
+			..Settings::default()
+		};
+		let mut app = Tern::new(Session::new(settings, std::env::temp_dir(), true));
+		app.session.set_wake(stencil_thread::Wake::Noop);
+		app.ui.set_viewport(1280.0, 800.0, 1.0);
+		let pane = app.session.focus_id().expect("a pane");
+		// "Running the checkout tests"
+		let working = b"\x1b]7501;state=working:app=omp:msg=UnVubmluZyB0aGUgY2hlY2tvdXQgdGVzdHM=\x07";
+		vtabs::tests::print_to(&mut app, pane, working);
+		app.session.new_tab();
+		app.session.new_tab();
+		let [agent, middle, held] = ids(&app)[..] else {
+			panic!("three tabs");
+		};
+		app.render();
+		app.ui.update(1000.0);
+		app.ui.update(2000.0);
+		let rect = |app: &mut Tern, id| {
+			let row = vtabs::row(app, id).expect("listed");
+			app.ui.rect(row).raw()
+		};
+		let (tall, from) = (rect(&mut app, agent), rect(&mut app, held));
+		let Vec2 { x, y } = from.center();
+		let (pointer, mods, button) = (Pointer::MOUSE, Modifiers::default(), PointerButton::Primary);
+		send(&mut app, InputEvent::PointerDown { x, y, button, clicks: 1, pointer, mods });
+		send(&mut app, InputEvent::PointerMove { x, y: y - 8.0, pointer, mods });
+		assert!(lifted(&app));
+
+		vtabs::tests::print_to(&mut app, pane, b"\x1b]7501;state=done:app=omp\x07");
+		app.ui.update(3000.0);
+		app.ui.run_callbacks();
+		app.drain_deferred();
+		let short = rect(&mut app, agent);
+		let shrank = tall.h - short.h;
+		assert!(shrank > 10.0, "the agent's row lost its activity line");
+		// How far up the held tab's top had to travel to pass the agent's
+		// center when lifted, and how far now: release between the two.
+		let (was, now) = (tall.center().y - from.y, short.center().y - (from.y - shrank));
+		assert!(was < now);
+		let to = y + f32::midpoint(was, now);
+		send(&mut app, InputEvent::PointerMove { x, y: to, pointer, mods });
+		let_go(&mut app, (x, to));
+		assert_eq!(ids(&app), [held, agent, middle]);
 	}
 
 	/// The tabs a drop rearranged carry on from where they showed when it

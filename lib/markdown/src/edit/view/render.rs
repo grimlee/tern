@@ -50,6 +50,18 @@ pub trait NodeViews {
 		false
 	}
 
+	/// Whether [`Self::render`] would draw `node` itself, for a node the
+	/// host asks about again: the view drew it the default way and its
+	/// content changed, and a node of the same markup would otherwise
+	/// keep its default DOM and never reach [`Self::render`]. Only hosts
+	/// that claim a node by its content (an HTML block of pictures) need
+	/// it; the default (never) leaves default DOM as it is. Cheap: it is
+	/// asked for every changed default-drawn node.
+	fn claims(&mut self, node: &Node) -> bool {
+		let _ = node;
+		false
+	}
+
 	/// The host's additions to `node`'s default DOM `dom`, just drawn (a
 	/// callout's icon, a task box's toggle, a code block's copy button).
 	/// Elements it adds must stay outside the node's content element.

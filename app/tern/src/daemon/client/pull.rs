@@ -99,10 +99,9 @@ pub(super) struct Pull {
 	order:      Vec<u64>,
 	/// How many of `order` are on screen.
 	shown:      usize,
-	/// The window said its order once: syncing the panes it holds no
-	/// mirror of waits for that, so the first screens asked for are the
-	/// ones it shows.
-	ordered:    bool,
+	/// An explicit request for all screens in the daemon's order. A window
+	/// with a layout instead names every pane it can actually consume.
+	all:        bool,
 	/// What the last [`Request::Shown`] on this connection said.
 	told:       Option<Vec<u64>>,
 	/// The pane whose scrollback page is in flight.
@@ -364,12 +363,18 @@ impl Pull {
 
 	/// The window wants the panes' screens in `order`, the first `shown`
 	/// on screen.
-	pub(super) fn prioritize(&mut self, order: &[u64], shown: usize, out: &mut Vec<Request>) {
+	pub(super) fn prioritize(
+		&mut self,
+		order: &[u64],
+		shown: usize,
+		all: bool,
+		out: &mut Vec<Request>,
+	) {
 		let shown = shown.min(order.len());
-		if self.ordered && self.order == order && self.shown == shown {
+		if self.all == all && self.order == order && self.shown == shown {
 			return;
 		}
-		self.ordered = true;
+		self.all = all;
 		self.order.clear();
 		self.order.extend_from_slice(order);
 		self.shown = shown;
@@ -427,10 +432,16 @@ impl Pull {
 	}
 
 	/// The panes in the order their screens are wanted: the window's order,
-	/// then the rest in the daemon's.
+	/// then in the daemon's order the mirrors it already holds (they sync
+	/// again after a reconnect even without an order), or every other pane
+	/// for an explicit request for all. A daemon may also list programs
+	/// outside the window: pulling their screens would charge this window
+	/// for output no terminal ever parses, its credit never returned.
 	fn queue(&self) -> impl Iterator<Item = u64> + '_ {
 		let ordered = self.order.iter().filter(|p| self.panes.contains(p));
-		let rest = self.panes.iter().filter(|p| !self.order.contains(p));
+		let rest = self.panes.iter().filter(|p| {
+			(self.all || self.mirrors.get(p).is_some_and(|m| m.held)) && !self.order.contains(p)
+		});
 		ordered.chain(rest).copied()
 	}
 
@@ -444,9 +455,6 @@ impl Pull {
 		let Some(epoch) = self.epoch.filter(|_| self.on && self.listed) else {
 			return;
 		};
-		// The first screens a window asks for are those it shows: until it
-		// said its order, only mirrors it holds sync again.
-		let ordered = self.ordered;
 		let on_screen = &self.order[..self.shown];
 		let asked = self
 			.mirrors
@@ -457,11 +465,10 @@ impl Pull {
 			let due: Vec<u64> = self
 				.queue()
 				.filter(|p| {
-					self.mirrors.get(p).is_some_and(|m| {
-						m.phase == Phase::Due
-							&& (ordered || m.held)
-							&& (!m.asleep || on_screen.contains(p))
-					})
+					self
+						.mirrors
+						.get(p)
+						.is_some_and(|m| m.phase == Phase::Due && (!m.asleep || on_screen.contains(p)))
 				})
 				.take(SYNCS - asked)
 				.collect();
@@ -486,7 +493,7 @@ impl Pull {
 		let first = |m: &Mirror| m.first && m.more;
 		let wanted = |m: &Mirror| m.wanted && m.more;
 		// Sleeping panes off screen wait to be shown, not for their pages.
-		let all_synced = self.panes.iter().all(|&p| {
+		let all_synced = self.queue().all(|p| {
 			self.synced_mirror(p).is_some() || self.mirrors.get(&p).is_some_and(|m| m.asleep)
 		});
 		// The first page of a pane on screen, then a page the view scrolled
@@ -554,7 +561,7 @@ mod tests {
 		let mut out = Vec::new();
 		pull.welcomed(wire::HIBERNATE_LEVEL, &mut out);
 		pull.listed(7, vec![1, 2], &mut out);
-		pull.prioritize(&[1, 2], 2, &mut out);
+		pull.prioritize(&[1, 2], 2, false, &mut out);
 		pull.synced(1, (23, 40, 2), false, false, &mut out);
 		pull.synced(2, (57, 60, 3), false, false, &mut out);
 		assert!(matches!(out.last(), Some(Request::HistoryPage { pane: 1, .. })));
@@ -574,7 +581,7 @@ mod tests {
 		let mut out = Vec::new();
 		pull.welcomed(wire::HIBERNATE_LEVEL, &mut out);
 		pull.listed(7, vec![1], &mut out);
-		pull.prioritize(&[1], 1, &mut out);
+		pull.prioritize(&[1], 1, false, &mut out);
 		pull.synced(1, (23, 40, 2), false, false, &mut out);
 		pull.hibernated(1, &mut out);
 		pull.lost();
@@ -597,13 +604,13 @@ mod tests {
 		let mut out = Vec::new();
 		pull.welcomed(wire::HIBERNATE_LEVEL, &mut out);
 		pull.listed(7, vec![1, 2], &mut out);
-		pull.prioritize(&[1, 2], 2, &mut out);
+		pull.prioritize(&[1, 2], 2, false, &mut out);
 		pull.hibernated(2, &mut out);
 		pull.synced(2, (5, 0, 0), false, false, &mut out);
 		pull.synced(1, (3, 0, 0), false, false, &mut out);
 		pull.evict_hibernated(2);
 		out.clear();
-		pull.prioritize(&[1, 2], 1, &mut out);
+		pull.prioritize(&[1, 2], 1, false, &mut out);
 		assert_eq!(out, [Request::Shown { panes: vec![1] }]);
 		out.clear();
 		pull.lost();
@@ -615,7 +622,7 @@ mod tests {
 			have:  Some(3),
 		}]);
 		out.clear();
-		pull.prioritize(&[2, 1], 1, &mut out);
+		pull.prioritize(&[2, 1], 1, false, &mut out);
 		assert!(out.contains(&Request::Sync { pane: 2, epoch: 7, have: None }));
 	}
 
@@ -628,7 +635,7 @@ mod tests {
 		let mut out = Vec::new();
 		pull.welcomed(wire::PULL_LEVEL, &mut out);
 		pull.listed(7, vec![1], &mut out);
-		pull.prioritize(&[1], 1, &mut out);
+		pull.prioritize(&[1], 1, false, &mut out);
 		pull.synced(1, (3, 500, 2), false, false, &mut out);
 		assert_eq!(
 			out.last(),

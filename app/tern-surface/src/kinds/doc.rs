@@ -3,21 +3,27 @@
 //!
 //! The text is drawn by the rich Markdown editor
 //! ([`stencil_markdown::edit::Editor`], node views [`Views`]: formulas as
-//! their source, code unhighlighted, a mermaid fence as its diagram while
-//! reading and as its source while editing) in the `md` kind's prose look
+//! their source, code unhighlighted, a mermaid fence as its diagram and a
+//! picture as it shows in an `md` while reading, all as their source while
+//! editing) in the `md` kind's prose look
 //! (`div.sf-doc-text` is also `.sf-md`, so the rules styling an `md` where
 //! the node sits style it alike).
 //!
 //! **Reading.** Not editing, the editor's root is a plain element: its text
 //! takes the document selection as any surface text does (the host's Copy
 //! copies it) and keys stay the program's. A mermaid fence shows its
-//! diagram, as an `md` node draws it (its Source toggle and Copy too).
+//! diagram, as an `md` node draws it (its Source toggle and Copy too). A
+//! picture (`![alt](src)`, or an `<img>` tag alone or in a line of text)
+//! draws as in an `md` too, from the host's images ([`crate::Env::images`])
+//! with its `src` as written (a `doc` has no `cwd`); a click on a framed one
+//! reports [`Output::Image`], and one the host decodes later shows when it
+//! lands.
 //!
 //! **Editing** (`edit`). A double click makes the root an edit context
 //! with the caret at the point (`.editing`, an `editing` event; its second
-//! press selects no word) and the mermaid fences their source, and gives
-//! it the keyboard: typing, IME composition, the editor's keymap, undo and
-//! redo ([`history`]), paste and copy all reach it. The caret and the
+//! press selects no word) and the mermaid fences and pictures their source, and
+//! gives it the keyboard: typing, IME composition, the editor's keymap, undo
+//! and redo ([`history`]), paste and copy all reach it. The caret and the
 //! selection are drawn in `div.sf-doc-over` from the editor's geometry, the
 //! composition as `span.sf-doc-preedit` at the caret. Esc (which never
 //! reaches the program) or focus leaving the node ends it, focus going back
@@ -64,18 +70,24 @@ mod history;
 mod margin;
 
 use std::{
+	borrow::Cow,
 	cell::RefCell,
 	ops::Range,
 	rc::{Rc, Weak},
+	sync::Arc,
 };
 
 use serde_json::{Value, json};
+use stencil_hash::HashMap;
 use stencil_i18n::tr;
-use stencil_markdown::edit::{
-	Editor, EditorEvent, Node as MdNode, NodeType,
-	view::{NodeView, NodeViews},
+use stencil_markdown::{
+	Block, Document as Parsed, Inline, Options,
+	edit::{
+		Attrs, Editor, EditorEvent, Image, MarkType, Node as MdNode, NodeType,
+		view::{NodeView, NodeViews},
+	},
 };
-use stencil_markdown_view::{Builder, Hooks};
+use stencil_markdown_view::{Builder, Hooks, ImageZoom, Images, OnImage, OnImageZoom};
 use stencil_math::{Rect, Vec2};
 use stencil_term::{Kind, Node};
 use stencil_ui::{
@@ -117,17 +129,150 @@ pub struct Doc {
 /// How the editor draws the text: every node the plain way (formulas as
 /// their source, code unhighlighted) but, while reading, a mermaid fence
 /// as its diagram (kit's figure, with its Source toggle and Copy, as an
-/// `md` node draws one).
+/// `md` node draws one) and a picture as an `md` draws it.
 struct Views {
-	/// Mermaid fences draw as diagrams (not editing).
-	figures: bool,
-	/// The view state a figure's Copy queues [`Output::Copy`] on.
+	/// Mermaid fences and pictures draw as such (not editing).
+	reading: bool,
+	/// The view state a figure's Copy and a picture's click queue on.
 	st:      Weak<RefCell<State>>,
+	/// The host's images ([`crate::Env::images`]).
+	images:  Option<OnImage>,
+	/// What the picture views drew, by element ([`Drawn`]).
+	drawn:   Rc<RefCell<HashMap<NodeId, Drawn>>>,
+}
+
+/// A picture view: what it was drawn from, and its images still waiting
+/// for the host. The view keeps the waiting ones (they carry the host's
+/// claim on a loading image) until [`arrived`] has filled them in or the
+/// view is destroyed, as an `md` keeps the images of its build.
+struct Drawn {
+	/// What it was drawn from.
+	what:   Shown,
+	/// The images the build left waiting.
+	images: Images,
+}
+
+/// What a picture view was drawn from.
+enum Shown {
+	/// A Markdown image or an `<img>` tag's, as its node's attributes, and
+	/// whether it is inside a link (which keeps it from zooming).
+	Image(Arc<Image>, bool),
+	/// An HTML block of `<img>` tags, by its source.
+	Html(Box<str>),
+}
+
+impl Views {
+	/// The hooks pictures draw with: the host's images and, with them, a
+	/// click on a framed one queueing [`Output::Image`].
+	fn picture_hooks(&self) -> Hooks {
+		let on_image_zoom = self.images.is_some().then(|| -> OnImageZoom {
+			let st = self.st.clone();
+			Rc::new(move |_: &mut Document, image: ImageZoom<'_>| {
+				if let Some(st) = st.upgrade()
+					&& let Ok(mut st) = st.try_borrow_mut()
+				{
+					st.out
+						.push(Output::Image { src: image.src.to_owned(), name: image.name.to_owned() });
+					st.dirty = true;
+				}
+			})
+		});
+		Hooks { on_image: self.images.clone(), on_image_zoom, ..Hooks::default() }
+	}
+
+	/// Draws `parsed` as an `md` does, in a holder of its own (an `a` for a
+	/// picture in a link, which keeps it from zooming): the element of its
+	/// first block, or of the first thing in it (`inner`), detached, with
+	/// the images left waiting.
+	fn build(
+		&self,
+		ui: &mut Document,
+		parsed: &Parsed<'_>,
+		linked: bool,
+		inner: bool,
+	) -> Option<(NodeId, Images)> {
+		let hooks = self.picture_hooks();
+		let holder = ui.create(if linked { Tag::A } else { Tag::Div });
+		let built = Builder::new(ui, &hooks, &mut Vec::new()).build(holder, parsed);
+		let mut dom = ui.children(holder).first().copied();
+		if inner {
+			dom = dom.and_then(|block| ui.children(block).first().copied());
+		}
+		if let Some(dom) = dom {
+			ui.detach(dom);
+		}
+		ui.remove(holder);
+		Some((dom?, built.images))
+	}
+
+	/// Image node `node` (its attributes `img`) as `span.md-img`.
+	fn image(&mut self, ui: &mut Document, node: &MdNode, img: &Arc<Image>) -> Option<NodeView> {
+		let linked = node.marks().iter().any(|m| m.kind == MarkType::Link);
+		let parsed = Parsed {
+			blocks: vec![Block::Paragraph(vec![Inline::Image {
+				alt:   Cow::Borrowed(&img.alt),
+				src:   Cow::Borrowed(&img.src),
+				title: img.title.as_deref().map(Cow::Borrowed),
+				size:  img.size(),
+				tag:   None,
+			}])],
+		};
+		let (dom, images) = self.build(ui, &parsed, linked, true)?;
+		let what = Shown::Image(Arc::clone(img), linked);
+		self.drawn.borrow_mut().insert(dom, Drawn { what, images });
+		Some(NodeView { dom, content_dom: None })
+	}
+
+	/// HTML block `node` as the pictures it holds, `None` unless it holds
+	/// nothing but `<img>` tags.
+	fn markup(&mut self, ui: &mut Document, node: &MdNode) -> Option<NodeView> {
+		let text = node.text_content();
+		let parsed = pictures(&text)?;
+		let (dom, images) = self.build(ui, &parsed, false, false)?;
+		let what = Shown::Html(text.into());
+		self.drawn.borrow_mut().insert(dom, Drawn { what, images });
+		Some(NodeView { dom, content_dom: None })
+	}
+}
+
+/// `text` parsed, when it is nothing but `<img>` tags. Text that does not
+/// open with one is turned down before the parse.
+fn pictures(text: &str) -> Option<Parsed<'_>> {
+	let head = text.trim_ascii_start().as_bytes().get(..4)?;
+	if !head.eq_ignore_ascii_case(b"<img") {
+		return None;
+	}
+	let parsed = stencil_markdown::parse(text, &Options::default());
+	images_only(&parsed).then_some(parsed)
+}
+
+/// Whether `parsed` is one paragraph of `<img>` tags and nothing else
+/// (what the editor keeps as an HTML block of pictures).
+fn images_only(parsed: &Parsed<'_>) -> bool {
+	let [Block::Paragraph(content)] = parsed.blocks.as_slice() else {
+		return false;
+	};
+	content
+		.iter()
+		.any(|node| matches!(node, Inline::Image { tag: Some(_), .. }))
+		&& content.iter().all(|node| match node {
+			Inline::Image { tag: Some(_), .. } | Inline::SoftBreak | Inline::Break => true,
+			Inline::Text(text) => text.trim_ascii().is_empty(),
+			_ => false,
+		})
 }
 
 impl NodeViews for Views {
 	fn render(&mut self, ui: &mut Document, node: &MdNode) -> Option<NodeView> {
-		if !self.figures || !is_mermaid(node) {
+		if !self.reading {
+			return None;
+		}
+		match (node.kind(), node.attrs()) {
+			(NodeType::Image, Attrs::Image(img)) => return self.image(ui, node, img),
+			(NodeType::HtmlBlock, _) => return self.markup(ui, node),
+			_ => {},
+		}
+		if !is_mermaid(node) {
 			return None;
 		}
 		let st = self.st.clone();
@@ -150,6 +295,27 @@ impl NodeViews for Views {
 		ui.detach(fig);
 		ui.remove(holder);
 		Some(NodeView { dom: fig, content_dom: None })
+	}
+
+	fn update(&mut self, _ui: &mut Document, view: &NodeView, node: &MdNode) -> bool {
+		let drawn = self.drawn.borrow();
+		match (drawn.get(&view.dom).map(|d| &d.what), node.attrs()) {
+			(Some(Shown::Image(img, linked)), Attrs::Image(now)) => {
+				img == now && *linked == node.marks().iter().any(|m| m.kind == MarkType::Link)
+			},
+			(Some(Shown::Html(text)), _) => {
+				node.kind() == NodeType::HtmlBlock && node.text_content() == **text
+			},
+			_ => false,
+		}
+	}
+
+	fn claims(&mut self, node: &MdNode) -> bool {
+		self.reading && is_picture(node)
+	}
+
+	fn destroy(&mut self, _ui: &mut Document, dom: NodeId) {
+		self.drawn.borrow_mut().remove(&dom);
 	}
 }
 
@@ -321,24 +487,48 @@ struct Live {
 	restore:  Option<NodeId>,
 	/// The text area's min-height drawn (px: the cards' extent).
 	reach:    f32,
-	/// The view state (a figure's Copy queues on it).
+	/// The view state (a figure's Copy and a picture's click queue on it).
 	st:       Weak<RefCell<State>>,
+	/// The host's images, as the last render saw them.
+	images:   Option<OnImage>,
+	/// What the picture views drew ([`Views::drawn`]).
+	drawn:    Rc<RefCell<HashMap<NodeId, Drawn>>>,
 }
 
 impl Live {
-	/// The node views for the text as it shows now: diagrams unless
-	/// editing.
+	/// The node views for the text as it shows now: diagrams and pictures
+	/// unless editing.
 	fn views(&self) -> Views {
-		Views { figures: !self.editing, st: self.st.clone() }
+		Views {
+			reading: !self.editing,
+			st:      self.st.clone(),
+			images:  self.images.clone(),
+			drawn:   Rc::clone(&self.drawn),
+		}
 	}
 }
 
-/// Draws the mermaid fences again for what the doc does now: diagrams
-/// while reading, their source while editing.
+/// Draws the mermaid fences and the pictures again for what the doc does
+/// now: diagrams and pictures while reading, their source while editing.
 fn redraw_figures(ui: &mut Document, live: &mut Live) {
+	redraw_where(ui, live, |node| is_mermaid(node) || is_picture(node));
+}
+
+/// Whether `node` is one a picture view draws while reading: an image, or
+/// an HTML block of nothing but `<img>` tags.
+fn is_picture(node: &MdNode) -> bool {
+	match node.kind() {
+		NodeType::Image => true,
+		NodeType::HtmlBlock => pictures(&node.text_content()).is_some(),
+		_ => false,
+	}
+}
+
+/// Draws every node `pick` takes again.
+fn redraw_where(ui: &mut Document, live: &mut Live, pick: impl Fn(&MdNode) -> bool) {
 	let mut at = Vec::new();
 	live.editor.state().doc.descendants(&mut |node, pos, _, _| {
-		if is_mermaid(node) {
+		if pick(node) {
 			at.push(pos);
 		}
 		true
@@ -362,6 +552,7 @@ pub fn render(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted, pass: Pass) {
 	};
 	let ui = &mut *cx.ui;
 	let mut out = Vec::new();
+	live.images = cx.env.images.clone();
 	live.edit = p.flag("edit");
 	live.comment = p.flag("comment");
 	if !live.edit {
@@ -393,6 +584,30 @@ pub fn render(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted, pass: Pass) {
 	for ev in out {
 		cx.event(ev);
 	}
+}
+
+/// Fills in place the pictures of the docs whose images still wait for the
+/// host ([`crate::Env::images_version`] moved); whether any did.
+pub(crate) fn arrived(cx: &mut Cx<'_>) -> bool {
+	let mut any = false;
+	for m in cx.st.nodes.values_mut() {
+		let Some(live) = m
+			.state
+			.as_mut()
+			.and_then(|s| s.downcast_mut::<Doc>())
+			.and_then(|d| d.live.as_mut())
+		else {
+			continue;
+		};
+		let hooks = live.views().picture_hooks();
+		for drawn in live.drawn.borrow_mut().values_mut() {
+			if !drawn.images.is_empty() {
+				drawn.images.refresh(cx.ui, &hooks);
+				any = true;
+			}
+		}
+	}
+	any
 }
 
 /// Lays out the tints, the margin, the caret and the bubble, and runs a
@@ -496,7 +711,14 @@ fn build(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted) {
 	ui.set_text(copy, &tr!("doc.copy"));
 	ui.append(bubble, copy);
 	let src = node.text();
-	let mut views = Views { figures: true, st: st.clone() };
+	let images = cx.env.images.clone();
+	let drawn = Rc::default();
+	let mut views = Views {
+		reading: true,
+		st:      st.clone(),
+		images:  images.clone(),
+		drawn:   Rc::clone(&drawn),
+	};
 	let mut editor = Editor::mount(ui, text, src, &mut views);
 	// Read-only until a double click: a plain element the document
 	// selection runs through, never the keyboard's.
@@ -539,6 +761,14 @@ fn build(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted) {
 		restore: None,
 		reach: 0.0,
 		st,
+		images,
+		drawn,
+	});
+	// A double click's second click opens no picture (the first did).
+	ui.on_capture(el, EventKind::Click, |ui, ev| {
+		if ev.clicks >= 2 && ui.closest(ev.target, ".md-img-zoom").is_some() {
+			ev.stop();
+		}
 	});
 	let id = node.id().to_owned();
 	let rc = Rc::clone(cx.rc);
@@ -1113,6 +1343,11 @@ fn dblclick(st: &mut State, ui: &mut Document, ev: &mut Event, id: &str, _rc: &R
 		if live.editing || !live.edit || !matches!(hit(ui, live, ev.target), Hit::Text) {
 			return Vec::new();
 		}
+		// The first click of this double click opened the picture: editing
+		// would start under the viewer.
+		if ui.closest(ev.target, ".md-img-zoom.framed").is_some() {
+			return Vec::new();
+		}
 		ev.prevent();
 		ev.stop();
 		let out = enter(ui, live, el, ev.x, ev.y);
@@ -1164,6 +1399,11 @@ fn click(st: &mut State, ui: &mut Document, ev: &mut Event, id: &str, _rc: &Rc<R
 				}
 			},
 			Hit::Text => {
+				// A framed picture opens large; the comment behind it stays as
+				// it is.
+				if ui.closest(target, ".md-img-zoom.framed").is_some() {
+					return out;
+				}
 				let at = to_content(ui, live, ev.x, ev.y);
 				let (x, y) = (at.x, at.y);
 				let tint = live

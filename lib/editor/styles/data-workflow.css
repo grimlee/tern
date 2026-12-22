@@ -1,698 +1,698 @@
 /* A GitHub workflow's form (`.ed-dw-*`): triggers, the job graph, steps and runs. */
 
 @scope (.ed-dw) {
-:scope {
-	container: ed-workflow / inline-size;
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	position: relative;
-	min-width: 0;
-	min-height: 0;
-	overflow: auto;
-	scrollbar-width: thin;
-	outline: none;
-	font: 13px/1.4 var(--sans);
-	color: var(--t1);
-	.mono {
-		font-family: var(--mono);
-		font-size: 12px;
-	}
-	.aside {
-		font-size: 11px;
-		color: var(--t3);
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
-	}
-	.ed-dw-gap {
+	:scope {
+		container: ed-workflow / inline-size;
 		flex: 1;
-	}
-
-	/* Head: icon, name and triggers; runs and Run workflow. */
-	.ed-dw-head {
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 15px 16px 17px 20px;
-		box-shadow: inset 0 -1px 0 var(--l2);
-	}
-	.ed-dw-icon {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 40px;
-		height: 40px;
-		border-radius: 10px;
-		background: var(--fill-2);
-		box-shadow: inset 0 0 0 1px var(--l2);
-		.ico {
-			width: 18px;
-			height: 18px;
-		}
-	}
-	.ed-dw-id {
-		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
-	}
-	.ed-dw-name {
-		font: 600 17px/22px var(--sans);
-		letter-spacing: -0.01em;
-	}
-	.ed-dw-triggers {
 		position: relative;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 6px;
-	}
-	.ed-dw-trig {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		height: 20px;
-		padding: 0 8px;
-		border-radius: 5px;
-		background: var(--fill-2);
-		font: 500 11px/1 var(--sans);
-		color: var(--t1);
-		white-space: nowrap;
-		.ed-dw-filter {
-			font-weight: 400;
-			color: var(--t3);
-		}
-		.ico {
-			width: 11px;
-			height: 11px;
-			color: var(--t3);
-		}
-		&:hover {
-			background: var(--fill-3);
-		}
-		&.add {
-			padding: 0 5px;
-			background: none;
-			box-shadow: inset 0 0 0 1px var(--l2);
-			color: var(--t3);
-		}
-		&.editing {
-			gap: 6px;
-			padding-right: 2px;
-		}
-	}
-	.ed-dw-in {
 		min-width: 0;
-		height: 20px;
-		padding: 0 6px;
-		border-radius: 5px;
-		background: var(--bg-4);
-		box-shadow: 0 0 0 1.5px var(--accent);
-		font: 12px var(--mono);
-		color: var(--t1);
+		min-height: 0;
+		overflow: auto;
+		scrollbar-width: thin;
 		outline: none;
-	}
-	.ed-dw-trig .ed-dw-in {
-		width: 180px;
-		height: 16px;
-	}
-	.ed-dw-pop {
-		position: absolute;
-		z-index: 3;
-		left: 0;
-		top: 26px;
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		width: 260px;
-		padding: 10px 12px;
-		border-radius: 10px;
-		background: var(--pop-fill);
-		backdrop-filter: var(--pop-filter);
-		box-shadow: var(--pop-shadow);
-		.ed-dw-in {
-			width: 100%;
-			height: 24px;
-			margin-bottom: 4px;
+		font: 13px/1.4 var(--sans);
+		color: var(--t1);
+		.mono {
+			font-family: var(--mono);
+			font-size: 12px;
 		}
-		.ed-dw-words {
-			font-weight: 500;
+		.aside {
+			font-size: 11px;
+			color: var(--t3);
+			font-variant-numeric: tabular-nums;
+			white-space: nowrap;
+		}
+		.ed-dw-gap {
+			flex: 1;
+		}
+
+		/* Head: icon, name and triggers; runs and Run workflow. */
+		.ed-dw-head {
+			flex: none;
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			padding: 15px 16px 17px 20px;
+			box-shadow: inset 0 -1px 0 var(--l2);
+		}
+		.ed-dw-icon {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 40px;
+			height: 40px;
+			border-radius: 10px;
+			background: var(--fill-2);
+			box-shadow: inset 0 0 0 1px var(--l2);
+			.ico {
+				width: 18px;
+				height: 18px;
+			}
+		}
+		.ed-dw-id {
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+		}
+		.ed-dw-name {
+			font: 600 17px/22px var(--sans);
+			letter-spacing: -0.01em;
+		}
+		.ed-dw-triggers {
+			position: relative;
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 6px;
+		}
+		.ed-dw-trig {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			height: 20px;
+			padding: 0 8px;
+			border-radius: 5px;
+			background: var(--fill-2);
+			font: 500 11px/1 var(--sans);
+			color: var(--t1);
+			white-space: nowrap;
+			.ed-dw-filter {
+				font-weight: 400;
+				color: var(--t3);
+			}
+			.ico {
+				width: 11px;
+				height: 11px;
+				color: var(--t3);
+			}
+			&:hover {
+				background: var(--fill-3);
+			}
+			&.add {
+				padding: 0 5px;
+				background: none;
+				box-shadow: inset 0 0 0 1px var(--l2);
+				color: var(--t3);
+			}
+			&.editing {
+				gap: 6px;
+				padding-right: 2px;
+			}
+		}
+		.ed-dw-in {
+			min-width: 0;
+			height: 20px;
+			padding: 0 6px;
+			border-radius: 5px;
+			background: var(--bg-4);
+			box-shadow: 0 0 0 1.5px var(--accent);
+			font: 12px var(--mono);
+			color: var(--t1);
+			outline: none;
+		}
+		.ed-dw-trig .ed-dw-in {
+			width: 180px;
+			height: 16px;
+		}
+		.ed-dw-pop {
+			position: absolute;
+			z-index: 3;
+			left: 0;
+			top: 26px;
+			display: flex;
+			flex-direction: column;
+			gap: 4px;
+			width: 260px;
+			padding: 10px 12px;
+			border-radius: 10px;
+			background: var(--pop-fill);
+			backdrop-filter: var(--pop-filter);
+			box-shadow: var(--pop-shadow);
+			.ed-dw-in {
+				width: 100%;
+				height: 24px;
+				margin-bottom: 4px;
+			}
+			.ed-dw-words {
+				font-weight: 500;
+				&.bad {
+					color: var(--bad-ink);
+				}
+			}
+			.ed-dw-next {
+				color: var(--t2);
+			}
+			.ed-dw-hint {
+				margin-top: 4px;
+				font-size: 11px;
+				color: var(--t3);
+			}
+		}
+		.ed-dw-side {
+			flex: none;
+			display: flex;
+			flex-direction: column;
+			align-items: flex-end;
+			gap: 8px;
+		}
+		.ed-dw-top {
+			display: flex;
+			align-items: center;
+			gap: 12px;
+		}
+		.ed-dw-strip {
+			display: flex;
+			gap: 3px;
+		}
+		.ed-dw-sq {
+			width: 10px;
+			height: 10px;
+			border-radius: 2.5px;
+			background: var(--t4);
+			&.ok {
+				background: var(--ok);
+			}
+			&.bad {
+				background: var(--bad);
+			}
+			&.run {
+				background: var(--warn);
+			}
+			&:hover {
+				filter: brightness(1.12);
+			}
+		}
+		.ed-dw-runbtn {
+			height: 24px;
+			padding: 0 12px;
+			border-radius: 6px;
+			box-shadow: inset 0 0 0 1px var(--l2);
+			font: 500 11px/1 var(--sans);
+			color: var(--t1);
+			&:hover {
+				background: var(--fill-2);
+			}
+			&.primary {
+				background: var(--accent-fill);
+				box-shadow: none;
+				color: #fff;
+			}
+		}
+		.ed-dw-latest {
+			font-size: 11px;
+			color: var(--t3);
+			.st {
+				font-weight: 500;
+			}
+			.st.bad {
+				color: var(--bad-ink);
+			}
+			.st.ok {
+				color: var(--ok-ink);
+			}
+			.st.run {
+				color: var(--warn-ink);
+			}
+		}
+
+		/* Body: graph, problems, secrets; the steps pane. */
+		.ed-dw-body {
+			flex: 1;
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) minmax(300px, 37%);
+			min-height: 0;
+		}
+		.ed-dw-main {
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+		}
+		.ed-dw-sec {
+			display: flex;
+			flex-direction: column;
+			gap: 2px;
+			padding: 14px 16px 16px 20px;
+			box-shadow: inset 0 -1px 0 var(--l2);
+			&:last-child {
+				box-shadow: none;
+			}
+		}
+		.ed-dw-shead {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			margin-bottom: 8px;
+			.aside {
+				margin-left: auto;
+			}
+			.count {
+				padding: 1px 6px;
+				border-radius: 5px;
+				background: var(--fill-2);
+				font: 500 11px/1.3 var(--sans);
+			}
+		}
+		.ed-dw-stitle {
+			font: 600 13px/1 var(--sans);
+		}
+
+		/* The job graph. */
+		.ed-dw-graphs {
+			overflow-x: auto;
+			scrollbar-width: thin;
+			padding: 2px;
+		}
+		.ed-dw-graph {
+			position: relative;
+			flex: none;
+		}
+		.ed-dw-wires {
+			position: absolute;
+			left: 0;
+			top: 0;
+			color: var(--t4);
+		}
+		.ed-dw-card {
+			position: absolute;
+			display: flex;
+			flex-direction: column;
+			justify-content: center;
+			gap: 1px;
+			padding: 0 10px;
+			border-radius: 8px;
+			background: var(--bg-4);
+			box-shadow:
+				inset 0 0 0 1px var(--l2),
+				0 1px 2px light-dark(rgb(0 0 0/4%), rgb(0 0 0/30%));
+			&:hover {
+				background: color-mix(in oklab, var(--bg-4), var(--fill-2) 60%);
+			}
+			&:active {
+				background: var(--row-press, var(--row-cur));
+			}
+			&.sel {
+				background: var(--fill-3);
+				box-shadow: inset 0 0 0 1px var(--l3);
+			}
+			&.skipped {
+				background: none;
+				box-shadow: none;
+				border: 1px dashed var(--l3);
+				.ed-dw-ctitle {
+					color: var(--t3);
+				}
+			}
+		}
+		&:focus-within .ed-dw-card.sel {
+			background: var(--row-cur);
+		}
+		.ed-dw-ctitle {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			font-weight: 600;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.ed-dw-cline {
+			font-size: 11px;
+			color: var(--t3);
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
 			&.bad {
 				color: var(--bad-ink);
 			}
 		}
-		.ed-dw-next {
-			color: var(--t2);
-		}
-		.ed-dw-hint {
-			margin-top: 4px;
-			font-size: 11px;
-			color: var(--t3);
-		}
-	}
-	.ed-dw-side {
-		flex: none;
-		display: flex;
-		flex-direction: column;
-		align-items: flex-end;
-		gap: 8px;
-	}
-	.ed-dw-top {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-	}
-	.ed-dw-strip {
-		display: flex;
-		gap: 3px;
-	}
-	.ed-dw-sq {
-		width: 10px;
-		height: 10px;
-		border-radius: 2.5px;
-		background: var(--t4);
-		&.ok {
-			background: var(--ok);
-		}
-		&.bad {
-			background: var(--bad);
-		}
-		&.run {
-			background: var(--warn);
-		}
-		&:hover {
-			filter: brightness(1.12);
-		}
-	}
-	.ed-dw-runbtn {
-		height: 24px;
-		padding: 0 12px;
-		border-radius: 6px;
-		box-shadow: inset 0 0 0 1px var(--l2);
-		font: 500 11px/1 var(--sans);
-		color: var(--t1);
-		&:hover {
-			background: var(--fill-2);
-		}
-		&.primary {
-			background: var(--accent-fill);
-			box-shadow: none;
-			color: #fff;
-		}
-	}
-	.ed-dw-latest {
-		font-size: 11px;
-		color: var(--t3);
-		.st {
-			font-weight: 500;
-		}
-		.st.bad {
-			color: var(--bad-ink);
-		}
-		.st.ok {
-			color: var(--ok-ink);
-		}
-		.st.run {
-			color: var(--warn-ink);
-		}
-	}
-
-	/* Body: graph, problems, secrets; the steps pane. */
-	.ed-dw-body {
-		flex: 1;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(300px, 37%);
-		min-height: 0;
-	}
-	.ed-dw-main {
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-	}
-	.ed-dw-sec {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		padding: 14px 16px 16px 20px;
-		box-shadow: inset 0 -1px 0 var(--l2);
-		&:last-child {
-			box-shadow: none;
-		}
-	}
-	.ed-dw-shead {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		margin-bottom: 8px;
-		.aside {
-			margin-left: auto;
-		}
-		.count {
-			padding: 1px 6px;
-			border-radius: 5px;
-			background: var(--fill-2);
-			font: 500 11px/1.3 var(--sans);
-		}
-	}
-	.ed-dw-stitle {
-		font: 600 13px/1 var(--sans);
-	}
-
-	/* The job graph. */
-	.ed-dw-graphs {
-		overflow-x: auto;
-		scrollbar-width: thin;
-		padding: 2px;
-	}
-	.ed-dw-graph {
-		position: relative;
-		flex: none;
-	}
-	.ed-dw-wires {
-		position: absolute;
-		left: 0;
-		top: 0;
-		color: var(--t4);
-	}
-	.ed-dw-card {
-		position: absolute;
-		display: flex;
-		flex-direction: column;
-		justify-content: center;
-		gap: 1px;
-		padding: 0 10px;
-		border-radius: 8px;
-		background: var(--bg-4);
-		box-shadow:
-			inset 0 0 0 1px var(--l2),
-			0 1px 2px light-dark(rgb(0 0 0/4%), rgb(0 0 0/30%));
-		&:hover {
-			background: color-mix(in oklab, var(--bg-4), var(--fill-2) 60%);
-		}
-		&:active {
-			background: var(--row-press, var(--row-cur));
-		}
-		&.sel {
-			background: var(--fill-3);
-			box-shadow: inset 0 0 0 1px var(--l3);
-		}
-		&.skipped {
-			background: none;
-			box-shadow: none;
-			border: 1px dashed var(--l3);
-			.ed-dw-ctitle {
+		.ed-dw-st {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 14px;
+			height: 14px;
+			border-radius: 7px;
+			.ico {
+				width: 9px;
+				height: 9px;
+			}
+			&.ok {
+				background: var(--ok-tint-strong);
+				color: var(--ok-ink);
+			}
+			&.bad {
+				background: var(--bad-tint);
+				color: var(--bad-ink);
+			}
+			&.run {
+				background: var(--warn-tint-strong);
+				color: var(--warn-ink);
+			}
+			&.skip,
+			&.cancel {
+				background: var(--fill-2);
 				color: var(--t3);
 			}
 		}
-	}
-	&:focus-within .ed-dw-card.sel {
-		background: var(--row-cur);
-	}
-	.ed-dw-ctitle {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		font-weight: 600;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.ed-dw-cline {
-		font-size: 11px;
-		color: var(--t3);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		&.bad {
-			color: var(--bad-ink);
-		}
-	}
-	.ed-dw-st {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 14px;
-		height: 14px;
-		border-radius: 7px;
-		.ico {
-			width: 9px;
-			height: 9px;
-		}
-		&.ok {
-			background: var(--ok-tint-strong);
-			color: var(--ok-ink);
-		}
-		&.bad {
-			background: var(--bad-tint);
-			color: var(--bad-ink);
-		}
-		&.run {
-			background: var(--warn-tint-strong);
-			color: var(--warn-ink);
-		}
-		&.skip,
-		&.cancel {
-			background: var(--fill-2);
+		.ed-dw-addline {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			height: 28px;
+			margin-top: 6px;
+			padding: 0 8px;
+			border-radius: var(--row-r);
 			color: var(--t3);
+			> .ico {
+				width: 12px;
+				height: 12px;
+			}
+			&:hover {
+				background: var(--fill-2);
+			}
+			&.open .ed-dw-in {
+				flex: 1;
+				height: 24px;
+			}
 		}
-	}
-	.ed-dw-addline {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		height: 28px;
-		margin-top: 6px;
-		padding: 0 8px;
-		border-radius: var(--row-r);
-		color: var(--t3);
-		> .ico {
-			width: 12px;
-			height: 12px;
+
+		/* Problems. */
+		.ed-dw-prob {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			min-height: 26px;
+			padding: 2px 8px;
+			border-radius: var(--row-r);
+			&:hover {
+				background: var(--fill-2);
+			}
 		}
-		&:hover {
-			background: var(--fill-2);
+		.ed-dw-sev {
+			flex: none;
+			display: grid;
+			place-items: center;
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+			&.bad {
+				color: var(--bad-ink);
+			}
+			&.warn {
+				color: var(--warn-ink);
+			}
 		}
-		&.open .ed-dw-in {
+		.ed-dw-msg {
 			flex: 1;
-			height: 24px;
+			min-width: 0;
 		}
-	}
-
-	/* Problems. */
-	.ed-dw-prob {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		min-height: 26px;
-		padding: 2px 8px;
-		border-radius: var(--row-r);
-		&:hover {
+		.ed-dw-fix {
+			flex: none;
+			height: 20px;
+			padding: 0 8px;
+			border-radius: 5px;
 			background: var(--fill-2);
+			font: 500 11px/1 var(--sans);
+			&:hover {
+				background: var(--fill-3);
+			}
 		}
-	}
-	.ed-dw-sev {
-		flex: none;
-		display: grid;
-		place-items: center;
-		.ico {
-			width: 14px;
-			height: 14px;
-		}
-		&.bad {
-			color: var(--bad-ink);
-		}
-		&.warn {
-			color: var(--warn-ink);
-		}
-	}
-	.ed-dw-msg {
-		flex: 1;
-		min-width: 0;
-	}
-	.ed-dw-fix {
-		flex: none;
-		height: 20px;
-		padding: 0 8px;
-		border-radius: 5px;
-		background: var(--fill-2);
-		font: 500 11px/1 var(--sans);
-		&:hover {
-			background: var(--fill-3);
-		}
-	}
-	.ed-dw-line {
-		flex: none;
-		font-size: 11px;
-		color: var(--t3);
-		font-variant-numeric: tabular-nums;
-	}
-
-	/* Secrets, variables, permissions. */
-	.ed-dw-facts {
-		display: grid;
-		grid-template-columns: 90px minmax(0, 1fr);
-		align-items: center;
-		row-gap: 8px;
-		.k {
+		.ed-dw-line {
+			flex: none;
 			font-size: 11px;
 			color: var(--t3);
+			font-variant-numeric: tabular-nums;
 		}
-		.chips {
+
+		/* Secrets, variables, permissions. */
+		.ed-dw-facts {
+			display: grid;
+			grid-template-columns: 90px minmax(0, 1fr);
+			align-items: center;
+			row-gap: 8px;
+			.k {
+				font-size: 11px;
+				color: var(--t3);
+			}
+			.chips {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 6px;
+			}
+		}
+		.ed-dw-chip {
+			padding: 1px 7px;
+			border-radius: 5px;
+			background: var(--fill-2);
+			color: var(--t1);
+			&.on {
+				background: var(--row-cur);
+				box-shadow: inset 0 0 0 1px var(--l3);
+			}
+		}
+		button.ed-dw-chip:hover {
+			background: var(--fill-3);
+		}
+
+		/* The steps pane. */
+		.ed-dw-pane {
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+			gap: 4px;
+			padding: 14px 16px 16px;
+			box-shadow: inset 1px 0 0 var(--l2);
+		}
+		.ed-dw-empty {
+			color: var(--t3);
+		}
+		.ed-dw-phead {
+			display: flex;
+			align-items: baseline;
+			justify-content: space-between;
+			gap: 8px;
+			margin-bottom: 6px;
+		}
+		.ed-dw-ptitle {
+			font: 600 15px/20px var(--sans);
+		}
+		.ed-dw-axis {
 			display: flex;
 			flex-wrap: wrap;
+			align-items: center;
+			gap: 5px;
+			margin-bottom: 6px;
+			.k {
+				min-width: 28px;
+				font-size: 11px;
+				color: var(--t3);
+			}
+		}
+		.ed-dw-calls {
+			display: flex;
 			gap: 6px;
+			color: var(--t3);
 		}
-	}
-	.ed-dw-chip {
-		padding: 1px 7px;
-		border-radius: 5px;
-		background: var(--fill-2);
-		color: var(--t1);
-		&.on {
+		.ed-dw-steps {
+			display: flex;
+			flex-direction: column;
+			gap: 2px;
+		}
+		.ed-dw-stepbox.failed {
+			border-radius: 8px;
+			background: var(--bad-tint);
+		}
+		.ed-dw-step {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			height: 30px;
+			padding: 0 8px;
+			border-radius: var(--row-r);
+			&:hover {
+				background: var(--fill-2);
+			}
+			&.sel {
+				background: var(--fill-3);
+			}
+		}
+		&:focus-within .ed-dw-step.sel {
 			background: var(--row-cur);
-			box-shadow: inset 0 0 0 1px var(--l3);
 		}
-	}
-	button.ed-dw-chip:hover {
-		background: var(--fill-3);
-	}
-
-	/* The steps pane. */
-	.ed-dw-pane {
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		padding: 14px 16px 16px;
-		box-shadow: inset 1px 0 0 var(--l2);
-	}
-	.ed-dw-empty {
-		color: var(--t3);
-	}
-	.ed-dw-phead {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 8px;
-		margin-bottom: 6px;
-	}
-	.ed-dw-ptitle {
-		font: 600 15px/20px var(--sans);
-	}
-	.ed-dw-axis {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 5px;
-		margin-bottom: 6px;
-		.k {
-			min-width: 28px;
+		.ed-dw-num {
+			flex: none;
+			width: 14px;
 			font-size: 11px;
 			color: var(--t3);
+			text-align: right;
+			font-variant-numeric: tabular-nums;
 		}
-	}
-	.ed-dw-calls {
-		display: flex;
-		gap: 6px;
-		color: var(--t3);
-	}
-	.ed-dw-steps {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-	.ed-dw-stepbox.failed {
-		border-radius: 8px;
-		background: var(--bad-tint);
-	}
-	.ed-dw-step {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		height: 30px;
-		padding: 0 8px;
-		border-radius: var(--row-r);
-		&:hover {
-			background: var(--fill-2);
-		}
-		&.sel {
-			background: var(--fill-3);
-		}
-	}
-	&:focus-within .ed-dw-step.sel {
-		background: var(--row-cur);
-	}
-	.ed-dw-num {
-		flex: none;
-		width: 14px;
-		font-size: 11px;
-		color: var(--t3);
-		text-align: right;
-		font-variant-numeric: tabular-nums;
-	}
-	.ed-dw-kind {
-		flex: none;
-		display: grid;
-		place-items: center;
-		color: var(--t3);
-		.ico {
-			width: 14px;
-			height: 14px;
-		}
-	}
-	.ed-dw-slabel {
-		min-width: 0;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		.expr {
-			color: var(--accent-ink);
-		}
-	}
-	.ed-dw-ver {
-		flex: none;
-		margin-left: auto;
-		padding: 1px 6px;
-		border-radius: 5px;
-		background: var(--fill-2);
-		color: var(--t2);
-		&.warn {
-			background: var(--warn-tint);
-			color: var(--warn-ink);
-		}
-		&:hover {
-			filter: brightness(0.96);
-		}
-	}
-	.ed-dw-bump {
-		flex: none;
-		font-size: 11px;
-		font-weight: 500;
-		color: var(--accent-ink);
-	}
-	.ed-dw-sbody {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		padding: 2px 10px 10px 52px;
-	}
-	.ed-dw-script,
-	.ed-dw-log {
-		padding: 8px 10px;
-		border-radius: 6px;
-		background: var(--bg-4, var(--fill-2));
-		white-space: pre-wrap;
-		line-height: 1.55;
-		.expr {
-			color: var(--accent-ink);
-		}
-		.ed-dw-shell {
+		.ed-dw-kind {
+			flex: none;
+			display: grid;
+			place-items: center;
 			color: var(--t3);
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
 		}
-	}
-	.ed-dw-log {
-		background: var(--bad-tint);
-		.err {
-			color: var(--bad-ink);
+		.ed-dw-slabel {
+			min-width: 0;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			.expr {
+				color: var(--accent-ink);
+			}
 		}
-	}
-	.ed-dw-lfoot {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-	}
-	.ed-dw-link {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		font-size: 12px;
-		color: var(--accent-ink);
-		.ico {
-			width: 11px;
-			height: 11px;
-		}
-	}
-
-	/* The Run workflow sheet. */
-	.ed-dw-layer {
-		position: absolute;
-		inset: 0;
-		z-index: 4;
-		display: grid;
-		place-items: start center;
-		padding-top: 72px;
-		background: var(--modal-dim);
-		&[hidden] {
-			display: none;
-		}
-	}
-	.ed-dw-sheet {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		width: 340px;
-		padding: 16px;
-		border-radius: 12px;
-		background: var(--modal-fill);
-		backdrop-filter: var(--modal-filter);
-		box-shadow: var(--modal-shadow);
-		.ed-dw-stitle {
-			font-size: 14px;
-		}
-	}
-	.ed-dw-srow {
-		display: grid;
-		grid-template-columns: 90px minmax(0, 1fr);
-		align-items: center;
-		gap: 8px;
-		.k {
-			font-size: 12px;
+		.ed-dw-ver {
+			flex: none;
+			margin-left: auto;
+			padding: 1px 6px;
+			border-radius: 5px;
+			background: var(--fill-2);
 			color: var(--t2);
+			&.warn {
+				background: var(--warn-tint);
+				color: var(--warn-ink);
+			}
+			&:hover {
+				filter: brightness(0.96);
+			}
 		}
-		.ed-dw-in {
-			height: 26px;
-			font-family: var(--sans);
-			font-size: 13px;
-			box-shadow: inset 0 0 0 1px var(--l2);
-			&:focus {
-				box-shadow: 0 0 0 1.5px var(--accent);
+		.ed-dw-bump {
+			flex: none;
+			font-size: 11px;
+			font-weight: 500;
+			color: var(--accent-ink);
+		}
+		.ed-dw-sbody {
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+			padding: 2px 10px 10px 52px;
+		}
+		.ed-dw-script,
+		.ed-dw-log {
+			padding: 8px 10px;
+			border-radius: 6px;
+			background: var(--bg-4, var(--fill-2));
+			white-space: pre-wrap;
+			line-height: 1.55;
+			.expr {
+				color: var(--accent-ink);
+			}
+			.ed-dw-shell {
+				color: var(--t3);
+			}
+		}
+		.ed-dw-log {
+			background: var(--bad-tint);
+			.err {
+				color: var(--bad-ink);
+			}
+		}
+		.ed-dw-lfoot {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+		}
+		.ed-dw-link {
+			display: inline-flex;
+			align-items: center;
+			gap: 4px;
+			font-size: 12px;
+			color: var(--accent-ink);
+			.ico {
+				width: 11px;
+				height: 11px;
+			}
+		}
+
+		/* The Run workflow sheet. */
+		.ed-dw-layer {
+			position: absolute;
+			inset: 0;
+			z-index: 4;
+			display: grid;
+			place-items: start center;
+			padding-top: 72px;
+			background: var(--modal-dim);
+			&[hidden] {
+				display: none;
+			}
+		}
+		.ed-dw-sheet {
+			display: flex;
+			flex-direction: column;
+			gap: 10px;
+			width: 340px;
+			padding: 16px;
+			border-radius: 12px;
+			background: var(--modal-fill);
+			backdrop-filter: var(--modal-filter);
+			box-shadow: var(--modal-shadow);
+			.ed-dw-stitle {
+				font-size: 14px;
+			}
+		}
+		.ed-dw-srow {
+			display: grid;
+			grid-template-columns: 90px minmax(0, 1fr);
+			align-items: center;
+			gap: 8px;
+			.k {
+				font-size: 12px;
+				color: var(--t2);
+			}
+			.ed-dw-in {
+				height: 26px;
+				font-family: var(--sans);
+				font-size: 13px;
+				box-shadow: inset 0 0 0 1px var(--l2);
+				&:focus {
+					box-shadow: 0 0 0 1.5px var(--accent);
+				}
+			}
+		}
+		.ed-dw-sbar {
+			display: flex;
+			justify-content: flex-end;
+			gap: 8px;
+			margin-top: 4px;
+		}
+		.ed-dw-cancel {
+			height: 24px;
+			padding: 0 12px;
+			border-radius: 6px;
+			font: 500 11px/1 var(--sans);
+			color: var(--t2);
+			&:hover {
+				background: var(--fill-2);
+			}
+		}
+
+		/* Narrow blocks and phones: one column. */
+		@container ed-workflow (width < 600px) {
+			.ed-dw-head {
+				flex-wrap: wrap;
+			}
+			.ed-dw-side {
+				align-items: flex-start;
+				width: 100%;
+				padding-left: 52px;
+			}
+			.ed-dw-body {
+				grid-template-columns: minmax(0, 1fr);
+			}
+			.ed-dw-pane {
+				box-shadow: inset 0 1px 0 var(--l2);
 			}
 		}
 	}
-	.ed-dw-sbar {
-		display: flex;
-		justify-content: flex-end;
-		gap: 8px;
-		margin-top: 4px;
-	}
-	.ed-dw-cancel {
-		height: 24px;
-		padding: 0 12px;
-		border-radius: 6px;
-		font: 500 11px/1 var(--sans);
-		color: var(--t2);
-		&:hover {
-			background: var(--fill-2);
-		}
-	}
-
-	/* Narrow blocks and phones: one column. */
-	@container ed-workflow (width < 600px) {
-		.ed-dw-head {
-			flex-wrap: wrap;
-		}
-		.ed-dw-side {
-			align-items: flex-start;
-			width: 100%;
-			padding-left: 52px;
-		}
-		.ed-dw-body {
-			grid-template-columns: minmax(0, 1fr);
-		}
-		.ed-dw-pane {
-			box-shadow: inset 0 1px 0 var(--l2);
-		}
-	}
-}
 }

@@ -136,6 +136,11 @@ unsupported file. Click the widget for server details, to enable servers, or to 
 after installing one. Settings › Files & Editor › Language Servers lets you turn
 individual features off or specify a different server command.
 
+A server keeps running for a while after its last file (or plugin query) closes, so reopening
+a file doesn't restart it: 60 seconds by default, up to an hour. Settings › Files & Editor ›
+Language Servers › **Idle timeout** changes it; **Off** stops the server at once. In
+`settings.json` it is `lsp.idle_timeout_secs`, in seconds (`0` for Off).
+
 With a ready server, press **F12** or **⌘-click** (**Ctrl-click** on PCs) on a symbol to
 go to its definition. Hold **Shift** as well to go to its **type definition**, or add
 **Option** (**Alt** on PCs) to open the result beside the current file. Option/Alt-click

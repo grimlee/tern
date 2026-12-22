@@ -6,89 +6,89 @@
 
 @scope (.tn-session-tab) {
 	:scope {
-	position: relative;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	flex: none;
-	height: 26px;
-	padding: 0 10px 0 8px;
-	margin-right: 6px;
-	border-radius: 8px;
-	font-size: 13px;
-	font-weight: 500;
-	color: var(--t2);
-	white-space: nowrap;
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease);
-	&::after {
-		content: '';
-		position: absolute;
-		right: -4px;
-		top: 6px;
-		bottom: 6px;
-		width: 1px;
-		background: var(--l2);
-	}
-	&:hover {
-		color: var(--t1);
-		background: var(--fill-2);
-	}
-	&:active {
-		transform: scale(0.97);
-	}
-	&[hidden] {
-		display: none;
-	}
-	.ico {
-		width: 13px;
-		height: 13px;
-		color: var(--t3);
-	}
-	/* the name's frame: none but where the Files views may fold the name away (files-layout.css) */
-	.nmw {
-		display: contents;
-	}
-	.nm {
-		max-width: 150px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	&:focus-visible {
-		outline: none;
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-	html.lay-rail & {
-		margin: 0 0 6px;
-		width: 100%;
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex: none;
+		height: 26px;
+		padding: 0 10px 0 8px;
+		margin-right: 6px;
+		border-radius: 8px;
+		font-size: 13px;
+		font-weight: 500;
+		color: var(--t2);
+		white-space: nowrap;
+		transition:
+			background 0.15s var(--ease),
+			color 0.15s var(--ease);
 		&::after {
+			content: '';
+			position: absolute;
+			right: -4px;
+			top: 6px;
+			bottom: 6px;
+			width: 1px;
+			background: var(--l2);
+		}
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+		}
+		&:active {
+			transform: scale(0.97);
+		}
+		&[hidden] {
 			display: none;
 		}
-	}
+		.ico {
+			width: 13px;
+			height: 13px;
+			color: var(--t3);
+		}
+		/* the name's frame: none but where the Files views may fold the name away (files-layout.css) */
+		.nmw {
+			display: contents;
+		}
+		.nm {
+			max-width: 150px;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		&:focus-visible {
+			outline: none;
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+		html.lay-rail & {
+			margin: 0 0 6px;
+			width: 100%;
+			&::after {
+				display: none;
+			}
+		}
 	}
 }
 
 /* Agent blocks: a chip before the title of the block's header. */
 @scope (.tn-kind) {
 	:scope {
-	height: 18px;
-	margin-right: 6px;
-	padding: 0 7px 0 5px;
-	border-radius: 999px;
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	font: 500 11px/1 var(--sans);
-	color: var(--accent-ink);
-	background: var(--accent-tint);
-	box-shadow: inset 0 0 0 1px var(--accent-border);
-	.ico {
-		width: 11px;
-		height: 11px;
-	}
+		height: 18px;
+		margin-right: 6px;
+		padding: 0 7px 0 5px;
+		border-radius: 999px;
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		font: 500 11px/1 var(--sans);
+		color: var(--accent-ink);
+		background: var(--accent-tint);
+		box-shadow: inset 0 0 0 1px var(--accent-border);
+		.ico {
+			width: 11px;
+			height: 11px;
+		}
 	}
 }
 
@@ -96,69 +96,69 @@
    plate; on the desktop the words alone, in capsule pills (below) */
 @scope (.tn-pl-scopes) {
 	:scope {
-	display: flex;
-	gap: 2px;
-	padding: 6px 10px 2px;
-	border-top: 1px solid var(--l1);
-}
-.tn-pl-scope {
-	font-weight: 500;
-	color: var(--t3);
-	.ico {
-		flex: none;
+		display: flex;
+		gap: 2px;
+		padding: 6px 10px 2px;
+		border-top: 1px solid var(--l1);
 	}
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease);
-	&:hover {
-		color: var(--t1);
-		background: var(--fill-2);
+	.tn-pl-scope {
+		font-weight: 500;
+		color: var(--t3);
+		.ico {
+			flex: none;
+		}
+		transition:
+			background 0.15s var(--ease),
+			color 0.15s var(--ease);
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+		}
+		&[aria-selected='true'] {
+			color: var(--t1);
+			background: var(--fill-3);
+		}
+		&:focus-visible {
+			outline: none;
+			box-shadow: inset 0 0 0 1px var(--accent);
+		}
 	}
-	&[aria-selected='true'] {
-		color: var(--t1);
-		background: var(--fill-3);
-	}
-	&:focus-visible {
-		outline: none;
-		box-shadow: inset 0 0 0 1px var(--accent);
-	}
-}
 	/* the desktop's scope pills, the chosen one tinted: the user kept them over a track and over glyphs */
 	html:not(.tn-phone) :scope .tn-pl-scope {
-	height: 24px;
-	padding: 0 10px;
-	/* controls-lint: allow the user chose the capsule scope pills on the desktop palette (#37) */
-	border-radius: 999px;
-	font-size: 12px;
-	font-weight: 500;
-	color: var(--t3);
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease);
-	/* the tabs fit the card in English (palette.rs Scope::shown); a longer translation or a narrow
+		height: 24px;
+		padding: 0 10px;
+		/* controls-lint: allow the user chose the capsule scope pills on the desktop palette (#37) */
+		border-radius: 999px;
+		font-size: 12px;
+		font-weight: 500;
+		color: var(--t3);
+		transition:
+			background 0.15s var(--ease),
+			color 0.15s var(--ease);
+		/* the tabs fit the card in English (palette.rs Scope::shown); a longer translation or a narrow
 	   window shortens the other tabs' words, never the chosen one's, instead of running off the card */
-	min-width: 0;
-	> span {
 		min-width: 0;
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-	.ico {
-		display: none;
-	}
-	&:hover {
-		color: var(--t1);
-		background: var(--fill-2);
-	}
-	&[aria-selected='true'] {
-		flex-shrink: 0;
-		color: var(--accent-ink);
-		/* controls-lint: allow the user chose the tinted capsule scope pills on the desktop palette (#37) */
-		background: var(--accent-tint);
-		/* controls-lint: allow the user chose the tinted capsule scope pills on the desktop palette (#37) */
-		box-shadow: inset 0 0 0 1px var(--accent-border);
-	}
+		> span {
+			min-width: 0;
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+		.ico {
+			display: none;
+		}
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+		}
+		&[aria-selected='true'] {
+			flex-shrink: 0;
+			color: var(--accent-ink);
+			/* controls-lint: allow the user chose the tinted capsule scope pills on the desktop palette (#37) */
+			background: var(--accent-tint);
+			/* controls-lint: allow the user chose the tinted capsule scope pills on the desktop palette (#37) */
+			box-shadow: inset 0 0 0 1px var(--accent-border);
+		}
 		&:focus-visible {
 			outline: none;
 			box-shadow:

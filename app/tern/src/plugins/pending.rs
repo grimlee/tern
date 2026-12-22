@@ -128,7 +128,11 @@ impl Pending {
 /// Settles finished or timed-out operations into their VM and schedules the
 /// next look while any remain.
 pub fn poll(app: &mut Tern) {
-	let now = Instant::now();
+	poll_at(app, Instant::now());
+}
+
+/// [`poll`] as of `now`.
+pub fn poll_at(app: &mut Tern, now: Instant) {
 	let mut pending = std::mem::take(&mut app.carly.pending);
 	pending.retain_mut(|p| !p.settled(app, now));
 	pending.append(&mut app.carly.pending);

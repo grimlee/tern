@@ -174,12 +174,7 @@ pub(super) fn control_window(
 	window: &str,
 	focused: Option<u64>,
 ) -> Option<u64> {
-	pick_window(clients, focused, |c| {
-		c.conn.ready
-			&& c.conn.kind == ClientKind::Window
-			&& c.offers.controls
-			&& c.key.window == window
-	})
+	pick_window(clients, focused, |c| c.takes_controls() && c.key.window == window)
 }
 
 /// The relay target among `clients` for which `qualifies`: `focused` when
@@ -439,8 +434,9 @@ impl Daemon {
 	/// key, `None` to keep it. A local window ([`ClientKind::Window`])
 	/// asking afresh (`fresh`) for the empty key `window` whose structure
 	/// is gone (that window was closed for good while another stayed open)
-	/// takes the lowest key no window shows: else it would open an empty
-	/// session beside the windows it reopens, launch after launch.
+	/// or holds nothing ([`Daemon::first_is_bare`]) takes the lowest key no
+	/// window shows: else it would open an empty session beside the windows
+	/// it reopens, launch after launch.
 	pub(super) fn kept_for_first(
 		&self,
 		window: &str,
@@ -448,14 +444,28 @@ impl Daemon {
 		kind: ClientKind,
 	) -> Option<String> {
 		let launch = window.is_empty() && fresh && kind == ClientKind::Window;
-		if !launch || self.windows.layouts.contains_key("") {
+		if !launch || !self.first_is_bare() {
 			return None;
 		}
-		// Keys count from 2: shorter is lower.
+		// Keys count from 2: shorter is lower. A bare empty key is no window to
+		// take.
 		self
 			.detached()
+			.filter(|key| !key.is_empty())
 			.min_by_key(|key| (key.len(), *key))
 			.map(str::to_owned)
+	}
+
+	/// Whether the empty key holds nothing a launch would show: no
+	/// structure, or one whose blocks all closed with no session its user
+	/// kept and no remote session shown, and no pane besides. Unlike
+	/// another window's, the first window's structure stays when its last
+	/// block closes ([`Daemon::relay_layout`]).
+	fn first_is_bare(&self) -> bool {
+		let bare = self.windows.layouts.get("").is_none_or(|layout| {
+			pane_ids(layout).is_empty() && !shows_remote(layout) && !keeps_sessions(layout)
+		});
+		bare && !self.panes.values().any(|p| p.window.is_empty())
 	}
 
 	/// Whether a welcomed window (not a script) shows window key `key`, one
@@ -685,12 +695,20 @@ impl Daemon {
 			self.drop_pane(pane);
 			self.emit(&Event::PaneClosed { pane, by: from });
 		}
-		self.windows.forget(&window);
 		self.saves.dirty = true;
-		self.saves.relaid = true;
 		self.sync_panes();
+		self.forget_window(&window, from);
+	}
+
+	/// Forgets window key `window`'s structure on client `by`'s behalf, so
+	/// no launch reopens it, and tells the windows showing every window,
+	/// whose structure held its part: else they would keep it, and the next
+	/// edit of theirs would be refused as made over a stale structure.
+	pub(super) fn forget_window(&mut self, window: &str, by: u64) {
+		self.windows.forget(window);
+		self.saves.relaid = true;
 		self.tell_every(None);
-		self.emit(&Event::LayoutChanged { by: from });
+		self.emit(&Event::LayoutChanged { by });
 	}
 
 	/// Client `id` may have used ids of its block ([`Client::spent`]).

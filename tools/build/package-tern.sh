@@ -7,9 +7,9 @@
 #
 # TARGET is one of macos-arm64, macos-x86_64, linux-x86_64, linux-arm64,
 # linux-musl-x86_64, linux-musl-arm64, windows-x86_64, windows-arm64,
-# android-arm64, android-x86_64. The host is Linux of either arch for macOS, Windows and musl
-# targets, which are cross-compiled, of the target's arch for glibc ones, and
-# x86_64 Linux or macOS for Android:
+# android-arm64, android-x86_64. The host is Linux of either arch for macOS,
+# Windows, linux-arm64 and musl targets, which are cross-compiled, x86_64
+# Linux for linux-x86_64, and x86_64 Linux or macOS for Android:
 #   macOS    clang and LLVM's ld64.lld link against the macOS SDK (pinned
 #            below); a host build of Tern packages the executable, and the
 #            menu bar icon's (tern-tray) as its helper app Tern Tray.app
@@ -20,11 +20,12 @@
 #            compiles with clang-cl, links with lld-link and compiles the
 #            icon resource with llvm-rc; the MSVC STL it fetches, which
 #            Luau (mlua-sys) compiles against, needs Clang 19 or newer
-#   glibc    on AlmaLinux 8, so the binary needs no glibc newer than its
-#            2.28 (RHEL, Oracle and Rocky Linux 8, Debian 10 and later): off
-#            AlmaLinux the script reruns itself in an almalinux:8 container
-#            of the host's arch (Docker required), with its Cargo target
-#            under target/almalinux
+#   glibc    against AlmaLinux 8's, so the binary needs no glibc newer than
+#            its 2.28 (RHEL, Oracle and Rocky Linux 8, Debian 10 and later).
+#            x86_64: off AlmaLinux the script reruns itself in an almalinux:8
+#            container (Docker required), with its Cargo target under
+#            target/almalinux. arm64: cross-compiled as musl is, against
+#            AlmaLinux's packages, which dnf installs
 #   musl     clang and LLVM's lld against Alpine's musl, libstdc++ and libgcc
 #            for the target's arch, linked dynamically so Wayland, xkbcommon
 #            and Vulkan can be dlopened; apk installs the packages (checked
@@ -40,8 +41,8 @@
 # the LLVM tools), cmake for desktop targets (wasmtime-c-api-impl's build
 # script; the glibc container installs its own), and for macOS targets zlib
 # and bzip2 headers and mkfs.hfsplus (Ubuntu: clang lld llvm cmake zlib1g-dev
-# libbz2-dev hfsprogs zip unzip); glibc legs use their container's objcopy,
-# musl legs llvm-objcopy.
+# libbz2-dev hfsprogs zip unzip); linux-x86_64 uses its container's objcopy,
+# the other Linux legs llvm-objcopy.
 # Every package carries LICENSE and THIRD-PARTY-NOTICES.txt; the script fails
 # before building when either is missing. They sit in Tern.app's
 # Contents/Resources (so the signature seals them), beside the executable in
@@ -203,7 +204,7 @@ in_container() {
 }
 
 case $target in
-linux-x86_64 | linux-arm64)
+linux-x86_64)
 	if [[ ! -e /etc/almalinux-release ]]; then
 		# cmake: tree-sitter's wasm feature builds wasmtime-c-api-impl, whose
 		# build script runs it.
@@ -375,35 +376,59 @@ windows-*)
 	cross=(env PATH="$tools/clang:$xwin:$PATH")
 	build=(cargo xwin build)
 	;;
-linux-musl-*)
-	# The sysroot: Alpine's headers and libraries (musl, libstdc++ for Luau,
-	# libgcc and GCC's crt files) for the target's arch, which apk in an
-	# alpine container of the host's arch installs; only /lib, /usr/include
-	# and /usr/lib are kept.
+linux-arm64 | linux-musl-*)
+	# The sysroot: AlmaLinux's or Alpine's headers and libraries (libc,
+	# libstdc++ for Luau, libgcc and GCC's crt files) for the target's arch,
+	# which the package manager in a container of the host's arch installs,
+	# running none of the packages' scripts; only what clang reads is kept.
 	arch=${triple%%-*}
-	sysroot=$tools/alpine-3.22-$arch
-	if [[ ! -d $sysroot ]]; then
-		mkdir -p "$tools"
-		docker run --rm -v "$tools:/cross" alpine:3.22 sh -euc '
+	rustflags=-Cforce-frame-pointers=yes
+	case $target in
+	linux-arm64)
+		image=almalinux:8
+		# The links of `filesystem`, whose script would make them.
+		# shellcheck disable=SC2016
+		install='
+			mkdir -p /sysroot/usr/lib /sysroot/usr/lib64 "$2/usr/lib"
+			ln -s usr/lib /sysroot/lib
+			ln -s usr/lib64 /sysroot/lib64
+			dnf install -qy --forcearch "$1" --installroot /sysroot --releasever 8 \
+				--setopt=reposdir=/etc/yum.repos.d --setopt=install_weak_deps=False \
+				--setopt=tsflags=noscripts gcc-c++
+			cp -a /sysroot/lib /sysroot/lib64 "$2/"
+			cp -a /sysroot/usr/include /sysroot/usr/lib64 "$2/usr/"
+			cp -a /sysroot/usr/lib/gcc /sysroot/usr/lib/ld-linux-* "$2/usr/lib/"'
+		;;
+	*)
+		image=alpine:3.22
+		# shellcheck disable=SC2016
+		install='
 			apk add -q --root /sysroot --initdb --arch "$1" --keys-dir "/usr/share/apk/keys/$1" \
 				--repositories-file /etc/apk/repositories --no-scripts --no-cache \
 				gcc libstdc++-dev linux-headers musl-dev
-			rm -rf "$2" && mkdir -p "$2/usr"
+			mkdir -p "$2/usr"
 			cp -a /sysroot/lib "$2/"
-			cp -a /sysroot/usr/include /sysroot/usr/lib "$2/usr/"
+			cp -a /sysroot/usr/include /sysroot/usr/lib "$2/usr/"'
+		# rustc then links musl dynamically, as Alpine's own toolchain would.
+		rustflags="-Ctarget-feature=-crt-static $rustflags"
+		;;
+	esac
+	sysroot=$tools/${image/:/-}-$arch
+	if [[ ! -d $sysroot ]]; then
+		mkdir -p "$tools"
+		docker run --rm -v "$tools:/cross" "$image" sh -euc 'rm -rf "$2"'"$install"'
 			chown -R "$3" "$2"' sh "$arch" "/cross/${sysroot##*/}.part" "$(id -u):$(id -g)" >&2
 		mv "$sysroot.part" "$sysroot"
 	fi
 	# Clang compiles (cc-rs) and links (rustc) against the sysroot, through
-	# its GCC for the C++ headers, crt files and libgcc. Without crt-static
-	# rustc links musl dynamically, as Alpine's own toolchain would. RUSTFLAGS
-	# replaces .cargo/config.toml's, so it keeps Linux's frame pointers too
-	# (profiles' stack samples walk them).
-	musl=(--target="$triple" --sysroot="$sysroot" --gcc-install-dir="$(echo "$sysroot"/usr/lib/gcc/*/*)")
+	# its GCC for the C++ headers, crt files and libgcc. RUSTFLAGS replaces
+	# .cargo/config.toml's, so it keeps Linux's frame pointers too (profiles'
+	# stack samples walk them).
+	clang=(--target="$triple" --sysroot="$sysroot" --gcc-install-dir="$(echo "$sysroot"/usr/lib/gcc/*/*)")
 	env=${triple//-/_}
 	declare -x "CARGO_TARGET_${env^^}_LINKER=clang" "CC_$env=clang" "CXX_$env=clang++" "AR_$env=llvm-ar" \
-		"CFLAGS_$env=${musl[*]}" "CXXFLAGS_$env=${musl[*]}"
-	cross=(env RUSTFLAGS="-Ctarget-feature=-crt-static -Cforce-frame-pointers=yes ${musl[*]/#/-Clink-arg=} -Clink-arg=-fuse-ld=lld")
+		"CFLAGS_$env=${clang[*]}" "CXXFLAGS_$env=${clang[*]}"
+	cross=(env RUSTFLAGS="$rustflags ${clang[*]/#/-Clink-arg=} -Clink-arg=-fuse-ld=lld")
 	build=(cargo build)
 	objcopy=llvm-objcopy
 	;;

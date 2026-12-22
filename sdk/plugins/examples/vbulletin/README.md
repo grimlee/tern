@@ -45,5 +45,5 @@ the plugin shows the same board and it survives restarts.
 ## Install
 
 ```sh
-tern plugin link tern-sdk/plugins/examples/vbulletin
+tern plugin link tern/sdk/plugins/examples/vbulletin
 ```

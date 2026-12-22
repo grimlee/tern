@@ -759,6 +759,8 @@ pub struct ClientInfo {
 	pub kind:     ClientKind,
 	/// When it said hello, in milliseconds since the Unix epoch.
 	pub since:    u64,
+	/// Whether the connection can take relayed control lines at inspection.
+	pub controls: bool,
 }
 
 /// A pane's processes ([`Reply::Process`]).

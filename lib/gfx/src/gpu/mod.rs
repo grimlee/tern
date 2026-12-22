@@ -123,8 +123,8 @@ pub use self::{
 		Acquired, AdapterInfo, AdapterKind, Address, Api, Attribute, Blend, BufferDesc, BufferUses,
 		Caps, Compare, Cull, DepthState, Entry, EntryKind, Error, Factor, Filter, Format, Handles,
 		InstanceDesc, Lap, LayoutDesc, Load, MAX_DYNAMIC, MAX_GROUPS, MAX_VERTEX_BUFFERS, Pacing,
-		SamplerDesc, Stages, Step, Store, SurfaceCaps, SurfaceConfig, SurfaceTarget, TextureDesc,
-		TextureWrite, Topology, UNIFORM_ALIGN, Uses, VertexFormat, VertexLayout,
+		PciAddress, SamplerDesc, Stages, Step, Store, SurfaceCaps, SurfaceConfig, SurfaceTarget,
+		TextureDesc, TextureWrite, Topology, UNIFORM_ALIGN, Uses, VertexFormat, VertexLayout,
 	},
 };
 

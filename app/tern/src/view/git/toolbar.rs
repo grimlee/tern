@@ -4,7 +4,8 @@
 //! branches),
 //! the sync group (fetch, pull with its mode menu, push), undo / redo and
 //! quick actions (new branch, stash, pop, more), as compact icon buttons in
-//! `.gb-tools`. Fetch, pull and push spin while they run.
+//! `.gb-tools`. Fetch, pull and push spin while they run. The plugins'
+//! buttons (`tern.git.button`) are a group of their own at the end.
 
 use stencil_git::{
 	model::{Head, LfsOp, PullMode, short},
@@ -17,7 +18,10 @@ use stencil_ui::{Document, NodeId, RetainedComponent, Tag, ui};
 use tern_icons::Icon;
 
 use super::{Origin, dialog::Form, menus};
-use crate::view::Tern;
+use crate::{
+	plugins::{self, GitSpot, PaneButton},
+	view::Tern,
+};
 
 /// What the branch button and the counts show.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -34,6 +38,8 @@ struct Tools {
 	busy:  (bool, bool, bool),
 	/// Undo / redo available.
 	undo:  (bool, bool),
+	/// The plugins' buttons.
+	extra: Vec<PaneButton>,
 }
 
 /// Actions emitted by controls in [`ToolbarView`].
@@ -51,6 +57,11 @@ enum ToolbarAction {
 	Stash,
 	PopStash,
 	MoreMenu(NodeId),
+	/// A plugin's button.
+	Plugin {
+		plugin: String,
+		id:     String,
+	},
 }
 
 /// Retained component for a git block's top toolbar.
@@ -157,6 +168,18 @@ impl RetainedComponent for ToolbarView {
 							doc.emit(ev.current, ToolbarAction::MoreMenu(ev.current));
 						}}><i:more/></button>
 				</div>
+				if has_repo && !state.extra.is_empty() {
+					<div class="gb-grp gb-plugins" role="group" aria-label={tr!("prefs.plugins.plugins")}>
+						for b in &state.extra, key = (b.plugin.clone(), b.id.clone()) {
+							<button class="icon-btn gb-tb gb-plugin"
+								data-plugin={b.plugin.as_str()} data-id={b.id.as_str()}
+								aria-label={b.title.as_str()} title={b.title.as_str()}
+								on:click={ToolbarAction::Plugin { plugin: b.plugin.clone(), id: b.id.clone() }}>
+								<Icon props={tern_surface::icons::named(&b.icon).unwrap_or(Icon::Puzzle)}/>
+							</button>
+						}
+					</div>
+				}
 			</div>
 		);
 	}
@@ -199,6 +222,10 @@ fn on_action(app: &mut Tern, id: u64, action: &ToolbarAction) {
 			app.render();
 		}),
 		ToolbarAction::MoreMenu(anchor) => more_menu(app, id, *anchor),
+		ToolbarAction::Plugin { plugin, id: button } => act(app, id, |app, origin| {
+			let git = origin.plugin_input(app);
+			plugins::git_entry(app, GitSpot::Toolbar, plugin, button, &git);
+		}),
 	}
 }
 
@@ -224,7 +251,8 @@ fn tools(app: &Tern, id: u64) -> Tools {
 				.map_or_else(|| root.display().to_string(), |n| n.to_string_lossy().into_owned())
 		});
 	let ready = repo.is_some_and(|r| r.ready);
-	Tools { back, head, ab, ready, busy, undo }
+	let extra = app.plugins.git_entries(GitSpot::Toolbar).to_vec();
+	Tools { back, head, ab, ready, busy, undo, extra }
 }
 
 /// Whether this repository's fetch, pull and push controls are busy, in that

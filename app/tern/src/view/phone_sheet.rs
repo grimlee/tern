@@ -25,8 +25,8 @@
 //! label, value, chevron or switch, destructive tone), a `.ps-tiles` grid of
 //! [`Tile`]s, a [`stepper`], and a `.ps-foot` holding one white
 //! [`primary`] pill. It is a `role=dialog` that keeps the keyboard inside
-//! and gives it back on closing; a window that shrinks under it (the
-//! software keyboard) re-measures its detents ([`sync`]).
+//! and gives it back on closing. When the keyboard takes room, [`refit`]
+//! grows the sheet and reveals the field above its pinned foot.
 //!
 //! [`undo_toast`] puts an Undo toast at the bottom, over a terminal's key
 //! row or a chat's composer.
@@ -43,7 +43,7 @@ use stencil_kit::{
 	},
 };
 use stencil_ui::{
-	Document, EventKind, Key, NodeId, PointerButton, Tag,
+	Document, EventKind, Key, NodeId, PointerButton, ScrollBlock, Tag,
 	anim::Fill,
 	css::{InsetRect, Keyword, Length, Property as P, Transform, Value as Css},
 	ui,
@@ -84,8 +84,9 @@ impl Reaction for PhoneSheet {
 			if is_open(app) || app.ui.state::<Departure>(owner).is_some() {
 				teardown(app);
 			}
-		} else {
-			follow_window(app);
+		} else if let Some(o) = &app.phone_ui.sheet.open {
+			// A patch can move the field without changing its page's size.
+			schedule_refit(&mut app.ui, o.root, false);
 		}
 	}
 }
@@ -283,6 +284,8 @@ struct Open {
 	at:       f32,
 	/// Its detents' offsets.
 	geom:     Geom,
+	/// Last field layout we revealed, independent of the user's scrolling.
+	field:    Option<FieldLayout>,
 	/// What had focus before it opened.
 	prev:     Option<NodeId>,
 	/// Whether the user was typing as it opened ([`softkeys::engaged`]): a
@@ -296,6 +299,14 @@ struct Open {
 	drag:     Option<Drag>,
 	/// The springs moving it: the sheet, its foot and the scrim.
 	runs:     Vec<SpringRun>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct FieldLayout {
+	node: NodeId,
+	y:    f32,
+	h:    f32,
+	room: f32,
 }
 
 /// A page of the sheet.
@@ -493,7 +504,6 @@ enum SheetAction {
 	Close,
 	Pop,
 	Escape,
-	Refit,
 }
 
 fn sheet_action(doc: &mut Document, action: &SheetAction) -> bool {
@@ -505,7 +515,6 @@ fn sheet_action(doc: &mut Document, action: &SheetAction) -> bool {
 		SheetAction::Escape => super::defer(doc, |app| {
 			escape(app);
 		}),
-		SheetAction::Refit => super::defer(doc, refit),
 	}
 	true
 }
@@ -531,18 +540,44 @@ fn foot_node(ui: &Document, root: NodeId) -> NodeId {
 	child(ui, root, "ps-foot")
 }
 
-fn top_page(ui: &Document, root: NodeId) -> NodeId {
-	let body = body_node(ui, root);
-	ui.children(body).last().copied().unwrap_or(body)
+fn focused_field(ui: &Document, root: NodeId) -> Option<NodeId> {
+	let focus = ui.focused()?;
+	let field =
+		ui.closest(focus, "input, textarea, [contenteditable], [role=textbox], [role=searchbox]")?;
+	(ui.visible(field) && ui.ancestors(field).any(|a| a == root)).then_some(field)
 }
 
 fn sheet_nodes(ui: &Document, root: NodeId) -> (NodeId, NodeId, NodeId) {
 	(root, foot_node(ui, root), scrim_node(ui))
 }
 
-fn schedule_refit(ui: &mut Document, root: NodeId, page: NodeId) {
-	ui.after_layout(page, move |doc| {
-		doc.emit(root, SheetAction::Refit);
+struct PendingRefit {
+	focus: bool,
+}
+
+/// A keyboard resize, a focus change and a page patch can all arrive in one
+/// frame. Read their final layout together, without triggering a new render.
+fn schedule_refit(ui: &mut Document, root: NodeId, focus: bool) {
+	if let Some(pending) = ui.state_mut::<PendingRefit>(root) {
+		pending.focus |= focus;
+		return;
+	}
+	ui.set_state(root, PendingRefit { focus });
+	ui.after_layout(root, move |doc| {
+		let Some(pending) = doc.take_state::<PendingRefit>(root) else {
+			return;
+		};
+		super::defer_tracked(doc, move |app| {
+			if app
+				.phone_ui
+				.sheet
+				.open
+				.as_ref()
+				.is_some_and(|o| o.root == root)
+			{
+				refit(app, pending.focus);
+			}
+		});
 	});
 }
 
@@ -677,7 +712,11 @@ pub fn open(app: &mut Tern, spec: Spec, build: impl FnOnce(&mut Tern, Parts)) {
 		doc.emit(root, SheetAction::Escape);
 	});
 	ui.on_action(root, sheet_action);
-	schedule_refit(ui, root, page);
+	ui.on_capture(root, EventKind::FocusIn, move |doc, _| schedule_refit(doc, root, true));
+	let scroller = body_node(ui, root);
+	for node in [scroller, page] {
+		ui.observe_size(node, move |doc, _, _| schedule_refit(doc, root, false));
+	}
 	ui.set_attr(done, "hidden", dismiss == Dismiss::Cancel);
 	ui.set_focus_boundary(root, true);
 	let parts = Parts { root, start, end, lead, done, page, foot };
@@ -689,6 +728,7 @@ pub fn open(app: &mut Tern, spec: Spec, build: impl FnOnce(&mut Tern, Parts)) {
 		detent,
 		at: 0.0,
 		geom: Geom::default(),
+		field: None,
 		prev,
 		typing,
 		on_close,
@@ -703,6 +743,13 @@ pub fn open(app: &mut Tern, spec: Spec, build: impl FnOnce(&mut Tern, Parts)) {
 	let footed = !ui.children(parts.foot).is_empty();
 	ui.set_attr(parts.foot, "hidden", !footed);
 	ui.toggle_class(parts.root, "has-foot", footed);
+	if footed {
+		ui.observe_size(foot, move |doc, _, size| {
+			doc.style(scroller)
+				.var("--ps-foot-height", Length::Px(size.h));
+			schedule_refit(doc, root, false);
+		});
+	}
 	measure(app);
 	let Some(o) = app.phone_ui.sheet.open.as_mut() else {
 		return;
@@ -711,7 +758,9 @@ pub fn open(app: &mut Tern, spec: Spec, build: impl FnOnce(&mut Tern, Parts)) {
 	o.at = o.geom.out();
 	let nodes = sheet_nodes(&app.ui, o.root);
 	place(&mut app.ui, nodes, o.geom, o.at);
-	app.ui.focus(parts.root);
+	if focused_field(&app.ui, parts.root).is_none() {
+		app.ui.focus(parts.root);
+	}
 	settle(app, Some(detent), 0.0);
 }
 
@@ -772,16 +821,15 @@ pub fn push(app: &mut Tern, title: impl Into<String>, build: impl FnOnce(&mut Te
 	let root = o.root;
 	show_head(ui, o);
 	slide(ui, page, PUSH);
-	schedule_refit(ui, root, page);
+	ui.observe_size(page, move |doc, _, _| schedule_refit(doc, root, false));
 	build(app, page);
 	measure(app);
 	set_detent(app, Detent::Large);
 }
 
-/// The shown page changed size (a list that loaded, a page pushed or
-/// popped): re-measures the detents, and moves the sheet on a spring when
-/// they moved (a sheet that fits Medium follows its page's height).
-fn refit(app: &mut Tern) {
+/// Follow the window immediately, and content changes on the sheet spring.
+/// Compare the old viewport here, before *any* refit can consume its change.
+fn refit(app: &mut Tern, focus: bool) {
 	let Some(o) = app.phone_ui.sheet.open.as_ref() else {
 		return;
 	};
@@ -790,12 +838,46 @@ fn refit(app: &mut Tern) {
 	}
 	let was = o.geom;
 	measure(app);
-	let Some(o) = app.phone_ui.sheet.open.as_ref() else {
+	let Some(o) = app.phone_ui.sheet.open.as_mut() else {
 		return;
 	};
-	if !o.geom.same_detents(was) {
-		let detent = o.detent;
+	let ui = &mut app.ui;
+	let body = body_node(ui, o.root);
+	let typing = focused_field(ui, o.root);
+	let field = typing
+		.filter(|&f| ui.ancestors(f).any(|a| a == body))
+		.map(|node| FieldLayout {
+			node,
+			y: ui.offset_in(node, body).y,
+			h: ui.box_size(node).h,
+			room: ui.content_size(body).h,
+		});
+	let resized = was.vh != o.geom.vh || was.vw != o.geom.vw;
+	let reveal = field.filter(|_| focus || resized || field != o.field);
+	o.field = field;
+
+	// At Medium the body is clipped and a pan moves the sheet instead of
+	// scrolling it. Grow for the keyboard or a newly obscured field, not
+	// on every render while someone is dragging or reading the form.
+	let covered = reveal.is_some_and(|f| {
+		let top = ui.scrolled_offset_in(f.node, body).y;
+		top < 0.0 || top + f.h > f.room - o.geom.offset(o.detent)
+	});
+	let grow = !o.geom.fit && (covered || (typing.is_some() && o.geom.vh < was.vh));
+	let detent = if grow { Detent::Large } else { o.detent };
+	if resized {
+		stop(ui, o);
+		o.detent = detent;
+		o.at = o.geom.offset(detent);
+		ui.toggle_class(o.root, "ps-mid", o.geom.floats(detent));
+		let nodes = sheet_nodes(ui, o.root);
+		place(ui, nodes, o.geom, o.at);
+	} else if o.detent != detent || !o.geom.same_detents(was) {
 		settle(app, Some(detent), 0.0);
+	}
+	if let Some(f) = reveal {
+		app.ui
+			.scroll_into_view_within(f.node, body, ScrollBlock::Nearest);
 	}
 }
 
@@ -863,45 +945,8 @@ pub fn pop(app: &mut Tern) -> bool {
 		f(app);
 	}
 	// The page shown again kept its size while hidden: no observer tells it.
-	refit(app);
+	refit(app, false);
 	true
-}
-
-/// Follows the window: a sheet goes with the phone shell, and re-measures
-/// its detents when the window's height changes (the keyboard), a field
-/// typing in it taking Large.
-fn follow_window(app: &mut Tern) {
-	let Some(o) = app.phone_ui.sheet.open.as_ref() else {
-		return;
-	};
-	if o.drag.is_some() {
-		return;
-	}
-	let root = o.root;
-	let page = top_page(&app.ui, root);
-	if app.ui.viewport.h == o.geom.vh {
-		schedule_refit(&mut app.ui, root, page);
-		return;
-	}
-	measure(app);
-	let typing = app
-		.ui
-		.focused()
-		.filter(|&f| f == root || app.ui.ancestors(f).any(|a| a == root))
-		.and_then(|f| app.ui.closest(f, "input, textarea, [contenteditable]"))
-		.is_some();
-	let Some(o) = app.phone_ui.sheet.open.as_mut() else {
-		return;
-	};
-	if typing {
-		o.detent = Detent::Large;
-	}
-	stop(&mut app.ui, o);
-	o.at = o.geom.offset(o.detent);
-	app.ui
-		.toggle_class(o.root, "ps-mid", o.geom.floats(o.detent));
-	let nodes = sheet_nodes(&app.ui, o.root);
-	place(&mut app.ui, nodes, o.geom, o.at);
 }
 
 /// What the open sheet shows (automation state).

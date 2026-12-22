@@ -832,6 +832,8 @@ enum Msg {
 	Leave(u64),
 	/// A connection's request.
 	Request(u64, Request),
+	/// A query worker resolved an alias to a different hub key.
+	QuerySnapshot(PathBuf, Sender<Option<Rope>>),
 	/// An open's path was resolved.
 	Resolved {
 		/// The connection.
@@ -1296,6 +1298,41 @@ struct State {
 	lsp:            super::lsp::HubLsp,
 }
 
+/// Only the hub can see ready buffers, including a new file with no disk copy.
+pub(super) struct QueryInput {
+	path: PathBuf,
+	open: Option<Rope>,
+	hub:  Sender<Msg>,
+}
+
+impl QueryInput {
+	/// Runs on the query worker. Most requests already use the hub's key.
+	pub(super) fn resolve(
+		self,
+		stop: &flume::Receiver<()>,
+	) -> Result<(PathBuf, Option<Rope>), String> {
+		if self.open.is_some() {
+			return Ok((self.path, self.open));
+		}
+		let (path, _) = resolve(&self.path, true)
+			.map_err(|e| super::lsp::query_file_error(&self.path, e.into()))?;
+		if path == self.path {
+			return Ok((path, None));
+		}
+		let (tx, rx) = flume::bounded(1);
+		let closed = || String::from("closed: file hub stopped");
+		self
+			.hub
+			.send(Msg::QuerySnapshot(path.clone(), tx))
+			.map_err(|_| closed())?;
+		let open = flume::Selector::new()
+			.recv(&rx, |reply| reply.map_err(|_| closed()))
+			.recv(stop, |_| Err(String::from("canceled: query canceled")))
+			.wait()?;
+		Ok((path, open))
+	}
+}
+
 impl State {
 	/// A hub with no buffers.
 	fn new(
@@ -1484,6 +1521,9 @@ impl State {
 			},
 			Msg::Leave(conn) => self.leave(conn),
 			Msg::Request(conn, request) => self.request(conn, request),
+			Msg::QuerySnapshot(path, tx) => {
+				let _ = tx.send(self.query_snapshot(&path));
+			},
 			Msg::Resolved { conn, id, result, note } => self.resolved(conn, id, result, note),
 			Msg::Reconcile(keep) => self.reconcile(keep),
 			Msg::Flush(done) => {
@@ -1669,6 +1709,11 @@ impl State {
 			reason: stencil_i18n::tr!("cli.files_hub.this_host_lets_you_only_view_files").into_owned(),
 		});
 		false
+	}
+
+	fn query_snapshot(&self, path: &Path) -> Option<Rope> {
+		let entry = self.files.get(self.paths.get(path)?)?;
+		entry.loading.is_none().then(|| entry.rope.snapshot())
 	}
 
 	/// Applies connection `conn`'s request.
@@ -2034,7 +2079,24 @@ impl State {
 					self.lsp.set_config(config);
 				}
 			},
-			Request::LspRequest { id, handle, method, params_json } => {
+			Request::LspRequest { id, handle, path, method, params_json } => {
+				if handle == 0
+					&& let Some(path) = path
+				{
+					self.lsp.dispatch_query(
+						conn,
+						id,
+						|| QueryInput {
+							open: self.query_snapshot(Path::new(&path)),
+							path: PathBuf::from(path),
+							hub:  self.tx.clone(),
+						},
+						method,
+						params_json,
+						sink,
+					);
+					return;
+				}
 				if method == "applyWorkspaceEdit" {
 					self.apply_workspace_edit(conn, id, &params_json, sink);
 					return;
@@ -3442,7 +3504,7 @@ fn content_hash(rope: &Rope, text: &TextMeta) -> u64 {
 /// `path`'s text in `encoding`: the rope, how it decoded, whether with
 /// replacements, and the file as read; [`Error::Binary`] when its first
 /// bytes look binary, as for an open.
-fn read_text(
+pub(super) fn read_text(
 	path: &Path,
 	encoding: &'static Encoding,
 ) -> Result<(Rope, TextMeta, bool, Disk), Error> {
@@ -3484,6 +3546,43 @@ fn read_text(
 #[cfg(test)]
 mod tests {
 	use super::{creatable, resolve, search_root};
+
+	#[test]
+	fn path_queries_read_disk_while_the_buffer_is_loading() {
+		use super::{Access, Entry, Msg, Notes, Pool, Reply, Request, Rope, Sink, State, TextMeta};
+		let dir = tempfile::tempdir().unwrap();
+		let root = dunce::canonicalize(dir.path()).unwrap();
+		let path = root.join("loading.rs");
+		std::fs::write(root.join("Cargo.toml"), "").unwrap();
+		std::fs::write(&path, "abcde").unwrap();
+		let mut state =
+			State::new(flume::unbounded().0, Pool::start(1).unwrap(), None, None, Notes::new(None));
+		let (tx, replies) = flume::unbounded();
+		state.handle(Msg::Join(
+			1,
+			Access::Edit,
+			Sink::Values(std::sync::Arc::new(move |r| tx.send(r).unwrap())),
+		));
+		let mut entry = Entry::new(path.clone(), Rope::new(), TextMeta::default());
+		entry.loading = Some(Vec::new());
+		state.files.insert(42, entry);
+		state.paths.insert(path.clone(), 42);
+		state.lsp.set_config(crate::files::tests::mock_lsp());
+		state.request(1, Request::LspRequest {
+			id:          9,
+			handle:      0,
+			path:        Some(path.display().to_string()),
+			method:      "definition".into(),
+			params_json: r#"{"line":1,"col":3}"#.into(),
+		});
+		let reply = replies
+			.recv_timeout(std::time::Duration::from_secs(5))
+			.unwrap();
+		let Reply::LspResponse { ok: true, payload_json, .. } = reply else {
+			panic!("{reply:?}")
+		};
+		assert_eq!(serde_json::from_str::<serde_json::Value>(&payload_json).unwrap()[0]["col"], 3);
+	}
 
 	#[test]
 	fn a_folder_only_search_stays_in_its_folder_inside_a_repository() {

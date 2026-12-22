@@ -8,13 +8,13 @@ use objc2::rc::Retained;
 use objc2_app_kit::{
 	NSEvent, NSEventModifierFlags, NSEventPhase, NSEventSubtype, NSEventType, NSPointingDeviceType,
 };
-use objc2_foundation::{NSString, NSUInteger};
+use objc2_foundation::{NSRange, NSString, NSUInteger};
 
 use crate::{
 	Code, DVec2, EditCommand, Event, Key, Keymap, Modifiers, Pointer, PointerButton, PointerType,
 	ScrollPhase, SwipeDirection, Vec2,
 	conventions::{self, Binding},
-	input::LINE_PIXELS,
+	input::{LINE_PIXELS, utf16_to_byte},
 	keycodes,
 	keycodes::vk,
 };
@@ -349,6 +349,23 @@ pub fn utf16_len(text: &str) -> usize {
 	text.chars().map(char::len_utf16).sum()
 }
 
+/// How many characters at the end of `typed`, the text `insertText:` last
+/// committed with the caret after it, an `insertText:` replacing
+/// `replacement` (UTF-16, `NOT_FOUND` for none) takes back: the
+/// press-and-hold accent menu replaces the letter typed as the key went
+/// down. None for a range that does not end at the caret.
+pub fn typed_replaced(typed: &str, replacement: NSRange) -> usize {
+	if replacement.location == super::view::NOT_FOUND
+		|| replacement.length == 0
+		|| replacement.location.checked_add(replacement.length) != Some(utf16_len(typed))
+	{
+		return 0;
+	}
+	typed[utf16_to_byte(typed, replacement.location)..]
+		.chars()
+		.count()
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -422,5 +439,20 @@ mod tests {
 	#[test]
 	fn utf16_length_counts_surrogate_pairs() {
 		assert_eq!(utf16_len("a😀b"), 4);
+	}
+
+	#[test]
+	fn accent_menu_replaces_the_letter_before_the_caret() {
+		use super::super::view::NOT_FOUND;
+		// Holding `e` types it, then picking `é` replaces it.
+		assert_eq!(typed_replaced("e", NSRange::new(0, 1)), 1);
+		assert_eq!(typed_replaced("😀", NSRange::new(0, 2)), 1);
+		assert_eq!(typed_replaced("ab", NSRange::new(1, 1)), 1);
+		// Plain typing, an empty range, or one not ending at the caret
+		// replace nothing.
+		assert_eq!(typed_replaced("e", NSRange::new(NOT_FOUND, 0)), 0);
+		assert_eq!(typed_replaced("e", NSRange::new(0, 0)), 0);
+		assert_eq!(typed_replaced("ab", NSRange::new(0, 1)), 0);
+		assert_eq!(typed_replaced("", NSRange::new(0, 1)), 0);
 	}
 }

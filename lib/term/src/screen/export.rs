@@ -106,10 +106,18 @@ impl Screen {
 		let mut lines: Vec<Captured<'a>> = Vec::new();
 		let mut current: Vec<(&Line, usize)> = Vec::new();
 		let mut open = false;
+		let mut skip = 0usize;
 		for row in first..self.rows as i64 {
 			let Some(line) = self.line_at_range(row) else {
 				continue;
 			};
+			if skip > 0 {
+				if line.surface.is_none() {
+					skip -= 1;
+					continue;
+				}
+				skip = 0;
+			}
 			let block = line
 				.surface
 				.and_then(|key| self.tsp.surfaces.get(key))
@@ -124,6 +132,7 @@ impl Screen {
 				} else if let Some((_, screen)) = blocks.iter().find(|(key, _)| *key == block.key()) {
 					lines.extend(screen.capture_lines(screen.capture_first(true), &[], false, false));
 				}
+				skip = block.covered_rows().saturating_sub(1);
 				continue;
 			}
 			if surfaces

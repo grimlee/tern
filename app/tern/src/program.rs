@@ -145,6 +145,8 @@ pub enum Program {
 	Carly,
 	/// A Workplane: the plane its agents lie on.
 	Workplane,
+	/// A GitHub block, by the kind of page it shows.
+	GitHub(crate::github::Page),
 }
 
 impl Program {
@@ -182,6 +184,9 @@ impl Program {
 		}
 		if pane.is_workplane() {
 			return Self::Workplane;
+		}
+		if let Some(block) = pane.github() {
+			return Self::GitHub(block.target.page());
 		}
 		let app = pane
 			.term
@@ -310,6 +315,7 @@ impl Program {
 			Self::Board => Icon::TileBoard,
 			Self::Carly => Icon::TileCarly,
 			Self::Workplane => Icon::TileWorkplane,
+			Self::GitHub(_) => Icon::TileGithub,
 		}
 	}
 
@@ -366,6 +372,11 @@ impl Program {
 			Self::Board => Icon::Kanban,
 			Self::Carly => Icon::Message,
 			Self::Workplane => Icon::Diagram,
+			Self::GitHub(page) => match page {
+				crate::github::Page::Pulls | crate::github::Page::Pull => Icon::PullRequest,
+				crate::github::Page::Issues | crate::github::Page::Issue => Icon::Issue,
+				crate::github::Page::Runs | crate::github::Page::Run => Icon::Workflow,
+			},
 		}
 	}
 
@@ -535,6 +546,7 @@ impl Program {
 			Self::Board => "Board",
 			Self::Carly => "Carly",
 			Self::Workplane => "Workplane",
+			Self::GitHub(_) => "GitHub",
 		}
 	}
 
@@ -596,6 +608,7 @@ impl Program {
 			Self::Board => "board",
 			Self::Carly => "carly",
 			Self::Workplane => "workplane",
+			Self::GitHub(_) => "github",
 		}
 	}
 }

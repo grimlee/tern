@@ -53,10 +53,15 @@ fontdb.workspace = true
 web-time.workspace = true
 
 # DirectWrite: the system's faces, fallback and glyph rasterization; the
-# ClearType tuner's text settings (registry, primary display). `implement`
+# ClearType tuner's text settings (registry, primary display); whether the
+# system smooths text with ClearType (`SystemParametersInfoW`). `implement`
 # expands to `windows_core` paths.
 [target.'cfg(windows)'.dependencies]
-windows = { workspace = true, features = ["Win32_Graphics_DirectWrite", "Win32_System_Registry"] }
+windows = { workspace = true, features = [
+	"Win32_Graphics_DirectWrite",
+	"Win32_System_Registry",
+	"Win32_UI_WindowsAndMessaging",
+] }
 windows-core.workspace = true
 
 # The font directories fontconfig configures (NixOS lists its font packages

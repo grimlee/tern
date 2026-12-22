@@ -109,6 +109,7 @@ mod native {
 	}
 
 	fn play(mut sink: Box<dyn AudioSink>, mut fill: Fill, state: &State) {
+		let _priority = stencil_thread::audio();
 		let frames = (sink.sample_rate() as usize / 100).max(1);
 		let mut samples = vec![0.0; frames * usize::from(sink.channels())];
 		let mut written = 0;

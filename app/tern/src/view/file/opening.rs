@@ -13,6 +13,17 @@ use super::*;
 /// path, or nothing more), else [`open`].
 pub fn open_from(app: &mut Tern, mut open: Open, origin: plugins::Origin) -> Opened {
 	open.file.path = resolve(app, &open.file);
+	// A file association asks to see the file, not for another copy of
+	// its tab. A different file still gets a tab of its own.
+	if origin == plugins::Origin::System
+		&& app
+			.session
+			.panes
+			.iter()
+			.any(|p| p.file().is_some_and(|b| b.file == open.file))
+	{
+		open.how = Where::Default;
+	}
 	let request = OpenRequest {
 		path: open.file.path.to_string_lossy().into_owned(),
 		line: open.line,
@@ -654,7 +665,7 @@ pub fn associations() -> stencil_window::Associations {
 }
 
 /// The system asked to open `paths`: each file in a tab of its own, in its
-/// directory; a directory in a tab there.
+/// directory, or revealed where already open; a directory in a tab there.
 ///
 /// Finder's "Open With", the Dock icon, `--open-file` and second launches
 /// ask. A directory a window launched for takes its fresh tab

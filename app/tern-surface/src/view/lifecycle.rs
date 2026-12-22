@@ -352,6 +352,13 @@ impl View {
 			st.look.force = true;
 			changed = true;
 		}
+		// Runs pick the steps they hold while rendering: a new choice redraws
+		// them.
+		if st.look.fold_finished != env.fold_finished {
+			st.look.fold_finished = env.fold_finished;
+			st.look.force = true;
+			changed = true;
+		}
 		// Code blocks take their wrapping while rendering: a new choice
 		// redraws and measures them again.
 		if st.look.wrap_code != env.wrap_code {
@@ -584,6 +591,7 @@ impl View {
 		if cx.st.resources.images_version != images {
 			cx.st.resources.images_version = images;
 			changed |= kinds::md::arrived(&mut cx);
+			changed |= kinds::doc::arrived(&mut cx);
 			changed |= crate::hovercard::arrived(&mut cx);
 		}
 		changed |= kinds::md::pace(&mut cx);

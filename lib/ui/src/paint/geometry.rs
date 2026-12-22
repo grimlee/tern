@@ -511,6 +511,35 @@ impl SnappedBox {
 	}
 }
 
+/// The top and bottom of `n`'s own line boxes from its border-box top, when
+/// its `text-box-trim` cut them; `None` for untrimmed text, no text, or a
+/// box that scrolls along the block axis.
+///
+/// What the trim cuts off (ascenders above the cap height, descenders
+/// below the baseline) is still the lines' ink, not overflow: a box that
+/// trims its text and clips (`overflow: hidden` for `text-overflow`)
+/// clips at its untrimmed lines, drawing the text as it would unclipped.
+/// The spec counts that ink as overflow (css-inline-3 §6.2, open in
+/// CSSWG #12308); a scroller keeps it, its lines moving under the edge.
+fn trimmed_lines(n: &Node) -> Option<(f32, f32)> {
+	let style = &n.style.computed;
+	if crate::style::text_box_trim(style, true, true) == crate::text::TextBoxTrim::default()
+		|| super::convert::overflow_scroll(style)[1]
+	{
+		return None;
+	}
+	let l = &n.layout;
+	let ifcs = || l.inline.as_deref().into_iter().chain(&l.anonymous);
+	let top = ifcs().find_map(|i| Some(i.origin.y + i.paragraph.lines.first()?.y))?;
+	let bottom = ifcs().rev().find_map(|i| {
+		i.paragraph
+			.lines
+			.last()
+			.map(|last| i.origin.y + last.y + last.height)
+	})?;
+	Some((top, bottom))
+}
+
 /// Box edges of a laid-out element at `origin`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BoxGeom {
@@ -522,6 +551,10 @@ pub struct BoxGeom {
 	pub widths:  gfx::Insets,
 	/// Padding (top, right, bottom, left).
 	pub padding: gfx::Insets,
+	/// The top and bottom (from the border box's top) of the box's own
+	/// line boxes, when `text-box-trim` cut them to its content box
+	/// ([`trimmed_lines`]).
+	pub lines:   Option<(f32, f32)>,
 }
 
 impl BoxGeom {
@@ -543,7 +576,7 @@ impl BoxGeom {
 		} else {
 			super::look::radii(n, border.w, border.h)
 		};
-		Self { border, radii, widths: l.border, padding: l.padding }
+		Self { border, radii, widths: l.border, padding: l.padding, lines: trimmed_lines(n) }
 	}
 
 	/// Rect inset by per-side amounts.
@@ -591,7 +624,9 @@ impl BoxGeom {
 
 	/// The overflow clip rect: the padding box, unbounded along axes that do
 	/// not clip (reaching `FAR` past the box on both sides, wherever the box
-	/// sits: content a million px down a long scrollback still shows).
+	/// sits: content a million px down a long scrollback still shows), and
+	/// along the block axis at least the box's own trimmed line boxes
+	/// ([`Self::lines`]).
 	pub fn overflow_clip(&self, axes: [bool; 2]) -> (gfx::Rect, gfx::Radii) {
 		const FAR: f32 = 1.0e6;
 		let pb = self.padding_box();
@@ -603,6 +638,10 @@ impl BoxGeom {
 		if !axes[1] {
 			r.y = pb.y - FAR;
 			r.h = pb.h + 2.0 * FAR;
+		} else if let Some((top, bottom)) = self.lines {
+			let (y0, y1) = ((self.border.y + top).min(r.y), (self.border.y + bottom).max(r.bottom()));
+			r.y = y0;
+			r.h = y1 - y0;
 		}
 		let radii = if axes[0] && axes[1] {
 			self.padding_radii()
@@ -775,6 +814,7 @@ mod tests {
 				radii: gfx::Radii::ZERO,
 				widths: gfx::Insets::ZERO,
 				padding: gfx::Insets::ZERO,
+				lines: None,
 			};
 			clip_path(style, &b, gfx::Insets::ZERO)
 				.unwrap()
@@ -813,6 +853,7 @@ mod tests {
 			radii:   gfx::Radii::ZERO,
 			widths:  gfx::Insets::splat(5.0),
 			padding: gfx::Insets::splat(15.0),
+			lines:   None,
 		};
 		let clip = clip_path(&style, &bbox, gfx::Insets::ZERO).unwrap();
 		// 100×40 content box, center (110,55), radii (25,10).

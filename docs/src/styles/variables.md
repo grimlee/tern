@@ -471,7 +471,7 @@ defined, so always read one with a fallback.
 They color what omp's colors would: a span styled with an omp token (`toolTitle`, `statusLineModel`)
 reads its own variable before its semantic class's, highlighted code reads the `syntax*` ones before
 the `--tk-*` colors, and markdown reads `mdHeading`, `mdLink`, `mdCode`, `mdQuote`, `mdQuoteBorder`,
-`mdListBullet`, `mdHr` and `mdCodeBlock`.
+`mdListBullet`, `mdHr` and `mdCodeBlock`, and `mdExtensionLink` for the links an `md` node claims (`links`).
 
 ```css
 /* a plugin's section titles in the theme's heading color */

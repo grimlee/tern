@@ -2,6 +2,7 @@
 //! fanned out, and a stashed card brought back.
 
 use stencil_i18n::tr;
+use stencil_icons::AnyIcon;
 
 use super::*;
 
@@ -19,7 +20,7 @@ pub(super) fn sync_tabs(app: &mut Tern, tabs: &[Stashed], prev: &[Placed]) {
 		let fresh = !last.iter().any(|x| x.pane == id) && prev.iter().any(|p| p.pane == id);
 		let pane = session.pane(id);
 		let name = pane.map_or_default(|p| p.label());
-		let glyph = pane.map_or(Icon::Terminal, crate::session::Pane::icon);
+		let glyph = pane.map_or_else(|| Icon::Terminal.any(), crate::session::Pane::icon);
 		let alert = pane.is_some_and(|p| p.signals.alert.is_some());
 		let chev = if right { Icon::Back } else { Icon::ChevR };
 		ui!(patch doc, node =>
@@ -31,7 +32,7 @@ pub(super) fn sync_tabs(app: &mut Tern, tabs: &[Stashed], prev: &[Placed]) {
 					ev.stop();
 					super::super::defer(doc, move |app| unstash(app, id));
 				}}>
-				<i:{chev}/><i:{glyph}/>
+				<i:{chev}/><AnyIcon props={glyph}/>
 				if alert { <span class="tn-pip-dot"/> }
 			</button>
 		);

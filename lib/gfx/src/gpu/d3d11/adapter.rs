@@ -43,10 +43,13 @@ use super::{
 	hlsl::{Class, REGISTERS},
 	stream,
 };
-use crate::gpu::{
-	backend::{self, Wait},
-	faults::Faults,
-	types::{AdapterInfo, AdapterKind, Api, Caps, Error},
+use crate::{
+	D3d11Output, d3d11_output_owners,
+	gpu::{
+		backend::{self, Wait},
+		faults::Faults,
+		types::{AdapterInfo, AdapterKind, Api, Caps, Error},
+	},
 };
 
 /// Microsoft's PCI vendor id.
@@ -185,8 +188,8 @@ fn unified_memory(device: &ID3D11Device) -> bool {
 	.is_ok_and(|()| options.UnifiedMemoryArchitecture.as_bool())
 }
 
-/// `adapter`, if it runs the renderer.
-fn probe(raw: IDXGIAdapter1, validate: bool) -> Option<Adapter> {
+/// `adapter`, if it runs the renderer, with whether it drives no display.
+fn probe(raw: IDXGIAdapter1, validate: bool, headless: bool) -> Option<Adapter> {
 	// SAFETY: a plain description query.
 	let desc = unsafe { raw.GetDesc1() }.ok()?;
 	let name_len = desc
@@ -219,13 +222,11 @@ fn probe(raw: IDXGIAdapter1, validate: bool) -> Option<Adapter> {
 	} else {
 		AdapterKind::Discrete
 	};
-	// An adapter with no outputs drives no display: an Optimus laptop's
-	// discrete GPU, whose frames reach the panel through the integrated one.
-	// SAFETY: a plain query of the adapter's first output.
-	let headless = unsafe { raw.EnumOutputs(0) }.is_err();
 	let info = AdapterInfo {
 		name,
 		vendor: desc.VendorId,
+		device_id: Some(desc.DeviceId),
+		pci_address: None,
 		kind,
 		api: Api::Direct3D11,
 		driver: driver_version(&raw),
@@ -254,12 +255,16 @@ pub(super) fn adapters(validate: bool) -> Vec<Adapter> {
 			return Vec::new();
 		},
 	};
+	let owners = output_owner_luids(&factory);
 	let mut adapters: Vec<Adapter> = enumerate(&factory)
 		.into_iter()
-		.filter_map(|raw| probe(raw, validate))
+		.filter_map(|raw| {
+			let headless = adapter_luid(&raw).is_none_or(|luid| !owners.contains(&luid));
+			probe(raw, validate, headless)
+		})
 		.collect();
 	if !adapters.iter().any(|adapter| adapter.software)
-		&& let Some(adapter) = warp().and_then(|raw| probe(raw, validate))
+		&& let Some(adapter) = warp().and_then(|raw| probe(raw, validate, true))
 	{
 		adapters.push(adapter);
 	}
@@ -270,6 +275,86 @@ pub(super) fn adapters(validate: bool) -> Vec<Adapter> {
 		adapter.info.low_power = discrete && adapter.info.kind == AdapterKind::Integrated;
 	}
 	adapters
+}
+
+/// The output device name of a DXGI output description.
+fn output_name(name: &[u16]) -> String {
+	let len = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+	String::from_utf16_lossy(&name[..len])
+}
+
+/// The LUID of a DXGI adapter, for matching its output ownership.
+fn adapter_luid(adapter: &IDXGIAdapter1) -> Option<(u32, i32)> {
+	// SAFETY: a plain description query.
+	let desc = unsafe { adapter.GetDesc1() }.ok()?;
+	Some((desc.AdapterLuid.LowPart, desc.AdapterLuid.HighPart))
+}
+
+/// The `(vendor, device)` models of DXGI adapters that own an attached display,
+/// for adapters listed through another API.
+pub fn display_owner_models() -> Vec<(u32, u32)> {
+	let Ok(factory) = factory(false) else {
+		return Vec::new();
+	};
+	let owners = output_owner_luids(&factory);
+	let mut models = Vec::new();
+	for index in 0.. {
+		// SAFETY: enumeration ends with an error.
+		let Ok(adapter) = (unsafe { factory.EnumAdapters1(index) }) else {
+			break;
+		};
+		let Some(luid) = adapter_luid(&adapter) else {
+			continue;
+		};
+		if !owners.contains(&luid) {
+			continue;
+		}
+		// SAFETY: a plain description query.
+		let Ok(desc) = (unsafe { adapter.GetDesc1() }) else {
+			continue;
+		};
+		let model = (desc.VendorId, desc.DeviceId);
+		if !models.contains(&model) {
+			models.push(model);
+		}
+	}
+	models
+}
+
+/// The LUIDs of adapters that own an attached display, in DXGI's default
+/// adapter order: the first adapter listing an output scans it out.
+fn output_owner_luids(factory: &IDXGIFactory1) -> Vec<(u32, i32)> {
+	let mut adapters = Vec::new();
+	let mut luids = Vec::new();
+	for index in 0.. {
+		// SAFETY: enumeration ends with an error.
+		let Ok(adapter) = (unsafe { factory.EnumAdapters1(index) }) else {
+			break;
+		};
+		let mut outputs = Vec::new();
+		for output_index in 0.. {
+			// SAFETY: plain COM call on a live adapter.
+			let Ok(output) = (unsafe { adapter.EnumOutputs(output_index) }) else {
+				break;
+			};
+			// SAFETY: plain COM call on a live output.
+			let Ok(desc) = (unsafe { output.GetDesc() }) else {
+				continue;
+			};
+			outputs.push(D3d11Output {
+				name:     output_name(&desc.DeviceName),
+				attached: desc.AttachedToDesktop.as_bool(),
+			});
+		}
+		adapters.push(outputs);
+		luids.push(adapter_luid(&adapter));
+	}
+	let owners = d3d11_output_owners(&adapters);
+	luids
+		.into_iter()
+		.zip(owners)
+		.filter_map(|(luid, owns)| if owns { luid } else { None })
+		.collect()
 }
 
 /// The sample counts above 1 `format` renders with: bit `n` for `n`

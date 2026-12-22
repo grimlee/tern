@@ -23,6 +23,7 @@ use bytes::Bytes;
 use flume::Sender;
 use noq::{RecvStream, SendStream};
 use parking_lot::Mutex;
+use stencil_hash::HashMap;
 #[cfg(desktop)]
 use stencil_net::PathKind;
 use stencil_net::{
@@ -1128,10 +1129,11 @@ struct Lane {
 	leg:        Leg,
 	/// What the host presented in this way's last handshake.
 	seen:       Arc<Mutex<Option<Presented>>>,
-	/// The host's endpoint id when this lane is the direct address a
-	/// relayed connection to it moved to before ([`addresses::remembered`]),
-	/// forgotten when it fails or the relay beats it.
-	remembered: Option<NodeId>,
+	/// The host's endpoint id and direct address when this lane is the
+	/// direct address a relayed connection moved to before
+	/// ([`addresses::remembered`]), forgotten when it fails or the relay
+	/// beats it.
+	remembered: Option<(NodeId, SocketAddr)>,
 }
 
 /// How a [`Lane`] is dialed.
@@ -1243,8 +1245,8 @@ const MAX_GREETING: usize = 16 << 10;
 const TICK: Duration = Duration::from_millis(250);
 /// The silence after the app came back to the front ([`Ask::Check`]) past
 /// which a connection counts as stalled: a keep-alive interval and a half,
-/// as a live one answers the first keep-alive (or a direct one's move to a
-/// fresh socket) by then.
+/// as a live one answers the first keep-alive, a direct path's move to a
+/// fresh socket, or an initialised relay link's immediate check by then.
 const WAKE_STALL: Duration = Duration::from_millis(1500);
 /// How long [`Link::pump`] waits before it looks again at what the connection
 /// heard: a quarter of the silence that would count as a stall (`quiet`), at
@@ -1356,6 +1358,13 @@ impl Dialer {
 		*self.relay.lock() = Some(made.clone());
 		Ok(made)
 	}
+
+	/// Asks the process's relay client, if initialised, to prove its link now.
+	fn check_relay(&self) {
+		if let Some(client) = &*self.relay.lock() {
+			client.link.check();
+		}
+	}
 }
 
 /// A connection authenticated by [`Link::login`], its control stream
@@ -1449,7 +1458,7 @@ impl Link {
 		first: Sender<Result<Welcome, ConnectError>>,
 	) {
 		self.tunnels.runs_on(tokio::runtime::Handle::current());
-		let dialer = match self.dialer() {
+		let mut dialer = match self.dialer() {
 			Ok(dialer) => dialer,
 			Err(error) => {
 				let _ = first.send(Err(error));
@@ -1498,7 +1507,7 @@ impl Link {
 				return;
 			}
 			match self
-				.reconnect(&dialer, &shared, &mut requests, &mut retry, lost)
+				.reconnect(&mut dialer, &shared, &mut requests, &mut retry, lost)
 				.await
 			{
 				Some(next) => session = next,
@@ -1520,6 +1529,21 @@ impl Link {
 			legacy_until: self.options.legacy_until,
 			..profile::tls(self.options.timeout, self.options.bound)
 		}
+	}
+
+	/// Builds a direct lane for the remembered direct `addr` of relay host `id`.
+	fn remembered_lane(
+		&self,
+		spec: &HostSpec,
+		id: NodeId,
+		addr: SocketAddr,
+	) -> Result<Lane, ConnectError> {
+		let seen = Arc::new(Mutex::new(None));
+		let config = tls::client_config(vec![id.fingerprint()], Arc::clone(&seen), &self.tls())
+			.map_err(|e| ConnectError::Protocol(e.to_string()))?;
+		let host = addr.ip().to_canonical().to_string();
+		let direct = HostSpec { host, port: addr.port(), user: spec.user.clone() };
+		Ok(Lane { spec: direct, leg: Leg::Direct(config), seen, remembered: Some((id, addr)) })
 	}
 
 	/// How to reach the host: a lane per way, an endpoint id's through the
@@ -1546,18 +1570,7 @@ impl Link {
 					// The direct address a relayed connection to this host
 					// moved to before: tried first, pinned to the same key.
 					if let Some(addr) = addresses::remembered(&self.memo, id) {
-						let seen = Arc::new(Mutex::new(None));
-						let config =
-							tls::client_config(vec![id.fingerprint()], Arc::clone(&seen), &self.tls())
-								.map_err(|e| ConnectError::Protocol(e.to_string()))?;
-						let host = addr.ip().to_canonical().to_string();
-						let direct = HostSpec { host, port: addr.port(), user: spec.user.clone() };
-						lanes.push(Lane {
-							spec: direct,
-							leg: Leg::Direct(config),
-							seen,
-							remembered: Some(id),
-						});
+						lanes.push(self.remembered_lane(spec, id, addr)?);
 					}
 					Leg::Relay(id, config(vec![id.fingerprint()])?)
 				},
@@ -1569,27 +1582,7 @@ impl Link {
 			};
 			lanes.push(Lane { spec: spec.clone(), leg, seen, remembered: None });
 		}
-		// The spec's remembered direct address goes first, its relay lane
-		// (pushed right behind it) beside the race: never behind the other
-		// ways' lookups.
-		let early = (lanes.first().is_some_and(|lane| lane.remembered.is_some())
-			&& lanes
-				.get(1)
-				.is_some_and(|lane| matches!(lane.leg, Leg::Relay(..))))
-		.then_some(1);
-		let raced: Vec<usize> = (0..lanes.len()).filter(|&at| Some(at) != early).collect();
-		let ways = raced
-			.iter()
-			.map(|&at| {
-				let lane = &lanes[at];
-				match &lane.leg {
-					Leg::Direct(_) => {
-						stencil_net::Way::Direct { host: lane.spec.host.clone(), port: lane.spec.port }
-					},
-					Leg::Relay(..) => stencil_net::Way::Relay,
-				}
-			})
-			.collect();
+		let (ways, raced, early) = layout_lanes(&lanes);
 		tracing::debug!(ways = lanes.len(), "remote dialer ready");
 		Ok(Dialer {
 			lanes,
@@ -1599,6 +1592,60 @@ impl Link {
 			endpoints: race::Dialer::new(),
 			relay: Mutex::new(None),
 		})
+	}
+
+	/// Refreshes remembered direct lanes on `dialer` between reconnect
+	/// attempts: drops lanes whose address was forgotten, picks up newly
+	/// remembered addresses, and preserves unchanged lanes in place so their
+	/// TLS session caches stay warm.
+	fn refresh_remembered(&self, dialer: &mut Dialer) {
+		let mut current_remembered: HashMap<NodeId, Lane> = HashMap::default();
+		let mut base_lanes = Vec::with_capacity(dialer.lanes.len());
+		for lane in std::mem::take(&mut dialer.lanes) {
+			if let Some((id, _)) = lane.remembered {
+				current_remembered.entry(id).or_insert(lane);
+			} else {
+				base_lanes.push(lane);
+			}
+		}
+
+		let mut changed = false;
+		let mut rebuilt = Vec::with_capacity(base_lanes.len() + current_remembered.len());
+		for lane in base_lanes {
+			if let Leg::Relay(id, _) = &lane.leg {
+				let effective = addresses::remembered(&self.memo, *id);
+				let existing = current_remembered.remove(id);
+				match (effective, existing) {
+					(Some(addr), Some(prev)) if prev.remembered == Some((*id, addr)) => {
+						rebuilt.push(prev);
+					},
+					(Some(addr), prev) => match self.remembered_lane(&lane.spec, *id, addr) {
+						Ok(new_lane) => {
+							rebuilt.push(new_lane);
+							changed = true;
+						},
+						Err(error) => {
+							tracing::debug!(host = %id, %error, "cannot refresh remembered direct lane");
+							changed |= prev.is_some();
+						},
+					},
+					(None, Some(_)) => changed = true,
+					(None, None) => {},
+				}
+			}
+			rebuilt.push(lane);
+		}
+		if !current_remembered.is_empty() {
+			changed = true;
+		}
+		dialer.lanes = rebuilt;
+		if changed {
+			let (ways, raced, early) = layout_lanes(&dialer.lanes);
+			dialer.ways = ways;
+			dialer.raced = raced;
+			dialer.early = early;
+			tracing::debug!(ways = dialer.lanes.len(), "remote dialer ways refreshed");
+		}
 	}
 
 	/// Applies replies and sends requests until the connection drops
@@ -1619,7 +1666,8 @@ impl Link {
 	/// connection on notice: its clocks stopped while the device slept, so
 	/// neither the stall watch nor the idle timeout counted the time the
 	/// host may have hung up in. A direct one moves to a fresh socket at
-	/// once; then, silent for [`WAKE_STALL`], it is stalled, and silent
+	/// once and any initialised relay link is asked to prove itself right
+	/// away; then, silent for [`WAKE_STALL`], it is stalled, and silent
 	/// for [`live::stall_after`] its round trip, it reconnects without
 	/// waiting out the idle timeout ([`Options::timeout`]).
 	/// If the send queue overflowed, drains stale queued frames and reopens
@@ -1710,6 +1758,7 @@ impl Link {
 						woke = true;
 						watch.reset(session.conn.received(), Instant::now());
 						dialer.endpoints.rebind();
+						dialer.check_relay();
 						look.as_mut().reset(tokio::time::Instant::now() + look_after(WAKE_STALL));
 					}
 				},
@@ -1753,9 +1802,7 @@ impl Link {
 							// A relayed path recovers with the relay link,
 							// which is asked to prove itself (and redialed
 							// when it cannot).
-							if let Some(client) = &*dialer.relay.lock() {
-								client.link.check();
-							}
+							dialer.check_relay();
 						},
 						None => {},
 					}
@@ -1775,7 +1822,7 @@ impl Link {
 	#[tracing::instrument(level = "debug", skip_all, name = "remote_reconnect")]
 	async fn reconnect(
 		&self,
-		dialer: &Dialer,
+		dialer: &mut Dialer,
 		shared: &Weak<Shared>,
 		requests: &mut mpsc::UnboundedReceiver<Outgoing>,
 		retry: &mut mpsc::UnboundedReceiver<Ask>,
@@ -1809,6 +1856,8 @@ impl Link {
 				return None;
 			}
 			dialer.endpoints.rebind();
+			dialer.check_relay();
+			self.refresh_remembered(dialer);
 			let deadline = self
 				.options
 				.timeout
@@ -2205,7 +2254,7 @@ impl Link {
 				let reached = self.reach(dialer, index, resolved, attempt, false).await;
 				if let Err(error) = &reached {
 					tracing::debug!(error = %error, "remote way failed");
-					if let Some(id) = dialer.lanes[index].remembered {
+					if let Some((id, _)) = dialer.lanes[index].remembered {
 						self.forget(id);
 						attempt.lost.notify_one();
 					}
@@ -2230,7 +2279,7 @@ impl Link {
 		// A remembered address the relay beat, given a head start, is
 		// stale.
 		if dialer.early.is_some()
-			&& let Some(id) = dialer.lanes[0].remembered
+			&& let Some((id, _)) = dialer.lanes[0].remembered
 			&& outcome.as_ref().is_ok_and(|reached| reached.lane != 0)
 		{
 			self.forget(id);
@@ -2241,16 +2290,10 @@ impl Link {
 		outcome
 	}
 
-	/// Forgets the direct address remembered for host `id` (off the loop:
-	/// it writes the file).
+	/// Forgets the direct address remembered for host `id` immediately in
+	/// memory and persists the removal off the loop.
 	fn forget(&self, id: NodeId) {
-		let memo = self.memo.clone();
-		if let Err(error) =
-			stencil_thread::blocking::run(stencil_thread::Qos::Background, move || {
-				addresses::forget(&memo, id);
-			}) {
-			tracing::debug!(host = %id, %error, "cannot forget the host's direct address");
-		}
+		addresses::forget_in_background(&self.memo, id);
 	}
 
 	/// A failed handshake as the user should see it, `seen` holding the key
@@ -2272,6 +2315,33 @@ impl Link {
 			Some(_) => error,
 		}
 	}
+}
+
+/// Derives `ways`, `raced` indices, and the parallel `early` relay lane index
+/// for `lanes`.
+fn layout_lanes(lanes: &[Lane]) -> (Vec<stencil_net::Way>, Vec<usize>, Option<usize>) {
+	// The spec's remembered direct address goes first, its relay lane
+	// (pushed right behind it) beside the race: never behind the other
+	// ways' lookups.
+	let early = (lanes.first().is_some_and(|lane| lane.remembered.is_some())
+		&& lanes
+			.get(1)
+			.is_some_and(|lane| matches!(lane.leg, Leg::Relay(..))))
+	.then_some(1);
+	let raced: Vec<usize> = (0..lanes.len()).filter(|&at| Some(at) != early).collect();
+	let ways = raced
+		.iter()
+		.map(|&at| {
+			let lane = &lanes[at];
+			match &lane.leg {
+				Leg::Direct(_) => {
+					stencil_net::Way::Direct { host: lane.spec.host.clone(), port: lane.spec.port }
+				},
+				Leg::Relay(..) => stencil_net::Way::Relay,
+			}
+		})
+		.collect();
+	(ways, raced, early)
 }
 
 /// An attempt's outcome as the user should see it: out of time after
@@ -3013,5 +3083,65 @@ mod tests {
 			.map_err(ConnectError::answer)
 			.expect_err("half a frame");
 		assert!(matches!(error, ConnectError::Unreachable(_)), "{error:?}");
+	}
+
+	#[test]
+	fn refresh_remembered_follows_disk_and_keeps_unchanged_lanes() {
+		let dir = tempfile::tempdir().expect("tmp");
+		let known_hosts = dir.path().join("known_hosts");
+		let id = NodeId::from_seed(&[7; 32]);
+		let spec: HostSpec = format!("alice@{id}").parse().expect("spec");
+		let options = Options { known_hosts: known_hosts.clone(), ..Options::default() };
+		let link_a = Link::new(&spec, &options, &KnownHosts::at(known_hosts.clone()));
+		let link_b = Link::new(&spec, &options, &KnownHosts::at(known_hosts));
+
+		let old_addr: SocketAddr = "192.168.1.10:8376".parse().expect("addr");
+		let new_addr: SocketAddr = "192.168.1.20:8376".parse().expect("addr");
+		addresses::remember(&link_a.memo, id, old_addr);
+
+		let mut dialer_a = link_a.dialer().expect("dialer_a");
+		let mut dialer_b = link_b.dialer().expect("dialer_b");
+		assert_eq!(dialer_a.lanes.len(), 2);
+		assert_eq!(dialer_a.lanes[0].remembered, Some((id, old_addr)));
+		assert_eq!(dialer_a.early, Some(1));
+		assert_eq!(dialer_b.lanes[0].remembered, Some((id, old_addr)));
+
+		// Calling `forget` updates shared process memory immediately so every
+		// link sharing `known_hosts` drops the stale lane on the next refresh.
+		link_a.forget(id);
+		link_a.refresh_remembered(&mut dialer_a);
+		link_b.refresh_remembered(&mut dialer_b);
+		assert_eq!(dialer_a.lanes.len(), 1);
+		assert_eq!(dialer_a.early, None);
+		assert!(matches!(dialer_a.ways.as_slice(), [stencil_net::Way::Relay]));
+		assert_eq!(dialer_b.lanes.len(), 1);
+		assert_eq!(dialer_b.early, None);
+
+		// Learning a new direct address picks it up immediately on reconnect.
+		addresses::remember_in_background(&link_a.memo, id, new_addr);
+		link_a.refresh_remembered(&mut dialer_a);
+		link_b.refresh_remembered(&mut dialer_b);
+		assert_eq!(dialer_a.lanes.len(), 2);
+		assert_eq!(dialer_a.lanes[0].remembered, Some((id, new_addr)));
+		assert_eq!(dialer_a.early, Some(1));
+		assert_eq!(dialer_b.lanes[0].remembered, Some((id, new_addr)));
+
+		// Refreshing when nothing changed preserves the existing lane (and its
+		// TLS session state) in place.
+		let before_seen = Arc::clone(&dialer_a.lanes[0].seen);
+		link_a.refresh_remembered(&mut dialer_a);
+		assert!(Arc::ptr_eq(&before_seen, &dialer_a.lanes[0].seen));
+
+		// Forgetting clears the direct lane cleanly and re-learning picks it up
+		// again.
+		addresses::forget(&link_a.memo, id);
+		link_a.refresh_remembered(&mut dialer_a);
+		assert_eq!(dialer_a.lanes.len(), 1);
+		assert_eq!(dialer_a.early, None);
+
+		addresses::remember(&link_a.memo, id, new_addr);
+		link_a.refresh_remembered(&mut dialer_a);
+		assert_eq!(dialer_a.lanes.len(), 2);
+		assert_eq!(dialer_a.lanes[0].remembered, Some((id, new_addr)));
 	}
 }

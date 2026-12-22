@@ -1,13 +1,17 @@
 //! The `stencil-gfx` renderer's glyph source over a [`FontSystem`]
 //! (feature `gfx`).
 
-use stencil_gfx::{GlyphImage, GlyphKey as AtlasKey};
+#[cfg(dwrite)]
+use stencil_color::Rgb8;
+use stencil_gfx::{GlyphFormat, GlyphImage, GlyphKey as AtlasKey};
 #[cfg(not(coretext))]
 use stencil_gfx::{GlyphScene, Scene};
 // CoreText draws SVG glyphs itself; the scenes serve the other backends.
 #[cfg(coretext)]
 use stencil_svg_gfx as _;
 
+#[cfg(dwrite)]
+use crate::GlyphMask;
 use crate::{FontSystem, GlyphBitmap, GlyphKey};
 
 /// Rasterizes the glyphs a renderer's atlas misses (`&mut fonts` is the
@@ -58,6 +62,11 @@ impl stencil_gfx::GlyphSource for FontSystem {
 	fn rasterize_batch(&mut self, jobs: &mut [(AtlasKey, Option<GlyphImage>)]) {
 		self.rasterize_batch_coretext(jobs);
 	}
+
+	#[cfg(dwrite)]
+	fn subpixel(&mut self, key: AtlasKey, ink: Rgb8) -> Option<AtlasKey> {
+		GlyphKey(key.0).subpixel(ink).map(|key| AtlasKey(key.0))
+	}
 }
 
 /// Maps an internal [`GlyphBitmap`] to the renderer-facing [`GlyphImage`].
@@ -70,13 +79,24 @@ fn glyph_image(key: GlyphKey, mut bitmap: GlyphBitmap) -> GlyphImage {
 		bitmap.data.truncate(len);
 		bitmap.color = false;
 	}
+	let format = if bitmap.color {
+		GlyphFormat::Color
+	} else {
+		cfg_select! {
+			dwrite => match key.mask() {
+				GlyphMask::Lcd { .. } => GlyphFormat::Lcd,
+				_ => GlyphFormat::Mask,
+			},
+			_ => GlyphFormat::Mask,
+		}
+	};
 	GlyphImage {
-		width:  bitmap.width,
+		width: bitmap.width,
 		height: bitmap.height,
-		left:   bitmap.left,
-		top:    bitmap.top,
-		data:   bitmap.data,
-		color:  bitmap.color,
+		left: bitmap.left,
+		top: bitmap.top,
+		data: bitmap.data,
+		format,
 	}
 }
 

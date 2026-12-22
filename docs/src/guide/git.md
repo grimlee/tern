@@ -14,6 +14,40 @@ three places:
 `git` commands typed in a shell also show as native views; see [command
 lenses](terminal.md#command-lenses).
 
+## GitHub
+
+GitHub blocks show a github.com repository's pull requests, issues and
+Actions runs natively, each with its list. Run **List pull requests**,
+**List issues** or **List Actions runs** from the palette ⌘K for the
+focused block's repository (its `upstream` remote, else `origin`), or click
+any github.com link to a pull request, issue, list or run: in a terminal,
+an agent chat, Markdown or a file. ⌥-click opens the link where web links
+open instead; Settings › General › Links › Open GitHub pages in Tern turns
+this off.
+
+- **Pull requests**: the conversation (description, comments, reviews with
+  their comments on the diff, commits and events), Commits, Checks and
+  Files changed, and the reviewers, assignees, labels, milestone, projects
+  and linked issues beside them. Comment, approve or request changes,
+  merge (squash, rebase or a merge commit, or auto-merge), mark ready or
+  convert to draft, close and reopen, edit the title, labels, assignees and
+  reviewers, and check the branch out in a new tab (when the block was
+  opened from a checkout of the repository).
+- **Issues**: the same conversation and facts; comment, close as completed
+  or not planned, reopen, edit the title.
+- **Actions**: runs by workflow, status, branch and actor; a run's jobs,
+  annotations and artifacts, each job's steps and logs. Re-run all or
+  failed jobs, re-run one job, or cancel a run.
+
+The toolbar goes Back and Forward (⌘[ and ⌘]), reloads (⌘R) and, in its
+corner, opens the page on GitHub in your browser. Pages that run (a run in
+progress, pending checks) refresh on their own.
+
+GitHub blocks talk to GitHub through the [GitHub CLI](https://cli.github.com)
+on this machine, as you: install it and sign in with `gh auth login` (a
+block that finds it signed out offers to). Phones and browser tabs open
+GitHub pages in the browser.
+
 ## Moving around
 
 In a git block or the Files pane's git tabs:

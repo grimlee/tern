@@ -16,1044 +16,1058 @@
 }
 
 @scope (.tn-procs) {
-:scope {
-	background: var(--bg-3);
-	container-type: inline-size;
-	container-name: processes;
-	position: relative;
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-	font-size: 12.5px;
-	color: var(--t2);
-	zoom: var(--tn-zoom, 1);
-}
-
-/* bar: meters · summary · spacer · filter · list/tree · interval · pause */
-.pr-bar-row {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	height: 64px;
-	padding: 0 8px 0 8px;
-	box-shadow: inset 0 -1px 0 var(--l1);
-	overflow: hidden;
-}
-/* CPU, memory and GPU as cards, CPU and GPU with their last minute traced
-   along the foot, memory with its bar */
-.pr-meters {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	flex: 0 1 auto;
-	min-width: 0;
-}
-.pr-m {
-	position: relative;
-	display: flex;
-	flex-direction: column;
-	flex: 0 1 168px;
-	min-width: 112px;
-	height: 48px;
-	padding: 6px 10px 0;
-	border-radius: 10px;
-	background-color: var(--fill-1);
-	box-shadow: inset 0 0 0 1px var(--l1);
-	overflow: hidden;
-	&.none {
-		display: none;
+	:scope {
+		background: var(--bg-3);
+		container-type: inline-size;
+		container-name: processes;
+		position: relative;
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		font-size: 12.5px;
+		color: var(--t2);
+		zoom: var(--tn-zoom, 1);
 	}
-}
-.pr-mh {
-	display: flex;
-	align-items: baseline;
-	gap: 6px;
-	min-width: 0;
-	white-space: nowrap;
-}
-.pr-mx {
-	flex: 0 1 auto;
-	min-width: 0;
-	font: 11.5px var(--sans);
-	font-variant-numeric: tabular-nums;
-	color: var(--t3);
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.pr-ml {
-	font-size: 11.5px;
-	color: var(--t3);
-}
-/* the CPU and GPU values roll their changed digits with each sample, up or
-   down with the share: their text is the number, the % is content. Memory
-   (`98 GB of 128 GB`, units that change) snaps. */
-.pr-mv {
-	flex: none;
-	font: 500 12px var(--sans);
-	color: var(--t1);
-	font-variant-numeric: tabular-nums;
-	min-width: 30px;
-	.pr-m.memory & {
+
+	/* bar: meters · summary · spacer · filter · list/tree · interval · pause */
+	.pr-bar-row {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		height: 64px;
+		padding: 0 8px 0 8px;
+		box-shadow: inset 0 -1px 0 var(--l1);
+		overflow: hidden;
+	}
+	/* CPU, memory and GPU as cards, CPU and GPU with their last minute traced
+   along the foot, memory with its bar */
+	.pr-meters {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex: 0 1 auto;
 		min-width: 0;
 	}
-	.pr-m.cpu &,
-	.pr-m.gpu & {
-		font-size: 14px;
-		font-weight: 550;
-		-stencil-text-effect: numeric;
-		-stencil-text-offset: 0 7px;
-		-stencil-text-blur: 2px;
-		-stencil-text-duration: 240ms;
-		&::after {
-			content: '%';
+	.pr-m {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		flex: 0 1 168px;
+		min-width: 112px;
+		height: 48px;
+		padding: 6px 10px 0;
+		border-radius: 10px;
+		background-color: var(--fill-1);
+		box-shadow: inset 0 0 0 1px var(--l1);
+		overflow: hidden;
+		&.none {
+			display: none;
 		}
 	}
-}
-.pr-trace {
-	position: absolute;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	width: 100%;
-	height: 26px;
-	.pr-m.cpu & {
-		color: var(--accent-ink);
+	.pr-mh {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+		min-width: 0;
+		white-space: nowrap;
 	}
-	.pr-m.gpu & {
-		color: var(--accent-ink);
+	.pr-mx {
+		flex: 0 1 auto;
+		min-width: 0;
+		font: 11.5px var(--sans);
+		font-variant-numeric: tabular-nums;
+		color: var(--t3);
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
-}
-.pr-bar {
-	position: absolute;
-	left: 10px;
-	right: 10px;
-	bottom: 10px;
-	width: auto;
-	height: 6px;
-	border-radius: 3px;
-	background: var(--fill-3);
-	overflow: hidden;
-	flex: none;
-	> .kit-meter-fill {
+	.pr-ml {
+		font-size: 11.5px;
+		color: var(--t3);
+	}
+	/* the CPU and GPU values roll their changed digits with each sample, up or
+   down with the share: their text is the number, the % is content. Memory
+   (`98 GB of 128 GB`, units that change) snaps. */
+	.pr-mv {
+		flex: none;
+		font: 500 12px var(--sans);
+		color: var(--t1);
+		font-variant-numeric: tabular-nums;
+		min-width: 30px;
+		.pr-m.memory & {
+			min-width: 0;
+		}
+		.pr-m.cpu &,
+		.pr-m.gpu & {
+			font-size: 14px;
+			font-weight: 550;
+			-stencil-text-effect: numeric;
+			-stencil-text-offset: 0 7px;
+			-stencil-text-blur: 2px;
+			-stencil-text-duration: 240ms;
+			&::after {
+				content: '%';
+			}
+		}
+	}
+	.pr-trace {
 		position: absolute;
 		left: 0;
-		top: 0;
-		bottom: 0;
 		right: 0;
-		border-radius: 3px;
-		background: var(--accent);
-		clip-path: inset(0 calc((1 - var(--v, 0)) * 100%) 0 0 round 3px);
-		transition: clip-path var(--spring, spring(500ms, 0));
+		bottom: 0;
+		width: 100%;
+		height: 26px;
+		.pr-m.cpu & {
+			color: var(--accent-ink);
+		}
+		.pr-m.gpu & {
+			color: var(--accent-ink);
+		}
 	}
-}
-.pr-m.memory.high .pr-bar > .kit-meter-fill {
-	background: var(--warn-mark, var(--warn));
-}
-/* no history to trace yet (.still, with the share in --p): the CPU and GPU cards show where they
-   stand as memory's bar does, so the row is three of one thing; the trace takes the foot once two
-   samples give it width (the phone's taller cards keep their own foot) */
-.tn-procs:not(.ph) .pr-m {
-	&.cpu::before,
-	&.gpu::before,
-	&.cpu::after,
-	&.gpu::after {
-		content: '';
+	.pr-bar {
 		position: absolute;
 		left: 10px;
 		right: 10px;
 		bottom: 10px;
+		width: auto;
 		height: 6px;
 		border-radius: 3px;
 		background: var(--fill-3);
-		opacity: 0;
-		pointer-events: none;
-		transition: opacity 0.15s var(--ease);
-	}
-	&.cpu::after,
-	&.gpu::after {
-		background: var(--accent);
-		clip-path: inset(0 calc(100% - var(--p, 0%)) 0 0 round 3px);
-	}
-	&.still::before,
-	&.still::after {
-		opacity: 1;
-		transition: none;
-	}
-	.pr-trace {
-		transition: opacity 0.3s var(--ease);
-	}
-	&.still .pr-trace {
-		opacity: 0;
-		transition: none;
-	}
-}
-.pr-sum {
-	flex: 0 1 auto;
-	min-width: 0;
-	font: 11.5px var(--sans);
-	color: var(--t3);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	font-variant-numeric: tabular-nums;
-}
-.pr-sp {
-	flex: 1 1 0;
-	min-width: 0;
-}
-.pr-modes {
-	flex: none;
-	display: flex;
-	.seg.mode-seg {
-		height: 26px;
-		margin-right: 0;
-	}
-	.mode-seg button {
-		height: 22px;
-		padding: 0 9px;
-		font-size: 12px;
-	}
-}
-.pr-speed {
-	flex: none;
-	font: 11.5px var(--sans);
-	font-variant-numeric: tabular-nums;
-	color: var(--t3);
-}
-.pr-pause {
-	flex: none;
-	&.on {
-		color: var(--accent-ink);
-		background: var(--accent-tint);
-	}
-}
-
-/* headers */
-.pr-head {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	height: 26px;
-	padding: 0 10px;
-	box-shadow: inset 0 -1px 0 var(--l1);
-}
-.pr-h {
-	flex: none;
-	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	gap: 3px;
-	height: 100%;
-	padding: 0;
-	border: 0;
-	background: none;
-	font-size: 11.5px;
-	color: var(--t3);
-	white-space: nowrap;
-	transition: color 0.15s var(--ease);
-	.ico {
-		width: 10px;
-		height: 10px;
+		overflow: hidden;
 		flex: none;
-		opacity: 0;
-		transition:
-			transform 0.2s var(--out),
-			opacity 0.15s var(--ease);
+		> .kit-meter-fill {
+			position: absolute;
+			left: 0;
+			top: 0;
+			bottom: 0;
+			right: 0;
+			border-radius: 3px;
+			background: var(--accent);
+			clip-path: inset(0 calc((1 - var(--v, 0)) * 100%) 0 0 round 3px);
+			transition: clip-path var(--spring, spring(500ms, 0));
+		}
 	}
-	&:hover {
-		color: var(--t1);
-		transition: color 0s;
+	.pr-m.memory.high .pr-bar > .kit-meter-fill {
+		background: var(--warn-mark, var(--warn));
 	}
-	&.on {
-		color: var(--t1);
-		font-weight: 500;
-		.ico {
+	/* no history to trace yet (.still, with the share in --p): the CPU and GPU cards show where they
+   stand as memory's bar does, so the row is three of one thing; the trace takes the foot once two
+   samples give it width (the phone's taller cards keep their own foot) */
+	.tn-procs:not(.ph) .pr-m {
+		&.cpu::before,
+		&.gpu::before,
+		&.cpu::after,
+		&.gpu::after {
+			content: '';
+			position: absolute;
+			left: 10px;
+			right: 10px;
+			bottom: 10px;
+			height: 6px;
+			border-radius: 3px;
+			background: var(--fill-3);
+			opacity: 0;
+			pointer-events: none;
+			transition: opacity 0.15s var(--ease);
+		}
+		&.cpu::after,
+		&.gpu::after {
+			background: var(--accent);
+			clip-path: inset(0 calc(100% - var(--p, 0%)) 0 0 round 3px);
+		}
+		&.still::before,
+		&.still::after {
 			opacity: 1;
+			transition: none;
+		}
+		.pr-trace {
+			transition: opacity 0.3s var(--ease);
+		}
+		&.still .pr-trace {
+			opacity: 0;
+			transition: none;
 		}
 	}
-	&.up .ico {
-		transform: rotate(180deg);
-	}
-	/* over the top level's names: past the chevron (tree), glyph and gaps */
-	&.name {
-		flex: 1;
+	.pr-sum {
+		flex: 0 1 auto;
 		min-width: 0;
-		justify-content: flex-start;
-		padding-left: 38px;
-		.tn-procs.flat & {
-			padding-left: 21px;
-		}
+		font: 11.5px var(--sans);
+		color: var(--t3);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		font-variant-numeric: tabular-nums;
 	}
-	&.user {
-		justify-content: flex-start;
+	.pr-sp {
+		flex: 1 1 0;
+		min-width: 0;
 	}
-}
-
-/* table */
-.pr-table {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-}
-.pr-list {
-	flex: 1;
-	min-height: 0;
-	position: relative;
-	overflow: auto;
-	outline: none;
-	&:focus,
-	&:focus-visible {
-		outline: none;
-		box-shadow: none;
-	}
-}
-/* the indent is the chevron's margin (`--depth` levels, per row), not kit's `--d` padding; the hover plate and the
-   selection (the tint and bar on .on::before) are the kit row's */
-.pr-row {
-	gap: 7px;
-	padding: 0 10px;
-	cursor: default;
-	background-position: 17px 0;
-	background-size: calc(var(--depth, 0) * 14px) 100%;
-	.tw {
-		margin-left: calc(var(--depth, 0) * 14px);
-	}
-	.lbl {
+	.pr-modes {
+		flex: none;
 		display: flex;
-		align-items: baseline;
-		min-width: 0;
+		.seg.mode-seg {
+			height: 26px;
+			margin-right: 0;
+		}
+		.mode-seg button {
+			height: 22px;
+			padding: 0 9px;
+			font-size: 12px;
+		}
 	}
-}
-.pr-n {
-	flex: none;
-	max-width: 100%;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	color: var(--t1);
-}
-.pr-a {
-	flex: 1;
-	min-width: 0;
-	margin-left: 7px;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	font: 11px var(--sans);
-	color: var(--t4);
-}
-.pr-ic {
-	display: inline-flex;
-	flex: none;
-	width: 14px;
-	height: 14px;
-	.ico {
-		width: 14px;
-		height: 14px;
-	}
-}
-.pr-row.leaf .tw {
-	visibility: hidden;
-}
-.tn-procs.flat {
-	.pr-row .tw {
-		display: none;
-	}
-	.pr-row {
-		background-image: none;
-	}
-}
-.pr-row {
-	&.own .pr-n {
-		color: var(--accent-ink);
-	}
-	&.stop .pr-n,
-	&.zombie .pr-n {
-		color: var(--t4);
-		font-style: italic;
-	}
-	.pr-list:focus &.cur {
-		background-color: var(--row-cur);
-	}
-}
-
-/* cells (and their headers): fixed widths, numbers right-aligned, tabular */
-.pr-c {
-	position: relative;
-	flex: none;
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-	text-align: right;
-	font: 11.5px var(--sans);
-	font-variant-numeric: tabular-nums;
-	color: var(--t2);
-	&.user {
-		text-align: left;
-		font: 12px var(--sans);
+	.pr-speed {
+		flex: none;
+		font: 11.5px var(--sans);
+		font-variant-numeric: tabular-nums;
 		color: var(--t3);
 	}
-	&.pid,
-	&.threads {
-		color: var(--t3);
+	.pr-pause {
+		flex: none;
+		&.on {
+			color: var(--accent-ink);
+			background: var(--accent-tint);
+		}
 	}
-}
-.pr-c.pid,
-.pr-h.pid {
-	width: 60px;
-}
-.pr-c.user,
-.pr-h.user {
-	width: 80px;
-}
-.pr-c.cpu,
-.pr-h.cpu {
-	width: 62px;
-}
-.pr-c.memory,
-.pr-h.memory {
-	width: 72px;
-}
-.pr-c.gpu,
-.pr-h.gpu {
-	width: 56px;
-}
-.pr-c.threads,
-.pr-h.threads {
-	width: 56px;
-}
-.pr-c.disk,
-.pr-h.disk {
-	width: 80px;
-}
-/* CPU and memory carry a bar of their share behind the number */
-.pr-c {
-	&.cpu::before,
-	&.memory::before {
-		content: '';
-		position: absolute;
-		right: 0;
-		top: 5px;
-		bottom: 5px;
-		width: var(--p, 0%);
-		border-radius: 3px;
-		background: var(--accent-tint);
-	}
-	&.memory::before {
-		background: var(--accent-tint);
-	}
-}
 
-/* narrow panes drop columns, tiny ones (a picture in picture) the extras */
-@container processes (max-width: 679.99px) {
-	.pr-c.user, .pr-h.user, .pr-c.threads, .pr-h.threads,
-	.pr-c.disk, .pr-h.disk, .pr-sum, .pr-speed {
-		display: none;
-	}
-}
-@container processes (max-width: 479.99px) {
-	.pr-c.pid, .pr-h.pid, .pr-c.gpu, .pr-h.gpu, .pr-m.memory, .pr-m.gpu,
-	.pr-modes, .pr-pause, .pr-a {
-		display: none;
-	}
-}
-
-/* loading, empty and unavailable states over the table */
-.pr-note {
-	display: none;
-	.tn-procs.noted & {
-		position: absolute;
-		left: 0;
-		right: 0;
-		top: 0;
-		bottom: 0;
+	/* headers */
+	.pr-head {
+		flex: none;
 		display: flex;
 		align-items: center;
-		justify-content: center;
-		padding: 0 24px;
-		text-align: center;
-		font-size: 13px;
-		color: var(--t3);
-		pointer-events: none;
+		gap: 7px;
+		height: 26px;
+		padding: 0 10px;
+		box-shadow: inset 0 -1px 0 var(--l1);
 	}
-}
-
-/* the filter: a glass pill over the table's bottom-right corner, popped up
-   by typing in the table (or ⌘F, /), gone once cleared */
-.pr-find {
-	position: absolute;
-	right: 12px;
-	bottom: 12px;
-	z-index: 3;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	width: 240px;
-	max-width: calc(100% - 24px);
-	height: 32px;
-	padding: 0 4px 0 10px;
-	border-radius: var(--ctl-r);
-	background: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	box-shadow: var(--pop-shadow);
-	color: var(--t3);
-	opacity: 0;
-	pointer-events: none;
-	/* typed up, so it is there on the key; cleared, it fades */
-	transition: opacity 0.12s var(--ease);
-	&.on {
-		opacity: 1;
-		pointer-events: auto;
-		transition: none;
-	}
-	.ico {
-		width: 13px;
-		height: 13px;
+	.pr-h {
 		flex: none;
-	}
-	input {
-		flex: 1;
-		min-width: 0;
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 3px;
 		height: 100%;
 		padding: 0;
 		border: 0;
 		background: none;
-		outline: none;
-		font-size: 12.5px;
-		color: var(--t1);
-	}
-}
-.pr-count {
-	flex: none;
-	font: 11px var(--sans);
-	color: var(--t4);
-	font-variant-numeric: tabular-nums;
-	-stencil-text-effect: numeric;
-	-stencil-text-offset: 0 7px;
-	-stencil-text-blur: 2px;
-	-stencil-text-duration: 200ms;
-}
-
-/* the selection's details */
-.pr-foot {
-	flex: none;
-	display: none;
-	align-items: center;
-	gap: 8px;
-	min-height: 50px;
-	padding: 7px 8px 7px 12px;
-	box-shadow: inset 0 1px 0 var(--l1);
-	&.on {
-		display: flex;
-	}
-}
-.pr-fic {
-	display: inline-flex;
-	flex: none;
-	width: 30px;
-	height: 30px;
-	border-radius: 23%;
-	box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 16%), rgb(0 0 0 / 55%));
-	.ico {
-		width: 30px;
-		height: 30px;
-	}
-}
-.pr-fmain {
-	flex: 1;
-	min-width: 0;
-}
-.pr-ft {
-	display: flex;
-	align-items: baseline;
-	gap: 8px;
-	min-width: 0;
-	white-space: nowrap;
-	overflow: hidden;
-}
-.pr-fn {
-	flex: none;
-	max-width: 50%;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	font-size: 13px;
-	font-weight: 550;
-	color: var(--t1);
-}
-.pr-ff {
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	font: 11.5px var(--sans);
-	color: var(--t3);
-}
-.pr-fcmd {
-	margin-top: 2px;
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-	font: 11.5px var(--sans);
-	color: var(--t2);
-	user-select: text;
-}
-.pr-foot .btn {
-	flex: none;
-	&.none {
-		display: none;
-	}
-	/* Force Quit rests as quiet as Quit; under the pointer it says what it is in --bad ink on that
-	   ink's tint, never a filled button */
-	&.pr-danger:hover {
-		color: var(--bad-ink);
-		background: var(--bad-tint);
-	}
-}
-@container processes (max-width: 479.99px) {
-	.pr-foot.on { display: none; }
-}
-
-/* the phone's chips and helper lines (`.tn-procs.ph` below) */
-.pr-chips,
-.pr-sub {
-	display: none;
-}
-
-/* the phone (`.tn-procs.ph`, the phone shell): meter cards that sort, Filter /
-   sort / Tree / List chips, 50px rows with 44px disclosures, swipe-left Quit
-   and Force, and the pushed process page. The action pill (block-pill.css)
-   carries Pause, the interval and "Updated live". */
-.tn-procs.ph {
-	& {
-		font-size: var(--tp-text, 15px);
-		> .bp {
-			z-index: 6;
-		}
-	}
-	/* meters: three cards */
-	.pr-bar-row {
-		height: auto;
-		padding: 10px 12px 4px;
-		box-shadow: none;
-	}
-	.pr-meters {
-		flex: 1;
-		display: grid;
-		grid-template-columns: 1fr 1fr 1fr;
-		gap: 8px;
-	}
-	.pr-m {
-		height: 76px;
-		min-width: 0;
-		padding: 10px 12px 0;
-		border-radius: 14px;
-		&.none {
-			display: flex;
-			opacity: 0.5;
-		}
-	}
-	/* the desktop's narrow pane drops Memory and GPU; the phone keeps all three */
-	.pr-m.memory,
-	.pr-m.gpu {
-		display: flex;
-	}
-	.pr-mh {
-		flex-wrap: wrap;
-		row-gap: 2px;
-	}
-	.pr-ml {
-		flex-basis: 100%;
-		font-size: var(--tp-meta, 13px);
-	}
-	.pr-mv {
-		font: 500 20px/24px var(--sans);
-		font-variant-numeric: tabular-nums;
-		min-width: 0;
-	}
-	/* `of 128 GB` would wrap onto the bar; the bar says how full it is */
-	.pr-mx {
-		display: none;
-	}
-	.pr-trace {
-		height: 30px;
-	}
-	.pr-bar {
-		left: 12px;
-		right: 12px;
-		bottom: 14px;
-	}
-	.pr-sum,
-	.pr-sp,
-	.pr-modes,
-	.pr-speed,
-	.pr-pause,
-	.pr-head,
-	.pr-foot,
-	.pr-foot.on {
-		display: none;
-	}
-
-	/* chips */
-	.pr-chips {
-		display: block;
-		flex: none;
-		padding: 6px 12px 8px;
-	}
-	.pr-chrow {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
-	.pr-chsp {
-		flex: 1;
-	}
-	.pr-chip {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		height: 32px;
-		min-width: 44px;
-		max-width: 150px;
-		padding: 0 12px;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--fill-2);
-		font: 400 14px / 20px var(--sans);
-		color: var(--t1);
+		font-size: 11.5px;
+		color: var(--t3);
+		white-space: nowrap;
+		transition: color 0.15s var(--ease);
 		.ico {
+			width: 10px;
+			height: 10px;
 			flex: none;
-			width: 16px;
-			height: 16px;
-			color: var(--t2);
+			opacity: 0;
+			transition:
+				transform 0.2s var(--out),
+				opacity 0.15s var(--ease);
+		}
+		&:hover {
+			color: var(--t1);
+			transition: color 0s;
 		}
 		&.on {
-			background-color: var(--accent-tint);
-			color: var(--accent-ink);
+			color: var(--t1);
+			font-weight: 500;
 			.ico {
-				color: var(--accent-ink);
+				opacity: 1;
 			}
 		}
-		&[hidden] {
-			display: none;
+		&.up .ico {
+			transform: rotate(180deg);
 		}
-	}
-	.pr-chl {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.pr-chip-x {
-		width: 40px;
-		padding: 0;
-		justify-content: center;
-		margin-left: -4px;
-	}
-	/* an unselected mode chip shows its icon alone */
-	.pr-mode:not(.on) {
-		width: 44px;
-		padding: 0;
-		justify-content: center;
-		.pr-chl {
-			display: none;
+		/* over the top level's names: past the chevron (tree), glyph and gaps */
+		&.name {
+			flex: 1;
+			min-width: 0;
+			justify-content: flex-start;
+			padding-left: 38px;
+			.tn-procs.flat & {
+				padding-left: 21px;
+			}
+		}
+		&.user {
+			justify-content: flex-start;
 		}
 	}
 
-	/* the filter field shows over the chips while it takes the keyboard */
-	.pr-find {
-		top: 4px;
-		bottom: auto;
-		left: 12px;
-		right: 12px;
-		width: auto;
-		max-width: none;
-		height: 44px;
-		&.on:not(.typing) {
-			opacity: 0;
-			pointer-events: none;
-		}
-		input {
-			font-size: 16px;
-		}
-	}
+	/* table */
 	.pr-table {
-		margin: 0 12px;
-		border-radius: 14px;
-		overflow: hidden;
-		box-shadow: inset 0 0 0 1px var(--l1);
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
 	}
-
-	/* rows: 50px, a 44px disclosure, an app icon, the name over its helpers */
 	.pr-list {
-		overflow-x: hidden;
-		padding-bottom: var(--bp-clear);
-		/* a row revealed (the selection, a swipe) stops above the pill */
-		scroll-padding-bottom: var(--bp-clear);
-		touch-action: pan-y;
+		flex: 1;
+		min-height: 0;
+		position: relative;
+		overflow: auto;
+		outline: none;
+		&:focus,
+		&:focus-visible {
+			outline: none;
+			box-shadow: none;
+		}
 	}
+	/* the indent is the chevron's margin (`--depth` levels, per row), not kit's `--d` padding; the hover plate and the
+   selection (the tint and bar on .on::before) are the kit row's */
 	.pr-row {
-		height: 50px;
-		gap: 10px;
-		padding: 0 12px 0 0;
-		background-image: none;
-		box-shadow: inset 0 -1px 0 var(--l1);
-		touch-action: pan-y;
-		overflow: visible;
-		transition: color 0.2s var(--ease);
+		gap: 7px;
+		padding: 0 10px;
+		cursor: default;
+		background-position: 17px 0;
+		background-size: calc(var(--depth, 0) * 14px) 100%;
 		.tw {
-			flex: none;
-			box-sizing: content-box;
-			width: 14px;
-			height: 14px;
-			padding: 0 8px 0 14px;
-			margin-left: calc(var(--depth, 0) * 20px);
-			color: var(--t3);
+			margin-left: calc(var(--depth, 0) * 14px);
 		}
 		.lbl {
-			flex: 1;
-			flex-direction: column;
-			align-items: flex-start;
-			justify-content: center;
-			gap: 1px;
+			display: flex;
+			align-items: baseline;
+			min-width: 0;
 		}
-		&.on {
-			background-color: var(--row-cur);
-			box-shadow: inset 0 -1px 0 var(--l1);
-		}
-		/* the native swipe (ui.swipe): the row follows the finger left,
-		   Quit and Force come out from under its trailing edge */
-		translate: var(--swipe-x, 0px) 0;
 	}
-	&.flat .pr-row {
-		padding-left: 14px;
+	.pr-n {
+		flex: none;
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		color: var(--t1);
+	}
+	.pr-a {
+		flex: 1;
+		min-width: 0;
+		margin-left: 7px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		font: 11px var(--sans);
+		color: var(--t4);
 	}
 	.pr-ic {
+		display: inline-flex;
+		flex: none;
+		width: 14px;
+		height: 14px;
+		.ico {
+			width: 14px;
+			height: 14px;
+		}
+	}
+	.pr-row.leaf .tw {
+		visibility: hidden;
+	}
+	.tn-procs.flat {
+		.pr-row .tw {
+			display: none;
+		}
+		.pr-row {
+			background-image: none;
+		}
+	}
+	.pr-row {
+		&.own .pr-n {
+			color: var(--accent-ink);
+		}
+		&.stop .pr-n,
+		&.zombie .pr-n {
+			color: var(--t4);
+			font-style: italic;
+		}
+		.pr-list:focus &.cur {
+			background-color: var(--row-cur);
+		}
+	}
+
+	/* cells (and their headers): fixed widths, numbers right-aligned, tabular */
+	.pr-c {
+		position: relative;
+		flex: none;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		text-align: right;
+		font: 11.5px var(--sans);
+		font-variant-numeric: tabular-nums;
+		color: var(--t2);
+		&.user {
+			text-align: left;
+			font: 12px var(--sans);
+			color: var(--t3);
+		}
+		&.pid,
+		&.threads {
+			color: var(--t3);
+		}
+	}
+	.pr-c.pid,
+	.pr-h.pid {
+		width: 60px;
+	}
+	.pr-c.user,
+	.pr-h.user {
+		width: 80px;
+	}
+	.pr-c.cpu,
+	.pr-h.cpu {
+		width: 62px;
+	}
+	.pr-c.memory,
+	.pr-h.memory {
+		width: 72px;
+	}
+	.pr-c.gpu,
+	.pr-h.gpu {
+		width: 56px;
+	}
+	.pr-c.threads,
+	.pr-h.threads {
+		width: 56px;
+	}
+	.pr-c.disk,
+	.pr-h.disk {
+		width: 80px;
+	}
+	/* CPU and memory carry a bar of their share behind the number */
+	.pr-c {
+		&.cpu::before,
+		&.memory::before {
+			content: '';
+			position: absolute;
+			right: 0;
+			top: 5px;
+			bottom: 5px;
+			width: var(--p, 0%);
+			border-radius: 3px;
+			background: var(--accent-tint);
+		}
+		&.memory::before {
+			background: var(--accent-tint);
+		}
+	}
+
+	/* narrow panes drop columns, tiny ones (a picture in picture) the extras */
+	@container processes (max-width: 679.99px) {
+		.pr-c.user,
+		.pr-h.user,
+		.pr-c.threads,
+		.pr-h.threads,
+		.pr-c.disk,
+		.pr-h.disk,
+		.pr-sum,
+		.pr-speed {
+			display: none;
+		}
+	}
+	@container processes (max-width: 479.99px) {
+		.pr-c.pid,
+		.pr-h.pid,
+		.pr-c.gpu,
+		.pr-h.gpu,
+		.pr-m.memory,
+		.pr-m.gpu,
+		.pr-modes,
+		.pr-pause,
+		.pr-a {
+			display: none;
+		}
+	}
+
+	/* loading, empty and unavailable states over the table */
+	.pr-note {
+		display: none;
+		.tn-procs.noted & {
+			position: absolute;
+			left: 0;
+			right: 0;
+			top: 0;
+			bottom: 0;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			padding: 0 24px;
+			text-align: center;
+			font-size: 13px;
+			color: var(--t3);
+			pointer-events: none;
+		}
+	}
+
+	/* the filter: a glass pill over the table's bottom-right corner, popped up
+   by typing in the table (or ⌘F, /), gone once cleared */
+	.pr-find {
+		position: absolute;
+		right: 12px;
+		bottom: 12px;
+		z-index: 3;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		width: 240px;
+		max-width: calc(100% - 24px);
+		height: 32px;
+		padding: 0 4px 0 10px;
+		border-radius: var(--ctl-r);
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--pop-shadow);
+		color: var(--t3);
+		opacity: 0;
+		pointer-events: none;
+		/* typed up, so it is there on the key; cleared, it fades */
+		transition: opacity 0.12s var(--ease);
+		&.on {
+			opacity: 1;
+			pointer-events: auto;
+			transition: none;
+		}
+		.ico {
+			width: 13px;
+			height: 13px;
+			flex: none;
+		}
+		input {
+			flex: 1;
+			min-width: 0;
+			height: 100%;
+			padding: 0;
+			border: 0;
+			background: none;
+			outline: none;
+			font-size: 12.5px;
+			color: var(--t1);
+		}
+	}
+	.pr-count {
+		flex: none;
+		font: 11px var(--sans);
+		color: var(--t4);
+		font-variant-numeric: tabular-nums;
+		-stencil-text-effect: numeric;
+		-stencil-text-offset: 0 7px;
+		-stencil-text-blur: 2px;
+		-stencil-text-duration: 200ms;
+	}
+
+	/* the selection's details */
+	.pr-foot {
+		flex: none;
+		display: none;
+		align-items: center;
+		gap: 8px;
+		min-height: 50px;
+		padding: 7px 8px 7px 12px;
+		box-shadow: inset 0 1px 0 var(--l1);
+		&.on {
+			display: flex;
+		}
+	}
+	.pr-fic {
+		display: inline-flex;
+		flex: none;
 		width: 30px;
 		height: 30px;
+		border-radius: 23%;
+		box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 16%), rgb(0 0 0 / 55%));
 		.ico {
 			width: 30px;
 			height: 30px;
 		}
 	}
-	.pr-n {
-		font-size: 16px;
-		line-height: 20px;
+	.pr-fmain {
+		flex: 1;
+		min-width: 0;
 	}
-	.pr-a {
-		display: none;
+	.pr-ft {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		min-width: 0;
+		white-space: nowrap;
+		overflow: hidden;
 	}
-	.pr-sub {
-		display: block;
-		font: 400 var(--tp-meta, 13px) / 16px var(--sans);
+	.pr-fn {
+		flex: none;
+		max-width: 50%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		font-size: 13px;
+		font-weight: 550;
+		color: var(--t1);
+	}
+	.pr-ff {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		font: 11.5px var(--sans);
 		color: var(--t3);
 	}
-	.pr-c {
-		display: none;
-		&.cpu,
-		&.memory {
-			display: block;
-			font-size: 14px;
+	.pr-fcmd {
+		margin-top: 2px;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		font: 11.5px var(--sans);
+		color: var(--t2);
+		user-select: text;
+	}
+	.pr-foot .btn {
+		flex: none;
+		&.none {
+			display: none;
 		}
-		&.cpu {
-			width: 44px;
-			color: var(--t3);
+		/* Force Quit rests as quiet as Quit; under the pointer it says what it is in --bad ink on that
+	   ink's tint, never a filled button */
+		&.pr-danger:hover {
+			color: var(--bad-ink);
+			background: var(--bad-tint);
 		}
-		&.memory {
-			width: 72px;
-			color: var(--t1);
-		}
-		&::before {
+	}
+	@container processes (max-width: 479.99px) {
+		.pr-foot.on {
 			display: none;
 		}
 	}
 
-	/* swipe: Quit and Force come out from under the row's trailing edge */
-	.pr-swl {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		left: 100%;
-		width: 160px;
-		display: flex;
-		button {
+	/* the phone's chips and helper lines (`.tn-procs.ph` below) */
+	.pr-chips,
+	.pr-sub {
+		display: none;
+	}
+
+	/* the phone (`.tn-procs.ph`, the phone shell): meter cards that sort, Filter /
+   sort / Tree / List chips, 50px rows with 44px disclosures, swipe-left Quit
+   and Force, and the pushed process page. The action pill (block-pill.css)
+   carries Pause, the interval and "Updated live". */
+	.tn-procs.ph {
+		& {
+			font-size: var(--tp-text, 15px);
+			> .bp {
+				z-index: 6;
+			}
+		}
+		/* meters: three cards */
+		.pr-bar-row {
+			height: auto;
+			padding: 10px 12px 4px;
+			box-shadow: none;
+		}
+		.pr-meters {
 			flex: 1;
+			display: grid;
+			grid-template-columns: 1fr 1fr 1fr;
+			gap: 8px;
+		}
+		.pr-m {
+			height: 76px;
+			min-width: 0;
+			padding: 10px 12px 0;
+			border-radius: 14px;
+			&.none {
+				display: flex;
+				opacity: 0.5;
+			}
+		}
+		/* the desktop's narrow pane drops Memory and GPU; the phone keeps all three */
+		.pr-m.memory,
+		.pr-m.gpu {
+			display: flex;
+		}
+		.pr-mh {
+			flex-wrap: wrap;
+			row-gap: 2px;
+		}
+		.pr-ml {
+			flex-basis: 100%;
+			font-size: var(--tp-meta, 13px);
+		}
+		.pr-mv {
+			font: 500 20px/24px var(--sans);
+			font-variant-numeric: tabular-nums;
+			min-width: 0;
+		}
+		/* `of 128 GB` would wrap onto the bar; the bar says how full it is */
+		.pr-mx {
+			display: none;
+		}
+		.pr-trace {
+			height: 30px;
+		}
+		.pr-bar {
+			left: 12px;
+			right: 12px;
+			bottom: 14px;
+		}
+		.pr-sum,
+		.pr-sp,
+		.pr-modes,
+		.pr-speed,
+		.pr-pause,
+		.pr-head,
+		.pr-foot,
+		.pr-foot.on {
+			display: none;
+		}
+
+		/* chips */
+		.pr-chips {
+			display: block;
+			flex: none;
+			padding: 6px 12px 8px;
+		}
+		.pr-chrow {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+		}
+		.pr-chsp {
+			flex: 1;
+		}
+		.pr-chip {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			height: 32px;
+			min-width: 44px;
+			max-width: 150px;
+			padding: 0 12px;
+			border-radius: var(--ctl-r-touch);
+			background-color: var(--fill-2);
+			font: 400 14px / 20px var(--sans);
+			color: var(--t1);
+			.ico {
+				flex: none;
+				width: 16px;
+				height: 16px;
+				color: var(--t2);
+			}
+			&.on {
+				background-color: var(--accent-tint);
+				color: var(--accent-ink);
+				.ico {
+					color: var(--accent-ink);
+				}
+			}
+			&[hidden] {
+				display: none;
+			}
+		}
+		.pr-chl {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		.pr-chip-x {
+			width: 40px;
+			padding: 0;
+			justify-content: center;
+			margin-left: -4px;
+		}
+		/* an unselected mode chip shows its icon alone */
+		.pr-mode:not(.on) {
+			width: 44px;
+			padding: 0;
+			justify-content: center;
+			.pr-chl {
+				display: none;
+			}
+		}
+
+		/* the filter field shows over the chips while it takes the keyboard */
+		.pr-find {
+			top: 4px;
+			bottom: auto;
+			left: 12px;
+			right: 12px;
+			width: auto;
+			max-width: none;
+			height: 44px;
+			&.on:not(.typing) {
+				opacity: 0;
+				pointer-events: none;
+			}
+			input {
+				font-size: 16px;
+			}
+		}
+		.pr-table {
+			margin: 0 12px;
+			border-radius: 14px;
+			overflow: hidden;
+			box-shadow: inset 0 0 0 1px var(--l1);
+		}
+
+		/* rows: 50px, a 44px disclosure, an app icon, the name over its helpers */
+		.pr-list {
+			overflow-x: hidden;
+			padding-bottom: var(--bp-clear);
+			/* a row revealed (the selection, a swipe) stops above the pill */
+			scroll-padding-bottom: var(--bp-clear);
+			touch-action: pan-y;
+		}
+		.pr-row {
+			height: 50px;
+			gap: 10px;
+			padding: 0 12px 0 0;
+			background-image: none;
+			box-shadow: inset 0 -1px 0 var(--l1);
+			touch-action: pan-y;
+			overflow: visible;
+			transition: color 0.2s var(--ease);
+			.tw {
+				flex: none;
+				box-sizing: content-box;
+				width: 14px;
+				height: 14px;
+				padding: 0 8px 0 14px;
+				margin-left: calc(var(--depth, 0) * 20px);
+				color: var(--t3);
+			}
+			.lbl {
+				flex: 1;
+				flex-direction: column;
+				align-items: flex-start;
+				justify-content: center;
+				gap: 1px;
+			}
+			&.on {
+				background-color: var(--row-cur);
+				box-shadow: inset 0 -1px 0 var(--l1);
+			}
+			/* the native swipe (ui.swipe): the row follows the finger left,
+		   Quit and Force come out from under its trailing edge */
+			translate: var(--swipe-x, 0px) 0;
+		}
+		&.flat .pr-row {
+			padding-left: 14px;
+		}
+		.pr-ic {
+			width: 30px;
+			height: 30px;
+			.ico {
+				width: 30px;
+				height: 30px;
+			}
+		}
+		.pr-n {
+			font-size: 16px;
+			line-height: 20px;
+		}
+		.pr-a {
+			display: none;
+		}
+		.pr-sub {
+			display: block;
+			font: 400 var(--tp-meta, 13px) / 16px var(--sans);
+			color: var(--t3);
+		}
+		.pr-c {
+			display: none;
+			&.cpu,
+			&.memory {
+				display: block;
+				font-size: 14px;
+			}
+			&.cpu {
+				width: 44px;
+				color: var(--t3);
+			}
+			&.memory {
+				width: 72px;
+				color: var(--t1);
+			}
+			&::before {
+				display: none;
+			}
+		}
+
+		/* swipe: Quit and Force come out from under the row's trailing edge */
+		.pr-swl {
+			position: absolute;
+			top: 0;
+			bottom: 0;
+			left: 100%;
+			width: 160px;
+			display: flex;
+			button {
+				flex: 1;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				gap: 2px;
+				min-width: 0;
+				font: 600 14px/18px var(--sans);
+				color: #fff;
+				.ico {
+					width: 16px;
+					height: 16px;
+				}
+			}
+		}
+		/* past the commit point Quit takes the whole swipe */
+		.pr-row.swipe-armed .pr-swf {
+			display: none;
+		}
+		.pr-row.swipe-armed .pr-swl {
+			width: max(160px, calc(-1 * var(--swipe-x, 0px)));
+		}
+		.pr-swq {
+			background-color: var(--warn-fill-press);
+		}
+		.pr-swf {
+			background-color: var(--bad-fill, var(--bad));
+		}
+
+		/* the process page */
+		.pr-pin {
+			position: absolute;
+			inset: 0;
+			z-index: 5;
+			display: flex;
+			flex-direction: column;
+			background: var(--bg-3);
+			&.pr-in {
+				animation: prPush 0.5s spring(500ms, 0) both;
+			}
+			.ps-val {
+				max-width: 72%;
+			}
+		}
+		.pr-ph {
+			flex: none;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			height: 56px;
+			padding: 0 6px;
+			--pr-pmore: 44px;
+		}
+		/* as wide as ⋯ at the other end: the title stays centred */
+		.pr-phs {
+			flex: none;
+			width: var(--pr-pmore);
+		}
+		.pr-pt {
+			flex: 1;
+			min-width: 0;
 			display: flex;
 			flex-direction: column;
 			align-items: center;
+		}
+		.pr-pn {
+			max-width: 100%;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font: 550 17px/22px var(--sans);
+			letter-spacing: -0.014em;
+			color: var(--t1);
+		}
+		.pr-ps {
+			font: 400 12px/16px var(--sans);
+			font-variant-numeric: tabular-nums;
+			color: var(--t3);
+		}
+		.pr-pmore {
+			flex: none;
+			width: var(--pr-pmore);
+			height: var(--pr-pmore);
+			display: flex;
+			align-items: center;
 			justify-content: center;
-			gap: 2px;
-			min-width: 0;
-			font: 600 14px/18px var(--sans);
-			color: #fff;
-			.ico {
-				width: 16px;
-				height: 16px;
+			border-radius: var(--ctl-r-touch);
+			color: var(--t2);
+		}
+		.pr-pscroll {
+			flex: 1;
+			min-height: 0;
+			overflow-y: auto;
+			padding-bottom: var(--bp-clear);
+		}
+		.pr-pcard {
+			position: relative;
+			height: 112px;
+			margin: 4px 12px 0;
+			border-radius: 18px;
+			background-color: var(--fill-1);
+			box-shadow: inset 0 0 0 1px var(--l1);
+			overflow: hidden;
+			.pr-trace {
+				position: absolute;
+				left: 0;
+				right: 0;
+				bottom: 0;
+				height: 64px;
+				color: var(--accent-ink);
 			}
 		}
-	}
-	/* past the commit point Quit takes the whole swipe */
-	.pr-row.swipe-armed .pr-swf {
-		display: none;
-	}
-	.pr-row.swipe-armed .pr-swl {
-		width: max(160px, calc(-1 * var(--swipe-x, 0px)));
-	}
-	.pr-swq {
-		background-color: var(--warn-fill-press);
-	}
-	.pr-swf {
-		background-color: var(--bad-fill, var(--bad));
-	}
-
-	/* the process page */
-	.pr-pin {
-		position: absolute;
-		inset: 0;
-		z-index: 5;
-		display: flex;
-		flex-direction: column;
-		background: var(--bg-3);
-		&.pr-in {
-			animation: prPush 0.5s spring(500ms, 0) both;
+		.pr-pch {
+			display: flex;
+			align-items: baseline;
+			justify-content: space-between;
+			padding: 12px 16px 0;
 		}
-		.ps-val {
-			max-width: 72%;
+		.pr-pcl {
+			font: 400 var(--tp-meta, 13px) / 16px var(--sans);
+			color: var(--t3);
 		}
-	}
-	.pr-ph {
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		height: 56px;
-		padding: 0 6px;
-		--pr-pmore: 44px;
-	}
-	/* as wide as ⋯ at the other end: the title stays centred */
-	.pr-phs {
-		flex: none;
-		width: var(--pr-pmore);
-	}
-	.pr-pt {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-	}
-	.pr-pn {
-		max-width: 100%;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font: 550 17px/22px var(--sans);
-		letter-spacing: -0.014em;
-		color: var(--t1);
-	}
-	.pr-ps {
-		font: 400 12px/16px var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--t3);
-	}
-	.pr-pmore {
-		flex: none;
-		width: var(--pr-pmore);
-		height: var(--pr-pmore);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		border-radius: var(--ctl-r-touch);
-		color: var(--t2);
-	}
-	.pr-pscroll {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		padding-bottom: var(--bp-clear);
-	}
-	.pr-pcard {
-		position: relative;
-		height: 112px;
-		margin: 4px 12px 0;
-		border-radius: 18px;
-		background-color: var(--fill-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-		overflow: hidden;
-		.pr-trace {
-			position: absolute;
-			left: 0;
-			right: 0;
-			bottom: 0;
-			height: 64px;
+		.pr-pcv {
+			font: 500 22px/26px var(--sans);
+			color: var(--t1);
+			font-variant-numeric: tabular-nums;
+		}
+		.pr-pcmdh {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			margin-right: 16px;
+			.ps-section {
+				margin-bottom: 0;
+			}
+		}
+		.pr-copy {
+			height: 44px;
+			margin-top: 8px;
+			padding: 0 12px;
+			font: 500 var(--tp-text, 15px) / 20px var(--sans);
 			color: var(--accent-ink);
+			-stencil-vibrancy: none;
+		}
+		.pr-pcmd {
+			margin: 4px 12px 0;
+			padding: 12px 16px;
+			border-radius: 14px;
+			background-color: var(--fill-1);
+			box-shadow: inset 0 0 0 1px var(--l1);
+			font: 400 13px/19px var(--sans);
+			color: var(--t2);
+			overflow-wrap: anywhere;
+			user-select: text;
+		}
+		.pr-pin.gone .pr-pcard {
+			opacity: 0.5;
 		}
 	}
-	.pr-pch {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		padding: 12px 16px 0;
-	}
-	.pr-pcl {
-		font: 400 var(--tp-meta, 13px) / 16px var(--sans);
-		color: var(--t3);
-	}
-	.pr-pcv {
-		font: 500 22px/26px var(--sans);
-		color: var(--t1);
-		font-variant-numeric: tabular-nums;
-	}
-	.pr-pcmdh {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin-right: 16px;
-		.ps-section {
-			margin-bottom: 0;
+
+	@keyframes prPush {
+		from {
+			transform: translateX(100%);
+		}
+		to {
+			transform: none;
 		}
 	}
-	.pr-copy {
-		height: 44px;
-		margin-top: 8px;
-		padding: 0 12px;
-		font: 500 var(--tp-text, 15px) / 20px var(--sans);
-		color: var(--accent-ink);
-		-stencil-vibrancy: none;
-	}
-	.pr-pcmd {
-		margin: 4px 12px 0;
-		padding: 12px 16px;
-		border-radius: 14px;
-		background-color: var(--fill-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-		font: 400 13px/19px var(--sans);
-		color: var(--t2);
-		overflow-wrap: anywhere;
-		user-select: text;
-	}
-	.pr-pin.gone .pr-pcard {
-		opacity: 0.5;
-	}
 
-}
-
-@keyframes prPush {
-	from {
-		transform: translateX(100%);
+	@keyframes prFade {
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 1;
+		}
 	}
-	to {
-		transform: none;
-	}
-}
-
-@keyframes prFade {
-	from {
-		opacity: 0;
-	}
-	to {
-		opacity: 1;
-	}
-}
 }

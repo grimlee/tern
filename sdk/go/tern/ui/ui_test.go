@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stencil-hq/tern-sdk/go/tern"
-	"github.com/stencil-hq/tern-sdk/go/tern/el"
-	"github.com/stencil-hq/tern-sdk/go/tern/ui"
+	"github.com/stencil-hq/tern/sdk/go/tern"
+	"github.com/stencil-hq/tern/sdk/go/tern/el"
+	"github.com/stencil-hq/tern/sdk/go/tern/ui"
 )
 
 // props is el's node's props as compact JSON.

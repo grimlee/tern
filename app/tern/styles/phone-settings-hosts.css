@@ -7,314 +7,15 @@
 
 @scope (html.tn-phone) {
 	html:scope {
-	/* ---------- host rows */
-	.tn-hr {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		min-height: var(--tp-row-lg, 56px);
-		text-align: left;
-		&:active {
-			background-color: var(--fill-2);
-		}
-		> .ico {
-			flex: none;
-			width: 20px;
-			height: 20px;
-			color: var(--t2);
-		}
-		.tn-hdot {
-			width: 10px;
-			height: 10px;
-		}
-	}
-	.tn-hr-who {
-		flex: 1;
-		min-width: 0;
-	}
-	.tn-hr-t {
-		display: flex;
-		align-items: baseline;
-		gap: 8px;
-		min-width: 0;
-	}
-	.tn-hr-nm {
-		flex: 1 1 auto;
-		min-width: 0;
-		overflow: hidden;
-		font: 500 var(--tp-text, 15px) / 20px var(--sans);
-		color: var(--t1);
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.tn-hr-tag {
-		flex: none;
-		font: var(--tp-meta, 13px) / 18px var(--sans);
-		color: var(--t3);
-	}
-	.tn-hr-s {
-		margin-top: 2px;
-		overflow: hidden;
-		font: var(--tp-meta, 13px) / 18px var(--sans);
-		color: var(--t3);
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.tn-hr-chev {
-		flex: none;
-		display: flex;
-		color: var(--t4);
-		.ico {
-			width: 14px;
-			height: 14px;
-		}
-	}
-	.tn-hr-verify,
-	.tn-hr-act {
-		flex: none;
-		min-height: 32px;
-		padding: 0 14px;
-		border-radius: var(--ctl-r-touch);
-		font: 500 14px / 20px var(--sans);
-		color: var(--accent-ink);
-	}
-	.tn-hr-verify {
-		background: var(--accent-tint);
-	}
-	.tn-hr.off .tn-hdot {
-		background: var(--t4);
-	}
-	.tn-hr-none {
-		font: var(--tp-meta, 13px) / 18px var(--sans);
-		color: var(--t3);
-	}
-
-	/* ---------- the thumb-zone bar: Scan code and the solid primary, at the screen's foot however
-	   short the page (the page fills the scroller as a column; the bar takes the space left) */
-	.pf-doc:has(> .tn-hl-bar) {
-		display: flex;
-		flex-direction: column;
-		box-sizing: border-box;
-		min-height: 100%;
-	}
-	.tn-hl-bar {
-		position: sticky;
-		bottom: 0;
-		z-index: 2;
-		display: flex;
-		gap: 10px;
-		margin-top: auto;
-		padding: 28px 0 max(12px, calc(var(--tn-home) * 0.5));
-		background: linear-gradient(to bottom, transparent, var(--fill-1) 30%);
-		> .ps-primary {
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			gap: 8px;
-		}
-	}
-	/* an Undo toast (Forget) floats over the bar rather than on its buttons: the page's 48 px foot,
-	   the bar's own, a pill and a gap. phone_sheet.rs marks the toast as it shows it: a :has() on
-	   the root looking for the bar would search the whole window each time a pane's content
-	   comes or goes */
-	body > .toast.ps-undo.ps-over-bar {
-		bottom: calc(48px + max(12px, calc(var(--tn-home) * 0.5)) + 62px);
-	}
-	/* a sheet covers the page: its buttons step away rather than blurring through the sheet's glass
-	   (sheets are the body's children: the :has() looks no further) */
-	&:has(> body > .ps-sheet:not(.ps-out)) .tn-hl-bar {
-		visibility: hidden;
-	}
-	.tn-hs-pill {
-		flex: 1;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 8px;
-		height: 50px;
-		border-radius: var(--ctl-r-touch);
-		background: var(--fill-2);
-		font: 500 16px/20px var(--sans);
-		color: var(--t1);
-		&:active {
-			background: var(--fill-4);
-		}
-		&[hidden] {
-			display: none;
-		}
-	}
-
-	/* ---------- a host's page */
-	.pf-sec-t:empty {
-		display: none;
-	}
-	.tn-hp-card {
-		flex-direction: column;
-		align-items: stretch;
-		gap: 8px;
-		padding: 14px 16px;
-	}
-	.tn-hp-st {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		.tn-hdot {
-			width: 10px;
-			height: 10px;
-		}
-	}
-	.tn-hp-stt {
-		font: 600 20px/26px var(--sans);
-		color: var(--t1);
-	}
-	.tn-hp-err {
-		font: var(--tp-meta, 13px) / 19px var(--sans);
-		color: var(--t2);
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-		user-select: text;
-	}
-	.tn-hp-meta {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		font: var(--tp-meta, 13px) / 18px var(--sans);
-		color: var(--t3);
-		.ico {
-			width: 14px;
-			height: 14px;
-		}
-	}
-	.tn-hp-copy {
-		gap: 12px;
-		min-height: var(--tp-row, 44px);
-		color: var(--accent-ink);
-		font: var(--tp-text, 15px) / 20px var(--sans);
-		.ico {
-			width: 18px;
-			height: 18px;
-		}
-	}
-	.tn-hp-who {
-		font: var(--tp-meta, 13px) / 20px var(--sans);
-		color: var(--t1);
-		overflow-wrap: anywhere;
-		user-select: text;
-	}
-	.tn-hp-peer {
-		gap: 12px;
-	}
-	.tn-hp-av {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 36px;
-		height: 36px;
-		border-radius: 50%;
-		background: var(--fill-3);
-		font: 600 15px/1 var(--sans);
-		color: var(--t1);
-	}
-	.tn-hp-since {
-		flex: none;
-		font: var(--tp-meta, 13px) / 18px var(--sans);
-		color: var(--t3);
-	}
-	.pf-rows > .ps-row.lg {
-		min-height: var(--tp-row-lg, 56px);
-	}
-
-	/* ---------- the Add host sheet */
-	.ps-sheet.tn-hs {
-		.tn-hs-card {
-			padding: 4px 16px 16px;
-		}
-		.tn-hd-step[hidden] {
-			display: none;
-		}
-		.tn-hs-field {
-			display: flex;
-			align-items: center;
-			gap: 10px;
-			margin-top: 8px;
-			padding: 0 14px;
-			min-height: 52px;
-			border-radius: 14px;
-			background: var(--fill-1);
-			box-shadow: inset 0 0 0 1px var(--l1);
-			transition: box-shadow 0.15s;
-			&:focus-within {
-				box-shadow:
-					inset 0 0 0 1.5px var(--accent),
-					0 0 0 4px var(--accent-border);
-			}
-			> .ico {
-				flex: none;
-				width: 20px;
-				height: 20px;
-				color: var(--t3);
-			}
-			/* the kit's field is the row: no box of its own, the input as wide as the row */
-			> .fld {
-				flex: 1;
-				align-self: stretch;
-				height: auto;
-				padding: 0;
-				border-radius: 0;
-				background: none;
-				box-shadow: none;
-				&:focus-within {
-					box-shadow: none;
-				}
-			}
-			input {
-				flex: 1;
-				min-width: 0;
-				font: 17px/22px var(--sans);
-			}
-			&.user input {
-				font-size: var(--tp-text, 15px);
-			}
-		}
-		/* this device's key: the label on one line, the key cut short after it */
-		.tn-hd-dev {
-			margin: 16px 4px 0;
-			.tn-hd-l {
-				width: auto;
-				white-space: nowrap;
-				font: var(--tp-meta, 13px) / 18px var(--sans);
-			}
-		}
-		.tn-hs-hint {
-			margin: 6px 4px 0;
-			font: var(--tp-meta, 13px) / 18px var(--sans);
-			color: var(--t3);
-		}
-		.tn-hd-sec {
-			margin: 20px 4px 6px;
-			font: 500 13px/16px var(--sans);
-			color: var(--t3);
-		}
-		/* suggestions: one grouped card per source, rows at a finger's size */
-		.tn-hd-peers:not([hidden]) {
-			display: flex;
-			flex-direction: column;
-			overflow: hidden;
-			border-radius: 14px;
-			background: var(--fill-1);
-			box-shadow: inset 0 0 0 1px var(--l1);
-		}
-		.tn-hd-peer {
+		/* ---------- host rows */
+		.tn-hr {
 			display: flex;
 			align-items: center;
 			gap: 12px;
-			width: 100%;
 			min-height: var(--tp-row-lg, 56px);
-			padding: 0 16px;
-			border-radius: 0;
 			text-align: left;
-			& + .tn-hd-peer {
-				box-shadow: inset 0 1px 0 var(--l1);
+			&:active {
+				background-color: var(--fill-2);
 			}
 			> .ico {
 				flex: none;
@@ -322,169 +23,468 @@
 				height: 20px;
 				color: var(--t2);
 			}
-			.nm {
-				flex: 1;
-				min-width: 0;
-				overflow: hidden;
-				font: var(--tp-text, 17px) / 22px var(--sans);
-				color: var(--t1);
-				text-overflow: ellipsis;
-				white-space: nowrap;
-			}
-			.sub {
-				flex: none;
-				font: var(--tp-meta, 13px) / 18px var(--sans);
-				color: var(--t3);
-			}
-			&:active {
-				background: var(--fill-2);
-			}
-			&[aria-selected='true'] {
-				background: var(--row-cur);
+			.tn-hdot {
+				width: 10px;
+				height: 10px;
 			}
 		}
-		.tn-hd-none {
-			padding: 16px;
+		.tn-hr-who {
+			flex: 1;
+			min-width: 0;
+		}
+		.tn-hr-t {
+			display: flex;
+			align-items: baseline;
+			gap: 8px;
+			min-width: 0;
+		}
+		.tn-hr-nm {
+			flex: 1 1 auto;
+			min-width: 0;
+			overflow: hidden;
+			font: 500 var(--tp-text, 15px) / 20px var(--sans);
+			color: var(--t1);
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		.tn-hr-tag {
+			flex: none;
 			font: var(--tp-meta, 13px) / 18px var(--sans);
 			color: var(--t3);
 		}
-		.tn-hs-fp {
-			margin-top: 16px;
-			padding: 14px;
-			border-radius: 16px;
-			background: var(--fill-1);
-			box-shadow: inset 0 0 0 1px var(--l1);
-		}
-		.tn-hs-fp-h {
-			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			margin-bottom: 12px;
-		}
-		.tn-hs-fp-k {
+		.tn-hr-s {
+			margin-top: 2px;
+			overflow: hidden;
 			font: var(--tp-meta, 13px) / 18px var(--sans);
 			color: var(--t3);
+			text-overflow: ellipsis;
+			white-space: nowrap;
 		}
-		.tn-hs-copy {
+		.tn-hr-chev {
+			flex: none;
 			display: flex;
-			align-items: center;
-			gap: 6px;
+			color: var(--t4);
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+		}
+		.tn-hr-verify,
+		.tn-hr-act {
+			flex: none;
 			min-height: 32px;
 			padding: 0 14px;
 			border-radius: var(--ctl-r-touch);
-			background: var(--fill-2);
-			font: 500 15px/20px var(--sans);
-			color: var(--t1);
-			.ico {
-				width: 16px;
-				height: 16px;
-			}
+			font: 500 14px / 20px var(--sans);
+			color: var(--accent-ink);
 		}
-		.tn-hs-blocks {
-			display: grid;
-			grid-template-columns: repeat(4, 1fr);
-			gap: 8px;
+		.tn-hr-verify {
+			background: var(--accent-tint);
 		}
-		.tn-hs-blk {
-			position: relative;
-			padding: 10px 0 8px;
-			border-radius: 10px;
-			background: var(--fill-2);
-			font: 20px/24px var(--sans);
-			color: var(--t1);
-			text-align: center;
-			.n {
-				position: absolute;
-				top: 3px;
-				left: 6px;
-				font: 11px/12px var(--sans);
-				color: var(--t4);
-			}
+		.tn-hr.off .tn-hdot {
+			background: var(--t4);
 		}
-		.tn-hs-note {
-			margin: 12px 4px 0;
+		.tn-hr-none {
 			font: var(--tp-meta, 13px) / 18px var(--sans);
 			color: var(--t3);
 		}
-		.tn-hd-err {
-			margin-top: 16px;
-			padding: 12px 14px;
-			border-radius: 14px;
-			background: var(--bad-tint);
-			box-shadow: inset 0 0 0 1px var(--bad-border);
-			font: var(--tp-meta, 13px) / 19px var(--sans);
-			color: var(--bad-ink);
-			white-space: pre-wrap;
-			&[hidden] {
-				display: none;
-			}
+
+		/* ---------- the thumb-zone bar: Scan code and the solid primary, at the screen's foot however
+	   short the page (the page fills the scroller as a column; the bar takes the space left) */
+		.pf-doc:has(> .tn-hl-bar) {
+			display: flex;
+			flex-direction: column;
+			box-sizing: border-box;
+			min-height: 100%;
 		}
-		.tn-hd-stp {
-			min-height: var(--tp-row, 44px);
-			.lb {
-				font-size: var(--tp-text, 15px);
-			}
-			.nt {
-				font: var(--tp-meta, 13px) / 18px var(--sans);
-			}
-		}
-		.tn-hs-foot {
-			flex: 1;
+		.tn-hl-bar {
+			position: sticky;
+			bottom: 0;
+			z-index: 2;
 			display: flex;
 			gap: 10px;
-			&[hidden] {
-				display: none;
-			}
+			margin-top: auto;
+			padding: 28px 0 max(12px, calc(var(--tn-home) * 0.5));
+			background: linear-gradient(to bottom, transparent, var(--fill-1) 30%);
 			> .ps-primary {
-				/* the action outweighs the way out beside it (Trust and connect, Retry) */
-				flex: 1.6;
 				display: flex;
 				align-items: center;
 				justify-content: center;
 				gap: 8px;
-				white-space: nowrap;
+			}
+		}
+		/* an Undo toast (Forget) floats over the bar rather than on its buttons: the page's 48 px foot,
+	   the bar's own, a pill and a gap. phone_sheet.rs marks the toast as it shows it: a :has() on
+	   the root looking for the bar would search the whole window each time a pane's content
+	   comes or goes */
+		body > .toast.ps-undo.ps-over-bar {
+			bottom: calc(48px + max(12px, calc(var(--tn-home) * 0.5)) + 62px);
+		}
+		/* a sheet covers the page: its buttons step away rather than blurring through the sheet's glass
+	   (sheets are the body's children: the :has() looks no further) */
+		&:has(> body > .ps-sheet:not(.ps-out)) .tn-hl-bar {
+			visibility: hidden;
+		}
+		.tn-hs-pill {
+			flex: 1;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 8px;
+			height: 50px;
+			border-radius: var(--ctl-r-touch);
+			background: var(--fill-2);
+			font: 500 16px/20px var(--sans);
+			color: var(--t1);
+			&:active {
+				background: var(--fill-4);
+			}
+			&[hidden] {
+				display: none;
+			}
+		}
+
+		/* ---------- a host's page */
+		.pf-sec-t:empty {
+			display: none;
+		}
+		.tn-hp-card {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 8px;
+			padding: 14px 16px;
+		}
+		.tn-hp-st {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			.tn-hdot {
+				width: 10px;
+				height: 10px;
+			}
+		}
+		.tn-hp-stt {
+			font: 600 20px/26px var(--sans);
+			color: var(--t1);
+		}
+		.tn-hp-err {
+			font: var(--tp-meta, 13px) / 19px var(--sans);
+			color: var(--t2);
+			white-space: pre-wrap;
+			overflow-wrap: anywhere;
+			user-select: text;
+		}
+		.tn-hp-meta {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			font: var(--tp-meta, 13px) / 18px var(--sans);
+			color: var(--t3);
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+		}
+		.tn-hp-copy {
+			gap: 12px;
+			min-height: var(--tp-row, 44px);
+			color: var(--accent-ink);
+			font: var(--tp-text, 15px) / 20px var(--sans);
+			.ico {
+				width: 18px;
+				height: 18px;
+			}
+		}
+		.tn-hp-who {
+			font: var(--tp-meta, 13px) / 20px var(--sans);
+			color: var(--t1);
+			overflow-wrap: anywhere;
+			user-select: text;
+		}
+		.tn-hp-peer {
+			gap: 12px;
+		}
+		.tn-hp-av {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 36px;
+			height: 36px;
+			border-radius: 50%;
+			background: var(--fill-3);
+			font: 600 15px/1 var(--sans);
+			color: var(--t1);
+		}
+		.tn-hp-since {
+			flex: none;
+			font: var(--tp-meta, 13px) / 18px var(--sans);
+			color: var(--t3);
+		}
+		.pf-rows > .ps-row.lg {
+			min-height: var(--tp-row-lg, 56px);
+		}
+
+		/* ---------- the Add host sheet */
+		.ps-sheet.tn-hs {
+			.tn-hs-card {
+				padding: 4px 16px 16px;
+			}
+			.tn-hd-step[hidden] {
+				display: none;
+			}
+			.tn-hs-field {
+				display: flex;
+				align-items: center;
+				gap: 10px;
+				margin-top: 8px;
+				padding: 0 14px;
+				min-height: 52px;
+				border-radius: 14px;
+				background: var(--fill-1);
+				box-shadow: inset 0 0 0 1px var(--l1);
+				transition: box-shadow 0.15s;
+				&:focus-within {
+					box-shadow:
+						inset 0 0 0 1.5px var(--accent),
+						0 0 0 4px var(--accent-border);
+				}
+				> .ico {
+					flex: none;
+					width: 20px;
+					height: 20px;
+					color: var(--t3);
+				}
+				/* the kit's field is the row: no box of its own, the input as wide as the row */
+				> .fld {
+					flex: 1;
+					align-self: stretch;
+					height: auto;
+					padding: 0;
+					border-radius: 0;
+					background: none;
+					box-shadow: none;
+					&:focus-within {
+						box-shadow: none;
+					}
+				}
+				input {
+					flex: 1;
+					min-width: 0;
+					font: 17px/22px var(--sans);
+				}
+				&.user input {
+					font-size: var(--tp-text, 15px);
+				}
+			}
+			/* this device's key: the label on one line, the key cut short after it */
+			.tn-hd-dev {
+				margin: 16px 4px 0;
+				.tn-hd-l {
+					width: auto;
+					white-space: nowrap;
+					font: var(--tp-meta, 13px) / 18px var(--sans);
+				}
+			}
+			.tn-hs-hint {
+				margin: 6px 4px 0;
+				font: var(--tp-meta, 13px) / 18px var(--sans);
+				color: var(--t3);
+			}
+			.tn-hd-sec {
+				margin: 20px 4px 6px;
+				font: 500 13px/16px var(--sans);
+				color: var(--t3);
+			}
+			/* suggestions: one grouped card per source, rows at a finger's size */
+			.tn-hd-peers:not([hidden]) {
+				display: flex;
+				flex-direction: column;
+				overflow: hidden;
+				border-radius: 14px;
+				background: var(--fill-1);
+				box-shadow: inset 0 0 0 1px var(--l1);
+			}
+			.tn-hd-peer {
+				display: flex;
+				align-items: center;
+				gap: 12px;
+				width: 100%;
+				min-height: var(--tp-row-lg, 56px);
+				padding: 0 16px;
+				border-radius: 0;
+				text-align: left;
+				& + .tn-hd-peer {
+					box-shadow: inset 0 1px 0 var(--l1);
+				}
+				> .ico {
+					flex: none;
+					width: 20px;
+					height: 20px;
+					color: var(--t2);
+				}
+				.nm {
+					flex: 1;
+					min-width: 0;
+					overflow: hidden;
+					font: var(--tp-text, 17px) / 22px var(--sans);
+					color: var(--t1);
+					text-overflow: ellipsis;
+					white-space: nowrap;
+				}
+				.sub {
+					flex: none;
+					font: var(--tp-meta, 13px) / 18px var(--sans);
+					color: var(--t3);
+				}
+				&:active {
+					background: var(--fill-2);
+				}
+				&[aria-selected='true'] {
+					background: var(--row-cur);
+				}
+			}
+			.tn-hd-none {
+				padding: 16px;
+				font: var(--tp-meta, 13px) / 18px var(--sans);
+				color: var(--t3);
+			}
+			.tn-hs-fp {
+				margin-top: 16px;
+				padding: 14px;
+				border-radius: 16px;
+				background: var(--fill-1);
+				box-shadow: inset 0 0 0 1px var(--l1);
+			}
+			.tn-hs-fp-h {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				margin-bottom: 12px;
+			}
+			.tn-hs-fp-k {
+				font: var(--tp-meta, 13px) / 18px var(--sans);
+				color: var(--t3);
+			}
+			.tn-hs-copy {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				min-height: 32px;
+				padding: 0 14px;
+				border-radius: var(--ctl-r-touch);
+				background: var(--fill-2);
+				font: 500 15px/20px var(--sans);
+				color: var(--t1);
+				.ico {
+					width: 16px;
+					height: 16px;
+				}
+			}
+			.tn-hs-blocks {
+				display: grid;
+				grid-template-columns: repeat(4, 1fr);
+				gap: 8px;
+			}
+			.tn-hs-blk {
+				position: relative;
+				padding: 10px 0 8px;
+				border-radius: 10px;
+				background: var(--fill-2);
+				font: 20px/24px var(--sans);
+				color: var(--t1);
+				text-align: center;
+				.n {
+					position: absolute;
+					top: 3px;
+					left: 6px;
+					font: 11px/12px var(--sans);
+					color: var(--t4);
+				}
+			}
+			.tn-hs-note {
+				margin: 12px 4px 0;
+				font: var(--tp-meta, 13px) / 18px var(--sans);
+				color: var(--t3);
+			}
+			.tn-hd-err {
+				margin-top: 16px;
+				padding: 12px 14px;
+				border-radius: 14px;
+				background: var(--bad-tint);
+				box-shadow: inset 0 0 0 1px var(--bad-border);
+				font: var(--tp-meta, 13px) / 19px var(--sans);
+				color: var(--bad-ink);
+				white-space: pre-wrap;
 				&[hidden] {
 					display: none;
 				}
-				&.busy {
-					opacity: 0.7;
+			}
+			.tn-hd-stp {
+				min-height: var(--tp-row, 44px);
+				.lb {
+					font-size: var(--tp-text, 15px);
+				}
+				.nt {
+					font: var(--tp-meta, 13px) / 18px var(--sans);
+				}
+			}
+			.tn-hs-foot {
+				flex: 1;
+				display: flex;
+				gap: 10px;
+				&[hidden] {
+					display: none;
+				}
+				> .ps-primary {
+					/* the action outweighs the way out beside it (Trust and connect, Retry) */
+					flex: 1.6;
+					display: flex;
+					align-items: center;
+					justify-content: center;
+					gap: 8px;
+					white-space: nowrap;
+					&[hidden] {
+						display: none;
+					}
+					&.busy {
+						opacity: 0.7;
+					}
 				}
 			}
 		}
-	}
 
-	/* ---------- confirm sheets: Cancel bold, then the question centered over the whole sentence
+		/* ---------- confirm sheets: Cancel bold, then the question centered over the whole sentence
 	   saying exactly what goes (never cut short), and the one action centered */
-	.ps-sheet.tn-hc {
-		.ps-cancel {
-			font-weight: 600;
+		.ps-sheet.tn-hc {
+			.ps-cancel {
+				font-weight: 600;
+			}
+			.ps-head {
+				padding-bottom: 16px;
+			}
+			/* the question on its own row under Cancel, across the whole head */
+			.ps-titles {
+				grid-row: 2;
+				grid-column: 1 / -1;
+				align-items: center;
+				gap: 6px;
+				padding: 0 12px;
+				text-align: center;
+			}
+			.ps-title {
+				white-space: normal;
+			}
+			.ps-sub {
+				overflow: visible;
+				font: 15px/21px var(--sans);
+				color: var(--t2);
+				white-space: normal;
+			}
+			.ps-row .ps-lbl {
+				font-size: 17px;
+				font-weight: 550;
+				text-align: center;
+			}
 		}
-		.ps-head {
-			padding-bottom: 16px;
-		}
-		/* the question on its own row under Cancel, across the whole head */
-		.ps-titles {
-			grid-row: 2;
-			grid-column: 1 / -1;
-			align-items: center;
-			gap: 6px;
-			padding: 0 12px;
-			text-align: center;
-		}
-		.ps-title {
-			white-space: normal;
-		}
-		.ps-sub {
-			overflow: visible;
-			font: 15px/21px var(--sans);
-			color: var(--t2);
-			white-space: normal;
-		}
-		.ps-row .ps-lbl {
-			font-size: 17px;
-			font-weight: 550;
-			text-align: center;
-		}
-	}
 	}
 }

@@ -285,12 +285,13 @@ impl From<&Request> for pb::Request {
 			},
 			&Request::Presence { active } => Kind::Presence(request::Presence { active }),
 			Request::SharedHosts => Kind::SharedHosts(request::SharedHosts {}),
-			Request::WidgetAction { plugin, widget, row, act } => {
+			Request::WidgetAction { plugin, widget, row, act, value } => {
 				Kind::WidgetAction(request::WidgetAction {
 					plugin: plugin.clone(),
 					widget: widget.clone(),
 					row:    row.clone(),
 					act:    act.clone(),
+					value:  *value,
 				})
 			},
 			Request::PluginMessage { ticket, plugin, data } => {
@@ -567,8 +568,12 @@ impl TryFrom<pb::Request> for Request {
 			Kind::PushRevoke(m) => Self::PushRevoke { grant: m.grant },
 			Kind::Presence(m) => Self::Presence { active: m.active },
 			Kind::SharedHosts(_) => Self::SharedHosts,
-			Kind::WidgetAction(m) => {
-				Self::WidgetAction { plugin: m.plugin, widget: m.widget, row: m.row, act: m.act }
+			Kind::WidgetAction(m) => Self::WidgetAction {
+				plugin: m.plugin,
+				widget: m.widget,
+				row:    m.row,
+				act:    m.act,
+				value:  m.value,
 			},
 			Kind::PluginMessage(m) => {
 				Self::PluginMessage { ticket: m.ticket, plugin: m.plugin, data: m.data }

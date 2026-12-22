@@ -424,8 +424,12 @@ pub fn sync(grid: &mut Grid, ui: &mut Document, screen: &Screen, m: Metrics) {
 					.any(|&(row, _)| row > f.row && row < f.next)
 			};
 			for f in &fails {
-				let v = f.row + offset;
-				if !(0..rows).contains(&v) || lensed(f) {
+				let in_view = if this.drawn.ranges.is_empty() {
+					(0..rows).contains(&(f.row + offset))
+				} else {
+					this.slot_of(f.row).is_some()
+				};
+				if !in_view || lensed(f) {
 					continue;
 				}
 				if let Some(top) = top_of(f.row) {
@@ -440,14 +444,26 @@ pub fn sync(grid: &mut Grid, ui: &mut Document, screen: &Screen, m: Metrics) {
 					wants.push(Want { kind: Kind::Fail, row: f.row, top, text });
 				}
 			}
-			for v in 0..screen.rows() {
-				let Some((lines, open)) = screen.fold_at(v) else {
-					continue;
-				};
-				let range = i64::from(v) - offset;
-				if let Some(top) = top_of(range) {
-					let text = fold_text(lines, open);
-					wants.push(Want { kind: Kind::Fold, row: range, top, text });
+			if this.drawn.ranges.is_empty() {
+				for v in 0..screen.rows() {
+					let Some((lines, open)) = screen.fold_at(v) else {
+						continue;
+					};
+					let range = i64::from(v) - offset;
+					if let Some(top) = top_of(range) {
+						let text = fold_text(lines, open);
+						wants.push(Want { kind: Kind::Fold, row: range, top, text });
+					}
+				}
+			} else {
+				for &range in &this.drawn.ranges {
+					let Some((lines, open)) = screen.fold_at_range(range) else {
+						continue;
+					};
+					if let Some(top) = top_of(range) {
+						let text = fold_text(lines, open);
+						wants.push(Want { kind: Kind::Fold, row: range, top, text });
+					}
 				}
 			}
 		}
@@ -531,9 +547,7 @@ pub fn click(doc: &mut Document, root: NodeId, ev: &mut Event) {
 				.and_then(|v| v.parse::<i64>().ok())
 			&& let Some(term) = term
 		{
-			let offset = i64::try_from(term.screen().display_offset()).unwrap_or(0);
-			let at = u16::try_from(row + offset).ok();
-			let clicked = at.and_then(|at| term.screen_mut().click_marker(at));
+			let clicked = term.screen_mut().click_marker_at_range(row);
 			match clicked {
 				Some(MarkerClick::Unfolded | MarkerClick::Folded) => {
 					grid.draw(ui, term);

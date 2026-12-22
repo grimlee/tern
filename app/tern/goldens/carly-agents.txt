@@ -13,8 +13,7 @@ carly lua "return await(cx.agents:wait(agent, {timeout=1}))"
 carly last "agent_wait timed out"
 carly lua "cx.agents:interrupt(agent); local ok = pcall(function() cx.agents:transcript('missing') end); assert(not ok); return 'Interrupted agent; missing targets fail'"
 carly last "Interrupted agent"
-# The ^C the interrupt sends ends the recording's stand-in, in its own time.
-exited
+# The interrupt is omp's composer action, no ^C: the recording's stand-in runs on.
 shot carly-agents-interrupt
 carly lua "fresh = cx.agents:start({prompt='queued prompt', cwd='/tmp', command='printf ready-agent; exec cat >/dev/null', how='tab'}); return fresh"
 carly ok

@@ -2036,6 +2036,9 @@ impl Entry {
 			page.resize(width, height, scale);
 		}
 		page.set_visible(self.web.visible.get());
+		if self.look.borrow().offstage {
+			page.set_muted(true);
+		}
 		page.set_focused(self.web.focused.get());
 		let url = self.address.borrow().clone();
 		if !url.is_empty() && !resumed(&page) {
@@ -2220,6 +2223,9 @@ impl Views {
 		};
 		if let Some(look) = look {
 			let mut old = entry.look.borrow_mut();
+			if old.offstage != look.offstage {
+				entry.web.with_page(|page| page.set_muted(look.offstage));
+			}
 			placed |= old.clip != look.clip
 				|| old.size != look.size
 				|| old.transform != look.transform

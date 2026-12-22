@@ -144,6 +144,7 @@ export const TERMINAL_FEATURES = [
    'font',
    'pace',
    'window',
+   'picker-tap',
    'inline',
 ] as const;
 
@@ -839,7 +840,9 @@ export function decodeEvent(raw: JsonObject): TspEvent {
       }
       case 'checkout': {
          const shown = bool(raw, 'shown');
-         return shown !== undefined ? defined<CheckoutEvent>({ ev, shown, raw }, { sf }) : unknown();
+         return shown !== undefined
+            ? defined<CheckoutEvent>({ ev, shown, raw }, { sf })
+            : unknown();
       }
       case 'toggle': {
          const collapsed = bool(raw, 'collapsed');

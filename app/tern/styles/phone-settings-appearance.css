@@ -9,299 +9,299 @@
 
 @scope (html.tn-phone) {
 	:scope {
-	/* ---------- the specimen, pinned while the page scrolls under it */
-	.ph-ap-pv {
-		position: sticky;
-		top: 0;
-		z-index: 2;
-		padding: 8px 0 6px;
-		background: var(--bg-2);
-	}
-	.ph-ap-card {
-		overflow: hidden;
-		border-radius: 18px;
-		background: var(--bg-3);
-		color: var(--tv-fg);
-		box-shadow: var(--pop-shadow);
-	}
-	.ph-ap-bar {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		height: 38px;
-		padding: 0 12px;
-		background: color-mix(in oklab, var(--bg-3), var(--tv-fg) 7%);
-		color: var(--t1);
-		b {
-			flex: 1;
+		/* ---------- the specimen, pinned while the page scrolls under it */
+		.ph-ap-pv {
+			position: sticky;
+			top: 0;
+			z-index: 2;
+			padding: 8px 0 6px;
+			background: var(--bg-2);
+		}
+		.ph-ap-card {
+			overflow: hidden;
+			border-radius: 18px;
+			background: var(--bg-3);
+			color: var(--tv-fg);
+			box-shadow: var(--pop-shadow);
+		}
+		.ph-ap-bar {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			height: 38px;
+			padding: 0 12px;
+			background: color-mix(in oklab, var(--bg-3), var(--tv-fg) 7%);
+			color: var(--t1);
+			b {
+				flex: 1;
+				font-size: 14px;
+				font-weight: 550;
+				letter-spacing: -0.006em;
+			}
+			> .ico {
+				width: 15px;
+				height: 15px;
+				color: var(--t3);
+			}
+		}
+		.ph-ap-mark {
+			display: grid;
+			place-items: center;
+			width: 22px;
+			height: 22px;
+			border-radius: 6px;
+			background: var(--accent-fill);
+			color: #fff;
+			.ico {
+				width: 13px;
+				height: 13px;
+			}
+		}
+		.ph-ap-term {
+			padding: 9px 12px 10px;
+			font: 13px/19px var(--mono);
+		}
+		.ph-ap-ln {
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			.go {
+				color: var(--ansi2);
+			}
+			.sha {
+				color: var(--ansi3);
+			}
+		}
+		.ph-ap-pr {
+			display: flex;
+			margin-bottom: 2px;
+			span {
+				padding: 0 7px;
+				color: var(--tv-bg);
+			}
+			.dir {
+				border-radius: 999px 0 0 999px;
+				background: var(--ansi4);
+			}
+			.br {
+				border-radius: 0 999px 999px 0;
+				background: var(--ansi2);
+			}
+		}
+		.ph-ap-omp {
+			padding: 9px 12px;
+			box-shadow: inset 0 1px 0 var(--l1);
 			font-size: 14px;
-			font-weight: 550;
-			letter-spacing: -0.006em;
+			line-height: 20px;
+			color: var(--t1);
+			code {
+				padding: 1px 5px;
+				border-radius: 5px;
+				background: var(--bg-4);
+				font: 13px var(--mono);
+			}
+			.ok {
+				color: var(--ok-ink);
+			}
+			.bad {
+				color: var(--bad-ink);
+			}
 		}
-		> .ico {
-			width: 15px;
-			height: 15px;
-			color: var(--t3);
-		}
-	}
-	.ph-ap-mark {
-		display: grid;
-		place-items: center;
-		width: 22px;
-		height: 22px;
-		border-radius: 6px;
-		background: var(--accent-fill);
-		color: #fff;
-		.ico {
-			width: 13px;
-			height: 13px;
-		}
-	}
-	.ph-ap-term {
-		padding: 9px 12px 10px;
-		font: 13px/19px var(--mono);
-	}
-	.ph-ap-ln {
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		.go {
-			color: var(--ansi2);
-		}
-		.sha {
-			color: var(--ansi3);
-		}
-	}
-	.ph-ap-pr {
-		display: flex;
-		margin-bottom: 2px;
-		span {
-			padding: 0 7px;
-			color: var(--tv-bg);
-		}
-		.dir {
-			border-radius: 999px 0 0 999px;
-			background: var(--ansi4);
-		}
-		.br {
-			border-radius: 0 999px 999px 0;
-			background: var(--ansi2);
-		}
-	}
-	.ph-ap-omp {
-		padding: 9px 12px;
-		box-shadow: inset 0 1px 0 var(--l1);
-		font-size: 14px;
-		line-height: 20px;
-		color: var(--t1);
-		code {
-			padding: 1px 5px;
-			border-radius: 5px;
-			background: var(--bg-4);
-			font: 13px var(--mono);
-		}
-		.ok {
-			color: var(--ok-ink);
-		}
-		.bad {
-			color: var(--bad-ink);
-		}
-	}
-	.ph-ap-cmp {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		height: 40px;
-		margin: 0 10px 10px;
-		padding: 0 6px 0 14px;
-		border-radius: 999px;
-		background: color-mix(in oklab, var(--bg-3), var(--tv-fg) 6%);
-		box-shadow: inset 0 0 0 1px var(--l2);
-		.ph {
-			flex: 1;
-			font-size: 14px;
-			color: var(--t3);
-		}
-		.chip {
-			padding: 3px 8px;
+		.ph-ap-cmp {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			height: 40px;
+			margin: 0 10px 10px;
+			padding: 0 6px 0 14px;
 			border-radius: 999px;
-			background: var(--fill-2);
-			font: 12px var(--sans);
-			color: var(--t2);
+			background: color-mix(in oklab, var(--bg-3), var(--tv-fg) 6%);
+			box-shadow: inset 0 0 0 1px var(--l2);
+			.ph {
+				flex: 1;
+				font-size: 14px;
+				color: var(--t3);
+			}
+			.chip {
+				padding: 3px 8px;
+				border-radius: 999px;
+				background: var(--fill-2);
+				font: 12px var(--sans);
+				color: var(--t2);
+			}
+			.send {
+				width: 28px;
+				height: 28px;
+				border-radius: 50%;
+				background: var(--accent);
+			}
 		}
-		.send {
-			width: 28px;
-			height: 28px;
-			border-radius: 50%;
-			background: var(--accent);
-		}
-	}
-	.ph-ap-cap {
-		display: flex;
-		justify-content: space-between;
-		gap: 12px;
-		padding: 8px 4px 0;
-		font-size: var(--tp-meta);
-		color: var(--t3);
-	}
-	.ph-ap-name {
-		font-family: var(--sans);
-		overflow-wrap: anywhere;
-		text-align: right;
-	}
-
-	/* ---------- System / Light / Dark and the Themes switch, each choice with its icon; the
-	   switch's options end in their count of looks */
-	.ph-ap-seg button {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 6px;
-		.ico {
-			flex: none;
-			width: 16px;
-			height: 16px;
-		}
-		.k {
+		.ph-ap-cap {
+			display: flex;
+			justify-content: space-between;
+			gap: 12px;
+			padding: 8px 4px 0;
+			font-size: var(--tp-meta);
 			color: var(--t3);
-			font-variant-numeric: tabular-nums;
 		}
-	}
+		.ph-ap-name {
+			font-family: var(--sans);
+			overflow-wrap: anywhere;
+			text-align: right;
+		}
 
-	/* ---------- the theme rows: the section's title counts the user's own themes */
-	.ph-ap-head {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 8px;
-	}
-	.ph-ap-cnt {
-		font-size: var(--tp-meta);
-		font-weight: 400;
-		letter-spacing: 0;
-		color: var(--t3);
-		white-space: nowrap;
-	}
-	.ph-ap-list {
-		display: flex;
-		flex-direction: column;
-		padding: 4px;
-	}
-	.ph-ap-r {
-		position: relative;
-		display: flex;
-		align-items: center;
-		--ap-x: 12px;
-		--ap-gap: 14px;
-		--ap-sw: 60px;
-		gap: var(--ap-gap);
-		width: 100%;
-		min-height: var(--tp-row-lg);
-		padding: 8px var(--ap-x);
-		border-radius: 12px;
-		background-color: transparent;
-		color: var(--t1);
-		text-align: left;
-		&::after {
-			content: '';
-			position: absolute;
-			left: calc(var(--ap-x) + var(--ap-sw) + var(--ap-gap));
-			right: 0;
-			bottom: 0;
-			height: 1px;
-			background: var(--l1);
+		/* ---------- System / Light / Dark and the Themes switch, each choice with its icon; the
+	   switch's options end in their count of looks */
+		.ph-ap-seg button {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			gap: 6px;
+			.ico {
+				flex: none;
+				width: 16px;
+				height: 16px;
+			}
+			.k {
+				color: var(--t3);
+				font-variant-numeric: tabular-nums;
+			}
 		}
-		&:last-child::after,
-		&.on::after {
-			display: none;
+
+		/* ---------- the theme rows: the section's title counts the user's own themes */
+		.ph-ap-head {
+			display: flex;
+			align-items: baseline;
+			justify-content: space-between;
+			gap: 8px;
 		}
-		/* the chosen theme: a neutral plate and its check */
-		&.on {
-			background-color: var(--fill-3);
+		.ph-ap-cnt {
+			font-size: var(--tp-meta);
+			font-weight: 400;
+			letter-spacing: 0;
+			color: var(--t3);
+			white-space: nowrap;
 		}
-		> .ico {
+		.ph-ap-list {
+			display: flex;
+			flex-direction: column;
+			padding: 4px;
+		}
+		.ph-ap-r {
+			position: relative;
+			display: flex;
+			align-items: center;
+			--ap-x: 12px;
+			--ap-gap: 14px;
+			--ap-sw: 60px;
+			gap: var(--ap-gap);
+			width: 100%;
+			min-height: var(--tp-row-lg);
+			padding: 8px var(--ap-x);
+			border-radius: 12px;
+			background-color: transparent;
+			color: var(--t1);
+			text-align: left;
+			&::after {
+				content: '';
+				position: absolute;
+				left: calc(var(--ap-x) + var(--ap-sw) + var(--ap-gap));
+				right: 0;
+				bottom: 0;
+				height: 1px;
+				background: var(--l1);
+			}
+			&:last-child::after,
+			&.on::after {
+				display: none;
+			}
+			/* the chosen theme: a neutral plate and its check */
+			&.on {
+				background-color: var(--fill-3);
+			}
+			> .ico {
+				flex: none;
+				width: 20px;
+				height: 20px;
+				color: var(--accent-ink);
+				opacity: 0;
+			}
+			&.on > .ico {
+				opacity: 1;
+				animation: phApCheck 0.3s var(--out);
+			}
+		}
+		.ph-ap-sw {
+			display: flex;
 			flex: none;
-			width: 20px;
-			height: 20px;
-			color: var(--accent-ink);
-			opacity: 0;
+			flex-direction: column;
+			justify-content: space-between;
+			width: var(--ap-sw);
+			height: 40px;
+			padding: 6px 7px;
+			border-radius: 8px;
+			box-shadow: inset 0 0 0 1px var(--l2);
 		}
-		&.on > .ico {
-			opacity: 1;
-			animation: phApCheck 0.3s var(--out);
+		.ph-ap-fg {
+			font: 600 11px/1 var(--sans);
 		}
-	}
-	.ph-ap-sw {
-		display: flex;
-		flex: none;
-		flex-direction: column;
-		justify-content: space-between;
-		width: var(--ap-sw);
-		height: 40px;
-		padding: 6px 7px;
-		border-radius: 8px;
-		box-shadow: inset 0 0 0 1px var(--l2);
-	}
-	.ph-ap-fg {
-		font: 600 11px/1 var(--sans);
-	}
-	.ph-ap-dots {
-		display: flex;
-		gap: 3px;
-		i {
-			width: 6px;
-			height: 6px;
-			border-radius: 50%;
+		.ph-ap-dots {
+			display: flex;
+			gap: 3px;
+			i {
+				width: 6px;
+				height: 6px;
+				border-radius: 50%;
+			}
 		}
-	}
-	.ph-ap-tx {
-		display: flex;
-		flex: 1;
-		flex-direction: column;
-		gap: 2px;
-		min-width: 0;
-	}
-	.ph-ap-n {
-		font-size: 16px;
-		line-height: 21px;
-		letter-spacing: -0.01em;
-		overflow-wrap: anywhere;
-	}
-	.ph-ap-s {
-		font-size: var(--tp-meta);
-		color: var(--t3);
-	}
+		.ph-ap-tx {
+			display: flex;
+			flex: 1;
+			flex-direction: column;
+			gap: 2px;
+			min-width: 0;
+		}
+		.ph-ap-n {
+			font-size: 16px;
+			line-height: 21px;
+			letter-spacing: -0.01em;
+			overflow-wrap: anywhere;
+		}
+		.ph-ap-s {
+			font-size: var(--tp-meta);
+			color: var(--t3);
+		}
 
-	/* ---------- the peek: the sheet fades away; the window, in the peeked theme, shrinks to a
+		/* ---------- the peek: the sheet fades away; the window, in the peeked theme, shrinks to a
 	   card on a snappy spring with the menu under it; input outside the menu ends it */
-	&.ph-ap-peek {
-		body > .pf.sheet {
-			opacity: 0;
-			pointer-events: none;
-			transition: opacity 0.2s var(--ease);
+		&.ph-ap-peek {
+			body > .pf.sheet {
+				opacity: 0;
+				pointer-events: none;
+				transition: opacity 0.2s var(--ease);
+			}
+			#tn-ph-win {
+				transform: translateY(var(--ph-ap-y)) scale(var(--ph-ap-s));
+				transform-origin: 50% 0;
+				border-radius: 40px;
+				pointer-events: none;
+				box-shadow:
+					0 0 0 0.5px var(--pop-edge),
+					0 30px 80px -20px rgba(0, 0, 0, 0.6);
+				transition:
+					transform 0.5s spring(500ms, 0.15),
+					border-radius 0.5s spring(500ms, 0.15),
+					box-shadow 0.3s var(--out);
+			}
 		}
-		#tn-ph-win {
-			transform: translateY(var(--ph-ap-y)) scale(var(--ph-ap-s));
-			transform-origin: 50% 0;
-			border-radius: 40px;
-			pointer-events: none;
-			box-shadow:
-				0 0 0 0.5px var(--pop-edge),
-				0 30px 80px -20px rgba(0, 0, 0, 0.6);
-			transition:
-				transform 0.5s spring(500ms, 0.15),
-				border-radius 0.5s spring(500ms, 0.15),
-				box-shadow 0.3s var(--out);
+		.ph-ap-menu {
+			min-width: 240px;
+			.mi {
+				min-height: var(--tp-row);
+				font-size: var(--tp-text);
+				line-height: var(--tp-text-lh);
+			}
 		}
-	}
-	.ph-ap-menu {
-		min-width: 240px;
-		.mi {
-			min-height: var(--tp-row);
-			font-size: var(--tp-text);
-			line-height: var(--tp-text-lh);
-		}
-	}
 	}
 }
 

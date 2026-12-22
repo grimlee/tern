@@ -2,11 +2,12 @@
 //! its own change keeping the caret, a comment on a selection, orphaned
 //! comments and `jump`.
 
-use std::fmt::Write;
+use std::{cell::Cell, fmt::Write, rc::Rc};
 
 use serde_json::{Value, json};
+use stencil_markdown_view::{Answer, Hold, OnImage, Picture};
 use stencil_math::Vec2;
-use stencil_ui::{EditCommand, InputEvent, Key, Modifiers, NodeId, Tag};
+use stencil_ui::{Document, EditCommand, InputEvent, Key, Modifiers, NodeId, Tag, gfx};
 use tern_surface::Output;
 
 use crate::support::Pane;
@@ -166,6 +167,314 @@ fn a_mermaid_fence_draws_its_diagram_and_its_source_while_editing() {
 	assert_eq!(code.len(), 1);
 	key(&mut pane, Key::Escape);
 	assert_eq!(figures(&pane), 1, "the diagram is back once editing ends");
+}
+
+/// A host whose pictures answer with `picture` as it holds now.
+fn host_pictures(picture: &Rc<Cell<Option<(f32, f32)>>>) -> OnImage {
+	let picture = Rc::clone(picture);
+	Rc::new(move |_: &mut Document, _: &str| -> Answer {
+		let size = picture.get().map(|(w, h)| gfx::Size::new(w, h));
+		Picture::Loading { size }.into()
+	})
+}
+
+/// A host whose pictures stay loading, each answer holding `anchor`.
+fn host_holding(anchor: &Rc<()>) -> OnImage {
+	let anchor = Rc::clone(anchor);
+	Rc::new(move |_: &mut Document, _: &str| -> Answer {
+		Answer {
+			picture: Picture::Loading { size: None },
+			hold:    Some(Hold::new(Rc::clone(&anchor))),
+		}
+	})
+}
+
+/// The `span.md-img` elements drawn in the doc's text.
+fn pictures(pane: &Pane) -> Vec<NodeId> {
+	let text = part(pane, "sf-doc-text");
+	find(pane, text, |n| pane.app.ui.has_class(n, "md-img"))
+}
+
+/// The picture frames (`img.md-img-frame`) drawn in the doc's text.
+fn frames(pane: &Pane) -> Vec<NodeId> {
+	let text = part(pane, "sf-doc-text");
+	find(pane, text, |n| pane.app.ui.has_class(n, "md-img-frame"))
+}
+
+#[test]
+fn pictures_draw_as_in_an_md_while_reading_and_as_source_while_editing() {
+	let mut pane = Pane::new();
+	let size = Rc::new(Cell::new(Some((64.0, 48.0))));
+	pane.images = Some(host_pictures(&size));
+	let text = "Title\n\n![alt](pic.png)\n\n<img src=\"tag.png\" width=\"40\" height=\"40\">\n";
+	show(&mut pane, json!({"text": text, "edit": true}));
+	let shown = frames(&pane);
+	assert_eq!(shown.len(), 2, "both forms are pictures");
+	assert_eq!(pane.app.ui.box_size(shown[0]), gfx::Size::new(64.0, 48.0));
+	assert_eq!(pane.app.ui.box_size(shown[1]), gfx::Size::new(40.0, 40.0));
+	let text_el = part(&pane, "sf-doc-text");
+	assert!(!pane.app.ui.text_content(text_el).contains("<img"), "no tag source while reading");
+
+	start_editing(&mut pane);
+	assert!(frames(&pane).is_empty(), "editing shows the source");
+	let source = pane.app.ui.text_content(text_el);
+	assert!(source.contains("<img src=\"tag.png\""), "{source}");
+
+	key(&mut pane, Key::Escape);
+	assert_eq!(frames(&pane).len(), 2, "pictures are back once editing ends");
+}
+
+#[test]
+fn a_double_click_on_a_picture_opens_it_once_and_does_not_start_editing() {
+	let mut pane = Pane::new();
+	let size = Rc::new(Cell::new(Some((64.0, 48.0))));
+	pane.images = Some(host_pictures(&size));
+	show(&mut pane, json!({"text": "![alt](pic.png)\n\nHello world", "edit": true}));
+	let text = part(&pane, "sf-doc-text");
+	let pic = find(&pane, text, |n| pane.app.ui.has_class(n, "md-img"))[0];
+	let at = pane.app.ui.rect(pic).raw().center();
+	pane.view.take();
+	// What the engine delivers: press, release and Click, then the second
+	// press, release, Click and DblClick.
+	dblclick(&mut pane, at);
+	let out = pane.view.take();
+	let opened: Vec<_> = out
+		.iter()
+		.filter(|o| matches!(o, Output::Image { .. }))
+		.collect();
+	assert_eq!(opened.len(), 1, "{out:?}");
+	assert!(
+		!out
+			.iter()
+			.any(|o| matches!(o, Output::Event(ev) if ev["ev"] == "editing")),
+		"{out:?}"
+	);
+	assert!(!pane.app.ui.has_class(pane.el("d").expect("doc"), "editing"));
+	assert_eq!(frames(&pane).len(), 1, "the picture stays drawn");
+	// A double click on text still edits.
+	pane.view.take();
+	let line = find(&pane, text, |n| {
+		pane.app.ui.node(n).tag() == Some(Tag::P) && pane.app.ui.text_content(n) == "Hello world"
+	})[0];
+	let r = pane.app.ui.rect(line).raw();
+	dblclick(&mut pane, Vec2::new(r.x + 4.0, r.center().y));
+	let evs = events(&mut pane);
+	assert_eq!(named(&evs, "editing").len(), 1, "{evs:?}");
+	assert!(frames(&pane).is_empty());
+}
+
+#[test]
+fn a_picture_is_framed_in_place_when_its_pixels_arrive() {
+	let mut pane = Pane::new();
+	let size = Rc::new(Cell::new(None));
+	pane.images = Some(host_pictures(&size));
+	let text = "![alt](pic.png)\n\n<img src=\"tag.png\" width=\"40\" height=\"40\">\n";
+	show(&mut pane, json!({"text": text}));
+	assert!(frames(&pane).is_empty(), "nothing to frame yet");
+	let before = pictures(&pane);
+	assert_eq!(before.len(), 2);
+	size.set(Some((64.0, 48.0)));
+	pane.images_version += 1;
+	pane.sync();
+	assert_eq!(pictures(&pane), before, "the same elements, filled in");
+	let shown = frames(&pane);
+	assert_eq!(shown.len(), 2);
+	assert_eq!(pane.app.ui.box_size(shown[0]), gfx::Size::new(64.0, 48.0));
+	assert_eq!(pane.app.ui.box_size(shown[1]), gfx::Size::new(40.0, 40.0));
+}
+
+#[test]
+fn a_loading_picture_keeps_the_hosts_hold_until_the_text_drops_it() {
+	let mut pane = Pane::new();
+	let anchor = Rc::new(());
+	pane.images = Some(host_holding(&anchor));
+	let base = Rc::strong_count(&anchor);
+	let text = "![alt](pic.png)\n\n<img src=\"tag.png\">\n";
+	show(&mut pane, json!({"text": text}));
+	assert_eq!(Rc::strong_count(&anchor), base + 2, "each loading picture holds it");
+	// Decodes landing elsewhere ask again without piling up claims.
+	pane.images_version += 1;
+	pane.sync();
+	assert_eq!(Rc::strong_count(&anchor), base + 2);
+	show_text(&mut pane, "no pictures now");
+	assert_eq!(Rc::strong_count(&anchor), base, "the claims go with the pictures");
+}
+
+/// Sends doc `d` a new `text`.
+fn show_text(pane: &mut Pane, text: &str) {
+	pane.frame(json!([["set", "d", {"text": text}]]));
+	pane.sync();
+}
+
+#[test]
+fn a_click_on_a_framed_picture_opens_it_and_nothing_else() {
+	let mut pane = Pane::new();
+	let size = Rc::new(Cell::new(Some((64.0, 48.0))));
+	pane.images = Some(host_pictures(&size));
+	show(&mut pane, json!({"text": "![the alt](pic.png)", "edit": true, "comment": true}));
+	let text = part(&pane, "sf-doc-text");
+	let pic = find(&pane, text, |n| pane.app.ui.has_class(n, "md-img"))[0];
+	pane.view.take();
+	pane.click(pic);
+	advance(&mut pane, 400.0);
+	pane.sync();
+	let out = pane.view.take();
+	assert_eq!(out.len(), 1, "{out:?}");
+	assert!(
+		matches!(&out[0], Output::Image { src, name } if src == "pic.png" && name == "the alt"),
+		"{out:?}"
+	);
+	assert!(!pane.app.ui.has_class(pane.el("d").expect("doc"), "editing"));
+	assert!(!pane.app.ui.has_class(part(&pane, "sf-doc-bubble"), "on"));
+}
+
+#[test]
+fn a_picture_opens_on_a_click_once_the_host_has_pixels_for_it() {
+	let mut pane = Pane::new();
+	let size = Rc::new(Cell::new(None));
+	pane.images = Some(host_pictures(&size));
+	show(&mut pane, json!({"text": "![alt](pic.png)"}));
+	let pic = pictures(&pane)[0];
+	pane.view.take();
+	pane.click(pic);
+	let out = pane.view.take();
+	assert!(out.is_empty(), "a chip has nothing to show large: {out:?}");
+	size.set(Some((64.0, 48.0)));
+	pane.images_version += 1;
+	pane.sync();
+	pane.view.take();
+	pane.click(pic);
+	let out = pane.view.take();
+	assert_eq!(out.len(), 1, "{out:?}");
+	assert!(matches!(&out[0], Output::Image { src, .. } if src == "pic.png"), "{out:?}");
+}
+
+#[test]
+fn a_picture_opens_on_a_click_in_a_doc_nobody_edits() {
+	let mut pane = Pane::new();
+	let size = Rc::new(Cell::new(Some((64.0, 48.0))));
+	pane.images = Some(host_pictures(&size));
+	show(&mut pane, json!({"text": "![alt](pic.png)"}));
+	let pic = pictures(&pane)[0];
+	pane.view.take();
+	pane.click(pic);
+	let out = pane.view.take();
+	assert!(
+		matches!(out.as_slice(), [Output::Image { src, name }] if src == "pic.png" && name == "alt")
+	);
+}
+
+#[test]
+fn a_picture_in_a_link_does_not_open() {
+	let mut pane = Pane::new();
+	let size = Rc::new(Cell::new(Some((64.0, 48.0))));
+	pane.images = Some(host_pictures(&size));
+	show(&mut pane, json!({"text": "[![alt](pic.png)](https://x.dev)"}));
+	assert_eq!(frames(&pane).len(), 1, "the picture is drawn");
+	let pic = pictures(&pane)[0];
+	pane.view.take();
+	pane.click(pic);
+	let out = pane.view.take();
+	assert!(!out.iter().any(|o| matches!(o, Output::Image { .. })), "{out:?}");
+}
+
+#[test]
+fn a_click_on_a_picture_in_a_comment_opens_it_and_leaves_the_comment_alone() {
+	let mut pane = Pane::new();
+	let size = Rc::new(Cell::new(Some((64.0, 48.0))));
+	pane.images = Some(host_pictures(&size));
+	let comments = json!([{"id": "c1", "quote": "![alt](pic.png)", "at": 0, "note": "Which one?"}]);
+	show(&mut pane, json!({"text": "![alt](pic.png) tail", "comment": true, "comments": comments}));
+	let card = pane.el("c1").expect("card");
+	let pic = pictures(&pane)[0];
+	pane.view.take();
+	pane.click(pic);
+	let out = pane.view.take();
+	assert!(matches!(out.as_slice(), [Output::Image { .. }]), "{out:?}");
+	assert!(!pane.app.ui.has_class(card, "active"));
+}
+
+#[test]
+fn which_img_tags_draw_as_pictures() {
+	// (source, pictures drawn, source text still showing)
+	let forms: [(&str, usize, Option<&str>); 9] = [
+		("<img src=\"a.png\" width=\"40\" height=\"40\">", 1, None),
+		("<img src=\"a.png\"> <img src=\"b.png\">", 2, None),
+		("<img src=\"a.png\">\n<img src=\"b.png\">", 2, None),
+		("See <img src=\"a.png\"> here", 1, Some("See")),
+		("Some text\n<img src=\"a.png\">", 1, Some("Some text")),
+		("<img src=\"a.png\" width=\"40\">", 1, None),
+		("<img src=\"a.png\" width=\"50%\" height=\"25%\">", 1, None),
+		("<img alt=\"no source\">", 0, Some("<img alt")),
+		("<a href=\"https://x.dev\"><img src=\"a.png\"></a>", 0, Some("<a href")),
+	];
+	for (source, drawn, showing) in forms {
+		let mut pane = Pane::new();
+		let size = Rc::new(Cell::new(Some((64.0, 48.0))));
+		pane.images = Some(host_pictures(&size));
+		show(&mut pane, json!({"text": source}));
+		assert_eq!(frames(&pane).len(), drawn, "{source}");
+		let text = pane.app.ui.text_content(part(&pane, "sf-doc-text"));
+		assert!(!text.contains("<img src=") || drawn == 0, "{source}: tag source shows: {text}");
+		if let Some(showing) = showing {
+			assert!(text.contains(showing), "{source}: {text}");
+		}
+	}
+}
+
+#[test]
+fn html_that_is_not_a_picture_keeps_its_source_while_reading() {
+	let mut pane = Pane::new();
+	let size = Rc::new(Cell::new(Some((64.0, 48.0))));
+	pane.images = Some(host_pictures(&size));
+	let text = "<details>\n<summary>More</summary>\n\nBody\n\n</details>\n\n<div \
+	            align=\"center\">\n\n<img src=\"a.png\">\n\n</div>\n";
+	show(&mut pane, json!({"text": text}));
+	let shown = pane.app.ui.text_content(part(&pane, "sf-doc-text"));
+	for tag in
+		["<details>", "<summary>More</summary>", "</details>", "<div align=\"center\">", "</div>"]
+	{
+		assert!(shown.contains(tag), "{tag} in {shown}");
+	}
+	assert_eq!(frames(&pane).len(), 1, "only the picture between the tags");
+}
+
+#[test]
+fn a_block_the_program_turns_into_pictures_draws_them() {
+	let mut pane = Pane::new();
+	let size = Rc::new(Cell::new(Some((64.0, 48.0))));
+	pane.images = Some(host_pictures(&size));
+	show(&mut pane, json!({"text": "<!-- logo -->"}));
+	assert!(frames(&pane).is_empty());
+	show_text(&mut pane, "<img src=\"a.png\">");
+	assert_eq!(frames(&pane).len(), 1);
+	let shown = pane.app.ui.text_content(part(&pane, "sf-doc-text"));
+	assert!(!shown.contains("<img"), "{shown}");
+}
+
+#[test]
+fn a_comment_after_a_picture_tints_its_own_words() {
+	let mut pane = Pane::new();
+	let size = Rc::new(Cell::new(Some((64.0, 48.0))));
+	pane.images = Some(host_pictures(&size));
+	let text = "![alt](pic.png)\n\nHello world";
+	let comments = json!([{"id": "c1", "quote": "world", "at": 23, "note": "Which one?"}]);
+	show(&mut pane, json!({"text": text, "comment": true, "comments": comments}));
+	let el = pane.el("d").expect("doc");
+	let tints = find(&pane, el, |n| pane.app.ui.has_class(n, "sf-doc-hl"));
+	assert_eq!(tints.len(), 1);
+	let tint = pane.app.ui.rect(tints[0]).raw();
+	let text_el = part(&pane, "sf-doc-text");
+	let line = find(&pane, text_el, |n| {
+		pane.app.ui.node(n).tag() == Some(Tag::P) && pane.app.ui.text_content(n) == "Hello world"
+	})[0];
+	let line = pane.app.ui.rect(line).raw();
+	assert!(
+		tint.y >= line.y - 1.0 && tint.y + tint.h <= line.y + line.h + 1.0,
+		"{tint:?} in {line:?}"
+	);
+	assert!(tint.x > line.x + 20.0, "past \"Hello \": {tint:?} in {line:?}");
+	assert!(tint.w < line.w * 0.6, "only \"world\": {tint:?} in {line:?}");
 }
 
 #[test]

@@ -13,10 +13,11 @@ use stencil_acp::{
 use super::{
 	App, Status, Turn, Ui,
 	requests::{Cancel, Pending},
+	sign_in::auth_need,
 };
 use crate::{
 	composer::Attachment,
-	model::{Entry, Tone},
+	model::{self, Entry, Tone, User},
 	osc, prompt,
 	transcript::{End, now_ms},
 	view::dock::{Delivery, Queued},
@@ -27,7 +28,8 @@ pub(super) struct Steer {
 	/// Its text and images, queued as they are when it is refused.
 	pub(super) prompt: Queued,
 	/// The images the agent got, for its user card.
-	pub(super) images: usize,
+	pub(super) images: Vec<Option<String>>,
+	pub(super) media:  Vec<model::Attachment>,
 	/// How many prompts ahead of the follow-ups were queued before it.
 	pub(super) before: usize,
 }
@@ -60,7 +62,9 @@ pub(super) fn enqueue(queue: &mut Vec<Queued>, prompt: Queued) {
 /// Where a submission goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Lane {
-	/// `_session/steering` into the running turn.
+	/// Into the running turn: `_session/steering`, or another
+	/// `session/prompt` to an agent that steers with one
+	/// ([`ext::prompt_steering`]).
 	Steer,
 	/// The queue, ahead of the follow-ups, once the running turn is told to
 	/// stop (`session/cancel`) so the prompt goes next.
@@ -76,28 +80,38 @@ pub(super) enum Lane {
 pub(super) struct Gate {
 	/// A session exists.
 	pub(super) session:  bool,
+	/// A model, thinking level, mode or option the chat set is unanswered.
+	pub(super) settling: bool,
 	/// A turn runs.
 	pub(super) turn:     bool,
 	/// The running turn is being cancelled.
 	pub(super) stopping: bool,
 	/// A steer is unanswered.
 	pub(super) steering: bool,
-	/// The agent takes `_session/steering`.
+	/// The agent takes steers: `_session/steering`, or another
+	/// `session/prompt`.
 	pub(super) steers:   bool,
+	/// A refused steer asked for a sign-in, which the queue waits for.
+	pub(super) owed:     bool,
 }
 
 impl Gate {
 	/// Where a submission `delivery` asks for goes. Nothing overtakes an
 	/// unanswered steer: while one is out, and while there is no session,
-	/// submissions queue. A running turn takes one that interrupts as a
-	/// steer when the agent supports them, else stops for it; a follow-up,
-	/// and anything while the turn is already stopping, waits for it to end.
+	/// submissions queue. A new turn waits for the settings the chat set to
+	/// land. A running turn takes one that interrupts as a steer when the
+	/// agent supports them, else stops for it; a follow-up, and anything
+	/// while the turn is already stopping, waits for it to end.
 	pub(super) const fn lane(self, delivery: Delivery) -> Lane {
 		if !self.session || self.steering {
 			return Lane::Queue;
 		}
 		if !self.turn {
-			return Lane::Prompt;
+			return if self.settling {
+				Lane::Queue
+			} else {
+				Lane::Prompt
+			};
 		}
 		if self.stopping || matches!(delivery, Delivery::FollowUp) {
 			Lane::Queue
@@ -108,10 +122,11 @@ impl Gate {
 		}
 	}
 
-	/// Whether a queued prompt may go: a session exists, no turn runs and no
-	/// steer is unanswered.
+	/// Whether a queued prompt may go: a session exists, the settings the
+	/// chat set landed, no turn runs, no steer is unanswered and no sign-in
+	/// is owed.
 	pub(super) const fn drains(self) -> bool {
-		self.session && !self.turn && !self.steering
+		self.session && !self.settling && !self.turn && !self.steering && !self.owed
 	}
 }
 
@@ -133,28 +148,28 @@ pub(super) fn decoded_len(data: &str) -> u64 {
 	(len / 4 * 3).saturating_sub(pad)
 }
 
-/// Drops the images `limits` don't allow from `blocks` (too large, or past
+/// Drops the images `limits` don't allow from the prompt (too large, or past
 /// the count); how many it dropped.
-pub(super) fn limit_images(
-	blocks: &mut Vec<acp::ContentBlock>,
-	limits: &ext::ImageLimits,
-) -> usize {
-	let before = blocks.len();
-	let mut kept = 0_usize;
-	blocks.retain(|block| {
+pub(super) fn limit_images(prompt: &mut prompt::Prompt, limits: &ext::ImageLimits) -> usize {
+	let before = prompt.blocks.len();
+	let mut previews = std::mem::take(&mut prompt.images).into_iter();
+	prompt.blocks.retain(|block| {
 		let acp::ContentBlock::Image(image) = block else {
 			return true;
 		};
+		let preview = previews.next().flatten();
 		let fits = limits
 			.max_bytes
 			.is_none_or(|max| decoded_len(&image.data) <= max);
-		let room = limits.max_images.is_none_or(|max| kept < max);
+		let room = limits
+			.max_images
+			.is_none_or(|max| prompt.images.len() < max);
 		if fits && room {
-			kept += 1;
+			prompt.images.push(preview);
 		}
 		fits && room
 	});
-	before - blocks.len()
+	before - prompt.blocks.len()
 }
 
 /// How a turn that ended `end` settles the program status: stopped,
@@ -306,15 +321,35 @@ impl App {
 		Gate {
 			// A promptly edited message must not reach the old session while
 			// its replacement is still opening.
-			session:  self.session.id.is_some()
-				&& !self.requests.in_flight(|p| {
-					matches!(p, Pending::New(_) | Pending::Fork | Pending::Load(_) | Pending::Resume(_))
-				}),
+			session:  self.session.id.is_some() && !self.opening_session(),
+			settling: self.settling(),
 			turn:     self.prompts.turn.is_some(),
 			stopping: self.prompts.turn.as_ref().is_some_and(|t| t.stopping),
 			steering: self.prompts.steering.is_some(),
-			steers:   self.agent.init.as_ref().is_some_and(ext::steering),
+			steers:   self
+				.agent
+				.init
+				.as_ref()
+				.is_some_and(|init| ext::steering(init) || ext::prompt_steering(init)),
+			owed:     self.sign_in.owed,
 		}
+	}
+
+	/// Whether the agent takes a steer as another `session/prompt` rather
+	/// than `_session/steering` ([`ext::prompt_steering`]).
+	fn steers_by_prompt(&self) -> bool {
+		self
+			.agent
+			.init
+			.as_ref()
+			.is_some_and(|init| !ext::steering(init) && ext::prompt_steering(init))
+	}
+
+	/// Whether a `session/prompt` is in flight. An agent steered with another
+	/// prompt answers the one before it at once: only the last answer ends
+	/// the turn.
+	pub(super) fn prompting(&self) -> bool {
+		self.requests.in_flight(|p| matches!(p, Pending::Prompt(_)))
 	}
 
 	/// `text` and `attachments` as prompt blocks for this agent, with a
@@ -329,9 +364,8 @@ impl App {
 				stencil_i18n::tr!("app_prompts.doesn_t_take_images", agent = self.name()),
 			);
 		}
-		let cut = limit_images(&mut built.blocks, &self.agent.images);
+		let cut = limit_images(&mut built, &self.agent.images);
 		if cut > 0 {
-			built.images = built.images.saturating_sub(cut);
 			self.transcript.notice(
 				Tone::Warning,
 				stencil_i18n::tr!(
@@ -344,12 +378,16 @@ impl App {
 		built
 	}
 
-	/// Sends `prompt` into the running turn (`_session/steering`); the dock
-	/// shows it until the agent answers.
+	/// Sends `prompt` into the running turn: as `_session/steering`, which
+	/// the dock shows until the agent answers, or as another `session/prompt`
+	/// to an agent that steers with one.
 	fn steer(&mut self, prompt: Queued) {
 		let Some(session) = self.session.id.clone() else {
 			return;
 		};
+		if self.steers_by_prompt() {
+			return self.prompt_into_turn(session, prompt);
+		}
 		// The images are kept to go with the text if it has to queue.
 		let built = self.build(&prompt.text, prompt.attachments.clone());
 		if built.blocks.is_empty() {
@@ -357,8 +395,27 @@ impl App {
 		}
 		let request = ext::SteerRequest::new(session, built.blocks);
 		let before = ahead(&self.prompts.queue);
-		self.prompts.steering = Some(Steer { prompt, images: built.images, before });
+		self.prompts.steering =
+			Some(Steer { prompt, images: built.images, media: built.media, before });
 		self.request(ext::STEERING, &request, Pending::Steer);
+	}
+
+	/// Sends `prompt` as another `session/prompt` while the turn runs. The
+	/// agent takes it into the turn, or starts the next turn with it when
+	/// this one just ended, so it joins the transcript now; the turn ends with
+	/// its answer ([`App::prompting`]). Nothing is cancelled: the agent's
+	/// subagents and background tasks keep running.
+	fn prompt_into_turn(&mut self, session: acp::SessionId, prompt: Queued) {
+		let built = self.build(&prompt.text, prompt.attachments);
+		if built.blocks.is_empty() {
+			return;
+		}
+		self.transcript.steer_user(User {
+			attachments: built.media,
+			..User::live(prompt.text, built.images, now_ms())
+		});
+		let request = acp::PromptRequest::new(session, built.blocks);
+		self.request(acp::AGENT_METHOD_NAMES.session_prompt, &request, Pending::Prompt(None));
 	}
 
 	/// The agent answered the steer: taken, it joins the transcript (its own
@@ -370,9 +427,10 @@ impl App {
 			return;
 		};
 		if taken(outcome) {
-			self
-				.transcript
-				.steer(steer.prompt.text, steer.images, now_ms());
+			self.transcript.steer_user(User {
+				attachments: steer.media,
+				..User::live(steer.prompt.text, steer.images, now_ms())
+			});
 		} else {
 			steer.requeue(&mut self.prompts.queue);
 		}
@@ -391,12 +449,16 @@ impl App {
 		if let Some(history) = self.transcript.rewind_context() {
 			built.blocks.insert(0, history);
 		}
-		self
-			.transcript
-			.submit(prompt.text.as_str(), built.images, now_ms());
-		self.prompts.sent = Some(prompt.text);
+		self.transcript.submit_user(User {
+			attachments: built.media,
+			..User::live(prompt.text.clone(), built.images, now_ms())
+		});
 		let request = acp::PromptRequest::new(session, built.blocks);
-		self.request(acp::AGENT_METHOD_NAMES.session_prompt, &request, Pending::Prompt);
+		self.request(
+			acp::AGENT_METHOD_NAMES.session_prompt,
+			&request,
+			Pending::Prompt(Some(prompt.text)),
+		);
 		self.index_session(None);
 		self.prompts.turn = Some(Turn {
 			started:   Instant::now(),
@@ -408,13 +470,23 @@ impl App {
 		ui.raw(osc::BUSY);
 	}
 
-	/// The turn ended: the transcript closes it, then the queue drains.
+	/// The turn ended: the transcript closes it, then the queue drains,
+	/// unless a refused steer asked for a sign-in: that is asked for first.
 	pub(super) fn end_turn(&mut self, ui: &mut Ui, end: End) {
 		let preempted = self.prompts.turn.take().is_some_and(|t| t.preempted);
 		let end = if preempted { preempted_end(end) } else { end };
+		let answered = matches!(end, End::Response(_));
 		self.status.settled = Some(settled_of(&end));
 		self.transcript.end_turn(end, now_ms());
 		ui.raw(osc::IDLE);
+		if self.sign_in.owed {
+			match self.sign_in.offer.take() {
+				Some(err) => self.open_auth_for(&err, auth_need(&err)),
+				// A prompt sent since then went through: no sign-in is needed.
+				None if answered => self.sign_in.owed = false,
+				None => {},
+			}
+		}
 		self.drain_queue(ui);
 	}
 
@@ -489,7 +561,7 @@ impl App {
 			acp::AGENT_METHOD_NAMES.session_cancel,
 			&acp::CancelNotification::new(session.clone()),
 		);
-		let prompts = self.requests.ids(|p| matches!(p, Pending::Prompt));
+		let prompts = self.requests.ids(|p| matches!(p, Pending::Prompt(_)));
 		self.cancel_scoped(&Cancel { session: Some(&*session.0), requests: &prompts });
 		if agent {
 			self.end_agent_turn(ui, (osc::State::Idle, None));

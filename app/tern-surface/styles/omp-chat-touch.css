@@ -79,6 +79,10 @@
 		.sf-md .md :is(.code-head, .code-out-foot, .mfig-head) {
 			min-height: 44px;
 		}
+		/* A fence mounted before the phone layout took over has no .head-shown. */
+		.sf-chat-console .sf-md .md .code-head > .code-copy {
+			opacity: 1;
+		}
 		.sf-md .md :is(.code-head > .btn, .code-out-clear, .mfig-head > .btn) {
 			min-width: 36px;
 			min-height: 36px;
@@ -573,4 +577,3 @@
 		opacity: 0;
 	}
 }
-

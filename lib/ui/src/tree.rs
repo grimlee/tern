@@ -32,30 +32,9 @@ enum Disposal {
 	Deferred,
 }
 
-/// One frame's discarded storage. Fill chunks without reallocating and
-/// copying large `Node`s, even when the size of the subtree is not known.
-#[derive(Default)]
-struct ReapBatch {
-	chunks: SmallVec<[Vec<Node>; 1]>,
-	len:    usize,
-}
-
-impl ReapBatch {
-	fn keep(&mut self, node: Node, frontier: usize) {
-		if self.chunks.last().is_none_or(|c| c.len() == c.capacity()) {
-			// A wide subtree already has these nodes waiting; for a deep
-			// one grow geometrically, without moving any earlier chunk.
-			let capacity = frontier.max(self.len).min(REAP_NODES - self.len);
-			self.chunks.push(Vec::with_capacity(capacity));
-		}
-		self
-			.chunks
-			.last_mut()
-			.expect("a chunk was opened")
-			.push(node);
-		self.len += 1;
-	}
-}
+/// One frame's discarded storage. Transfer ownership from the slots without
+/// copying node bodies or allocating a second set of them during a discard.
+type ReapBatch = Vec<Box<Node>>;
 
 slotmap::new_key_type! {
 	/// Handle to a node in a [`Document`]. Stays valid until the node is removed; a removed
@@ -652,8 +631,14 @@ pub struct Node {
 }
 
 impl Node {
+	#[inline]
 	fn new(kind: NodeKind) -> Self {
 		let in_svg_style = matches!(kind, NodeKind::Element(Tag::SvgElement(SvgElement::Style)));
+		let mut dirty = Dirty::STYLE | Dirty::PAINT | Dirty::CONTENT;
+		// SVG content is painted by its owner but is never laid out.
+		if !matches!(kind, NodeKind::Element(tag) if tag.is_svg_content()) {
+			dirty.insert(Dirty::LAYOUT);
+		}
 		Self {
 			kind,
 			parent: None,
@@ -663,7 +648,7 @@ impl Node {
 			attrs: SmallVec::new(),
 			inline: None,
 			element_state: ElementState::default(),
-			dirty: Dirty::STYLE | Dirty::LAYOUT | Dirty::PAINT | Dirty::CONTENT,
+			dirty,
 			svg_styles: u32::from(in_svg_style),
 			in_svg_style,
 			scroll: gfx::Vec2::ZERO,
@@ -741,8 +726,9 @@ impl Node {
 /// a removed id reads as a vacant node, and writes through one land in a
 /// scratch node reset on every use, so they are dropped.
 pub struct Nodes {
-	/// The live nodes.
-	map:     SlotMap<NodeId, Node>,
+	/// Keep only handles in vacant slots after a large subtree goes away.
+	/// Growing the slot map moves pointers, not the live nodes' storage.
+	map:     SlotMap<NodeId, Box<Node>>,
 	/// What a removed id reads as.
 	vacant:  Node,
 	/// Where writes through a removed id go.
@@ -758,12 +744,12 @@ impl Default for Nodes {
 impl Nodes {
 	/// The node for `id` while it is live.
 	pub fn get(&self, id: NodeId) -> Option<&Node> {
-		self.map.get(id)
+		self.map.get(id).map(Box::as_ref)
 	}
 
 	/// The node for `id` while it is live, mutably.
 	pub(crate) fn get_mut(&mut self, id: NodeId) -> Option<&mut Node> {
-		self.map.get_mut(id)
+		self.map.get_mut(id).map(Box::as_mut)
 	}
 
 	/// Whether `id` is live.
@@ -784,21 +770,23 @@ impl Nodes {
 
 	/// The live nodes with their ids.
 	pub fn iter(&self) -> impl Iterator<Item = (NodeId, &Node)> + '_ {
-		self.map.iter()
+		self.map.iter().map(|(id, node)| (id, node.as_ref()))
 	}
 
 	/// The live nodes with their ids, mutably.
 	pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = (NodeId, &mut Node)> + '_ {
-		self.map.iter_mut()
+		self.map.iter_mut().map(|(id, node)| (id, node.as_mut()))
 	}
 
-	/// Stores `node` under a fresh id.
-	fn insert(&mut self, node: Node) -> NodeId {
-		self.map.insert(node)
+	/// Allocate first so the constructor can write directly into the box.
+	fn insert(&mut self, kind: NodeKind) -> NodeId {
+		self
+			.map
+			.insert(Box::write(Box::new_uninit(), Node::new(kind)))
 	}
 
 	/// Takes `id`'s node out: the id is dead from here on.
-	fn take(&mut self, id: NodeId) -> Option<Node> {
+	fn take(&mut self, id: NodeId) -> Option<Box<Node>> {
 		self.map.remove(id)
 	}
 }
@@ -807,7 +795,7 @@ impl Index<NodeId> for Nodes {
 	type Output = Node;
 
 	fn index(&self, id: NodeId) -> &Node {
-		self.map.get(id).unwrap_or(&self.vacant)
+		self.get(id).unwrap_or(&self.vacant)
 	}
 }
 
@@ -1030,9 +1018,8 @@ pub struct Document {
 	/// Drivers' and extensions' typed per-document state, one value per type
 	/// ([`Document::ext`]).
 	exts: HashMap<TypeId, Box<dyn Any>>,
-	/// Elements inserted since the last layout: where they were laid out
-	/// last (elsewhere, or never) is not where they are, so no scroll anchor
-	/// is chosen on them ([`crate::anchor`]).
+	/// Elements moved since the last layout whose old boxes cannot serve
+	/// as scroll anchors ([`crate::anchor`]).
 	pub(crate) unplaced: HashSet<NodeId>,
 	/// Change counter (see [`Document::generation`]).
 	generation: u64,
@@ -1149,8 +1136,8 @@ impl Document {
 	/// An empty `html > body` document with a 800×600 viewport at scale 1.
 	pub fn new() -> Self {
 		let mut nodes = Nodes::default();
-		let root = nodes.insert(Node::new(NodeKind::Element(Tag::Html)));
-		let body = nodes.insert(Node::new(NodeKind::Element(Tag::Body)));
+		let root = nodes.insert(NodeKind::Element(Tag::Html));
+		let body = nodes.insert(NodeKind::Element(Tag::Body));
 		nodes[body].parent = Some(root);
 		nodes[root].children.push(body);
 		let mut paint = paint::PaintState::default();
@@ -1704,12 +1691,7 @@ impl Document {
 
 	/// Creates a detached element.
 	pub fn create(&mut self, tag: Tag) -> NodeId {
-		let mut node = Node::new(NodeKind::Element(tag));
-		if tag.is_svg_content() {
-			// SVG content is never laid out.
-			node.dirty.remove(Dirty::LAYOUT);
-		}
-		let id = self.nodes.insert(node);
+		let id = self.nodes.insert(NodeKind::Element(tag));
 		self.paint.created(id);
 		id
 	}
@@ -1769,11 +1751,21 @@ impl Document {
 	/// linking or unlinking a child. Returns whether live sheets may change.
 	fn link_svg_styles(&mut self, parent: NodeId, child: NodeId, joining: bool) -> bool {
 		let count = self.nodes[child].svg_styles;
-		let inside = self.nodes[parent].in_svg_style;
-		if count == 0 && !inside {
+		if count == 0 && !self.nodes[parent].in_svg_style {
 			return false;
 		}
-		if inside && self.nodes[child].in_svg_style != joining {
+		self.propagate_svg_styles(parent, child, joining, count)
+	}
+
+	/// Only subtrees containing a sheet or inside one need a walk.
+	fn propagate_svg_styles(
+		&mut self,
+		parent: NodeId,
+		child: NodeId,
+		joining: bool,
+		count: u32,
+	) -> bool {
+		if self.nodes[parent].in_svg_style && self.nodes[child].in_svg_style != joining {
 			let mut stack = SmallVec::<[NodeId; 8]>::from_slice(&[child]);
 			while let Some(id) = stack.pop() {
 				let n = &mut self.nodes[id];
@@ -1837,9 +1829,7 @@ impl Document {
 
 	/// Creates a detached text node.
 	pub fn create_text(&mut self, text: &str) -> NodeId {
-		let id = self
-			.nodes
-			.insert(Node::new(NodeKind::Text(text.to_owned())));
+		let id = self.nodes.insert(NodeKind::Text(text.to_owned()));
 		self.paint.created(id);
 		id
 	}
@@ -1926,11 +1916,19 @@ impl Document {
 		let filled = self.styles.tests_empty(self, parent)
 			&& style::has_content(self, child)
 			&& style::is_empty(self, parent);
-		self.nodes[parent].children.insert(index, child);
+		let children = &mut self.nodes[parent].children;
+		if index == children.len() {
+			children.push(child);
+		} else {
+			children.insert(index, child);
+		}
 		self.set_parent(child, Some(parent), true);
 		let svg_styles = self.link_svg_styles(parent, child, true);
 		anim::inserted(self, child);
-		if !self.nodes[child].is_text() {
+		// Anchor selection already skips elements without a box. Only a
+		// previous layout can supply stale geometry before the next one.
+		let node = &self.nodes[child];
+		if node.layout.has_box && !node.is_text() {
 			self.unplaced.insert(child);
 		}
 		crate::extension::linked(self, child, parent);
@@ -2009,6 +2007,11 @@ impl Document {
 	/// when it had none.
 	fn unlink(&mut self, id: NodeId, repace: bool) -> Option<NodeId> {
 		let parent = self.nodes[id].parent?;
+		self.unlink_child(parent, id, repace);
+		Some(parent)
+	}
+
+	fn unlink_child(&mut self, parent: NodeId, id: NodeId, repace: bool) {
 		self.release_item_prefix(id, parent);
 		let siblings = &self.nodes[parent].children;
 		// Children leave from the end most often (`set_text`, list tails).
@@ -2043,7 +2046,6 @@ impl Document {
 		{
 			self.mark_style(parent);
 		}
-		Some(parent)
 	}
 
 	/// Removes `id` and its whole subtree from the document and frees them.
@@ -2122,7 +2124,7 @@ impl Document {
 			if let Some(freed) = self.nodes.take(node)
 				&& matches!(disposal, Disposal::Deferred)
 			{
-				self.keep_discarded(freed, stack.len() + 1);
+				self.keep_discarded(freed);
 			}
 		}
 		// Transfer inner models to their still-registered owners first. The
@@ -2296,8 +2298,13 @@ impl Document {
 
 	/// Adds the whitespace-delimited tokens of a markup `class` value.
 	pub fn add_classes(&mut self, id: NodeId, classes: &str) {
+		// A single printable ASCII token needs no Unicode whitespace scan.
+		if !classes.is_empty() && classes.as_bytes().iter().all(u8::is_ascii_graphic) {
+			self.toggle_class_atom(id, Atom::new(classes), true);
+			return;
+		}
 		for class in classes.split_whitespace() {
-			self.add_class(id, class);
+			self.toggle_class_atom(id, Atom::new(class), true);
 		}
 	}
 
@@ -2321,7 +2328,8 @@ impl Document {
 	}
 
 	pub(crate) fn toggle_class_atom(&mut self, id: NodeId, atom: Atom, on: bool) {
-		let classes = &mut self.nodes[id].classes;
+		let node = &mut self.nodes[id];
+		let classes = &mut node.classes;
 		let present = classes.contains(&atom);
 		if present == on {
 			return;
@@ -2331,7 +2339,7 @@ impl Document {
 		} else {
 			classes.retain(|c| *c != atom);
 		}
-		if self.styles.tests_class(atom) {
+		if self.styles.needs_class_mark(node, atom) {
 			self.mark_style(id);
 		} else {
 			if on {
@@ -2689,6 +2697,15 @@ impl Document {
 		self.mark_descendant(parent);
 	}
 
+	/// Has the style walk come by `id`, which the walk itself found to
+	/// re-match ([`style::reach_subjects`]).
+	pub(crate) fn mark_below(&mut self, id: NodeId) {
+		if let Some(parent) = self.nodes[id].parent {
+			style::child_dirty(&mut self.nodes, parent, id);
+			self.mark_descendant(Some(parent));
+		}
+	}
+
 	/// [`Self::mark_style`] for `child` just inserted at `index` of
 	/// `parent`'s children: the style walk and the `:has()`s above take the
 	/// index as it is, so neither looks for the child among its siblings.
@@ -2743,6 +2760,10 @@ impl Document {
 		while let Some(node) = at {
 			let n = &mut self.nodes[node];
 			let flagged = n.dirty.contains(Dirty::LAYOUT_DESCENDANT);
+			// There is no new work to propagate or layout pass to request.
+			if flagged && self.layout.dirty {
+				return;
+			}
 			n.dirty.insert(Dirty::LAYOUT_DESCENDANT);
 			if n
 				.style
@@ -2996,7 +3017,7 @@ impl Document {
 		self.free(id, Disposal::Deferred);
 	}
 
-	fn keep_discarded(&mut self, node: Node, frontier: usize) {
+	fn keep_discarded(&mut self, node: Box<Node>) {
 		// A due head can run later in this very turn. Pack new nodes into
 		// the tail only if they will survive until a future frame.
 		let due = self.discarded.len() == 1 && self.now >= self.reap_at;
@@ -3004,12 +3025,12 @@ impl Document {
 			self.schedule_reap();
 		}
 		let batch =
-			if !due && let Some(tail) = self.discarded.back_mut().filter(|b| b.len < REAP_NODES) {
+			if !due && let Some(tail) = self.discarded.back_mut().filter(|b| b.len() < REAP_NODES) {
 				tail
 			} else {
-				self.discarded.push_back_mut(ReapBatch::default())
+				self.discarded.push_back_mut(ReapBatch::new())
 			};
-		batch.keep(node, frontier);
+		batch.push(node);
 	}
 
 	fn schedule_reap(&mut self) {

@@ -445,6 +445,8 @@ pub struct Session<M = ()> {
 	out:      Out,
 	/// Splits TSP out of the input.
 	parser:   Parser,
+	/// The rest of a read when applying an ACK failed to write a frame.
+	parsed:   VecDeque<Item>,
 	/// Turns key bytes into keys.
 	keys:     Decoder,
 	/// What the terminal supports.
@@ -455,8 +457,10 @@ pub struct Session<M = ()> {
 	next_id:  u32,
 	/// Inputs ready for [`Session::next`].
 	inbox:    VecDeque<Input<M>>,
-	/// Replies not yet claimed.
-	replies:  VecDeque<Reply>,
+	/// Blob queries still owed an answer, including timed-out ones.
+	due:      usize,
+	/// The last outstanding blob query's answer.
+	have:     Option<Vec<String>>,
 	/// Blob ids sent this session.
 	blobs:    HashSet<String>,
 	/// The input modes enabled: bracketed paste, kitty keys.
@@ -614,12 +618,14 @@ impl<M> Session<M> {
 		let mut session = Self {
 			out: Out { term: Box::new(term), enc: Encoder::default(), record },
 			parser: Parser::new(),
+			parsed: VecDeque::new(),
 			keys: Decoder::new(),
 			caps: Capabilities::default(),
 			surfaces: Vec::new(),
 			next_id: 1,
 			inbox: VecDeque::new(),
-			replies: VecDeque::new(),
+			due: 0,
+			have: None,
 			blobs: HashSet::new(),
 			modes: (false, false),
 			last_in: Instant::now(),
@@ -942,16 +948,19 @@ impl<M> Session<M> {
 	/// # Errors
 	/// [`Error::Timeout`] without a reply in 2 s, or I/O.
 	pub fn blobs(&mut self, ids: Vec<String>) -> Result<Vec<String>, Error> {
+		self.query_blobs(ids, QUERY_TIMEOUT)
+	}
+
+	fn query_blobs(&mut self, ids: Vec<String>, timeout: Duration) -> Result<Vec<String>, Error> {
 		self.out.send(&Message::Query(Query::Blobs { ids }))?;
-		let deadline = Instant::now() + QUERY_TIMEOUT;
+		// A write failure owes no reply. A timeout does: replies have no
+		// query id, so the next query must wait past any late ones.
+		self.due += 1;
+		self.have = None;
+		let deadline = Instant::now() + timeout;
 		loop {
-			if let Some(at) = self
-				.replies
-				.iter()
-				.position(|r| matches!(r, Reply::Blobs(_)))
-				&& let Some(Reply::Blobs(reply)) = self.replies.remove(at)
-			{
-				return Ok(reply.have);
+			if let Some(have) = self.have.take() {
+				return Ok(have);
 			}
 			let left = deadline.saturating_duration_since(Instant::now());
 			if left.is_zero() {
@@ -1020,6 +1029,9 @@ impl<M> Session<M> {
 	/// Reads once, waiting at most `timeout` but releasing undecided input
 	/// after [`FLUSH_AFTER`] of quiet. Whether any input was handled.
 	fn read(&mut self, timeout: Option<Duration>) -> Result<bool, Error> {
+		if !self.parsed.is_empty() {
+			return self.dispatch_parsed();
+		}
 		let held = self.parser.pending() || self.keys.pending();
 		let flush_in = held.then(|| FLUSH_AFTER.saturating_sub(self.last_in.elapsed()));
 		let wait = match (timeout, flush_in) {
@@ -1031,10 +1043,8 @@ impl<M> Session<M> {
 			Some(0) => Err(Error::InputClosed),
 			Some(n) => {
 				self.last_in = Instant::now();
-				for item in self.parser.feed(&buf[..n]) {
-					self.item(item)?;
-				}
-				Ok(true)
+				self.parsed = self.parser.feed(&buf[..n]).into();
+				self.dispatch_parsed()
 			},
 			None => {
 				if held && self.last_in.elapsed() >= FLUSH_AFTER {
@@ -1051,6 +1061,14 @@ impl<M> Session<M> {
 		}
 	}
 
+	/// Consume each item once, retaining any following it across I/O errors.
+	fn dispatch_parsed(&mut self) -> Result<bool, Error> {
+		while let Some(item) = self.parsed.pop_front() {
+			self.item(item)?;
+		}
+		Ok(true)
+	}
+
 	/// Handles one parsed input item.
 	fn item(&mut self, item: Item) -> Result<(), Error> {
 		match item {
@@ -1061,7 +1079,14 @@ impl<M> Session<M> {
 			},
 			Item::Reply(reply) => {
 				self.record_in("r", reply.raw().clone());
-				self.replies.push_back(reply);
+				if let Reply::Blobs(reply) = reply
+					&& self.due > 0
+				{
+					self.due -= 1;
+					if self.due == 0 {
+						self.have = Some(reply.have);
+					}
+				}
 			},
 			Item::Event(event) => {
 				self.record_in("e", event.raw().clone());
@@ -1265,6 +1290,23 @@ mod tests {
 	}
 
 	const HELLO: &[u8] = b"\x1b_tsp;r;{\"r\":\"hello\",\"v\":1,\"credits\":2}\x1b\\";
+
+	#[test]
+	fn a_late_blob_reply_cannot_answer_the_next_query() {
+		let replies = b"x\x1b_tsp;r;{\"r\":\"blobs\",\"have\":[\"a\"]}\x1b\\\x1b_tsp;r;{\"r\":\"blobs\",\"have\":[\"b\"]}\x1b\\";
+		let term = Script(VecDeque::from([HELLO, replies]));
+		let mut session = Session::<()>::with_terminal(term, Options::new().record(None))
+			.unwrap()
+			.unwrap();
+		assert!(matches!(
+			session.query_blobs(vec!["a".into()], Duration::ZERO),
+			Err(super::Error::Timeout(_))
+		));
+		assert_eq!(session.blobs(vec!["b".into()]).unwrap(), ["b"]);
+		assert!(
+			matches!(session.next(Some(Duration::ZERO)).unwrap(), Some(super::Input::Key(k)) if k.is("x"))
+		);
+	}
 
 	/// The pane `%3`, run by `run`.
 	fn pane(run: super::RunTmux) -> TmuxPane {

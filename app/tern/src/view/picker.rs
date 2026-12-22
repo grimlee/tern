@@ -329,7 +329,7 @@ struct Row {
 	/// Group heading it lists under (empty: none).
 	group: Cow<'static, str>,
 	/// Leading icon.
-	icon:  Icon,
+	icon:  stencil_icons::AnyIcon,
 	/// Dim leading part of the label (a path's parent).
 	dim:   String,
 	/// The label's strong part.
@@ -1660,7 +1660,11 @@ fn browse_rows(p: &Picker, kind: Browse, dir: &Path, query: &str) -> Vec<Row> {
 		Row {
 			pick: Pick::Entry(e.clone()),
 			group: Cow::Borrowed(""),
-			icon: if e.dir { Icon::Folder } else { Icon::File },
+			icon: if e.dir {
+				Icon::Folder.any()
+			} else {
+				Icon::File.any()
+			},
 			dim,
 			label,
 			hits,
@@ -1690,7 +1694,7 @@ fn browse_rows(p: &Picker, kind: Browse, dir: &Path, query: &str) -> Vec<Row> {
 			.map(|here| Row {
 				pick:  Pick::Here,
 				group: Cow::Borrowed(""),
-				icon:  Icon::Check,
+				icon:  Icon::Check.any(),
 				dim:   String::new(),
 				label: String::from(here),
 				hits:  Vec::new(),
@@ -1707,7 +1711,7 @@ fn browse_rows(p: &Picker, kind: Browse, dir: &Path, query: &str) -> Vec<Row> {
 			rows.push(Row {
 				pick:  Pick::Up,
 				group: Cow::Borrowed(""),
-				icon:  Icon::Back,
+				icon:  Icon::Back.any(),
 				dim:   String::new(),
 				label: String::from(".."),
 				hits:  Vec::new(),
@@ -1803,7 +1807,7 @@ fn save_row(host: &str, ask: &PathPick, exts: &[String], dir: &Path, typed: &str
 	Some(Row {
 		pick: Pick::Save,
 		group: Cow::Borrowed(""),
-		icon: Icon::Check,
+		icon: Icon::Check.any(),
 		dim: String::new(),
 		label,
 		hits: Vec::new(),
@@ -1898,7 +1902,7 @@ fn style_rows(current: Style, query: &str) -> Vec<Row> {
 			Some(Row {
 				pick: Pick::Style(option),
 				group,
-				icon,
+				icon: icon.any(),
 				dim: String::new(),
 				label: label.to_owned(),
 				hits,
@@ -1977,9 +1981,9 @@ fn language_rows(
 				pick:  Pick::Language(choice.value.clone()),
 				group: Cow::Borrowed(""),
 				icon:  if choice.value == LanguagePref::Auto {
-					Icon::Laptop
+					Icon::Laptop.any()
 				} else {
-					Icon::Globe
+					Icon::Globe.any()
 				},
 				dim:   String::new(),
 				label: choice.label.clone(),
@@ -2042,7 +2046,7 @@ fn item_rows(items: &[Item], query: &str) -> Vec<Row> {
 			Some(Row {
 				pick: Pick::Item(i),
 				group: Cow::Owned(item.group.clone()),
-				icon: item.icon,
+				icon: item.icon.any(),
 				dim: String::new(),
 				label: item.label.clone(),
 				hits,
@@ -2066,7 +2070,7 @@ fn snippet_rows(defs: &[stencil_code::SnippetDef], query: &str) -> Vec<Row> {
 			Some(Row {
 				pick: Pick::Snippet(i),
 				group: Cow::Borrowed(""),
-				icon: Icon::FileCode,
+				icon: Icon::FileCode.any(),
 				dim: String::new(),
 				label: title,
 				hits,
@@ -2181,7 +2185,7 @@ fn move_rows(app: &Tern, pane: u64, query: &str) -> Vec<Row> {
 		Some(Row {
 			pick: Pick::Tab(i),
 			group: Cow::Borrowed(group),
-			icon: Icon::Terminal,
+			icon: Icon::Terminal.any(),
 			dim,
 			label,
 			hits,
@@ -2201,7 +2205,7 @@ fn move_rows(app: &Tern, pane: u64, query: &str) -> Vec<Row> {
 		out.push(Row {
 			pick:  Pick::NewTab,
 			group: tr!("stage.picker.tabs"),
-			icon:  Icon::Plus,
+			icon:  Icon::Plus.any(),
 			dim:   String::new(),
 			label: tr!("stage.picker.new_tab_2").into_owned(),
 			hits:  m.hits,
@@ -2233,7 +2237,7 @@ fn session_rows(app: &Tern, pane: u64, query: &str) -> Vec<Row> {
 			Some(Row {
 				pick: Pick::Space(space.id),
 				group: tr!("stage.picker.sessions"),
-				icon: Icon::Layers,
+				icon: Icon::Layers.any(),
 				dim: String::new(),
 				label: space.name.clone(),
 				hits,
@@ -2261,7 +2265,7 @@ fn window_row(
 	Some(Row {
 		pick,
 		group,
-		icon: Icon::Monitor,
+		icon: Icon::Monitor.any(),
 		dim: String::new(),
 		label,
 		hits: hits.unwrap_or_default(),
@@ -2288,7 +2292,7 @@ fn window_rows(app: &Tern, query: &str) -> Vec<Row> {
 		out.push(Row {
 			pick:  Pick::NewWindow,
 			group: tr!("stage.picker.windows"),
-			icon:  Icon::Plus,
+			icon:  Icon::Plus.any(),
 			dim:   String::new(),
 			label: tr!("stage.picker.new_window").into_owned(),
 			hits:  m.hits,
@@ -2720,15 +2724,21 @@ fn insert(app: &mut Tern, pane: u64, origin: &Path, target: PathBuf) {
 	app.render();
 }
 
-/// Moves pane `pane`'s agent session to `dir` (omp's `/move`).
+/// Moves pane `pane`'s agent session to `dir` (omp's `/move` or an agent chat's
+/// `session.move`); wakes a sleeping pane and queues the move for it.
 fn move_session(app: &mut Tern, pane: u64, dir: &Path) {
-	let Tern { session, stage, .. } = app;
-	if let Some((term, views)) = session
-		.pane_mut(pane)
-		.and_then(|p| p.term.as_mut())
-		.zip(stage.surfaces_only_mut(pane))
-	{
-		views.move_session(term, &dir.to_string_lossy());
+	let dir = dir.to_string_lossy();
+	let deferred = {
+		let Tern { session, stage, .. } = app;
+		session
+			.pane_mut(pane)
+			.and_then(|p| p.term.as_mut())
+			.zip(stage.surfaces_only_mut(pane))
+			.is_some_and(|(term, views)| views.move_session(term, &dir))
+	};
+	if deferred {
+		app.session
+			.wake_with(pane, crate::session::WakeInput::Move(dir.into_owned()));
 	}
 }
 

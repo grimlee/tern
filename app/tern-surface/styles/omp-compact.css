@@ -103,7 +103,6 @@
 	}
 }
 
-
 @scope (.sf-chat-reader) to (.sf-chat-spine, .sf-chat-console) {
 	:scope.sf-dock.sf-compact.sf-fresh {
 		padding-top: 0;
@@ -395,7 +394,10 @@
 				);
 			}
 			&::before {
-				background: conic-gradient(var(--cp-share) calc(var(--sf-meter, 0) * 1turn), var(--l2) 0);
+				background: conic-gradient(
+					var(--cp-share) calc(var(--sf-meter, 0) * 1turn),
+					var(--l2) 0
+				);
 			}
 			&[data-level='warn'] {
 				--cp-share: var(--warn);
@@ -443,4 +445,3 @@
 		rotate: 1turn;
 	}
 }
-

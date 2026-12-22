@@ -1,9 +1,10 @@
 //! Window-owned plugin UI mounts: a window entry's `tern.ui.mount` puts its
 //! plugin's UI bundle in one of the window's named slots (sidebar, widget
-//! bar, popover, modal, menu) or in one of its own command lens blocks, with
-//! no pane behind it. The mount hangs under a window-wide host, so switching
-//! tabs never hides it; it lives as long as the window entry's VM, its lens
-//! block or its dismissal allow (`plugins::window::mounts` keeps the books).
+//! bar, popover, modal, panel, menu) or in one of its own command lens blocks,
+//! with no pane behind it. The mount hangs under a window-wide host, so
+//! switching tabs never hides it; it lives as long as the window entry's VM,
+//! its lens block or its dismissal allow (`plugins::window::mounts` keeps the
+//! books).
 //!
 //! A mount names one of its package's `[ui.<name>]` entries and reaches
 //! what that entry may: the capabilities the user approved for it, leased
@@ -17,7 +18,7 @@ use std::rc::Rc;
 use serde_json::Value as Json;
 use stencil_ui::{
 	Document, NodeId,
-	top_layer::{InputTrap, LayerTier},
+	top_layer::{InputTrap, KeyScope, LayerTier},
 };
 use tern_plugins::{
 	catalog::UiBundle,
@@ -168,7 +169,7 @@ impl Mount {
 		super::grant_images(&mut app.ui, parent, bundle, &mut leases);
 		let grants = super::host(leases, app.capabilities.lease(lease.clone()), &app.replica_feel);
 		let doc = &mut app.ui;
-		let instance = match Instance::mount_with(bundle, doc, parent, model, grants) {
+		let instance = match Instance::mount_with(super::source(bundle), doc, parent, model, grants) {
 			Ok(instance) => instance,
 			Err(error) => {
 				lease.revoke();
@@ -184,14 +185,28 @@ impl Mount {
 		let detached = Rc::clone(&gone);
 		doc.on_unmount(parent, move || detached(Gone::Detached));
 		if slot.floats() {
-			let (tier, trap) = match slot {
-				Slot::Modal => (LayerTier::Modal, InputTrap::Modal),
-				Slot::Menu => (LayerTier::Menu, InputTrap::OverStage),
-				_ => (LayerTier::Popover, InputTrap::OverStage),
-			};
-			doc.show_top_layer(parent, tier, trap);
-			if slot != Slot::Modal {
-				doc.set_layer_light_dismiss(parent, None);
+			match slot {
+				Slot::Modal => doc.show_top_layer(parent, LayerTier::Modal, InputTrap::Modal),
+				Slot::Menu => {
+					doc.show_top_layer(parent, LayerTier::Menu, InputTrap::OverStage);
+					doc.set_layer_light_dismiss(parent, None);
+				},
+				// A sheet's tier: under every popover, menu and modal band, so
+				// a dialog open when it mounts keeps its input and Escape.
+				Slot::Panel => {
+					doc.show_top_layer(parent, LayerTier::Sheet, InputTrap::None);
+					doc.set_native_hole(parent, true);
+				},
+				_ => {
+					doc.show_top_layer(parent, LayerTier::Popover, InputTrap::OverStage);
+					doc.set_layer_light_dismiss(parent, None);
+				},
+			}
+			// As Tern's own popovers and menus: the layer owns Escape, which a
+			// focused terminal hands back to the window instead of typing it. A
+			// panel traps no input, so Escape stays with what has focus.
+			if slot != Slot::Panel {
+				doc.set_layer_key_scope(parent, KeyScope::Local);
 			}
 			app.ui
 				.on_layer_dismiss(parent, move |_| gone(Gone::Dismissed));
@@ -276,8 +291,13 @@ impl Mount {
 	}
 
 	/// Stops its VM, ends its lease and leaves, and removes its subtree (and
-	/// its layer).
-	pub(crate) fn retire(mut self, doc: &mut Document) {
+	/// its layer). Focus it held and no layer gave back returns to the pane
+	/// (a panel or sidebar field records no opener, as a modal does).
+	pub(crate) fn retire(mut self, app: &mut Tern) {
+		let doc = &mut app.ui;
+		let owned = doc
+			.focused()
+			.is_some_and(|f| doc.inclusive_ancestors(f).any(|n| n == self.parent));
 		self.lease.revoke();
 		self.leaves.clear(doc);
 		if doc.contains(self.parent) {
@@ -288,6 +308,9 @@ impl Mount {
 		}
 		if doc.contains(self.parent) {
 			doc.remove(self.parent);
+		}
+		if owned && app.ui.focused().is_none() {
+			crate::view::stage::focus_grid(app);
 		}
 	}
 }

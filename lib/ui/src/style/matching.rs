@@ -12,6 +12,7 @@ use hashbrown::{HashTable, hash_table::Entry};
 use smallvec::SmallVec;
 use stencil_hash::{FixedState, HashMap, HashSet};
 
+use super::elements::ElementIndex;
 use crate::{
 	Atom, AttrValue, Document, ElementState, Node, NodeId, Nodes, Tag,
 	css::{
@@ -721,19 +722,234 @@ fn compound_class_bits(compound: &CompiledCompound) -> Option<u64> {
 	None
 }
 
+/// A [`Subject`] whose changed ancestor compound is `root`: the restyle walk
+/// tests the elements below it ([`matches_any`]).
+#[derive(Clone, Debug)]
+pub(super) struct ActiveSubject {
+	parts:   Subject,
+	root:    NodeId,
+	/// A matching element has a class with one of these bits
+	/// ([`compound_class_bits`]); `None` when any element may match.
+	classes: Option<u64>,
+}
+
+impl ActiveSubject {
+	fn new(parts: &Subject, root: NodeId) -> Self {
+		Self {
+			parts: Rc::clone(parts),
+			root,
+			classes: compound_class_bits(&parts[parts.len() - 1].1),
+		}
+	}
+}
+
+/// The most elements a feature says enough about to start a lookup from them
+/// without looking for a rarer one.
+const FEW_CARRIERS: usize = 32;
+
+/// The most elements a lookup tests. Past that the walk tests what is below
+/// the change instead.
+const MANY_CARRIERS: usize = 1024;
+
+impl CompiledCompound {
+	/// Adds to `out` elements among which are all those the compound matches,
+	/// by the class, `id` or attribute it names that the fewest carry, or the
+	/// ones of every alternative of an `:is()`. False, leaving `out` as it
+	/// was, when it names none or they are more than `most`.
+	fn carriers(&self, index: &ElementIndex, most: usize, out: &mut Vec<NodeId>) -> bool {
+		type Lists<'a> = SmallVec<[&'a [NodeId]; 4]>;
+		let count = |lists: &Lists<'_>| lists.iter().map(|list| list.len()).sum::<usize>();
+		if self.never {
+			return true;
+		}
+		let mut fewest: Option<Lists<'_>> = self
+			.classes
+			.iter()
+			.map(|&class| index.class(class))
+			.chain(
+				self
+					.id
+					.as_ref()
+					.and_then(|id| index.value(Atom::ID, id.as_str())),
+			)
+			.min_by_key(|list| list.len())
+			.map(|list| SmallVec::from_slice(&[list]));
+		for (name, selector) in &self.attrs {
+			if fewest.as_ref().is_some_and(|f| count(f) <= FEW_CARRIERS) {
+				break;
+			}
+			let mut lists = Lists::new();
+			if index.values(*name, selector, &mut lists)
+				&& fewest.as_ref().is_none_or(|f| count(&lists) < count(f))
+			{
+				fewest = Some(lists);
+			}
+		}
+		if let Some(lists) = fewest {
+			let few = count(&lists) <= most;
+			if few {
+				out.extend(lists.into_iter().flatten());
+			}
+			return few;
+		}
+		self.pseudo.iter().any(|p| {
+			let CompiledPseudo::Is(list) = p else {
+				return false;
+			};
+			let start = out.len();
+			let all = list
+				.iter()
+				.filter(|alt| !alt.never())
+				.all(|alt| alt.own().carriers(index, most, out))
+				&& out.len() - start <= most;
+			if !all {
+				out.truncate(start);
+			}
+			all
+		})
+	}
+}
+
+/// Looks up the elements below one node that active subjects select
+/// ([`ActiveSubject::find`]).
+#[derive(Debug, Default)]
+pub(super) struct Finder {
+	/// The elements the last lookup found.
+	pub found: Vec<NodeId>,
+	/// Whether the elements tested so far stand below the node: its subjects
+	/// name the same few over and over, and every open pane has its own.
+	below:     HashMap<NodeId, bool>,
+}
+
+impl Finder {
+	/// Starts over for lookups below another node.
+	pub fn begin(&mut self) {
+		self.below.clear();
+	}
+
+	/// Keeps the live elements found that stand below `node`.
+	fn retain_below(&mut self, doc: &Document, node: NodeId) {
+		let below = &mut self.below;
+		self.found.retain(|&e| {
+			*below.entry(e).or_insert_with(|| {
+				is_live_element(doc, e) && doc.inclusive_ancestors(e).skip(1).any(|a| a == node)
+			})
+		});
+	}
+
+	/// Replaces the elements found with their descendants `levels` down, or
+	/// all of them without `levels`. False past [`MANY_CARRIERS`].
+	fn descend(&mut self, doc: &Document, levels: Option<usize>) -> bool {
+		let found = &mut self.found;
+		let (mut start, mut level) = (0, 0);
+		while levels.map_or(start < found.len() || level == 0, |levels| level < levels) {
+			let end = found.len();
+			for at in start..end {
+				if let Some(n) = doc.nodes.get(found[at]) {
+					found.extend_from_slice(&n.children);
+				}
+			}
+			start = end;
+			level += 1;
+			if levels.is_none() && found.len() > MANY_CARRIERS {
+				return false;
+			}
+		}
+		if levels.is_some() {
+			found.drain(..start);
+		}
+		true
+	}
+}
+
+/// Whether `node` is an element of the tree itself: not freed, no text, not
+/// generated.
+fn is_live_element(doc: &Document, node: NodeId) -> bool {
+	doc.nodes
+		.get(node)
+		.is_some_and(|n| !n.is_text() && n.pseudo.is_none())
+}
+
+impl ActiveSubject {
+	/// Finds the elements below `node` the subject matches, `node` being its
+	/// root or below it, by the features its compounds name
+	/// ([`ElementIndex`]). False when they name too little: the walk then
+	/// tests every element ([`matches_any`]).
+	pub(super) fn find(&self, doc: &Document, node: NodeId, finder: &mut Finder) -> bool {
+		if !self.gather(doc, node, finder) {
+			return false;
+		}
+		let matcher = SelectorMatcher(MatchCx::new(doc));
+		finder.found.retain(|&e| {
+			is_live_element(doc, e)
+				&& matcher.matches(&self.parts, e, SelectorScope::Subject(self.root), false)
+		});
+		true
+	}
+
+	/// Collects elements below `node` among which are all those the subject
+	/// matches: the ones its own compound names when they are few, else what
+	/// is below the few an ancestor compound names (`.git .icon`: the icons
+	/// are many). By `>` steps alone it stands a fixed number of levels below
+	/// its root.
+	fn gather(&self, doc: &Document, node: NodeId, finder: &mut Finder) -> bool {
+		let index = &doc.styles.elements;
+		let last = self.parts.len() - 1;
+		let own = &self.parts[last].1;
+		finder.found.clear();
+		if own.carriers(index, FEW_CARRIERS, &mut finder.found) {
+			finder.retain_below(doc, node);
+			return true;
+		}
+		// Below a root above `node`, an ancestor compound's elements may stand
+		// between the two.
+		if node == self.root {
+			for at in (0..last).rev() {
+				let link = self.parts[at + 1].0;
+				if link != Combinator::Child && link != Combinator::Descendant {
+					break;
+				}
+				if self.parts[at]
+					.1
+					.carriers(index, FEW_CARRIERS, &mut finder.found)
+				{
+					finder.retain_below(doc, node);
+					let tied = self.parts[at + 1..]
+						.iter()
+						.all(|(link, _)| *link == Combinator::Child);
+					if finder.descend(doc, tied.then_some(last - at)) {
+						return true;
+					}
+					break;
+				}
+			}
+			if self
+				.parts
+				.iter()
+				.all(|(link, _)| *link == Combinator::Child)
+			{
+				finder.found.clear();
+				finder.found.push(node);
+				return finder.descend(doc, Some(self.parts.len()));
+			}
+		}
+		finder.found.clear();
+		if own.carriers(index, MANY_CARRIERS, &mut finder.found) {
+			finder.retain_below(doc, node);
+			return true;
+		}
+		false
+	}
+}
+
 /// One necessary class per invalidation subject. A subject without a direct
 /// class (or `:is(...)` whose every alternative carries one) cannot be ruled
 /// out by a subtree's class bits.
-pub(super) fn subject_classes(subjects: &[(Subject, NodeId)]) -> u64 {
-	let mut bits = 0;
-	for (parts, _) in subjects {
-		let last = &parts[parts.len() - 1].1;
-		let Some(b) = compound_class_bits(last) else {
-			return u64::MAX;
-		};
-		bits |= b;
-	}
-	bits
+pub(super) fn subject_classes(subjects: &[ActiveSubject]) -> u64 {
+	subjects
+		.iter()
+		.try_fold(0, |bits, subject| Some(bits | subject.classes?))
+		.unwrap_or(u64::MAX)
 }
 
 /// A descendant invalidation entry of a feature (class, attribute or state
@@ -790,10 +1006,13 @@ pub(super) enum HasReach {
 	/// The anchor and, when an ancestor compound holds the `:has()`, the
 	/// descendants matching the rest of the selector ([`Feature::Has`]).
 	Anchor,
-	/// Just the returned element, the subject right after the anchor.
+	/// Just the returned element: the subject a final `+` or `~` step takes
+	/// after the anchor ([`HasImpact::Next`], [`HasImpact::Later`]).
 	Subject,
 	/// Everything below the anchor's parent, for a sibling dependency
-	/// whose subject is not one adjacent element (`:nth-child(… of :has(.x))`).
+	/// whose subjects are not found from the anchor alone
+	/// (`:nth-child(… of :has(.x))`, a `~` subject after an anchor the
+	/// changed element only stands beside).
 	Siblings,
 }
 
@@ -807,6 +1026,9 @@ enum HasImpact {
 	/// A final `+` step selects the subject. Relaxed source and subject
 	/// compounds reject either element when its own features cannot match.
 	Next(Box<[CompiledCompound; 2]>),
+	/// A final `~` step selects the subject: the later siblings matching
+	/// the subject compound, relaxed as for [`Self::Next`].
+	Later(Box<[CompiledCompound; 2]>),
 }
 
 impl HasImpact {
@@ -821,6 +1043,9 @@ impl HasImpact {
 			[(Combinator::NextSibling, target)] if subject => {
 				Self::Next(Box::new([source.clone().relaxed(), target.clone().relaxed()]))
 			},
+			[(Combinator::SubsequentSibling, target)] if subject => {
+				Self::Later(Box::new([source.clone().relaxed(), target.clone().relaxed()]))
+			},
 			[(link, _), ..] if link.is_sibling() => Self::Siblings,
 			_ => Self::Anchor,
 		}
@@ -831,7 +1056,7 @@ impl HasImpact {
 		match self {
 			Self::Anchor => HasReach::Anchor,
 			Self::Siblings => HasReach::Siblings,
-			Self::Next(_) => HasReach::Subject,
+			Self::Next(_) | Self::Later(_) => HasReach::Subject,
 		}
 	}
 }
@@ -915,8 +1140,29 @@ impl HasAnchor {
 		self.depth.is_none_or(|d| level <= d)
 	}
 
-	/// Emits the mark for an affected anchor, or for its adjacent subject
-	/// when the result is consumed by a final `+` step.
+	/// What a flip re-matches. A `~` subject is found from the anchor only
+	/// when anchors are ancestors of the changed element, one per level:
+	/// anchors beside it may be every earlier sibling, and marking each one's
+	/// later siblings would go quadratic in the length of the list.
+	const fn reach(&self) -> HasReach {
+		match self.impact {
+			HasImpact::Later(_) if self.span > 0 => HasReach::Siblings,
+			_ => self.impact.reach(),
+		}
+	}
+
+	/// The bit in [`AncestorDeps::has_anchors`]'s per-element `seen` that
+	/// one mark settles for every anchor of the same reach there: none for a
+	/// `~` subject, since each such rule marks later siblings of its own.
+	const fn seen_bit(&self) -> u8 {
+		match self.reach() {
+			HasReach::Subject if matches!(self.impact, HasImpact::Later(_)) => 0,
+			reach => reach_bit(reach),
+		}
+	}
+
+	/// Emits the mark for an affected anchor, or for the subjects after it
+	/// when the result is consumed by a final `+` or `~` step.
 	fn mark(
 		&self,
 		cx: &MatchCx<'_>,
@@ -924,23 +1170,28 @@ impl HasAnchor {
 		seen: &mut u8,
 		out: &mut SmallVec<[(NodeId, HasReach); 4]>,
 	) {
-		let target = if let HasImpact::Next(compounds) = &self.impact {
-			if !SelectorMatcher(*cx).compound_matches(&compounds[0], anchor) {
-				return;
-			}
-			let Some(next) = next_element_sibling(cx.doc, anchor) else {
-				return;
-			};
-			if !SelectorMatcher(*cx).compound_matches(&compounds[1], next) {
-				return;
-			}
-			next
-		} else {
-			anchor
-		};
-		let reach = self.impact.reach();
-		*seen |= reach_bit(reach);
-		out.push((target, reach));
+		let reach = self.reach();
+		let before = out.len();
+		match &self.impact {
+			HasImpact::Next(compounds) | HasImpact::Later(compounds) if reach == HasReach::Subject => {
+				if SelectorMatcher(*cx).compound_matches(&compounds[0], anchor) {
+					let steps = if matches!(self.impact, HasImpact::Next(_)) {
+						1
+					} else {
+						usize::MAX
+					};
+					for subject in cx.following(anchor).take(steps) {
+						if SelectorMatcher(*cx).compound_matches(&compounds[1], subject) {
+							out.push((subject, reach));
+						}
+					}
+				}
+			},
+			_ => out.push((anchor, reach)),
+		}
+		if out.len() > before {
+			*seen |= self.seen_bit();
+		}
 	}
 }
 
@@ -1141,13 +1392,13 @@ impl HasAnchors {
 		{
 			return true;
 		}
-		let cache = &parent.style.has_anchor_children;
-		let (revision, any) = cache.get();
-		if revision == self.revision {
-			return any;
+		let style = &parent.style;
+		if style.has_anchor_revision.get() == self.revision {
+			return style.has_anchor_children.get();
 		}
 		let any = parent.children.iter().any(|c| self.keyed(&nodes[*c]));
-		cache.set((self.revision, any));
+		style.has_anchor_revision.set(self.revision);
+		style.has_anchor_children.set(any);
 		any
 	}
 
@@ -1478,6 +1729,11 @@ pub(super) struct AncestorDeps {
 }
 
 impl AncestorDeps {
+	/// The attributes selectors test (`id` included).
+	pub(super) fn tested_attrs(&self) -> impl ExactSizeIterator<Item = &Atom> {
+		self.selector_attrs.keys()
+	}
+
 	#[cfg(test)]
 	pub(super) const fn unkeyed_has_anchors(&self) -> bool {
 		!self.has_inside.rest.is_empty() || !self.has_beside.rest.is_empty()
@@ -1485,20 +1741,29 @@ impl AncestorDeps {
 
 	/// Whether filling or emptying `node` can flip a selector.
 	pub(crate) fn tests_empty(&self, doc: &Document, node: NodeId) -> bool {
-		self.empty.subjects.matches_node(&doc.nodes[node])
+		(!self.empty.subjects.is_empty() && self.empty.subjects.matches_node(&doc.nodes[node]))
 			|| (!self.empty.parents.is_empty()
 				&& doc.nodes[node]
 					.parent
 					.is_some_and(|p| self.empty.parents.matches_node(&doc.nodes[p])))
 	}
 
+	/// Whether a compiled selector has an ancestor or sibling `:has()` anchor.
+	pub(super) const fn tracks_has(&self) -> bool {
+		self.has_inside.any || self.has_beside.any
+	}
+
 	/// Keep a cached negative sibling-anchor lookup sound across a new or
 	/// changed child.
 	pub(super) fn note_has_child(&self, parent: &Node, child: &Node) {
 		let anchors = &self.has_beside;
-		let cache = &parent.style.has_anchor_children;
-		if anchors.any && cache.get() == (anchors.revision, false) && anchors.keyed(child) {
-			cache.set((anchors.revision, true));
+		let style = &parent.style;
+		if anchors.any
+			&& style.has_anchor_revision.get() == anchors.revision
+			&& !style.has_anchor_children.get()
+			&& anchors.keyed(child)
+		{
+			style.has_anchor_children.set(true);
 		}
 	}
 
@@ -1558,7 +1823,7 @@ impl AncestorDeps {
 		old: (&[Atom], &dyn Fn(Atom) -> bool),
 		new: (&[Atom], &dyn Fn(Atom) -> bool),
 		root: NodeId,
-		out: &mut Vec<(Subject, NodeId)>,
+		out: &mut Vec<ActiveSubject>,
 	) -> bool {
 		let entries = match feature {
 			Feature::Class(class) => self.descendant_classes.get(&class),
@@ -1573,7 +1838,7 @@ impl AncestorDeps {
 			let Some(subject) = &entry.subject else {
 				return false;
 			};
-			push_subject(out, subject, root);
+			push_subject(out, ActiveSubject::new(subject, root));
 		}
 		true
 	}
@@ -1826,9 +2091,7 @@ impl AncestorDeps {
 	/// argument (`.ctx` in `:has(:is(.ctx .x))`): a change of its features
 	/// may flip matches anywhere below its parent ([`HasReach::Siblings`]).
 	pub(super) fn has_context(&self, n: &Node) -> bool {
-		(self.has_inside.any || self.has_beside.any)
-			&& !self.has_contexts.is_empty()
-			&& self.has_contexts.matches_node(n)
+		self.tracks_has() && !self.has_contexts.is_empty() && self.has_contexts.matches_node(n)
 	}
 
 	/// Pushes onto `out` (once each) the elements whose `:has()` may match
@@ -1849,7 +2112,7 @@ impl AncestorDeps {
 		change: HasChange,
 		out: &mut SmallVec<[(NodeId, HasReach); 4]>,
 	) {
-		if !(self.has_inside.any || self.has_beside.any) {
+		if !self.tracks_has() {
 			return;
 		}
 		let nodes = &doc.nodes;
@@ -1923,7 +2186,7 @@ impl AncestorDeps {
 				self
 					.has_inside
 					.each_matching(nodes, &nodes[x], change.states, |anchor, meets| {
-						if !((seen & reach_bit(anchor.impact.reach())) == 0
+						if !((seen & anchor.seen_bit()) == 0
 							&& anchor.reaches(level)
 							&& (anchor.group == 0
 								|| ((change.groups | below.unwrap_or(u32::MAX)) & anchor.group) != 0))
@@ -1994,7 +2257,7 @@ impl AncestorDeps {
 							&nodes[sibling],
 							change.states,
 							|anchor, meets| {
-								if !((seen & reach_bit(anchor.impact.reach())) == 0
+								if !((seen & anchor.seen_bit()) == 0
 									&& anchor.reaches(level)
 									&& (anchor.positional || (far && anchor.far) || steps < anchor.span)
 									&& ((level == 0 && change.subtree && (!anchor.far || anchor.span > 1))
@@ -2033,7 +2296,7 @@ impl AncestorDeps {
 								&nodes[sibling],
 								change.states,
 								|anchor, meets| {
-									if (seen & reach_bit(anchor.impact.reach())) != 0
+									if (seen & anchor.seen_bit()) != 0
 										|| !anchor.reaches(level)
 										|| !anchor.positional
 										|| !meets(anchor)
@@ -2170,8 +2433,10 @@ fn relaxed_prefix(
 }
 
 impl CompiledSelector {
-	/// Compiles `selector`, recording its ancestor features into `deps`.
-	pub(super) fn new(selector: &Selector, deps: &mut AncestorDeps) -> Self {
+	/// Compiles `selector`, recording its ancestor features into `deps`. A
+	/// `:scope` in it is one of `roots`, those of the rule's `@scope`: a
+	/// feature it tests changes nothing on other elements.
+	pub(super) fn new(selector: &Selector, roots: &[Self], deps: &mut AncestorDeps) -> Self {
 		let parts: Box<[(Combinator, CompiledCompound)]> = selector
 			.parts
 			.iter()
@@ -2184,7 +2449,14 @@ impl CompiledSelector {
 				(*combinator, compiled)
 			})
 			.collect();
-		Self::record_path(&parts, parts.len(), deps);
+		let mut roots = roots.iter().filter(|root| !root.never_matches());
+		let scope = match (roots.next(), roots.next()) {
+			(Some(Self { parts, .. }), None) => parts
+				.last()
+				.map_or_default(|(_, root)| Relaxed::default().with(root)),
+			_ => Relaxed::default(),
+		};
+		Self::record_path(&parts, parts.len(), &scope, deps);
 		Self { parts, pseudo_element: selector.pseudo_element, specificity: selector.specificity }
 	}
 
@@ -2212,12 +2484,16 @@ impl CompiledSelector {
 		// Descendant entries entirely within the subject use the same
 		// compound and suffix as before the join. The other dependency
 		// passes still see the full path, including the boundary prefix.
-		Self::record_path(&path, self.parts.len(), deps);
+		Self::record_path(&path, self.parts.len(), &Relaxed::default(), deps);
 	}
 
+	/// Records what a change to the elements of path `parts` invalidates,
+	/// its first `new_ancestors` compounds as ancestors. An element `:scope`
+	/// matches meets `scope`.
 	fn record_path(
 		parts: &[(Combinator, CompiledCompound)],
 		new_ancestors: usize,
+		scope: &Relaxed,
 		deps: &mut AncestorDeps,
 	) {
 		let last = parts.len().saturating_sub(1);
@@ -2231,9 +2507,14 @@ impl CompiledSelector {
 			for i in 0..ancestors {
 				if !parts[i + 1].0.is_sibling() {
 					let subject = deps.intern(&parts[i + 1..]);
-					parts[i]
-						.1
-						.record_descendants(&Relaxed::default(), subject.as_ref(), deps, true);
+					let compound = &parts[i].1;
+					let anywhere = Relaxed::default();
+					let outer = if compound.pseudo.contains(&CompiledPseudo::Scope) {
+						scope
+					} else {
+						&anywhere
+					};
+					compound.record_descendants(outer, subject.as_ref(), deps, true);
 				}
 			}
 		}
@@ -3398,10 +3679,6 @@ fn sibling_ranges(doc: &Document, id: NodeId) -> (&[NodeId], &[NodeId]) {
 	(&children[..at], &children[at + 1..])
 }
 
-fn next_element_sibling(doc: &Document, id: NodeId) -> Option<NodeId> {
-	MatchCx::new(doc).following(id).next()
-}
-
 /// The first and last element children of `parent` (ignoring generated
 /// nodes).
 pub(super) fn element_bounds(doc: &Document, parent: NodeId) -> (Option<NodeId>, Option<NodeId>) {
@@ -3410,23 +3687,30 @@ pub(super) fn element_bounds(doc: &Document, parent: NodeId) -> (Option<NodeId>,
 	(children.iter().find(pick).copied(), children.iter().rev().find(pick).copied())
 }
 
-/// Adds active subject `subject` rooted at `root` to `out`, once.
-pub(super) fn push_subject(out: &mut Vec<(Subject, NodeId)>, subject: &Subject, root: NodeId) {
+/// Adds `subject` to `out`, once.
+pub(super) fn push_subject(out: &mut Vec<ActiveSubject>, subject: ActiveSubject) {
 	if !out
 		.iter()
-		.any(|(s, r)| *r == root && Rc::ptr_eq(s, subject))
+		.any(|s| s.root == subject.root && Rc::ptr_eq(&s.parts, &subject.parts))
 	{
-		out.push((Rc::clone(subject), root));
+		out.push(subject);
 	}
 }
 
 /// Whether element `node` matches one of `subjects` (the active ones of
-/// descendant invalidation sets).
-pub(super) fn matches_any(doc: &Document, node: NodeId, subjects: &[(Subject, NodeId)]) -> bool {
+/// descendant invalidation sets). A focus move activates a hundred or more
+/// over whole panes, so their class bits rule out most before any selector
+/// match.
+pub(super) fn matches_any(doc: &Document, node: NodeId, subjects: &[ActiveSubject]) -> bool {
 	let matcher = SelectorMatcher(MatchCx::new(doc));
-	subjects
+	let own = doc.nodes[node]
+		.classes
 		.iter()
-		.any(|(parts, root)| matcher.matches(parts, node, SelectorScope::Subject(*root), false))
+		.fold(0, |bits, class| bits | class.bit());
+	subjects.iter().any(|s| {
+		s.classes.is_none_or(|bits| bits & own != 0)
+			&& matcher.matches(&s.parts, node, SelectorScope::Subject(s.root), false)
+	})
 }
 
 /// Whether one of `subjects` can match an element below `node`, itself at
@@ -3434,8 +3718,8 @@ pub(super) fn matches_any(doc: &Document, node: NodeId, subjects: &[(Subject, No
 /// depth; one of `>` steps alone only as many levels below its root as it
 /// has compounds (`.on > *` at the root's children, no deeper), so past that
 /// the walk need not enter a subtree for it.
-pub(super) fn reach_below(doc: &Document, node: NodeId, subjects: &[(Subject, NodeId)]) -> bool {
-	subjects.iter().any(|(parts, root)| {
+pub(super) fn reach_below(doc: &Document, node: NodeId, subjects: &[ActiveSubject]) -> bool {
+	subjects.iter().any(|ActiveSubject { parts, root, .. }| {
 		if parts.iter().any(|(link, _)| *link != Combinator::Child) {
 			return true;
 		}
@@ -3744,6 +4028,6 @@ fn compile_list(list: &[Selector]) -> Vec<CompiledSelector> {
 		.filter(|s| {
 			s.pseudo_element.is_none() && !s.parts.iter().any(|(link, _)| *link == Combinator::Part)
 		})
-		.map(|s| CompiledSelector::new(s, &mut deps))
+		.map(|s| CompiledSelector::new(s, &[], &mut deps))
 		.collect()
 }

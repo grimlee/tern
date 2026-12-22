@@ -523,11 +523,10 @@ impl Look {
 		}
 		let look = Self::of(&n.style.computed);
 		let memo = (Rc::clone(&n.style.computed), look);
-		let mut slot = n.paint.memo.borrow_mut();
-		if let Some(held) = slot.as_deref_mut() {
-			*held = memo;
+		if let Some(held) = n.paint.memo.get() {
+			held.replace(memo);
 		} else {
-			*slot = Some(Box::new(memo));
+			let _ = n.paint.memo.set(Box::new(memo.into()));
 		}
 		look
 	}
@@ -546,12 +545,8 @@ impl Look {
 	#[cold]
 	#[inline(never)]
 	fn cached_memo(n: &Node) -> Option<Self> {
-		n.paint
-			.memo
-			.borrow()
-			.as_deref()
-			.filter(|(style, _)| Rc::ptr_eq(style, &n.style.computed))
-			.map(|&(_, look)| look)
+		let held = n.paint.memo.get()?.borrow();
+		Rc::ptr_eq(&held.0, &n.style.computed).then_some(held.1)
 	}
 }
 
@@ -607,9 +602,9 @@ pub fn refresh(n: &mut Node, derived: &mut Derived) {
 	{
 		*look = memo
 			.get_mut()
-			.as_deref()
+			.map(|slot| slot.get_mut())
 			.filter(|(held, _)| Rc::ptr_eq(held, &n.style.computed))
-			.map_or_else(|| derived.of(&n.style.computed), |&(_, memoized)| memoized);
+			.map_or_else(|| derived.of(&n.style.computed), |held| held.1);
 		if let Some(native) = native.get_mut() {
 			native
 				.get_mut()
@@ -623,7 +618,7 @@ pub fn refresh(n: &mut Node, derived: &mut Derived) {
 			gradients.get_mut().clear();
 		}
 	}
-	*memo.get_mut() = None;
+	memo.take();
 }
 
 /// The border-box radii of `n` at `w`×`h` ([`convert::radii`]): none for

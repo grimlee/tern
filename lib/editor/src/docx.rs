@@ -33,6 +33,7 @@ use std::{fmt::Write as _, sync::Arc};
 use quick_xml::{Reader, XmlVersion, events::Event};
 use stencil_archive::zip::Archive;
 use stencil_hash::HashMap;
+use stencil_markdown::{InlineMark, InlineMarks};
 use stencil_mesh::resolve;
 pub use view::DocxView;
 
@@ -840,29 +841,43 @@ impl Writer {
 	/// Reads the runs in `el` (a paragraph, a hyperlink, a field) into
 	/// `inline`, linked to `link`.
 	fn runs(&mut self, cx: &Cx<'_>, el: usize, inline: &mut Inline, link: Option<&str>) {
+		self.runs_with(cx, el, inline, link, Fmt::default());
+	}
+
+	/// Reads the runs in `el` into `inline`, inheriting `inherited` formatting
+	/// as the base for nested runs (such as `<w:rubyBase>` inside a formatted
+	/// `<w:r>`).
+	fn runs_with(
+		&mut self,
+		cx: &Cx<'_>,
+		el: usize,
+		inline: &mut Inline,
+		link: Option<&str>,
+		inherited: Fmt,
+	) {
 		let tree = cx.tree;
 		for kid in tree.children(el) {
 			match tree.tag(kid) {
-				"r" => self.run(cx, kid, inline, link),
+				"r" => self.run(cx, kid, inline, link, inherited),
 				"hyperlink" => {
 					let url = tree.attr(kid, "id").and_then(|id| cx.rels.external(id));
-					self.runs(cx, kid, inline, url.or(link));
+					self.runs_with(cx, kid, inline, url.or(link), inherited);
 				},
 				"fldSimple" => {
 					let url = tree.attr(kid, "instr").and_then(hyperlink_field);
-					self.runs(cx, kid, inline, url.as_deref().or(link));
+					self.runs_with(cx, kid, inline, url.as_deref().or(link), inherited);
 				},
 				"sdt" => {
 					if let Some(content) = tree.child(kid, "sdtContent") {
-						self.runs(cx, content, inline, link);
+						self.runs_with(cx, content, inline, link, inherited);
 					}
 				},
 				"ins" | "moveTo" | "smartTag" | "customXml" | "dir" | "bdo" => {
-					self.runs(cx, kid, inline, link);
+					self.runs_with(cx, kid, inline, link, inherited);
 				},
 				"AlternateContent" => {
 					if let Some(choice) = tree.child(kid, "Choice") {
-						self.runs(cx, choice, inline, link);
+						self.runs_with(cx, choice, inline, link, inherited);
 					}
 				},
 				_ => {},
@@ -870,8 +885,16 @@ impl Writer {
 		}
 	}
 
-	/// Reads run `r` into `inline`.
-	fn run(&mut self, cx: &Cx<'_>, r: usize, inline: &mut Inline, link: Option<&str>) {
+	/// Reads run `r` into `inline`, inheriting `inherited` as its base
+	/// formatting.
+	fn run(
+		&mut self,
+		cx: &Cx<'_>,
+		r: usize,
+		inline: &mut Inline,
+		link: Option<&str>,
+		inherited: Fmt,
+	) {
 		let tree = cx.tree;
 		let rpr = tree.child(r, "rPr");
 		if rpr.and_then(|rpr| tree.toggle(rpr, "vanish")) == Some(true) {
@@ -879,7 +902,12 @@ impl Writer {
 		}
 		let base = rpr
 			.and_then(|rpr| tree.val(rpr, "rStyle"))
-			.map_or_default(|s| cx.styles.fmt(s));
+			.map(|s| cx.styles.fmt(s))
+			.map_or(inherited, |s| Fmt {
+				bold:   s.bold || inherited.bold,
+				italic: s.italic || inherited.italic,
+				strike: s.strike || inherited.strike,
+			});
 		let fmt = rpr.map_or(base, |rpr| Fmt {
 			bold:   tree.toggle(rpr, "b").unwrap_or(base.bold),
 			italic: tree.toggle(rpr, "i").unwrap_or(base.italic),
@@ -929,6 +957,13 @@ impl Writer {
 						.filter(|ch| !is_private(*ch));
 					if let Some(ch) = ch {
 						inline.text(ch.encode_utf8(&mut [0; 4]), fmt, self.link().or(link));
+					}
+				},
+				"ruby" => {
+					// Keep base text in `<w:rubyBase>` and skip `<w:rt>` phonetic
+					// annotations, matching ODT's `<text:ruby>` handling.
+					if let Some(base) = tree.child(kid, "rubyBase") {
+						self.runs_with(cx, base, inline, link, fmt);
 					}
 				},
 				"drawing" => {
@@ -1137,16 +1172,15 @@ fn clean(text: &str) -> String {
 
 // ------------------------------------------------------------------ markdown
 
-/// Strikethrough, bold and italic: their Markdown delimiters, in the order
-/// they open.
-const MARKS: [&str; 3] = ["~~", "**", "*"];
+/// Strikethrough, bold and italic in the order they open.
+const MARK_ORDER: [InlineMark; 3] = [InlineMark::Strike, InlineMark::Bold, InlineMark::Italic];
 
 /// Emphasis as it is written: the delimiters open, outermost first, and
 /// what waits between pieces.
 #[derive(Debug)]
 struct Marks {
-	/// The delimiters open.
-	open:       Vec<&'static str>,
+	/// Shared CommonMark flanking-aware delimiter stack.
+	open:       InlineMarks,
 	/// The last text ended in whitespace, not yet written: it goes outside
 	/// the delimiters that close before the next text.
 	pending:    bool,
@@ -1163,41 +1197,33 @@ impl Marks {
 			self.pending |= !text.is_empty();
 			return;
 		}
-		let needed: Vec<&'static str> = [fmt.strike, fmt.bold, fmt.italic]
+		let needed: Vec<InlineMark> = [fmt.strike, fmt.bold, fmt.italic]
 			.into_iter()
-			.zip(MARKS)
+			.zip(MARK_ORDER)
 			.filter_map(|(on, mark)| on.then_some(mark))
 			.collect();
-		let keep = self
-			.open
-			.iter()
-			.take_while(|mark| needed.contains(mark))
-			.count();
-		while self.open.len() > keep {
-			out.push_str(self.open.pop().unwrap_or_default());
-		}
+		self.open.close_unneeded(out, &needed);
 		if (self.pending || text.starts_with(char::is_whitespace)) && !self.line_start {
 			out.push(' ');
 		}
 		self.pending = false;
-		for mark in needed {
-			if !self.open.contains(&mark) {
-				out.push_str(mark);
-				self.open.push(mark);
-			}
-		}
+		self.open.open_needed(out, &needed);
 		// After a delimiter the text no longer starts the line.
 		let mut start = self.line_start && self.open.is_empty();
 		escape(out, inner, &mut start);
+		self.open.settle(out);
 		self.line_start = false;
 		self.pending = text.ends_with(char::is_whitespace);
 	}
 
 	/// Closes every open delimiter.
 	fn close(&mut self, out: &mut String) {
-		while let Some(mark) = self.open.pop() {
-			out.push_str(mark);
-		}
+		self.open.close_all(out);
+	}
+
+	/// Settles closed emphasis delimiters against the text now in `out`.
+	fn settle(&mut self, out: &mut String) {
+		self.open.settle(out);
 	}
 
 	/// Writes the whitespace waiting, unless the line is empty.
@@ -1214,7 +1240,8 @@ impl Marks {
 /// break fits). `block`: it starts a block's line, where text that would
 /// open another block is escaped (not in a table cell).
 fn render(out: &mut String, inline: &Inline, brk: &str, block: bool) {
-	let mut marks = Marks { open: Vec::new(), pending: false, line_start: block };
+	let mut marks =
+		Marks { open: InlineMarks::default(), pending: false, line_start: block };
 	let mut link: Option<usize> = None;
 	for piece in trim(&inline.pieces) {
 		let next = match &piece {
@@ -1231,6 +1258,7 @@ fn render(out: &mut String, inline: &Inline, brk: &str, block: bool) {
 				out.push('[');
 				marks.line_start = false;
 			}
+			marks.settle(out);
 			link = next;
 		}
 		match piece {
@@ -1238,6 +1266,7 @@ fn render(out: &mut String, inline: &Inline, brk: &str, block: bool) {
 			Piece::Break => {
 				marks.close(out);
 				out.push_str(brk);
+				marks.settle(out);
 				marks.pending = false;
 				marks.line_start = true;
 			},
@@ -1247,6 +1276,7 @@ fn render(out: &mut String, inline: &Inline, brk: &str, block: bool) {
 				out.push_str("![");
 				escape(out, &alt, &mut false);
 				let _ = write!(out, "](<{src}>)");
+				marks.settle(out);
 				marks.line_start = false;
 			},
 		}
@@ -1255,6 +1285,7 @@ fn render(out: &mut String, inline: &Inline, brk: &str, block: bool) {
 	if let Some(index) = link {
 		let _ = write!(out, "]({})", destination(&inline.links[index]));
 	}
+	marks.settle(out);
 }
 
 /// `pieces` without the breaks and whitespace at their start and end.

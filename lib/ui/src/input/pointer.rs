@@ -143,6 +143,11 @@ pub(super) fn down(doc: &mut Document, hit: Option<NodeId>, mut p: PointerInput)
 	let target = hit.unwrap_or_else(|| doc.root());
 	doc.input.press = Some(Press {
 		target,
+		focus: if p.button == PointerButton::Primary {
+			press_focus(doc, target)
+		} else {
+			PressFocus::Normal
+		},
 		capture: target,
 		explicit: false,
 		lost: false,
@@ -198,27 +203,74 @@ pub(super) fn down(doc: &mut Document, hit: Option<NodeId>, mut p: PointerInput)
 	ran
 }
 
+/// Text input ownership of a primary press, shared by capture handlers,
+/// bubbling containers and the default action
+/// ([`super::InputState::press_focus`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PressFocus {
+	/// Ordinary focus rules: the nearest focusable ancestor, or blur.
+	#[default]
+	Normal,
+	/// An input, textarea or edit context owns the keys, not its container.
+	Field(NodeId),
+	/// An accessory (`data-preserve-focus`) leaves focus, the selection and
+	/// IME composition where they are. Keyboard navigation is unchanged.
+	Preserve,
+}
+
 impl Document {
-	/// Whether a primary press on `target` leaves focus, the caret, the
-	/// selection and an IME composition where they are: declared with a
-	/// `data-preserve-focus` attribute (selector `[data-preserve-focus]`)
-	/// on an accessory control or on a container of them (a key row, a
-	/// formatting bar, a swatch grid), so they activate without blurring the
-	/// editor they serve. Going up from `target`, a text field or editable
-	/// region met before the attribute takes focus as usual: a true field
-	/// inside an accessory bar is still typed into. The controls' keyboard
-	/// focus and accessibility actions stay ordinary.
-	pub fn preserves_focus(&self, target: NodeId) -> bool {
-		for n in self.inclusive_ancestors(target) {
-			if self.attr(n, "data-preserve-focus").is_some() {
-				return true;
-			}
-			if field::is_field(self, n) || super::edit::is_edit(self, n) {
-				return false;
+	/// Reserve the current field until the primary press ends. A capture
+	/// handler deferring blur to release uses this instead of just skipping
+	/// the default action: intermediate containers must not claim the keys.
+	pub fn preserve_press_focus(&mut self) {
+		if let Some(press) = &mut self.input.press
+			&& press.button == PointerButton::Primary
+		{
+			press.focus = PressFocus::Preserve;
+		}
+	}
+}
+
+/// A label or `data-field` well owns the blank space and decorations
+/// around its input. Keep the actual pointer target for gestures and clicks;
+/// pressing a button inside a well must not activate the input.
+fn press_focus(doc: &Document, target: NodeId) -> PressFocus {
+	let mut control = false;
+	for n in doc.inclusive_ancestors(target) {
+		let node = doc.node(n);
+		if doc.attr(n, "data-preserve-focus").is_some() {
+			return PressFocus::Preserve;
+		}
+		if node.tag().is_some_and(Tag::is_text_field) || node.input.edit.is_some() {
+			return if control {
+				PressFocus::Normal
+			} else {
+				PressFocus::Field(n)
+			};
+		}
+		if control {
+			continue;
+		}
+		if node.tag() == Some(Tag::Label) || doc.attr(n, "data-field").is_some() {
+			let field = if let Some(id) = doc.attr(n, "for").and_then(|v| v.text()) {
+				doc.get_element_by_id(&id)
+					.filter(|&id| field::is_field(doc, id))
+			} else {
+				doc.children(n)
+					.iter()
+					.copied()
+					.find(|&c| field::is_field(doc, c))
+			};
+			if let Some(field) = field
+				&& doc.visible(field)
+				&& focus::focusable(doc, field)
+			{
+				return PressFocus::Field(field);
 			}
 		}
-		false
+		control = touch::arena::is_control(doc, n) || doc.attr(n, "tabindex").is_some();
 	}
+	PressFocus::Normal
 }
 
 /// Default actions of primary press `down`: focus the nearest focusable
@@ -229,13 +281,16 @@ impl Document {
 /// selectable text selects the word there where selections show handles.
 fn default_down(doc: &mut Document, down: &Event, p: &PointerInput) -> bool {
 	let target = down.target;
-	if doc.preserves_focus(target) {
-		return false;
-	}
-	let focus_target = doc
-		.inclusive_ancestors(target)
-		.find(|&n| focus::focusable(doc, n))
-		.filter(|_| !down.focus_kept);
+	let focus_target = match doc.input.press_focus() {
+		PressFocus::Preserve => return false,
+		_ if down.focus_kept => None,
+		PressFocus::Field(field) => {
+			(doc.contains(field) && focus::focusable(doc, field)).then_some(field)
+		},
+		PressFocus::Normal => doc
+			.inclusive_ancestors(target)
+			.find(|&n| focus::focusable(doc, n)),
+	};
 	// So do a modal's accessory chrome ([`Document::set_layer_accessory`]: a
 	// dock's tabs beside its palette) unless the press lands in text there.
 	if doc.in_layer_accessory(target)

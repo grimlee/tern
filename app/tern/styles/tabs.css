@@ -5,605 +5,626 @@
    pane grips are in stage.css). */
 
 @scope (html) {
-/* ---------- the vertical list: sessions as sidebar groups */
-html.tabs-h .tn-vt,
-html.tabs-h .tn-vt-find,
-html.tabs-h .tn-vt-ghosts {
-	display: none;
-}
-.tn-vt {
-	flex: 1 1 auto;
-	min-height: 0;
-	overflow-y: auto;
-	scrollbar-width: none;
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	/* the host heads and session groups keep their height: a long list
+	/* ---------- the vertical list: sessions as sidebar groups */
+	html.tabs-h .tn-vt,
+	html.tabs-h .tn-vt-find,
+	html.tabs-h .tn-vt-ghosts {
+		display: none;
+	}
+	.tn-vt {
+		flex: 1 1 auto;
+		min-height: 0;
+		overflow-y: auto;
+		scrollbar-width: none;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		/* the host heads and session groups keep their height: a long list
 	   scrolls rather than squeezing them (a group's rows clip, .nav-items) */
-	> * {
-		flex: none;
-	}
-	/* it slides in when the tabs turn vertical (.turn, vtabs.rs sync); a
+		> * {
+			flex: none;
+		}
+		/* it slides in when the tabs turn vertical (.turn, vtabs.rs sync); a
 	   window that opens with them vertical shows it in place */
-	html.tabs-v &.turn {
-		animation: vtIn 0.38s var(--out);
-	}
-	/* rows that go fade out here, where they were (vtabs.rs); a .tn-vt too,
+		html.tabs-v &.turn {
+			animation: vtIn 0.38s var(--out);
+		}
+		/* rows that go fade out here, where they were (vtabs.rs); a .tn-vt too,
      so they keep the list's row styles */
-	html &.tn-vt-ghosts {
-		position: absolute;
-		inset: 0;
-		z-index: 3;
-		overflow: visible;
-		pointer-events: none;
-		animation: none;
+		html &.tn-vt-ghosts {
+			position: absolute;
+			inset: 0;
+			z-index: 3;
+			overflow: visible;
+			pointer-events: none;
+			animation: none;
+		}
 	}
-}
-@keyframes vtIn {
-	from {
-		opacity: 0;
-		transform: translateX(-10px);
+	@keyframes vtIn {
+		from {
+			opacity: 0;
+			transform: translateX(-10px);
+		}
 	}
-}
-.tn-vt {
-	/* a row answers the pointer as the kit's rows do (base.css: there at
+	.tn-vt {
+		/* a row answers the pointer as the kit's rows do (base.css: there at
 	   once, eased out, a press tints and never dips); its card's ring fades
 	   with its fill, and the current row's card cross-tints in 100ms */
-	.nav-row {
-		gap: 9px;
-		transition:
-			background-color 0.15s var(--ease),
-			color 0.15s var(--ease),
-			box-shadow 0.15s var(--ease);
-		&:hover {
+		.nav-row {
+			gap: 9px;
 			transition:
-				background-color 0s,
-				color 0s,
+				background-color 0.15s var(--ease),
+				color 0.15s var(--ease),
 				box-shadow 0.15s var(--ease);
-			.ico {
-				transition: color 0s;
+			&:hover {
+				transition:
+					background-color 0s,
+					color 0s,
+					box-shadow 0.15s var(--ease);
+				.ico {
+					transition: color 0s;
+				}
 			}
-		}
-		&.on {
-			transition:
-				background-color 0.1s var(--ease),
-				color 0.1s var(--ease),
-				box-shadow 0.1s var(--ease);
-		}
-		.tn-dk {
-			--dk: 18px;
-		}
-		/* the title gives way last (tabbar.rs meta, .keys): from its own width, the shortcut beside it takes the
+			&.on {
+				transition:
+					background-color 0.1s var(--ease),
+					color 0.1s var(--ease),
+					box-shadow 0.1s var(--ease);
+			}
+			.tn-dk {
+				--dk: 18px;
+			}
+			/* the title gives way last (tabbar.rs meta, .keys): from its own width, the shortcut beside it takes the
 		   whole shrink (a weight that leaves the title under a 1/128 px share, short of an ellipsis) until it is
 		   gone, and once its room can't hold the whole shortcut that wraps past the one-line height, out of sight,
-		   rather than show cut or cut the title */
-		.lbl {
-			flex: 1 1 auto;
-		}
-		.meta.keys {
-			flex: 0 10000000 auto;
-			min-width: 0;
-			height: 16px;
-			flex-wrap: wrap;
-			align-content: flex-start;
-			gap: 0;
-			overflow: hidden;
-			&::before {
-				content: '';
-				height: 100%;
+		   rather than show cut or cut the title. The title stacks over its activity line (tabrow.rs .vtx) */
+			.vtx {
+				flex: 1 1 auto;
+				min-width: 0;
+				display: flex;
+				flex-direction: column;
+			}
+			.meta.keys {
+				flex: 0 10000000 auto;
+				min-width: 0;
+				height: 16px;
+				flex-wrap: wrap;
+				align-content: flex-start;
+				gap: 0;
+				overflow: hidden;
+				&::before {
+					content: '';
+					height: 100%;
+				}
+			}
+			/* hits are tinted, never heavier, so matched text keeps its width */
+			.lbl mark {
+				background: var(--accent-tint-strong);
+				color: var(--accent-ink);
+				font-weight: inherit;
+				border-radius: 3px;
 			}
 		}
-		/* hits are tinted, never heavier, so matched text keeps its width */
-		.lbl mark {
-			background: var(--accent-tint-strong);
-			color: var(--accent-ink);
-			font-weight: inherit;
-			border-radius: 3px;
+		.g-sp-cur::part(head) {
+			color: var(--t2);
 		}
 	}
-	.g-sp-cur::part(head) {
-		color: var(--t2);
+	/* what a tab's agent says it is doing (tabrow.rs .act; Settings › Appearance › Show agent
+   activity in tabs): a second line under the title, in meta ink and cut at its tail. The row
+   grows to hold it; one-line rows keep the column's 30px (shell.css) */
+	#sidebar .tn-vt .nav-row.act-on {
+		height: auto;
+		min-height: 30px;
+		padding-block: 6px;
+		.act {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			font-size: var(--fs-meta);
+			line-height: var(--lh-meta);
+			color: var(--t3);
+		}
+		&:is(:hover, .on) .act {
+			color: var(--t2);
+		}
 	}
-}
-/* dragging a tab (tabdrag.rs): the held row follows the pointer as a card,
+	/* dragging a tab (tabdrag.rs): the held row follows the pointer as a card,
    the rows it passes slide out of its way without lighting up. The card,
    held and as the drop carries it into its place (.landing), is the
    popover's color whole, as the tab bar's (layouts.css): no title shows
    through it */
-#sidebar .tn-vt.dragging .nav-row {
-	pointer-events: none;
-	transition: transform 0.32s var(--out);
-	&.lifted {
-		transition: none;
-	}
-}
-#sidebar .tn-vt:is(.dragging, .landing) .nav-row.lifted {
-	z-index: 2;
-	color: var(--t1);
-	background: var(--bg-6);
-	box-shadow: var(--pop-shadow);
-}
-/* dragging a session by its name (tabdrag.rs): the held group, its tabs
-   with it, follows the pointer as a card (and lands as one), the groups it
-   passes slide out of its way without lighting up */
-#sidebar .tn-vt.dragging .nav-group {
-	transition: transform 0.32s var(--out);
-	&::part(head) {
+	#sidebar .tn-vt.dragging .nav-row {
 		pointer-events: none;
-	}
-	&.lifted {
-		transition: none;
-	}
-}
-#sidebar .tn-vt:is(.dragging, .landing) .nav-group.lifted {
-	position: relative;
-	z-index: 2;
-	border-radius: 8px;
-	background: var(--bg-6);
-	box-shadow: var(--pop-shadow);
-}
-/* the landing card fades back into a row (or group) over its motion's
-   tail (tabdrag.rs CARD_FADE_MS) */
-#sidebar .tn-vt.landing :is(.nav-row, .nav-group) {
-	transition:
-		background-color 0.2s var(--ease),
-		box-shadow 0.2s var(--ease),
-		color 0.2s var(--ease);
-}
-.tn-vt-none {
-	padding: 2px 10px 8px 30px;
-	font-size: 13px;
-	color: var(--t3);
-}
-.tn-vt-find {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 30px;
-	margin: 2px 4px 4px;
-	padding: 0 10px;
-	border-radius: 8px;
-	background: var(--fill-2);
-	color: var(--t3);
-	.fld.search {
-		flex: 1;
-		min-width: 0;
-		height: 100%;
-		padding: 0;
-		border: 0;
-		background: none;
-		box-shadow: none;
-	}
-	.ico,
-	.fld::part(icon) {
-		width: 13px;
-		height: 13px;
-		flex: none;
-	}
-	.fld::part(input) {
-		all: unset;
-		flex: 1;
-		min-width: 0;
-		height: 100%;
-		font-size: 13px;
-		color: var(--t1);
-		cursor: text;
-		&::placeholder {
-			color: var(--t4);
+		transition: transform 0.32s var(--out);
+		&.lifted {
+			transition: none;
 		}
 	}
-}
-@container sidebar (width < 190px) {
-	.tn-vt .nav-row .meta.keys {
-		display: none;
+	#sidebar .tn-vt:is(.dragging, .landing) .nav-row.lifted {
+		z-index: 2;
+		color: var(--t1);
+		background: var(--bg-6);
+		box-shadow: var(--pop-shadow);
+	}
+	/* dragging a session by its name (tabdrag.rs): the held group, its tabs
+   with it, follows the pointer as a card (and lands as one), the groups it
+   passes slide out of its way without lighting up */
+	#sidebar .tn-vt.dragging .nav-group {
+		transition: transform 0.32s var(--out);
+		&::part(head) {
+			pointer-events: none;
+		}
+		&.lifted {
+			transition: none;
+		}
+	}
+	#sidebar .tn-vt:is(.dragging, .landing) .nav-group.lifted {
+		position: relative;
+		z-index: 2;
+		border-radius: 8px;
+		background: var(--bg-6);
+		box-shadow: var(--pop-shadow);
+	}
+	/* the landing card fades back into a row (or group) over its motion's
+   tail (tabdrag.rs CARD_FADE_MS) */
+	#sidebar .tn-vt.landing :is(.nav-row, .nav-group) {
+		transition:
+			background-color 0.2s var(--ease),
+			box-shadow 0.2s var(--ease),
+			color 0.2s var(--ease);
+	}
+	.tn-vt-none {
+		padding: 2px 10px 8px 30px;
+		font-size: 13px;
+		color: var(--t3);
 	}
 	.tn-vt-find {
-		padding: 0 7px;
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 30px;
+		margin: 2px 4px 4px;
+		padding: 0 10px;
+		border-radius: 8px;
+		background: var(--fill-2);
+		color: var(--t3);
+		.fld.search {
+			flex: 1;
+			min-width: 0;
+			height: 100%;
+			padding: 0;
+			border: 0;
+			background: none;
+			box-shadow: none;
+		}
+		.ico,
+		.fld::part(icon) {
+			width: 13px;
+			height: 13px;
+			flex: none;
+		}
+		.fld::part(input) {
+			all: unset;
+			flex: 1;
+			min-width: 0;
+			height: 100%;
+			font-size: 13px;
+			color: var(--t1);
+			cursor: text;
+			&::placeholder {
+				color: var(--t4);
+			}
+		}
 	}
-}
-/* the resize edge (sidebar.rs): 7px hit strip straddling the column's right edge, 1px accent line on hover/drag */
-.tn-vt-grip {
-	display: none;
-	position: absolute;
-	z-index: 6;
-	top: 0;
-	bottom: 0;
-	right: -3px;
-	width: 7px;
-	cursor: col-resize;
-	-webkit-app-region: no-drag;
-	transition: background 0.15s var(--ease);
-	&:hover,
-	&.dragging {
-		transition: background 0s;
-		background: linear-gradient(
-			90deg,
-			transparent 3px,
-			var(--accent-ring) 3px 4px,
-			transparent 4px
-		);
+	@container sidebar (width < 190px) {
+		.tn-vt .nav-row .meta.keys {
+			display: none;
+		}
+		.tn-vt-find {
+			padding: 0 7px;
+		}
 	}
-}
-html.tabs-resize.tabs-v .tn-vt-grip {
-	display: block;
-}
-html.tabs-v.tabs-auto:not(.tn-vt-out) .tn-vt-grip {
-	display: none;
-}
-/* where the pane (or dropped files, files/drag.rs) will land: a half (a
+	/* the resize edge (sidebar.rs): 7px hit strip straddling the column's right edge, 1px accent line on hover/drag */
+	.tn-vt-grip {
+		display: none;
+		position: absolute;
+		z-index: 6;
+		top: 0;
+		bottom: 0;
+		right: -3px;
+		width: 7px;
+		cursor: col-resize;
+		-webkit-app-region: no-drag;
+		transition: background 0.15s var(--ease);
+		&:hover,
+		&.dragging {
+			transition: background 0s;
+			background: linear-gradient(
+				90deg,
+				transparent 3px,
+				var(--accent-ring) 3px 4px,
+				transparent 4px
+			);
+		}
+	}
+	html.tabs-resize.tabs-v .tn-vt-grip {
+		display: block;
+	}
+	html.tabs-v.tabs-auto:not(.tn-vt-out) .tn-vt-grip {
+		display: none;
+	}
+	/* where the pane (or dropped files, files/drag.rs) will land: a half (a
    split on that side) or the center (swap; files: typed at the prompt), a
    translucent accent card over the target; it glides between zones
    (~140 ms, no overshoot), and the drop itself flies
    the panes to their slots (stage.rs, MOVE_MS) */
-.tn-drop {
-	position: absolute;
-	z-index: 30;
-	display: none;
-	pointer-events: none;
-	transition:
-		left 0.14s var(--out),
-		top 0.14s var(--out),
-		width 0.14s var(--out),
-		height 0.14s var(--out);
-	&.on {
-		display: block;
-	}
-	&::before {
-		content: '';
+	.tn-drop {
 		position: absolute;
-		left: 6px;
-		top: 6px;
-		right: 6px;
-		bottom: 6px;
-		/* concentric with the card it lies in (--tn-card-r, themes.css) */
-		border-radius: max(4px, calc(var(--tn-card-r) - 6px));
-		background: var(--accent-tint-strong);
-		box-shadow: inset 0 0 0 1.5px var(--accent-ring);
-		animation: dropIn 0.22s var(--out);
+		z-index: 30;
+		display: none;
+		pointer-events: none;
+		transition:
+			left 0.14s var(--out),
+			top 0.14s var(--out),
+			width 0.14s var(--out),
+			height 0.14s var(--out);
+		&.on {
+			display: block;
+		}
+		&::before {
+			content: '';
+			position: absolute;
+			left: 6px;
+			top: 6px;
+			right: 6px;
+			bottom: 6px;
+			/* concentric with the card it lies in (--tn-card-r, themes.css) */
+			border-radius: max(4px, calc(var(--tn-card-r) - 6px));
+			background: var(--accent-tint-strong);
+			box-shadow: inset 0 0 0 1.5px var(--accent-ring);
+			animation: dropIn 0.22s var(--out);
+		}
+		&.swap::before {
+			left: 18%;
+			top: 18%;
+			right: 18%;
+			bottom: 18%;
+			border-radius: 16px;
+		}
 	}
-	&.swap::before {
-		left: 18%;
-		top: 18%;
-		right: 18%;
-		bottom: 18%;
-		border-radius: 16px;
+	@keyframes dropIn {
+		from {
+			opacity: 0;
+			transform: scale(0.97);
+		}
 	}
-}
-@keyframes dropIn {
-	from {
-		opacity: 0;
-		transform: scale(0.97);
+	.tn-drop-l {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		height: 24px;
+		transform: translate(-50%, -50%);
+		min-width: 60px;
+		padding: 0 10px;
+		border-radius: 999px;
+		zoom: var(--tn-zoom, 1);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 12px;
+		font-weight: 500;
+		color: #fff;
+		background: var(--accent-fill);
+		box-shadow:
+			0 1px 2px rgb(0 0 0/14%),
+			0 4px 12px -2px rgb(0 0 0/16%);
 	}
-}
-.tn-drop-l {
-	position: absolute;
-	left: 50%;
-	top: 50%;
-	height: 24px;
-	transform: translate(-50%, -50%);
-	min-width: 60px;
-	padding: 0 10px;
-	border-radius: 999px;
-	zoom: var(--tn-zoom, 1);
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	font-size: 12px;
-	font-weight: 500;
-	color: #fff;
-	background: var(--accent-fill);
-	box-shadow:
-		0 1px 2px rgb(0 0 0/14%),
-		0 4px 12px -2px rgb(0 0 0/16%);
-}
 
-/* window controls the app draws in place of a system title bar (Linux,
+	/* window controls the app draws in place of a system title bar (Linux,
    Windows; view/csd.rs): top right, the top bar keeps clear of them. Like
    the traffic lights they keep their size (28px tall) at any font, centered
    in the zoomed bar (--tn-bar) */
-.csd-ctl {
-	display: none;
-	html.csd & {
-		position: fixed;
-		top: calc((var(--tn-bar) - 28px) / 2);
-		right: 8px;
-		z-index: 70;
-		display: flex;
-		align-items: center;
-		gap: 2px;
-		-webkit-app-region: no-drag;
+	.csd-ctl {
+		display: none;
+		html.csd & {
+			position: fixed;
+			top: calc((var(--tn-bar) - 28px) / 2);
+			right: 8px;
+			z-index: 70;
+			display: flex;
+			align-items: center;
+			gap: 2px;
+			-webkit-app-region: no-drag;
+		}
 	}
-}
-html.csd {
-	.csd-ctl .csd-close:hover {
-		background: var(--bad-fill);
-		color: #fff;
+	html.csd {
+		.csd-ctl .csd-close:hover {
+			background: var(--bad-fill);
+			color: #fff;
+		}
 	}
-}
 
-/* traffic lights Tern draws in place of macOS's (view/csd.rs; Settings ›
+	/* traffic lights Tern draws in place of macOS's (view/csd.rs; Settings ›
    Appearance › System traffic lights off), where macOS puts its own: 18px
    in, centered in the bar the window centers them in
    (tabbar::titlebar_height), their size at any font. They take the room
    every layout keeps for the system's (--tl-inset, window px; the host
    reports none while they are Tern's). The glyphs show while the pointer is
    on any of them; in a background window they are gray until it is */
-.tl-ctl {
-	html.csd-tl & {
-		position: fixed;
-		top: calc((var(--tn-bar) - 14px) / 2);
-		left: 18px;
-		z-index: 70;
-		display: flex;
-		gap: 9px;
-		-webkit-app-region: no-drag;
+	.tl-ctl {
+		html.csd-tl & {
+			position: fixed;
+			top: calc((var(--tn-bar) - 14px) / 2);
+			left: 18px;
+			z-index: 70;
+			display: flex;
+			gap: 9px;
+			-webkit-app-region: no-drag;
+		}
+		html.csd-tl.lay-rail & {
+			top: calc((max(28px, calc(48px * var(--tn-zoom, 1))) - 14px) / 2);
+		}
 	}
-	html.csd-tl.lay-rail & {
-		top: calc((max(28px, calc(48px * var(--tn-zoom, 1))) - 14px) / 2);
-	}
-}
-:where(.tl-ctl) .tl {
-	--tl: #ff5f57;
-	/* macOS's glyph ink on the lights, the gray it takes in a background window and the shade a
+	:where(.tl-ctl) .tl {
+		--tl: #ff5f57;
+		/* macOS's glyph ink on the lights, the gray it takes in a background window and the shade a
 	   press darkens a light by */
-	--tl-ink: rgb(0 0 0/55%);
-	--tl-ink-blur: light-dark(rgb(0 0 0/40%), rgb(255 255 255/45%));
-	--tl-shade: #000;
-	position: relative;
-	display: grid;
-	place-items: center;
-	width: 14px;
-	height: 14px;
-	padding: 0;
-	border: 0;
-	border-radius: 50%;
-	background: var(--tl);
-	box-shadow: inset 0 0 0 0.5px rgb(0 0 0/14%);
-	color: var(--tl-ink);
-	.ico {
-		width: 10px;
-		height: 10px;
-		stroke-width: 2;
-		opacity: 0;
-	}
-	&.tl-min {
-		--tl: #febc2e;
-	}
-	&.tl-zoom {
-		--tl: #28c840;
-	}
-	&:active {
-		background: color-mix(in oklab, var(--tl), var(--tl-shade) 18%);
-	}
-	/* unsaved changes: macOS's dot in the close button */
-	&.edited::after {
-		content: '';
-		position: absolute;
-		inset: 4.5px;
+		--tl-ink: rgb(0 0 0/55%);
+		--tl-ink-blur: light-dark(rgb(0 0 0/40%), rgb(255 255 255/45%));
+		--tl-shade: #000;
+		position: relative;
+		display: grid;
+		place-items: center;
+		width: 14px;
+		height: 14px;
+		padding: 0;
+		border: 0;
 		border-radius: 50%;
-		background: currentColor;
+		background: var(--tl);
+		box-shadow: inset 0 0 0 0.5px rgb(0 0 0/14%);
+		color: var(--tl-ink);
+		.ico {
+			width: 10px;
+			height: 10px;
+			stroke-width: 2;
+			opacity: 0;
+		}
+		&.tl-min {
+			--tl: #febc2e;
+		}
+		&.tl-zoom {
+			--tl: #28c840;
+		}
+		&:active {
+			background: color-mix(in oklab, var(--tl), var(--tl-shade) 18%);
+		}
+		/* unsaved changes: macOS's dot in the close button */
+		&.edited::after {
+			content: '';
+			position: absolute;
+			inset: 4.5px;
+			border-radius: 50%;
+			background: currentColor;
+		}
 	}
-}
-.tl-ctl.blur .tl {
-	background: var(--fill-4);
-	box-shadow: none;
-	color: var(--tl-ink-blur);
-}
-.tl-ctl:hover .tl {
-	background: var(--tl);
-	box-shadow: inset 0 0 0 0.5px rgb(0 0 0/14%);
-	color: var(--tl-ink);
-	.ico {
-		opacity: 1;
+	.tl-ctl.blur .tl {
+		background: var(--fill-4);
+		box-shadow: none;
+		color: var(--tl-ink-blur);
 	}
-	&.edited::after {
-		display: none;
+	.tl-ctl:hover .tl {
+		background: var(--tl);
+		box-shadow: inset 0 0 0 0.5px rgb(0 0 0/14%);
+		color: var(--tl-ink);
+		.ico {
+			opacity: 1;
+		}
+		&.edited::after {
+			display: none;
+		}
+		&:active {
+			background: color-mix(in oklab, var(--tl), var(--tl-shade) 18%);
+		}
 	}
-	&:active {
-		background: color-mix(in oklab, var(--tl), var(--tl-shade) 18%);
-	}
-}
 
-/* tab numbers: once ⌥ or ⌘ alone has stayed down a moment (view/keys.rs) .tn-nums
+	/* tab numbers: once ⌥ or ⌘ alone has stayed down a moment (view/keys.rs) .tn-nums
    sits on each tab list's host (#tabbar's tabs, #sidebar; tabbar.rs
    hold_numbers) and the current session's first nine tabs show the digit
    ⌥N picks them with, a kit keycap in place of their alert, dot or
    shortcut */
-.kbd.tn-num {
-	display: none;
-	.tn-nums & {
-		display: inline-flex;
-		flex: none;
+	.kbd.tn-num {
+		display: none;
+		.tn-nums & {
+			display: inline-flex;
+			flex: none;
+		}
 	}
-}
-.tn-nums .tn-num + .mk,
-.tn-nums .tn-num + .meta,
-.tn-nums .tn-num + .dot {
-	display: none;
-}
+	.tn-nums .tn-num + .mk,
+	.tn-nums .tn-num + .meta,
+	.tn-nums .tn-num + .dot {
+		display: none;
+	}
 
-/* tab color labels (session.rs TabColor, picked in the tab menu,
+	/* tab color labels (session.rs TabColor, picked in the tab menu,
    menus.rs): data-tc on a tab (tabbar.rs color) or a swatch sets --tc; a
    labeled tab ends its row with a dot (Mission Control's tabs lead their
    caption with it), and where the active tab is a floating fill (float,
    tiles, studio) the fill takes the color, as does the fill gliding between
    tabs (layouts.css .tb-fill), without the ring. Rail's active tab is joined
    to the terminal, so it keeps its fill. */
-/* the colors are the theme's data hues (themes.css: its ANSI colors and hues between them) */
-[data-tc='red'] {
-	--tc: var(--data-5);
-}
-[data-tc='orange'] {
-	--tc: var(--data-2);
-}
-[data-tc='yellow'] {
-	--tc: var(--data-6);
-}
-[data-tc='green'] {
-	--tc: var(--data-1);
-}
-[data-tc='teal'] {
-	--tc: var(--data-4);
-}
-[data-tc='blue'] {
-	--tc: var(--data-0);
-}
-[data-tc='purple'] {
-	--tc: var(--data-7);
-}
-[data-tc='pink'] {
-	--tc: var(--data-3);
-}
-.tn-tc {
-	display: none;
-	flex: none;
-	width: 7px;
-	height: 7px;
-	border-radius: 999px;
-	background: var(--tc);
-	[data-tc] & {
-		display: block;
+	/* the colors are the theme's data hues (themes.css: its ANSI colors and hues between them) */
+	[data-tc='red'] {
+		--tc: var(--data-5);
 	}
-}
-/* the open tab of a color: its fill takes the color (its dot names it); its edge stays the
-   layout's, never the color's (an edge's color is state) */
-html.lay-float .tt.on[data-tc],
-html.lay-tiles .tt.on[data-tc],
-html.lay-studio .tt.on[data-tc] {
-	background: rgb(from var(--tc) r g b/18%);
-}
-#tabbar .tb-fill[data-tc] {
-	background: rgb(from var(--tc) r g b/18%);
-}
-html.lay-studio.tn-themed .tt.on[data-tc] {
-	background-image: none;
-}
-
-/* a tab with resource limits: a quiet gauge after its title (tabbar.rs,
-   vtabs.rs), titled with them */
-.tn-lim {
-	display: grid;
-	place-items: center;
-	flex: none;
-	color: var(--t4);
-	&[hidden] {
+	[data-tc='orange'] {
+		--tc: var(--data-2);
+	}
+	[data-tc='yellow'] {
+		--tc: var(--data-6);
+	}
+	[data-tc='green'] {
+		--tc: var(--data-1);
+	}
+	[data-tc='teal'] {
+		--tc: var(--data-4);
+	}
+	[data-tc='blue'] {
+		--tc: var(--data-0);
+	}
+	[data-tc='purple'] {
+		--tc: var(--data-7);
+	}
+	[data-tc='pink'] {
+		--tc: var(--data-3);
+	}
+	.tn-tc {
 		display: none;
+		flex: none;
+		width: 7px;
+		height: 7px;
+		border-radius: 999px;
+		background: var(--tc);
+		[data-tc] & {
+			display: block;
+		}
 	}
-	.ico {
-		width: 12px;
-		height: 12px;
+	/* the open tab of a color: its fill takes the color (its dot names it); its edge stays the
+   layout's, never the color's (an edge's color is state) */
+	html.lay-float .tt.on[data-tc],
+	html.lay-tiles .tt.on[data-tc],
+	html.lay-studio .tt.on[data-tc] {
+		background: rgb(from var(--tc) r g b/18%);
 	}
-	.tt:hover &,
-	.tt.on &,
-	.nav-row:hover &,
-	.nav-row.on & {
-		color: var(--t3);
+	#tabbar .tb-fill[data-tc] {
+		background: rgb(from var(--tc) r g b/18%);
 	}
-	/* the vertical list's current row strokes its icons with the accent
-	   gradient; the gauge stays plain */
-	.nav-row.on & .ico {
-		stroke: currentColor;
+	html.lay-studio.tn-themed .tt.on[data-tc] {
+		background-image: none;
 	}
-}
 
-/* a tab's close button, ending its row (tabbar.rs close_button; the strip
+	/* a tab with resource limits: a quiet gauge after its title (tabbar.rs,
+   vtabs.rs), titled with them */
+	.tn-lim {
+		display: grid;
+		place-items: center;
+		flex: none;
+		color: var(--t4);
+		&[hidden] {
+			display: none;
+		}
+		.ico {
+			width: 12px;
+			height: 12px;
+		}
+		.tt:hover &,
+		.tt.on &,
+		.nav-row:hover &,
+		.nav-row.on & {
+			color: var(--t3);
+		}
+		/* the vertical list's current row strokes its icons with the accent
+	   gradient; the gauge stays plain */
+		.nav-row.on & .ico {
+			stroke: currentColor;
+		}
+	}
+
+	/* a tab's close button, ending its row (tabbar.rs close_button; the strip
    and the vertical list): its room is kept so tabs don't shift, and it
    shows on the hovered tab, the active one and one with focus inside. It
    arrives with the pointer and eases away; its own tint and press land at
    once. The phone closes tabs from their menu */
-.tn-tx {
-	display: grid;
-	place-items: center;
-	flex: none;
-	width: 16px;
-	height: 16px;
-	position: relative;
-	margin: 0 -5px 0 auto;
-	padding: 0;
-	border: 0;
-	border-radius: 999px;
-	background: transparent;
-	color: var(--t3);
-	opacity: 0;
-	pointer-events: none;
-	transition:
-		opacity 0.15s var(--ease),
-		background-color 0.15s var(--ease),
-		color 0.15s var(--ease),
-		transform 0.3s var(--out);
-	/* the hit area reaches 24px around the 16px look */
-	&::after {
-		content: '';
-		position: absolute;
-		inset: -4px;
-	}
-	.ico {
-		width: 10px;
-		height: 10px;
-	}
-	.tt:hover &,
-	.tt.on &,
-	.tt:focus-within &,
-	.nav-row:hover &,
-	.nav-row.on &,
-	.nav-row:focus-within & {
-		opacity: 1;
-		pointer-events: auto;
-	}
-	/* under the pointer or the keys it is there at once; on a tab that
-	   becomes the active one it comes in with the fill */
-	.tt:hover &,
-	.tt:focus-within &,
-	.nav-row:hover &,
-	.nav-row:focus-within & {
+	.tn-tx {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 16px;
+		height: 16px;
+		position: relative;
+		margin: 0 -5px 0 auto;
+		padding: 0;
+		border: 0;
+		border-radius: 999px;
+		background: transparent;
+		color: var(--t3);
+		opacity: 0;
+		pointer-events: none;
 		transition:
-			opacity 0s,
+			opacity 0.15s var(--ease),
 			background-color 0.15s var(--ease),
 			color 0.15s var(--ease),
 			transform 0.3s var(--out);
-	}
-	:is(.tt, .nav-row) &:hover {
-		background: var(--fill-3);
-		color: var(--t1);
-		transition:
-			opacity 0s,
-			background-color 0s,
-			color 0s,
-			transform 0.3s var(--out);
-	}
-	:is(.tt, .nav-row) &:active {
-		background: var(--fill-4);
-		transform: scale(0.97);
-		transition:
-			opacity 0s,
-			background-color 0s,
-			color 0s,
-			transform 0.1s var(--out);
-	}
-	/* where a tab is as wide as its title (tiles, float) the room hugs the
+		/* the hit area reaches 24px around the 16px look */
+		&::after {
+			content: '';
+			position: absolute;
+			inset: -4px;
+		}
+		.ico {
+			width: 10px;
+			height: 10px;
+		}
+		.tt:hover &,
+		.tt.on &,
+		.tt:focus-within &,
+		.nav-row:hover &,
+		.nav-row.on &,
+		.nav-row:focus-within & {
+			opacity: 1;
+			pointer-events: auto;
+		}
+		/* under the pointer or the keys it is there at once; on a tab that
+	   becomes the active one it comes in with the fill */
+		.tt:hover &,
+		.tt:focus-within &,
+		.nav-row:hover &,
+		.nav-row:focus-within & {
+			transition:
+				opacity 0s,
+				background-color 0.15s var(--ease),
+				color 0.15s var(--ease),
+				transform 0.3s var(--out);
+		}
+		:is(.tt, .nav-row) &:hover {
+			background: var(--fill-3);
+			color: var(--t1);
+			transition:
+				opacity 0s,
+				background-color 0s,
+				color 0s,
+				transform 0.3s var(--out);
+		}
+		:is(.tt, .nav-row) &:active {
+			background: var(--fill-4);
+			transform: scale(0.97);
+			transition:
+				opacity 0s,
+				background-color 0s,
+				color 0s,
+				transform 0.1s var(--out);
+		}
+		/* where a tab is as wide as its title (tiles, float) the room hugs the
 	   title, so the strip keeps one rhythm from the session button to + */
-	html.lay-tiles .tt & {
-		margin: 0 -7px 0 -4px;
-	}
-	html.lay-float .tt & {
-		margin: 0 -6px 0 -4px;
-	}
-	/* the list's rows color and stroke their icons (the theme's sidebar.css); the
+		html.lay-tiles .tt & {
+			margin: 0 -7px 0 -4px;
+		}
+		html.lay-float .tt & {
+			margin: 0 -6px 0 -4px;
+		}
+		/* the list's rows color and stroke their icons (the theme's sidebar.css); the
 	   button's follow the button */
-	.nav-row & .ico,
-	.nav-row:hover & .ico,
-	.nav-row.on & .ico {
-		color: inherit;
-		stroke: currentColor;
+		.nav-row & .ico,
+		.nav-row:hover & .ico,
+		.nav-row.on & .ico {
+			color: inherit;
+			stroke: currentColor;
+		}
+		html.tn-phone & {
+			display: none;
+		}
 	}
-	html.tn-phone & {
-		display: none;
-	}
-}
 
-/* a tab whose title's pane's program says it works (deck.rs Deck::working; a
+	/* a tab whose title's pane's program says it works (deck.rs Deck::working; a
    command running without saying so stays still; tabbar.rs, vtabs.rs
    .working): a glint sweeps its title left to right, then rests,
    on the beat its working icon pulses to (deck.css tnFaceLive).
@@ -615,230 +636,230 @@ html.lay-studio.tn-themed .tt.on[data-tc] {
    ground is near full contrast at --t3 already, so a --t1 band over it
    barely reads, and its --t4 can sit as close to --t3.
    Reduced motion holds it at rest, dimmed. */
-.tt.working .nm,
-.tn-vt .nav-row.working .lbl {
-	--sh-lo: light-dark(rgb(from var(--t1) r g b/60%), var(--t3));
-	color: transparent;
-	background: linear-gradient(
-		90deg,
-		var(--sh-lo) 0%,
-		var(--sh-lo) 35%,
-		var(--t1) 50%,
-		var(--sh-lo) 65%,
-		var(--sh-lo) 100%
-	);
-	background-size: 200% 100%;
-	background-position: 130% 0;
-	-webkit-background-clip: text;
-	background-clip: text;
-	animation: tnTabShimmer 2.4s linear infinite;
-}
-/* flat, not nested: under the list above, `.tt.on &` expands to a .tt.on
-   above the .tt (selectors.rs nested_selector_list) and never matches */
-.tt.working:is(:hover, .on) .nm,
-.tn-vt .nav-row.working:is(:hover, .on) .lbl {
-	--sh-lo: light-dark(rgb(from var(--t1) r g b/72%), var(--t2));
-}
-@keyframes tnTabShimmer {
-	0% {
+	.tt.working .nm,
+	.tn-vt .nav-row.working .lbl {
+		--sh-lo: light-dark(rgb(from var(--t1) r g b/60%), var(--t3));
+		color: transparent;
+		background: linear-gradient(
+			90deg,
+			var(--sh-lo) 0%,
+			var(--sh-lo) 35%,
+			var(--t1) 50%,
+			var(--sh-lo) 65%,
+			var(--sh-lo) 100%
+		);
+		background-size: 200% 100%;
 		background-position: 130% 0;
+		-webkit-background-clip: text;
+		background-clip: text;
+		animation: tnTabShimmer 2.4s linear infinite;
 	}
-	50%,
-	100% {
-		background-position: -30% 0;
+	/* flat, not nested: under the list above, `.tt.on &` expands to a .tt.on
+   above the .tt (selectors.rs nested_selector_list) and never matches */
+	.tt.working:is(:hover, .on) .nm,
+	.tn-vt .nav-row.working:is(:hover, .on) .lbl {
+		--sh-lo: light-dark(rgb(from var(--t1) r g b/72%), var(--t2));
 	}
-}
+	@keyframes tnTabShimmer {
+		0% {
+			background-position: 130% 0;
+		}
+		50%,
+		100% {
+			background-position: -30% 0;
+		}
+	}
 
-/* the tab menu's swatches: the colors, the current one ringed over a gap; a
+	/* the tab menu's swatches: the colors, the current one ringed over a gap; a
    click on it takes the color off, which its × says under the pointer */
-.tn-tc-sws {
-	display: flex;
-	align-items: center;
-	gap: 3px;
-}
-.tn-tc-sw {
-	position: relative;
-	width: 20px;
-	height: 20px;
-	border-radius: 999px;
-	display: grid;
-	place-items: center;
-	transition: transform 0.12s var(--ease);
-	&::after {
-		content: '';
-		width: 12px;
-		height: 12px;
+	.tn-tc-sws {
+		display: flex;
+		align-items: center;
+		gap: 3px;
+	}
+	.tn-tc-sw {
+		position: relative;
+		width: 20px;
+		height: 20px;
 		border-radius: 999px;
-		background: var(--tc);
-		box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+		display: grid;
+		place-items: center;
+		transition: transform 0.12s var(--ease);
+		&::after {
+			content: '';
+			width: 12px;
+			height: 12px;
+			border-radius: 999px;
+			background: var(--tc);
+			box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+		}
+		> .ico {
+			position: absolute;
+			inset: 0;
+			margin: auto;
+			width: 10px;
+			height: 10px;
+			color: #000;
+			opacity: 0;
+			transition: opacity 0.12s var(--ease);
+		}
+		&.on:hover > .ico {
+			opacity: 0.6;
+		}
+		&:hover {
+			transform: scale(1.15);
+		}
+		&:active {
+			transform: scale(0.95);
+		}
+		&.on {
+			box-shadow: 0 0 0 1.5px rgb(from var(--tc) r g b/90%);
+		}
+		&:focus-visible {
+			outline: none;
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
 	}
-	> .ico {
-		position: absolute;
-		inset: 0;
-		margin: auto;
-		width: 10px;
-		height: 10px;
-		color: #000;
-		opacity: 0;
-		transition: opacity 0.12s var(--ease);
-	}
-	&.on:hover > .ico {
-		opacity: 0.6;
-	}
-	&:hover {
-		transform: scale(1.15);
-	}
-	&:active {
-		transform: scale(0.95);
-	}
-	&.on {
-		box-shadow: 0 0 0 1.5px rgb(from var(--tc) r g b/90%);
-	}
-	&:focus-visible {
-		outline: none;
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-}
 
-/* the tab menu's Send to cloud (menus.rs send_row): an unlabeled row of
+	/* the tab menu's Send to cloud (menus.rs send_row): an unlabeled row of
    three size tiles in the spirit of System Settings' resolution picker — a
    rack of server units filling up Small → Large, the vCPUs and memory in
    tabular figures. The size Send would pick (.rec) takes the accent tint and ring; a
    press sends. The tiles fill the width the other rows set, never widen it. */
-.tn-szs {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 6px;
-	width: 100%;
-}
-.tn-sz {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 1px;
-	padding: 8px 4px 6px;
-	border-radius: var(--r-ctl);
-	box-shadow: inset 0 0 0 1px var(--l2);
-	color: var(--t1);
-	/* the tint lands with the pointer and eases out; a press dips on its frame and lets go slowly */
-	transition:
-		background 0.15s var(--ease),
-		box-shadow 0.15s var(--ease),
-		transform 0.3s var(--out);
-	&:hover {
-		background: var(--fill-2);
+	.tn-szs {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 6px;
+		width: 100%;
+	}
+	.tn-sz {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 1px;
+		padding: 8px 4px 6px;
+		border-radius: var(--r-ctl);
+		box-shadow: inset 0 0 0 1px var(--l2);
+		color: var(--t1);
+		/* the tint lands with the pointer and eases out; a press dips on its frame and lets go slowly */
 		transition:
-			background 0s,
-			box-shadow 0s,
+			background 0.15s var(--ease),
+			box-shadow 0.15s var(--ease),
 			transform 0.3s var(--out);
-	}
-	&:active {
-		transform: scale(0.97);
-		transition: transform 0.1s var(--out);
-	}
-	&:focus-visible {
-		outline: none;
-		box-shadow: inset 0 0 0 1px var(--accent);
-	}
-	&.rec {
-		background: var(--accent-tint);
-		box-shadow: inset 0 0 0 1px var(--accent);
-		.tn-sz-g span {
-			background: var(--accent);
-		}
 		&:hover {
-			background: var(--accent-tint-strong);
+			background: var(--fill-2);
+			transition:
+				background 0s,
+				box-shadow 0s,
+				transform 0.3s var(--out);
+		}
+		&:active {
+			transform: scale(0.97);
+			transition: transform 0.1s var(--out);
+		}
+		&:focus-visible {
+			outline: none;
+			box-shadow: inset 0 0 0 1px var(--accent);
+		}
+		&.rec {
+			background: var(--accent-tint);
+			box-shadow: inset 0 0 0 1px var(--accent);
+			.tn-sz-g span {
+				background: var(--accent);
+			}
+			&:hover {
+				background: var(--accent-tint-strong);
+			}
+		}
+		&[disabled] {
+			color: var(--t4);
+			background: none;
+			transform: none;
+			.tn-sz-m,
+			.tn-sz-g span {
+				opacity: 0.5;
+			}
 		}
 	}
-	&[disabled] {
-		color: var(--t4);
-		background: none;
-		transform: none;
-		.tn-sz-m,
-		.tn-sz-g span {
-			opacity: 0.5;
-		}
-	}
-}
-/* a rack of four server units filled from the bottom, each with its light:
+	/* a rack of four server units filled from the bottom, each with its light:
    Small runs one, Default two, Large four; the free slots are faint */
-.tn-sz-g {
-	display: flex;
-	flex-direction: column-reverse;
-	gap: 1.5px;
-	margin-bottom: 4px;
-	span {
-		position: relative;
-		width: 22px;
-		height: 4px;
-		border: 1px solid transparent;
-		border-radius: 1.5px;
-		background: var(--t2);
-		&::after {
-			content: '';
-			position: absolute;
-			top: 0.25px;
-			right: 1.5px;
-			width: 1.5px;
-			height: 1.5px;
-			border-radius: 999px;
-			background: var(--bg-6);
+	.tn-sz-g {
+		display: flex;
+		flex-direction: column-reverse;
+		gap: 1.5px;
+		margin-bottom: 4px;
+		span {
+			position: relative;
+			width: 22px;
+			height: 4px;
+			border: 1px solid transparent;
+			border-radius: 1.5px;
+			background: var(--t2);
+			&::after {
+				content: '';
+				position: absolute;
+				top: 0.25px;
+				right: 1.5px;
+				width: 1.5px;
+				height: 1.5px;
+				border-radius: 999px;
+				background: var(--bg-6);
+			}
 		}
 	}
-}
-.tn-sz[data-size='small'] .tn-sz-g span:nth-child(n + 2),
-.tn-sz[data-size='default'] .tn-sz-g span:nth-child(n + 3) {
-	background: var(--fill-3);
-	&::after {
-		content: none;
+	.tn-sz[data-size='small'] .tn-sz-g span:nth-child(n + 2),
+	.tn-sz[data-size='default'] .tn-sz-g span:nth-child(n + 3) {
+		background: var(--fill-3);
+		&::after {
+			content: none;
+		}
 	}
-}
-.tn-sz.rec[data-size='small'] .tn-sz-g span:nth-child(n + 2),
-.tn-sz.rec[data-size='default'] .tn-sz-g span:nth-child(n + 3) {
-	background: var(--accent-tint-strong);
-}
-.tn-sz-c {
-	font: 12px/1.2 var(--sans);
-	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
-}
-.tn-sz-m {
-	font: 11px/1.2 var(--sans);
-	font-variant-numeric: tabular-nums;
-	color: var(--t3);
-	white-space: nowrap;
-}
+	.tn-sz.rec[data-size='small'] .tn-sz-g span:nth-child(n + 2),
+	.tn-sz.rec[data-size='default'] .tn-sz-g span:nth-child(n + 3) {
+		background: var(--accent-tint-strong);
+	}
+	.tn-sz-c {
+		font: 12px/1.2 var(--sans);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.tn-sz-m {
+		font: 11px/1.2 var(--sans);
+		font-variant-numeric: tabular-nums;
+		color: var(--t3);
+		white-space: nowrap;
+	}
 
-/* tabs take dropped panes (the New tab button files too) */
-.tt.drop,
-.nav-row.drop,
-.tn-session-tab.drop,
-#tabbar .tb-add.drop,
-.tn-vt .nav-group::part(head):is(.drop) {
-	background: var(--accent-tint);
-	box-shadow: inset 0 0 0 1.5px var(--accent-ring);
-}
+	/* tabs take dropped panes (the New tab button files too) */
+	.tt.drop,
+	.nav-row.drop,
+	.tn-session-tab.drop,
+	#tabbar .tb-add.drop,
+	.tn-vt .nav-group::part(head):is(.drop) {
+		background: var(--accent-tint);
+		box-shadow: inset 0 0 0 1.5px var(--accent-ring);
+	}
 
-/* tabs picked together with Shift- and ⌘-clicks (tabbar.rs `pick`), which
+	/* tabs picked together with Shift- and ⌘-clicks (tabbar.rs `pick`), which
    closing closes together: an accent tint and ring over whatever fill the
    layout gives a tab, the active one's too */
-#tabbar .tt.picked,
-.tn-vt .nav-row.picked {
-	color: var(--t1);
-	background-color: var(--row-cur);
-}
+	#tabbar .tt.picked,
+	.tn-vt .nav-row.picked {
+		color: var(--t1);
+		background-color: var(--row-cur);
+	}
 
-/* keyboard focus on a tab (the strip's one Tab stop, a row of the list):
+	/* keyboard focus on a tab (the strip's one Tab stop, a row of the list):
    the double ring drawn inside the tab, where the scrolling strip and
    list can't clip it, over whatever fill and ring the tab wears; it lands
    with the key, no fade */
-html #tabbar .tb-tabs .tt:focus-visible,
-.tn-vt .nav-row:focus-visible {
-	box-shadow:
-		inset 0 0 0 1px var(--accent),
-		inset 0 0 0 3px var(--accent-border);
-	transition: none;
-}
+	html #tabbar .tb-tabs .tt:focus-visible,
+	.tn-vt .nav-row:focus-visible {
+		box-shadow:
+			inset 0 0 0 1px var(--accent),
+			inset 0 0 0 3px var(--accent-border);
+		transition: none;
+	}
 }

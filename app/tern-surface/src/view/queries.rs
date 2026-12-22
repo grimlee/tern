@@ -407,6 +407,12 @@ impl View {
 		crate::tray::enter_keys(&mut self.st.borrow_mut(), ui)
 	}
 
+	/// Clears a group of selected agent cards without sending Escape to the
+	/// program.
+	pub fn clear_tray_selection(&mut self, ui: &mut stencil_ui::Document, now: f64) -> bool {
+		crate::tray::clear_selection(&mut self.st.borrow_mut(), ui, now)
+	}
+
 	/// Whether the tray shows a closer look, which a plain Escape closes
 	/// wherever the keyboard is ([`View::close_look`]).
 	pub fn look_open(&self) -> bool {
@@ -503,6 +509,12 @@ impl View {
 		crate::work_review::close(&mut st, ui)
 			|| crate::hold::close(&mut st, ui)
 			|| crate::page::close(&mut st, ui)
+	}
+
+	/// Whether a sheet covers the surface, so pane controls must not
+	/// intercept touches intended for it.
+	pub fn covered(&self) -> bool {
+		self.st.borrow().transcript.covered
 	}
 
 	/// Whether `layer` holds a `prefs` page, which draws as a sheet docked

@@ -8,6 +8,7 @@
 use std::{
 	path::{Path, PathBuf},
 	sync::Arc,
+	time::{Duration, Instant},
 };
 
 use flume::{Receiver, Sender};
@@ -17,14 +18,18 @@ use serde_json::{Value, json, value::Serializer as ValueSerializer};
 use stencil_hash::HashMap;
 use stencil_lsp::{
 	LspConfig, LspError, LspManager, ManagerEvent,
-	client::Queries,
+	client::{Queries, REQUEST_TIMEOUT},
 	manager::{DocumentStatus, HostEnvironment},
-	position::{byte_range_to_lsp, byte_to_position, lsp_range_to_byte, text_edits_to_changeset},
-	types::{
-		CodeAction, CompletionContext, CompletionItem, Diagnostic, FormattingOptions, Position,
-		Range, ServerStatus, WorkspaceEdit,
+	position::{
+		byte_range_to_lsp, byte_to_position, lsp_range_to_byte, position_to_byte,
+		text_edits_to_changeset,
 	},
-	uri::uri_to_path,
+	types::{
+		CodeAction, CompletionContext, CompletionItem, Diagnostic, FormattingOptions,
+		GotoDefinitionResponse, Hover, HoverContents, MarkupKind, Position, Range, ServerStatus,
+		WorkspaceEdit,
+	},
+	uri::{path_to_uri, uri_to_path},
 };
 use stencil_textbuf::{ChangeSet, Rope};
 use stencil_thread::Qos;
@@ -200,38 +205,248 @@ impl HubLsp {
 			});
 			return;
 		};
+		self.worker(conn, id, sink, move |mgr, stop| {
+			run_method(mgr, &client.queries(Some(stop)), &path, &rope, &method, &params_json)
+				.map_err(|err| err.to_string())
+		});
+	}
+
+	/// Queries a file without adding an editor or a file-hub replica.
+	pub(super) fn dispatch_query(
+		&self,
+		conn: u64,
+		id: u64,
+		input: impl FnOnce() -> super::hub::QueryInput,
+		method: String,
+		params_json: String,
+		sink: Sink,
+	) {
+		let error = if !self.manager.is_enabled() {
+			Some(LspError::Disabled)
+		} else if !matches!(method.as_str(), "definition" | "references" | "hover") {
+			Some(LspError::Unsupported("this query method"))
+		} else {
+			None
+		};
+		if let Some(err) = error {
+			sink.send(Reply::LspResponse {
+				id,
+				ok: false,
+				payload_json: Value::String(query_error(&err)).to_string(),
+			});
+			return;
+		}
+		let input = input();
+		self.worker(conn, id, sink, move |mgr, stop| {
+			let params: QueryParams =
+				serde_json::from_str(&params_json).map_err(|err| query_error(&LspError::Json(err)))?;
+			let (path, open) = input.resolve(stop)?;
+			let rope = match open.or_else(|| mgr.doc_text(&path)) {
+				Some(text) => text,
+				None => query_text(&path)?,
+			};
+			query(mgr, stop, &path, rope, &method, params)
+		});
+	}
+
+	fn worker(
+		&self,
+		conn: u64,
+		id: u64,
+		sink: Sink,
+		run: impl FnOnce(&Arc<LspManager>, &Receiver<()>) -> Result<Value, String> + Send + 'static,
+	) {
 		let mgr = Arc::clone(&self.manager);
 		let in_flight = Arc::clone(&self.in_flight);
 		let (alive, stop) = flume::bounded(0);
 		in_flight.lock().insert((conn, id), alive);
 		let reply_sink = sink.clone();
 		let worker = stencil_thread::Builder::new("tern-lsp-req", Qos::User).spawn(move || {
-			let res =
-				run_method(&mgr, &client.queries(Some(&stop)), &path, &rope, &method, &params_json);
+			let res = run(&mgr, &stop);
 			in_flight.lock().remove(&(conn, id));
-			match res {
-				Ok(payload) => reply_sink.send(Reply::LspResponse {
-					id,
-					ok: true,
-					payload_json: serde_json::to_string(&payload).unwrap_or_else(|_| "null".to_owned()),
-				}),
-				Err(err) => reply_sink.send(Reply::LspResponse {
-					id,
-					ok: false,
-					payload_json: serde_json::to_string(&err.to_string())
-						.unwrap_or_else(|_| "\"error\"".to_owned()),
-				}),
-			}
+			reply_sink.send(Reply::LspResponse {
+				id,
+				ok: res.is_ok(),
+				payload_json: res.unwrap_or_else(Value::String).to_string(),
+			});
 		});
 		if let Err(err) = worker {
 			self.in_flight.lock().remove(&(conn, id));
 			sink.send(Reply::LspResponse {
 				id,
 				ok: false,
-				payload_json: Value::String(err.to_string()).to_string(),
+				payload_json: Value::String(format!("io: {err}")).to_string(),
 			});
 		}
 	}
+}
+
+#[derive(serde::Deserialize)]
+struct QueryParams {
+	line:                usize,
+	col:                 usize,
+	include_declaration: Option<bool>,
+}
+
+fn query_error(err: &LspError) -> String {
+	let code = match err {
+		LspError::Disabled => "disabled",
+		LspError::NoServer(_) => "no_server",
+		LspError::Spawn { .. } | LspError::Initialize { .. } => "server_failed",
+		LspError::Timeout => "timeout",
+		LspError::Canceled => "canceled",
+		LspError::Closed => "closed",
+		LspError::Rpc { .. } => "rpc_error",
+		LspError::Unsupported(_) => "unsupported",
+		LspError::Io(_) | LspError::Json(_) | LspError::InvalidUri(_) => "io",
+	};
+	format!("{code}: {err}")
+}
+
+pub(super) fn query_file_error(path: &Path, err: super::wire::Error) -> String {
+	use super::wire::Error;
+	let code = match err {
+		Error::NotFound | Error::MissingParent => "not_found",
+		Error::Binary(_) | Error::Directory | Error::NotFile => "not_text",
+		_ => "io",
+	};
+	format!("{code}: {}: {err}", path.display())
+}
+
+fn query_text(path: &Path) -> Result<Rope, String> {
+	match super::hub::read_text(path, stencil_textbuf::encoding::UTF_8) {
+		Ok((text, _, false, _)) => Ok(text),
+		Ok(_) => Err(format!("not_text: {}", path.display())),
+		Err(err) => Err(query_file_error(path, err)),
+	}
+}
+
+fn scalar_to_byte(rope: &Rope, line: usize, col: usize) -> Option<usize> {
+	let line = line.checked_sub(1)?;
+	if line >= rope.len_lines() {
+		return None;
+	}
+	let range = rope.line_range(line);
+	let at = rope
+		.byte_to_char(range.start)
+		.checked_add(col.checked_sub(1)?)?;
+	(at <= rope.byte_to_char(range.end)).then(|| rope.char_to_byte(at))
+}
+
+fn byte_to_scalar(rope: &Rope, byte: usize) -> (usize, usize) {
+	let line = rope.byte_to_line(byte);
+	(line + 1, rope.byte_to_char(byte) - rope.byte_to_char(rope.line_to_byte(line)) + 1)
+}
+
+fn query_range(out: &mut Value, range: Range, text: Option<&Rope>) {
+	out["line"] = (u64::from(range.start.line) + 1).into();
+	out["end_line"] = (u64::from(range.end.line) + 1).into();
+	if let Some(rope) = text {
+		let col = |p| byte_to_scalar(rope, position_to_byte(rope, p)).1;
+		out["col"] = col(range.start).into();
+		out["end_col"] = col(range.end).into();
+	}
+}
+
+fn query(
+	mgr: &Arc<LspManager>,
+	stop: &Receiver<()>,
+	path: &Path,
+	text: Rope,
+	method: &str,
+	params: QueryParams,
+) -> Result<Value, String> {
+	let QueryParams { line, col, include_declaration } = params;
+	let _lease = mgr
+		.transient_open(path.to_owned(), text)
+		.map_err(|e| query_error(&e))?;
+	let mut request = json!({"textDocument": {"uri": path_to_uri(path)}});
+	let rpc = match method {
+		"definition" => "textDocument/definition",
+		"references" => {
+			request["context"] = json!({"includeDeclaration": include_declaration.unwrap_or(true)});
+			"textDocument/references"
+		},
+		"hover" => "textDocument/hover",
+		_ => unreachable!("query method was validated before dispatch"),
+	};
+	let deadline = Instant::now() + Duration::from_secs(25);
+	let (client, source, (id, rx)) = mgr
+		.wait_client(path, deadline, stop, |client, rope| {
+			let byte = scalar_to_byte(rope, line, col).ok_or_else(|| {
+				format!("bad_position: line {line} col {col} is outside {}", path.display())
+			})?;
+			request["position"] = json!(byte_to_position(rope, byte));
+			let pending = client
+				.send_request(rpc, Some(request))
+				.map_err(|e| query_error(&e))?;
+			Ok::<_, String>((Arc::clone(client), rope.snapshot(), pending))
+		})
+		.map_err(|e| query_error(&e))??;
+	let rope = &source;
+	if method == "hover" {
+		let Some(hover) = client
+			.wait_response::<Option<Hover>>(id, rx, REQUEST_TIMEOUT, Some(stop))
+			.map_err(|e| query_error(&e))?
+		else {
+			return Ok(Value::Null);
+		};
+		let (contents, kind) = match hover.contents {
+			HoverContents::Markup(m) => (m.value, m.kind),
+			HoverContents::Scalar(s) => (s.to_markdown(), MarkupKind::Markdown),
+			HoverContents::Array(items) => (
+				items
+					.iter()
+					.map(stencil_lsp::types::MarkedString::to_markdown)
+					.filter(|s| !s.is_empty())
+					.collect::<Vec<_>>()
+					.join("\n\n"),
+				MarkupKind::Markdown,
+			),
+		};
+		if contents.is_empty() {
+			return Ok(Value::Null);
+		}
+		let mut result = json!({"contents": contents, "kind": kind});
+		if let Some(range) = hover.range {
+			query_range(&mut result, range, Some(rope));
+		}
+		return Ok(result);
+	}
+	let locations = client
+		.wait_response::<Option<GotoDefinitionResponse>>(id, rx, REQUEST_TIMEOUT, Some(stop))
+		.map_err(|e| query_error(&e))?
+		.map_or_default(GotoDefinitionResponse::into_locations);
+	let mut results = Vec::with_capacity(locations.len());
+	let mut targets = HashMap::default();
+	for loc in locations {
+		let target = resolve_uri_path(&loc.uri).map_err(|e| format!("io: {e}"))?;
+		let mut result = json!({"path": target});
+		let text = if target == path {
+			Some(rope)
+		} else {
+			targets
+				.entry(target)
+				.or_insert_with_key(|p| mgr.doc_text(p).or_else(|| query_text(p).ok()))
+				.as_ref()
+		};
+		query_range(&mut result, loc.range, text);
+		results.push(result);
+	}
+	Ok(Value::Array(results))
+}
+
+#[cfg(test)]
+#[test]
+fn scalar_positions_count_non_bmp_text_once_and_reject_missing_columns() {
+	let text = "x\n\u{1f642} two\n";
+	let rope = Rope::from(text);
+	let byte = text.find('t').unwrap();
+	assert_eq!(scalar_to_byte(&rope, 2, 3), Some(byte));
+	assert_eq!(byte_to_scalar(&rope, byte), (2, 3));
+	assert_eq!(scalar_to_byte(&rope, 2, 7), None);
+	assert_eq!(scalar_to_byte(&rope, 4, 1), None);
+	assert_eq!(scalar_to_byte(&rope, 3, 2), None);
 }
 
 /// Converts raw LSP diagnostics into [`LspDiagnostic`] with UTF-8 byte ranges.

@@ -217,7 +217,7 @@ impl Grid {
 			else {
 				return;
 			};
-			Vec2::new(f32::from(c) * m.w, self.row_top(ui, r))
+			Vec2::new(f32::from(c) * m.w, self.slot_top(ui, r))
 		};
 		ui.style(self.typing.input)
 			.set(P::Left, Length::ZERO)

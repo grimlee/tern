@@ -141,6 +141,8 @@ pub enum Action {
 	ToggleWrap,
 	/// Cycle diff whitespace handling.
 	CycleWhitespace,
+	/// Show a Markdown diff rendered, or its source lines again.
+	ToggleRendered,
 	/// Reveal more unchanged lines around the current hunk.
 	ExpandContext,
 	/// Reveal every unchanged line, or fold them again.
@@ -397,6 +399,8 @@ pub struct OpenCtx {
 	pub has_hunk: bool,
 	/// The working-tree file can be edited (in a file block).
 	pub can_edit: bool,
+	/// A Markdown file's diff, which can show rendered.
+	pub markdown: bool,
 }
 
 /// The focused repository, as the palette sees it.
@@ -574,6 +578,17 @@ fn editor_items(ctx: &Context<'_>) -> Vec<Item> {
 			)
 			.kbd(GitKey::Whitespace)
 			.keys("ignore whitespace formatting imports"),
+		);
+	}
+	if open.markdown {
+		items.push(
+			Item::new(
+				g,
+				tr!("git.palette.toggle_rendered_markdown"),
+				Icon::Eye,
+				Action::ToggleRendered,
+			)
+			.keys("markdown rendered render preview source raw"),
 		);
 	}
 	if open.mode != OpenMode::File {
@@ -1306,6 +1321,7 @@ fn repo_context<'a>(app: &Tern, origin: &Origin, repo: &'a RepoSession) -> RepoC
 		can_edit: o.home == DiffScope::Unstaged
 			&& o.mode != OpenMode::History
 			&& editor::can_edit(app, origin, &o.request.path),
+		markdown: super::diff::rendered::renders(o),
 	});
 	RepoCtx {
 		head: &repo.snap.head,
@@ -1454,6 +1470,20 @@ fn open_path(app: &Tern, origin: &Origin) -> Option<(String, Option<String>, Dif
 	Some((r.path.clone(), r.old_path.clone(), r.scope.clone()))
 }
 
+/// Steps `origin`'s open diff to its next (`1`) or previous (`-1`) change:
+/// a rendered Markdown diff's marked changes, as its header steps them,
+/// else the hunks, wrapping.
+fn step_change(app: &mut Tern, origin: &Origin, delta: isize) {
+	if let Some(id) = origin
+		.block
+		.filter(|&id| super::diff::rendered::shown(app, id))
+	{
+		super::diff::hunk(app, id, delta);
+		return;
+	}
+	with(app, origin, |repo, _| repo.hunk_step(delta));
+}
+
 /// Runs `f` with the git block showing `origin`'s open diff.
 fn in_block(app: &mut Tern, origin: &Origin, f: impl FnOnce(&mut Tern, u64)) {
 	if let Some(id) = block(app, origin) {
@@ -1504,12 +1534,13 @@ pub fn choose(app: &mut Tern, action: Action) {
 pub fn run(app: &mut Tern, origin: &Origin, action: Action) {
 	let git = |app: &mut Tern, op: Op| super::run(app, origin, op);
 	match action {
-		Action::NextChange => with(app, origin, |repo, _| repo.hunk_step(1)),
-		Action::PrevChange => with(app, origin, |repo, _| repo.hunk_step(-1)),
+		Action::NextChange => step_change(app, origin, 1),
+		Action::PrevChange => step_change(app, origin, -1),
 		Action::NextFile => in_block(app, origin, |app, id| super::diff::step_file(app, id, 1)),
 		Action::PrevFile => in_block(app, origin, |app, id| super::diff::step_file(app, id, -1)),
-		Action::ToggleWrap => in_block(app, origin, super::diff::toggle_wrap),
+		Action::ToggleWrap => crate::view::diff::toggle_wrap(app),
 		Action::CycleWhitespace => in_block(app, origin, super::diff::cycle_whitespace),
+		Action::ToggleRendered => in_block(app, origin, super::diff::rendered::toggle),
 		Action::ExpandContext => in_block(app, origin, super::diff::expand_context),
 		Action::AllContext => in_block(app, origin, super::diff::toggle_all_context),
 		Action::AiStage => {
@@ -1650,7 +1681,7 @@ pub fn run(app: &mut Tern, origin: &Origin, action: Action) {
 		Action::CopyBranch(name) => menus::copy(app, &name),
 		Action::SavePatch(id) => dialog::open(app, origin, Form::SavePatch { id }),
 		Action::Lfs(op) => git(app, Op::Lfs(op)),
-		Action::Refresh => app.session.repos.refresh(&origin.root),
+		Action::Refresh => app.session.repos.reload(&origin.root),
 		Action::JumpHead => {
 			let head = app
 				.session
@@ -1864,6 +1895,7 @@ mod tests {
 			picked:   false,
 			has_hunk: true,
 			can_edit: true,
+			markdown: false,
 		};
 		let ctx = f.ctx(Some(open));
 		let sections = search(&ctx, Scope::All, "");

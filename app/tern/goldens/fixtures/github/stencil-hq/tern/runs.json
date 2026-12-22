@@ -1,0 +1,847 @@
+{
+  "total_count": 8,
+  "workflow_runs": [
+    {
+      "id": 7000000002,
+      "name": "Tern",
+      "node_id": "WFR_kwLOAA",
+      "head_branch": "main",
+      "head_sha": "3f2a1c9e5b7d4a60c8e2f1b3a9d7c5e4f6a8b0c2",
+      "path": ".github/workflows/tern.yml",
+      "display_title": "perf(gfx): batch glyph uploads per frame",
+      "run_number": 880,
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": null,
+      "workflow_id": 446209248,
+      "check_suite_id": 67000000002,
+      "check_suite_node_id": "CS_kwDOAA",
+      "url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000002",
+      "html_url": "https://github.com/stencil-hq/tern/actions/runs/7000000002",
+      "pull_requests": [],
+      "created_at": "2026-09-27T11:52:30Z",
+      "updated_at": "2026-09-27T11:58:00Z",
+      "actor": {
+        "login": "ada",
+        "id": 1000001,
+        "node_id": "U_kgDOAA",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1000001?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/ada",
+        "html_url": "https://github.com/ada",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "run_attempt": 1,
+      "referenced_workflows": [],
+      "run_started_at": "2026-09-27T11:52:31Z",
+      "triggering_actor": {
+        "login": "ada",
+        "id": 1000001,
+        "node_id": "U_kgDOAA",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1000001?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/ada",
+        "html_url": "https://github.com/ada",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "jobs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000002/jobs",
+      "logs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000002/logs",
+      "check_suite_url": "https://api.github.com/repos/stencil-hq/tern/check-suites/67000000002",
+      "artifacts_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000002/artifacts",
+      "cancel_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000002/cancel",
+      "rerun_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000002/rerun",
+      "previous_attempt_url": null,
+      "workflow_url": "https://api.github.com/repos/stencil-hq/tern/actions/workflows/446209248",
+      "head_commit": {
+        "id": "3f2a1c9e5b7d4a60c8e2f1b3a9d7c5e4f6a8b0c2",
+        "tree_id": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "message": "perf(gfx): batch glyph uploads per frame",
+        "timestamp": "2026-09-27T11:52:30Z",
+        "author": {
+          "name": "ada",
+          "email": "ada@users.noreply.github.com"
+        },
+        "committer": {
+          "name": "GitHub",
+          "email": "noreply@github.com"
+        }
+      },
+      "repository": {
+        "id": 1100000000,
+        "node_id": "R_kgDOAA",
+        "name": "tern",
+        "full_name": "stencil-hq/tern",
+        "private": false,
+        "owner": {
+          "login": "stencil-hq",
+          "type": "Organization"
+        },
+        "html_url": "https://github.com/stencil-hq/tern",
+        "description": "A neoterminal for the Electron-weary.",
+        "fork": false,
+        "url": "https://api.github.com/repos/stencil-hq/tern"
+      },
+      "head_repository": {
+        "id": 1100000000,
+        "node_id": "R_kgDOAA",
+        "name": "tern",
+        "full_name": "stencil-hq/tern",
+        "private": false,
+        "owner": {
+          "login": "stencil-hq",
+          "type": "Organization"
+        },
+        "html_url": "https://github.com/stencil-hq/tern",
+        "description": "A neoterminal for the Electron-weary.",
+        "fork": false,
+        "url": "https://api.github.com/repos/stencil-hq/tern"
+      }
+    },
+    {
+      "id": 7000000001,
+      "name": "CI",
+      "node_id": "WFR_kwLOAA",
+      "head_branch": "plugin-icons",
+      "head_sha": "b7e4c2a90d1f3e5a7c9b2d4f6e8a0c1b3d5f7e9a",
+      "path": ".github/workflows/ci.yml",
+      "display_title": "feat(plugins): let a package ship its own svg icons",
+      "run_number": 1234,
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "failure",
+      "workflow_id": 446209246,
+      "check_suite_id": 67000000001,
+      "check_suite_node_id": "CS_kwDOAA",
+      "url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000001",
+      "html_url": "https://github.com/stencil-hq/tern/actions/runs/7000000001",
+      "pull_requests": [
+        {
+          "url": "https://api.github.com/repos/stencil-hq/tern/pulls/91",
+          "id": 3000000091,
+          "number": 91,
+          "head": {
+            "ref": "plugin-icons",
+            "sha": "b7e4c2a90d1f3e5a7c9b2d4f6e8a0c1b3d5f7e9a"
+          },
+          "base": {
+            "ref": "main",
+            "sha": "9d1e0b7"
+          }
+        }
+      ],
+      "created_at": "2026-09-27T11:41:10Z",
+      "updated_at": "2026-09-27T11:52:44Z",
+      "actor": {
+        "login": "grace",
+        "id": 1000002,
+        "node_id": "U_kgDOAA",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1000002?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/grace",
+        "html_url": "https://github.com/grace",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "run_attempt": 1,
+      "referenced_workflows": [],
+      "run_started_at": "2026-09-27T11:41:10Z",
+      "triggering_actor": {
+        "login": "grace",
+        "id": 1000002,
+        "node_id": "U_kgDOAA",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1000002?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/grace",
+        "html_url": "https://github.com/grace",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "jobs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000001/jobs",
+      "logs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000001/logs",
+      "check_suite_url": "https://api.github.com/repos/stencil-hq/tern/check-suites/67000000001",
+      "artifacts_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000001/artifacts",
+      "cancel_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000001/cancel",
+      "rerun_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000001/rerun",
+      "previous_attempt_url": null,
+      "workflow_url": "https://api.github.com/repos/stencil-hq/tern/actions/workflows/446209246",
+      "head_commit": {
+        "id": "b7e4c2a90d1f3e5a7c9b2d4f6e8a0c1b3d5f7e9a",
+        "tree_id": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "message": "feat(plugins): let a package ship its own svg icons",
+        "timestamp": "2026-09-27T11:41:10Z",
+        "author": {
+          "name": "grace",
+          "email": "grace@users.noreply.github.com"
+        },
+        "committer": {
+          "name": "GitHub",
+          "email": "noreply@github.com"
+        }
+      },
+      "repository": {
+        "id": 1100000000,
+        "node_id": "R_kgDOAA",
+        "name": "tern",
+        "full_name": "stencil-hq/tern",
+        "private": false,
+        "owner": {
+          "login": "stencil-hq",
+          "type": "Organization"
+        },
+        "html_url": "https://github.com/stencil-hq/tern",
+        "description": "A neoterminal for the Electron-weary.",
+        "fork": false,
+        "url": "https://api.github.com/repos/stencil-hq/tern"
+      },
+      "head_repository": {
+        "id": 1100000000,
+        "node_id": "R_kgDOAA",
+        "name": "tern",
+        "full_name": "grace/tern",
+        "private": false,
+        "owner": {
+          "login": "grace",
+          "type": "User"
+        },
+        "html_url": "https://github.com/grace/tern",
+        "description": "A neoterminal for the Electron-weary.",
+        "fork": true,
+        "url": "https://api.github.com/repos/grace/tern"
+      }
+    },
+    {
+      "id": 7000000003,
+      "name": "Pull request",
+      "node_id": "WFR_kwLOAA",
+      "head_branch": "plugin-icons",
+      "head_sha": "b7e4c2a90d1f3e5a7c9b2d4f6e8a0c1b3d5f7e9a",
+      "path": ".github/workflows/pr.yml",
+      "display_title": "feat(plugins): let a package ship its own svg icons",
+      "run_number": 412,
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "workflow_id": 461627412,
+      "check_suite_id": 67000000003,
+      "check_suite_node_id": "CS_kwDOAA",
+      "url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000003",
+      "html_url": "https://github.com/stencil-hq/tern/actions/runs/7000000003",
+      "pull_requests": [
+        {
+          "url": "https://api.github.com/repos/stencil-hq/tern/pulls/91",
+          "id": 3000000091,
+          "number": 91,
+          "head": {
+            "ref": "plugin-icons",
+            "sha": "b7e4c2a90d1f3e5a7c9b2d4f6e8a0c1b3d5f7e9a"
+          },
+          "base": {
+            "ref": "main",
+            "sha": "9d1e0b7"
+          }
+        }
+      ],
+      "created_at": "2026-09-27T11:41:08Z",
+      "updated_at": "2026-09-27T11:42:30Z",
+      "actor": {
+        "login": "grace",
+        "id": 1000002,
+        "node_id": "U_kgDOAA",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1000002?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/grace",
+        "html_url": "https://github.com/grace",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "run_attempt": 1,
+      "referenced_workflows": [],
+      "run_started_at": "2026-09-27T11:41:09Z",
+      "triggering_actor": {
+        "login": "grace",
+        "id": 1000002,
+        "node_id": "U_kgDOAA",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1000002?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/grace",
+        "html_url": "https://github.com/grace",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "jobs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000003/jobs",
+      "logs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000003/logs",
+      "check_suite_url": "https://api.github.com/repos/stencil-hq/tern/check-suites/67000000003",
+      "artifacts_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000003/artifacts",
+      "cancel_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000003/cancel",
+      "rerun_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000003/rerun",
+      "previous_attempt_url": null,
+      "workflow_url": "https://api.github.com/repos/stencil-hq/tern/actions/workflows/461627412",
+      "head_commit": {
+        "id": "b7e4c2a90d1f3e5a7c9b2d4f6e8a0c1b3d5f7e9a",
+        "tree_id": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "message": "feat(plugins): let a package ship its own svg icons",
+        "timestamp": "2026-09-27T11:41:08Z",
+        "author": {
+          "name": "grace",
+          "email": "grace@users.noreply.github.com"
+        },
+        "committer": {
+          "name": "GitHub",
+          "email": "noreply@github.com"
+        }
+      },
+      "repository": {
+        "id": 1100000000,
+        "node_id": "R_kgDOAA",
+        "name": "tern",
+        "full_name": "stencil-hq/tern",
+        "private": false,
+        "owner": {
+          "login": "stencil-hq",
+          "type": "Organization"
+        },
+        "html_url": "https://github.com/stencil-hq/tern",
+        "description": "A neoterminal for the Electron-weary.",
+        "fork": false,
+        "url": "https://api.github.com/repos/stencil-hq/tern"
+      },
+      "head_repository": {
+        "id": 1100000000,
+        "node_id": "R_kgDOAA",
+        "name": "tern",
+        "full_name": "grace/tern",
+        "private": false,
+        "owner": {
+          "login": "grace",
+          "type": "User"
+        },
+        "html_url": "https://github.com/grace/tern",
+        "description": "A neoterminal for the Electron-weary.",
+        "fork": true,
+        "url": "https://api.github.com/repos/grace/tern"
+      }
+    },
+    {
+      "id": 7000000005,
+      "name": "CI",
+      "node_id": "WFR_kwLOAA",
+      "head_branch": "gfx-amd-loops",
+      "head_sha": "5c8a1e3f7b9d2c4e6a8f0b1d3e5c7a9f2b4d6e8c",
+      "path": ".github/workflows/ci.yml",
+      "display_title": "fix(gfx): avoid gated shader loops on legacy AMD Metal drivers",
+      "run_number": 1232,
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "workflow_id": 446209246,
+      "check_suite_id": 67000000005,
+      "check_suite_node_id": "CS_kwDOAA",
+      "url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000005",
+      "html_url": "https://github.com/stencil-hq/tern/actions/runs/7000000005",
+      "pull_requests": [
+        {
+          "url": "https://api.github.com/repos/stencil-hq/tern/pulls/95",
+          "id": 3000000095,
+          "number": 95,
+          "head": {
+            "ref": "gfx-amd-loops",
+            "sha": "5c8a1e3f7b9d2c4e6a8f0b1d3e5c7a9f2b4d6e8c"
+          },
+          "base": {
+            "ref": "main",
+            "sha": "9d1e0b7"
+          }
+        }
+      ],
+      "created_at": "2026-09-27T10:05:40Z",
+      "updated_at": "2026-09-27T10:34:14Z",
+      "actor": {
+        "login": "linus",
+        "id": 1000003,
+        "node_id": "U_kgDOAA",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1000003?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/linus",
+        "html_url": "https://github.com/linus",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "run_attempt": 2,
+      "referenced_workflows": [],
+      "run_started_at": "2026-09-27T10:30:02Z",
+      "triggering_actor": {
+        "login": "linus",
+        "id": 1000003,
+        "node_id": "U_kgDOAA",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1000003?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/linus",
+        "html_url": "https://github.com/linus",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "jobs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000005/jobs",
+      "logs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000005/logs",
+      "check_suite_url": "https://api.github.com/repos/stencil-hq/tern/check-suites/67000000005",
+      "artifacts_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000005/artifacts",
+      "cancel_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000005/cancel",
+      "rerun_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000005/rerun",
+      "previous_attempt_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000005/attempts/1",
+      "workflow_url": "https://api.github.com/repos/stencil-hq/tern/actions/workflows/446209246",
+      "head_commit": {
+        "id": "5c8a1e3f7b9d2c4e6a8f0b1d3e5c7a9f2b4d6e8c",
+        "tree_id": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "message": "fix(gfx): avoid gated shader loops on legacy AMD Metal drivers",
+        "timestamp": "2026-09-27T10:05:40Z",
+        "author": {
+          "name": "linus",
+          "email": "linus@users.noreply.github.com"
+        },
+        "committer": {
+          "name": "GitHub",
+          "email": "noreply@github.com"
+        }
+      },
+      "repository": {
+        "id": 1100000000,
+        "node_id": "R_kgDOAA",
+        "name": "tern",
+        "full_name": "stencil-hq/tern",
+        "private": false,
+        "owner": {
+          "login": "stencil-hq",
+          "type": "Organization"
+        },
+        "html_url": "https://github.com/stencil-hq/tern",
+        "description": "A neoterminal for the Electron-weary.",
+        "fork": false,
+        "url": "https://api.github.com/repos/stencil-hq/tern"
+      },
+      "head_repository": {
+        "id": 1100000000,
+        "node_id": "R_kgDOAA",
+        "name": "tern",
+        "full_name": "stencil-hq/tern",
+        "private": false,
+        "owner": {
+          "login": "stencil-hq",
+          "type": "Organization"
+        },
+        "html_url": "https://github.com/stencil-hq/tern",
+        "description": "A neoterminal for the Electron-weary.",
+        "fork": false,
+        "url": "https://api.github.com/repos/stencil-hq/tern"
+      }
+    },
+    {
+      "id": 7000000006,
+      "name": "Tern SDK",
+      "node_id": "WFR_kwLOAA",
+      "head_branch": "main",
+      "head_sha": "9d1e0b7a3c5f8e2d4b6a1c3e5f7d9b2a4c6e8f0a",
+      "path": ".github/workflows/tern-sdk.yml",
+      "display_title": "Tern SDK",
+      "run_number": 57,
+      "event": "schedule",
+      "status": "completed",
+      "conclusion": "success",
+      "workflow_id": 446209247,
+      "check_suite_id": 67000000006,
+      "check_suite_node_id": "CS_kwDOAA",
+      "url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000006",
+      "html_url": "https://github.com/stencil-hq/tern/actions/runs/7000000006",
+      "pull_requests": [],
+      "created_at": "2026-09-27T06:00:12Z",
+      "updated_at": "2026-09-27T06:14:40Z",
+      "actor": {
+        "login": "ada",
+        "id": 1000001,
+        "node_id": "U_kgDOAA",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1000001?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/ada",
+        "html_url": "https://github.com/ada",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "run_attempt": 1,
+      "referenced_workflows": [],
+      "run_started_at": "2026-09-27T06:00:14Z",
+      "triggering_actor": {
+        "login": "ada",
+        "id": 1000001,
+        "node_id": "U_kgDOAA",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1000001?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/ada",
+        "html_url": "https://github.com/ada",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "jobs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000006/jobs",
+      "logs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000006/logs",
+      "check_suite_url": "https://api.github.com/repos/stencil-hq/tern/check-suites/67000000006",
+      "artifacts_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000006/artifacts",
+      "cancel_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000006/cancel",
+      "rerun_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000006/rerun",
+      "previous_attempt_url": null,
+      "workflow_url": "https://api.github.com/repos/stencil-hq/tern/actions/workflows/446209247",
+      "head_commit": {
+        "id": "9d1e0b7a3c5f8e2d4b6a1c3e5f7d9b2a4c6e8f0a",
+        "tree_id": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "message": "Tern SDK",
+        "timestamp": "2026-09-27T06:00:12Z",
+        "author": {
+          "name": "ada",
+          "email": "ada@users.noreply.github.com"
+        },
+        "committer": {
+          "name": "GitHub",
+          "email": "noreply@github.com"
+        }
+      },
+      "repository": {
+        "id": 1100000000,
+        "node_id": "R_kgDOAA",
+        "name": "tern",
+        "full_name": "stencil-hq/tern",
+        "private": false,
+        "owner": {
+          "login": "stencil-hq",
+          "type": "Organization"
+        },
+        "html_url": "https://github.com/stencil-hq/tern",
+        "description": "A neoterminal for the Electron-weary.",
+        "fork": false,
+        "url": "https://api.github.com/repos/stencil-hq/tern"
+      },
+      "head_repository": {
+        "id": 1100000000,
+        "node_id": "R_kgDOAA",
+        "name": "tern",
+        "full_name": "stencil-hq/tern",
+        "private": false,
+        "owner": {
+          "login": "stencil-hq",
+          "type": "Organization"
+        },
+        "html_url": "https://github.com/stencil-hq/tern",
+        "description": "A neoterminal for the Electron-weary.",
+        "fork": false,
+        "url": "https://api.github.com/repos/stencil-hq/tern"
+      }
+    },
+    {
+      "id": 7000000007,
+      "name": "CI",
+      "node_id": "WFR_kwLOAA",
+      "head_branch": "main",
+      "head_sha": "9d1e0b7a3c5f8e2d4b6a1c3e5f7d9b2a4c6e8f0a",
+      "path": ".github/workflows/ci.yml",
+      "display_title": "CI",
+      "run_number": 1231,
+      "event": "workflow_dispatch",
+      "status": "completed",
+      "conclusion": "failure",
+      "workflow_id": 446209246,
+      "check_suite_id": 67000000007,
+      "check_suite_node_id": "CS_kwDOAA",
+      "url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000007",
+      "html_url": "https://github.com/stencil-hq/tern/actions/runs/7000000007",
+      "pull_requests": [],
+      "created_at": "2026-09-27T03:12:05Z",
+      "updated_at": "2026-09-27T03:30:51Z",
+      "actor": {
+        "login": "linus",
+        "id": 1000003,
+        "node_id": "U_kgDOAA",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1000003?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/linus",
+        "html_url": "https://github.com/linus",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "run_attempt": 1,
+      "referenced_workflows": [],
+      "run_started_at": "2026-09-27T03:12:07Z",
+      "triggering_actor": {
+        "login": "linus",
+        "id": 1000003,
+        "node_id": "U_kgDOAA",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1000003?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/linus",
+        "html_url": "https://github.com/linus",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "jobs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000007/jobs",
+      "logs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000007/logs",
+      "check_suite_url": "https://api.github.com/repos/stencil-hq/tern/check-suites/67000000007",
+      "artifacts_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000007/artifacts",
+      "cancel_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000007/cancel",
+      "rerun_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000007/rerun",
+      "previous_attempt_url": null,
+      "workflow_url": "https://api.github.com/repos/stencil-hq/tern/actions/workflows/446209246",
+      "head_commit": {
+        "id": "9d1e0b7a3c5f8e2d4b6a1c3e5f7d9b2a4c6e8f0a",
+        "tree_id": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "message": "CI",
+        "timestamp": "2026-09-27T03:12:05Z",
+        "author": {
+          "name": "linus",
+          "email": "linus@users.noreply.github.com"
+        },
+        "committer": {
+          "name": "GitHub",
+          "email": "noreply@github.com"
+        }
+      },
+      "repository": {
+        "id": 1100000000,
+        "node_id": "R_kgDOAA",
+        "name": "tern",
+        "full_name": "stencil-hq/tern",
+        "private": false,
+        "owner": {
+          "login": "stencil-hq",
+          "type": "Organization"
+        },
+        "html_url": "https://github.com/stencil-hq/tern",
+        "description": "A neoterminal for the Electron-weary.",
+        "fork": false,
+        "url": "https://api.github.com/repos/stencil-hq/tern"
+      },
+      "head_repository": {
+        "id": 1100000000,
+        "node_id": "R_kgDOAA",
+        "name": "tern",
+        "full_name": "stencil-hq/tern",
+        "private": false,
+        "owner": {
+          "login": "stencil-hq",
+          "type": "Organization"
+        },
+        "html_url": "https://github.com/stencil-hq/tern",
+        "description": "A neoterminal for the Electron-weary.",
+        "fork": false,
+        "url": "https://api.github.com/repos/stencil-hq/tern"
+      }
+    },
+    {
+      "id": 7000000008,
+      "name": "Tern",
+      "node_id": "WFR_kwLOAA",
+      "head_branch": "release/1.4",
+      "head_sha": "e2a4c6f8b0d1e3f5a7c9b1d3f5e7a9c0b2d4f6e8",
+      "path": ".github/workflows/tern.yml",
+      "display_title": "chore(release): cut 1.4.0-rc.1",
+      "run_number": 879,
+      "event": "push",
+      "status": "completed",
+      "conclusion": "skipped",
+      "workflow_id": 446209248,
+      "check_suite_id": 67000000008,
+      "check_suite_node_id": "CS_kwDOAA",
+      "url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000008",
+      "html_url": "https://github.com/stencil-hq/tern/actions/runs/7000000008",
+      "pull_requests": [],
+      "created_at": "2026-09-26T18:02:10Z",
+      "updated_at": "2026-09-26T18:02:20Z",
+      "actor": {
+        "login": "mira",
+        "id": 1000004,
+        "node_id": "U_kgDOAA",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1000004?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/mira",
+        "html_url": "https://github.com/mira",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "run_attempt": 1,
+      "referenced_workflows": [],
+      "run_started_at": "2026-09-26T18:02:11Z",
+      "triggering_actor": {
+        "login": "mira",
+        "id": 1000004,
+        "node_id": "U_kgDOAA",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1000004?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/mira",
+        "html_url": "https://github.com/mira",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "jobs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000008/jobs",
+      "logs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000008/logs",
+      "check_suite_url": "https://api.github.com/repos/stencil-hq/tern/check-suites/67000000008",
+      "artifacts_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000008/artifacts",
+      "cancel_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000008/cancel",
+      "rerun_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000008/rerun",
+      "previous_attempt_url": null,
+      "workflow_url": "https://api.github.com/repos/stencil-hq/tern/actions/workflows/446209248",
+      "head_commit": {
+        "id": "e2a4c6f8b0d1e3f5a7c9b1d3f5e7a9c0b2d4f6e8",
+        "tree_id": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "message": "chore(release): cut 1.4.0-rc.1",
+        "timestamp": "2026-09-26T18:02:10Z",
+        "author": {
+          "name": "mira",
+          "email": "mira@users.noreply.github.com"
+        },
+        "committer": {
+          "name": "GitHub",
+          "email": "noreply@github.com"
+        }
+      },
+      "repository": {
+        "id": 1100000000,
+        "node_id": "R_kgDOAA",
+        "name": "tern",
+        "full_name": "stencil-hq/tern",
+        "private": false,
+        "owner": {
+          "login": "stencil-hq",
+          "type": "Organization"
+        },
+        "html_url": "https://github.com/stencil-hq/tern",
+        "description": "A neoterminal for the Electron-weary.",
+        "fork": false,
+        "url": "https://api.github.com/repos/stencil-hq/tern"
+      },
+      "head_repository": {
+        "id": 1100000000,
+        "node_id": "R_kgDOAA",
+        "name": "tern",
+        "full_name": "stencil-hq/tern",
+        "private": false,
+        "owner": {
+          "login": "stencil-hq",
+          "type": "Organization"
+        },
+        "html_url": "https://github.com/stencil-hq/tern",
+        "description": "A neoterminal for the Electron-weary.",
+        "fork": false,
+        "url": "https://api.github.com/repos/stencil-hq/tern"
+      }
+    },
+    {
+      "id": 7000000004,
+      "name": "CI",
+      "node_id": "WFR_kwLOAA",
+      "head_branch": "main",
+      "head_sha": "9d1e0b7a3c5f8e2d4b6a1c3e5f7d9b2a4c6e8f0a",
+      "path": ".github/workflows/ci.yml",
+      "display_title": "docs: explain remote hosts (#88)",
+      "run_number": 1230,
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "workflow_id": 446209246,
+      "check_suite_id": 67000000004,
+      "check_suite_node_id": "CS_kwDOAA",
+      "url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000004",
+      "html_url": "https://github.com/stencil-hq/tern/actions/runs/7000000004",
+      "pull_requests": [],
+      "created_at": "2026-09-26T15:10:20Z",
+      "updated_at": "2026-09-26T15:33:02Z",
+      "actor": {
+        "login": "ada",
+        "id": 1000001,
+        "node_id": "U_kgDOAA",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1000001?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/ada",
+        "html_url": "https://github.com/ada",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "run_attempt": 1,
+      "referenced_workflows": [],
+      "run_started_at": "2026-09-26T15:10:22Z",
+      "triggering_actor": {
+        "login": "ada",
+        "id": 1000001,
+        "node_id": "U_kgDOAA",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1000001?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/ada",
+        "html_url": "https://github.com/ada",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "jobs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000004/jobs",
+      "logs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000004/logs",
+      "check_suite_url": "https://api.github.com/repos/stencil-hq/tern/check-suites/67000000004",
+      "artifacts_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000004/artifacts",
+      "cancel_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000004/cancel",
+      "rerun_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000004/rerun",
+      "previous_attempt_url": null,
+      "workflow_url": "https://api.github.com/repos/stencil-hq/tern/actions/workflows/446209246",
+      "head_commit": {
+        "id": "9d1e0b7a3c5f8e2d4b6a1c3e5f7d9b2a4c6e8f0a",
+        "tree_id": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "message": "docs: explain remote hosts (#88)",
+        "timestamp": "2026-09-26T15:10:20Z",
+        "author": {
+          "name": "ada",
+          "email": "ada@users.noreply.github.com"
+        },
+        "committer": {
+          "name": "GitHub",
+          "email": "noreply@github.com"
+        }
+      },
+      "repository": {
+        "id": 1100000000,
+        "node_id": "R_kgDOAA",
+        "name": "tern",
+        "full_name": "stencil-hq/tern",
+        "private": false,
+        "owner": {
+          "login": "stencil-hq",
+          "type": "Organization"
+        },
+        "html_url": "https://github.com/stencil-hq/tern",
+        "description": "A neoterminal for the Electron-weary.",
+        "fork": false,
+        "url": "https://api.github.com/repos/stencil-hq/tern"
+      },
+      "head_repository": {
+        "id": 1100000000,
+        "node_id": "R_kgDOAA",
+        "name": "tern",
+        "full_name": "stencil-hq/tern",
+        "private": false,
+        "owner": {
+          "login": "stencil-hq",
+          "type": "Organization"
+        },
+        "html_url": "https://github.com/stencil-hq/tern",
+        "description": "A neoterminal for the Electron-weary.",
+        "fork": false,
+        "url": "https://api.github.com/repos/stencil-hq/tern"
+      }
+    }
+  ]
+}

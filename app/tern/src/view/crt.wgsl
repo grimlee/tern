@@ -45,11 +45,13 @@ fn filter_main(q: vec2i, pos: vec4f) -> vec4f {
 	// Halation: two rings of taps, 2 and 5 logical px out.
 	if glow > 0.0 {
 		var bloom = vec4f(0.0);
-		for (var i = 0; i < 6; i++) {
+		var i = 0;
+		while (i < 6) {
 			let angle = TAU * f32(i) / 6.0;
 			let dir = vec2f(cos(angle), sin(angle)) * scale / ext;
 			bloom += crt_at(uv + dir * 2.0);
 			bloom += crt_at(uv + dir.yx * vec2f(-1.0, 1.0) * 5.0);
+			i += 1;
 		}
 		bloom /= 12.0;
 		rgb += bloom.rgb * glow * 0.6;

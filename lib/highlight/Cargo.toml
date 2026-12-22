@@ -8,6 +8,7 @@ authors.workspace = true
 license.workspace = true
 
 [dependencies]
+stencil-filetype.workspace = true
 stencil-hash.workspace = true
 parking_lot.workspace = true
 stencil-thread.workspace = true

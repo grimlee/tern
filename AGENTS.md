@@ -17,6 +17,7 @@ Commands live in `justfile` (`just --list`). Repo layout and overview live in `R
 - **Unsafe**: every `unsafe` block must have a preceding `// SAFETY:` comment stating its invariants.
 - **Logging**: `tracing` only — no `eprintln!` or ad-hoc loggers (`STENCIL_TRACE=1` or `ctl` `trace start`/`trace stop` writes Perfetto traces).
 - **UI code**: use typed colors from `stencil-color` (no raw triples or hand-parsed hex) and semantic `light-dark()` tokens. Animations and timers must read `ui.now`, never `Instant::now`.
+- **WGSL loops**: use hand-stepped `while` loops, never `for` (Naga's gated MSL loop hangs legacy AMD Metal); add new shader modules to `lib/gfx/tests/msl.rs`.
 
 ## UI & CSS
 

@@ -1,123 +1,123 @@
 /* Shared chrome layout; applications may supply their own visual skin. */
 @scope (.kit-toolbar, .kit-tabs, .kit-breadcrumbs, .kit-pager, .kit-statusbar) {
-.kit-toolbar,
-.kit-tabs,
-.kit-breadcrumbs {
-	display: flex;
-	align-items: center;
-}
-.kit-tab {
-	display: flex;
-	align-items: center;
-	color: var(--t3);
-	transition:
-		color 0.15s var(--ease),
-		background-color 0.15s var(--ease),
-		box-shadow 0.15s var(--ease);
-}
-/* the strip's parts answer the pointer alike: ink and tint land with it and ease out behind it, a press tints a step
+	.kit-toolbar,
+	.kit-tabs,
+	.kit-breadcrumbs {
+		display: flex;
+		align-items: center;
+	}
+	.kit-tab {
+		display: flex;
+		align-items: center;
+		color: var(--t3);
+		transition:
+			color 0.15s var(--ease),
+			background-color 0.15s var(--ease),
+			box-shadow 0.15s var(--ease);
+	}
+	/* the strip's parts answer the pointer alike: ink and tint land with it and ease out behind it, a press tints a step
    deeper on the pointerdown frame. Tabs, crumbs and pages are parts of a strip, so none of them dips; a tab's close
    button is a button, so it does */
-.kit-tab:hover {
-	color: var(--t1);
-	background-color: var(--fill-2);
-	transition:
-		color 0s,
-		background-color 0s,
-		box-shadow 0s;
-}
-.kit-tab:active {
-	background-color: var(--fill-3);
-	transition: none;
-}
-.kit-tabs-underline .kit-tab {
-	border-bottom: 2px solid transparent;
-}
-.kit-tabs-underline .kit-tab[aria-selected='true'] {
-	border-bottom-color: var(--accent);
-	color: var(--t1);
-}
-.kit-crumb {
-	color: var(--t3);
-}
-button.kit-crumb,
-.kit-pager-page {
-	transition:
-		color 0.15s var(--ease),
-		background-color 0.15s var(--ease);
-	&:hover {
+	.kit-tab:hover {
 		color: var(--t1);
-		transition:
-			color 0s,
-			background-color 0s;
-	}
-}
-.kit-crumb-current {
-	color: var(--t1);
-}
-.kit-crumb-separator {
-	color: var(--t4);
-}
-.kit-tab-item {
-	display: inline-flex;
-	align-items: center;
-}
-.kit-tab-badge {
-	margin-left: 4px;
-	color: var(--t3);
-}
-.kit-tab-close {
-	color: var(--t3);
-	transition:
-		color 0.15s var(--ease),
-		background-color 0.15s var(--ease),
-		transform 0.3s var(--out);
-	&:hover {
-		color: var(--t1);
+		background-color: var(--fill-2);
 		transition:
 			color 0s,
 			background-color 0s,
-			transform 0.3s var(--out);
+			box-shadow 0s;
 	}
-	&:active {
-		transform: scale(0.97);
+	.kit-tab:active {
+		background-color: var(--fill-3);
 		transition: none;
 	}
-}
-.kit-pager {
-	display: flex;
-	align-items: center;
-}
-.kit-pager-spacer {
-	flex: 1 1 0;
-}
-.kit-toolbar-lead,
-.kit-toolbar-title,
-.kit-toolbar-actions,
-.kit-toolbar-menu,
-.kit-pager-label {
-	display: inline-flex;
-	align-items: center;
-}
-.kit-toolbar-title {
-	flex: 1;
-}
-.kit-pager-page {
-	color: var(--t3);
-}
-.kit-pager-page:active {
-	background-color: var(--fill-2);
-	transition: none;
-}
-.kit-pager-page[aria-current='page'] {
-	color: var(--t1);
-	background: var(--fill-3);
-}
-.kit-pager-dot {
-	border-radius: 999px;
-}
-.kit-statusbar {
-	display: flex;
-	align-items: center;
-}
+	.kit-tabs-underline .kit-tab {
+		border-bottom: 2px solid transparent;
+	}
+	.kit-tabs-underline .kit-tab[aria-selected='true'] {
+		border-bottom-color: var(--accent);
+		color: var(--t1);
+	}
+	.kit-crumb {
+		color: var(--t3);
+	}
+	button.kit-crumb,
+	.kit-pager-page {
+		transition:
+			color 0.15s var(--ease),
+			background-color 0.15s var(--ease);
+		&:hover {
+			color: var(--t1);
+			transition:
+				color 0s,
+				background-color 0s;
+		}
+	}
+	.kit-crumb-current {
+		color: var(--t1);
+	}
+	.kit-crumb-separator {
+		color: var(--t4);
+	}
+	.kit-tab-item {
+		display: inline-flex;
+		align-items: center;
+	}
+	.kit-tab-badge {
+		margin-left: 4px;
+		color: var(--t3);
+	}
+	.kit-tab-close {
+		color: var(--t3);
+		transition:
+			color 0.15s var(--ease),
+			background-color 0.15s var(--ease),
+			transform 0.3s var(--out);
+		&:hover {
+			color: var(--t1);
+			transition:
+				color 0s,
+				background-color 0s,
+				transform 0.3s var(--out);
+		}
+		&:active {
+			transform: scale(0.97);
+			transition: none;
+		}
+	}
+	.kit-pager {
+		display: flex;
+		align-items: center;
+	}
+	.kit-pager-spacer {
+		flex: 1 1 0;
+	}
+	.kit-toolbar-lead,
+	.kit-toolbar-title,
+	.kit-toolbar-actions,
+	.kit-toolbar-menu,
+	.kit-pager-label {
+		display: inline-flex;
+		align-items: center;
+	}
+	.kit-toolbar-title {
+		flex: 1;
+	}
+	.kit-pager-page {
+		color: var(--t3);
+	}
+	.kit-pager-page:active {
+		background-color: var(--fill-2);
+		transition: none;
+	}
+	.kit-pager-page[aria-current='page'] {
+		color: var(--t1);
+		background: var(--fill-3);
+	}
+	.kit-pager-dot {
+		border-radius: 999px;
+	}
+	.kit-statusbar {
+		display: flex;
+		align-items: center;
+	}
 }

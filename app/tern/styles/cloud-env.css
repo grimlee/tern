@@ -8,240 +8,240 @@
 
 @scope (.mdl.ce, .mdl.ce-logd) {
 	:scope.mdl.ce {
-	--fm-lbl: 112px;
+		--fm-lbl: 112px;
 
-	.mdl-body {
-		display: flex;
-		flex-direction: column;
-		gap: 20px;
-	}
-
-	.ce-head {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-	}
-	.ce-line {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-height: 20px;
-	}
-	.ce-provider {
-		font-size: 13px;
-		font-weight: 500;
-		letter-spacing: -0.003em;
-		color: var(--t2);
-	}
-
-	/* the status chip: tone via one color var */
-	.ce-chip {
-		--tc: var(--t3);
-		height: 20px;
-		padding: 0 8px;
-		/* controls-lint: allow status chip, not a control */
-		border-radius: 999px;
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		font: 500 11.5px/1 var(--sans);
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
-		color: var(--tc);
-		background: rgb(from var(--tc) r g b/10%);
-		/* controls-lint: allow status chip tone */
-		box-shadow: inset 0 0 0 1px rgb(from var(--tc) r g b/22%);
-		&.ready {
-			--tc: var(--ok);
+		.mdl-body {
+			display: flex;
+			flex-direction: column;
+			gap: 20px;
 		}
-		&.failed {
-			--tc: var(--bad);
+
+		.ce-head {
+			display: flex;
+			flex-direction: column;
+			gap: 8px;
 		}
-		/* a build runs: the live color, its dot breathing */
-		&.building {
-			--tc: var(--live);
-			&::before {
-				animation: ceBreathe 1.4s var(--ease) infinite;
+		.ce-line {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			min-height: 20px;
+		}
+		.ce-provider {
+			font-size: 13px;
+			font-weight: 500;
+			letter-spacing: -0.003em;
+			color: var(--t2);
+		}
+
+		/* the status chip: tone via one color var */
+		.ce-chip {
+			--tc: var(--t3);
+			height: 20px;
+			padding: 0 8px;
+			/* controls-lint: allow status chip, not a control */
+			border-radius: 999px;
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			font: 500 11.5px/1 var(--sans);
+			font-variant-numeric: tabular-nums;
+			white-space: nowrap;
+			color: var(--tc);
+			background: rgb(from var(--tc) r g b/10%);
+			/* controls-lint: allow status chip tone */
+			box-shadow: inset 0 0 0 1px rgb(from var(--tc) r g b/22%);
+			&.ready {
+				--tc: var(--ok);
+			}
+			&.failed {
+				--tc: var(--bad);
+			}
+			/* a build runs: the live color, its dot breathing */
+			&.building {
+				--tc: var(--live);
+				&::before {
+					animation: ceBreathe 1.4s var(--ease) infinite;
+				}
+			}
+		}
+		.ce-chip::before {
+			content: '';
+			width: 6px;
+			height: 6px;
+			flex: none;
+			/* controls-lint: allow the status chip's dot, not a control */
+			border-radius: 999px;
+			background: currentColor;
+		}
+
+		.ce-hint {
+			margin: 0;
+			display: flex;
+			align-items: baseline;
+			gap: 6px;
+			font-size: 12.5px;
+			line-height: 1.45;
+			color: var(--t3);
+			.ico {
+				width: 13px;
+				height: 13px;
+				flex: none;
+				align-self: center;
+			}
+			&.warn {
+				color: var(--warn-ink);
+			}
+			&[hidden] {
+				display: none;
+			}
+		}
+		.ce-fail {
+			margin: 0;
+			max-height: 96px;
+			overflow: auto;
+			padding: 8px 10px;
+			border-radius: var(--r-ctl);
+			font-size: 12px;
+			line-height: 1.5;
+			white-space: pre-wrap;
+			overflow-wrap: anywhere;
+			user-select: text;
+			color: var(--bad-ink);
+			/* the house error state (hosts.css `.tn-hd-err`), a step stronger
+		   in the dark */
+			background: var(--bad-tint);
+			box-shadow: inset 0 0 0 1px var(--bad-border);
+			&[hidden] {
+				display: none;
+			}
+		}
+
+		.ce-loading {
+			margin: 0;
+			font-size: 13px;
+			color: var(--t3);
+		}
+		.ce-form {
+			display: flex;
+			flex-direction: column;
+			gap: 20px;
+			&[hidden] {
+				display: none;
+			}
+		}
+
+		/* Keep the existing textarea well inside the shared field frame. */
+		.fld.fld-area.ce-area-frame {
+			padding: 0;
+			background: transparent;
+			box-shadow: none;
+		}
+		.ce-area-frame::part(input) {
+			height: 72px;
+		}
+		.ce-area-frame.ce-script::part(input) {
+			font-family: var(--mono);
+			font-size: 12px;
+			letter-spacing: 0;
+		}
+		.ce-area-frame.ce-setup::part(input) {
+			height: 120px;
+		}
+		.ce-area-frame.ce-invalid::part(input) {
+			box-shadow: inset 0 0 0 1px var(--bad-ring);
+		}
+		.ce-count {
+			flex-basis: 100%;
+			margin-top: -4px;
+			text-align: right;
+			font-size: 11.5px;
+			font-variant-numeric: tabular-nums;
+			color: var(--t3);
+			&.over {
+				color: var(--bad-ink);
+			}
+		}
+
+		/* variables: name and value side by side, remove at the end */
+		.ce-env {
+			flex-basis: 100%;
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+			&:empty {
+				display: none;
+			}
+		}
+		.ce-env-row {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			.ce-key {
+				flex: 0 1 200px;
+			}
+			.ce-val {
+				flex: 1 1 auto;
+			}
+		}
+		.ce-rm {
+			flex: none;
+			color: var(--t3);
+			&:hover {
+				color: var(--t1);
+			}
+		}
+		.ce-add {
+			gap: 6px;
+			.ico {
+				width: 13px;
+				height: 13px;
+			}
+		}
+
+		.ce-acts {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			.btn {
+				gap: 6px;
+			}
+			.ico {
+				width: 13px;
+				height: 13px;
+			}
+			.btn.dis {
+				opacity: 0.45;
+				pointer-events: none;
+			}
+			/* the request runs: its icon turns */
+			.btn.busy .ico {
+				animation: ceSpin 0.9s linear infinite;
 			}
 		}
 	}
-	.ce-chip::before {
-		content: "";
-		width: 6px;
-		height: 6px;
-		flex: none;
-		border-radius: 999px;
-		background: currentColor;
-	}
 
-	.ce-hint {
+	/* the build log: read-only mono text, selectable */
+	:scope.mdl.ce-logd .ce-log {
 		margin: 0;
-		display: flex;
-		align-items: baseline;
-		gap: 6px;
-		font-size: 12.5px;
-		line-height: 1.45;
-		color: var(--t3);
-		.ico {
-			width: 13px;
-			height: 13px;
-			flex: none;
-			align-self: center;
-		}
-		&.warn {
-			color: var(--warn-ink);
-		}
-		&[hidden] {
-			display: none;
-		}
-	}
-	.ce-fail {
-		margin: 0;
-		max-height: 96px;
-		overflow: auto;
-		padding: 8px 10px;
-		border-radius: var(--r-ctl);
+		min-height: 240px;
+		padding: 12px 14px;
+		border-radius: var(--r-card);
 		font-size: 12px;
-		line-height: 1.5;
+		line-height: 1.55;
+		letter-spacing: 0;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 		user-select: text;
-		color: var(--bad-ink);
-		/* the house error state (hosts.css `.tn-hd-err`), a step stronger
-		   in the dark */
-		background: var(--bad-tint);
-		box-shadow: inset 0 0 0 1px
-			var(--bad-border);
-		&[hidden] {
-			display: none;
-		}
-	}
-
-	.ce-loading {
-		margin: 0;
-		font-size: 13px;
-		color: var(--t3);
-	}
-	.ce-form {
-		display: flex;
-		flex-direction: column;
-		gap: 20px;
-		&[hidden] {
-			display: none;
-		}
-	}
-
-	/* Keep the existing textarea well inside the shared field frame. */
-	.fld.fld-area.ce-area-frame {
-		padding: 0;
-		background: transparent;
-		box-shadow: none;
-	}
-	.ce-area-frame::part(input) {
-		height: 72px;
-	}
-	.ce-area-frame.ce-script::part(input) {
-		font-family: var(--mono);
-		font-size: 12px;
-		letter-spacing: 0;
-	}
-	.ce-area-frame.ce-setup::part(input) {
-		height: 120px;
-	}
-	.ce-area-frame.ce-invalid::part(input) {
-		box-shadow: inset 0 0 0 1px var(--bad-ring);
-	}
-	.ce-count {
-		flex-basis: 100%;
-		margin-top: -4px;
-		text-align: right;
-		font-size: 11.5px;
-		font-variant-numeric: tabular-nums;
-		color: var(--t3);
-		&.over {
-			color: var(--bad-ink);
-		}
-	}
-
-	/* variables: name and value side by side, remove at the end */
-	.ce-env {
-		flex-basis: 100%;
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		&:empty {
-			display: none;
-		}
-	}
-	.ce-env-row {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		.ce-key {
-			flex: 0 1 200px;
-		}
-		.ce-val {
-			flex: 1 1 auto;
-		}
-	}
-	.ce-rm {
-		flex: none;
-		color: var(--t3);
-		&:hover {
-			color: var(--t1);
-		}
-	}
-	.ce-add {
-		gap: 6px;
-		.ico {
-			width: 13px;
-			height: 13px;
-		}
-	}
-
-	.ce-acts {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		.btn {
-			gap: 6px;
-		}
-		.ico {
-			width: 13px;
-			height: 13px;
-		}
-		.btn.dis {
-			opacity: 0.45;
-			pointer-events: none;
-		}
-		/* the request runs: its icon turns */
-		.btn.busy .ico {
-			animation: ceSpin 0.9s linear infinite;
-		}
-	}
-}
-
-/* the build log: read-only mono text, selectable */
-	:scope.mdl.ce-logd .ce-log {
-	margin: 0;
-	min-height: 240px;
-	padding: 12px 14px;
-	border-radius: var(--r-card);
-	font-size: 12px;
-	line-height: 1.55;
-	letter-spacing: 0;
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-	user-select: text;
-	color: var(--t1);
-	background: var(--bg-4);
-	box-shadow: inset 0 0 0 1px var(--l1);
-	/* the log takes the keys as its card opens: a hairline of accent, no
+		color: var(--t1);
+		background: var(--bg-4);
+		box-shadow: inset 0 0 0 1px var(--l1);
+		/* the log takes the keys as its card opens: a hairline of accent, no
 	   glow (prefs.css `.pf-search`) */
-	&:focus-visible {
-		outline: none;
-		box-shadow: inset 0 0 0 1px var(--accent-ring);
-	}
+		&:focus-visible {
+			outline: none;
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+		}
 	}
 }
 

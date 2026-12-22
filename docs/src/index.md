@@ -81,18 +81,22 @@ Start with [Getting Started](guides/getting-started.md), then read the
 
 ### The SDK
 
-The SDK is the [stencil-hq/tern-sdk](https://github.com/stencil-hq/tern-sdk)
+The SDK is the [`sdk/`](https://github.com/stencil-hq/tern/tree/main/sdk)
+folder of the [stencil-hq/tern](https://github.com/stencil-hq/tern)
 repository. In it, `plugins/examples/` holds the
-[example plugins](examples/index.md), one installable folder each, and
-`plugins/tern.d.luau` the definitions they type-check against; the
-[Surface Protocol SDKs](protocol/sdks.md) sit beside them.
+[example plugins](examples/index.md), one installable folder each; the
+[Surface Protocol SDKs](protocol/sdks.md) sit beside them. To check out only
+the SDK:
 
 ```sh
-git clone https://github.com/stencil-hq/tern-sdk
+git clone --depth 1 --filter=blob:none --sparse https://github.com/stencil-hq/tern
+git -C tern sparse-checkout set sdk
 ```
 
-The repository's `tern.d.luau` matches these docs; `tern plugin types DIR`
-writes the one your Tern ships.
+The definitions plugins type-check against are the repository's
+[`app/tern-plugins/types/tern.d.luau`](https://github.com/stencil-hq/tern/blob/main/app/tern-plugins/types/tern.d.luau),
+which matches these docs; `tern plugin types DIR` writes the one your Tern
+ships.
 
 ### Documentation conventions
 

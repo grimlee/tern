@@ -176,6 +176,11 @@ fn the_mention_bar_docks_above_the_composer_and_a_tap_inserts() {
 		json!({"ev": "select", "sf": "s1", "id": "mp", "item": item}),
 		json!({"ev": "activate", "sf": "s1", "id": "mp", "item": item}),
 	]);
+	pane.frame(json!([["set", "mp", {"tap": "select"}]]));
+	pane.sync();
+	pane.tap_at(at);
+	pane.sync();
+	assert_eq!(pane.events(), [json!({"ev": "select", "sf": "s1", "id": "mp", "item": item})]);
 }
 
 #[test]

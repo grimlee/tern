@@ -393,6 +393,7 @@ impl PaintCx<'_> {
 			radii:   gfx::Radii::ZERO,
 			widths:  l.border,
 			padding: l.padding,
+			lines:   None,
 		};
 		let fitted = object_fit(self.style, layout.content_box(), natural);
 		geometry::PxRect::new(geometry::snap_rect(fitted, self.snap, self.doc.scale))
@@ -547,7 +548,7 @@ fn object_fit(style: &ComputedStyle, bounds: gfx::Rect, natural: gfx::Size) -> g
 type SizedRadii = Cell<Option<(gfx::Size, gfx::Radii)>>;
 
 /// A computed style newer than the cached one with its look.
-type Memo = Option<Box<(Rc<ComputedStyle>, look::Look)>>;
+type Memo = (Rc<ComputedStyle>, look::Look);
 
 /// The ancestor walks for promotion, recording invalidation and shifted
 /// boxes each walk past a node only once. Share a per-node stamp, with a
@@ -615,9 +616,9 @@ pub struct NodePaint {
 	inner_bumped:      u64,
 	/// The last ancestor walk to visit this node ([`WalkStamp`]).
 	walked:            Cell<WalkStamp>,
-	/// Listed for a paint-order update, independently of display-list paint
-	/// invalidation: hit testing and web placement can consume it first.
-	order_pending:     Cell<bool>,
+	/// Last position in [`Order::changed`]. Only a matching ID at that
+	/// position is pending: hit testing may already have drained the list.
+	order_index:       Cell<usize>,
 	/// The pending repaint came only from scrolling or its overlay scrollbar.
 	scroll_only:       bool,
 	/// The computed style `look` was derived from (held, so its address
@@ -632,7 +633,7 @@ pub struct NodePaint {
 	/// before a repaint refreshes `look` (a restyle changing nothing that
 	/// paints swaps the style without asking for one), held like `style`;
 	/// dropped when `look` is refreshed.
-	memo:              RefCell<Memo>,
+	memo:              OnceCell<Box<RefCell<Memo>>>,
 	/// Paragraph bounds and inline ancestors with each paragraph's resolved
 	/// spans and baked glyph runs, retained across unchanged content and
 	/// scroll-only repaints, once the node holds a paragraph.
@@ -650,6 +651,15 @@ pub struct NodePaint {
 }
 
 impl NodePaint {
+	/// Listing each ID once lets a query consume order inputs independently
+	/// of repaint flags. Draining the list invalidates all indices at once.
+	fn queue(&self, changed: &mut Vec<NodeId>, node: NodeId) {
+		if changed.get(self.order_index.get()) != Some(&node) {
+			self.order_index.set(changed.len());
+			changed.push(node);
+		}
+	}
+
 	/// Drops the caches of a node `content-visibility` skips (its shaped
 	/// and baked text, shape and filter textures): it paints nothing until
 	/// revealed, rebuilt then.
@@ -1442,9 +1452,7 @@ impl Document {
 			self.paint.slot_ink_epoch = self.paint.slot_ink_epoch.wrapping_add(1);
 		}
 		let n = &mut self.nodes[id];
-		if !n.paint.order_pending.replace(true) {
-			self.paint.order.changed.get_mut().push(id);
-		}
+		n.paint.queue(self.paint.order.changed.get_mut(), id);
 		if n.dirty.contains(Dirty::PAINT) {
 			n.paint.scroll_only &= scroll;
 		} else {
@@ -1520,6 +1528,14 @@ fn update(doc: &Document, plan: &mut order::Plan, built: Option<Key>, inked: boo
 	let mut changed = doc.paint.order.changed.borrow_mut();
 	let key = plan_key(doc);
 	let replay = doc.paint.order.replay_slots.replace(false);
+	// Only a paint can forget touch stamps left by earlier hit tests.
+	// Rebuild as for a new document, including invalidating recordings.
+	let built = if inked && plan.oversized(doc.nodes.len()) {
+		*plan = order::Plan::default();
+		None
+	} else {
+		built
+	};
 	plan.touch(doc, &changed, inked);
 	let span =
 		tracing::trace_span!("paint_order", count = changed.len(), arm = tracing::field::Empty)
@@ -1607,11 +1623,6 @@ fn update(doc: &Document, plan: &mut order::Plan, built: Option<Key>, inked: boo
 		plan.patch(doc, &[]);
 	}
 	shifted_fragments(doc, plan);
-	for &node in changed.iter() {
-		if doc.contains(node) {
-			doc.node(node).paint.order_pending.set(false);
-		}
-	}
 	changed.clear();
 	key
 }
@@ -2506,14 +2517,13 @@ fn replay_capture(
 /// Publishes a slot overlay without letting the transient look memo pin
 /// its previous computed snapshot through the copy-on-write update.
 pub(crate) fn retick_slot_style(doc: &mut Document, node: NodeId) {
-	let memo = doc.nodes[node].paint.memo.get_mut().take();
-	if let Some(mut memo) = memo {
+	if let Some(mut memo) = doc.nodes[node].paint.memo.take() {
 		// Keep the memo's allocation, but let go of the published snapshot.
-		memo.0 = Rc::clone(&doc.nodes[node].style.base);
+		memo.get_mut().0 = Rc::clone(&doc.nodes[node].style.base);
 		crate::style::slot_restyle(doc, node);
 		let n = &mut doc.nodes[node];
-		*memo = (Rc::clone(&n.style.computed), look::Look::of(&n.style.computed));
-		*n.paint.memo.get_mut() = Some(memo);
+		*memo.get_mut() = (Rc::clone(&n.style.computed), look::Look::of(&n.style.computed));
+		n.paint.memo = OnceCell::from(memo);
 	} else {
 		crate::style::slot_restyle(doc, node);
 	}
@@ -2523,9 +2533,9 @@ pub(crate) fn retick_slot_style(doc: &mut Document, node: NodeId) {
 /// for when the order's geometry is next read. Compositing the existing
 /// scene can use the new transform without replaying that geometry.
 pub(crate) fn slot_moved(doc: &Document, node: NodeId) {
-	if !doc.node(node).paint.order_pending.replace(true) {
-		doc.paint.order.changed.borrow_mut().push(node);
-	}
+	doc.node(node)
+		.paint
+		.queue(&mut doc.paint.order.changed.borrow_mut(), node);
 	doc.paint.order.replay_slots.set(true);
 }
 

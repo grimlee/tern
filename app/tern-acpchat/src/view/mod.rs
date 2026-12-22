@@ -344,6 +344,20 @@ fn scaled_bytes(n: u64, unit: u64, suffix: &str) -> String {
 /// An attachment chip (role `omp.attachment`, key `key`): a file icon, the
 /// name linking to its URI, its type and size muted after it.
 pub fn attachment(a: &Attachment, key: String) -> Node<Msg> {
+	if let Some(mime) = &a.mime
+		&& let Some(kind) = stencil_filetype::FileType::from_mime(mime)
+		&& crate::composer::media_kind(kind).is_some()
+	{
+		let mut chip = ui::attachment(a.name.as_str())
+			.key(key)
+			.role("omp.attachment")
+			.prop("mime", mime)
+			.prop("size", a.size);
+		if !a.uri.is_empty() {
+			chip = chip.prop("href", a.uri.as_str());
+		}
+		return chip.into();
+	}
 	let mut detail = Vec::with_capacity(2);
 	if let Some(mime) = a.mime.as_deref().filter(|m| !m.is_empty()) {
 		detail.push(mime.to_owned());

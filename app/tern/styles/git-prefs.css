@@ -6,163 +6,163 @@
 @layer defaults;
 
 @scope (.pf) {
-.pf-ctl.wide {
-	.pp {
-		flex: 1;
-		min-width: 0;
+	.pf-ctl.wide {
+		.pp {
+			flex: 1;
+			min-width: 0;
+		}
 	}
-}
 
-/* profiles */
-.gp-profiles {
-	display: flex;
-	flex-direction: column;
-	gap: 1px;
-	padding: 4px;
-}
-.gp-prof {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	min-height: 44px;
-	padding: 6px 8px 6px 10px;
-	border-radius: 8px;
-	text-align: left;
-	/* a row: a press tints deeper on the pointer's frame (its slot is the image layer) and lets go slowly */
-	background-image: linear-gradient(transparent, transparent);
-	transition:
-		background-color 0.15s var(--ease),
-		background-image 0.3s var(--out);
-	&:hover {
-		background-color: var(--fill-2);
-		transition:
-			background-color 0s,
-			background-image 0.3s var(--out);
-	}
-	&:active {
-		background-image: linear-gradient(var(--l1), var(--l1));
-		transition:
-			background-color 0s,
-			background-image 0s;
-	}
-	.radio {
-		position: relative;
-		width: 14px;
-		height: 14px;
-		flex: none;
-		border-radius: 50%;
-		box-shadow: inset 0 0 0 1.5px var(--l4);
-		transition: box-shadow 0.25s var(--out);
-	}
-	&.on .radio {
-		box-shadow: inset 0 0 0 4.5px var(--accent);
-	}
-}
-.gp-prof-ic {
-	width: 26px;
-	height: 26px;
-	flex: none;
-	border-radius: 50%;
-	display: grid;
-	place-items: center;
-	color: var(--t2);
-	background: var(--fill-2);
-	font: 600 10px/1 var(--sans);
-	.ico {
-		width: 13px;
-		height: 13px;
-	}
-	&.av {
-		color: #fff;
-		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
-	}
-}
-.gp-prof {
-	.who {
-		flex: 1;
-		min-width: 0;
+	/* profiles */
+	.gp-profiles {
 		display: flex;
 		flex-direction: column;
 		gap: 1px;
-		.t {
-			font-size: 13px;
-			font-weight: 500;
-			color: var(--t1);
+		padding: 4px;
+	}
+	.gp-prof {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 44px;
+		padding: 6px 8px 6px 10px;
+		border-radius: 8px;
+		text-align: left;
+		/* a row: a press tints deeper on the pointer's frame (its slot is the image layer) and lets go slowly */
+		background-image: linear-gradient(transparent, transparent);
+		transition:
+			background-color 0.15s var(--ease),
+			background-image 0.3s var(--out);
+		&:hover {
+			background-color: var(--fill-2);
+			transition:
+				background-color 0s,
+				background-image 0.3s var(--out);
 		}
-		.s {
-			font-size: 12px;
-			color: var(--t3);
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
+		&:active {
+			background-image: linear-gradient(var(--l1), var(--l1));
+			transition:
+				background-color 0s,
+				background-image 0s;
+		}
+		.radio {
+			position: relative;
+			width: 14px;
+			height: 14px;
+			flex: none;
+			border-radius: 50%;
+			box-shadow: inset 0 0 0 1.5px var(--l4);
+			transition: box-shadow 0.25s var(--out);
+		}
+		&.on .radio {
+			box-shadow: inset 0 0 0 4.5px var(--accent);
 		}
 	}
-	.del {
-		opacity: 0;
-		transition: opacity 0.15s;
+	.gp-prof-ic {
+		width: 26px;
+		height: 26px;
+		flex: none;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		color: var(--t2);
+		background: var(--fill-2);
+		font: 600 10px/1 var(--sans);
 		.ico {
 			width: 13px;
 			height: 13px;
 		}
+		&.av {
+			color: #fff;
+			box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+		}
 	}
-	&:hover .del,
-	&:focus-visible .del {
-		opacity: 1;
+	.gp-prof {
+		.who {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+			gap: 1px;
+			.t {
+				font-size: 13px;
+				font-weight: 500;
+				color: var(--t1);
+			}
+			.s {
+				font-size: 12px;
+				color: var(--t3);
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+		}
+		.del {
+			opacity: 0;
+			transition: opacity 0.15s;
+			.ico {
+				width: 13px;
+				height: 13px;
+			}
+		}
+		&:hover .del,
+		&:focus-visible .del {
+			opacity: 1;
+		}
 	}
-}
-.gp-add {
-	padding: 10px 12px;
-}
-.gp-add-grid {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 8px;
-}
-.gp-fld {
-	display: flex;
-	flex-direction: column;
-	gap: 5px;
-	font-size: 12px;
-	font-weight: 500;
-	color: var(--t3);
-	.pf-in {
-		width: 100%;
+	.gp-add {
+		padding: 10px 12px;
 	}
-}
-.gp-add-foot {
-	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	gap: 10px;
-	margin-top: 10px;
-}
-.gp-err {
-	margin-right: auto;
-	font-size: 12px;
-	color: var(--bad-ink);
-}
+	.gp-add-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 8px;
+	}
+	.gp-fld {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+		font-size: 12px;
+		font-weight: 500;
+		color: var(--t3);
+		.pf-in {
+			width: 100%;
+		}
+	}
+	.gp-add-foot {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 10px;
+		margin-top: 10px;
+	}
+	.gp-err {
+		margin-right: auto;
+		font-size: 12px;
+		color: var(--bad-ink);
+	}
 
-/* sparse checkout */
-.gp-sparse {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	padding: 10px 12px;
-}
-
-/* reading the repository's settings */
-.gp-spin {
-	width: 13px;
-	height: 13px;
-	border-radius: 50%;
-	flex: none;
-	box-shadow: inset 0 0 0 1.5px var(--accent-border);
-	border-top: 1.5px solid var(--accent);
-	animation: gpSpin 0.9s linear infinite;
-}
-@keyframes gpSpin {
-	to {
-		transform: rotate(360deg);
+	/* sparse checkout */
+	.gp-sparse {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding: 10px 12px;
 	}
-}
+
+	/* reading the repository's settings */
+	.gp-spin {
+		width: 13px;
+		height: 13px;
+		border-radius: 50%;
+		flex: none;
+		box-shadow: inset 0 0 0 1.5px var(--accent-border);
+		border-top: 1.5px solid var(--accent);
+		animation: gpSpin 0.9s linear infinite;
+	}
+	@keyframes gpSpin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
 }

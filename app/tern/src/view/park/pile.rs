@@ -210,7 +210,8 @@ impl Pile {
 pub fn mount(app: &mut Tern) {
 	let stage = app.stage.root();
 	let ui = &mut app.ui;
-	let root = ui!(retain ui, stage =>
+	let clip = ui!(retain ui, stage => <div class="pk-clip"/>);
+	let root = ui!(retain ui, clip =>
 		<div class="pk-pile" role="group" aria-label={tr!("blocks.park.parked_panes")}
 			on:dragenter={|doc, ev| over(doc, ev)}
 			on:dragover={|doc, ev| over(doc, ev)}
@@ -228,7 +229,7 @@ pub fn mount(app: &mut Tern) {
 			<span class="pk-drop-l" aria-hidden="true">{tr!("blocks.park.park")}</span>
 		</div>
 	);
-	ui.attach_component_sheets(root, "tn-park", &[PARK]);
+	ui.attach_component_sheets(clip, "tn-park", &[PARK]);
 	for part in ["pk-pocket", "pk-more", "pk-drop-l"] {
 		ui.set_native_hole(slot(ui, root, part), true);
 	}
@@ -321,13 +322,14 @@ pub(super) fn render(app: &mut Tern) {
 			Some((i, pane, angle, p, p.label(), super::status(p)))
 		});
 	let mut captures = Vec::new();
+	let stage = app.stage.root();
 	let faces = &park.faces;
 	ui!(patch ui, layer =>
 		<div>
 			for (i, pane, angle, source, label, status) in rows, key = pane {
 				<button class="pk-card" aria-label={format!("{label} · {status}")}
-					on:pointerdown={move |doc, ev| press(doc, root, pane, ev)}
-					on:pointermove={move |doc, ev| drag(doc, root, ev)}
+					on:pointerdown={move |doc, ev| press(doc, stage, root, pane, ev)}
+					on:pointermove={move |doc, ev| drag(doc, stage, root, ev)}
 					on:pointerup={move |doc, _| release(doc, root)}
 					on:pointercancel={move |doc, _| release(doc, root)}
 					on:click={move |doc, ev: &mut Event| {
@@ -638,7 +640,7 @@ fn place(app: &mut Tern) {
 /// A press on pane `pane`'s card: a primary one moved past the pane drag's
 /// threshold slides the pile or leaves as a dragged pane; a secondary one
 /// (⌃-click on macOS, which deals nothing) sizes the pile ([`drag`]).
-fn press(doc: &mut Document, root: NodeId, pane: u64, ev: &Event) {
+fn press(doc: &mut Document, stage: NodeId, root: NodeId, pane: u64, ev: &Event) {
 	let ctrl_click = cfg!(target_os = "macos") && ev.mods.secondary;
 	let sizing =
 		ev.button == PointerButton::Secondary || (ev.button == PointerButton::Primary && ctrl_click);
@@ -649,7 +651,6 @@ fn press(doc: &mut Document, root: NodeId, pane: u64, ev: &Event) {
 	let gesture = if sizing {
 		doc.deny_click();
 		doc.add_class(root, "sizing");
-		let stage = doc.parent(root).expect("pile on the stage");
 		// The rendered width includes the stage's growth and the user's
 		// multiplier. Only the latter changes as the pointer moves.
 		let from = doc.box_size(root).w / (WIDTH * zoom(doc.box_size(stage)));
@@ -662,7 +663,7 @@ fn press(doc: &mut Document, root: NodeId, pane: u64, ev: &Event) {
 
 /// One scoped press owns both the synchronous click decision and the
 /// deltas sent to the window. No copy of the press lives on the body.
-fn drag(doc: &mut Document, root: NodeId, ev: &mut Event) {
+fn drag(doc: &mut Document, stage: NodeId, root: NodeId, ev: &mut Event) {
 	let Some(press) = doc.state::<Press>(root).copied() else {
 		return;
 	};
@@ -672,7 +673,6 @@ fn drag(doc: &mut Document, root: NodeId, ev: &mut Event) {
 		doc.emit(root, Action::Size(from * (-d.y / DOUBLE).exp2()));
 		return;
 	}
-	let stage = doc.parent(root).expect("pile on the stage");
 	let width = doc.box_size(stage).w;
 	let from = match press.gesture {
 		Gesture::Slide(from) => from,

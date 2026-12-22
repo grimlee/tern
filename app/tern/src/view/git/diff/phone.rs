@@ -30,6 +30,7 @@ use tern_icons::Icon;
 use super::{body, head, open, split};
 use crate::view::{
 	Tern,
+	diff::rows,
 	git::{
 		self, Origin, changes, fmt,
 		patch_view::{self, Zeros},
@@ -208,7 +209,11 @@ pub(super) fn sync_bar(app: &mut Tern, id: u64, bar: NodeId) {
 		let primary_label = format!("{verb} {count}");
 		(staged, lines, count, action, primary_label)
 	});
-	let (cur, n) = o.diff().map_or((0, 0), |d| (o.hunk, d.hunks.len()));
+	// A rendered Markdown diff counts its marked changes, as the header does.
+	let at = match super::rendered::position(app, id) {
+		Some((cur, n)) => head::counter(cur, n, true),
+		None => head::counter(o.hunk, o.diff().map_or(0, |d| d.hunks.len()), false),
+	};
 	let busy = side.is_some()
 		&& pick.is_none()
 		&& git::repo(app, id).is_some_and(|r| {
@@ -235,9 +240,7 @@ pub(super) fn sync_bar(app: &mut Tern, id: u64, bar: NodeId) {
 						title={tr!("git.diff_phone.previous_change")}
 						aria-label={tr!("git.diff_phone.previous_change")}
 						on:click={PhoneDiffAction::Step(-1)}><i:chev-up/></button>
-					<span class="kp-hn" title={tr!("git.diff_phone.current_change")}>
-						{if n == 0 { String::from("0/0") } else { format!("{}/{n}", cur + 1) }}
-					</span>
+					<span class="kp-hn" title={tr!("git.diff_phone.current_change")}>{at}</span>
 					<button class="kp-tb tp-press tp-btn"
 						title={tr!("git.diff_phone.next_change_rolls_into_the_next")}
 						aria-label={tr!("git.diff_phone.next_change")}
@@ -389,19 +392,19 @@ pub fn sync_pin(app: &mut Tern, id: u64) {
 						Some(false) => {
 							<button class="kp-hb bad tp-press tp-btn"
 								title={tr!("git.diff_phone.discard_this_hunk_from_the_working")}
-								on:click={body::RowsAction::ApplyHunk { revision, header: h.row, action: RowAction::Discard }}>
+								on:click={rows::Action::ApplyHunk { revision, header: h.row, action: RowAction::Discard }}>
 								{tr!("git.diff_phone.discard_2")}
 							</button>
 							<button class="kp-hb tp-press tp-btn"
 								title={tr!("git.diff_phone.stage_this_hunk")}
-								on:click={body::RowsAction::ApplyHunk { revision, header: h.row, action: RowAction::Stage }}>
+								on:click={rows::Action::ApplyHunk { revision, header: h.row, action: RowAction::Stage }}>
 								{tr!("git.diff_phone.stage_hunk")}
 							</button>
 						},
 						Some(true) => {
 							<button class="kp-hb tp-press tp-btn"
 								title={tr!("git.diff_phone.unstage_this_hunk")}
-								on:click={body::RowsAction::ApplyHunk { revision, header: h.row, action: RowAction::Unstage }}>
+								on:click={rows::Action::ApplyHunk { revision, header: h.row, action: RowAction::Unstage }}>
 								{tr!("git.diff_phone.unstage_hunk")}
 							</button>
 						},

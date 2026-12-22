@@ -25,96 +25,96 @@
 /* ---------- the git part */
 @scope (.tn-git) {
 	:scope {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	flex: 0 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	white-space: nowrap;
-	/* its own line box, as the directory's and the size's beside it: a line of 1 set the branch a pixel
-	   above the title's and the status line's baseline */
-	font: 12px var(--sans);
-	font-variant-numeric: tabular-nums;
-	color: var(--t3);
-	.ico {
-		flex: none;
-		width: 12px;
-		height: 12px;
-		color: var(--t3);
-	}
-	.br {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		flex: 0 1 auto;
 		min-width: 0;
 		overflow: hidden;
-		text-overflow: ellipsis;
-		color: var(--t2);
-		&.det {
+		white-space: nowrap;
+		/* its own line box, as the directory's and the size's beside it: a line of 1 set the branch a pixel
+	   above the title's and the status line's baseline */
+		font: 12px var(--sans);
+		font-variant-numeric: tabular-nums;
+		color: var(--t3);
+		.ico {
+			flex: none;
+			width: 12px;
+			height: 12px;
 			color: var(--t3);
 		}
-	}
-	/* counts: the text is the number (it rolls when it changes), the mark
+		.br {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			color: var(--t2);
+			&.det {
+				color: var(--t3);
+			}
+		}
+		/* counts: the text is the number (it rolls when it changes), the mark
 	   before it is content; a count at 0 is [hidden] */
-	.n,
-	.ab {
-		flex: none;
-		-stencil-text-effect: numeric;
-		-stencil-text-offset: 0 7px;
-		-stencil-text-blur: 2px;
-		-stencil-text-duration: 240ms;
-		&[hidden] {
-			display: none;
-		}
-	}
-	.n {
-		&.mod {
-			color: var(--warn-ink);
-			/* a 5px dot: a ● glyph's disc outweighs the digit */
-			&::before {
-				content: '';
-				display: inline-block;
-				width: 5px;
-				height: 5px;
-				margin: 0 3px 1px 0;
-				border-radius: 50%;
-				background: currentColor;
-				vertical-align: middle;
+		.n,
+		.ab {
+			flex: none;
+			-stencil-text-effect: numeric;
+			-stencil-text-offset: 0 7px;
+			-stencil-text-blur: 2px;
+			-stencil-text-duration: 240ms;
+			&[hidden] {
+				display: none;
 			}
 		}
-		&.stg {
-			color: var(--ok-ink);
-			&::before {
-				content: '+';
+		.n {
+			&.mod {
+				color: var(--warn-ink);
+				/* a 5px dot: a ● glyph's disc outweighs the digit */
+				&::before {
+					content: '';
+					display: inline-block;
+					width: 5px;
+					height: 5px;
+					margin: 0 3px 1px 0;
+					border-radius: 50%;
+					background: currentColor;
+					vertical-align: middle;
+				}
+			}
+			&.stg {
+				color: var(--ok-ink);
+				&::before {
+					content: '+';
+				}
+			}
+			&.new {
+				color: var(--t3);
+				&::before {
+					content: '?';
+				}
+			}
+			&.bad {
+				color: var(--bad-ink);
+				&::before {
+					content: '!';
+				}
 			}
 		}
-		&.new {
+		.ab {
 			color: var(--t3);
-			&::before {
-				content: '?';
+			&.up::before {
+				content: '↑';
+			}
+			&.dn::before {
+				content: '↓';
 			}
 		}
-		&.bad {
-			color: var(--bad-ink);
-			&::before {
-				content: '!';
-			}
+		/* after a shown directory: a quiet chevron joins them (`~/work/stencil › main`) */
+		&.sep::before {
+			content: '›';
+			flex: none;
+			margin-right: 1px;
+			color: var(--t3);
 		}
-	}
-	.ab {
-		color: var(--t3);
-		&.up::before {
-			content: '↑';
-		}
-		&.dn::before {
-			content: '↓';
-		}
-	}
-	/* after a shown directory: a quiet chevron joins them (`~/work/stencil › main`) */
-	&.sep::before {
-		content: '›';
-		flex: none;
-		margin-right: 1px;
-		color: var(--t3);
-	}
 	}
 }
 

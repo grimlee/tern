@@ -1,0 +1,171 @@
+lint	Set up job	﻿2026-09-27T11:41:18.0003007Z Current runner version: '2.328.0'
+lint	Set up job	2026-09-27T11:41:18.0006002Z ##[group]Runner Image Provisioner
+lint	Set up job	2026-09-27T11:41:18.0009003Z Hosted Compute Agent
+lint	Set up job	2026-09-27T11:41:18.0012002Z Version: 20250829.383
+lint	Set up job	2026-09-27T11:41:18.0015006Z Commit: 27cb235aab5b0e52e153a26cd86b4742e89dac5d
+lint	Set up job	2026-09-27T11:41:18.0018007Z ##[endgroup]
+lint	Set up job	2026-09-27T11:41:18.0021009Z ##[group]Operating System
+lint	Set up job	2026-09-27T11:41:18.0024003Z Ubuntu
+lint	Set up job	2026-09-27T11:41:18.0027008Z 24.04.3
+lint	Set up job	2026-09-27T11:41:18.0030001Z LTS
+lint	Set up job	2026-09-27T11:41:18.0033004Z ##[endgroup]
+lint	Set up job	2026-09-27T11:41:18.0036004Z ##[group]Runner Image
+lint	Set up job	2026-09-27T11:41:18.0039004Z Image: ubuntu-24.04
+lint	Set up job	2026-09-27T11:41:18.0042009Z Version: 20250907.24.1
+lint	Set up job	2026-09-27T11:41:18.0045004Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20250907.24/images/ubuntu/Ubuntu2404-Readme.md
+lint	Set up job	2026-09-27T11:41:18.0048005Z ##[endgroup]
+lint	Set up job	2026-09-27T11:41:18.0051004Z ##[group]GITHUB_TOKEN Permissions
+lint	Set up job	2026-09-27T11:41:18.0054004Z Contents: read
+lint	Set up job	2026-09-27T11:41:18.0057003Z Metadata: read
+lint	Set up job	2026-09-27T11:41:18.0060007Z ##[endgroup]
+lint	Set up job	2026-09-27T11:41:18.0063003Z Secret source: None
+lint	Set up job	2026-09-27T11:41:18.0066002Z Prepare workflow directory
+lint	Set up job	2026-09-27T11:41:18.0069003Z Prepare all required actions
+lint	Set up job	2026-09-27T11:41:18.0072003Z Getting action download info
+lint	Set up job	2026-09-27T11:41:18.0075002Z Download action repository 'actions/checkout@v4' (SHA:08eba0b27e820071cde6df949e0beb9ba4906955)
+lint	Set up job	2026-09-27T11:41:18.0078004Z Complete job name: lint
+lint	Run actions/checkout@v4	﻿2026-09-27T11:41:19.0003009Z ##[group]Run actions/checkout@v4
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0006003Z with:
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0009005Z   repository: stencil-hq/tern
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0012001Z   token: ***
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0015006Z   ssh-strict: true
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0018004Z   persist-credentials: true
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0021003Z   clean: true
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0024008Z   fetch-depth: 1
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0027008Z   lfs: false
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0030003Z   submodules: false
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0033001Z ##[endgroup]
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0036007Z Syncing repository: stencil-hq/tern
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0039000Z ##[group]Getting Git version info
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0042001Z Working directory is '/home/runner/work/tern/tern'
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0045000Z [command]/usr/bin/git version
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0048007Z git version 2.51.0
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0051003Z ##[endgroup]
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0054007Z Temporarily overriding HOME='/home/runner/work/_temp/5b0c7e1f' before making global git config changes
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0057005Z [command]/usr/bin/git init /home/runner/work/tern/tern
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0060000Z Initialized empty Git repository in /home/runner/work/tern/tern/.git/
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0063004Z [command]/usr/bin/git remote add origin https://github.com/stencil-hq/tern
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0066003Z ##[group]Fetching the repository
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0069001Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09:refs/remotes/pull/91/merge
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0072000Z From https://github.com/stencil-hq/tern
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0075003Z  * [new ref]         4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09 -> pull/91/merge
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0078009Z ##[endgroup]
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0081009Z ##[group]Checking out the ref
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0084003Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/91/merge
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0087001Z HEAD is now at 4f2a9c8 Merge 4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09 into 9b1e0c7d2a44f8e3a6b5d0c1e2f3a4b5c6d7e8f9
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0090005Z ##[endgroup]
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0093008Z [command]/usr/bin/git log -1 --format=%H
+lint	Run actions/checkout@v4	2026-09-27T11:41:19.0096002Z 4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09
+lint	Install Rust	﻿2026-09-27T11:41:23.0003007Z ##[group]Run rustup toolchain install stable --profile minimal --component clippy,rustfmt
+lint	Install Rust	2026-09-27T11:41:23.0006009Z ^[[36;1mrustup toolchain install stable --profile minimal --component clippy,rustfmt^[[0m
+lint	Install Rust	2026-09-27T11:41:23.0009004Z shell: /usr/bin/bash -e {0}
+lint	Install Rust	2026-09-27T11:41:23.0012000Z env:
+lint	Install Rust	2026-09-27T11:41:23.0015001Z   CARGO_TERM_COLOR: always
+lint	Install Rust	2026-09-27T11:41:23.0018009Z ##[endgroup]
+lint	Install Rust	2026-09-27T11:41:23.0021009Z info: syncing channel updates for 'stable-x86_64-unknown-linux-gnu'
+lint	Install Rust	2026-09-27T11:41:23.0024005Z info: latest update on 2026-09-18, rust version 1.92.0 (ded5c06cf 2026-09-15)
+lint	Install Rust	2026-09-27T11:41:23.0027003Z info: downloading component 'cargo'
+lint	Install Rust	2026-09-27T11:41:23.0030000Z info: downloading component 'clippy'
+lint	Install Rust	2026-09-27T11:41:23.0033005Z info: downloading component 'rust-std'
+lint	Install Rust	2026-09-27T11:41:23.0036005Z info: downloading component 'rustc'
+lint	Install Rust	2026-09-27T11:41:23.0039002Z info: downloading component 'rustfmt'
+lint	Install Rust	2026-09-27T11:41:23.0042000Z info: installing component 'cargo'
+lint	Install Rust	2026-09-27T11:41:23.0045003Z info: installing component 'clippy'
+lint	Install Rust	2026-09-27T11:41:23.0048004Z info: installing component 'rust-std'
+lint	Install Rust	2026-09-27T11:41:23.0051000Z info: installing component 'rustc'
+lint	Install Rust	2026-09-27T11:41:23.0054009Z info: installing component 'rustfmt'
+lint	Install Rust	2026-09-27T11:41:23.0057003Z 
+lint	Install Rust	2026-09-27T11:41:23.0060000Z   stable-x86_64-unknown-linux-gnu installed - rustc 1.92.0 (ded5c06cf 2026-09-15)
+lint	Install Rust	2026-09-27T11:41:23.0063005Z 
+lint	Run cargo fmt --check	﻿2026-09-27T11:41:37.0003006Z ##[group]Run cargo fmt --all --check
+lint	Run cargo fmt --check	2026-09-27T11:41:37.0006005Z ^[[36;1mcargo fmt --all --check^[[0m
+lint	Run cargo fmt --check	2026-09-27T11:41:37.0009002Z shell: /usr/bin/bash -e {0}
+lint	Run cargo fmt --check	2026-09-27T11:41:37.0012009Z ##[endgroup]
+lint	Run cargo clippy	﻿2026-09-27T11:41:44.0003004Z ##[group]Run cargo clippy --workspace --all-targets --locked -- -D warnings
+lint	Run cargo clippy	2026-09-27T11:41:44.0006001Z ^[[36;1mcargo clippy --workspace --all-targets --locked -- -D warnings^[[0m
+lint	Run cargo clippy	2026-09-27T11:41:44.0009003Z shell: /usr/bin/bash -e {0}
+lint	Run cargo clippy	2026-09-27T11:41:44.0012000Z env:
+lint	Run cargo clippy	2026-09-27T11:41:44.0015007Z   CARGO_TERM_COLOR: always
+lint	Run cargo clippy	2026-09-27T11:41:44.0018008Z   CARGO_INCREMENTAL: 0
+lint	Run cargo clippy	2026-09-27T11:41:44.0021007Z ##[endgroup]
+lint	Run cargo clippy	2026-09-27T11:41:44.0221001Z ^[[1m^[[92m    Updating^[[0m crates.io index
+lint	Run cargo clippy	2026-09-27T11:41:45.2221006Z ^[[1m^[[92m Downloading^[[0m crates ...
+lint	Run cargo clippy	2026-09-27T11:41:45.2721001Z ^[[1m^[[92m  Downloaded^[[0m proc-macro2 v1.0.101
+lint	Run cargo clippy	2026-09-27T11:41:45.3221006Z ^[[1m^[[92m  Downloaded^[[0m unicode-ident v1.0.19
+lint	Run cargo clippy	2026-09-27T11:41:45.3721008Z ^[[1m^[[92m  Downloaded^[[0m libc v0.2.176
+lint	Run cargo clippy	2026-09-27T11:41:45.4221002Z ^[[1m^[[92m  Downloaded^[[0m cfg-if v1.0.3
+lint	Run cargo clippy	2026-09-27T11:41:45.4721008Z ^[[1m^[[92m  Downloaded^[[0m autocfg v1.5.0
+lint	Run cargo clippy	2026-09-27T11:41:45.5221001Z ^[[1m^[[92m  Downloaded^[[0m quote v1.0.40
+lint	Run cargo clippy	2026-09-27T11:41:45.5721002Z ^[[1m^[[92m  Downloaded^[[0m syn v2.0.106
+lint	Run cargo clippy	2026-09-27T11:41:45.6221006Z ^[[1m^[[92m  Downloaded^[[0m serde v1.0.226
+lint	Run cargo clippy	2026-09-27T11:41:45.6721004Z ^[[1m^[[92m  Downloaded^[[0m memchr v2.7.6
+lint	Run cargo clippy	2026-09-27T11:41:45.7221006Z ^[[1m^[[92m  Downloaded^[[0m smallvec v1.15.1
+lint	Run cargo clippy	2026-09-27T11:41:45.7721004Z ^[[1m^[[92m  Downloaded^[[0m once_cell v1.21.3
+lint	Run cargo clippy	2026-09-27T11:41:45.8221004Z ^[[1m^[[92m  Downloaded^[[0m itoa v1.0.15
+lint	Run cargo clippy	2026-09-27T11:41:45.8721006Z ^[[1m^[[92m  Downloaded^[[0m log v0.4.28
+lint	Run cargo clippy	2026-09-27T11:41:45.9221000Z ^[[1m^[[92m  Downloaded^[[0m bitflags v2.9.4
+lint	Run cargo clippy	2026-09-27T11:41:45.9721004Z ^[[1m^[[92m  Downloaded^[[0m serde_derive v1.0.226
+lint	Run cargo clippy	2026-09-27T11:41:46.0221009Z ^[[1m^[[92m  Downloaded^[[0m serde_json v1.0.145
+lint	Run cargo clippy	2026-09-27T11:41:46.0721005Z ^[[1m^[[92m  Downloaded^[[0m hashbrown v0.16.0
+lint	Run cargo clippy	2026-09-27T11:41:46.1221006Z ^[[1m^[[92m  Downloaded^[[0m indexmap v2.11.4
+lint	Run cargo clippy	2026-09-27T11:41:46.1721006Z ^[[1m^[[92m  Downloaded^[[0m bytes v1.10.1
+lint	Run cargo clippy	2026-09-27T11:41:46.2221000Z ^[[1m^[[92m  Downloaded^[[0m pin-project-lite v0.2.16
+lint	Run cargo clippy	2026-09-27T11:41:46.2721005Z ^[[1m^[[92m  Downloaded^[[0m tokio v1.47.1
+lint	Run cargo clippy	2026-09-27T11:41:46.3221003Z ^[[1m^[[92m  Downloaded^[[0m tracing-core v0.1.34
+lint	Run cargo clippy	2026-09-27T11:41:46.3721006Z ^[[1m^[[92m  Downloaded^[[0m tracing v0.1.41
+lint	Run cargo clippy	2026-09-27T11:41:46.4221006Z ^[[1m^[[92m  Downloaded^[[0m regex-syntax v0.8.6
+lint	Run cargo clippy	2026-09-27T11:41:46.4721003Z ^[[1m^[[92m  Downloaded^[[0m aho-corasick v1.1.3
+lint	Run cargo clippy	2026-09-27T11:41:46.5221000Z ^[[1m^[[92m  Downloaded^[[0m regex-automata v0.4.11
+lint	Run cargo clippy	2026-09-27T11:41:46.5721006Z ^[[1m^[[92m  Downloaded^[[0m regex v1.11.3
+lint	Run cargo clippy	2026-09-27T11:41:46.6221002Z ^[[1m^[[92m  Downloaded^[[0m thiserror-impl v2.0.16
+lint	Run cargo clippy	2026-09-27T11:41:46.6721006Z ^[[1m^[[92m  Downloaded^[[0m anyhow v1.0.100
+lint	Run cargo clippy	2026-09-27T11:41:46.7221001Z ^[[1m^[[92m  Downloaded^[[0m roxmltree v0.20.0
+lint	Run cargo clippy	2026-09-27T11:41:51.1072181Z ^[[1m^[[92m   Compiling^[[0m proc-macro2 v1.0.101
+lint	Run cargo clippy	2026-09-27T11:41:54.7615136Z ^[[1m^[[92m   Compiling^[[0m unicode-ident v1.0.19
+lint	Run cargo clippy	2026-09-27T11:41:59.6343319Z ^[[1m^[[92m   Compiling^[[0m libc v0.2.176
+lint	Run cargo clippy	2026-09-27T11:42:05.3239595Z ^[[1m^[[92m   Compiling^[[0m cfg-if v1.0.3
+lint	Run cargo clippy	2026-09-27T11:42:05.9028857Z ^[[1m^[[92m   Compiling^[[0m autocfg v1.5.0
+lint	Run cargo clippy	2026-09-27T11:42:10.8937912Z ^[[1m^[[92m   Compiling^[[0m quote v1.0.40
+lint	Run cargo clippy	2026-09-27T11:42:11.7159062Z ^[[1m^[[92m   Compiling^[[0m syn v2.0.106
+lint	Run cargo clippy	2026-09-27T11:42:16.0662180Z ^[[1m^[[92m   Compiling^[[0m serde v1.0.226
+lint	Run cargo clippy	2026-09-27T11:42:18.9675320Z ^[[1m^[[92m   Compiling^[[0m memchr v2.7.6
+lint	Run cargo clippy	2026-09-27T11:42:23.6704008Z ^[[1m^[[92m   Compiling^[[0m smallvec v1.15.1
+lint	Run cargo clippy	2026-09-27T11:42:28.4512332Z ^[[1m^[[92m   Compiling^[[0m once_cell v1.21.3
+lint	Run cargo clippy	2026-09-27T11:42:33.9497876Z ^[[1m^[[92m   Compiling^[[0m itoa v1.0.15
+lint	Run cargo clippy	2026-09-27T11:42:38.8756281Z ^[[1m^[[92m   Compiling^[[0m log v0.4.28
+lint	Run cargo clippy	2026-09-27T11:42:39.8453309Z ^[[1m^[[92m   Compiling^[[0m bitflags v2.9.4
+lint	Run cargo clippy	2026-09-27T11:42:42.9252659Z ^[[1m^[[92m   Compiling^[[0m serde_derive v1.0.226
+lint	Run cargo clippy	2026-09-27T11:42:43.1757555Z ^[[1m^[[92m   Compiling^[[0m serde_json v1.0.145
+lint	Run cargo clippy	2026-09-27T11:42:48.7758818Z ^[[1m^[[92m   Compiling^[[0m hashbrown v0.16.0
+lint	Run cargo clippy	2026-09-27T11:42:50.7351062Z ^[[1m^[[92m   Compiling^[[0m indexmap v2.11.4
+lint	Run cargo clippy	2026-09-27T11:42:54.9493432Z ^[[1m^[[92m   Compiling^[[0m bytes v1.10.1
+lint	Run cargo clippy	2026-09-27T11:42:56.0269715Z ^[[1m^[[92m   Compiling^[[0m pin-project-lite v0.2.16
+lint	Run cargo clippy	2026-09-27T11:42:57.5965974Z ^[[1m^[[92m   Compiling^[[0m tokio v1.47.1
+lint	Run cargo clippy	2026-09-27T11:43:02.7918022Z ^[[1m^[[92m   Compiling^[[0m tracing-core v0.1.34
+lint	Run cargo clippy	2026-09-27T11:43:05.6643328Z ^[[1m^[[92m   Compiling^[[0m tracing v0.1.41
+lint	Run cargo clippy	2026-09-27T11:43:10.4105632Z ^[[1m^[[92m   Compiling^[[0m regex-syntax v0.8.6
+lint	Run cargo clippy	2026-09-27T11:43:14.0657211Z ^[[1m^[[92m   Compiling^[[0m aho-corasick v1.1.3
+lint	Run cargo clippy	2026-09-27T11:43:17.2346521Z ^[[1m^[[92m   Compiling^[[0m regex-automata v0.4.11
+lint	Run cargo clippy	2026-09-27T11:43:19.7064276Z ^[[1m^[[92m   Compiling^[[0m regex v1.11.3
+lint	Run cargo clippy	2026-09-27T11:43:20.8340637Z ^[[1m^[[92m   Compiling^[[0m thiserror-impl v2.0.16
+lint	Run cargo clippy	2026-09-27T11:43:23.3990523Z ^[[1m^[[92m   Compiling^[[0m anyhow v1.0.100
+lint	Run cargo clippy	2026-09-27T11:43:27.3664184Z ^[[1m^[[92m   Compiling^[[0m roxmltree v0.20.0
+lint	Run cargo clippy	2026-09-27T11:43:30.3602192Z ^[[1m^[[92m   Compiling^[[0m usvg v0.45.1
+lint	Run cargo clippy	2026-09-27T11:43:33.7189950Z ^[[1m^[[92m   Compiling^[[0m tiny-skia v0.11.4
+lint	Run cargo clippy	2026-09-27T11:43:34.8510107Z ^[[1m^[[92m   Compiling^[[0m resvg v0.45.1
+lint	Run cargo clippy	2026-09-27T11:43:37.5250245Z ^[[1m^[[92m   Compiling^[[0m stencil-hash v0.1.0 (/home/runner/work/tern/tern/lib/hash)
+lint	Run cargo clippy	2026-09-27T11:43:38.3353080Z ^[[1m^[[92m   Compiling^[[0m stencil-color v0.1.0 (/home/runner/work/tern/tern/lib/color)
+lint	Run cargo clippy	2026-09-27T11:43:38.9538659Z ^[[1m^[[92m   Compiling^[[0m stencil-svg v0.1.0 (/home/runner/work/tern/tern/lib/svg)
+lint	Run cargo clippy	2026-09-27T11:43:42.7765546Z ^[[1m^[[92m   Compiling^[[0m stencil-icons v0.1.0 (/home/runner/work/tern/tern/lib/icons)
+lint	Run cargo clippy	2026-09-27T11:43:44.1849321Z ^[[1m^[[92m   Compiling^[[0m tern-plugins v0.1.0 (/home/runner/work/tern/tern/crates/plugins)
+lint	Run cargo clippy	2026-09-27T11:43:46.8270819Z ^[[1m^[[92m   Compiling^[[0m tern v0.42.0 (/home/runner/work/tern/tern/app/tern)
+lint	Run cargo clippy	2026-09-27T11:43:46.8273812Z ^[[1m^[[92m    Checking^[[0m tern v0.42.0 (/home/runner/work/tern/tern/app/tern)
+lint	Run cargo clippy	2026-09-27T11:43:46.8276813Z ^[[1m^[[92m    Finished^[[0m `dev` profile [unoptimized + debuginfo] target(s) in 2m 11s
+lint	Post Run actions/checkout@v4	﻿2026-09-27T11:43:58.0003009Z Post job cleanup.
+lint	Post Run actions/checkout@v4	2026-09-27T11:43:58.0006006Z [command]/usr/bin/git version
+lint	Post Run actions/checkout@v4	2026-09-27T11:43:58.0009009Z git version 2.51.0
+lint	Post Run actions/checkout@v4	2026-09-27T11:43:58.0012003Z Temporarily overriding HOME='/home/runner/work/_temp/0e3c9a71' before making global git config changes
+lint	Post Run actions/checkout@v4	2026-09-27T11:43:58.0015007Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+lint	Post Run actions/checkout@v4	2026-09-27T11:43:58.0018002Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+lint	Complete job	﻿2026-09-27T11:43:59.0003009Z Cleaning up orphan processes
+lint	Complete job	2026-09-27T11:43:59.0006003Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

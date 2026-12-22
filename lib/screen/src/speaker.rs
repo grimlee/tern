@@ -16,6 +16,8 @@ const MAX_TARGET: usize = 10;
 const BACKLOG: usize = 5;
 const MAX_MISSING: usize = 5;
 const MAX_JUMP: u64 = 50;
+/// Frames sound takes to come back after a silence (5 ms).
+const FADE_IN: usize = AUDIO_FRAME / 4;
 
 /// Shared playback state for a screen's sound. Push packets on arrival and pull
 /// PCM on demand.
@@ -109,19 +111,33 @@ impl Speaker {
 }
 
 impl Inner {
-	fn skip_to(&mut self, seq: u64) {
+	/// Plays `seq` next. The decoder keeps its history, whose overlap joins
+	/// the two sides without a click.
+	const fn skip_to(&mut self, seq: u64) {
 		self.played = seq - 1;
 		self.missing = 0;
-		self.decoder = None;
+	}
+
+	/// Stops to buffer, after one last concealed packet that fades to silence:
+	/// cutting the sound mid-wave would click.
+	fn fade_out(&mut self) -> bool {
+		self.buffering = true;
+		let Some(decoder) = &mut self.decoder else {
+			return false;
+		};
+		conceal(decoder, &mut self.decoded);
+		ramp(&mut self.decoded, |at| 1.0 - at);
+		self.offset = 0;
+		true
 	}
 
 	fn decode_next(&mut self) -> bool {
 		let Some((&first, _)) = self.queue.first_key_value() else {
-			if !self.buffering {
-				self.target = (self.target + 1).min(MAX_TARGET);
-				self.buffering = true;
+			if self.buffering {
+				return false;
 			}
-			return false;
+			self.target = (self.target + 1).min(MAX_TARGET);
+			return self.fade_out();
 		};
 		if self.buffering && self.queue.len() < self.target {
 			return false;
@@ -131,11 +147,10 @@ impl Inner {
 		if self.decoder.is_some() && (gap > MAX_JUMP || gap > 0 && self.missing == MAX_MISSING) {
 			self.skip_to(first);
 			if self.queue.len() < self.target {
-				self.buffering = true;
-				return false;
+				return self.fade_out();
 			}
 		}
-		self.buffering = false;
+		let resumes = std::mem::take(&mut self.buffering) && self.decoder.is_some();
 		if self.decoder.is_none() {
 			// With no prior audio, start at the first packet rather than conceal a
 			// lead-in.
@@ -150,11 +165,34 @@ impl Inner {
 			self.missing += 1;
 			false
 		};
-		if !decoded && decoder.decode(&[], AUDIO_FRAME, &mut self.decoded).is_err() {
-			self.decoded.fill(0.0);
+		if !decoded {
+			conceal(decoder, &mut self.decoded);
+		}
+		if resumes {
+			ramp(&mut self.decoded[..FADE_IN * CHANNELS], |at| at);
 		}
 		self.offset = 0;
 		true
+	}
+}
+
+/// Fills `pcm` with the decoder's guess at a packet that never came.
+fn conceal(decoder: &mut OpusDecoder, pcm: &mut [f32; PACKET_SAMPLES]) {
+	if decoder.decode(&[], AUDIO_FRAME, pcm).is_err() {
+		pcm.fill(0.0);
+	}
+}
+
+/// Scales each frame of `pcm` by `gain` of how far through it lies, up to 1 at
+/// the last.
+fn ramp(pcm: &mut [f32], gain: impl Fn(f32) -> f32) {
+	let frames = pcm.as_chunks_mut::<CHANNELS>().0;
+	let len = frames.len() as f32;
+	for (i, frame) in frames.iter_mut().enumerate() {
+		let gain = gain((i + 1) as f32 / len);
+		for sample in frame {
+			*sample *= gain;
+		}
 	}
 }
 
@@ -191,6 +229,19 @@ mod tests {
 		let mut pcm = [1.0; PACKET_SAMPLES];
 		speaker.pull(&mut pcm);
 		pcm
+	}
+
+	/// Pulls the packet that fades out as the queue runs dry, then silence.
+	fn runs_dry(speaker: &Speaker) {
+		let fade = pull(speaker);
+		assert_eq!(fade.last_chunk(), Some(&[0.0; CHANNELS]));
+		assert_eq!(pull(speaker), [0.0; PACKET_SAMPLES]);
+	}
+
+	/// Pulls the packet that ends a silence: `expected` once it has faded in.
+	fn resumes(speaker: &Speaker, expected: &[f32; PACKET_SAMPLES]) {
+		const FADED: usize = FADE_IN * CHANNELS;
+		assert_eq!(pull(speaker)[FADED..], expected[FADED..]);
 	}
 
 	fn decode(decoder: &mut OpusDecoder, packet: &[u8]) -> [f32; PACKET_SAMPLES] {
@@ -252,7 +303,7 @@ mod tests {
 		for packet in &packets[1..] {
 			assert_eq!(pull(&speaker), decode(&mut decoder, packet));
 		}
-		assert_eq!(pull(&speaker), [0.0; PACKET_SAMPLES]);
+		runs_dry(&speaker);
 	}
 
 	#[test]
@@ -266,15 +317,57 @@ mod tests {
 		for packet in &packets[..3] {
 			assert_eq!(pull(&speaker), decode(&mut decoder, packet));
 		}
-		assert_eq!(pull(&speaker), [0.0; PACKET_SAMPLES]);
-		assert_eq!(pull(&speaker), [0.0; PACKET_SAMPLES]);
+		runs_dry(&speaker);
+		decode(&mut decoder, &[]);
 
 		for (i, packet) in packets[3..6].iter().enumerate() {
 			speaker.push(i as u64 + 4, packet);
 		}
 		assert_eq!(pull(&speaker), [0.0; PACKET_SAMPLES]);
 		speaker.push(7, &packets[6]);
-		assert_eq!(pull(&speaker), decode(&mut decoder, &packets[3]));
+		resumes(&speaker, &decode(&mut decoder, &packets[3]));
+	}
+
+	#[test]
+	fn starving_and_catching_up_do_not_click() {
+		const HZ: f32 = 440.0;
+		let mut encoder = OpusEncoder::new(AUDIO_RATE as i32, CHANNELS, Application::Audio).unwrap();
+		encoder.bitrate_bps = 128_000;
+		let mut packet = [0; 1276];
+		let mut packets = (0..).map(|i| {
+			let mut pcm = [0.0; PACKET_SAMPLES];
+			for (j, frame) in pcm.as_chunks_mut::<CHANNELS>().0.iter_mut().enumerate() {
+				let cycles = (i * AUDIO_FRAME + j) as f32 * HZ / AUDIO_RATE as f32;
+				frame.fill(0.4 * (std::f32::consts::TAU * cycles.fract()).sin());
+			}
+			let len = encoder.encode(&pcm, AUDIO_FRAME, &mut packet).unwrap();
+			(i as u64 + 1, packet[..len].to_vec())
+		});
+
+		// Steady, then nothing for 200 ms, then everything late at once.
+		let speaker = Speaker::new();
+		let mut heard = vec![];
+		for burst in [vec![1; 20], vec![0; 10], vec![20], vec![1; 20]].concat() {
+			for (seq, packet) in packets.by_ref().take(burst) {
+				speaker.push(seq, &packet);
+			}
+			heard.extend(
+				pull(&speaker)
+					.as_chunks::<CHANNELS>()
+					.0
+					.iter()
+					.map(|frame| frame[0]),
+			);
+		}
+		let silent = heard.iter().filter(|sample| **sample == 0.0).count();
+		assert!(silent > 5 * AUDIO_FRAME, "the queue never ran dry");
+		// The tone's own steepest step between samples, with room for the codec.
+		let step = 0.4 * std::f32::consts::TAU * HZ / AUDIO_RATE as f32;
+		let worst = heard
+			.array_windows()
+			.map(|&[a, b]| (b - a).abs())
+			.fold(0.0, f32::max);
+		assert!(worst < 2.0 * step, "a jump of {worst}, against {step} in the tone");
 	}
 
 	#[test]
@@ -295,10 +388,11 @@ mod tests {
 			for _ in 0..concealed {
 				assert_eq!(pull(&speaker), decode(&mut decoder, &[]));
 			}
-			assert_eq!(pull(&speaker), [0.0; PACKET_SAMPLES]);
+			runs_dry(&speaker);
+			decode(&mut decoder, &[]);
 			speaker.push(next + 1, &packets[4]);
 			speaker.push(next + 2, &packets[5]);
-			assert_eq!(pull(&speaker), decode(&mut new_decoder(), &packets[3]));
+			resumes(&speaker, &decode(&mut decoder, &packets[3]));
 		}
 	}
 
@@ -315,7 +409,7 @@ mod tests {
 		for packet in &packets[6..] {
 			assert_eq!(pull(&speaker), decode(&mut decoder, packet));
 		}
-		assert_eq!(pull(&speaker), [0.0; PACKET_SAMPLES]);
+		runs_dry(&speaker);
 	}
 
 	#[test]

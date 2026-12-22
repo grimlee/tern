@@ -16,9 +16,9 @@ use windows::{
 				AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_E_DEVICE_INVALIDATED,
 				AUDCLNT_E_RESOURCES_INVALIDATED, AUDCLNT_SHAREMODE_SHARED,
 				AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_LOOPBACK,
-				AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, IAudioCaptureClient, IAudioClient, IMMDevice,
-				IMMDeviceEnumerator, MMDeviceEnumerator, WAVEFORMATEX, WAVEFORMATEXTENSIBLE,
-				WAVEFORMATEXTENSIBLE_0, eConsole, eRender,
+				AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, IAudioCaptureClient, IAudioClient,
+				IAudioRenderClient, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, WAVEFORMATEX,
+				WAVEFORMATEXTENSIBLE, WAVEFORMATEXTENSIBLE_0, eConsole, eRender,
 			},
 			KernelStreaming::{SPEAKER_FRONT_LEFT, SPEAKER_FRONT_RIGHT, WAVE_FORMAT_EXTENSIBLE},
 			Multimedia::KSDATAFORMAT_SUBTYPE_IEEE_FLOAT,
@@ -41,7 +41,9 @@ const AUDIO_CHANNELS: u16 = SystemCapture::CHANNELS;
 const POLL: Duration = Duration::from_millis(10);
 const CHECK_DEFAULT: Duration = Duration::from_secs(1);
 const REOPEN_GRACE: Duration = Duration::from_secs(5);
-const BUFFER_100NS: i64 = 1_000_000; // 100 ms
+/// 200 ms, all of it read on every poll: it adds no delay, and a poll this
+/// late still loses nothing.
+const BUFFER_100NS: i64 = 2_000_000;
 // Twenty milliseconds of silence, reused for silent packets of any length.
 const SILENCE: &[f32] = &[0.0; AUDIO_RATE as usize / 50 * AUDIO_CHANNELS as usize];
 
@@ -73,8 +75,9 @@ pub(super) const fn available() -> bool {
 pub(super) fn open(mut deliver: Deliver) -> Result<Recording, AudioError> {
 	let (stop, stopped) = flume::bounded(1);
 	let (ready, started) = flume::bounded(1);
-	let thread = Builder::new("stencil-audio-capture", Qos::User)
+	let thread = Builder::new("stencil-audio-capture", Qos::Interactive)
 		.spawn(move || {
+			let _priority = stencil_thread::audio();
 			let (_apartment, devices, stream) = match setup() {
 				Ok(setup) => setup,
 				Err(failure) => {
@@ -230,6 +233,7 @@ impl Endpoint {
 	}
 
 	fn open(self) -> Result<Stream, Error> {
+		let silence = Silence::play(&self.device)?;
 		// SAFETY: the endpoint is live on this apartment. FORMAT is a complete
 		// WAVEFORMATEXTENSIBLE header and shared mode requires zero periodicity.
 		unsafe {
@@ -246,8 +250,66 @@ impl Endpoint {
 			)?;
 			let packets = client.GetService()?;
 			client.Start()?;
-			Ok(Stream { id: self.id, packets, client })
+			Ok(Stream { id: self.id, packets, client, silence })
 		}
+	}
+}
+
+/// Silence played to the captured endpoint. Loopback delivers nothing while no
+/// app plays, which would starve the listener at every pause and glue the end
+/// of one sound to the start of the next.
+struct Silence {
+	client: IAudioClient,
+	buffer: IAudioRenderClient,
+	frames: u32,
+}
+
+impl Silence {
+	fn play(device: &IMMDevice) -> Result<Self, Error> {
+		// SAFETY: the endpoint is live on this apartment. FORMAT is a complete
+		// WAVEFORMATEXTENSIBLE header and shared mode requires zero periodicity.
+		let silence = unsafe {
+			let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
+			client.Initialize(
+				AUDCLNT_SHAREMODE_SHARED,
+				AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+				BUFFER_100NS,
+				0,
+				ptr::from_ref(&FORMAT).cast(),
+				None,
+			)?;
+			let frames = client.GetBufferSize()?;
+			let buffer = client.GetService()?;
+			Self { client, buffer, frames }
+		};
+		silence.refill()?;
+		// SAFETY: the client is initialized and its first buffer is filled.
+		unsafe { silence.client.Start() }?;
+		Ok(silence)
+	}
+
+	/// Tops the stream up to its whole buffer.
+	fn refill(&self) -> Result<(), Error> {
+		// SAFETY: the interfaces are used on this thread only. The buffer is
+		// asked for no more than its free frames, and the silent flag makes
+		// WASAPI ignore the bytes left unwritten in it.
+		unsafe {
+			let free = self.frames - self.client.GetCurrentPadding()?;
+			if free != 0 {
+				self.buffer.GetBuffer(free)?;
+				self
+					.buffer
+					.ReleaseBuffer(free, AUDCLNT_BUFFERFLAGS_SILENT.0 as u32)?;
+			}
+		}
+		Ok(())
+	}
+}
+
+impl Drop for Silence {
+	fn drop(&mut self) {
+		// SAFETY: this thread initialized the client, and no buffer is held.
+		let _ = unsafe { self.client.Stop() };
 	}
 }
 
@@ -255,6 +317,7 @@ struct Stream {
 	id:      EndpointId,
 	packets: IAudioCaptureClient,
 	client:  IAudioClient,
+	silence: Silence,
 }
 
 impl Stream {
@@ -266,6 +329,7 @@ impl Stream {
 	) -> Result<Option<Endpoint>, Error> {
 		let mut check = Instant::now() + CHECK_DEFAULT;
 		while wait(stop, POLL) {
+			self.silence.refill()?;
 			self.drain(deliver)?;
 			let now = Instant::now();
 			if now >= check {

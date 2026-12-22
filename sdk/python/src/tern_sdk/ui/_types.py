@@ -86,6 +86,8 @@ PickerSize: TypeAlias = Literal["md", "lg", "screen"]
 """A picker sheet's size."""
 PickerLayout: TypeAlias = Literal["rows", "cards", "timeline", "tree"]
 """A picker's row template."""
+PickerTap: TypeAlias = Literal["activate", "select"]
+"""What tapping a picker row does on a phone."""
 PickerPreview: TypeAlias = Literal["side", "below", "none", "aside"]
 """Where a picker's preview sits."""
 PickerFocus: TypeAlias = Literal["list", "scopes", "tabs", "strip", "preview"]
@@ -600,14 +602,14 @@ class ScatterPoint(TypedDict, total=False):
 
 
 class ChartValue(TypedDict, total=False):
-    """One point of a `line` or `area` chart series."""
+    """One point of a `bars`, `line` or `area` chart series."""
 
     value: Required[float]
     title: str
 
 
 class ChartSeries(TypedDict, total=False):
-    """One series of a multi-series `line` or `area` chart."""
+    """One series of a multi-series `bars`, `line` or `area` chart."""
 
     label: str
     token: str

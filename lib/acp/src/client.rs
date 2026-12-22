@@ -94,6 +94,8 @@ pub enum Event {
 	},
 	/// `_auth/status_update`.
 	AuthStatus(ext::AuthStatus),
+	/// `quota/status_update`: the account's new quota snapshot.
+	QuotaStatus(ext::QuotaStatus),
 	/// `subagent_spawned` / `subagent_state_update`; `session_id` is the
 	/// owner (envelope) session.
 	Subagent {
@@ -328,6 +330,13 @@ fn notification(method: String, params: Value) -> Option<Event> {
 				tracing::debug!("dropped an auth status update without authStatus");
 				None
 			},
+		},
+		ext::QUOTA_STATUS_UPDATE => {
+			let status = ext::QuotaStatus::parse(&params);
+			if status.is_none() {
+				tracing::debug!(%params, "dropped a quota/status_update without pools");
+			}
+			Some(Event::QuotaStatus(status?))
 		},
 		_ => Some(Event::Notification { method, params }),
 	}
@@ -583,6 +592,18 @@ mod tests {
 		);
 		assert!(event("_auth/status_update", json!({ "authStatus": { "kind": "none" } })).is_none());
 		assert!(event("_auth/status_update", json!({})).is_none());
+	}
+
+	#[test]
+	fn parses_quota_status_updates() {
+		let update = event(
+			"quota/status_update",
+			json!({ "pools": [{ "poolId": "plan", "meters": [{ "meterId": "five_hour", "usedPercent": 41 }] }] }),
+		);
+		assert!(
+			matches!(update, Some(Event::QuotaStatus(status)) if status.pools[0].meters[0].used_percent == Some(41.0))
+		);
+		assert!(event("quota/status_update", json!({})).is_none());
 	}
 
 	#[test]

@@ -3,10 +3,14 @@ id = "hello"
 name = "Hello"
 version = "0.1.0"
 description = "The plugin fixture: a greeting lens, a counter block, an echo chat block, a feed block and a few hooks."
-icon = "sparkle"
+icon = "hello"
 host = "host.luau"
 window = "window.luau"
 styles = ["hello.css"]
+
+[icons]
+hello = "icons/hello.svg"
+wave = "icons/wave.svg"
 
 [[blocks]]
 id = "counter"

@@ -21,150 +21,154 @@
 
 @scope (html) {
 	:scope:is(.lay-tiles, .dense-islands) .tn-stage .tn-pane:not(.pip, .glimpse) {
-	/* the card's hairline is stronger in the dark, where a faint line is what parts a card from the
+		/* the card's hairline is stronger in the dark, where a faint line is what parts a card from the
 	   gutter at all (a shadow hardly shows on near-black) */
-	--tn-card-edge: 0 0 0 1px light-dark(var(--l1), var(--l3)), 0 1px 2px rgb(0 0 0/6%);
-	&::before {
-		content: '';
-		position: absolute;
-		inset: var(--tn-card-in);
-		pointer-events: none;
-		box-shadow: var(--tn-card-edge);
-		transition: box-shadow 0.26s var(--out);
-	}
-	/* the pane the user moved rides over the rest, lifted (stage.css .flying) */
-	&.flying::before {
-		box-shadow: var(--lift-shadow);
-	}
-	/* corners round only where the card meets the stage's edges (.edge-l, .edge-t, .edge-r, .foot: stage.rs
+		--tn-card-edge: 0 0 0 1px light-dark(var(--l1), var(--l3)), 0 1px 2px rgb(0 0 0/6%);
+		&::before {
+			content: '';
+			position: absolute;
+			inset: var(--tn-card-in);
+			pointer-events: none;
+			box-shadow: var(--tn-card-edge);
+			transition: box-shadow 0.26s var(--out);
+		}
+		/* the pane the user moved rides over the rest, lifted (stage.css .flying) */
+		&.flying::before {
+			box-shadow: var(--lift-shadow);
+		}
+		/* corners round only where the card meets the stage's edges (.edge-l, .edge-t, .edge-r, .foot: stage.rs
 	   edges), so the window alone reads rounded; between two cards they're square. A headed pane's header carries
 	   its top corners (zoomed: divided by the zoom), its body the bottom ones. The body's right corners go to the
 	   terminal's scrollbar too (--tv-corner-tr/-br, termview.css), so its track's ends clear them */
-	.tn-body {
-		--tv-corner-tr: 0px;
-		--tv-corner-br: 0px;
-		border-radius: 0;
-	}
-	&.edge-t.edge-l {
-		--tn-focus-l: 1px;
-		&::before,
-		.tn-body {
-			border-top-left-radius: var(--tn-card-r);
-		}
-	}
-	&.edge-t.edge-r {
-		--tn-focus-r: 1px;
-		&::before,
-		.tn-body {
-			border-top-right-radius: var(--tn-card-r);
-		}
-		.tn-body {
-			--tv-corner-tr: var(--tn-card-r);
-		}
-	}
-	&.foot.edge-r {
-		&::before,
-		.tn-body {
-			border-bottom-right-radius: var(--tn-card-r);
-		}
-		.tn-body {
-			--tv-corner-br: var(--tn-card-r);
-		}
-	}
-	&.foot.edge-l {
-		&::before,
-		.tn-body {
-			border-bottom-left-radius: var(--tn-card-r);
-		}
-	}
-	&.headed {
-		.tn-head {
-			--tn-focus-radius: calc(var(--tn-card-r) / var(--tn-zoom, 1));
-			overflow: hidden;
-			background-color: var(--bg-3);
-		}
-		&.edge-t.edge-l .tn-head {
-			border-top-left-radius: var(--tn-focus-radius);
-		}
-		&.edge-t.edge-r .tn-head {
-			border-top-right-radius: var(--tn-focus-radius);
-		}
-		&.edge-t .tn-body,
 		.tn-body {
 			--tv-corner-tr: 0px;
-			border-top-left-radius: 0;
-			border-top-right-radius: 0;
+			--tv-corner-br: 0px;
+			border-radius: 0;
+		}
+		&.edge-t.edge-l {
+			--tn-focus-l: 1px;
+			&::before,
+			.tn-body {
+				border-top-left-radius: var(--tn-card-r);
+			}
+		}
+		&.edge-t.edge-r {
+			--tn-focus-r: 1px;
+			&::before,
+			.tn-body {
+				border-top-right-radius: var(--tn-card-r);
+			}
+			.tn-body {
+				--tv-corner-tr: var(--tn-card-r);
+			}
+		}
+		&.foot.edge-r {
+			&::before,
+			.tn-body {
+				border-bottom-right-radius: var(--tn-card-r);
+			}
+			.tn-body {
+				--tv-corner-br: var(--tn-card-r);
+			}
+		}
+		&.foot.edge-l {
+			&::before,
+			.tn-body {
+				border-bottom-left-radius: var(--tn-card-r);
+			}
+		}
+		&.headed {
+			.tn-head {
+				--tn-focus-radius: calc(var(--tn-card-r) / var(--tn-zoom, 1));
+				overflow: hidden;
+				background-color: var(--bg-3);
+			}
+			&.edge-t.edge-l .tn-head {
+				border-top-left-radius: var(--tn-focus-radius);
+			}
+			&.edge-t.edge-r .tn-head {
+				border-top-right-radius: var(--tn-focus-radius);
+			}
+			&.edge-t .tn-body,
+			.tn-body {
+				--tv-corner-tr: 0px;
+				border-top-left-radius: 0;
+				border-top-right-radius: 0;
+			}
 		}
 	}
-}
 
-/* ---------- flush panes in the window's corners: where the stage's corner is the window's (.win-tr, .win-br:
+	/* ---------- flush panes in the window's corners: where the stage's corner is the window's (.win-tr, .win-br:
    stage.rs window_corners), the pane there keeps its scrollbar's ends clear of the window's rounded corner as a
    card keeps them clear of its own (--tv-corner-tr/-br, termview.css); a card's body sets its own corners over
    these. Not under a pane header, nor on a phone, whose screen corners and home indicator are its own */
 	:scope:not(.tn-phone) {
-	.tn-stage.win-tr > .tn-pane.edge-t.edge-r:not(.headed) {
-		--tv-corner-tr: var(--win-r, 16px);
-	}
-	.tn-stage.win-br > .tn-pane.foot.edge-r {
-		--tv-corner-br: var(--win-r, 16px);
-	}
+		.tn-stage.win-tr > .tn-pane.edge-t.edge-r:not(.headed) {
+			--tv-corner-tr: var(--win-r, 16px);
+		}
+		.tn-stage.win-br > .tn-pane.foot.edge-r {
+			--tv-corner-br: var(--win-r, 16px);
+		}
 	}
 
-/* ---------- cards (tiles, islands): the gap between two is their divider.
+	/* ---------- cards (tiles, islands): the gap between two is their divider.
    No line at rest; the accent's along the cards' edges with the pointer or
    the drag (stage.css times it) */
 	:scope.lay-tiles,
 	:scope.dense-islands {
-	.tn-div {
-		&::before {
-			display: block;
-			border-radius: 1px;
-			background: transparent;
-		}
-		&.row::before {
-			top: var(--tn-card-in);
-			bottom: var(--tn-card-in);
-		}
-		&.col::before {
-			left: var(--tn-card-in);
-			right: var(--tn-card-in);
-		}
-		&:hover::before,
-		&.dragging::before {
-			background: var(--accent-ring);
+		.tn-div {
+			&::before {
+				display: block;
+				border-radius: 1px;
+				background: transparent;
+			}
+			&.row::before {
+				top: var(--tn-card-in);
+				bottom: var(--tn-card-in);
+			}
+			&.col::before {
+				left: var(--tn-card-in);
+				right: var(--tn-card-in);
+			}
+			&:hover::before,
+			&.dragging::before {
+				background: var(--accent-ring);
+			}
 		}
 	}
-}
 
-/* ---------- the cards' frame (tiles, islands): every pane pads --tn-card-in, so the stage reaches that far past the
+	/* ---------- the cards' frame (tiles, islands): every pane pads --tn-card-in, so the stage reaches that far past the
    cards' outer edges, which sit --tn-inset (layouts.css) inside the panel's top and sides and above the window's
    foot: above the widget bar while it shows, else by the home indicator's clearance (layouts.css) less the grid's
    padding (--tn-pad-y, stage.css) where that is more. A layout with a bar over the cards starts them at its foot
    (tiles: layouts.css; studio.css) */
 	:scope:is(.lay-tiles, .dense-islands) {
-	#panel {
-		background: transparent;
-	}
-	.tn-stage {
-		top: calc(var(--tn-inset) - var(--tn-card-in));
-		left: calc(var(--tn-inset) - var(--tn-card-in));
-		right: calc(var(--tn-inset) - var(--tn-card-in));
-		bottom: calc(max(var(--tn-inset), var(--tn-home-clear) - var(--tn-pad-y)) - var(--tn-card-in));
-	}
-	&.tn-widgets .tn-stage {
-		bottom: calc(26px * var(--tn-zoom, 1) + var(--tn-wg-lift) + var(--tn-inset) - var(--tn-card-in));
-	}
-	.tn-pane {
-		padding: var(--tn-card-in);
-	}
-	.tn-body {
-		--tv-corner-tr: var(--tn-card-r);
-		--tv-corner-br: var(--tn-card-r);
-		overflow: hidden;
-		border-radius: var(--tn-card-r);
-		background: var(--bg-3);
-	}
+		#panel {
+			background: transparent;
+		}
+		.tn-stage {
+			top: calc(var(--tn-inset) - var(--tn-card-in));
+			left: calc(var(--tn-inset) - var(--tn-card-in));
+			right: calc(var(--tn-inset) - var(--tn-card-in));
+			bottom: calc(
+				max(var(--tn-inset), var(--tn-home-clear) - var(--tn-pad-y)) - var(--tn-card-in)
+			);
+		}
+		&.tn-widgets .tn-stage {
+			bottom: calc(
+				26px * var(--tn-zoom, 1) + var(--tn-wg-lift) + var(--tn-inset) - var(--tn-card-in)
+			);
+		}
+		.tn-pane {
+			padding: var(--tn-card-in);
+		}
+		.tn-body {
+			--tv-corner-tr: var(--tn-card-r);
+			--tv-corner-br: var(--tn-card-r);
+			overflow: hidden;
+			border-radius: var(--tn-card-r);
+			background: var(--bg-3);
+		}
 	}
 }
 

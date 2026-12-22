@@ -411,6 +411,12 @@ impl Screen {
 		self.marker_index(row).is_some()
 	}
 
+	/// Range-row counterpart of [`Screen::marker_at`].
+	#[must_use]
+	pub fn marker_at_range(&self, row: i64) -> bool {
+		self.marker_index_at_range(row).is_some()
+	}
+
 	/// The fold whose marker visible row `row` shows: the output lines it
 	/// stands for and whether they show (open); `None` off a fold's marker
 	/// (an overflow's included). Touch hosts draw a control over it.
@@ -422,11 +428,26 @@ impl Screen {
 		}
 	}
 
+	/// Range-row counterpart of [`Screen::fold_at`].
+	#[must_use]
+	pub fn fold_at_range(&self, row: i64) -> Option<(u64, bool)> {
+		match self.shell.elided.markers[self.marker_index_at_range(row)?].kind {
+			Kind::Fold { hidden, open, .. } => Some((hidden, open)),
+			Kind::Overflow { .. } => None,
+		}
+	}
+
 	/// A click on visible row `row`: a fold's marker folds or unfolds its
 	/// lines, an overflow's gives its command's whole output; `None` off a
 	/// marker.
 	pub fn click_marker(&mut self, row: u16) -> Option<MarkerClick> {
 		let i = self.marker_index(row)?;
+		self.activate(i)
+	}
+
+	/// Range-row counterpart of [`Screen::click_marker`].
+	pub fn click_marker_at_range(&mut self, row: i64) -> Option<MarkerClick> {
+		let i = self.marker_index_at_range(row)?;
 		self.activate(i)
 	}
 
@@ -477,7 +498,20 @@ impl Screen {
 		if self.alt_screen() || row >= self.rows {
 			return None;
 		}
-		let abs = self.abs_row(row);
+		self.marker_index_at_range(self.range_row(row))
+	}
+
+	/// The index of the marker range row `row` shows.
+	fn marker_index_at_range(&self, row: i64) -> Option<usize> {
+		if self.alt_screen() {
+			return None;
+		}
+		let min = -(self.scroll.history.len() as i64);
+		let max = (self.rows as i64).saturating_sub(1);
+		if row < min || row > max {
+			return None;
+		}
+		let abs = self.abs_of_range(row);
 		self
 			.shell
 			.elided
@@ -538,6 +572,11 @@ impl Screen {
 			&& self.shell.lens.is_none()
 			&& !self.gfx.main.has_any_images()
 			&& self.tsp.anchors.back().is_none_or(|&(abs, _)| abs < start)
+			&& self
+				.grid
+				.iter()
+				.enumerate()
+				.all(|(r, line)| line.surface.is_none() || self.scroll.pushed + (r as u64) < start)
 			&& self
 				.shell
 				.bar_index

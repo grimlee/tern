@@ -158,11 +158,17 @@ impl Screen {
 	/// alternate screen is shown.
 	#[must_use]
 	pub fn prompt_bar(&self, row: u16) -> Option<RowBar> {
+		self.prompt_bar_at_range(self.range_row(usize::from(row)))
+	}
+
+	/// Range-row counterpart of [`Screen::prompt_bar`].
+	#[must_use]
+	pub fn prompt_bar_at_range(&self, row: i64) -> Option<RowBar> {
 		if self.alt_screen() {
 			return None;
 		}
 		self
-			.visible_line(usize::from(row))?
+			.line_at_range(row)?
 			.bar
 			.clone()
 			.filter(|bar| bar.bar.shows())

@@ -33,6 +33,14 @@ pub(super) fn resolve_acts(cx: &mut Cx<'_>) {
 				}
 				continue;
 			},
+			Do::Line(act, fields) => {
+				let mut ev = action_event(cx, &id, node, &act, None, mods);
+				if let Value::Object(ev) = &mut ev {
+					ev.extend(fields);
+				}
+				cx.st.event(ev);
+				continue;
+			},
 			Do::Action(act) => act,
 		};
 		if item.is_none()
@@ -218,6 +226,19 @@ fn send_action(
 	item: Option<&str>,
 	mods: Modifiers,
 ) {
+	let ev = action_event(cx, id, node, act, item, mods);
+	cx.st.event(ev);
+}
+
+/// The event [`send_action`] sends.
+fn action_event(
+	cx: &Cx<'_>,
+	id: &str,
+	node: &Node,
+	act: &str,
+	item: Option<&str>,
+	mods: Modifiers,
+) -> Value {
 	// `act=value` (a picker's scope menu) sends the value apart.
 	let mut ev = match act.split_once('=') {
 		Some((act, value)) => json!({ "ev": "action", "id": id, "act": act, "value": value }),
@@ -240,7 +261,7 @@ fn send_action(
 	if let Some(values) = kinds::el::values(cx.doc(), node, cx.st) {
 		ev["values"] = values;
 	}
-	cx.st.event(ev);
+	ev
 }
 
 /// The state choosing check or radio entry `act` of node `id`'s `actions.menu`
@@ -373,7 +394,12 @@ pub(super) fn common_actions(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted) {
 		else {
 			return;
 		};
-		if st.link_click(ui, ev).is_some() || click_selected(ui) {
+		// A link opens, and a claimed one (`md`'s `links`) is its own action on
+		// the same node.
+		if st.link_click(ui, ev).is_some()
+			|| click_selected(ui)
+			|| ui.closest(ev.target, "a[data-claimed]").is_some()
+		{
 			return;
 		}
 		ev.stop();
@@ -521,9 +547,9 @@ pub fn menu_entries(mut items: Vec<MenuItem>, copy: &str) -> Vec<MenuItem> {
 	}
 	if !has_copy(&items) {
 		// Rich menus (any icon, keys or separator) set Copy apart.
-		let rich = items
-			.iter()
-			.any(|i| i.row != MenuRow::Item || i.icon.is_some() || !i.keys.is_empty());
+		let rich = items.iter().any(|i| {
+			i.row != MenuRow::Item || i.icon.is_some() || !i.keys.is_empty() || !i.actions.is_empty()
+		});
 		if rich && items.last().is_some_and(|i| i.row != MenuRow::Separator) {
 			items.push(MenuItem { row: MenuRow::Separator, ..MenuItem::default() });
 		}
@@ -604,6 +630,27 @@ pub fn queue_act(st: &mut State, id: &str, item: Option<&str>, act: &str, mods: 
 		id: id.to_owned(),
 		item: item.map(str::to_owned),
 		what: Do::Action(act.to_owned()),
+		mods,
+	});
+	st.dirty = true;
+}
+
+/// Queues `diff` node `id`'s line action `act` with the line's `fields`
+/// (`side`, `old`, `new`) for the next sync, after the composition under
+/// way ([`commit_composition`]).
+pub fn queue_line(
+	st: &mut State,
+	ui: &mut stencil_ui::Document,
+	id: &str,
+	act: &str,
+	fields: serde_json::Map<String, Value>,
+	mods: Modifiers,
+) {
+	commit_composition(st, ui);
+	st.pointer.acts.push(Act {
+		id: id.to_owned(),
+		item: None,
+		what: Do::Line(act.to_owned(), fields),
 		mods,
 	});
 	st.dirty = true;

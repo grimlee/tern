@@ -24,8 +24,10 @@
 //! user's entries come first.
 //!
 //! The app's icon goes into the user's `hicolor` theme under the app id,
-//! which the entries name as `Icon=` (and `StartupWMClass=`, the Wayland
-//! app id, so docks match windows to the entry).
+//! which the entries name as `Icon=`. The launcher alone names it as
+//! `StartupWMClass=` (the Wayland app id and X11 `WM_CLASS`): docks match a
+//! window to the one entry claiming its class, which must be the launcher
+//! users pin, not a hidden handler.
 
 #[cfg(feature = "associations")]
 use std::{
@@ -174,7 +176,7 @@ fn shell_quoted(arg: &str) -> String {
 
 /// A desktop entry for `app` running `exec` for `mime_types` (each
 /// followed by `;`; none: no `MimeType`); `hidden` keeps it out of
-/// launchers.
+/// launchers and leaves the window class to the launcher.
 #[cfg(feature = "associations")]
 fn desktop_entry(app: &AppIdentity, exec: &str, mime_types: &str, hidden: bool) -> String {
 	let mut entry = format!("[Desktop Entry]\nType=Application\nName={}\nExec={exec}\n", app.name);
@@ -184,9 +186,10 @@ fn desktop_entry(app: &AppIdentity, exec: &str, mime_types: &str, hidden: bool) 
 	if app.icon.is_some() {
 		let _ = writeln!(entry, "Icon={}", app.id);
 	}
-	let _ = writeln!(entry, "StartupWMClass={}", app.id);
 	if hidden {
 		entry.push_str("NoDisplay=true\n");
+	} else {
+		let _ = writeln!(entry, "StartupWMClass={}", app.id);
 	}
 	entry.push_str("Terminal=false\n");
 	entry
@@ -491,8 +494,7 @@ mod tests {
 			concat!(
 				"[Desktop Entry]\nType=Application\nName=Example\n",
 				"Exec=\"/bin/example\" --open-url %u\nMimeType=x-scheme-handler/example;\n",
-				"Icon=com.example.app\nStartupWMClass=com.example.app\n",
-				"NoDisplay=true\nTerminal=false\n",
+				"Icon=com.example.app\nNoDisplay=true\nTerminal=false\n",
 			)
 		);
 		app.icon = None;
@@ -526,8 +528,11 @@ mod tests {
 				uti:        None,
 				icon:       None,
 			}],
-			folders: true,
-			..Associations::default()
+			schemes:    vec![crate::UrlScheme {
+				scheme: String::from("example"),
+				name:   String::from("Example link"),
+			}],
+			folders:    true,
 		};
 		let data = Path::new("/home/me/.local/share");
 		let layout = |app: &AppIdentity, associations: &Associations, folders: bool| {
@@ -540,7 +545,15 @@ mod tests {
 				.map_or_else(|| panic!("no {name}"), |(_, text)| text.clone())
 		};
 		let terminal = layout(&app, &associations, true);
-		assert_eq!(terminal.len(), 3, "launcher, file entry, XFCE helper");
+		assert_eq!(terminal.len(), 4, "URL entry, launcher, file entry, XFCE helper");
+		// Docks match a window's class to the one entry claiming it: the
+		// launcher users pin, never a hidden handler.
+		let claims: Vec<&PathBuf> = terminal
+			.iter()
+			.filter(|(_, text)| text.contains("\nStartupWMClass=com.example.app\n"))
+			.map(|(path, _)| path)
+			.collect();
+		assert_eq!(claims, [&data.join("applications/com.example.app.desktop")]);
 		// KDE runs a terminal's Exec as a shell line: no field codes in it.
 		let launcher = text(&terminal, "applications/com.example.app.desktop");
 		assert!(launcher.contains("\nExec=\"/opt/example/example\"\n"), "{launcher}");
@@ -565,8 +578,11 @@ mod tests {
 		// categories.
 		app.bundle.desktop = crate::DesktopEntry { categories: &["Office"], command_flag: None };
 		let plain = layout(&app, &associations, true);
-		assert_eq!(plain.len(), 1);
+		assert_eq!(plain.len(), 2, "URL entry, launcher");
+		let url = text(&plain, "applications/com.example.app.url.desktop");
+		assert!(!url.contains("StartupWMClass"), "{url}");
 		let launcher = text(&plain, "applications/com.example.app.desktop");
+		assert!(launcher.contains("\nStartupWMClass=com.example.app\n"), "{launcher}");
 		assert!(launcher.contains("--open-file %f\nMimeType=text/markdown;inode/directory;\n"));
 		assert!(launcher.contains("\nCategories=Office;\n"), "{launcher}");
 		assert!(!launcher.contains("TerminalEmulator"), "{launcher}");

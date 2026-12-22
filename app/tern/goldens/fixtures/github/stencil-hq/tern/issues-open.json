@@ -1,0 +1,289 @@
+{
+  "data": {
+    "open": {
+      "issueCount": 6
+    },
+    "closed": {
+      "issueCount": 3
+    },
+    "search": {
+      "issueCount": 6,
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": "Y3Vyc29yOjE="
+      },
+      "nodes": [
+        {
+          "__typename": "Issue",
+          "number": 93,
+          "title": "Split panes lose their sizes after reattaching a session",
+          "url": "https://github.com/stencil-hq/tern/issues/93",
+          "state": "OPEN",
+          "stateReason": null,
+          "createdAt": "2026-09-27T10:41:56Z",
+          "updatedAt": "2026-09-27T10:41:56Z",
+          "closedAt": null,
+          "author": {
+            "login": "linus",
+            "avatarUrl": "https://avatars.githubusercontent.com/u/1000003?v=4"
+          },
+          "labels": {
+            "nodes": [
+              {
+                "name": "bug",
+                "color": "d73a4a",
+                "description": "Something isn't working"
+              }
+            ]
+          },
+          "assignees": {
+            "nodes": []
+          },
+          "comments": {
+            "totalCount": 0
+          },
+          "milestone": null,
+          "closedByPullRequestsReferences": {
+            "totalCount": 0
+          }
+        },
+        {
+          "__typename": "Issue",
+          "number": 92,
+          "title": "Palette: fuzzy search ranks an exact prefix below a substring",
+          "url": "https://github.com/stencil-hq/tern/issues/92",
+          "state": "OPEN",
+          "stateReason": null,
+          "createdAt": "2026-09-27T09:02:30Z",
+          "updatedAt": "2026-09-27T09:44:12Z",
+          "closedAt": null,
+          "author": {
+            "login": "ada",
+            "avatarUrl": "https://avatars.githubusercontent.com/u/1000001?v=4"
+          },
+          "labels": {
+            "nodes": [
+              {
+                "name": "ui",
+                "color": "bfd4f2",
+                "description": "Area: ui"
+              },
+              {
+                "name": "enhancement",
+                "color": "a2eeef",
+                "description": "New feature or request"
+              }
+            ]
+          },
+          "assignees": {
+            "nodes": []
+          },
+          "comments": {
+            "totalCount": 2
+          },
+          "milestone": {
+            "title": "1.4"
+          },
+          "closedByPullRequestsReferences": {
+            "totalCount": 0
+          }
+        },
+        {
+          "__typename": "Issue",
+          "number": 86,
+          "title": "Windows client: QUIC handshake completes but the login never reaches the host",
+          "url": "https://github.com/stencil-hq/tern/issues/86",
+          "state": "OPEN",
+          "stateReason": null,
+          "createdAt": "2026-09-27T06:49:17Z",
+          "updatedAt": "2026-09-27T10:58:21Z",
+          "closedAt": null,
+          "author": {
+            "login": "mira",
+            "avatarUrl": "https://avatars.githubusercontent.com/u/1000004?v=4"
+          },
+          "labels": {
+            "nodes": [
+              {
+                "name": "bug",
+                "color": "d73a4a",
+                "description": "Something isn't working"
+              },
+              {
+                "name": "prio:p2",
+                "color": "fbca04",
+                "description": "Priority 2 of 3"
+              },
+              {
+                "name": "remote",
+                "color": "bfd4f2",
+                "description": "Area: remote"
+              },
+              {
+                "name": "triaged",
+                "color": "0e8a16",
+                "description": "Triaged"
+              }
+            ]
+          },
+          "assignees": {
+            "nodes": [
+              {
+                "login": "linus",
+                "avatarUrl": "https://avatars.githubusercontent.com/u/1000003?v=4"
+              }
+            ]
+          },
+          "comments": {
+            "totalCount": 4
+          },
+          "milestone": null,
+          "closedByPullRequestsReferences": {
+            "totalCount": 0
+          }
+        },
+        {
+          "__typename": "Issue",
+          "number": 80,
+          "title": "Settings: expose the scrollback limit per profile",
+          "url": "https://github.com/stencil-hq/tern/issues/80",
+          "state": "OPEN",
+          "stateReason": null,
+          "createdAt": "2026-09-19T12:15:40Z",
+          "updatedAt": "2026-09-26T08:20:00Z",
+          "closedAt": null,
+          "author": {
+            "login": "grace",
+            "avatarUrl": "https://avatars.githubusercontent.com/u/1000002?v=4"
+          },
+          "labels": {
+            "nodes": [
+              {
+                "name": "enhancement",
+                "color": "a2eeef",
+                "description": "New feature or request"
+              },
+              {
+                "name": "terminal",
+                "color": "bfd4f2",
+                "description": "Area: terminal"
+              }
+            ]
+          },
+          "assignees": {
+            "nodes": [
+              {
+                "login": "ada",
+                "avatarUrl": "https://avatars.githubusercontent.com/u/1000001?v=4"
+              },
+              {
+                "login": "grace",
+                "avatarUrl": "https://avatars.githubusercontent.com/u/1000002?v=4"
+              },
+              {
+                "login": "linus",
+                "avatarUrl": "https://avatars.githubusercontent.com/u/1000003?v=4"
+              },
+              {
+                "login": "mira",
+                "avatarUrl": "https://avatars.githubusercontent.com/u/1000004?v=4"
+              }
+            ]
+          },
+          "comments": {
+            "totalCount": 9
+          },
+          "milestone": null,
+          "closedByPullRequestsReferences": {
+            "totalCount": 0
+          }
+        },
+        {
+          "__typename": "Issue",
+          "number": 78,
+          "title": "Plugins: let a package ship its own SVG icon",
+          "url": "https://github.com/stencil-hq/tern/issues/78",
+          "state": "OPEN",
+          "stateReason": null,
+          "createdAt": "2026-09-17T09:31:05Z",
+          "updatedAt": "2026-09-27T08:12:41Z",
+          "closedAt": null,
+          "author": {
+            "login": "grace",
+            "avatarUrl": "https://avatars.githubusercontent.com/u/1000002?v=4"
+          },
+          "labels": {
+            "nodes": [
+              {
+                "name": "plugins",
+                "color": "bfd4f2",
+                "description": "Area: plugins"
+              },
+              {
+                "name": "enhancement",
+                "color": "a2eeef",
+                "description": "New feature or request"
+              }
+            ]
+          },
+          "assignees": {
+            "nodes": [
+              {
+                "login": "grace",
+                "avatarUrl": "https://avatars.githubusercontent.com/u/1000002?v=4"
+              }
+            ]
+          },
+          "comments": {
+            "totalCount": 3
+          },
+          "milestone": {
+            "title": "1.4"
+          },
+          "closedByPullRequestsReferences": {
+            "totalCount": 1
+          }
+        },
+        {
+          "__typename": "Issue",
+          "number": 74,
+          "title": "Docs: the remote hosts page skips the SSH agent setup",
+          "url": "https://github.com/stencil-hq/tern/issues/74",
+          "state": "OPEN",
+          "stateReason": null,
+          "createdAt": "2026-09-12T16:05:00Z",
+          "updatedAt": "2026-09-12T16:05:00Z",
+          "closedAt": null,
+          "author": {
+            "login": "linus",
+            "avatarUrl": "https://avatars.githubusercontent.com/u/1000003?v=4"
+          },
+          "labels": {
+            "nodes": [
+              {
+                "name": "documentation",
+                "color": "0075ca",
+                "description": "Improvements or additions to documentation"
+              },
+              {
+                "name": "remote",
+                "color": "bfd4f2",
+                "description": "Area: remote"
+              }
+            ]
+          },
+          "assignees": {
+            "nodes": []
+          },
+          "comments": {
+            "totalCount": 0
+          },
+          "milestone": null,
+          "closedByPullRequestsReferences": {
+            "totalCount": 0
+          }
+        }
+      ]
+    }
+  }
+}

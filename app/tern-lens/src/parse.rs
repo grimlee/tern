@@ -214,11 +214,16 @@ pub fn json_tree(text: &str) -> Option<Node> {
 		.collect::<Result<_, _>>()
 		.map_err(|e| tracing::debug!(error = %e, "output is not valid json"))
 		.ok()?;
+	json_tree_from_docs(&docs)
+}
+
+/// Like [`json_tree`], but for already parsed documents.
+pub(crate) fn json_tree_from_docs(docs: &[Value]) -> Option<Node> {
 	if !docs.iter().any(|d| d.is_object() || d.is_array()) {
 		return None;
 	}
 	let mut budget = MAX_ROWS;
-	let nodes = match docs.as_slice() {
+	let nodes = match docs {
 		[doc] => children(doc, 0, &mut budget),
 		_ => entries(
 			docs

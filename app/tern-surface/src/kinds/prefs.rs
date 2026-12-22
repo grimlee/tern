@@ -942,7 +942,7 @@ fn draw_row(
 	// A switch flipping in place keeps its knob's slide.
 	if let Some(sw) = find_class(ui, el, "pf-sw")
 		&& kind == "switch"
-		&& same_frame(ui, el, r)
+		&& same_frame(ui, el, r, terms)
 	{
 		let on = ctl.is_some_and(|c| c.flag("on"));
 		ui.toggle_class(sw, "on", on);
@@ -967,7 +967,7 @@ fn draw_row(
 	ui.toggle_class(el, "editing", edit);
 	let summary = phone && kind == "multi" && ctl.is_some_and(forms_phone::summarizes);
 	ui.toggle_class(el, "stack", kind == "multi" && !summary);
-	ui.set_attr(el, "data-sig", frame_sig(r));
+	ui.set_attr(el, "data-sig", frame_sig(r, terms));
 	let (lbl, t, slot) = prefs::row_slots(ui, staging);
 	if warning.is_some() {
 		prefs::row_warning(ui, t, |ui, node| append_icon(ui, node, Icon::Warn));
@@ -1041,16 +1041,17 @@ fn draw_row(
 	);
 }
 
-/// Everything about a row but a switch's state and the changed flag (which
-/// flips with it): when only those changed the switch flips in place.
-fn frame_sig(r: Props<'_>) -> String {
+/// Everything a row draws, the search `terms` it marks included, but a
+/// switch's state and the changed flag (which flips with it): when only those
+/// changed the switch flips in place.
+fn frame_sig(r: Props<'_>, terms: &[String]) -> String {
 	let mut m = r.0.clone();
 	m.remove("changed");
 	m.remove("defaultLabel");
 	if let Some(Value::Object(c)) = m.get_mut("control") {
 		c.remove("on");
 	}
-	Value::Object(m).to_string()
+	format!("{}\u{1}{}", terms.join(" "), Value::Object(m))
 }
 
 /// Shows row `el`'s changed state: the class, the accent dot hung left of
@@ -1067,11 +1068,12 @@ fn set_changed(ui: &mut UiDoc, el: NodeId, r: Props<'_>, resettable: bool) {
 	);
 }
 
-/// Whether row `el` was drawn with the same frame as `r` ([`frame_sig`]).
-fn same_frame(ui: &UiDoc, el: NodeId, r: Props<'_>) -> bool {
+/// Whether row `el` was drawn with the same frame as `r` marking `terms`
+/// ([`frame_sig`]).
+fn same_frame(ui: &UiDoc, el: NodeId, r: Props<'_>, terms: &[String]) -> bool {
 	ui.attr(el, "data-sig")
 		.and_then(|v| v.text())
-		.is_some_and(|s| *s == frame_sig(r))
+		.is_some_and(|s| *s == frame_sig(r, terms))
 }
 
 /// The first descendant of `el` with `class` (depth-first).

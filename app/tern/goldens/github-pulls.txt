@@ -1,0 +1,20 @@
+# GitHub block: a repository's pull requests: open ones, the keyboard
+# selection, closed ones, a search and a narrow pane.
+ready
+github fixtures "goldens/fixtures/github"
+github open "https://github.com/stencil-hq/tern/pulls"
+github wait
+shot github-pulls
+key Down
+key Down
+shot github-pulls-keys
+github go "https://github.com/stencil-hq/tern/pulls?q=is%3Apr+is%3Aclosed"
+github wait
+shot github-pulls-closed
+github go "https://github.com/stencil-hq/tern/pulls?q=is%3Apr+is%3Aopen+label%3Abug+crash"
+github wait
+shot github-pulls-search
+github go "https://github.com/stencil-hq/tern/pulls"
+github wait
+size 760 700
+shot github-pulls-narrow

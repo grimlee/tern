@@ -9,6 +9,7 @@
 
 use std::{
 	collections::{HashMap, HashSet},
+	ops::ControlFlow,
 	path::{Path, PathBuf},
 	sync::{
 		Arc,
@@ -859,6 +860,10 @@ fn encoding_of(label: Option<&str>) -> Option<&'static encoding_rs::Encoding> {
 /// Replace All: every match of `matcher` in `search` replaced by `with`,
 /// then written to `table` (`columns`: each row value's column and edit
 /// typing after the rowid).
+///
+/// The query is read once from its first row. The writes are made in
+/// `search`'s order from its start cell: each one's outcome under a
+/// constraint, and the cell Undo restores first, depend on that order.
 fn replace_all(
 	c: &mut Conn,
 	search: &find::Search,
@@ -871,29 +876,29 @@ fn replace_all(
 	let _span = tracing::debug_span!("replace all", rows = search.rows).entered();
 	let mut writes = Vec::new();
 	let encoding = search.encoding();
-	{
-		let mut pages = find::Pages::new(c, search);
-		for (row, i) in find::order(search) {
-			let col = search.cols[i];
-			let Some(values) = pages.row(row)? else {
-				continue;
-			};
-			let Some(text) = values.get(col).and_then(|v| find::searchable(v, encoding)) else {
-				continue;
-			};
-			if !matcher.matches(&text) {
-				continue;
-			}
-			let new = matcher.replace(&text, with).into_owned();
-			let (name, edit) = &columns[col - 1];
-			let value = edit.map_or(Value::Text(new.clone()), |e| coerce_edit(&new, e));
-			writes.push((values[0].clone(), name.clone(), value));
-		}
-	}
+	let cells = 0..search.rows * search.cols.len();
+	// The search order's two runs meet at one cell: the matches below it
+	// are searched after the others, or before them for a search back.
+	let [first, second] = find::runs(search);
+	let split = first.start.max(second.start);
+	let mut below = 0;
+	find::each_match(c, search, matcher, cells, |cell, (_, col), values, text| {
+		let new = matcher.replace(text, with).into_owned();
+		let (name, edit) = &columns[col - 1];
+		let value = edit.map_or(Value::Text(new.clone()), |e| coerce_edit(&new, e));
+		writes.push((values[0].clone(), name.clone(), value));
+		below += usize::from(cell < split);
+		ControlFlow::Continue(())
+	})?;
 	if writes.is_empty() {
 		return Err(crate::sqlite::Error::Message(
 			stencil_i18n::tr!("database.no_match").into_owned(),
 		));
+	}
+	// Found lowest first; written in search order.
+	writes.rotate_left(below);
+	if search.back {
+		writes.reverse();
 	}
 	for (rowid, column, value) in &writes {
 		c.update_record(table, column, rowid, value, pseudo, encoding)?;
@@ -1643,18 +1648,84 @@ mod tests {
 		assert!(matches!(page(&mut s, 2, 0, 10), Reply::Paged(Ok(p)) if p.rows.len() == 1));
 	}
 
+	/// The query the find tests search: row `r` holds `r + 1` and
+	/// `row {r + 1}` ([`session`]).
+	const FIND_SQL: &str = "SELECT rowid, a, b FROM t";
+
+	/// Whole cells, as a regular expression.
+	const FIND_OPTIONS: find::Options = find::Options { case: true, whole: true, regex: true };
+
+	/// A search of [`FIND_SQL`]'s values `cols`, forward from `start` and
+	/// counting it.
+	fn search(rows: usize, cols: &[usize], start: (usize, usize)) -> find::Search {
+		find::Search {
+			sql: String::from(FIND_SQL),
+			encoding: None,
+			cols: cols.to_vec(),
+			rows,
+			start,
+			include: true,
+			back: false,
+		}
+	}
+
+	/// How many times the session has read [`FIND_SQL`].
+	fn find_reads(s: &Session) -> usize {
+		let log = s.conn().log().entries(Source::App);
+		log.iter().filter(|e| e.sql.starts_with(FIND_SQL)).count()
+	}
+
+	/// What `search` finds for `pattern`, and how many statements it ran.
+	fn find_from(
+		s: &mut Session,
+		search: &find::Search,
+		pattern: &str,
+	) -> (Option<(usize, usize)>, usize) {
+		let seen = find_reads(s);
+		let op = Op::Find {
+			search:  search.clone(),
+			pattern: String::from(pattern),
+			options: FIND_OPTIONS,
+		};
+		let reply = s.apply(4, op, &mut |_| {});
+		let ran = find_reads(s) - seen;
+		match reply {
+			Reply::Found(Ok(found)) => (found, ran),
+			other => panic!("{other:?}"),
+		}
+	}
+
+	/// What [`find_from`] should find: the first match on a walk of both
+	/// values of every row, one cell at a time from the start, wrapping
+	/// once.
+	fn walk_from(search: &find::Search, pattern: &str) -> Option<(usize, usize)> {
+		let matcher = find::Matcher::new(pattern, FIND_OPTIONS).unwrap();
+		let text = |cell: usize| {
+			if cell.is_multiple_of(2) {
+				(cell / 2 + 1).to_string()
+			} else {
+				format!("row {}", cell / 2 + 1)
+			}
+		};
+		let total = search.rows * 2;
+		let at = search.start.0 * 2 + search.start.1;
+		let skip = usize::from(!search.include);
+		(0..total)
+			.map(|k| {
+				if search.back {
+					(at + total * 2 - k - skip) % total
+				} else {
+					(at + k + skip) % total
+				}
+			})
+			.find(|&cell| matcher.matches(&text(cell)))
+			.map(|cell| (cell / 2, cell % 2 + 1))
+	}
+
 	#[test]
 	fn find_reports_the_first_match_or_a_bad_pattern() {
 		let mut s = session(30, PageCaps::default());
-		let search = find::Search {
-			sql:      String::from("SELECT rowid, a, b FROM t"),
-			encoding: None,
-			cols:     vec![1, 2],
-			rows:     30,
-			start:    (0, 0),
-			include:  true,
-			back:     false,
-		};
+		let search = search(30, &[1, 2], (0, 0));
 		let found = s.apply(
 			4,
 			Op::Find {
@@ -1675,6 +1746,140 @@ mod tests {
 			&mut |_| {},
 		);
 		assert!(matches!(bad, Reply::Found(Err(_))));
+	}
+
+	#[test]
+	fn find_equals_a_walk_of_the_cells_from_every_start() {
+		let rows = 6;
+		let mut s = session(rows, PageCaps::default());
+		for pattern in ["none", "row 4", "2|row 2|5"] {
+			for at in 0..rows * 2 {
+				for (include, back) in [(true, false), (false, false), (true, true), (false, true)] {
+					let search =
+						find::Search { include, back, ..search(rows, &[1, 2], (at / 2, at % 2)) };
+					assert_eq!(
+						find_from(&mut s, &search, pattern).0,
+						walk_from(&search, pattern),
+						"{pattern:?} in {search:?}"
+					);
+				}
+			}
+		}
+	}
+
+	#[test]
+	fn find_runs_the_query_a_few_times_however_long_it_is() {
+		const FORWARD: bool = false;
+		const BACK: bool = true;
+		// Several times the rows a search reads first.
+		let rows = 9000;
+		let start = (4500, 0);
+		let mut s = session(rows, PageCaps::default());
+		let mut check = |pattern: &str, start: (usize, usize), back: bool, statements: usize| {
+			let search = find::Search { back, ..search(rows, &[1, 2], start) };
+			assert_eq!(
+				find_from(&mut s, &search, pattern),
+				(walk_from(&search, pattern), statements),
+				"{pattern:?} from {start:?}, back {back}"
+			);
+		};
+		// Forward: the rows nearest the start, then twice as many after them
+		// (here the rest of the run), then the same two from the top.
+		check("row 5000", start, FORWARD, 1);
+		check("row 8000", start, FORWARD, 2);
+		check("row 100", start, FORWARD, 3);
+		check("row 4000", start, FORWARD, 4);
+		check("none", start, FORWARD, 4);
+		// Back: the same from the other end.
+		check("row 4000", start, BACK, 1);
+		check("row 100", start, BACK, 2);
+		check("row 8000", start, BACK, 3);
+		check("row 5000", start, BACK, 4);
+		check("none", start, BACK, 4);
+		// The cells either side of the first read's edge: none is lost
+		// between reads.
+		check("row 6500", start, FORWARD, 1);
+		check("6501", start, FORWARD, 2);
+		check("row 2501", start, BACK, 1);
+		check("2501", start, BACK, 2);
+		// From the first or the last row the run is long enough for a third
+		// read, twice as long again.
+		check("row 5000", (0, 0), FORWARD, 2);
+		check("row 8000", (0, 0), FORWARD, 3);
+		check("row 5000", (rows - 1, 0), BACK, 2);
+		check("row 100", (rows - 1, 0), BACK, 3);
+
+		// Replace All reads the whole query once, and changes the cells that
+		// match and no other.
+		let seen = find_reads(&s);
+		let replaced = s.apply(
+			5,
+			Op::ReplaceAll {
+				search:  search(rows, &[2], start),
+				pattern: String::from("row (100|8000)"),
+				options: FIND_OPTIONS,
+				with:    String::from("gone"),
+				columns: vec![(String::from("a"), None), (String::from("b"), None)],
+				table:   ObjectId::main("t"),
+				pseudo:  Vec::new(),
+			},
+			&mut |_| {},
+		);
+		assert!(matches!(&replaced, Reply::Landed(l) if l.result.is_ok()), "{replaced:?}");
+		assert_eq!(find_reads(&s) - seen, 1);
+		let sql = String::from(
+			"SELECT group_concat(b, ',' ORDER BY a) FROM t WHERE a IN (99, 100, 101, 7999, 8000, \
+			 8001)",
+		);
+		let stored = s.apply(6, Op::Value { sql }, &mut |_| {});
+		assert!(
+			matches!(&stored, Reply::Value(Ok(Value::Text(b))) if b == "row 99,gone,row 101,row 7999,gone,row 8001"),
+			"{stored:?}"
+		);
+	}
+
+	#[test]
+	fn replace_all_writes_in_search_order_from_the_start_cell() {
+		let mut s = session(1, PageCaps::default());
+		s.conn_mut()
+			.execute_clean(
+				"CREATE TABLE fwd(k TEXT UNIQUE); INSERT INTO fwd VALUES ('xx'), ('x'); CREATE TABLE \
+				 bwd(k TEXT UNIQUE); INSERT INTO bwd VALUES ('xxx'), ('xx'), ('x');",
+				Source::App,
+			)
+			.unwrap();
+		// Each write frees the value the next one takes, so only the search
+		// order from the start cell passes the `UNIQUE` constraint: the last
+		// row first, then on from the top, or back up for a search back.
+		for (table, rows, back, after) in [("fwd", 2, false, "x,"), ("bwd", 3, true, "xx,x,")] {
+			let replaced = s.apply(
+				6,
+				Op::ReplaceAll {
+					search:  find::Search {
+						sql: format!("SELECT rowid, k FROM {table}"),
+						back,
+						..search(rows, &[1], (rows - 1, 0))
+					},
+					pattern: String::from("^x"),
+					options: find::Options { regex: true, ..find::Options::default() },
+					with:    String::new(),
+					columns: vec![(String::from("k"), None)],
+					table:   ObjectId::main(table),
+					pseudo:  Vec::new(),
+				},
+				&mut |_| {},
+			);
+			assert!(
+				matches!(&replaced, Reply::Landed(l) if l.result.is_ok()),
+				"{table}: {replaced:?}"
+			);
+			let sql = format!("SELECT group_concat(k, ',' ORDER BY rowid) FROM {table}");
+			let stored = s.apply(7, Op::Value { sql }, &mut |_| {});
+			assert!(
+				matches!(&stored, Reply::Value(Ok(Value::Text(k))) if k == after),
+				"{table}: {stored:?}"
+			);
+		}
 	}
 
 	#[test]
@@ -1810,15 +2015,7 @@ mod tests {
 		assert!(matches!(&set, Reply::Landed(l) if l.result.is_ok() && l.status.dirty), "{set:?}");
 		let added = s.apply(21, Op::AddRecord { table: t.clone() }, &mut |_| {});
 		assert!(matches!(added, Reply::Record(Ok(Some(Value::Integer(4))))), "{added:?}");
-		let search = find::Search {
-			sql:      String::from("SELECT rowid, a, b FROM t"),
-			encoding: None,
-			cols:     vec![2],
-			rows:     4,
-			start:    (0, 0),
-			include:  true,
-			back:     false,
-		};
+		let search = search(4, &[2], (0, 0));
 		let replaced = s.apply(
 			22,
 			Op::ReplaceAll {

@@ -126,6 +126,59 @@ impl AnyIcon {
 	pub fn svg(self) -> Option<Svg> {
 		paint::parsed(self).map(|icon| icon.svg.clone())
 	}
+
+	/// An icon from a standalone SVG read at run time, named `name`: its root
+	/// read as the build script reads `svg/` files, its drawing parsed on
+	/// first draw like any icon's (see [`check_svg`] for the full check).
+	/// Its data lives for the rest of the process, so callers keep one per
+	/// distinct file.
+	///
+	/// # Errors
+	/// Not XML, no `<svg>` root, or no usable `viewBox`.
+	pub fn leak(name: String, source: String) -> Result<Self, String> {
+		let (size, style) = inspect(&source)?;
+		Ok(Self(Box::leak(Box::new(IconData {
+			name: name.leak(),
+			source: source.leak(),
+			size,
+			style,
+		}))))
+	}
+}
+
+/// Checks a standalone SVG read at run time by the rules the build script
+/// applies to `svg/` files: a root `viewBox` with a positive size, and a
+/// document that parses.
+///
+/// # Errors
+/// Why the SVG cannot be an icon.
+pub fn check_svg(source: &str) -> Result<(), String> {
+	read(source).map(drop)
+}
+
+/// Drops the parsed drawing of `icon`, one [`AnyIcon::leak`] made that
+/// nothing draws now; a later draw parses it again.
+pub fn forget(icon: AnyIcon) {
+	paint::forget(icon);
+}
+
+/// The size and paint style of a standalone SVG that parses.
+fn read(source: &str) -> Result<(Size, IconStyle), String> {
+	let (size, style) = inspect(source)?;
+	paint::parse(source.as_bytes(), style).ok_or("the SVG does not parse")?;
+	Ok((size, style))
+}
+
+/// The size and paint style a standalone SVG's root and paint give it.
+fn inspect(source: &str) -> Result<(Size, IconStyle), String> {
+	let stencil_icons_build::Inspected { size, style } = stencil_icons_build::inspect(source)?;
+	let style = match style {
+		stencil_icons_build::Style::Stroke => IconStyle::Stroke,
+		stencil_icons_build::Style::Fill => IconStyle::Fill,
+		stencil_icons_build::Style::Mixed => IconStyle::Mixed,
+		stencil_icons_build::Style::Color => IconStyle::Color,
+	};
+	Ok((size, style))
 }
 
 impl IconSet for AnyIcon {
@@ -203,5 +256,22 @@ impl Icon {
 	#[must_use]
 	pub const fn to_any(self) -> AnyIcon {
 		AnyIcon(&ICON_DATA[self as usize])
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::{AnyIcon, IconSet, IconStyle, check_svg};
+
+	#[test]
+	fn svg_read_at_run_time_draws_as_its_root_says() {
+		let icon = AnyIcon::leak(
+			"mark".into(),
+			"<svg viewBox='0 0 16 16' stroke='currentColor'><path d='M2 2L14 14'/></svg>".into(),
+		)
+		.unwrap();
+		assert_eq!(icon.style(), IconStyle::Stroke);
+		assert!(icon.svg().is_some());
+		assert!(check_svg("<svg viewBox='0 0 16 16'><path d=").is_err());
 	}
 }

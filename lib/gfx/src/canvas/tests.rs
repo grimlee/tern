@@ -417,16 +417,8 @@ fn dirty_fragment_canvases_plan_on_the_planners_like_inline_content() {
 		dots(&mut inline, r.origin());
 		inline.pop_clip();
 	}
-	let (rendered, _) = Renderer::new(&gpu).plan_frame(
-		&gpu,
-		&referenced,
-		&mut NoGlyphs,
-		96,
-		72,
-		1.0,
-		Rgba::BLACK,
-		None,
-	);
+	let (rendered, _) =
+		Renderer::new(&gpu).plan_frame(&gpu, &referenced, &mut NoGlyphs, 96, 72, 1.0, Rgba::BLACK);
 	assert!(!rendered.closed.is_empty(), "the canvases planned in planning jobs");
 	let mut renderer = Renderer::new(&gpu);
 	let a = renderer.render_to_image(&gpu, &referenced, &mut NoGlyphs, 96, 72, 1.0, Rgba::BLACK);
@@ -459,8 +451,7 @@ fn serial_fragment_canvases_share_one_recorder() {
 	scene.fragment(Rect::new(0.0, 0.0, 40.0, 30.0), &fragment(1, FragmentId::next()));
 	scene.fragment(Rect::new(20.0, 30.0, 40.0, 30.0), &outer);
 	let mut renderer = Renderer::new(&gpu);
-	let (rendered, _) =
-		renderer.plan_frame(&gpu, &scene, &mut NoGlyphs, 64, 64, 1.0, Rgba::BLACK, None);
+	let (rendered, _) = renderer.plan_frame(&gpu, &scene, &mut NoGlyphs, 64, 64, 1.0, Rgba::BLACK);
 	assert_eq!(rendered.planned.len(), 3, "both levels rendered");
 	assert!(rendered.closed.is_empty(), "nothing set aside before the root canvas");
 	assert!(rendered.open.is_some(), "the root canvas records into their recorder");
@@ -508,13 +499,13 @@ fn views_kept_while_rendering_match_a_fresh_listing() {
 		}
 	};
 	let (rendered, kept) =
-		renderer.plan_frame(&gpu, &scene_of(1), &mut NoGlyphs, 64, 64, 1.0, Rgba::BLACK, None);
+		renderer.plan_frame(&gpu, &scene_of(1), &mut NoGlyphs, 64, 64, 1.0, Rgba::BLACK);
 	assert_eq!(rendered.planned.len(), 3);
 	same(&renderer, &kept);
 	drop((rendered, kept));
 	renderer.render_offscreen(&gpu, &scene_of(1), &mut NoGlyphs, 64, 64, 1.0, Rgba::BLACK);
 	let (rendered, kept) =
-		renderer.plan_frame(&gpu, &scene_of(2), &mut NoGlyphs, 64, 64, 1.0, Rgba::BLACK, None);
+		renderer.plan_frame(&gpu, &scene_of(2), &mut NoGlyphs, 64, 64, 1.0, Rgba::BLACK);
 	assert!(!rendered.planned.is_empty() && rendered.planned.len() < 3);
 	same(&renderer, &kept);
 }
@@ -1018,7 +1009,7 @@ fn passes_submitted_ahead_draw_like_passes_submitted_here() {
 		Rgba::BLACK,
 	);
 	let (mut rendered, _) =
-		renderer.plan_frame(&gpu, &scene, &mut NoGlyphs, 64, 64, 1.0, Rgba::BLACK, None);
+		renderer.plan_frame(&gpu, &scene, &mut NoGlyphs, 64, 64, 1.0, Rgba::BLACK);
 	assert_eq!(rendered.planned.len(), 2);
 	let commands = rendered.take_commands(&gpu.device);
 	renderer
@@ -1057,7 +1048,7 @@ fn a_frame_shown_ahead_ends_before_the_next_render() {
 		Rgba::BLACK,
 	);
 	let (mut rendered, _) =
-		renderer.plan_frame(&gpu, &scene, &mut NoGlyphs, 64, 64, 1.0, Rgba::BLACK, None);
+		renderer.plan_frame(&gpu, &scene, &mut NoGlyphs, 64, 64, 1.0, Rgba::BLACK);
 	let commands = rendered.take_commands(&gpu.device);
 	renderer
 		.fragments
@@ -1461,6 +1452,162 @@ fn short_of_memory_only_the_screen_shown_keeps_its_canvases() {
 	assert!(renderer.fragments.get(a).is_none(), "the screen switched away from goes");
 	assert!(renderer.fragments.get(b).is_some(), "the screen shown stays");
 	assert_eq!(frame(&mut renderer, &gpu, &screen(a)).canvases, 1, "switched back, drawn anew");
+}
+
+/// A retained window and its visible fragment must release their old atlas
+/// bindings even if the next rendering work is a side render. A later
+/// redraw must replan the fragment's old glyph slots before replaying again.
+#[test]
+fn memory_pressure_releases_retained_atlas_bindings_before_side_render() {
+	use crate::{AtlasGeometry, GlyphFormat, GlyphInstance, atlas::Lookup};
+
+	struct Glyphs;
+	impl GlyphSource for Glyphs {
+		fn rasterize(&mut self, key: GlyphKey) -> Option<GlyphImage> {
+			let (data, format) = match key.0 {
+				1 => (vec![255; 16], GlyphFormat::Mask),
+				2 => ([255, 0, 0, 255].repeat(16), GlyphFormat::Color),
+				3 => (vec![128; 16], GlyphFormat::Mask),
+				4 => ([0, 255, 0, 255].repeat(16), GlyphFormat::Color),
+				_ => return None,
+			};
+			Some(GlyphImage { width: 4, height: 4, top: 4, data, format, ..Default::default() })
+		}
+	}
+
+	let gpu = Gpu::new().unwrap();
+	let geometry = AtlasGeometry { page: 16, mono_pages: 1, color_pages: 1 };
+	let mut renderer = Renderer::with_atlas_geometry(&gpu, geometry);
+	let (parent, child) = (FragmentId::next(), FragmentId::next());
+	let pair = |x, y| {
+		[GlyphInstance { key: GlyphKey(1), x, y }, GlyphInstance { key: GlyphKey(2), x: x + 8.0, y }]
+	};
+	let black = Paint::Solid(Rgba::BLACK);
+	let kid = |version, color| {
+		let mut scene = Scene::new(stencil_color::Rgba8::TRANSPARENT);
+		fill(&mut scene, Rect::new(0.0, 0.0, 24.0, 24.0), color);
+		Arc::new(Fragment {
+			id: child,
+			version,
+			size: Size::new(24.0, 24.0),
+			origin: Vec2::ZERO,
+			scene,
+		})
+	};
+	let first = kid(1, Rgba::WHITE);
+	let mut inner = Scene::new(stencil_color::Rgba8::TRANSPARENT);
+	fill(&mut inner, Rect::new(0.0, 0.0, 48.0, 32.0), Rgba::WHITE);
+	inner.fragment(Rect::new(4.0, 4.0, 24.0, 24.0), &first);
+	inner.glyphs(&pair(8.0, 12.0), &black);
+	let host = Arc::new(Fragment {
+		id:      parent,
+		version: 1,
+		size:    Size::new(48.0, 32.0),
+		origin:  Vec2::ZERO,
+		scene:   inner,
+	});
+	let draw = |renderer: &mut Renderer, newest: &Arc<Fragment>| {
+		let mut scene = Scene::new(stencil_color::Rgba8::TRANSPARENT);
+		scene.fragment(Rect::new(0.0, 0.0, 48.0, 32.0), &host);
+		scene.fragment(Rect::new(32.0, 40.0, 24.0, 24.0), newest);
+		scene.glyphs(&pair(34.0, 8.0), &black);
+		renderer.render_offscreen(&gpu, &scene, &mut Glyphs, 64, 64, 1.0, Rgba::WHITE);
+		renderer.offscreen_texels(&gpu)
+	};
+	let pixel = |texels: &[u8], x: usize, y: usize| {
+		let at = (y * 64 + x) * 4;
+		<[u8; 4]>::try_from(&texels[at..at + 4]).unwrap()
+	};
+	let check_glyphs = |texels: &[u8]| {
+		assert_eq!(pixel(texels, 9, 9), [0, 0, 0, 255]);
+		assert_eq!(pixel(texels, 17, 9), [0, 0, 255, 255]);
+		assert_eq!(pixel(texels, 35, 5), [0, 0, 0, 255]);
+		assert_eq!(pixel(texels, 43, 5), [0, 0, 255, 255]);
+	};
+	let slots = |renderer: &Renderer| {
+		[GlyphKey(1), GlyphKey(2)].map(|key| {
+			let Lookup::Placed(slot) = renderer.sh.atlas.lookup(key) else {
+				panic!("glyph not placed");
+			};
+			[slot.page, slot.x, slot.y]
+		})
+	};
+
+	let initial = draw(&mut renderer, &first);
+	check_glyphs(&initial);
+	let old_slots = slots(&renderer);
+	let version = renderer.frame_version;
+	let shown = renderer.fragments.get(parent).unwrap();
+	let generation = shown.generation;
+	let planned = shown.planned;
+	for canvas in [&renderer.root, &shown.canvas] {
+		let data = canvas.stream.frame_data.as_ref().expect("uploaded");
+		assert!(!data.main.is_void(), "holds a real glyph texture binding");
+		assert_eq!(data.atlas, renderer.sh.atlas.textures());
+		assert!(canvas.frame.frame_target.is_some());
+	}
+	renderer.release_unseen(&gpu);
+	let shown = renderer
+		.fragments
+		.get(parent)
+		.expect("visible canvas stays");
+	assert_eq!(shown.generation, generation);
+	assert_eq!(shown.planned, planned);
+	// The main binding in FrameData is the canvas-owned reference to the
+	// actual texture allocations. Atlas::bytes alone cannot account for it.
+	for canvas in [&renderer.root, &shown.canvas] {
+		assert!(canvas.stream.frame_data.is_none(), "old atlas binding released");
+		assert!(canvas.frame.frame_target.is_some(), "retained pixels stay");
+	}
+
+	// Put different glyphs in the old slots before reusing the window's keys.
+	// This renders on a scratch canvas, not the window or its fragment.
+	let mut side = Scene::new(stencil_color::Rgba8::TRANSPARENT);
+	let [mono, color] = pair(16.0, 8.0);
+	side.glyphs(
+		&[
+			GlyphInstance { key: GlyphKey(3), x: 0.0, y: 8.0 },
+			GlyphInstance { key: GlyphKey(4), x: 8.0, y: 8.0 },
+			mono,
+			color,
+		],
+		&black,
+	);
+	let image = renderer.render_to_image(&gpu, &side, &mut Glyphs, 32, 16, 1.0, Rgba::WHITE);
+	assert_eq!(image.pixel(17, 5), stencil_color::Rgba8([0, 0, 0, 255]));
+	assert_eq!(image.pixel(25, 5), stencil_color::Rgba8([255, 0, 0, 255]));
+	for (old, new) in old_slots.into_iter().zip(slots(&renderer)) {
+		assert_ne!(old, new, "the glyph moved in the regrown atlas");
+	}
+	assert!(renderer.root.stream.frame_data.is_none());
+	assert!(
+		renderer
+			.fragments
+			.get(parent)
+			.unwrap()
+			.canvas
+			.stream
+			.frame_data
+			.is_none()
+	);
+
+	assert_eq!(draw(&mut renderer, &first), initial, "no visible change from release");
+	assert_eq!(renderer.frame_version, version);
+	assert_eq!(renderer.fragments.get(parent).unwrap().planned, planned);
+
+	// Both glyph runs are in the one damaged tile when the child changes.
+	// Replaying the old UVs would now sample the filler glyphs instead.
+	let changed = draw(&mut renderer, &kid(2, Rgba::new(0.0, 1.0, 0.0, 1.0)));
+	check_glyphs(&changed);
+	assert_eq!(pixel(&changed, 5, 5), [0, 255, 0, 255]);
+	assert_eq!(renderer.frame_timings().replayed, 0, "the parent replans stale slots");
+	assert!(renderer.fragments.get(parent).unwrap().planned > planned);
+	let planned = renderer.fragments.get(parent).unwrap().planned;
+
+	// The fresh plan can replay once more without redoing the glyphs.
+	assert_eq!(draw(&mut renderer, &kid(3, Rgba::WHITE)), initial);
+	assert_eq!(renderer.frame_timings().replayed, 1);
+	assert_eq!(renderer.fragments.get(parent).unwrap().planned, planned);
 }
 
 /// A canvas trimmed while the window graph still schedules it (a host
@@ -2049,7 +2196,12 @@ fn small_resizes_keep_the_frame_target() {
 
 /// What a fragment's references see of it, `shown` within it.
 fn seen(shown: Rect, reach: Size) -> Seen {
-	Seen { shown: Some(shown), reach }
+	Seen {
+		shown: Some(shown),
+		reach,
+		#[cfg(windows)]
+		resampled: false,
+	}
 }
 
 /// A window holds what shows and the margin around it on whole tiles,

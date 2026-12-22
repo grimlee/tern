@@ -41,7 +41,8 @@
 //!   for one layout's group bind to every equal group of any layout.
 //! - **Device loss** anywhere marks the device lost and raises a fault; every
 //!   call still returns. Swapchain semaphores of an image never presented are
-//!   leaked rather than waited on once the device is lost.
+//!   leaked rather than waited on once the device is lost; before that, one no
+//!   submission could wait on yet outlives its swapchain until one does.
 //! - **The pipeline cache outlives the launch** ([`cache`]): the driver starts
 //!   from what the last launch compiled, kept in the app's shader cache.
 

@@ -2685,6 +2685,77 @@ fn shell_integration_executes_resume_file_verbatim_and_removes_it() {
 	let _ = std::fs::remove_dir_all(&fixture);
 }
 
+/// p10k's instant prompt points stdin at /dev/null and stdout and stderr at a
+/// file during startup, and full p10k gives them back only when it expands
+/// the first prompt, after the resume has run; `p10k clear-instant-prompt` is
+/// its way to give them back early. The resumed program must get the terminal.
+#[test]
+fn shell_integration_resume_gets_the_terminal_under_p10k_instant_prompt() {
+	if !Path::new("/bin/zsh").exists() {
+		return;
+	}
+	let fixture = std::env::temp_dir().join(format!("tern-resume-p10k-{}", std::process::id()));
+	let _ = std::fs::remove_dir_all(&fixture);
+	std::fs::create_dir_all(&fixture).expect("fixture");
+	let out = fixture.join("ttys.txt");
+	let zshrc = [
+		"exec {__p9k_fd_0}<&0 {__p9k_fd_1}>&1 {__p9k_fd_2}>&2 0</dev/null 1>$HOME/instant.out 2>&1",
+		"typeset -gi __p9k_instant_prompt_active=1",
+		"p10k() {",
+		"\t[[ $1 == clear-instant-prompt && -n $__p9k_fd_1 ]] || return 0",
+		"\texec 0<&$__p9k_fd_0 1>&$__p9k_fd_1 2>&$__p9k_fd_2",
+		"\tunset __p9k_fd_0 __p9k_fd_1 __p9k_fd_2 __p9k_instant_prompt_active",
+		"}",
+		"_p9k_precmd() { :; }",
+		"precmd_functions+=(_p9k_precmd)",
+	];
+	std::fs::write(fixture.join(".zshrc"), zshrc.join("\n") + "\n").expect("write .zshrc");
+	let resume_file = fixture.join("resume.args");
+	let argv = vec![
+		"/bin/sh".to_owned(),
+		"-c".to_owned(),
+		r#"r=; for fd in 0 1 2; do [ -t $fd ] && r=${r}y || r=${r}n; done; printf %s "$r" > "$0""#
+			.to_owned(),
+		out.to_string_lossy().into_owned(),
+	];
+	let encoded = crate::resume::encode_resume_file(&argv).expect("encode");
+	std::fs::write(&resume_file, encoded).expect("write resume file");
+
+	let base = [
+		("HOME".to_owned(), fixture.to_string_lossy().into_owned()),
+		("PATH".to_owned(), "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin".to_owned()),
+	];
+	let env =
+		[(crate::resume::RESUME_FILE_ENV.to_owned(), resume_file.to_string_lossy().into_owned())];
+	let mut term = Terminal::spawn_with(
+		SpawnOptions {
+			program:           "/bin/zsh",
+			args:              &[],
+			launcher:          &[],
+			cwd:               &fixture,
+			cols:              100,
+			rows:              10,
+			config:            Config::default(),
+			shell_integration: ShellIntegration::Enabled,
+			base_env:          Some(&base),
+			env:               &env,
+			resume:            false,
+		},
+		stencil_thread::Wake::Noop,
+	)
+	.expect("spawn zsh");
+
+	let deadline = Instant::now() + Duration::from_secs(10);
+	let mut got = String::new();
+	while got.len() < 3 && Instant::now() < deadline {
+		term.pump();
+		thread::sleep(Duration::from_millis(20));
+		got = std::fs::read_to_string(&out).unwrap_or_default();
+	}
+	assert_eq!(got, "yyy", "stdin, stdout and stderr of the resumed program are the terminal");
+	let _ = std::fs::remove_dir_all(&fixture);
+}
+
 #[test]
 fn shell_integration_resume_file_emits_command_lifecycle_in_bash_and_zsh() {
 	for (name, program, has_theme_hook) in [("bash", "/bin/bash", false), ("zsh", "/bin/zsh", true)]

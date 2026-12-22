@@ -17,7 +17,7 @@ use unicode_vo::{Orientation, char_orientation};
 
 use crate::{
 	backend::Advances,
-	fonts::{FontSystem, Kerning, TextStyle},
+	fonts::{FontSystem, Kerning, SizeCache, TextStyle},
 };
 
 /// Enable `tnum` (`font-variant-numeric: tabular-nums`).
@@ -83,6 +83,14 @@ impl Shaping {
 
 /// Entries kept across both cache generations; the current one rotates at half.
 const MAX_ENTRIES: usize = 16_384;
+/// Bound the text and glyph buffers too. A few hundred long, unbroken
+/// lines can otherwise cost more than thousands of labels. Generations
+/// rotate at half the budget, but a single long run may borrow the rest.
+const MAX_PAYLOAD: usize = 16 * 1024 * 1024;
+
+/// `harfrust` retains both input and output arrays on `clear`. Keep the
+/// scratch space for ordinary runs, not a pasted file's longest line.
+const MAX_BUFFER_LEN: usize = 64 * 1024;
 
 /// One shaped glyph in CSS px.
 #[derive(Clone, Copy, Debug)]
@@ -113,37 +121,105 @@ struct Entry {
 	glyphs: Box<[ShapedGlyph]>,
 }
 
+impl Entry {
+	fn payload(&self) -> usize {
+		self.text.len() + std::mem::size_of_val(&*self.glyphs)
+	}
+}
+
 /// Shaping results plus reusable harfrust state.
 #[derive(Default)]
 pub struct ShapeCache {
 	/// Current generation by hash of the key; collisions resolved by comparing
 	/// keys.
-	entries:  HashMap<u64, SmallVec<[Entry; 1]>>,
+	entries:        HashMap<u64, SmallVec<[Entry; 1]>>,
 	/// Number of entries in `entries`.
-	len:      usize,
+	len:            usize,
+	/// Text and glyph bytes in `entries`. Promotions count as insertions.
+	bytes:          usize,
 	/// Previous generation; hits move back into `entries`.
-	previous: HashMap<u64, SmallVec<[Entry; 1]>>,
+	previous:       HashMap<u64, SmallVec<[Entry; 1]>>,
+	/// Payload still owned by the previous generation.
+	previous_bytes: usize,
 	/// Reused input buffer.
-	buffer:   Option<UnicodeBuffer>,
+	buffer:         Option<UnicodeBuffer>,
 	/// Backend advances by (instance, size bits).
-	advances: HashMap<(u32, u32), Advances>,
+	advances:       SizeCache<Advances>,
 	/// Shape plans by (instance, script, shaping mode).
-	plans:    HashMap<(u32, Option<harfrust::Script>, Shaping), ShapePlan>,
+	plans:          HashMap<(u32, Option<harfrust::Script>, Shaping), ShapePlan>,
 	/// Whether each face's lookups never involve the space glyph, by face
 	/// ([`crate::spaces::isolated`]): its runs shape word by word.
-	isolated: HashMap<u32, bool>,
+	isolated:       HashMap<u32, bool>,
+
+	/// Writable glyph storage for paragraph layout.
+	pub(crate) scratch: Vec<ShapedGlyph>,
+	/// Fallback chain reused across paragraphs.
+	pub(crate) chain:   Vec<crate::fonts::Resolved>,
+	/// Processed byte boundaries needed only while preparing a paragraph.
+	pub(crate) starts:  Vec<u32>,
 }
 
 impl ShapeCache {
-	/// Adds `entry` to the current generation, retiring it to `previous` at half
-	/// capacity.
+	/// Adds `entry`, retiring the current generation at either limit.
 	fn insert(&mut self, hash: u64, entry: Entry) {
-		if self.len >= MAX_ENTRIES / 2 {
+		let bytes = entry.payload();
+		if self.len >= MAX_ENTRIES / 2 || self.bytes + bytes > MAX_PAYLOAD / 2 {
 			self.previous = std::mem::take(&mut self.entries);
+			self.previous_bytes = self.bytes;
 			self.len = 0;
+			self.bytes = 0;
+		}
+		if self.previous_bytes + self.bytes + bytes > MAX_PAYLOAD {
+			self.previous.clear();
+			self.previous_bytes = 0;
 		}
 		self.entries.entry(hash).or_default().push(entry);
 		self.len += 1;
+		self.bytes += bytes;
+	}
+
+	/// Visit a hit in place. Only a miss returns a hash for insertion, so
+	/// the text is hashed once even when the caller needs writable glyphs.
+	fn lookup(
+		&mut self,
+		font: u32,
+		size: f32,
+		mode: Shaping,
+		text: &str,
+		hit: impl FnOnce(&[ShapedGlyph]),
+	) -> Option<u64> {
+		let hash = {
+			let mut hasher = stencil_hash::hasher();
+			text.hash(&mut hasher);
+			font.hash(&mut hasher);
+			size.to_bits().hash(&mut hasher);
+			mode.hash(&mut hasher);
+			hasher.finish()
+		};
+		let matches = |e: &Entry| {
+			e.font == font && e.size == size.to_bits() && e.mode == mode && &*e.text == text
+		};
+		if let Some(entry) = self
+			.entries
+			.get(&hash)
+			.and_then(|entries| entries.iter().find(|e| matches(e)))
+		{
+			hit(&entry.glyphs);
+			return None;
+		}
+		if let Some(entries) = self.previous.get_mut(&hash)
+			&& let Some(at) = entries.iter().position(matches)
+		{
+			let entry = entries.swap_remove(at);
+			self.previous_bytes -= entry.payload();
+			if entries.is_empty() {
+				self.previous.remove(&hash);
+			}
+			hit(&entry.glyphs);
+			self.insert(hash, entry);
+			return None;
+		}
+		Some(hash)
 	}
 }
 
@@ -171,49 +247,61 @@ impl FontSystem {
 			}
 			return;
 		}
-		let hash = {
-			let mut hasher = stencil_hash::hasher();
-			text.hash(&mut hasher);
-			font.hash(&mut hasher);
-			size.to_bits().hash(&mut hasher);
-			mode.hash(&mut hasher);
-			hasher.finish()
-		};
-		let matches = |e: &Entry| {
-			e.font == font && e.size == size.to_bits() && e.mode == mode && &*e.text == text
-		};
-		if let Some(entry) = self
+		if let Some(hash) = self
 			.shaping
-			.entries
-			.get(&hash)
-			.and_then(|entries| entries.iter().find(|e| matches(e)))
+			.lookup(font, size, mode, text, |glyphs| out.extend_from_slice(glyphs))
 		{
-			out.extend_from_slice(&entry.glyphs);
-			return;
+			self.shape_miss(hash, font, size, mode, text, out);
 		}
-		if let Some(entries) = self.shaping.previous.get_mut(&hash)
-			&& let Some(at) = entries.iter().position(matches)
-		{
-			let entry = entries.swap_remove(at);
-			if entries.is_empty() {
-				self.shaping.previous.remove(&hash);
-			}
-			out.extend_from_slice(&entry.glyphs);
-			self.shaping.insert(hash, entry);
-			return;
+	}
+
+	/// Horizontal layout can consume cached glyphs directly. Only misses and
+	/// zero-size shaping need a writable buffer.
+	pub(crate) fn with_horizontal_glyphs(
+		&mut self,
+		font: u32,
+		size: f32,
+		mode: Shaping,
+		text: &str,
+		scratch: &mut Vec<ShapedGlyph>,
+		mut consume: impl FnMut(&[ShapedGlyph]),
+	) {
+		scratch.clear();
+		if size > 0.0 {
+			let Some(hash) = self.shaping.lookup(font, size, mode, text, &mut consume) else {
+				return;
+			};
+			self.shape_miss(hash, font, size, mode, text, scratch);
+		} else {
+			self.shape(font, size, mode, text, scratch);
 		}
+		consume(scratch);
+	}
+
+	fn shape_miss(
+		&mut self,
+		hash: u64,
+		font: u32,
+		size: f32,
+		mode: Shaping,
+		text: &str,
+		out: &mut Vec<ShapedGlyph>,
+	) {
 		if self.shape_words(font, size, mode, text, out) {
 			return;
 		}
 		let start = out.len();
 		self.shape_with_context(font, size, mode, text, ("", ""), out);
-		self.shaping.insert(hash, Entry {
-			text: text.into(),
-			font,
-			size: size.to_bits(),
-			mode,
-			glyphs: out[start..].into(),
-		});
+		let glyphs = &out[start..];
+		if text.len() + std::mem::size_of_val(glyphs) <= MAX_PAYLOAD {
+			self.shaping.insert(hash, Entry {
+				text: text.into(),
+				font,
+				size: size.to_bits(),
+				mode,
+				glyphs: glyphs.into(),
+			});
+		}
 	}
 
 	/// Appends the glyphs of `text` shaped a word at a time, each word with the
@@ -266,6 +354,9 @@ impl FontSystem {
 		if !isolated {
 			return false;
 		}
+		// Reserve once for the assembled Latin run, not for cache hits that
+		// layout can read directly or for each word as it is appended.
+		out.reserve(text.len().min(1024));
 		for word in words {
 			let at = out.len();
 			self.shape(font, size, mode, &text[word.clone()], out);
@@ -440,19 +531,16 @@ impl FontSystem {
 		let key = (font, size.to_bits());
 		let Shaping { flags, ligatures } = mode;
 		let vertical = flags & TOP_TO_BOTTOM != 0;
-		let mut advances = if flags & FONT_UNITS != 0 {
+		let instance = &self.fonts[font as usize];
+		let advances = if flags & FONT_UNITS != 0 {
 			None
 		} else {
-			self.shaping.advances.remove(&key).or_else(|| {
-				let instance = &self.fonts[font as usize];
+			self.shaping.advances.get_or_insert_with(key, || {
 				Advances::new(&mut self.faces[instance.face as usize], instance, size)
 			})
 		};
-		let instance = &self.fonts[font as usize];
 		let face = &self.faces[instance.face as usize];
-		let mut funcs = advances
-			.as_mut()
-			.map(|advances| advances.funcs(face, instance));
+		let mut funcs = advances.map(|advances| advances.funcs(face, instance));
 		let font_ref = match harfrust::FontRef::from_index(&face.data, face.index) {
 			Ok(font_ref) => font_ref,
 			Err(error) => {
@@ -545,9 +633,8 @@ impl FontSystem {
 					y_offset: -px(pos.y_offset),
 				}),
 		);
-		self.shaping.buffer = Some(glyphs.clear());
-		if let Some(advances) = advances {
-			self.shaping.advances.insert(key, advances);
+		if text.len() <= MAX_BUFFER_LEN && glyphs.glyph_infos().len() <= MAX_BUFFER_LEN {
+			self.shaping.buffer = Some(glyphs.clear());
 		}
 	}
 }
@@ -577,7 +664,7 @@ pub fn upright_cluster(cluster: &str, before: &str) -> bool {
 #[cfg(test)]
 mod tests {
 	use super::{ShapedGlyph, Shaping};
-	use crate::fonts::{Family, FontSystem, TextStyle};
+	use crate::fonts::{Family, FontSystem, MAX_SIZES, TextStyle};
 
 	/// `fonts` with the test font `file` as the family `Test`, and its
 	/// instance at 15 px.
@@ -607,6 +694,39 @@ mod tests {
 				(g.glyph, g.cluster, g.advance.to_bits(), g.x_offset.to_bits(), g.y_offset.to_bits())
 			})
 			.collect()
+	}
+
+	#[test]
+	fn hot_advances_survive_font_size_animation() {
+		let (mut fonts, font) = font("GeistVariable.ttf");
+		let mode = Shaping::new(&TextStyle::default());
+		let mut out = Vec::new();
+		let hot = 15.125_f32;
+		let cold = 17.5_f32;
+		let shape = |fonts: &mut FontSystem, size, out: &mut Vec<ShapedGlyph>| {
+			out.clear();
+			// Bypass the shaping-result cache to exercise backend advances.
+			fonts.shape_with_context(font, size, mode, "AV fi", ("", ""), out);
+		};
+		shape(&mut fonts, hot, &mut out);
+		let expected = bits(&out);
+		shape(&mut fonts, cold, &mut out);
+		for i in 0..MAX_SIZES * 3 {
+			shape(&mut fonts, 20.0 + i as f32 / 32.0, &mut out);
+			assert!(fonts.shaping.advances.len() <= MAX_SIZES);
+			if i % 32 == 0 {
+				assert!(fonts.shaping.advances.contains_key((font, hot.to_bits())));
+				shape(&mut fonts, hot, &mut out);
+				assert_eq!(bits(&out), expected);
+			}
+		}
+		assert!(!fonts.shaping.advances.contains_key((font, cold.to_bits())));
+
+		// Shaping with font-unit advances does not cache backend advances.
+		let before = fonts.shaping.advances.len();
+		out.clear();
+		fonts.shape_with_context(font, 12.0, mode.upright(), "A", ("", ""), &mut out);
+		assert_eq!(fonts.shaping.advances.len(), before);
 	}
 
 	#[test]

@@ -57,7 +57,6 @@
 	}
 }
 
-
 /* The shell command segment never shrinks in inline tool previews: its own `preview` clamp
    (shell.rs fit) bounds it, below its first-line controls; long lines wrap as the plain
    command's did. */
@@ -166,6 +165,13 @@
 		padding: 6px 0;
 		user-select: text;
 		-webkit-user-select: text;
+		/* where main and layer share a host (a screen surface's pane cover): main's own z-indexes
+		   (code heads, doc text) stay inside it, under the layer's dialogs */
+		isolation: isolate;
+	}
+	/* an inline surface's main is one block among the pane's blocks, which share their z-indexes */
+	.tv-block > .sf-main {
+		isolation: auto;
 	}
 	/* main filling its first window a few blocks a frame (view.rs `Filling`): laid out, measured,
 	   unseen until the window is whole, then faded in */
@@ -264,7 +270,11 @@
 	   kinds that scroll their bound (`.scroll`) show the rest by scrolling */
 	:where(.sf-region:not([data-surface^='omp.'])) .sf-clip.sf-clipped:not(.scroll) {
 		mask-image: linear-gradient(180deg, #000 calc(100% - 2.2 * var(--sf-lh)), transparent);
-		-webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 2.2 * var(--sf-lh)), transparent);
+		-webkit-mask-image: linear-gradient(
+			180deg,
+			#000 calc(100% - 2.2 * var(--sf-lh)),
+			transparent
+		);
 	}
 	.sf-hit {
 		box-shadow:
@@ -526,12 +536,8 @@
 	}
 	/* a misspelled word: dots like the text fields' spelling marks (2px every 3px, in `--bad`) along its foot */
 	.sf-t-typo {
-		background: radial-gradient(
-				circle,
-				var(--bad) 0 0.9px,
-				transparent 1.1px
-			)
-			left bottom/3px 2px repeat-x;
+		background: radial-gradient(circle, var(--bad) 0 0.9px, transparent 1.1px) left bottom/3px 2px
+			repeat-x;
 	}
 	/* Nerd Font icon glyphs: the Nerd-patched mono face at icon metrics */
 	.sf-t-icon {
@@ -633,7 +639,6 @@
 		background-position: 0% 0;
 	}
 }
-
 
 /* ---------- text */
 @scope (.sf-region) {
@@ -1007,7 +1012,11 @@
 		overflow: hidden;
 		max-height: var(--sf-clamp);
 		mask-image: linear-gradient(180deg, #000 calc(100% - 2.2 * var(--sf-lh)), transparent);
-		-webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 2.2 * var(--sf-lh)), transparent);
+		-webkit-mask-image: linear-gradient(
+			180deg,
+			#000 calc(100% - 2.2 * var(--sf-lh)),
+			transparent
+		);
 	}
 	/* children keep their full height, so a refit measures what the clamp hides (layout::content_height) */
 	.sf-card.clamped > .sf-card-body > * {
@@ -1528,7 +1537,6 @@
 	}
 }
 
-
 /* Hidden copies hold every animation, including program rows and inline SVG
    gradient stops. Override program sheets and ordinary inline animation styles. */
 @scope (.sf-paused) {
@@ -1600,12 +1608,14 @@
 		animation-delay: -60s !important;
 	}
 	/* under a sheet (view.rs): every animation holds its frame until the sheet goes, so nothing
-	   under the dim and blur asks for frames; a block arriving meanwhile mounts `.sf-back`
-	   (blocks.rs), its arrival over instead of held at its invisible first frame */
+	   under the dim and blur asks for frames. Starting over, the held frame is the end, not the
+	   invisible first one: whatever arrives or joins a work run meanwhile (a streaming reply)
+	   shows as arrived */
 	.sf-covered *,
 	.sf-covered ::before,
 	.sf-covered ::after {
 		animation-play-state: paused !important;
+		animation-delay: -60s !important;
 	}
 	.sf-covered .sf-spindle {
 		--sf-spindle: still;
@@ -1683,6 +1693,10 @@
 	}
 	.sf-region .md a:hover {
 		text-decoration-color: var(--sf-link);
+	}
+	/* a link the program claims acts in place rather than leaving */
+	.sf-region .md a[data-claimed] {
+		--sf-link: var(--tk-link-claimed, var(--omp-mdLink, var(--accent-ink)));
 	}
 	.sf-region .md :not(pre) > code {
 		color: var(--omp-mdCode, var(--t1));

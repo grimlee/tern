@@ -396,6 +396,9 @@ fn draw(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted, pass: Pass) {
 	ui.toggle_class(el, "ph", sheet);
 	let strip = cx.env.phone && matches!(anchor, Anchor::Caret(_));
 	ui.toggle_class(el, "ph-strip", strip);
+	// A suggestion continues the current input, including a slash command
+	// that hands the keyboard straight to a searchable picker.
+	ui.set_attr(el, "data-preserve-focus", strip);
 	if !strip {
 		ui.remove_class(el, "ph-all");
 	}

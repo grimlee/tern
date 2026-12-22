@@ -746,11 +746,13 @@ fn each_focus_op_onto_no_field_ends_typing_even_when_the_focus_stays_empty() {
 		json!([
 			["add", "ed", "s1", null, {"id": "ed", "k": "editor", "p": {"text": ""}}],
 			["add", "q", "s1", null, {"id": "q", "k": "input", "p": {"text": ""}}],
+			["add", "code", "s1", null, {"id": "code", "k": "otp"}],
 			["add", "t", "s1", null, {"id": "t", "k": "text", "p": {"text": "hi"}}],
 			["focus", "ed"]
 		]),
 	);
 	assert_eq!(frame(&mut s, json!([["focus", "q"]])), start, "a field keeps typing");
+	assert_eq!(frame(&mut s, json!([["focus", "code"]])), start, "a code keeps typing");
 	assert_eq!(frame(&mut s, json!([["focus", null]])), start + 1);
 	assert_eq!(doc_of(&s).focus(), None);
 	assert_eq!(frame(&mut s, json!([["focus", null]])), start + 2, "already empty: ends it again");
@@ -907,7 +909,9 @@ fn hello_is_answered_only_when_enabled_and_for_version_one() {
 			"jobs",
 			"inline",
 			"hold",
-			"hibernate"
+			"hibernate",
+			"links",
+			"picker-tap"
 		])
 	);
 	let kinds = reply["kinds"].as_array().expect("the kinds");
@@ -940,6 +944,14 @@ fn hello_is_answered_only_when_enabled_and_for_version_one() {
 	let features = replies[0].1["features"].as_array().expect("the features");
 	assert!(!features.contains(&json!("inline")), "{features:?}");
 	assert!(features.contains(&json!("jobs")), "only the stand-in goes");
+	// Nor claimed links while a view that would draw them as their text
+	// shows the screen.
+	s.set_surface_blind(SurfaceBlind { links: true, ..SurfaceBlind::default() });
+	s.feed(&hello);
+	let replies = messages(&s.take_replies());
+	let features = replies[0].1["features"].as_array().expect("the features");
+	assert!(!features.contains(&json!("links")), "{features:?}");
+	assert!(features.contains(&json!("inline")), "only the claimed links go");
 }
 
 #[test]

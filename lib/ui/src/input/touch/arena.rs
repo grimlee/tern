@@ -36,15 +36,23 @@ impl Lane {
 	}
 }
 
+/// An independent interaction target, including one inside a field's label.
+pub(in crate::input) fn is_control(doc: &Document, n: NodeId) -> bool {
+	let tag = doc.node(n).tag();
+	matches!(tag, Some(Tag::Button | Tag::Input | Tag::Textarea))
+		|| (tag == Some(Tag::A) && doc.attr(n, "href").is_some())
+		|| doc.attr(n, "data-gesture-drag").is_some()
+		|| doc.attr(n, "role").and_then(|v| v.text()).is_some_and(|s| {
+			matches!(
+				s.as_ref(),
+				"button" | "slider" | "checkbox" | "radio" | "switch" | "option" | "link"
+			)
+		})
+}
+
 pub(super) fn owner(doc: &Document, target: NodeId) -> Option<NodeId> {
-	doc.inclusive_ancestors(target).find(|&n| {
-		matches!(doc.node(n).tag(), Some(Tag::Button | Tag::Input | Tag::Textarea))
-			|| (doc.node(n).tag() == Some(Tag::A) && doc.attr(n, "href").is_some())
-			|| doc.attr(n, "data-gesture-drag").is_some()
-			|| doc.attr(n, "role").and_then(|v| v.text()).is_some_and(|s| {
-				matches!(s.as_ref(), "button" | "slider" | "checkbox" | "switch" | "option" | "link")
-			})
-	})
+	doc.inclusive_ancestors(target)
+		.find(|&n| is_control(doc, n))
 }
 
 fn separate(doc: &Document, hit: Option<NodeId>, p: PointerInput) -> bool {

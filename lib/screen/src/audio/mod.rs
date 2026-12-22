@@ -27,8 +27,8 @@ use crate::{
 
 const CHANNELS: usize = AUDIO_CHANNELS as usize;
 const PACKET_SAMPLES: usize = AUDIO_FRAME * CHANNELS;
-/// Keep at most 120 ms of unencoded sound if the encoder falls behind.
-const BUFFER_SAMPLES: usize = 6 * PACKET_SAMPLES;
+/// Keep at most 200 ms of unencoded sound if the encoder falls behind.
+const BUFFER_SAMPLES: usize = 10 * PACKET_SAMPLES;
 /// One Opus frame's payload (up to 1275 bytes) plus its TOC byte.
 const PACKET_BYTES: usize = 1276;
 
@@ -157,7 +157,10 @@ impl Stream {
 			.and_then(|s| s.get("XDG_RUNTIME_DIR"))
 			.map(PathBuf::from);
 		let worker = shared.clone();
-		let thread = Builder::new("stencil-screen-audio", Qos::User).spawn(move || {
+		// Above the pool that encodes tiles, which takes every core in a
+		// full-motion frame.
+		let thread = Builder::new("stencil-screen-audio", Qos::Interactive).spawn(move || {
+			let _priority = stencil_thread::audio();
 			let result = encode(runtime_dir.as_deref(), &worker, &ready, &mut history, &mut emit);
 			if let Err(failure) = result
 				&& worker.bitrate.swap(0, Ordering::Relaxed) != 0

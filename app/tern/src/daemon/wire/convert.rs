@@ -533,6 +533,7 @@ impl From<&ClientInfo> for pb::ClientInfo {
 			kind:     client_kind_code(client.kind),
 			since:    client.since,
 			window:   client.window.clone(),
+			controls: client.controls,
 		}
 	}
 }
@@ -547,6 +548,7 @@ impl TryFrom<pb::ClientInfo> for ClientInfo {
 			kind:     client_kind_of(pb.kind)?,
 			since:    pb.since,
 			window:   pb.window,
+			controls: pb.controls,
 		})
 	}
 }

@@ -75,7 +75,8 @@ function prop(props: JsonObject, key: string): string {
 
 /** A chart value with its unit: a currency symbol leads it (after any minus sign), units starting with `%`, `×` or `°` attach after it, words follow a space. */
 function chartValue(value: number, unit: string): string {
-   if (['$', '€', '£', '¥'].includes(unit)) return `${value < 0 ? '−' : ''}${unit}${Math.abs(value)}`;
+   if (['$', '€', '£', '¥'].includes(unit))
+      return `${value < 0 ? '−' : ''}${unit}${Math.abs(value)}`;
    return `${value}${unit === '' || /^[%×°]/.test(unit) ? '' : ' '}${unit}`;
 }
 
@@ -94,7 +95,7 @@ function shellLines(p: JsonObject): string[] {
    const presentation = p['presentation'];
    if (!isJsonObject(presentation)) return [];
    const preferences = presentation['preferences'];
-   const view = isJsonObject(preferences) ? preferences['view'] ?? 'pseudo' : 'pseudo';
+   const view = isJsonObject(preferences) ? (preferences['view'] ?? 'pseudo') : 'pseudo';
    const row = (value: JsonObject): string => {
       const failed = new Set<string>();
       let command = '';
@@ -102,8 +103,12 @@ function shellLines(p: JsonObject): string[] {
       let gutter = false;
       let marked = false;
       for (const segment of list(value, 'segments')) {
-         const node = typeof segment['executionNode'] === 'string' ? segment['executionNode'] :
-            typeof segment['node'] === 'string' ? segment['node'] : own;
+         const node =
+            typeof segment['executionNode'] === 'string'
+               ? segment['executionNode']
+               : typeof segment['node'] === 'string'
+                 ? segment['node']
+                 : own;
          if (segment['state'] === 'fail' && (node === undefined || !failed.has(node))) {
             marked = true;
             if (!command && value['state'] === 'fail') gutter = true;
@@ -116,13 +121,19 @@ function shellLines(p: JsonObject): string[] {
          command = command.slice(0, -1);
          if (command.endsWith('\r')) command = command.slice(0, -1);
       }
-      const prefix = gutter || value['state'] === 'fail' && !marked ? '× ' : '';
-      const annotations = list(value, 'annotations').map(watch =>
-         `  ‹${prop(watch, 'name')} = ${prop(watch, 'value')}›`).join('');
+      const prefix = gutter || (value['state'] === 'fail' && !marked) ? '× ' : '';
+      const annotations = list(value, 'annotations')
+         .map(watch => `  ‹${prop(watch, 'name')} = ${prop(watch, 'value')}›`)
+         .join('');
       if (view === 'raw') return prefix + command + annotations;
       const meta = prop(value, 'meta');
-      return prefix + INDENT.repeat(Math.max(0, numProp(value, 'depth') ?? 0)) +
-         command + annotations + (meta ? `  ${meta}` : '');
+      return (
+         prefix +
+         INDENT.repeat(Math.max(0, numProp(value, 'depth') ?? 0)) +
+         command +
+         annotations +
+         (meta ? `  ${meta}` : '')
+      );
    };
    const out = list(presentation, 'rows').map(row);
    const output = prop(presentation, 'output');
@@ -263,12 +274,13 @@ function dateText(value: Json | undefined): string {
 }
 
 /** The numbers of a chart's series entries (bare or `{ value }`), gaps dropped. */
-function chartValues(entries: Json | undefined): number[] {
+function chartValues(entries: Json | undefined, log: boolean): number[] {
    if (!Array.isArray(entries)) return [];
    const out: number[] = [];
    for (const entry of entries) {
       const value = isJsonObject(entry) ? entry['value'] : entry;
-      if (typeof value === 'number') out.push(value);
+      if (typeof value === 'number' && (!log || value > 0))
+         out.push(log ? Math.log10(value) : value);
    }
    return out;
 }
@@ -503,12 +515,17 @@ class Plain {
             const summary = prop(p, 'summary');
             if (summary !== '') return [summary];
             const kind = p['kind'];
-            if (kind === 'line' || kind === 'area') {
+            if (kind === 'line' || kind === 'area' || kind === 'bars') {
+               const log = p['yLog'] === true;
                const series = list(p, 'series').filter(s => Array.isArray(s['values']));
-               if (series.length === 0) return [sparkline(chartValues(p['series']))];
-               return series.map(s =>
-                  [prop(s, 'label'), sparkline(chartValues(s['values']))].filter(Boolean).join(' ')
-               );
+               if (series.length > 0) {
+                  return series.map(s =>
+                     [prop(s, 'label'), sparkline(chartValues(s['values'], log))]
+                        .filter(Boolean)
+                        .join(' ')
+                  );
+               }
+               if (kind !== 'bars' || log) return [sparkline(chartValues(p['series'], log))];
             }
             if (kind === 'donut') {
                const entries = Array.isArray(p['series']) ? p['series'] : [];
@@ -532,9 +549,19 @@ class Plain {
                return list(p, 'points').flatMap(point => {
                   const x = numProp(point, 'x');
                   const y = numProp(point, 'y');
-                  if (x === undefined || y === undefined || !Number.isFinite(x) || !Number.isFinite(y)) return [];
+                  if (
+                     x === undefined ||
+                     y === undefined ||
+                     !Number.isFinite(x) ||
+                     !Number.isFinite(y)
+                  )
+                     return [];
                   if (log && x <= 0) return [];
-                  return [[prop(point, 'label'), chartValue(x, xUnit), chartValue(y, yUnit)].filter(Boolean).join(' ')];
+                  return [
+                     [prop(point, 'label'), chartValue(x, xUnit), chartValue(y, yUnit)]
+                        .filter(Boolean)
+                        .join(' '),
+                  ];
                });
             }
             return [

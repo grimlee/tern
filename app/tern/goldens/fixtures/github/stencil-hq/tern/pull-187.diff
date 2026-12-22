@@ -1,0 +1,18 @@
+diff --git a/tests/fixtures/reviews/a-very-long-test-file-name-that-describes-the-whole-review-scenario-without-shortening-it.test.ts b/tests/fixtures/reviews/a-very-long-test-file-name-that-describes-the-whole-review-scenario-without-shortening-it.test.ts
+index 1111111..2222222 100644
+--- a/tests/fixtures/reviews/a-very-long-test-file-name-that-describes-the-whole-review-scenario-without-shortening-it.test.ts
++++ b/tests/fixtures/reviews/a-very-long-test-file-name-that-describes-the-whole-review-scenario-without-shortening-it.test.ts
+@@ -1 +1,2 @@
+ existing
++added
+diff --git a/tests/fixtures/reviews/short.test.ts b/tests/fixtures/reviews/short.test.ts
+index 1111111..2222222 100644
+--- a/tests/fixtures/reviews/short.test.ts
++++ b/tests/fixtures/reviews/short.test.ts
+@@ -1 +1,2 @@
+ existing
++added
+diff --git a/tests/fixtures/reviews/a-long-name-for-the-old-location-of-this-renamed-review-fixture.test.ts b/tests/fixtures/reviews/renamed.test.ts
+similarity index 100%
+rename from tests/fixtures/reviews/a-long-name-for-the-old-location-of-this-renamed-review-fixture.test.ts
+rename to tests/fixtures/reviews/renamed.test.ts

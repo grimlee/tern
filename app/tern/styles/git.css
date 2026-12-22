@@ -5,277 +5,277 @@
 @layer defaults;
 
 @scope (.gb) {
-/* segmented tracks at the block's compact tier (the diff header's view and side): the kit's outlined group
+	/* segmented tracks at the block's compact tier (the diff header's view and side): the kit's outlined group
    (.seg.mode-seg.sm) in equal segments, a hairline around and between them, the chosen one on a flat plate that
    travels on a spring; a press tints on the pointer's frame, the plate follows on release */
-.gb-surface .kd-seg,
-.gb-surface .kd-sides {
-	position: relative;
-	display: grid;
-	grid-template-columns: repeat(var(--n), 1fr);
-	height: 24px;
-	border-radius: var(--ctl-r-sm);
-	overflow: hidden;
-	box-shadow: inset 0 0 0 1px var(--l2);
-	flex: none;
-	button {
+	.gb-surface .kd-seg,
+	.gb-surface .kd-sides {
 		position: relative;
-		z-index: 1;
-		height: 100%;
-		padding: 0 9px;
-		font-size: 12px;
-		font-weight: 500;
-		color: var(--t3);
-		text-align: center;
-		white-space: nowrap;
-		transition:
-			color 0.15s var(--ease),
-			background-color 0.15s var(--ease);
-		&:hover {
-			color: var(--t2);
-			transition:
-				color 0s,
-				background-color 0s;
-		}
-		&:active {
-			background-color: var(--fill-2);
-			transition: none;
-		}
-		&.on {
-			color: var(--t1);
-			background-color: transparent;
-		}
-	}
-	> button:not(:first-of-type) {
-		box-shadow: inset 1px 0 0 var(--l2);
-	}
-	.mthumb {
-		position: absolute;
-		top: 0;
-		left: 0;
-		clip-path: inset(1px 0);
-		background: var(--fill-2);
-	}
-}
-.gb {
-	position: relative;
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-	font-size: 13px;
-	color: var(--t2);
-	/* the kit's small buttons, at the block's density */
-	.btn.sm {
+		display: grid;
+		grid-template-columns: repeat(var(--n), 1fr);
 		height: 24px;
-		padding: 0 9px;
-		gap: 5px;
 		border-radius: var(--ctl-r-sm);
-		font-size: 12px;
-		.ico {
-			width: 12px;
-			height: 12px;
+		overflow: hidden;
+		box-shadow: inset 0 0 0 1px var(--l2);
+		flex: none;
+		button {
+			position: relative;
+			z-index: 1;
+			height: 100%;
+			padding: 0 9px;
+			font-size: 12px;
+			font-weight: 500;
+			color: var(--t3);
+			text-align: center;
+			white-space: nowrap;
+			transition:
+				color 0.15s var(--ease),
+				background-color 0.15s var(--ease);
+			&:hover {
+				color: var(--t2);
+				transition:
+					color 0s,
+					background-color 0s;
+			}
+			&:active {
+				background-color: var(--fill-2);
+				transition: none;
+			}
+			&.on {
+				color: var(--t1);
+				background-color: transparent;
+			}
+		}
+		> button:not(:first-of-type) {
+			box-shadow: inset 1px 0 0 var(--l2);
+		}
+		.mthumb {
+			position: absolute;
+			top: 0;
+			left: 0;
+			clip-path: inset(1px 0);
+			background: var(--fill-2);
 		}
 	}
-}
-.gb-main {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	display: flex;
-}
-.gb-center {
-	position: relative;
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-}
-.gb-graph {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-}
-.gb-surface {
-	position: absolute;
-	inset: 0;
-	z-index: 20;
-	display: none;
-	background: var(--bg-3);
-}
-/* The block follows the font size (view/zoom.rs) through its parts, not
+	.gb {
+		position: relative;
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		font-size: 13px;
+		color: var(--t2);
+		/* the kit's small buttons, at the block's density */
+		.btn.sm {
+			height: 24px;
+			padding: 0 9px;
+			gap: 5px;
+			border-radius: var(--ctl-r-sm);
+			font-size: 12px;
+			.ico {
+				width: 12px;
+				height: 12px;
+			}
+		}
+	}
+	.gb-main {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		display: flex;
+	}
+	.gb-center {
+		position: relative;
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.gb-graph {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.gb-surface {
+		position: absolute;
+		inset: 0;
+		z-index: 20;
+		display: none;
+		background: var(--bg-3);
+	}
+	/* The block follows the font size (view/zoom.rs) through its parts, not
    .gb itself: the diff's rows and the whole file view are sized by the
    font size already (diff/body.rs --kd-fs, editor.rs), so the surface zooms
    its chrome (git-diff.css), the inspector its sheet (git-inspector.css,
    its dragged width --insp stays window px). */
-.gb-tools,
-.gb-graph,
-.gb-state,
-.gb-swipe {
-	zoom: var(--tn-zoom, 1);
-}
-/* Keep the graph laid out for a back swipe, but don't paint commits
-   through the diff on a translucent window. */
-.gb.surface-open:not(.gb-swiping) .gb-graph {
-	visibility: hidden;
-}
-.gb.surface-open .gb-surface {
-	display: flex;
-	flex-direction: column;
-}
-
-/* a review (view/git/review.rs): the diff fills the center beside its sheet (git-inspector.css .gr), which
-   stays; the graph and toolbar stay out of sight, and an empty side shows its card over the center */
-.gb.review {
 	.gb-tools,
-	.gb-graph {
-		display: none;
+	.gb-graph,
+	.gb-state,
+	.gb-swipe {
+		zoom: var(--tn-zoom, 1);
 	}
-	.gb-surface {
+	/* Keep the graph laid out for a back swipe, but don't paint commits
+   through the diff on a translucent window. */
+	.gb.surface-open:not(.gb-swiping) .gb-graph {
+		visibility: hidden;
+	}
+	.gb.surface-open .gb-surface {
 		display: flex;
 		flex-direction: column;
 	}
-}
-/* a git block glimpsed over the tab while it shows a file (view/git/mod.rs): the diff surface alone, its toolbar out of
+
+	/* a review (view/git/review.rs): the diff fills the center beside its sheet (git-inspector.css .gr), which
+   stays; the graph and toolbar stay out of sight, and an empty side shows its card over the center */
+	.gb.review {
+		.gb-tools,
+		.gb-graph {
+			display: none;
+		}
+		.gb-surface {
+			display: flex;
+			flex-direction: column;
+		}
+	}
+	/* a git block glimpsed over the tab while it shows a file (view/git/mod.rs): the diff surface alone, its toolbar out of
    sight and its inspector closed until the file closes or the glimpse is kept */
-.gb.surface-only .gb-tools {
-	display: none;
-}
-.gr-empty {
-	display: none;
-	.gb.review &.on {
-		position: absolute;
-		inset: 0;
-		z-index: 21;
-		display: grid;
-		place-items: center;
-		background: var(--bg-3);
-		zoom: var(--tn-zoom, 1);
+	.gb.surface-only .gb-tools {
+		display: none;
 	}
-}
+	.gr-empty {
+		display: none;
+		.gb.review &.on {
+			position: absolute;
+			inset: 0;
+			z-index: 21;
+			display: grid;
+			place-items: center;
+			background: var(--bg-3);
+			zoom: var(--tn-zoom, 1);
+		}
+	}
 
-/* loading: skeleton rows at the graph's 24px rhythm under the toolbar (shown after 120ms so a quick
+	/* loading: skeleton rows at the graph's 24px rhythm under the toolbar (shown after 120ms so a quick
    read never flashes them; the path sits in the toolbar's row) */
-.gb.loading {
-	.gb-main {
-		visibility: hidden;
+	.gb.loading {
+		.gb-main {
+			visibility: hidden;
+		}
+		.gb-tools > * {
+			visibility: hidden;
+		}
+		.gb-state {
+			display: block;
+			top: 34px;
+			padding-top: 4px;
+			place-items: initial;
+		}
 	}
-	.gb-tools > * {
-		visibility: hidden;
+	.gb-skel-path {
+		position: absolute;
+		top: -34px;
+		left: 12px;
+		right: 12px;
+		height: 34px;
+		display: flex;
+		align-items: center;
+		font-size: 12px;
+		color: var(--t3);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		-stencil-ellipsis-at: path;
 	}
-	.gb-state {
-		display: block;
-		top: 34px;
-		padding-top: 4px;
-		place-items: initial;
+	.gb-skel {
+		height: 24px;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 0 14px;
+		opacity: 0;
+		animation: gbSkIn 0.2s 0.12s var(--ease) forwards;
+		.sk-dot {
+			width: 8px;
+			height: 8px;
+			border-radius: 50%;
+			flex: none;
+			background: var(--fill-4);
+		}
+		.sk-bar {
+			width: 2px;
+			height: 14px;
+			flex: none;
+			margin-left: 18px;
+			border-radius: 1px;
+			background: var(--l2);
+		}
+		.sk-l,
+		.sk-dot {
+			background: linear-gradient(90deg, var(--l2), var(--l3), var(--l2));
+			background-size: 200% 100%;
+			animation: gbSk 1.6s linear infinite;
+		}
+		.sk-l {
+			height: 9px;
+			border-radius: 5px;
+			width: var(--w, 50%);
+		}
 	}
-}
-.gb-skel-path {
-	position: absolute;
-	top: -34px;
-	left: 12px;
-	right: 12px;
-	height: 34px;
-	display: flex;
-	align-items: center;
-	font-size: 12px;
-	color: var(--t3);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	-stencil-ellipsis-at: path;
-}
-.gb-skel {
-	height: 24px;
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	padding: 0 14px;
-	opacity: 0;
-	animation: gbSkIn 0.2s 0.12s var(--ease) forwards;
-	.sk-dot {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		flex: none;
-		background: var(--fill-4);
+	@keyframes gbSkIn {
+		to {
+			opacity: 1;
+		}
 	}
-	.sk-bar {
-		width: 2px;
-		height: 14px;
-		flex: none;
-		margin-left: 18px;
-		border-radius: 1px;
-		background: var(--l2);
+	@keyframes gbSk {
+		from {
+			background-position: 100% 0;
+		}
+		to {
+			background-position: -100% 0;
+		}
 	}
-	.sk-l,
-	.sk-dot {
-		background: linear-gradient(90deg, var(--l2), var(--l3), var(--l2));
-		background-size: 200% 100%;
-		animation: gbSk 1.6s linear infinite;
-	}
-	.sk-l {
-		height: 9px;
-		border-radius: 5px;
-		width: var(--w, 50%);
-	}
-}
-@keyframes gbSkIn {
-	to {
-		opacity: 1;
-	}
-}
-@keyframes gbSk {
-	from {
-		background-position: 100% 0;
-	}
-	to {
-		background-position: -100% 0;
-	}
-}
 
-/* not a repository: over the hidden graph, but under the pane's grip
+	/* not a repository: over the hidden graph, but under the pane's grip
    (stage.css .tn-grip), which must stay reachable to move or close the
    block */
-.gb-state {
-	display: none;
-	position: absolute;
-	inset: 0;
-	place-items: center;
-	background: var(--bg-3);
-	.gb.stated & {
-		display: grid;
+	.gb-state {
+		display: none;
+		position: absolute;
+		inset: 0;
+		place-items: center;
+		background: var(--bg-3);
+		.gb.stated & {
+			display: grid;
+		}
 	}
-}
-.gb-failed {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 14px;
-}
-.gb.stated .gb-main {
-	visibility: hidden;
-}
-.gb-card {
-	max-width: 420px;
-	padding: 0 24px;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 6px;
-	text-align: center;
-}
-.gb-card-t {
-	font-size: 14px;
-	font-weight: 550;
-	color: var(--t1);
-}
-.gb-card-s {
-	font: 12px var(--sans);
-	color: var(--t3);
-	overflow-wrap: anywhere;
-}
+	.gb-failed {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 14px;
+	}
+	.gb.stated .gb-main {
+		visibility: hidden;
+	}
+	.gb-card {
+		max-width: 420px;
+		padding: 0 24px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 6px;
+		text-align: center;
+	}
+	.gb-card-t {
+		font-size: 14px;
+		font-weight: 550;
+		color: var(--t1);
+	}
+	.gb-card-s {
+		font: 12px var(--sans);
+		color: var(--t3);
+		overflow-wrap: anywhere;
+	}
 }

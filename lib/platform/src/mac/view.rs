@@ -58,7 +58,8 @@ use super::{
 use crate::Tray;
 use crate::{
 	App, Chrome, Cursor, DRect, DSize, DVec2, Decorations, DragData, DragOps, DropOp, EditCommand,
-	Event, FrameTime, Image, Key, Menu, Pointer, PointerButton, Vec2, input::utf16_to_byte,
+	Event, FrameTime, Image, Key, Menu, Modifiers, Pointer, PointerButton, Vec2,
+	input::utf16_to_byte,
 };
 
 /// `NSNotFound` (`NSIntegerMax`) as an `NSUInteger` range location.
@@ -298,6 +299,10 @@ pub struct ViewIvars {
 	marked: RefCell<String>,
 	/// IME selection inside `marked`, in UTF-16 units.
 	marked_selection: Cell<NSRange>,
+	/// What `insertText:` last committed, the caret after it:
+	/// `selectedRange` reports it so, and the press-and-hold
+	/// accent menu names the letter it replaces in it.
+	typed: RefCell<String>,
 	/// Inside `viewWillStartLiveResize` / `viewDidEndLiveResize`.
 	live_resizing: Cell<bool>,
 	/// Entering or in full screen.
@@ -410,6 +415,7 @@ impl ViewIvars {
 			pc_keys: Cell::new(false),
 			marked: RefCell::new(String::new()),
 			marked_selection: Cell::new(NSRange::new(0, 0)),
+			typed: RefCell::new(String::new()),
 			live_resizing: Cell::new(false),
 			fullscreen: Cell::new(false),
 			unzoomed: Cell::new(None),
@@ -765,6 +771,8 @@ define_class!(
 				return;
 			}
 			if !self.passed_equivalent(event) && self.dispatch_ns(event, key_event(event, true)) {
+				// The app moved on from what the input system typed.
+				self.ivars().typed.borrow_mut().clear();
 				return;
 			}
 			// A key a web view left unhandled comes up the responder chain
@@ -1048,9 +1056,27 @@ define_class!(
 		}
 
 		#[unsafe(method(insertText:replacementRange:))]
-		fn insert_text(&self, string: &AnyObject, _replacement: NSRange) {
+		fn insert_text(&self, string: &AnyObject, replacement: NSRange) {
 			let text = ns_text(string);
+			let iv = self.ivars();
+			// A composition's commit replaces the marked text; otherwise the
+			// range is in what was typed before (the press-and-hold accent
+			// menu replacing the `e` typed as the key went down with `é`),
+			// which Backspace takes back as typing would.
+			let replaced = if iv.marked.borrow().is_empty() {
+				input::typed_replaced(&iv.typed.borrow(), replacement)
+			} else {
+				0
+			};
 			self.end_composition();
+			for _ in 0..replaced {
+				self.tap_backspace();
+			}
+			{
+				let mut typed = iv.typed.borrow_mut();
+				typed.clear();
+				typed.push_str(&text);
+			}
 			if !text.is_empty() {
 				self.dispatch(Event::Text(text));
 			}
@@ -1073,6 +1099,7 @@ define_class!(
 				}
 				return;
 			}
+			self.ivars().typed.borrow_mut().clear();
 			let name = selector.name().to_str().ok();
 			let key = self.current_event();
 			let appkit = || {
@@ -1101,6 +1128,8 @@ define_class!(
 		fn set_marked_text(&self, string: &AnyObject, selected: NSRange, _replacement: NSRange) {
 			let text = ns_text(string);
 			let iv = self.ivars();
+			// The marked text is all the input system sees of the field.
+			iv.typed.borrow_mut().clear();
 			if text.is_empty() {
 				iv.marked.borrow_mut().clear();
 				iv.marked_selection.set(NSRange::new(0, 0));
@@ -1137,7 +1166,7 @@ define_class!(
 			if !iv.marked.borrow().is_empty() {
 				iv.marked_selection.get()
 			} else if iv.caret.get().is_some() {
-				NSRange::new(0, 0)
+				NSRange::new(utf16_len(&iv.typed.borrow()), 0)
 			} else {
 				NSRange::new(NOT_FOUND, 0)
 			}
@@ -1934,6 +1963,7 @@ impl StencilView {
 				context.invalidateCharacterCoordinates();
 			}
 		} else if previous.is_some() {
+			iv.typed.borrow_mut().clear();
 			let had_marked = !iv.marked.take().is_empty();
 			iv.marked_selection.set(NSRange::new(0, 0));
 			if had_marked && let Some(context) = context {
@@ -2763,6 +2793,25 @@ impl StencilView {
 			)
 		};
 		self.addTrackingArea(&area);
+	}
+
+	/// A Backspace press and release as the app gets typing one: the key,
+	/// then, unless the app took it, the text system's `deleteBackward:`.
+	fn tap_backspace(&self) {
+		let (code, unshifted) = Key::Backspace.us_physical();
+		let key = |down| Event::Key {
+			key: Key::Backspace,
+			code,
+			unshifted,
+			chars: String::from('\u{7f}'),
+			mods: Modifiers::default(),
+			repeat: false,
+			down,
+		};
+		if !self.dispatch(key(true)) {
+			self.dispatch(Event::Command(EditCommand::DeleteBackward));
+		}
+		self.dispatch(key(false));
 	}
 
 	/// Ends an IME composition before committed text arrives.

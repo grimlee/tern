@@ -396,6 +396,19 @@ pub struct ResolvedFileSettings {
 }
 
 impl FileSettings {
+	/// Automatic math delimiter conversion while typing in Markdown.
+	#[must_use]
+	pub const fn math_input(&self) -> stencil_markdown::edit::rules::MathInput {
+		stencil_markdown::edit::rules::MathInput {
+			enabled:            self.math_input,
+			single_dollar:      self.math_single_dollar,
+			double_dollar:      self.math_double_dollar,
+			backslash_parens:   self.math_backslash_parens,
+			backslash_brackets: self.math_backslash_brackets,
+			standalone_display: self.math_standalone_display,
+		}
+	}
+
 	/// Looks up a per-language override matching `language` or `extension`
 	/// (ASCII case-insensitively).
 	#[must_use]

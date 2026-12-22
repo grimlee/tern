@@ -72,7 +72,6 @@ const PALETTES: [RegExp, RegExp][] = [
 	[/^app\/tern\/styles\/disasm\.css$/, /^--da-/],
 	[/^lib\/devtools\/styles\/[\w-]+\.css$/, /^--(dt|perf|an)-/],
 	[/^app\/tern\/styles\/profiler\.css$/, /^--fl-/],
-	[/^app\/tern\/styles\/carly\.css$/, /^--carly-/],
 	[/^lib\/theme-geist\/styles\/product\.css$/, /^--ink-pen/],
 	[/^lib\/canvas\/styles\/canvas\.css$/, /^--cv-spectrum$/],
 ];

@@ -133,8 +133,8 @@ struct UrlSpan {
 	start:  usize,
 	/// Column the URL ends at (inclusive) on the last row.
 	end:    usize,
-	/// Viewport row the URL ends on.
-	last_y: usize,
+	/// Range row the URL ends on.
+	last_y: i64,
 }
 
 impl Screen {
@@ -147,11 +147,26 @@ impl Screen {
 	/// configured checks [`detect_urls`](Self::detect_urls).
 	#[must_use]
 	pub fn url_at(&self, row: u16, col: u16) -> Option<CellUrl> {
-		let (y, mut x) = (usize::from(row), usize::from(col));
-		if y >= self.rows || x >= self.cols {
+		if usize::from(row) >= self.rows {
 			return None;
 		}
-		let cells = &self.visible_line(y)?.cells();
+		self.url_at_range(self.range_row(usize::from(row)), col)
+	}
+
+	/// Range-row counterpart of [`Screen::url_at`].
+	#[must_use]
+	pub fn url_at_range(&self, row: i64, col: u16) -> Option<CellUrl> {
+		let mut x = usize::from(col);
+		let min = if self.alt_screen() {
+			0
+		} else {
+			-(self.scroll.history.len() as i64)
+		};
+		let max = (self.rows as i64).saturating_sub(1);
+		if row < min || row > max || x >= self.cols {
+			return None;
+		}
+		let cells = &self.line_at_range(row)?.cells();
 		if x > 0
 			&& cells
 				.get(x)
@@ -165,7 +180,7 @@ impl Screen {
 		{
 			return Some(CellUrl { url: url.to_owned(), hyperlink: true });
 		}
-		let (selection, bare) = self.url_selection_at(y, x)?;
+		let (selection, bare) = self.url_selection_at(row, x)?;
 		let text = self.text_for_range(selection, false, false).concat();
 		let url = if bare {
 			format!("{BARE_SCHEME}{text}")
@@ -208,26 +223,35 @@ impl Screen {
 
 	/// The first and last cell of the plain-text URL containing `p`, for a
 	/// word selection to take whole; `None` off a URL or outside the
-	/// viewport.
+	/// kept lines.
 	pub(super) fn url_range_at(&self, p: Point) -> Option<(Point, Point)> {
-		let y = usize::try_from(p.line.checked_sub(self.abs_row(0))?).ok()?;
+		let y = p.line.wrapping_sub(self.scroll.pushed).cast_signed();
+		let min = if self.alt_screen() {
+			0
+		} else {
+			-(self.scroll.history.len() as i64)
+		};
+		let max = (self.rows as i64).saturating_sub(1);
+		if y < min || y > max {
+			return None;
+		}
 		let (selection, _) = self.url_selection_at(y, p.col)?;
 		Some((selection.start, selection.end))
 	}
 
-	/// The cells of the plain-text URL containing viewport cell (`y`, `x`),
+	/// The cells of the plain-text URL containing range cell (`y`, `x`),
 	/// and whether it is written without a scheme.
-	fn url_selection_at(&self, y: usize, x: usize) -> Option<(Selection, bool)> {
+	fn url_selection_at(&self, y: i64, x: usize) -> Option<(Selection, bool)> {
 		let x = if x > 0 && self.row(y)?.is_spacer(x) {
 			x - 1
 		} else {
 			x
 		};
 		let select = |span: UrlSpan| {
-			let start = Point { line: self.abs_row(y), col: span.start };
+			let start = Point { line: self.abs_of_range(y), col: span.start };
 			Selection {
 				start,
-				end: Point { line: self.abs_row(span.last_y), col: span.end },
+				end: Point { line: self.abs_of_range(span.last_y), col: span.end },
 				anchor: start,
 				mode: SelectionMode::Char,
 				rectangle: false,
@@ -247,9 +271,12 @@ impl Screen {
 		self.config.detect_urls
 	}
 
-	/// One viewport row of the scan (see [`Row`]).
-	fn row(&self, y: usize) -> Option<Row<'_>> {
-		let line = self.visible_line(y)?;
+	/// One range row of the scan (see [`Row`]).
+	fn row(&self, y: i64) -> Option<Row<'_>> {
+		if self.alt_screen() && y < 0 {
+			return None;
+		}
+		let line = self.line_at_range(y)?;
 		Some(Row { cells: line.cells(), cols: self.cols, wrapped: line.wrapped })
 	}
 
@@ -314,7 +341,7 @@ impl Screen {
 	}
 
 	/// The URL containing the cell at (`y`, `x`), scanned row by row.
-	fn detect_url(&self, y: usize, x: usize) -> Option<UrlSpan> {
+	fn detect_url(&self, y: i64, x: usize) -> Option<UrlSpan> {
 		let row = self.row(y)?;
 		let start = self.url_start_at(&row, x);
 		if start >= row.cols {
@@ -336,7 +363,7 @@ impl Screen {
 	/// The run of URL characters containing the cell at (`y`, `x`) from where
 	/// it starts like a URL written without a scheme ([`BARE_PREFIXES`]); the
 	/// caller checks what it holds ([`is_bare_url`]).
-	fn detect_bare_url(&self, y: usize, x: usize) -> Option<UrlSpan> {
+	fn detect_bare_url(&self, y: i64, x: usize) -> Option<UrlSpan> {
 		let row = self.row(y)?;
 		if x >= row.cols || row.cols <= MIN_URL_LEN + 3 {
 			return None;
@@ -360,7 +387,7 @@ impl Screen {
 	/// The column a URL written without a scheme and containing `x` starts
 	/// at: the first word start in the URL characters up to `x` that one of
 	/// [`BARE_PREFIXES`] follows.
-	fn bare_url_start_at(&self, y: usize, row: &Row<'_>, x: usize) -> Option<usize> {
+	fn bare_url_start_at(&self, y: i64, row: &Row<'_>, x: usize) -> Option<usize> {
 		if !self.url_char(row.ch(x)) {
 			return None;
 		}
@@ -378,8 +405,8 @@ impl Screen {
 				row.ch(row.prev(col))
 			} else {
 				// The end of the row this one continues.
-				y.checked_sub(1)
-					.and_then(|above| self.row(above))
+				self
+					.row(y - 1)
 					.filter(|above| above.wrapped)
 					.map_or('\0', |above| above.ch(above.prev(above.cols)))
 			};
@@ -639,7 +666,7 @@ impl Screen {
 	/// for a URL stopped by a blank row.
 	fn extend_url(
 		&self,
-		y: usize,
+		y: i64,
 		row: &Row<'_>,
 		start: usize,
 		end: usize,

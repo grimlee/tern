@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 use stencil_lsp::{LspConfig, ServerOverride};
 use stencil_settings::settings;
 
+/// The longest idle timeout Settings and `settings.json` keep, in seconds.
+pub const MAX_IDLE_TIMEOUT_SECS: u32 = 60 * 60;
+
 /// Language Server Protocol (LSP) preferences.
 #[settings]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +33,9 @@ pub struct LspSettings {
 	/// Show signature help while typing function call arguments when LSP is
 	/// enabled.
 	pub signature_help:  bool = true,
+	/// Seconds to keep a language server running after its last file or plugin
+	/// query closes (0 stops it immediately).
+	pub idle_timeout_secs: u32 = 60,
 	/// Quick custom server command overrides editable in Settings
 	/// (semicolon-separated `lang=command [args...]`, e.g. `rust=rust-analyzer;
 	/// python=basedpyright-langserver --stdio`).
@@ -39,6 +45,11 @@ pub struct LspSettings {
 }
 
 impl LspSettings {
+	/// Keeps the idle timeout at most [`MAX_IDLE_TIMEOUT_SECS`].
+	pub fn clamp(&mut self) {
+		self.idle_timeout_secs = self.idle_timeout_secs.min(MAX_IDLE_TIMEOUT_SECS);
+	}
+
 	/// Converts user preferences into the wire [`LspConfig`] sent to file hubs.
 	#[must_use]
 	pub fn to_lsp_config(&self) -> LspConfig {
@@ -68,6 +79,7 @@ impl LspSettings {
 			completion: self.completion,
 			diagnostics: self.diagnostics,
 			signature_help: self.signature_help,
+			idle_timeout_secs: u64::from(self.idle_timeout_secs),
 			servers,
 		}
 	}

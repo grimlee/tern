@@ -131,7 +131,7 @@ impl Reply {
 /// The providers Tern knows, one per resource. A declaration naming anything
 /// else is ignored.
 pub const PROVIDERS: &[&str] =
-	&["board", "clipboard", "db", "files", "git", "procs", "session", "settings"];
+	&["board", "clipboard", "db", "files", "git", "lsp", "procs", "session", "settings", "tools"];
 
 /// The settings a `settings` lease reads and, with `settings.write` and a
 /// gesture, changes: the viewer's own appearance, nothing that reaches
@@ -141,7 +141,11 @@ pub const SETTINGS: &[&str] =
 
 /// Providers whose writes a package may ask for as `<name>.write`; the rest
 /// only read (`clipboard` only writes, always under a gesture).
-pub const WRITABLE: &[&str] = &["board", "files", "git", "settings"];
+pub const WRITABLE: &[&str] = &["board", "files", "git", "settings", "tools"];
+
+/// Capabilities that belong to a package's window entry (`tern.tools`) and
+/// cannot be declared on a restricted `[ui.<name>]` entry.
+pub const WINDOW_ONLY: &[&str] = &["tools"];
 
 /// The user's approvals by [`approval_key`]: the capability names each UI
 /// entry may reach. Host settings (`plugin_grants`) hold them.
@@ -159,6 +163,13 @@ pub fn known(name: &str) -> bool {
 		Some(base) => WRITABLE.contains(&base),
 		None => PROVIDERS.contains(&name),
 	}
+}
+
+/// Whether `name` is valid only at top-level `capabilities` (a window entry),
+/// not on a restricted `[ui.<name>]` bundle.
+pub fn window_only(name: &str) -> bool {
+	let base = name.strip_suffix(".write").unwrap_or(name);
+	WINDOW_ONLY.contains(&base)
 }
 
 /// The names an entry may reach: what it declared, Tern provides and the
@@ -367,6 +378,13 @@ mod tests {
 		assert_eq!(authorize(&declared, &approved), names(&["git"]));
 		let approved = names(&["git", "board", "board.write"]);
 		assert_eq!(authorize(&declared, &approved), names(&["board", "board.write", "git"]));
+		let tools_declared = names(&["tools", "tools.write"]);
+		assert!(authorize(&tools_declared, &names(&["tools.write"])).is_empty());
+		assert_eq!(authorize(&tools_declared, &names(&["tools"])), names(&["tools"]));
+		assert_eq!(
+			authorize(&tools_declared, &names(&["tools", "tools.write"])),
+			names(&["tools", "tools.write"])
+		);
 	}
 
 	#[test]

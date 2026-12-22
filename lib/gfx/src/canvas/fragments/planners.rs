@@ -18,8 +18,6 @@ pub(in crate::canvas) struct Job {
 	pub(in crate::canvas) views:    FragViews,
 	/// The device the batch records for.
 	pub(in crate::canvas) device:   gpu::Device,
-	/// Start timestamp for the first batch, if not yet written.
-	pub(in crate::canvas) stamp:    Option<Stamp>,
 	/// Where the batch's recorders encode their passes: matching the frame's
 	/// encoding lets Metal fuse worker passes into the frame's one command
 	/// buffer.
@@ -291,18 +289,15 @@ impl Job {
 	/// recorder so a panicking canvas can be dropped on its own. The
 	/// shared state and published views are dropped before this returns.
 	fn run(self, encoding: Encoding) -> Done {
-		let Self { slot, mut tasks, sh, views, device, mut stamp, .. } = self;
+		let Self { slot, mut tasks, sh, views, device, .. } = self;
 		let none = FragViews::default();
 		let mut access = Access::Read(&sh);
 		for Task { id, frag, recording, encoded } in &mut tasks {
 			let views = if frag.hoists { &none } else { &views };
 			let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-				frag.render_alone(&mut access, &device, views, *id, recording, encoding, stamp.as_ref())
+				frag.render_alone(&mut access, &device, views, *id, recording, encoding)
 			}));
 			if let Ok(result) = result {
-				if result.2 {
-					stamp = None;
-				}
 				*encoded = Some(result);
 			}
 		}

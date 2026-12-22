@@ -14,6 +14,13 @@
 //! crop never leaves the picture and is never smaller than [`MIN_CROP`].
 //! Everything happens in the image's own (rotated) coordinates.
 //!
+//! A picture the host holds ([`begin_held`]: Tern's image annotator, whose
+//! result is the box) never moves: a drag in the box or on the picture
+//! moves the box over it instead ([`slid`]), and the handles reach past the
+//! picture as far as the camera's frame ([`Core::frame`]) shows, the box
+//! always keeping [`MIN_CROP`] of it. What the box holds past the picture
+//! is bare page.
+//!
 //! [`reset`] shows the whole picture again about the same center at the
 //! same scale.
 
@@ -36,6 +43,9 @@ pub const DIM: f32 = 0.3;
 /// Extra reach around the drawn crop handles (view px), mouse and touch.
 const SLOP: f64 = 4.0;
 const SLOP_TOUCH: f64 = 10.0;
+/// How far past the picture a box still counts as inside it (local units):
+/// float error from cropping it ([`framed`]).
+const INSIDE: f64 = 1e-6;
 
 /// What a press in crop mode took hold of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -171,9 +181,13 @@ pub fn reset(core: &mut Core) -> bool {
 		return false;
 	};
 	let f = full(image, natural);
-	let center = DVec2::new(image.w, image.h) * 0.5;
-	let b = DRect::from_center_size(center, f.size());
-	let next = framed(shape, natural, b, b);
+	// A held picture stays put; another keeps the box's center.
+	let whole = if core.crop_held {
+		f
+	} else {
+		DRect::from_center_size(DVec2::new(image.w, image.h) * 0.5, f.size())
+	};
+	let next = framed(shape, natural, whole, whole);
 	core.mark();
 	core.commit(Change::from(Op::Put(next)));
 	core.mark();
@@ -181,7 +195,8 @@ pub fn reset(core: &mut Core) -> bool {
 }
 
 /// Moves the cropped image's picture by `delta` page units under its crop
-/// box (arrow keys in crop mode); whether crop mode is on.
+/// box (a held picture's box over it: [`slid`]), the arrow keys in crop
+/// mode; whether crop mode is on.
 pub fn nudge(core: &mut Core, delta: DVec2) -> bool {
 	let Some(id) = core.cropping else {
 		return false;
@@ -191,7 +206,12 @@ pub fn nudge(core: &mut Core, delta: DVec2) -> bool {
 	};
 	let local = core.doc.transform(id).inverse().transform_vector2(delta);
 	let b = DRect::new(0.0, 0.0, image.w, image.h);
-	let next = framed(shape, natural, panned(full(image, natural), b, local), b);
+	let f = full(image, natural);
+	let next = if core.crop_held {
+		framed(shape, natural, f, slid(b, f, room(core, shape, f, b), local))
+	} else {
+		framed(shape, natural, panned(f, b, local), b)
+	};
 	if next != *shape {
 		core.commit(Change::from(Op::Put(next)));
 	}
@@ -206,25 +226,54 @@ fn panned(full: DRect, b: DRect, d: DVec2) -> DRect {
 	DRect::from_origin_size(at, full.size())
 }
 
-/// Crop box `b` resized inside the picture at `full` by handle `uv` (box
-/// coordinates of [`HANDLE_UV`]) dragged to local point `q`: the opposite
-/// side stays (with `alt` the center), `shift` keeps the proportions, and
-/// no side gets shorter than [`MIN_CROP`] (or the picture).
-fn resized(b: DRect, full: DRect, uv: DVec2, q: DVec2, shift: bool, alt: bool) -> DRect {
+/// Where the crop box of `shape` (its whole picture at local rect `full`,
+/// its box at `b`) may reach, local: the picture, or for a held one
+/// ([`begin_held`]) also what the camera's frame shows.
+fn room(core: &Core, shape: &Shape, full: DRect, b: DRect) -> DRect {
+	let Some(frame) = core.frame.filter(|_| core.crop_held) else {
+		return full;
+	};
+	let to_local = core.doc.transform(shape.id).inverse();
+	frame.area.transform(&to_local).union(&full).union(&b)
+}
+
+/// Crop box `b` resized within `room` by handle `uv` (box coordinates of
+/// [`HANDLE_UV`]) dragged to local point `q`: the opposite side stays (with
+/// `alt` the center), `shift` keeps the proportions, and the box keeps at
+/// least [`MIN_CROP`] (or all) of the picture at `full` across each axis.
+fn resized(
+	b: DRect,
+	full: DRect,
+	room: DRect,
+	uv: DVec2,
+	q: DVec2,
+	shift: bool,
+	alt: bool,
+) -> DRect {
 	let size = DVec2::from(b.size());
-	let (lo, hi, c) = (full.origin(), full.max(), b.center());
+	let (lo, hi, c) = (room.origin(), room.max(), b.center());
+	let (p0, p1) = (full.origin(), full.max());
 	let moves = [uv.x != 0.5, uv.y != 0.5];
 	let mut want = size;
-	let mut room = size;
+	let mut most = size;
 	let mut floor = size;
 	for (i, &moving) in moves.iter().enumerate() {
-		floor[i] = MIN_CROP.min(hi[i] - lo[i]);
+		let keep = MIN_CROP.min(p1[i] - p0[i]);
 		let centered = 2.0 * (c[i] - lo[i]).min(hi[i] - c[i]);
-		(want[i], room[i]) = match (moving, alt, uv[i] == 1.0) {
-			(false, ..) => (size[i], centered),
-			(true, true, end) => (2.0 * if end { q[i] - c[i] } else { c[i] - q[i] }, centered),
-			(true, false, true) => (q[i] - b.origin()[i], hi[i] - b.origin()[i]),
-			(true, false, false) => (b.max()[i] - q[i], b.max()[i] - lo[i]),
+		// About the center, each side stays `keep` short of the picture's far
+		// edge.
+		let around = keep
+			.max(2.0 * (c[i] - p1[i] + keep))
+			.max(2.0 * (p0[i] + keep - c[i]));
+		(want[i], most[i], floor[i]) = match (moving, alt, uv[i] == 1.0) {
+			(false, ..) => (size[i], centered, around),
+			(true, true, end) => (2.0 * if end { q[i] - c[i] } else { c[i] - q[i] }, centered, around),
+			(true, false, true) => {
+				(q[i] - b.origin()[i], hi[i] - b.origin()[i], (p0[i] - b.origin()[i]).max(0.0) + keep)
+			},
+			(true, false, false) => {
+				(b.max()[i] - q[i], b.max()[i] - lo[i], (b.max()[i] - p1[i]).max(0.0) + keep)
+			},
 		};
 	}
 	let ext = if shift {
@@ -233,18 +282,18 @@ fn resized(b: DRect, full: DRect, uv: DVec2, q: DVec2, shift: bool, alt: bool) -
 			[true, false] => want.x / size.x,
 			_ => want.y / size.y,
 		};
-		let most = (room.x / size.x).min(room.y / size.y);
+		let top = (most.x / size.x).min(most.y / size.y);
 		let least = (floor.x / size.x).max(floor.y / size.y);
-		size * k.max(least).min(most)
+		size * k.max(least).min(top)
 	} else {
 		DVec2::new(
 			if moves[0] {
-				want.x.max(floor.x).min(room.x)
+				want.x.max(floor.x).min(most.x)
 			} else {
 				size.x
 			},
 			if moves[1] {
-				want.y.max(floor.y).min(room.y)
+				want.y.max(floor.y).min(most.y)
 			} else {
 				size.y
 			},
@@ -260,9 +309,30 @@ fn resized(b: DRect, full: DRect, uv: DVec2, q: DVec2, shift: bool, alt: bool) -
 			};
 		}
 	}
-	// Rounding never takes it past the picture.
+	// Rounding never takes it out of its room.
 	let min = min.max(lo).min(hi - ext);
 	DRect::from_origin_size(min, ext.into())
+}
+
+/// Box `b` moved by `d` within `room` over the picture at `full`, which
+/// stays put: across an axis it lies inside the picture it stays inside;
+/// across one it reaches past it, it keeps [`MIN_CROP`] (or all) of it.
+fn slid(b: DRect, full: DRect, room: DRect, d: DVec2) -> DRect {
+	let (at, size) = (b.origin(), DVec2::from(b.size()));
+	let (p0, p1) = (full.origin(), full.max());
+	let (mut lo, mut hi) = (at, at);
+	for i in 0..2 {
+		let inside = at[i] >= p0[i] - INSIDE && at[i] + size[i] <= p1[i] + INSIDE;
+		let keep = if inside {
+			size[i]
+		} else {
+			MIN_CROP.min(p1[i] - p0[i])
+		};
+		// Never so far that it would jump where it is now.
+		lo[i] = (p0[i] + keep - size[i]).max(room.origin()[i]).min(at[i]);
+		hi[i] = (p1[i] - keep).min(room.max()[i] - size[i]).max(at[i]);
+	}
+	DRect::from_origin_size((at + d).max(lo).min(hi), b.size())
 }
 
 /// One drag in crop mode: a handle resizing the crop, or the picture
@@ -275,6 +345,10 @@ pub struct Drag {
 	natural:  DVec2,
 	/// Its whole picture, local.
 	full:     DRect,
+	/// Where the box may reach, local ([`room`]).
+	room:     DRect,
+	/// The host holds the picture: a pan moves the box ([`slid`]).
+	held:     bool,
 	/// Page → its local coordinates.
 	to_local: DAffine2,
 	/// The press, local.
@@ -294,11 +368,15 @@ impl Drag {
 			Grip::Handle(i) => HANDLE_UV[i] * DVec2::new(image.w, image.h) - start,
 			Grip::Pan => DVec2::ZERO,
 		};
+		let whole = full(image, natural);
+		let b = DRect::new(0.0, 0.0, image.w, image.h);
 		Some(Self {
 			grip,
 			original: shape.clone(),
 			natural,
-			full: full(image, natural),
+			full: whole,
+			room: room(core, shape, whole, b),
+			held: core.crop_held,
 			to_local,
 			start,
 			grab,
@@ -320,7 +398,8 @@ impl Drag {
 		let b = DRect::new(0.0, 0.0, image.w, image.h);
 		let next = match self.grip {
 			Grip::Handle(i) => {
-				let to = resized(b, self.full, HANDLE_UV[i], q + self.grab, mods.shift, mods.alt);
+				let uv = HANDLE_UV[i];
+				let to = resized(b, self.full, self.room, uv, q + self.grab, mods.shift, mods.alt);
 				framed(&self.original, self.natural, self.full, to)
 			},
 			Grip::Pan => {
@@ -332,7 +411,11 @@ impl Drag {
 						d.x = 0.0;
 					}
 				}
-				framed(&self.original, self.natural, panned(self.full, b, d), b)
+				if self.held {
+					framed(&self.original, self.natural, self.full, slid(b, self.full, self.room, d))
+				} else {
+					framed(&self.original, self.natural, panned(self.full, b, d), b)
+				}
 			},
 		};
 		if core.doc.shape(next.id) != Some(&next) {
@@ -360,7 +443,7 @@ fn crop_box(core: &Core) -> Option<CropBox> {
 
 /// What a press at view point `v` takes hold of in crop mode: a crop
 /// handle (reached from further by touch), else the picture when `v` is
-/// over it; `None` off it.
+/// over it or the box; `None` off both.
 #[must_use]
 pub fn grip_at(core: &Core, v: DVec2) -> Option<Grip> {
 	let id = core.cropping?;
@@ -393,7 +476,7 @@ pub fn grip_at(core: &Core, v: DVec2) -> Option<Grip> {
 	let picture = full(image, natural)
 		.corners()
 		.map(|c| view(m.transform_point2(c)));
-	geom::flatten::polygon_contains(&picture, v).then_some(Grip::Pan)
+	(inside || geom::flatten::polygon_contains(&picture, v)).then_some(Grip::Pan)
 }
 
 /// The cursor over `grip`: a resize cursor along its handle's direction,
@@ -455,12 +538,13 @@ mod tests {
 		let full = DRect::new(-50.0, -50.0, 200.0, 200.0);
 		let b = DRect::new(0.0, 0.0, 100.0, 100.0);
 		let br = DVec2::new(1.0, 1.0);
-		let out = resized(b, full, br, DVec2::new(400.0, 120.0), false, false);
+		let out = resized(b, full, full, br, DVec2::new(400.0, 120.0), false, false);
 		assert!(close(out, DRect::new(0.0, 0.0, 150.0, 120.0)), "{out:?}");
-		let out = resized(b, full, br, DVec2::new(-90.0, 3.0), false, false);
+		let out = resized(b, full, full, br, DVec2::new(-90.0, 3.0), false, false);
 		assert!(close(out, DRect::new(0.0, 0.0, MIN_CROP, MIN_CROP)), "{out:?}");
 		// The top edge moves only the top.
-		let out = resized(b, full, DVec2::new(0.5, 0.0), DVec2::new(30.0, -80.0), false, false);
+		let top = DVec2::new(0.5, 0.0);
+		let out = resized(b, full, full, top, DVec2::new(30.0, -80.0), false, false);
 		assert!(close(out, DRect::new(0.0, -50.0, 100.0, 150.0)), "{out:?}");
 	}
 
@@ -469,12 +553,13 @@ mod tests {
 		let full = DRect::new(-50.0, -10.0, 300.0, 70.0);
 		let b = DRect::new(0.0, 0.0, 100.0, 50.0);
 		let br = DVec2::new(1.0, 1.0);
-		let out = resized(b, full, br, DVec2::new(150.0, 60.0), true, false);
+		let out = resized(b, full, full, br, DVec2::new(150.0, 60.0), true, false);
 		assert!((out.w / out.h - 2.0).abs() < 1e-9, "{out:?}");
 		// Bottom room is 60: the height stops there, the width with it.
 		assert!(close(out, DRect::new(0.0, 0.0, 120.0, 60.0)), "{out:?}");
 		// An edge grows both ways about the box's middle.
-		let out = resized(b, full, DVec2::new(1.0, 0.5), DVec2::new(140.0, 0.0), true, false);
+		let right = DVec2::new(1.0, 0.5);
+		let out = resized(b, full, full, right, DVec2::new(140.0, 0.0), true, false);
 		assert!((out.w / out.h - 2.0).abs() < 1e-9, "{out:?}");
 		assert!((out.center().y - 25.0).abs() < 1e-9 && out.x.abs() < 1e-9, "{out:?}");
 	}
@@ -483,8 +568,46 @@ mod tests {
 	fn alt_resizes_about_the_center() {
 		let full = DRect::new(-100.0, -100.0, 400.0, 400.0);
 		let b = DRect::new(0.0, 0.0, 100.0, 100.0);
-		let out = resized(b, full, DVec2::new(1.0, 1.0), DVec2::new(80.0, 70.0), false, true);
+		let out = resized(b, full, full, DVec2::new(1.0, 1.0), DVec2::new(80.0, 70.0), false, true);
 		assert!(close(out, DRect::new(20.0, 30.0, 60.0, 40.0)), "{out:?}");
+	}
+
+	/// A held picture's box reaches past it as far as its room, and a side
+	/// dragged across the picture stops [`MIN_CROP`] short of leaving it.
+	#[test]
+	fn a_held_box_reaches_past_the_picture_within_its_room() {
+		let full = DRect::new(0.0, 0.0, 200.0, 100.0);
+		let room = DRect::new(-100.0, -50.0, 400.0, 200.0);
+		let out =
+			resized(full, full, room, DVec2::new(1.0, 1.0), DVec2::new(260.0, 900.0), false, false);
+		assert!(close(out, DRect::new(0.0, 0.0, 260.0, 150.0)), "{out:?}");
+		let wide = DRect::new(0.0, 0.0, 300.0, 100.0);
+		let left = DVec2::new(0.0, 0.5);
+		let out = resized(wide, full, room, left, DVec2::new(290.0, 0.0), false, false);
+		assert!(close(out, DRect::new(200.0 - MIN_CROP, 0.0, 100.0 + MIN_CROP, 100.0)), "{out:?}");
+		// About a center past the picture too.
+		let past = DRect::new(150.0, 0.0, 140.0, 100.0);
+		let right = DVec2::new(1.0, 0.5);
+		let out = resized(past, full, room, right, DVec2::new(220.0, 0.0), false, true);
+		assert!(close(out, DRect::new(200.0 - MIN_CROP, 0.0, 56.0, 100.0)), "{out:?}");
+	}
+
+	/// A held picture's box slides over it: inside it, it stays inside;
+	/// reaching past it, it slides on until only [`MIN_CROP`] of it is left,
+	/// and never out of its room.
+	#[test]
+	fn a_held_box_slides_over_the_picture() {
+		let full = DRect::new(0.0, 0.0, 200.0, 100.0);
+		let room = DRect::new(-100.0, -50.0, 400.0, 200.0);
+		let inner = DRect::new(50.0, 25.0, 100.0, 50.0);
+		let out = slid(inner, full, room, DVec2::new(500.0, -500.0));
+		assert!(close(out, DRect::new(100.0, 0.0, 100.0, 50.0)), "{out:?}");
+		let past = DRect::new(150.0, 0.0, 100.0, 100.0);
+		let out = slid(past, full, room, DVec2::new(500.0, 30.0));
+		assert!(close(out, DRect::new(200.0 - MIN_CROP, 0.0, 100.0, 100.0)), "{out:?}");
+		let tall = DRect::new(0.0, -40.0, 200.0, 180.0);
+		let out = slid(tall, full, room, DVec2::new(0.0, -500.0));
+		assert!(close(out, DRect::new(0.0, -50.0, 200.0, 180.0)), "stops at its room: {out:?}");
 	}
 
 	#[test]

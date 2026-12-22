@@ -317,6 +317,7 @@ mod tests {
 			Job::Diff(request()),
 			Job::Peek(request()),
 			Job::File(DiffRequest { scope: Scope::Staged, ..request() }),
+			Job::WholeSides(DiffRequest { scope: Scope::Staged, ..request() }),
 			Job::FileHistory { path: "x".into() },
 			Job::Patch { scope: Scope::Commit("d".into()), agents: true },
 			Job::HeadMessage,
@@ -412,7 +413,8 @@ mod tests {
 			Event::Peek(crate::worker::Peeked::Doc(Box::new(doc.clone()))),
 			Event::Peek(crate::worker::Peeked::Unsupported),
 			Event::Diff(Box::new(doc)),
-			Event::File(Box::new(file)),
+			Event::File(Box::new(file.clone())),
+			Event::WholeSides(Box::new(file)),
 			Event::Done { op: op(), result: Err("nope".into()) },
 			Event::Done {
 				op:     Op::Stage(vec!["a".into()]),

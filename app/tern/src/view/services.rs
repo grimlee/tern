@@ -35,6 +35,7 @@ pub(crate) enum Capability {
 	Profiles,
 	Disasm,
 	Explorer,
+	GitHub,
 	Termlinks,
 	Screen,
 	Sqlite,

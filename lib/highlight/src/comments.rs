@@ -175,7 +175,13 @@ pub fn comments(grammar: &Grammar) -> Comments {
 	TABLE
 		.iter()
 		.find(|(tokens, _)| tokens.iter().any(|t| token.eq_ignore_ascii_case(t)))
-		.map_or(Comments::NONE, |(_, c)| *c)
+		.map(|(_, c)| *c)
+		.or_else(|| {
+			(stencil_filetype::FileType::from_extension(token)
+				== Some(stencil_filetype::FileType::Cpp))
+			.then_some(C)
+		})
+		.unwrap_or(Comments::NONE)
 }
 
 /// The token the language tables key `grammar` by: its name, or a path's
@@ -202,6 +208,17 @@ mod tests {
 	fn delimiters_follow_the_language() {
 		assert_eq!(of("src/main.rs"), C);
 		assert_eq!(of("App.TSX").line, Some("//"));
+		for cpp_mod in [
+			"src/math.cppm",
+			"src/math.ixx",
+			"src/math.mxx",
+			"src/math.ccm",
+			"src/math.cxxm",
+			"src/Math.Ixx",
+			"MOD.CPPM",
+		] {
+			assert_eq!(of(cpp_mod), C, "{cpp_mod}");
+		}
 		for hash in ["a.py", "b.sh", "c.toml", "Makefile", "Dockerfile", ".gitignore", "flake.nix"] {
 			assert_eq!(of(hash).line, Some("#"), "{hash}");
 		}

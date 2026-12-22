@@ -820,25 +820,60 @@ pub enum AdapterKind {
 	Other,
 }
 
+/// A GPU's PCI function address.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PciAddress {
+	/// PCI domain (`0000`…).
+	pub domain:   u32,
+	/// PCI bus (`00`…).
+	pub bus:      u32,
+	/// PCI device (`00`…).
+	pub device:   u32,
+	/// PCI function (`0`…).
+	pub function: u32,
+}
+
+impl PciAddress {
+	/// Parses a PCI address as sysfs and kernel logs write it
+	/// (`0000:02:00.0`).
+	#[must_use]
+	pub fn parse(text: &str) -> Option<Self> {
+		let text = text.trim();
+		let (domain, rest) = text.split_once(':')?;
+		let (bus, rest) = rest.split_once(':')?;
+		let (device, function) = rest.split_once('.')?;
+		Some(Self {
+			domain:   u32::from_str_radix(domain, 16).ok()?,
+			bus:      u32::from_str_radix(bus, 16).ok()?,
+			device:   u32::from_str_radix(device, 16).ok()?,
+			function: u32::from_str_radix(function, 16).ok()?,
+		})
+	}
+}
+
 /// What an adapter says of itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AdapterInfo {
 	/// Its name ("Apple M3 Max", "llvmpipe (LLVM 17.0.6, 256 bits)").
-	pub name:      String,
+	pub name:        String,
 	/// PCI vendor id, 0 when unknown.
-	pub vendor:    u32,
+	pub vendor:      u32,
+	/// PCI device id, `None` when the API does not report one.
+	pub device_id:   Option<u32>,
+	/// PCI address, when the API reports one (`VK_EXT_pci_bus_info`).
+	pub pci_address: Option<PciAddress>,
 	/// What kind of device it is.
-	pub kind:      AdapterKind,
+	pub kind:        AdapterKind,
 	/// The API it is driven through.
-	pub api:       Api,
+	pub api:         Api,
 	/// The driver's name and version, empty when the API does not say.
-	pub driver:    String,
+	pub driver:      String,
 	/// A low-power GPU beside a high-performance one (an Intel Mac's
 	/// integrated GPU); false where the API does not say.
-	pub low_power: bool,
-	/// It drives no display (Metal's `isHeadless`, a DXGI adapter without
-	/// outputs); false elsewhere.
-	pub headless:  bool,
+	pub low_power:   bool,
+	/// It drives no display (Metal's `isHeadless`; a DXGI adapter that owns
+	/// no attached output); false elsewhere.
+	pub headless:    bool,
 }
 
 impl AdapterInfo {

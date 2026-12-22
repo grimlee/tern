@@ -1515,6 +1515,15 @@ pub trait World: Grammar {
 	/// The command is unsupported, failed, or ends what the scenario can do.
 	fn run(&self, app: &mut Self::App) -> Result<crate::Settle<Self::App>, crate::CommandError>;
 
+	/// What the command answers a control client with, beside having run:
+	/// `None` for a command that only acts. Asked once [`Self::run`]
+	/// returned, and sent when the command settled; an object's fields go
+	/// into the reply line, another value as its `value`
+	/// ([`crate::control::reply`]).
+	fn answer(&self, _app: &Self::App) -> Option<serde_json::Value> {
+		None
+	}
+
 	/// Imports a local session recording as timed scenario lines for `film`.
 	/// Returns an error when the app cannot replay this recording.
 	fn film_session(_path: &std::path::Path) -> Result<Vec<String>, String> {

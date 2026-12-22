@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Cuts Tern's Unreleased notes into the version's section, commits them on
-# HEAD, tags that commit `v<version>` and pushes both to origin. The tag
-# builds Tern and publishes it with those notes to build.stencil.so
-# (.github/workflows/tern.yml).
+# Cuts Tern's Unreleased notes into the version's section, writes the version
+# into Tern's SDK packages (tools/build/sdk-version.ts), commits both on HEAD,
+# tags that commit `v<version>` and pushes both to origin. The tag builds Tern
+# and publishes it with those notes to build.stencil.so
+# (.github/workflows/tern.yml); once that release ships, the SDK packages
+# publish at the same version (.github/workflows/tern-sdk.yml).
 #
 #   tools/build/release.sh PRODUCT [VERSION | patch | minor | major]
 #                          [--signing best-effort | required | skip] [--skip-ci] [-y]
@@ -15,12 +17,13 @@
 # PRODUCT is tern. Without a VERSION it bumps the patch of the newest tag
 # (releasing it when that is a pre-release, 1.1.0-rc.2 -> 1.1.0), or
 # releases the product crate's Cargo version when there is none yet. HEAD
-# must be origin/main, the changelog committed, and the version above the
-# newest tag's. `tools/build/changelog.ts cut` fixes the changelog (bullets
-# added to released sections move back to Unreleased), retitles Unreleased
-# `## <version>` under a new, empty Unreleased and prints the notes. It asks
-# before committing, tagging and pushing unless -y is given; declining puts
-# the changelog back. --signing writes a `Signing: <mode>` line into the tag's
+# must be origin/main, the changelog and the SDK's manifests and lockfiles
+# committed, and the version above the newest tag's.
+# `tools/build/changelog.ts cut` fixes the changelog (bullets added to released
+# sections move back to Unreleased), retitles Unreleased `## <version>` under
+# a new, empty Unreleased and prints the notes. It asks before committing,
+# tagging and pushing unless -y is given; declining puts the changelog and the
+# SDK back. --signing writes a `Signing: <mode>` line into the tag's
 # message, which the release workflow reads: best-effort (its default) ships a
 # file unsigned when signing it fails, required fails the release instead,
 # skip signs nothing. --skip-ci writes `CI: skip`: the workflow publishes once
@@ -73,8 +76,14 @@ if [[ $(git rev-parse HEAD) != "$(git rev-parse origin/main)" ]]; then
 	echo "$0: HEAD ($(git rev-parse --short HEAD)) is not origin/main ($(git rev-parse --short origin/main)); push or pull first" >&2
 	exit 1
 fi
-if ! git diff --quiet HEAD -- "$changelog"; then
-	echo "$0: $changelog has uncommitted changes; commit them first" >&2
+# The release commit's files: the notes, and the SDK packages, which carry
+# Tern's version.
+files=("$changelog")
+sdk_files=$(bun tools/build/sdk-version.ts files)
+while read -r file; do files+=("$file"); done <<<"$sdk_files"
+dirty=$(git diff --name-only HEAD -- "${files[@]}")
+if [[ -n $dirty ]]; then
+	echo "$0: the release commit rewrites files with uncommitted changes; commit them first: ${dirty//$'\n'/ }" >&2
 	exit 1
 fi
 
@@ -127,19 +136,20 @@ if [[ -n $latest ]]; then
 	}
 fi
 
+# Until the release commit is made, any exit puts its files back.
+trap 'git checkout --quiet -- "${files[@]}"' EXIT
 # The release notes CI publishes with the build are the version's changelog
 # section at the tag.
 bun tools/build/changelog.ts cut "$changelog" "$version"
-# Until the notes are committed, any exit puts the changelog back.
-trap 'git checkout --quiet -- "$changelog"' EXIT
-echo "Releasing $product $version${latest:+ (after $latest)} on $(git log -1 --format='%h %s' HEAD)${signing:+, signing $signing}${skip_ci:+, skipping CI}"
+bun tools/build/sdk-version.ts set "$version"
+echo "Releasing $product and its SDK $version${latest:+ (after $latest)} on $(git log -1 --format='%h %s' HEAD)${signing:+, signing $signing}${skip_ci:+, skipping CI}"
 if [[ -z $yes ]]; then
-	read -r -p "Commit these notes, tag $tag and push both? [y/N] " answer
+	read -r -p "Commit these notes and the SDK version, tag $tag and push both? [y/N] " answer
 	[[ $answer == [yY]* ]] || exit 1
 fi
-# Nothing to commit when an earlier run's notes commit already reached main.
-if ! git diff --quiet -- "$changelog"; then
-	git commit --quiet --message "docs($product): cut the $version release notes" -- "$changelog"
+# Nothing to commit when an earlier run's release commit already reached main.
+if ! git diff --quiet -- "${files[@]}"; then
+	git commit --quiet --message "chore($product): cut the $version release" -- "${files[@]}"
 fi
 trap - EXIT
 message=(--message "$product $version")
@@ -149,7 +159,7 @@ git tag --annotate "$tag" "${message[@]}" HEAD
 # Atomic: the tag never lands without the notes it publishes.
 if ! git push --quiet --atomic origin HEAD:refs/heads/main "refs/tags/$tag"; then
 	git tag --delete "$tag" >/dev/null
-	echo "$0: push failed; deleted the local $tag. Land the notes commit on main, then rerun" >&2
+	echo "$0: push failed; deleted the local $tag. Land the release commit on main, then rerun" >&2
 	exit 1
 fi
 echo "Pushed $tag: https://github.com/stencil-hq/tern/actions/workflows/$product.yml"

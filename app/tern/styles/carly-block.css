@@ -18,7 +18,7 @@
 @layer defaults {
 	@scope (.tn-cy-block) {
 		:scope {
-			/* Messages' neutral gray beside its blue (`--carly-bubble`, carly.css), on the
+			/* Messages' neutral gray beside its blue (`--carly-bubble`, themes.css), on the
 			   block's own background. */
 			--cb-in: light-dark(
 				color-mix(in srgb, var(--t1) 8%, var(--bg-3)),
@@ -34,1069 +34,1080 @@
 }
 
 @scope (.tn-cy-block) {
-:scope {
-	position: relative;
-	background: var(--bg-3);
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-	color: var(--t1);
-	font: 14px/1.36 var(--sans);
-	letter-spacing: -0.003em;
-	zoom: var(--tn-zoom, 1);
-
-	/* ---------- the transcript */
-	.cb-log {
+	:scope {
+		position: relative;
+		background: var(--bg-3);
 		flex: 1;
+		min-width: 0;
 		min-height: 0;
-		overflow-x: hidden;
-		overflow-y: auto;
-		padding: var(--cb-top) 14px var(--cb-bottom);
-		overflow-wrap: anywhere;
-	}
-
-	/* ---------- Carly, as a conversation's contact card: her orb over her
-	   name, both over the transcript's top, which dissolves under them. */
-	.cb-who {
-		position: absolute;
-		z-index: 2;
-		top: 0;
-		right: 0;
-		left: 0;
 		display: flex;
 		flex-direction: column;
-		align-items: center;
-		padding: 10px 0 30px;
-		pointer-events: none;
+		color: var(--t1);
+		font: 14px/1.36 var(--sans);
+		letter-spacing: -0.003em;
+		zoom: var(--tn-zoom, 1);
 
-		/* Messages' top band: the scroll edge over the transcript's top,
+		/* ---------- the transcript */
+		.cb-log {
+			flex: 1;
+			min-height: 0;
+			overflow-x: hidden;
+			overflow-y: auto;
+			padding: var(--cb-top) 14px var(--cb-bottom);
+			overflow-wrap: anywhere;
+		}
+
+		/* ---------- Carly, as a conversation's contact card: her orb over her
+	   name, both over the transcript's top, which dissolves under them. */
+		.cb-who {
+			position: absolute;
+			z-index: 2;
+			top: 0;
+			right: 0;
+			left: 0;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			padding: 10px 0 30px;
+			pointer-events: none;
+
+			/* Messages' top band: the scroll edge over the transcript's top,
 		   her orb and name centered in it. What passes under it blurs past
 		   recognition (30px) and sinks into the page,
 		   and the strip fades out over its last 40%, so a bubble leaving it
 		   comes out crisp. Over the bare page (the transcript at its top)
 		   it shows nothing. */
-		&::before {
-			content: '';
-			position: absolute;
-			inset: 0;
-			z-index: -1;
-			background: rgb(from var(--bg-3) r g b/86%);
-			backdrop-filter: blur(30px);
-			-webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent);
-			mask-image: linear-gradient(to bottom, #000 80%, transparent);
-		}
-	}
-
-	.cb-avatar {
-		position: relative;
-		z-index: 1;
-		width: 40px;
-		height: 40px;
-		margin-bottom: -6px;
-		border-radius: 50%;
-		background:
-			radial-gradient(70% 70% at 30% 25%, rgb(from var(--carly-blue) r g b/75%), transparent 70%),
-			radial-gradient(70% 70% at 75% 80%, rgb(from var(--carly-pink) r g b/70%), transparent 70%),
-			radial-gradient(circle, var(--carly-violet), color-mix(in srgb, var(--carly-violet) 75%, #000));
-		box-shadow:
-			inset 0 0 0 1px light-dark(rgba(24, 26, 44, 0.1), rgba(255, 255, 255, 0.16)),
-			0 4px 12px -4px rgb(0 0 0/22%);
-
-		/* Her glyph's orbits, slow, turning while she works (`.working`,
-		   block.rs) and holding still otherwise: a conversation left open
-		   draws nothing. */
-		.cy-blob {
-			position: absolute;
-			inset: 10px;
-			border: 1.5px solid;
-			color: #fff;
-			opacity: 0.92;
-			border-radius: 50%;
-			pointer-events: none;
-			transform: rotate(-30deg) scaleY(0.38);
-			animation: cyOrbit 9s linear infinite paused;
-
-			&.b {
-				transform: rotate(30deg) scaleY(0.38);
-				animation-duration: 12s;
-				animation-delay: -3s;
-				animation-direction: reverse;
-			}
-
-			&.c {
-				transform: rotate(90deg) scaleY(0.38);
-				animation-duration: 15s;
-				animation-delay: -7s;
-			}
-		}
-
-		&.working .cy-blob {
-			animation-play-state: running;
-		}
-	}
-
-	/* Her name and line, set in the band itself: no card of their own. */
-	.cb-tag {
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		padding: 9px 14px 0;
-	}
-
-	.cb-name {
-		font-size: 13px;
-		line-height: 16px;
-		font-weight: 550;
-		letter-spacing: -0.012em;
-	}
-
-	.cb-sub {
-		font-size: 11px;
-		line-height: 14px;
-		letter-spacing: 0;
-		color: var(--t3);
-	}
-
-	/* ---------- why a hosted Carly is out of reach: a centered line under
-	   the contact card, Use here beside it; the field is disabled. */
-	.cb-link {
-		position: absolute;
-		z-index: 3;
-		top: calc(var(--cb-top) - 18px);
-		left: 50%;
-		transform: translate(-50%, 0);
-		max-width: var(--cb-measure);
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 6px 14px;
-		border-radius: 999px;
-		background: var(--cb-in);
-		font-size: 12px;
-		line-height: 1.4;
-		letter-spacing: 0;
-		color: var(--t2);
-
-		&[hidden] {
-			display: none;
-		}
-	}
-
-	.cb-link-t {
-		min-width: 0;
-		user-select: text;
-	}
-
-	.cb-take {
-		flex: none;
-		margin-right: -6px;
-
-		&[hidden] {
-			display: none;
-		}
-	}
-
-	/* ---------- above the turns */
-	.cb-past,
-	.cb-empty,
-	.cb-notice {
-		max-width: 300px;
-		margin: 0 auto 12px;
-		font-size: 12px;
-		line-height: 1.4;
-		letter-spacing: 0;
-		color: var(--t3);
-		text-align: center;
-
-		&[hidden] {
-			display: none;
-		}
-	}
-
-	/* Under the last turn, like a message that didn't go out. */
-	.cb-notice {
-		margin: 4px auto 0;
-		user-select: text;
-	}
-
-	.cb-list {
-		display: flex;
-		flex-direction: column;
-	}
-
-	.cb-turn {
-		display: flex;
-		flex-direction: column;
-
-		&[hidden] {
-			display: none;
-		}
-	}
-
-	.cb-time {
-		align-self: center;
-		margin: 12px 0 8px;
-		font-size: 11px;
-		font-weight: 550;
-		letter-spacing: 0;
-		color: var(--t3);
-		font-variant-numeric: tabular-nums;
-
-		&[hidden] {
-			display: none;
-		}
-	}
-
-	/* ---------- the two sides */
-	.cb-side {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-
-		&[hidden] {
-			display: none;
-		}
-
-		&.out {
-			align-items: flex-end;
-		}
-
-		&.in {
-			align-items: flex-start;
-		}
-	}
-
-	/* Spans the side, so a bubble's measure is the transcript's. */
-	.cb-row {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 6px;
-		width: 100%;
-	}
-
-	/* A stacking context, so its tail paints over its fill and under its
-	   text. */
-	.cb-bubble {
-		position: relative;
-		z-index: 0;
-		max-width: var(--cb-measure);
-		margin-bottom: 3px;
-		padding: 6px 12px 7px;
-		border-radius: 18px;
-		line-height: 1.32;
-		user-select: text;
-
-		&[hidden] {
-			display: none;
-		}
-
-		&.tail {
-			margin-bottom: 9px;
-		}
-	}
-
-	/* Hangs 6px under the bubble's corner, into the gap before the next
-	   run. */
-	.cb-tail {
-		display: none;
-		position: absolute;
-		z-index: -1;
-		right: 0;
-		bottom: -6px;
-		width: 18px;
-		height: 12px;
-		pointer-events: none;
-		color: var(--carly-bubble);
-	}
-
-	.cb-bubble.tail > .cb-tail {
-		display: block;
-	}
-
-	.out .cb-bubble {
-		white-space: pre-wrap;
-		color: #fff;
-		background: var(--carly-bubble);
-
-		/* Heard while she listens: not final yet. */
-		&.live {
-			opacity: 0.6;
-		}
-
-		&::selection,
-		& ::selection {
-			background: var(--carly-bubble-sel);
-		}
-	}
-
-	.in .cb-bubble {
-		background: var(--cb-in);
-
-		.cb-tail {
-			right: auto;
-			left: 0;
-			transform: scaleX(-1);
-			color: var(--cb-in);
-		}
-
-		.md {
-			font-size: 14px;
-			line-height: 1.36;
-
-			> :first-child {
-				margin-top: 0;
-			}
-
-			/* A click opens a link, a secondary press offers to copy it. */
-			a[href],
-			.ilink {
-				color: var(--accent-ink);
-				text-decoration: none;
-				cursor: pointer;
-				border-radius: 3px;
-			}
-
-			a[href]:hover,
-			.ilink:hover {
-				background: var(--accent-tint);
-			}
-
-			> :last-child {
-				margin-bottom: 0;
-			}
-
-			p {
-				margin: 0 0 6px;
-			}
-
-			/* Code wraps instead of scrolling sideways. */
-			pre {
-				overflow: hidden;
-				white-space: pre-wrap;
-			}
-
-			.tbl,
-			.mfig-body {
-				scrollbar-width: none;
-			}
-		}
-	}
-
-	/* ---------- arrivals: a question rises from the field, her bubbles pop
-	   out of their corner; what the block opens on is just there. */
-	.cb-turn.arrive {
-		.out .cb-bubble {
-			transform-origin: 100% 100%;
-			animation: cbSend 0.42s var(--out);
-		}
-
-		.cb-reply,
-		.cb-typing {
-			transform-origin: 0 100%;
-			animation: cbPop 0.34s var(--out);
-		}
-	}
-
-	/* ---------- what Tern sent with a question */
-	.cb-info {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 22px;
-		height: 22px;
-		padding: 0;
-		border: 0;
-		border-radius: 50%;
-		background: none;
-		color: var(--t3);
-		opacity: 0;
-		transition:
-			opacity 0.15s var(--ease),
-			color 0.15s var(--ease),
-			background 0.15s var(--ease),
-			transform 0.3s var(--out);
-
-		&[hidden] {
-			display: none;
-		}
-
-		.ico {
-			width: 14px;
-			height: 14px;
-		}
-
-		&.on,
-		&:focus-visible {
-			opacity: 1;
-			color: var(--accent-ink);
-		}
-
-		&:hover {
-			color: var(--t1);
-			background: var(--fill-2);
-			transition:
-				opacity 0s,
-				color 0s,
-				background 0s,
-				transform 0.3s var(--out);
-		}
-
-		&.on:hover {
-			color: var(--accent-ink);
-		}
-
-		&:active {
-			background: var(--fill-3);
-			transform: scale(0.97);
-			transition:
-				opacity 0s,
-				color 0s,
-				background 0s,
-				transform 0.1s var(--out);
-		}
-	}
-
-	.cb-side.out:hover .cb-info {
-		opacity: 1;
-	}
-
-	.cb-context {
-		max-width: var(--cb-measure);
-		max-height: 240px;
-		overflow: auto;
-		margin: 0 0 10px;
-		padding: 8px 10px;
-		border-radius: 10px;
-		background: var(--fill-2);
-		font: 11px/1.45 var(--mono);
-		color: var(--t2);
-		white-space: pre-wrap;
-		user-select: text;
-
-		&[hidden] {
-			display: none;
-		}
-	}
-
-	.cb-chips {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: flex-end;
-		gap: 4px;
-		max-width: var(--cb-measure);
-		margin: 0 0 8px;
-
-		&[hidden] {
-			display: none;
-		}
-	}
-
-	.cb-chip {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		height: 22px;
-		padding: 0 8px;
-		/* controls-lint: allow attachment data chip, no press */
-		border-radius: 11px;
-		background: var(--fill-2);
-		/* controls-lint: allow attachment data chip, no press */
-		box-shadow: inset 0 0 0 1px var(--l1);
-		font-size: 11.5px;
-		color: var(--t2);
-		transition:
-			background 0.15s var(--ease),
-			box-shadow 0.15s var(--ease),
-			color 0.15s var(--ease);
-
-		&::part(icon) {
-			width: 12px;
-			height: 12px;
-			color: var(--t3);
-		}
-
-		/* Its tooltip holds what was pasted or the file's path: the chip
-		   answers the pointer so that reads as there. It opens nothing, so
-		   it takes no press. */
-		&[title]:not([title='']):hover {
-			background: var(--fill-3);
-			box-shadow: inset 0 0 0 1px var(--l2);
-			color: var(--t1);
-			transition:
-				background 0s,
-				box-shadow 0s,
-				color 0s;
-		}
-	}
-
-	/* "Waiting", "Stopped": under the bubble, as Messages says "Delivered". */
-	.cb-meta {
-		margin: -2px 4px 8px;
-		font-size: 11px;
-		font-weight: 500;
-		letter-spacing: 0;
-		color: var(--t3);
-
-		&[hidden] {
-			display: none;
-		}
-	}
-
-	/* ---------- her side: steps, typing, failures */
-	.in .cy-steps {
-		max-width: var(--cb-measure);
-		margin: 2px 0 4px 6px;
-	}
-
-	.cb-head {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		margin: 2px 0 4px 6px;
-		font-size: 12px;
-		font-weight: 500;
-		color: var(--ink-pen);
-
-		&[hidden] {
-			display: none;
-		}
-
-		.cb-ic {
-			display: inline-flex;
-
-			.ico {
-				width: 13px;
-				height: 13px;
-			}
-		}
-	}
-
-	/* Three dots in a bubble trailing two circles from its corner: the box
-	   reaches 8px left and 8px under the bubble for them. */
-	.in .cb-typing {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		height: 42px;
-		margin: 0 0 1px -8px;
-		padding: 0 14px 8px 22px;
-		border-radius: 0;
-		-stencil-shape: shape-union(
-			1.5px,
-			round-rect(8px 0 calc(100% - 8px) calc(100% - 8px) / 17px),
-			round-rect(6px calc(100% - 18px) 12px 12px / 6px),
-			round-rect(0 calc(100% - 6px) 6px 6px / 3px)
-		);
-
-		&[hidden] {
-			display: none;
-		}
-
-		span {
-			width: 8px;
-			height: 8px;
-			border-radius: 50%;
-			background: var(--t3);
-			opacity: 0.45;
-			animation: cbDot 1.3s var(--ease) infinite;
-
-			&:nth-child(2) {
-				animation-delay: 0.18s;
-			}
-
-			&:nth-child(3) {
-				animation-delay: 0.36s;
-			}
-		}
-	}
-
-	/* What the service or a tool said, as it said it: an error state in the
-	   house's shape (hosts.css `.tn-hp-err`), not a line of chat. */
-	.cb-error {
-		display: flex;
-		align-items: flex-start;
-		gap: 7px;
-		max-width: var(--cb-measure);
-		margin: 0 0 10px;
-		padding: 7px 10px 7px 9px;
-		border-radius: 10px;
-		background: var(--bad-tint);
-		box-shadow: inset 0 0 0 1px
-			var(--bad-border);
-		font: 11.5px/1.45 var(--sans);
-		color: var(--bad-ink);
-		overflow-wrap: anywhere;
-		user-select: text;
-
-		&[hidden] {
-			display: none;
-		}
-
-		.ico {
-			flex: none;
-			width: 13px;
-			height: 13px;
-			margin-top: 2px;
-		}
-	}
-
-	/* ---------- background runs that found nothing: one quiet line */
-	.cb-quiet {
-		align-self: center;
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		max-width: 100%;
-		height: 22px;
-		margin: 4px 0;
-		padding: 0 8px;
-		border: 0;
-		border-radius: var(--ctl-r-sm);
-		background: none;
-		font-size: 11.5px;
-		letter-spacing: 0;
-		color: var(--t3);
-		transition:
-			color 0.15s var(--ease),
-			background 0.15s var(--ease);
-
-		&[hidden] {
-			display: none;
-		}
-
-		.lbl {
-			min-width: 0;
-			overflow: hidden;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-		}
-
-		.chev {
-			display: grid;
-			place-items: center;
-			transform: rotate(-90deg);
-			transition: transform 0.26s var(--out);
-
-			.ico {
-				width: 11px;
-				height: 11px;
-			}
-		}
-
-		&:hover {
-			color: var(--t1);
-			background: var(--fill-2);
-			transition:
-				color 0s,
-				background 0s;
-		}
-
-		/* the press lands a step deeper on its frame */
-		&:active {
-			background: var(--fill-3);
-			transition:
-				color 0s,
-				background 0s;
-		}
-
-		&[aria-expanded='true'] .chev {
-			transform: none;
-		}
-
-		/* A run's later lines, shown while it is open: no control. They
-		   come in under the first as it unfolds. */
-		&.member {
-			pointer-events: none;
-			animation: cyRise 0.22s var(--out) both;
-
-			.chev {
-				display: none;
-			}
-		}
-	}
-
-	.cb-turn.quiet .cb-side.in {
-		align-items: center;
-		/* shown as the line over them unfolds */
-		animation: cyRise 0.22s var(--out) both;
-
-		.cy-steps {
-			margin: 0 0 6px;
-		}
-	}
-
-	/* ---------- the field: a liquid-glass capsule over the transcript's
-	   bottom, which fades out under it. Only the capsule takes the
-	   pointer. */
-	.cb-bar {
-		position: absolute;
-		z-index: 2;
-		right: 0;
-		bottom: 0;
-		left: 0;
-		padding: 22px 12px 12px;
-		pointer-events: none;
-
-		/* The scroll edge, as under her card (`.cb-who`): what passes
-		   under the field blurs and sinks into the page up to the field's
-		   top, then lets go over the 22px above it, so no line reads
-		   through what is being typed. */
-		&::before {
-			content: '';
-			position: absolute;
-			inset: 0;
-			z-index: -1;
-			background: linear-gradient(
-				to top,
-				rgb(from var(--bg-3) r g b/86%) 16px,
-				rgb(from var(--bg-3) r g b/0%)
-			);
-			backdrop-filter: blur(8px);
-			-webkit-mask-image: linear-gradient(to top, #000 69%, transparent);
-			mask-image: linear-gradient(to top, #000 69%, transparent);
-		}
-	}
-
-	.cb-field {
-		position: relative;
-		isolation: isolate;
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		padding: 5px 5px 5px 15px;
-		border-radius: 19px;
-		pointer-events: auto;
-		/* The field floats on the floats' glass. It has the keys whenever
-		   the block does: its focus is a hairline of the accent around the
-		   glass, no glow (prefs.css `.pf-search`), over the shadows it rests
-		   on in either theme. */
-		--cb-line: transparent;
-		background: var(--pop-fill);
-		backdrop-filter: var(--pop-filter);
-		box-shadow:
-			0 0 0 1px var(--cb-line),
-			0 1px 1px var(--carly-glass-shadow),
-			0 6px 16px rgb(0 0 0/10%),
-			0 24px 56px -18px rgb(0 0 0/22%);
-		transition: box-shadow 0.15s var(--ease);
-
-		@media (prefers-contrast: more) {
-			background: var(--bg-6);
-			backdrop-filter: none;
-		}
-
-		[data-theme='dark'] & {
-			box-shadow:
-				0 0 0 1px var(--cb-line),
-				0 1px 1px rgb(0 0 0/40%),
-				0 6px 16px rgb(0 0 0/25%),
-				0 24px 56px -18px rgb(0 0 0/60%);
-		}
-
-		&:focus-within {
-			--cb-line: var(--accent-ring);
-			transition: box-shadow 0s;
-		}
-	}
-
-	/* What a paste became (view/carly/attach.rs) sits in the text as a
-	   token, in the accent; the Nerd-patched mono face draws its glyph. */
-	.cb-editor {
-		flex: 1;
-		min-width: 0;
-		.fld.fld-area {
-			padding: 0;
-			gap: 0;
-			background: none;
-			box-shadow: none;
-		}
-	}
-
-	.cb-input::highlight(carly-attachment) {
-		color: var(--accent-ink);
-	}
-	.cb-editor .fld-area::part(input) {
-		flex: 1;
-		min-width: 0;
-		/* one line, growing to eight before it scrolls */
-		field-sizing: content;
-		min-height: 20px;
-		max-height: 160px;
-		margin: 0;
-		padding: 0;
-		border: 0;
-		overflow-y: auto;
-		background: none;
-		font:
-			14px/20px var(--sans),
-			'Ioskeley Mono Term';
-		color: var(--t1);
-	}
-
-	.cb-input::placeholder {
-		color: var(--t3);
-	}
-
-	.cb-btn {
-		position: relative;
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 28px;
-		height: 28px;
-		padding: 0;
-		border: 0;
-		/* controls-lint: allow desktop icon-only circle */
-		border-radius: 14px;
-		background: none;
-		color: var(--t2);
-		transition:
-			background 0.15s var(--ease),
-			color 0.15s var(--ease),
-			transform 0.3s var(--out),
-			width 0.32s var(--out);
-
-		&[hidden] {
-			display: none;
-		}
-
-		.ico {
-			width: 16px;
-			height: 16px;
-		}
-
-		&:hover {
-			color: var(--t1);
-			background: var(--fill-2);
-			transition:
-				background 0s,
-				color 0s,
-				transform 0.3s var(--out),
-				width 0.32s var(--out);
-		}
-
-		&:active {
-			background: var(--fill-3);
-			transform: scale(0.97);
-			transition:
-				background 0s,
-				color 0s,
-				transform 0.1s var(--out),
-				width 0.32s var(--out);
-		}
-
-		/* Stop takes send's place as she starts. Send is there with the
-		   first letter typed: typing waits for nothing. */
-		&.cb-stop {
-			animation: cbPop 0.28s var(--out);
-		}
-
-		/* The submit: it dips on a brisk spring under the press and pushes
-		   back as it lets go. */
-		&.cb-send {
-			color: #fff;
-			background: var(--carly-bubble);
-			transition:
-				background 0.15s var(--ease),
-				transform 0.2s spring(200ms, 0.3);
-
-			.ico {
-				stroke-width: 2.2;
-			}
-
-			&:hover {
-				background: var(--carly-bubble-hover);
-				transition:
-					background 0s,
-					transform 0.2s spring(200ms, 0.3);
-			}
-
-			&:active {
-				background: var(--carly-bubble-press);
-				transform: scale(0.95);
-				transition:
-					background 0s,
-					transform 0.2s spring(200ms, 0.15);
-			}
-		}
-
-		&.cb-stop {
-			color: var(--bg-3);
-			background: var(--t1);
-
-			&:hover {
-				background: var(--t2);
-			}
-
-			&:active {
-				background: var(--t2);
-				transform: scale(0.95);
-			}
-		}
-	}
-
-	.cb-square {
-		width: 9px;
-		height: 9px;
-		border-radius: 2px;
-		background: currentColor;
-	}
-
-	/* Messages' waveform; while the voice is on, a bright capsule whose
-	   bars follow the sound. */
-	.cb-mic {
-		--cy-level: 0;
-		--cy-mic-opacity: 0.35;
-
-		/* Space held in the field dictates: red while it records, as omp's composer shows it;
-		   breathing while omp opens the microphone or transcribes */
-		&[data-dictation] {
-			animation: cyPulse 1.2s var(--ease) infinite;
-		}
-
-		&[data-dictation='recording'] {
-			color: var(--bad-ink);
-			background: var(--bad-tint);
-			animation: none;
-		}
-
-		&[aria-pressed='true'] {
-			width: 46px;
-			color: #fff;
-			background: var(--carly-block-gradient);
-			box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
-
-			/* A glow that swells with her voice and yours. */
 			&::before {
 				content: '';
 				position: absolute;
-				inset: 2px;
+				inset: 0;
 				z-index: -1;
-				border-radius: inherit;
-				background: var(--carly-block-gradient);
-				filter: blur(7px);
-				opacity: var(--cy-mic-opacity);
-				transition: opacity 0.12s var(--ease);
+				background: rgb(from var(--bg-3) r g b/86%);
+				backdrop-filter: blur(30px);
+				-webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent);
+				mask-image: linear-gradient(to bottom, #000 80%, transparent);
 			}
+		}
 
-			&:hover,
-			&:active {
+		.cb-avatar {
+			position: relative;
+			z-index: 1;
+			width: 40px;
+			height: 40px;
+			margin-bottom: -6px;
+			border-radius: 50%;
+			background:
+				radial-gradient(
+					70% 70% at 30% 25%,
+					rgb(from var(--carly-blue) r g b/75%),
+					transparent 70%
+				),
+				radial-gradient(
+					70% 70% at 75% 80%,
+					rgb(from var(--carly-pink) r g b/70%),
+					transparent 70%
+				),
+				radial-gradient(
+					circle,
+					var(--carly-violet),
+					color-mix(in srgb, var(--carly-violet) 75%, #000)
+				);
+			box-shadow:
+				inset 0 0 0 1px light-dark(rgba(24, 26, 44, 0.1), rgba(255, 255, 255, 0.16)),
+				0 4px 12px -4px rgb(0 0 0/22%);
+
+			/* Her glyph's orbits, slow, turning while she works (`.working`,
+		   block.rs) and holding still otherwise: a conversation left open
+		   draws nothing. */
+			.cy-blob {
+				position: absolute;
+				inset: 10px;
+				border: 1.5px solid;
 				color: #fff;
-				background: var(--carly-block-gradient);
+				opacity: 0.92;
+				border-radius: 50%;
+				pointer-events: none;
+				transform: rotate(-30deg) scaleY(0.38);
+				animation: cyOrbit 9s linear infinite paused;
+
+				&.b {
+					transform: rotate(30deg) scaleY(0.38);
+					animation-duration: 12s;
+					animation-delay: -3s;
+					animation-direction: reverse;
+				}
+
+				&.c {
+					transform: rotate(90deg) scaleY(0.38);
+					animation-duration: 15s;
+					animation-delay: -7s;
+				}
 			}
 
-			/* its own rim would hide the keyboard's ring */
+			&.working .cy-blob {
+				animation-play-state: running;
+			}
+		}
+
+		/* Her name and line, set in the band itself: no card of their own. */
+		.cb-tag {
+			position: relative;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			padding: 9px 14px 0;
+		}
+
+		.cb-name {
+			font-size: 13px;
+			line-height: 16px;
+			font-weight: 550;
+			letter-spacing: -0.012em;
+		}
+
+		.cb-sub {
+			font-size: 11px;
+			line-height: 14px;
+			letter-spacing: 0;
+			color: var(--t3);
+		}
+
+		/* ---------- why a hosted Carly is out of reach: a centered line under
+	   the contact card, Use here beside it; the field is disabled. */
+		.cb-link {
+			position: absolute;
+			z-index: 3;
+			top: calc(var(--cb-top) - 18px);
+			left: 50%;
+			transform: translate(-50%, 0);
+			max-width: var(--cb-measure);
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			padding: 6px 14px;
+			border-radius: 999px;
+			background: var(--cb-in);
+			font-size: 12px;
+			line-height: 1.4;
+			letter-spacing: 0;
+			color: var(--t2);
+
+			&[hidden] {
+				display: none;
+			}
+		}
+
+		.cb-link-t {
+			min-width: 0;
+			user-select: text;
+		}
+
+		.cb-take {
+			flex: none;
+			margin-right: -6px;
+
+			&[hidden] {
+				display: none;
+			}
+		}
+
+		/* ---------- above the turns */
+		.cb-past,
+		.cb-empty,
+		.cb-notice {
+			max-width: 300px;
+			margin: 0 auto 12px;
+			font-size: 12px;
+			line-height: 1.4;
+			letter-spacing: 0;
+			color: var(--t3);
+			text-align: center;
+
+			&[hidden] {
+				display: none;
+			}
+		}
+
+		/* Under the last turn, like a message that didn't go out. */
+		.cb-notice {
+			margin: 4px auto 0;
+			user-select: text;
+		}
+
+		.cb-list {
+			display: flex;
+			flex-direction: column;
+		}
+
+		.cb-turn {
+			display: flex;
+			flex-direction: column;
+
+			&[hidden] {
+				display: none;
+			}
+		}
+
+		.cb-time {
+			align-self: center;
+			margin: 12px 0 8px;
+			font-size: 11px;
+			font-weight: 550;
+			letter-spacing: 0;
+			color: var(--t3);
+			font-variant-numeric: tabular-nums;
+
+			&[hidden] {
+				display: none;
+			}
+		}
+
+		/* ---------- the two sides */
+		.cb-side {
+			display: flex;
+			flex-direction: column;
+			min-width: 0;
+
+			&[hidden] {
+				display: none;
+			}
+
+			&.out {
+				align-items: flex-end;
+			}
+
+			&.in {
+				align-items: flex-start;
+			}
+		}
+
+		/* Spans the side, so a bubble's measure is the transcript's. */
+		.cb-row {
+			display: flex;
+			align-items: center;
+			justify-content: flex-end;
+			gap: 6px;
+			width: 100%;
+		}
+
+		/* A stacking context, so its tail paints over its fill and under its
+	   text. */
+		.cb-bubble {
+			position: relative;
+			z-index: 0;
+			max-width: var(--cb-measure);
+			margin-bottom: 3px;
+			padding: 6px 12px 7px;
+			border-radius: 18px;
+			line-height: 1.32;
+			user-select: text;
+
+			&[hidden] {
+				display: none;
+			}
+
+			&.tail {
+				margin-bottom: 9px;
+			}
+		}
+
+		/* Hangs 6px under the bubble's corner, into the gap before the next
+	   run. */
+		.cb-tail {
+			display: none;
+			position: absolute;
+			z-index: -1;
+			right: 0;
+			bottom: -6px;
+			width: 18px;
+			height: 12px;
+			pointer-events: none;
+			color: var(--carly-bubble);
+		}
+
+		.cb-bubble.tail > .cb-tail {
+			display: block;
+		}
+
+		.out .cb-bubble {
+			white-space: pre-wrap;
+			color: #fff;
+			background: var(--carly-bubble);
+
+			/* Heard while she listens: not final yet. */
+			&.live {
+				opacity: 0.6;
+			}
+
+			&::selection,
+			& ::selection {
+				background: var(--carly-bubble-sel);
+			}
+		}
+
+		.in .cb-bubble {
+			background: var(--cb-in);
+
+			.cb-tail {
+				right: auto;
+				left: 0;
+				transform: scaleX(-1);
+				color: var(--cb-in);
+			}
+
+			.md {
+				font-size: 14px;
+				line-height: 1.36;
+
+				> :first-child {
+					margin-top: 0;
+				}
+
+				/* A click opens a link, a secondary press offers to copy it. */
+				a[href],
+				.ilink {
+					color: var(--accent-ink);
+					text-decoration: none;
+					cursor: pointer;
+					border-radius: 3px;
+				}
+
+				a[href]:hover,
+				.ilink:hover {
+					background: var(--accent-tint);
+				}
+
+				> :last-child {
+					margin-bottom: 0;
+				}
+
+				p {
+					margin: 0 0 6px;
+				}
+
+				/* Code wraps instead of scrolling sideways. */
+				pre {
+					overflow: hidden;
+					white-space: pre-wrap;
+				}
+
+				.tbl,
+				.mfig-body {
+					scrollbar-width: none;
+				}
+			}
+		}
+
+		/* ---------- arrivals: a question rises from the field, her bubbles pop
+	   out of their corner; what the block opens on is just there. */
+		.cb-turn.arrive {
+			.out .cb-bubble {
+				transform-origin: 100% 100%;
+				animation: cbSend 0.42s var(--out);
+			}
+
+			.cb-reply,
+			.cb-typing {
+				transform-origin: 0 100%;
+				animation: cbPop 0.34s var(--out);
+			}
+		}
+
+		/* ---------- what Tern sent with a question */
+		.cb-info {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 22px;
+			height: 22px;
+			padding: 0;
+			border: 0;
+			border-radius: 50%;
+			background: none;
+			color: var(--t3);
+			opacity: 0;
+			transition:
+				opacity 0.15s var(--ease),
+				color 0.15s var(--ease),
+				background 0.15s var(--ease),
+				transform 0.3s var(--out);
+
+			&[hidden] {
+				display: none;
+			}
+
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+
+			&.on,
 			&:focus-visible {
-				box-shadow:
-					0 0 0 1px var(--accent),
-					0 0 0 4px var(--accent-border);
+				opacity: 1;
+				color: var(--accent-ink);
 			}
 
-			.cb-wave span {
-				height: calc(3px + var(--cy-level) * var(--a));
-				animation: cbBar 0.9s var(--ease) infinite alternate;
+			&:hover {
+				color: var(--t1);
+				background: var(--fill-2);
+				transition:
+					opacity 0s,
+					color 0s,
+					background 0s,
+					transform 0.3s var(--out);
+			}
+
+			&.on:hover {
+				color: var(--accent-ink);
+			}
+
+			&:active {
+				background: var(--fill-3);
+				transform: scale(0.97);
+				transition:
+					opacity 0s,
+					color 0s,
+					background 0s,
+					transform 0.1s var(--out);
+			}
+		}
+
+		.cb-side.out:hover .cb-info {
+			opacity: 1;
+		}
+
+		.cb-context {
+			max-width: var(--cb-measure);
+			max-height: 240px;
+			overflow: auto;
+			margin: 0 0 10px;
+			padding: 8px 10px;
+			border-radius: 10px;
+			background: var(--fill-2);
+			font: 11px/1.45 var(--mono);
+			color: var(--t2);
+			white-space: pre-wrap;
+			user-select: text;
+
+			&[hidden] {
+				display: none;
+			}
+		}
+
+		.cb-chips {
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: flex-end;
+			gap: 4px;
+			max-width: var(--cb-measure);
+			margin: 0 0 8px;
+
+			&[hidden] {
+				display: none;
+			}
+		}
+
+		.cb-chip {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			height: 22px;
+			padding: 0 8px;
+			/* controls-lint: allow attachment data chip, no press */
+			border-radius: 11px;
+			background: var(--fill-2);
+			/* controls-lint: allow attachment data chip, no press */
+			box-shadow: inset 0 0 0 1px var(--l1);
+			font-size: 11.5px;
+			color: var(--t2);
+			transition:
+				background 0.15s var(--ease),
+				box-shadow 0.15s var(--ease),
+				color 0.15s var(--ease);
+
+			&::part(icon) {
+				width: 12px;
+				height: 12px;
+				color: var(--t3);
+			}
+
+			/* Its tooltip holds what was pasted or the file's path: the chip
+		   answers the pointer so that reads as there. It opens nothing, so
+		   it takes no press. */
+			&[title]:not([title='']):hover {
+				background: var(--fill-3);
+				box-shadow: inset 0 0 0 1px var(--l2);
+				color: var(--t1);
+				transition:
+					background 0s,
+					box-shadow 0s,
+					color 0s;
+			}
+		}
+
+		/* "Waiting", "Stopped": under the bubble, as Messages says "Delivered". */
+		.cb-meta {
+			margin: -2px 4px 8px;
+			font-size: 11px;
+			font-weight: 500;
+			letter-spacing: 0;
+			color: var(--t3);
+
+			&[hidden] {
+				display: none;
+			}
+		}
+
+		/* ---------- her side: steps, typing, failures */
+		.in .cy-steps {
+			max-width: var(--cb-measure);
+			margin: 2px 0 4px 6px;
+		}
+
+		.cb-head {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			margin: 2px 0 4px 6px;
+			font-size: 12px;
+			font-weight: 500;
+			color: var(--ink-pen);
+
+			&[hidden] {
+				display: none;
+			}
+
+			.cb-ic {
+				display: inline-flex;
+
+				.ico {
+					width: 13px;
+					height: 13px;
+				}
+			}
+		}
+
+		/* Three dots in a bubble trailing two circles from its corner: the box
+	   reaches 8px left and 8px under the bubble for them. */
+		.in .cb-typing {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			height: 42px;
+			margin: 0 0 1px -8px;
+			padding: 0 14px 8px 22px;
+			border-radius: 0;
+			-stencil-shape: shape-union(
+				1.5px,
+				round-rect(8px 0 calc(100% - 8px) calc(100% - 8px) / 17px),
+				round-rect(6px calc(100% - 18px) 12px 12px / 6px),
+				round-rect(0 calc(100% - 6px) 6px 6px / 3px)
+			);
+
+			&[hidden] {
+				display: none;
+			}
+
+			span {
+				width: 8px;
+				height: 8px;
+				border-radius: 50%;
+				background: var(--t3);
+				opacity: 0.45;
+				animation: cbDot 1.3s var(--ease) infinite;
 
 				&:nth-child(2) {
-					animation-duration: 0.7s;
-					animation-delay: -0.2s;
+					animation-delay: 0.18s;
 				}
 
 				&:nth-child(3) {
-					animation-duration: 0.8s;
-					animation-delay: -0.5s;
-				}
-
-				&:nth-child(4) {
-					animation-duration: 0.65s;
-					animation-delay: -0.35s;
-				}
-
-				&:nth-child(5) {
-					animation-delay: -0.6s;
+					animation-delay: 0.36s;
 				}
 			}
 		}
-	}
 
-	.cb-wave {
-		display: flex;
-		align-items: center;
-		gap: 2.5px;
-		height: 16px;
+		/* What the service or a tool said, as it said it: an error state in the
+	   house's shape (hosts.css `.tn-hp-err`), not a line of chat. */
+		.cb-error {
+			display: flex;
+			align-items: flex-start;
+			gap: 7px;
+			max-width: var(--cb-measure);
+			margin: 0 0 10px;
+			padding: 7px 10px 7px 9px;
+			border-radius: 10px;
+			background: var(--bad-tint);
+			box-shadow: inset 0 0 0 1px var(--bad-border);
+			font: 11.5px/1.45 var(--sans);
+			color: var(--bad-ink);
+			overflow-wrap: anywhere;
+			user-select: text;
 
-		span {
-			--h: 5px;
-			--a: 4px;
-			width: 2px;
-			height: var(--h);
-			border-radius: 1px;
+			&[hidden] {
+				display: none;
+			}
+
+			.ico {
+				flex: none;
+				width: 13px;
+				height: 13px;
+				margin-top: 2px;
+			}
+		}
+
+		/* ---------- background runs that found nothing: one quiet line */
+		.cb-quiet {
+			align-self: center;
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			max-width: 100%;
+			height: 22px;
+			margin: 4px 0;
+			padding: 0 8px;
+			border: 0;
+			border-radius: var(--ctl-r-sm);
+			background: none;
+			font-size: 11.5px;
+			letter-spacing: 0;
+			color: var(--t3);
+			transition:
+				color 0.15s var(--ease),
+				background 0.15s var(--ease);
+
+			&[hidden] {
+				display: none;
+			}
+
+			.lbl {
+				min-width: 0;
+				overflow: hidden;
+				white-space: nowrap;
+				text-overflow: ellipsis;
+			}
+
+			.chev {
+				display: grid;
+				place-items: center;
+				transform: rotate(-90deg);
+				transition: transform 0.26s var(--out);
+
+				.ico {
+					width: 11px;
+					height: 11px;
+				}
+			}
+
+			&:hover {
+				color: var(--t1);
+				background: var(--fill-2);
+				transition:
+					color 0s,
+					background 0s;
+			}
+
+			/* the press lands a step deeper on its frame */
+			&:active {
+				background: var(--fill-3);
+				transition:
+					color 0s,
+					background 0s;
+			}
+
+			&[aria-expanded='true'] .chev {
+				transform: none;
+			}
+
+			/* A run's later lines, shown while it is open: no control. They
+		   come in under the first as it unfolds. */
+			&.member {
+				pointer-events: none;
+				animation: cyRise 0.22s var(--out) both;
+
+				.chev {
+					display: none;
+				}
+			}
+		}
+
+		.cb-turn.quiet .cb-side.in {
+			align-items: center;
+			/* shown as the line over them unfolds */
+			animation: cyRise 0.22s var(--out) both;
+
+			.cy-steps {
+				margin: 0 0 6px;
+			}
+		}
+
+		/* ---------- the field: a liquid-glass capsule over the transcript's
+	   bottom, which fades out under it. Only the capsule takes the
+	   pointer. */
+		.cb-bar {
+			position: absolute;
+			z-index: 2;
+			right: 0;
+			bottom: 0;
+			left: 0;
+			padding: 22px 12px 12px;
+			pointer-events: none;
+
+			/* The scroll edge, as under her card (`.cb-who`): what passes
+		   under the field blurs and sinks into the page up to the field's
+		   top, then lets go over the 22px above it, so no line reads
+		   through what is being typed. */
+			&::before {
+				content: '';
+				position: absolute;
+				inset: 0;
+				z-index: -1;
+				background: linear-gradient(
+					to top,
+					rgb(from var(--bg-3) r g b/86%) 16px,
+					rgb(from var(--bg-3) r g b/0%)
+				);
+				backdrop-filter: blur(8px);
+				-webkit-mask-image: linear-gradient(to top, #000 69%, transparent);
+				mask-image: linear-gradient(to top, #000 69%, transparent);
+			}
+		}
+
+		.cb-field {
+			position: relative;
+			isolation: isolate;
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			padding: 5px 5px 5px 15px;
+			border-radius: 19px;
+			pointer-events: auto;
+			/* The field floats on the floats' glass. It has the keys whenever
+		   the block does: its focus is a hairline of the accent around the
+		   glass, no glow (prefs.css `.pf-search`), over the shadows it rests
+		   on in either theme. */
+			--cb-line: transparent;
+			background: var(--pop-fill);
+			backdrop-filter: var(--pop-filter);
+			box-shadow:
+				0 0 0 1px var(--cb-line),
+				0 1px 1px var(--carly-glass-shadow),
+				0 6px 16px rgb(0 0 0/10%),
+				0 24px 56px -18px rgb(0 0 0/22%);
+			transition: box-shadow 0.15s var(--ease);
+
+			@media (prefers-contrast: more) {
+				background: var(--bg-6);
+				backdrop-filter: none;
+			}
+
+			[data-theme='dark'] & {
+				box-shadow:
+					0 0 0 1px var(--cb-line),
+					0 1px 1px rgb(0 0 0/40%),
+					0 6px 16px rgb(0 0 0/25%),
+					0 24px 56px -18px rgb(0 0 0/60%);
+			}
+
+			&:focus-within {
+				--cb-line: var(--accent-ring);
+				transition: box-shadow 0s;
+			}
+		}
+
+		/* What a paste became (view/carly/attach.rs) sits in the text as a
+	   token, in the accent; the Nerd-patched mono face draws its glyph. */
+		.cb-editor {
+			flex: 1;
+			min-width: 0;
+			.fld.fld-area {
+				padding: 0;
+				gap: 0;
+				background: none;
+				box-shadow: none;
+			}
+		}
+
+		.cb-input::highlight(carly-attachment) {
+			color: var(--accent-ink);
+		}
+		.cb-editor .fld-area::part(input) {
+			flex: 1;
+			min-width: 0;
+			/* one line, growing to eight before it scrolls */
+			field-sizing: content;
+			min-height: 20px;
+			max-height: 160px;
+			margin: 0;
+			padding: 0;
+			border: 0;
+			overflow-y: auto;
+			background: none;
+			font:
+				14px/20px var(--sans),
+				'Ioskeley Mono Term';
+			color: var(--t1);
+		}
+
+		.cb-input::placeholder {
+			color: var(--t3);
+		}
+
+		.cb-btn {
+			position: relative;
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 28px;
+			height: 28px;
+			padding: 0;
+			border: 0;
+			/* controls-lint: allow desktop icon-only circle */
+			border-radius: 14px;
+			background: none;
+			color: var(--t2);
+			transition:
+				background 0.15s var(--ease),
+				color 0.15s var(--ease),
+				transform 0.3s var(--out),
+				width 0.32s var(--out);
+
+			&[hidden] {
+				display: none;
+			}
+
+			.ico {
+				width: 16px;
+				height: 16px;
+			}
+
+			&:hover {
+				color: var(--t1);
+				background: var(--fill-2);
+				transition:
+					background 0s,
+					color 0s,
+					transform 0.3s var(--out),
+					width 0.32s var(--out);
+			}
+
+			&:active {
+				background: var(--fill-3);
+				transform: scale(0.97);
+				transition:
+					background 0s,
+					color 0s,
+					transform 0.1s var(--out),
+					width 0.32s var(--out);
+			}
+
+			/* Stop takes send's place as she starts. Send is there with the
+		   first letter typed: typing waits for nothing. */
+			&.cb-stop {
+				animation: cbPop 0.28s var(--out);
+			}
+
+			/* The submit: it dips on a brisk spring under the press and pushes
+		   back as it lets go. */
+			&.cb-send {
+				color: #fff;
+				background: var(--carly-bubble);
+				transition:
+					background 0.15s var(--ease),
+					transform 0.2s spring(200ms, 0.3);
+
+				.ico {
+					stroke-width: 2.2;
+				}
+
+				&:hover {
+					background: var(--carly-bubble-hover);
+					transition:
+						background 0s,
+						transform 0.2s spring(200ms, 0.3);
+				}
+
+				&:active {
+					background: var(--carly-bubble-press);
+					transform: scale(0.95);
+					transition:
+						background 0s,
+						transform 0.2s spring(200ms, 0.15);
+				}
+			}
+
+			&.cb-stop {
+				color: var(--bg-3);
+				background: var(--t1);
+
+				&:hover {
+					background: var(--t2);
+				}
+
+				&:active {
+					background: var(--t2);
+					transform: scale(0.95);
+				}
+			}
+		}
+
+		.cb-square {
+			width: 9px;
+			height: 9px;
+			border-radius: 2px;
 			background: currentColor;
-			transition: height 0.12s var(--ease);
+		}
 
-			&:nth-child(2),
-			&:nth-child(4) {
-				--h: 9px;
-				--a: 10px;
+		/* Messages' waveform; while the voice is on, a bright capsule whose
+	   bars follow the sound. */
+		.cb-mic {
+			--cy-level: 0;
+			--cy-mic-opacity: 0.35;
+
+			/* Space held in the field dictates: red while it records, as omp's composer shows it;
+		   breathing while omp opens the microphone or transcribes */
+			&[data-dictation] {
+				animation: cyPulse 1.2s var(--ease) infinite;
 			}
 
-			&:nth-child(3) {
-				--h: 15px;
-				--a: 14px;
+			&[data-dictation='recording'] {
+				color: var(--bad-ink);
+				background: var(--bad-tint);
+				animation: none;
+			}
+
+			&[aria-pressed='true'] {
+				width: 46px;
+				color: #fff;
+				background: var(--carly-block-gradient);
+				box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+
+				/* A glow that swells with her voice and yours. */
+				&::before {
+					content: '';
+					position: absolute;
+					inset: 2px;
+					z-index: -1;
+					border-radius: inherit;
+					background: var(--carly-block-gradient);
+					filter: blur(7px);
+					opacity: var(--cy-mic-opacity);
+					transition: opacity 0.12s var(--ease);
+				}
+
+				&:hover,
+				&:active {
+					color: #fff;
+					background: var(--carly-block-gradient);
+				}
+
+				/* its own rim would hide the keyboard's ring */
+				&:focus-visible {
+					box-shadow:
+						0 0 0 1px var(--accent),
+						0 0 0 4px var(--accent-border);
+				}
+
+				.cb-wave span {
+					height: calc(3px + var(--cy-level) * var(--a));
+					animation: cbBar 0.9s var(--ease) infinite alternate;
+
+					&:nth-child(2) {
+						animation-duration: 0.7s;
+						animation-delay: -0.2s;
+					}
+
+					&:nth-child(3) {
+						animation-duration: 0.8s;
+						animation-delay: -0.5s;
+					}
+
+					&:nth-child(4) {
+						animation-duration: 0.65s;
+						animation-delay: -0.35s;
+					}
+
+					&:nth-child(5) {
+						animation-delay: -0.6s;
+					}
+				}
+			}
+		}
+
+		.cb-wave {
+			display: flex;
+			align-items: center;
+			gap: 2.5px;
+			height: 16px;
+
+			span {
+				--h: 5px;
+				--a: 4px;
+				width: 2px;
+				height: var(--h);
+				border-radius: 1px;
+				background: currentColor;
+				transition: height 0.12s var(--ease);
+
+				&:nth-child(2),
+				&:nth-child(4) {
+					--h: 9px;
+					--a: 10px;
+				}
+
+				&:nth-child(3) {
+					--h: 15px;
+					--a: 14px;
+				}
 			}
 		}
 	}
-}
 
-/* A narrow block (a PiP, a thin split) gives the bubbles more of its width
+	/* A narrow block (a PiP, a thin split) gives the bubbles more of its width
    and the transcript the card's room. */
-.tn-pane.pip .tn-cy-block {
-	--cb-measure: 86%;
-	--cb-top: 14px;
+	.tn-pane.pip .tn-cy-block {
+		--cb-measure: 86%;
+		--cb-top: 14px;
 
-	.cb-who {
-		display: none;
-	}
-}
-
-@keyframes cbDot {
-	0%,
-	60%,
-	100% {
-		opacity: 0.45;
-		transform: none;
+		.cb-who {
+			display: none;
+		}
 	}
 
-	30% {
-		opacity: 1;
-		transform: scale(1.12);
-	}
-}
+	@keyframes cbDot {
+		0%,
+		60%,
+		100% {
+			opacity: 0.45;
+			transform: none;
+		}
 
-@keyframes cbBar {
-	from {
-		transform: scaleY(0.55);
+		30% {
+			opacity: 1;
+			transform: scale(1.12);
+		}
 	}
 
-	to {
-		transform: none;
-	}
-}
+	@keyframes cbBar {
+		from {
+			transform: scaleY(0.55);
+		}
 
-@keyframes cbSend {
-	from {
-		opacity: 0;
-		transform: translateY(18px) scale(0.92);
+		to {
+			transform: none;
+		}
 	}
-}
 
-@keyframes cbPop {
-	from {
-		opacity: 0;
-		transform: scale(0.6);
+	@keyframes cbSend {
+		from {
+			opacity: 0;
+			transform: translateY(18px) scale(0.92);
+		}
 	}
-}
+
+	@keyframes cbPop {
+		from {
+			opacity: 0;
+			transform: scale(0.6);
+		}
+	}
 }

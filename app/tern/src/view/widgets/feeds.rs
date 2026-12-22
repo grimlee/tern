@@ -613,7 +613,10 @@ fn poll_usage(feeds: &mut Feeds) -> bool {
 	feeds.fetched = Some(web_time::Instant::now());
 	crate::record::usage(&outcome);
 	match outcome {
-		Ok(report) => {
+		Ok(mut report) => {
+			if let Some(last) = &feeds.usage {
+				report.hold(last, jiff::Timestamp::now());
+			}
 			feeds.usage = Some(report);
 			feeds.failed = None;
 		},

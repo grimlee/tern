@@ -53,7 +53,9 @@ fn hibernate_defaults_partial_override_and_clamp() {
 
 	loaded.hibernate.idle_minutes = u32::MAX;
 	loaded.hibernate.min_rss_mb = u32::MAX;
+	loaded.lsp.idle_timeout_secs = u32::MAX;
 	loaded.clamp();
+	assert_eq!(loaded.lsp.idle_timeout_secs, crate::settings::lsp::MAX_IDLE_TIMEOUT_SECS);
 	assert_eq!(loaded.hibernate.idle_minutes, MAX_HIBERNATE_IDLE_MINUTES);
 	assert_eq!(loaded.hibernate.min_rss_mb, MAX_HIBERNATE_RSS_MB);
 	assert_eq!(loaded.hibernate.visible_idle_minutes, 45);
@@ -271,7 +273,7 @@ fn round_trips_defaults_missing_keys_and_clamps_the_font() {
 	assert_eq!(actions("ctrl+b"), Some([].as_slice()));
 	assert_eq!(loaded.font_size, FONT_RANGE.1);
 	assert_eq!(loaded.frames_queued, 1);
-	assert_eq!(loaded.theme, ThemePref::Light);
+	assert_eq!(loaded.theme, ThemePref::System);
 	assert_eq!(loaded.keymap, KeymapPreset::Tern);
 	assert_eq!(loaded.prompt(), Some(PromptStyle::Imported));
 	let parts = &loaded.prompt_parts;

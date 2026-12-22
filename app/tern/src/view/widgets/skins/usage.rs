@@ -55,7 +55,7 @@ pub fn face(cx: &Cx<'_>, provider: &str, style: &str) -> Face {
 	else {
 		return generic;
 	};
-	let (title, level) = (meter.title.clone(), meter.level);
+	let (title, level, tone) = (meter.title.clone(), meter.level, meter.tone.clone());
 	let shown = shown(p);
 	if style == "text" || shown.is_empty() {
 		return generic;
@@ -73,7 +73,7 @@ pub fn face(cx: &Cx<'_>, provider: &str, style: &str) -> Face {
 		"ring" => els.extend(rings(p, &shown, cx)),
 		_ => els.push(stack(p, &shown, cx)),
 	}
-	Face::Tree(Tree { els, title, level, tone: None, click: None })
+	Face::Tree(Tree { els, title, level, tone, click: None })
 }
 
 /// Windows `shown` (indices into `p.windows`) side by side: label, share and
@@ -261,6 +261,7 @@ mod tests {
 			windows:  vec![w(0.2), w(0.8), w(0.8)],
 			accounts: Vec::new(),
 			quiet:    Vec::new(),
+			held:     None,
 		};
 		assert_eq!(fullest(&p, &[0, 1, 2]), 1);
 		assert_eq!(fullest(&p, &[]), 0);

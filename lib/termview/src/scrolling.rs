@@ -75,8 +75,10 @@ impl Grid {
 			return;
 		}
 		self.scrolling.glide = None;
-		let end = self.tail();
 		self.scrolling.motion.clear();
+		// A flick still coasting would scroll back and drop the glide.
+		self.fingers.coast = None;
+		let end = self.tail();
 		self
 			.scrolling
 			.motion
@@ -128,10 +130,11 @@ impl Grid {
 		true
 	}
 
-	/// Tail-locks the view from the next layout on.
-	pub(super) const fn follow(&mut self) {
+	/// Tail-locks the view from the next layout on, ending a flick's coast.
+	pub(super) fn follow(&mut self) {
 		self.scrolling.motion.clear();
 		self.scrolling.glide = None;
+		self.fingers.coast = None;
 		self.view.pos.follow = true;
 		self.view.spot = None;
 	}

@@ -721,6 +721,57 @@ fn a_block_opens_its_surface_in_its_font() {
 }
 
 #[test]
+fn a_block_can_fill_a_windowed_picker_after_scrolling() {
+	let tmp = tempfile::tempdir().unwrap();
+	let plugins = tmp.path().join("plugins");
+	plugin(
+		&plugins,
+		"history",
+		"[[blocks]]\nid = \"list\"\ntitle = \"History\"\n",
+		r#"
+		local ui = tern.ui
+		tern.block.define("list", {
+			init = function() return {first = 0, last = 1} end,
+			view = function(s)
+				local items, order = {}, {}
+				for i = s.first, s.last - 1 do
+					local id = "s" .. i
+					table.insert(order, id)
+					table.insert(items, {id = id, label = "Session " .. i})
+				end
+				return {layer = ui.col({ui.node("picker", {
+					key = "sessions", layout = "rows", items = items, order = order,
+					window = {at = s.first, size = 100000},
+				})})}
+			end,
+			event = function(s, ev)
+				if ev.ev == "range" and ev.id == "layer.sessions" then
+					s.first, s.last = ev.from, ev.to
+				end
+			end,
+		})
+		"#,
+	);
+	let rt = runtime(&plugins, &tmp.path().join("data"));
+	ready(&rt, "history");
+	let launch = BlockLaunch { kind: "history.list".into(), ..BlockLaunch::default() };
+	let mut link = rt.start_block(5, &launch, 80, 24).expect("starts");
+	let mut screen = Screen::with_config(80, 24, Config { surfaces: true, ..Config::default() });
+	let start = collect(&rt, Duration::from_secs(5), |o| has_frame(o, 5));
+	crate::block::feed_screen(&mut screen, 5, &start);
+	link.write(
+		b"\x1b_tsp;e;{\"ev\":\"range\",\"id\":\"layer.sessions\",\"from\":99998,\"to\":100000}\x1b\\",
+	);
+	let update = collect(&rt, Duration::from_secs(5), |o| has_frame(o, 5));
+	crate::block::feed_screen(&mut screen, 5, &update);
+	let surface = screen.surfaces().iter().find(|s| s.is_open()).unwrap();
+	let props = surface.doc().get("layer.sessions").unwrap().props();
+	assert_eq!(props["window"], json!({"at": 99998, "size": 100000}));
+	assert_eq!(props["order"], json!(["s99998", "s99999"]));
+	assert_eq!(props["items"][1]["label"], "Session 99999");
+}
+
+#[test]
 fn a_block_opts_into_native_editing_and_hears_its_edits() {
 	let tmp = tempfile::tempdir().unwrap();
 	let plugins = tmp.path().join("plugins");
@@ -1406,7 +1457,8 @@ tern.block.define("hello", {
 
 /// A click on a button of a host widget's card reaches the plugin's
 /// `widget_action` hooks with the widget's, the row's and the button's ids
-/// and the clicking window's key; the card's rows cross to the owner.
+/// and the clicking window's key, and a slider's release with the value it
+/// ended on; the card's rows cross to the owner.
 #[test]
 fn widget_card_buttons_reach_the_host_half() {
 	const DEV: &str = r#"local tern = require("tern")
@@ -1417,12 +1469,13 @@ tern.chrome.widget("servers", {
 		return { text = last, card = {
 			{ id = "web", label = "web", text = "http://localhost:3000",
 				href = "http://localhost:3000", actions = { { id = "stop", label = "Stop" } } },
+			{ id = "volume", label = "Volume", slider = { value = 0.5, max = 1, step = 0.1 } },
 			{ text = "bad", href = "javascript:void(0)" },
 		} }
 	end,
 })
 tern.on("widget_action", function(ev, cx)
-	last = `{ev.widget}/{ev.row}/{ev.act}@{ev.window}`
+	last = `{ev.widget}/{ev.row}/{ev.act}={ev.value}@{ev.window}`
 	tern.chrome.refresh()
 end)
 "#;
@@ -1439,19 +1492,30 @@ end)
 	};
 	collect(&rt, Duration::from_secs(10), |_| view(&rt).is_some());
 	let card = view(&rt).unwrap().card;
-	assert_eq!(card.len(), 1, "the bad row is left out: {card:?}");
+	assert_eq!(card.len(), 2, "the bad row is left out: {card:?}");
 	assert_eq!(card[0].actions[0].id, "stop");
+	assert_eq!(
+		card[1]
+			.slider
+			.as_ref()
+			.map(crate::widget::CardSlider::step_count),
+		Some(11)
+	);
 
-	let action = crate::widget::WidgetAction {
-		widget: "servers".into(),
-		row:    "web".into(),
-		act:    "stop".into(),
+	let act = |rt: &Runtime, row: &str, act: &str, value: Option<f64>, want: &str| {
+		let action = crate::widget::WidgetAction {
+			widget: "servers".into(),
+			row: row.into(),
+			act: act.into(),
+			value,
+		};
+		let origin = Origin { conn: 3, window: "w1".into() };
+		rt.widget_action("dev", action, Some(origin));
+		collect(rt, Duration::from_secs(10), |_| view(rt).is_some_and(|v| v.text == want));
+		assert_eq!(view(rt).map(|v| v.text).as_deref(), Some(want));
 	};
-	let origin = Origin { conn: 3, window: "w1".into() };
-	rt.widget_action("dev", action, Some(origin));
-	let want = "servers/web/stop@w1";
-	collect(&rt, Duration::from_secs(10), |_| view(&rt).is_some_and(|v| v.text == want));
-	assert_eq!(view(&rt).map(|v| v.text).as_deref(), Some(want));
+	act(&rt, "web", "stop", None, "servers/web/stop=nil@w1");
+	act(&rt, "volume", "change", Some(0.7), "servers/volume/change=0.7@w1");
 }
 
 /// A window's message (`cx.hosts:send`) reaches the plugin's `message`

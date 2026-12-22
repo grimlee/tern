@@ -39,6 +39,11 @@ pub fn end(t: &mut Transcript) {
 
 /// The transcript's `main` nodes at t=6000 in [`CWD`] (no client terminals).
 pub fn render(t: &Transcript) -> Vec<Node<Msg>> {
+	render_in(&mut Main::new(), t)
+}
+
+/// [`render`] through `main`, which reuses the entries it built before.
+pub fn render_in(main: &mut Main, t: &Transcript) -> Vec<Node<Msg>> {
 	let lookup = |_: &str| None;
 	let cx = Context {
 		cwd:      Path::new(CWD),
@@ -48,7 +53,7 @@ pub fn render(t: &Transcript) -> Vec<Node<Msg>> {
 		version:  "",
 		logo:     None,
 	};
-	Main::new().nodes(t, &cx).child_nodes().to_vec()
+	main.nodes(t, &cx).child_nodes().to_vec()
 }
 
 /// Every node of `kind` in `node`'s subtree, depth first.

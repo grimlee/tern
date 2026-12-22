@@ -108,6 +108,8 @@ use stencil_hash::{HashMap, HashSet};
 use stencil_thread::Qos;
 use web_time::Instant;
 
+#[cfg(windows)]
+use crate::damage::mix;
 use crate::{
 	Gpu, Rect, RenderOptions,
 	atlas::{Atlas, GlyphPass, PageSet},
@@ -119,7 +121,6 @@ use crate::{
 		TARGET_FORMAT, Target, Tex, create_sense_target, create_target, shared_mut,
 	},
 	scene::{Cmd, Fragment, FragmentId, ImageId, Scene},
-	timing::Stamp,
 };
 
 mod encode;
@@ -483,8 +484,7 @@ impl FrameData {
 		}
 	}
 
-	/// Points a newly uploaded plan at the current atlas and path store.
-	/// A replay retaining the old frame data keeps its original bindings.
+	/// Points an upload or a replay at the current atlas and path store.
 	fn follow_atlas(&mut self, device: &gpu::Device, sh: &Shared) {
 		if self.atlas != sh.atlas.textures() || self.paths != sh.path_store.epoch() {
 			self.main = make_main_bind(device, sh, &self.buf);
@@ -572,6 +572,9 @@ pub struct Window {
 	/// the references' clips allow. A modest drop in the space needed
 	/// keeps the capacity, even if the raster briefly grows smaller.
 	pub cap: [u32; 2],
+	/// Every visible reference places this raster on the display pixel grid.
+	#[cfg(windows)]
+	pub lcd: bool,
 }
 
 /// Shared state a canvas reads while encoding: images, the dummy target and
@@ -869,7 +872,14 @@ fn place_glyphs(
 	let frame = sh.frame;
 	let start = sh.atlas.epoch();
 	let mut whole: Option<PageSet> = Some(0);
-	for (hash, run) in scene.glyph_runs() {
+	for run in scene.glyph_runs() {
+		let hash = run.hash;
+		// Subpixel variants are for the run's ink, so its record is too.
+		#[cfg(windows)]
+		let hash = run.ink.map_or(hash, |ink| {
+			let [r, g, b] = ink.0;
+			mix(hash, u64::from(u32::from_le_bytes([r, g, b, 1])))
+		});
 		let epoch = sh.atlas.epoch();
 		let valid = |entry: &&(u64, PageSet)| entry.0 == epoch;
 		if let Some(&(_, pages)) = out
@@ -884,9 +894,18 @@ fn place_glyphs(
 		}
 		let unplaced = sh.atlas.unplaced();
 		let mut pages = Some(0);
-		for g in run {
+		for g in run.glyphs {
 			if let Some(slot) = sh.atlas.get(gpu, glyphs, g.key, frame) {
 				pages = pages.zip(slot.page_set()).map(|(a, b)| a | b);
+				// Planning picks the variant or the glyph once it knows where
+				// each lands (`Canvas::glyph_run`), so both are placed.
+				#[cfg(windows)]
+				if let Some(ink) = run.ink
+					&& !slot.format.rgba()
+					&& let Some(variant) = sh.atlas.get_subpixel(gpu, glyphs, g.key, ink, frame)
+				{
+					pages = pages.zip(variant.page_set()).map(|(a, b)| a | b);
+				}
 			}
 		}
 		// A glyph without room is looked up again next frame.
@@ -1334,6 +1353,14 @@ impl Canvas {
 	/// The persistent frame's texture, once planned.
 	pub(crate) fn frame_texture(&self) -> Option<&gpu::Texture> {
 		self.frame.frame_target.as_ref().map(|f| &f.texture)
+	}
+
+	/// Releases the old atlas without discarding the filter parameters a
+	/// pending window copy still needs. Its glyph passes already submitted.
+	pub(crate) fn rebind_atlas(&mut self, sh: &Shared) {
+		if let Some(data) = &mut self.stream.frame_data {
+			data.follow_atlas(&self.device, sh);
+		}
 	}
 
 	/// Drops every cached layer raster and backdrop result (their targets

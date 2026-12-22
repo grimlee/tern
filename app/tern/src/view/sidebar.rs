@@ -96,11 +96,17 @@ pub fn mount(app: &mut Tern) {
 	// Tracked: the pointer only schedules a reveal (whose action presents)
 	// and `sync` patches what it changes, so neither presents the window.
 	app.ui.on_event(body, EventKind::PointerMove, |doc, ev| {
-		let x = ev.x;
-		super::defer_tracked(doc, move |app| pointer(app, Some(x)));
+		let at = (ev.x, ev.y);
+		super::defer_tracked(doc, move |app| pointer(app, Some(at)));
 	});
 	app.ui.on_event(body, EventKind::PointerLeave, |doc, _| {
 		super::defer_tracked(doc, |app| pointer(app, None));
+	});
+	// The widget bar can move the edge past a stationary pointer.
+	app.ui.observe_size(side, |doc, _, _| {
+		if let Some(pos) = doc.input().pointer() {
+			super::defer_tracked(doc, move |app| pointer(app, Some((pos.x, pos.y))));
+		}
 	});
 	for kind in [EventKind::FocusIn, EventKind::FocusOut] {
 		app.ui
@@ -383,29 +389,25 @@ fn held(app: &Tern) -> bool {
 		|| super::addstrip::is_open(app)
 }
 
-/// Follows the pointer at viewport `x` (`None`: it left the window): resting
-/// on the strip reveals the column, leaving its room hides it.
-fn pointer(app: &mut Tern, x: Option<f32>) {
+/// Resting on the strip reveals the column. Moving below it onto the
+/// widget bar counts as leaving, even at the window's left edge.
+fn pointer(app: &mut Tern, at: Option<(f32, f32)>) {
 	if !autohide(app) {
 		return;
 	}
 	let showing = out(app);
 	let zoom = super::zoom::factor(app);
-	let room = column_right(app).unwrap_or(COLUMN * zoom);
+	let side = app.regions.sidebar;
+	let rect = app.ui.rect_now(side).raw();
+	let x = at.and_then(|(x, y)| (y < rect.bottom()).then_some(x));
+	// Ignore the slide transform so the opening drawer keeps its full width.
+	let room = if rect.w > 0.0 {
+		app.ui.offset_in(side, app.ui.body()).x + rect.w
+	} else {
+		COLUMN * zoom
+	};
 	app.sidebar.reveal.pointer(x, showing, STRIP * zoom, room);
 	settle(app);
-}
-
-/// The right edge of `#sidebar`'s laid-out box in viewport px, ignoring the
-/// slide transform so a column still sliding out keeps its full room
-/// (`None` before its first layout).
-fn column_right(app: &Tern) -> Option<f32> {
-	let side = app.regions.sidebar;
-	let w = app.ui.rect_now(side).raw().w;
-	if w <= 0.0 {
-		return None;
-	}
-	Some(app.ui.offset_in(side, app.ui.body())[0] + w)
 }
 
 /// Schedules the change of the reveal state the pointer and the holds ask
@@ -663,6 +665,51 @@ mod tests {
 		dblclick(&mut app, r.center().x, r.center().y);
 		assert_eq!(app.session.settings.tabs_width, None);
 		assert!((app.ui.rect(bar).raw().w - RAIL_COLUMN).abs() < 1.0);
+	}
+
+	#[test]
+	fn the_widget_bar_neither_reveals_nor_holds_the_sidebar() {
+		use crate::{settings::Density, widgets::Placed};
+
+		let mut app = app(Layout::Studio, TabOrientation::Vertical);
+		app.session.settings.widgets = vec![Placed::new("cwd")];
+		app.session.settings.ui_font_size = Some(crate::settings::DEFAULT_FONT * 3 / 2);
+		app.session.settings.density = Density::Islands;
+		app.session.settings.tabs_autohide = true;
+		app.render();
+		app.ui.update(500.0);
+		let bar = crate::view::widgets::bar(&app);
+		let top = app.ui.rect(bar).raw().y;
+		let side = app.regions.sidebar;
+		let wait = |app: &mut Tern| {
+			let now = app.ui.now;
+			stencil_window::update(app, now);
+			stencil_window::update(app, now + 500.0);
+		};
+		let rest = |app: &mut Tern, y| {
+			app.ui.handle_input(InputEvent::PointerMove {
+				x: 2.0,
+				y,
+				pointer: Pointer::MOUSE,
+				mods: Modifiers::default(),
+			});
+			app.drain_deferred();
+			wait(app);
+		};
+		rest(&mut app, top + 8.0);
+		assert!(!out(&app), "the edge beside the widgets stays inactive");
+		rest(&mut app, top - 8.0);
+		assert!(out(&app), "the strip above the widgets still opens the drawer");
+		assert!((app.ui.rect(side).raw().bottom() - top).abs() < 1.0);
+		rest(&mut app, top + 8.0);
+		assert!(!out(&app), "leaving through the foot hides the drawer");
+
+		crate::view::widgets::toggle(&mut app);
+		wait(&mut app);
+		assert!(out(&app), "hiding the bar exposes the strip under the pointer");
+		crate::view::widgets::toggle(&mut app);
+		wait(&mut app);
+		assert!(!out(&app), "showing the bar hides the drawer without a pointer move");
 	}
 
 	#[test]

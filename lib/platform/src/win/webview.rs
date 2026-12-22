@@ -71,7 +71,8 @@ use webview2_com::{
 		COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE, COREWEBVIEW2_WEB_ERROR_STATUS,
 		COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED,
 		COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED, COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN,
-		COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, CreateCoreWebView2EnvironmentWithOptions,
+		COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+		COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, CreateCoreWebView2EnvironmentWithOptions,
 		GetAvailableCoreWebView2BrowserVersionString, ICoreWebView2, ICoreWebView2_2,
 		ICoreWebView2_15, ICoreWebView2Controller, ICoreWebView2Environment,
 		ICoreWebView2EnvironmentOptions, ICoreWebView2NavigationCompletedEventArgs2,
@@ -1322,13 +1323,22 @@ fn subscribe(
 			(take_pwstr(uri), range)
 		};
 		// A driven page's `*` filter routes every request here too: only
-		// the private origin's are this handler's to answer.
-		if !Scope::owns(id, &uri) {
+		// the private origin's, and local pages' documents, are this
+		// handler's to answer.
+		let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
+		// SAFETY: a plain read of the event's arguments.
+		unsafe { args.ResourceContext(&mut context)? };
+		let answer = if Scope::owns(id, &uri) {
+			match file.borrow().as_ref() {
+				Some(scope) => scope.answer(&uri, range.as_deref()),
+				None => super::webfile::Answer::Refused,
+			}
+		} else if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT
+			&& let Some(answer) = super::webfile::unnamed_utf8(&uri)
+		{
+			answer
+		} else {
 			return Ok(());
-		}
-		let answer = match file.borrow().as_ref() {
-			Some(scope) => scope.answer(&uri, range.as_deref()),
-			None => super::webfile::Answer::Refused,
 		};
 		let (status, reason, headers, body) = answer.parts();
 		// SAFETY: builds the response on the web view's own environment
@@ -1570,6 +1580,10 @@ fn subscribe(
 		web.add_NewWindowRequested(&new_window, &mut token)?;
 		web.add_ProcessFailed(&failed, &mut token)?;
 		web.AddWebResourceRequestedFilter(&Scope::filter(id), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
+		web.AddWebResourceRequestedFilter(
+			windows::core::w!("file:*"),
+			COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
+		)?;
 		web.add_WebResourceRequested(&resource, &mut token)?;
 		controller.add_GotFocus(&got, &mut token)?;
 		controller.add_LostFocus(&lost, &mut token)?;

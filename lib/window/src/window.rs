@@ -2472,7 +2472,9 @@ impl<D: Doc> PlatformApp for DocWindow<D> {
 			|| host.display_monitor(),
 			self.channel.is_some(),
 		);
-		#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+		#[cfg(target_os = "android")]
+		self.perf.set_refresh_ms(1000.0 / host.refresh_hz());
+		#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
 		self.perf.set_refresh_ms((time.target - time.now) * 1000.0);
 		self.sync_locale();
 		let visible = on_screen(host);

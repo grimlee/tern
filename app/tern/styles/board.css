@@ -44,1571 +44,1580 @@
 }
 
 @scope (.tn-board) {
-:scope {
-	background: var(--bg-3);
-	container-type: inline-size;
-	container-name: board;
-	position: relative;
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-	font-size: 12.5px;
-	letter-spacing: -0.003em;
-	color: var(--t2);
-	zoom: var(--tn-zoom, 1);
-}
-
-/* ---------- toolbar */
-.bd-bar {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	height: var(--bd-bar-h);
-	min-width: 0;
-	padding: 0 6px 0 10px;
-	overflow: hidden;
-	box-shadow: inset 0 -1px 0 var(--l1);
-}
-.bd-ic {
-	display: inline-flex;
-	flex: none;
-	color: var(--t3);
-	.ico {
-		width: 14px;
-		height: 14px;
-	}
-	.tn-pane.on & {
-		color: var(--t2);
-	}
-}
-.bd-loc {
-	display: flex;
-	align-items: center;
-	flex: 0 1 auto;
-	min-width: 0;
-	height: 24px;
-	overflow: hidden;
-	white-space: nowrap;
-}
-.bd-dir {
-	flex: 0 1000 auto;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	color: var(--t4);
-	&:empty {
-		display: none;
-	}
-}
-.bd-name {
-	flex: 0 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	color: var(--t1);
-	font-weight: 500;
-}
-.bd-hint {
-	display: none;
-	flex: none;
-	align-items: center;
-	height: 18px;
-	padding: 0 7px;
-	border-radius: 999px;
-	font-size: 11px;
-	font-weight: 500;
-	color: var(--accent-ink);
-	background: var(--accent-tint);
-	box-shadow: inset 0 0 0 1px var(--accent-border);
-	&.on {
-		display: inline-flex;
-	}
-}
-.bd-sp {
-	flex: 1 1 0;
-	min-width: 0;
-}
-.bd-count {
-	flex: none;
-	white-space: nowrap;
-	margin-right: 4px;
-	font: 11.5px var(--sans);
-	color: var(--t3);
-	font-variant-numeric: tabular-nums;
-}
-.bd-find {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 5px;
-	width: 150px;
-	height: 24px;
-	padding: 0 3px 0 8px;
-	border-radius: var(--ctl-r);
-	color: var(--t3);
-	background: var(--bg-1);
-	box-shadow: inset 0 0 0 1px var(--l1);
-	transition:
-		width 0.2s var(--out),
-		box-shadow 0.15s var(--ease);
-	/* `&.fld` keeps this over the kit field's own icon default (`@scope (.fld) .fld > .ico`) */
-	&.fld .ico {
-		width: 12px;
-		height: 12px;
-		flex: none;
-	}
-	input {
+	:scope {
+		background: var(--bg-3);
+		container-type: inline-size;
+		container-name: board;
+		position: relative;
 		flex: 1;
 		min-width: 0;
-		height: 100%;
-		padding: 0;
-		border: 0;
-		background: none;
-		outline: none;
-		font-size: 12px;
-		color: var(--t1);
-	}
-	.tn-board.filtering & {
-		width: 190px;
-		box-shadow: inset 0 0 0 1px var(--accent-ring);
-	}
-	/* typing: the well's line turns accent, no halo */
-	&.fld:focus-within {
-		box-shadow: inset 0 0 0 1px var(--accent-ring);
-		transition:
-			width 0.2s var(--out),
-			box-shadow 0s;
-	}
-}
-.bd-hb {
-	flex: none;
-	width: 26px;
-	height: 26px;
-	border-radius: 7px;
-	color: var(--t3);
-	.ico {
-		width: 15px;
-		height: 15px;
-	}
-	&:hover {
-		color: var(--t1);
-		background: var(--fill-2);
-	}
-	&.on {
-		color: var(--accent-ink);
-		background: var(--accent-tint);
-	}
-}
-.bd-modes {
-	flex: none;
-	display: flex;
-	.seg.mode-seg {
-		height: 26px;
-		margin-right: 0;
-	}
-	.mode-seg button {
-		height: 22px;
-		padding: 0 9px;
-		font-size: 12px;
-	}
-}
-@container board (max-width: 759.99px) {
-	.bd-dir, .bd-hint {
-		display: none;
-	}
-	.bd-find {
-		width: 120px;
-	}
-}
-@container board (max-width: 499.99px) {
-	.bd-find, .bd-modes, .bd-count {
-		display: none;
-	}
-}
-
-/* ---------- body */
-.bd-main {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	display: flex;
-}
-.bd-lanes {
-	position: relative;
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	display: flex;
-	align-items: flex-start;
-	gap: 10px;
-	padding: 12px;
-	overflow-x: auto;
-	overflow-y: hidden;
-	outline: none;
-	&:focus,
-	&:focus-visible {
-		outline: none;
-		box-shadow: none;
-	}
-}
-
-/* ---------- a lane (board) */
-.bd-lane {
-	position: relative;
-	flex: none;
-	display: flex;
-	flex-direction: column;
-	width: var(--bd-w);
-	max-height: 100%;
-	border-radius: var(--r-card);
-	background: var(--fill-1);
-	animation: bdIn 0.3s var(--out) both;
-}
-.bd-lh {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	height: 36px;
-	padding: 0 6px 0 12px;
-	border-radius: var(--r-card) var(--r-card) 0 0;
-}
-.bd-lt {
-	flex: 0 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 12.5px;
-	font-weight: 550;
-	color: var(--t1);
-	&.untitled {
-		color: var(--t3);
-		font-weight: 500;
-	}
-}
-.bd-ln {
-	flex: none;
-	font: 11px var(--sans);
-	color: var(--t3);
-	font-variant-numeric: tabular-nums;
-}
-.bd-ldone {
-	display: none;
-	flex: none;
-	color: var(--ok-ink);
-	.ico {
-		width: 12px;
-		height: 12px;
-	}
-	.bd-lane.done-lane & {
-		display: inline-flex;
-	}
-}
-.bd-fold {
-	display: none;
-	flex: none;
-	width: 18px;
-	height: 18px;
-	margin-left: -4px;
-	border-radius: 5px;
-	color: var(--t3);
-	.ico {
-		width: 11px;
-		height: 11px;
-		transition: transform 0.2s var(--out);
-	}
-}
-.bd-lb {
-	flex: none;
-	width: 22px;
-	height: 22px;
-	border-radius: 6px;
-	color: var(--t4);
-	opacity: 0;
-	transition:
-		opacity 0.15s var(--ease),
-		color 0.15s var(--ease),
-		background 0.15s var(--ease),
-		transform 0.3s var(--out);
-	.ico {
-		width: 13px;
-		height: 13px;
-	}
-	&:hover {
-		color: var(--t1);
-		background: var(--fill-2);
-	}
-	.bd-lane:hover &,
-	.bd-lane.cur & {
-		opacity: 1;
-	}
-}
-.bd-lane.cur .bd-lh {
-	box-shadow: inset 0 -2px 0 var(--l4);
-}
-.bd-cards {
-	flex: 0 1 auto;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	padding: 2px 8px 6px;
-	overflow-x: hidden;
-	overflow-y: auto;
-}
-.bd-add {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	height: 30px;
-	margin: 0 8px 8px;
-	padding: 0 8px;
-	border: 0;
-	border-radius: 8px;
-	background: none;
-	font-size: 12.5px;
-	color: var(--t3);
-	text-align: left;
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease);
-	.ico {
-		width: 13px;
-		height: 13px;
-	}
-	&:hover {
-		color: var(--t1);
-		background: var(--fill-2);
-		transition:
-			background 0s,
-			color 0s;
-	}
-	/* a row as wide as its lane: the press is a tint, never a scale */
-	&:active {
-		background: var(--fill-3);
-		transition: none;
-	}
-}
-.bd-add-lane {
-	flex: none;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 6px;
-	width: var(--bd-w);
-	height: 40px;
-	border: 1px dashed var(--l3);
-	border-radius: var(--r-card);
-	background: none;
-	font-size: 12.5px;
-	color: var(--t3);
-	transition:
-		color 0.15s var(--ease),
-		border-color 0.15s var(--ease);
-	.ico {
-		width: 13px;
-		height: 13px;
-	}
-	&:hover {
-		color: var(--t1);
-		border-color: var(--l4);
-		transition:
-			color 0s,
-			border-color 0s;
-	}
-	&:active {
-		background: var(--fill-2);
-		transition: none;
-	}
-}
-@keyframes bdIn {
-	from {
-		opacity: 0;
-		transform: translateY(6px);
-	}
-}
-
-/* ---------- a card */
-.bd-card {
-	position: relative;
-	flex: none;
-	display: flex;
-	align-items: flex-start;
-	gap: 8px;
-	padding: 8px 10px 8px 8px;
-	border-radius: 6px;
-	background: var(--bg-4);
-	box-shadow:
-		0 0 0 1px var(--bd-ring),
-		var(--bd-shadow);
-	font-size: 13px;
-	line-height: 1.4;
-	color: var(--t1);
-	cursor: default;
-	transition:
-		box-shadow 0.15s var(--ease),
-		background 0.15s var(--ease),
-		opacity 0.15s var(--ease);
-	/* the lift is there with the pointer and eases off behind it; a card never scales */
-	&:hover {
-		background: var(--bg-5);
-		box-shadow:
-			0 0 0 1px var(--l3),
-			var(--bd-shadow-hover);
-		transition:
-			box-shadow 0s,
-			background 0s,
-			opacity 0.15s var(--ease);
-	}
-	/* the press lands on its frame (not for the done circle's own press) */
-	&:active:not(:has(.bd-ck:active)) {
-		background: var(--fill-4);
-		transition: none;
-	}
-	&.cur {
-		box-shadow:
-			0 0 0 1px var(--l4),
-			var(--bd-shadow);
-		.tn-pane.on .bd-lanes:focus & {
-			box-shadow:
-				0 0 0 1px var(--accent),
-				0 0 0 4px var(--accent-tint-strong);
-		}
-	}
-	&.editing,
-	&.draft {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-tint-strong);
-	}
-}
-.bd-cm {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 5px;
-}
-.bd-ct {
-	min-width: 0;
-	overflow-wrap: anywhere;
-	user-select: text;
-	&.untitled {
-		color: var(--t4);
-	}
-	code {
-		padding: 0 4px;
-		border-radius: 4px;
-		font: 12px var(--mono);
-		background: var(--fill-2);
-	}
-}
-.bd-link {
-	color: var(--accent-ink);
-}
-.bd-card.editing .bd-ct {
-	display: none;
-}
-.bd-edit {
-	width: 100%;
-	min-width: 0;
-	height: 18px;
-	padding: 0;
-	border: 0;
-	background: none;
-	outline: none;
-	font: inherit;
-	color: var(--t1);
-}
-.bd-card.done {
-	.bd-ct {
-		color: var(--t3);
-	}
-	.bd-cmeta {
-		opacity: 0.7;
-	}
-}
-
-/* the done circle */
-.bd-ck {
-	flex: none;
-	display: inline-grid;
-	place-items: center;
-	width: 16px;
-	height: 16px;
-	margin-top: 1.5px;
-	padding: 0;
-	border: 0;
-	border-radius: 50%;
-	background: none;
-	color: var(--t3);
-	box-shadow: inset 0 0 0 1.5px var(--l4);
-	transition:
-		background 0.15s var(--ease),
-		box-shadow 0.15s var(--ease);
-	.ico {
-		width: 10px;
-		height: 10px;
-		opacity: 0;
-		transform: scale(0.6);
-		transition:
-			opacity 0.15s var(--ease),
-			transform 0.22s var(--out);
-	}
-	&:hover {
-		box-shadow: inset 0 0 0 1.5px var(--t3);
-		.ico {
-			opacity: 0.45;
-			transform: none;
-		}
-	}
-	.bd-card.done &,
-	.bd-sheet.done .bd-sh-top &,
-	.bd-sub.done & {
-		color: #fff;
-		background: var(--accent-fill);
-		box-shadow: none;
-	}
-}
-.bd-card.done .bd-ck .ico,
-.bd-sheet.done .bd-sh-top .bd-ck .ico,
-.bd-sub.done .bd-ck .ico {
-	opacity: 1;
-	transform: none;
-}
-.bd-card.draft .bd-ck {
-	box-shadow: inset 0 0 0 1.5px var(--l3);
-}
-
-/* chips: tags, due date, subtasks, notes */
-.bd-cmeta {
-	display: none;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 4px;
-	.bd-card.has-meta & {
+		min-height: 0;
 		display: flex;
+		flex-direction: column;
+		font-size: 12.5px;
+		letter-spacing: -0.003em;
+		color: var(--t2);
+		zoom: var(--tn-zoom, 1);
 	}
-}
-.bd-chip {
-	display: inline-flex;
-	align-items: center;
-	gap: 3px;
-	height: 18px;
-	padding: 0 6px;
-	/* controls-lint: allow card data chip */
-	border-radius: 999px;
-	white-space: nowrap;
-	font: 500 11px/1 var(--sans);
-	color: var(--t2);
-	background: var(--fill-2);
-	.ico {
-		width: 11px;
-		height: 11px;
-		flex: none;
-	}
-}
-.bd-due,
-.bd-subs {
-	font: 11px/1 var(--sans);
-	font-variant-numeric: tabular-nums;
-}
-.bd-due {
-	&.late {
-		color: var(--bad-ink);
-		background: var(--bad-tint);
-	}
-	&.today {
-		color: var(--warn-ink);
-		background: var(--warn-tint);
-	}
-	&.soon {
-		color: var(--t1);
-	}
-}
-.bd-subs.all {
-	color: var(--ok-ink);
-	background: var(--ok-tint);
-}
-.bd-notes {
-	padding: 0 3px;
-	color: var(--t3);
-	background: none;
-}
-/* tags are neutral chips: hashed hues made a rainbow that meant nothing */
-.bd-tag {
-	color: var(--t2);
-	background: var(--fill-2);
-}
 
-/* ---------- the list: sections of rows in one column */
-.tn-board.list {
-	.bd-lanes {
-		display: block;
-		overflow-x: hidden;
-		overflow-y: auto;
-		padding: 10px 0 48px;
-	}
-	.bd-lane {
-		width: auto;
-		max-width: 860px;
-		max-height: none;
-		margin: 0 auto 10px;
-		padding: 0 16px;
-		border-radius: 0;
-		background: none;
-	}
-	.bd-lh {
-		height: 32px;
-		padding: 0 6px 0 4px;
-		border-radius: 0;
+	/* ---------- toolbar */
+	.bd-bar {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: var(--bd-bar-h);
+		min-width: 0;
+		padding: 0 6px 0 10px;
+		overflow: hidden;
 		box-shadow: inset 0 -1px 0 var(--l1);
 	}
-	.bd-lane.cur .bd-lh {
-		box-shadow: inset 0 -1px 0 var(--l4);
-	}
-	.bd-lt {
-		font-size: 13px;
-	}
-	.bd-fold {
-		display: inline-grid;
-	}
-	.bd-lane {
-		&.folded {
-			.bd-fold .ico {
-				transform: rotate(-90deg);
-			}
-			.bd-cards,
-			.bd-add {
-				display: none;
-			}
+	.bd-ic {
+		display: inline-flex;
+		flex: none;
+		color: var(--t3);
+		.ico {
+			width: 14px;
+			height: 14px;
 		}
-		&.solo .bd-lh {
+		.tn-pane.on & {
+			color: var(--t2);
+		}
+	}
+	.bd-loc {
+		display: flex;
+		align-items: center;
+		flex: 0 1 auto;
+		min-width: 0;
+		height: 24px;
+		overflow: hidden;
+		white-space: nowrap;
+	}
+	.bd-dir {
+		flex: 0 1000 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		color: var(--t4);
+		&:empty {
 			display: none;
 		}
 	}
-	.bd-cards {
-		display: block;
-		overflow: visible;
-		padding: 4px 0 0;
-	}
-	.bd-card {
-		align-items: center;
-		gap: 10px;
-		min-height: 32px;
-		padding: 5px 10px 5px 8px;
-		border-radius: 7px;
-		background: none;
-		box-shadow: none;
-		font-size: 13.5px;
-		&:hover {
-			background: var(--fill-2);
-			box-shadow: none;
-		}
-		&:active:not(:has(.bd-ck:active)) {
-			background: var(--row-press);
-		}
-		&.cur {
-			background: var(--fill-3);
-			box-shadow: none;
-		}
-	}
-}
-.tn-pane.on .tn-board.list .bd-lanes:focus .bd-card.cur {
-	box-shadow: none;
-	background: var(--row-cur);
-}
-.tn-board.list {
-	.bd-card.editing,
-	.bd-card.draft {
-		background: var(--accent-tint);
-		box-shadow: inset 0 0 0 1px var(--accent-ring);
-	}
-	.bd-ck {
-		margin-top: 0;
-	}
-	.bd-cm {
-		flex-direction: row;
-		align-items: center;
-		gap: 10px;
-	}
-	.bd-ct {
+	.bd-name {
 		flex: 0 1 auto;
 		min-width: 0;
 		overflow: hidden;
-		white-space: nowrap;
 		text-overflow: ellipsis;
+		color: var(--t1);
+		font-weight: 500;
 	}
-	.bd-cmeta {
-		flex: none;
-		flex-wrap: nowrap;
-		margin-left: auto;
-	}
-	.bd-card.done .bd-ct {
-		text-decoration: line-through;
-		text-decoration-color: var(--t4);
-	}
-	.bd-add {
-		height: 30px;
-		margin: 2px 0 0;
-		padding: 0 8px 0 10px;
-		font-size: 13px;
-	}
-	.bd-add-lane {
-		width: auto;
-		max-width: 828px;
-		margin: 4px auto 0;
-	}
-	.bd-lane {
-		animation: none;
-	}
-}
-
-/* ---------- inline editing */
-.bd-lh {
-	&.editing .bd-lt,
-	&.editing .bd-ln {
+	.bd-hint {
 		display: none;
+		flex: none;
+		align-items: center;
+		height: 18px;
+		padding: 0 7px;
+		border-radius: 999px;
+		font-size: 11px;
+		font-weight: 500;
+		color: var(--accent-ink);
+		background: var(--accent-tint);
+		box-shadow: inset 0 0 0 1px var(--accent-border);
+		&.on {
+			display: inline-flex;
+		}
 	}
-	.bd-edit {
+	.bd-sp {
+		flex: 1 1 0;
+		min-width: 0;
+	}
+	.bd-count {
+		flex: none;
+		white-space: nowrap;
+		margin-right: 4px;
+		font: 11.5px var(--sans);
+		color: var(--t3);
+		font-variant-numeric: tabular-nums;
+	}
+	.bd-find {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 5px;
+		width: 150px;
+		height: 24px;
+		padding: 0 3px 0 8px;
+		border-radius: var(--ctl-r);
+		color: var(--t3);
+		background: var(--bg-1);
+		box-shadow: inset 0 0 0 1px var(--l1);
+		transition:
+			width 0.2s var(--out),
+			box-shadow 0.15s var(--ease);
+		/* `&.fld` keeps this over the kit field's own icon default (`@scope (.fld) .fld > .ico`) */
+		&.fld .ico {
+			width: 12px;
+			height: 12px;
+			flex: none;
+		}
+		input {
+			flex: 1;
+			min-width: 0;
+			height: 100%;
+			padding: 0;
+			border: 0;
+			background: none;
+			outline: none;
+			font-size: 12px;
+			color: var(--t1);
+		}
+		.tn-board.filtering & {
+			width: 190px;
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+		}
+		/* typing: the well's line turns accent, no halo */
+		&.fld:focus-within {
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+			transition:
+				width 0.2s var(--out),
+				box-shadow 0s;
+		}
+	}
+	.bd-hb {
+		flex: none;
+		width: 26px;
+		height: 26px;
+		border-radius: 7px;
+		color: var(--t3);
+		.ico {
+			width: 15px;
+			height: 15px;
+		}
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+		}
+		&.on {
+			color: var(--accent-ink);
+			background: var(--accent-tint);
+		}
+	}
+	.bd-modes {
+		flex: none;
+		display: flex;
+		.seg.mode-seg {
+			height: 26px;
+			margin-right: 0;
+		}
+		.mode-seg button {
+			height: 22px;
+			padding: 0 9px;
+			font-size: 12px;
+		}
+	}
+	@container board (max-width: 759.99px) {
+		.bd-dir,
+		.bd-hint {
+			display: none;
+		}
+		.bd-find {
+			width: 120px;
+		}
+	}
+	@container board (max-width: 499.99px) {
+		.bd-find,
+		.bd-modes,
+		.bd-count {
+			display: none;
+		}
+	}
+
+	/* ---------- body */
+	.bd-main {
+		position: relative;
 		flex: 1;
-		height: 22px;
+		min-height: 0;
+		display: flex;
+	}
+	.bd-lanes {
+		position: relative;
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		display: flex;
+		align-items: flex-start;
+		gap: 10px;
+		padding: 12px;
+		overflow-x: auto;
+		overflow-y: hidden;
+		outline: none;
+		&:focus,
+		&:focus-visible {
+			outline: none;
+			box-shadow: none;
+		}
+	}
+
+	/* ---------- a lane (board) */
+	.bd-lane {
+		position: relative;
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		width: var(--bd-w);
+		max-height: 100%;
+		border-radius: var(--r-card);
+		background: var(--fill-1);
+		animation: bdIn 0.3s var(--out) both;
+	}
+	.bd-lh {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: 36px;
+		padding: 0 6px 0 12px;
+		border-radius: var(--r-card) var(--r-card) 0 0;
+	}
+	.bd-lt {
+		flex: 0 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 		font-size: 12.5px;
 		font-weight: 550;
+		color: var(--t1);
+		&.untitled {
+			color: var(--t3);
+			font-weight: 500;
+		}
 	}
-}
-.bd-lane.draft {
-	box-shadow:
-		0 0 0 1px var(--accent),
-		0 0 0 4px var(--accent-tint-strong);
-	.tn-board.list & {
-		box-shadow: none;
+	.bd-ln {
+		flex: none;
+		font: 11px var(--sans);
+		color: var(--t3);
+		font-variant-numeric: tabular-nums;
 	}
-}
-
-/* ---------- an empty board (no lanes) */
-.bd-empty {
-	display: none;
-	position: absolute;
-	inset: 0;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 8px;
-	padding: 24px;
-	text-align: center;
-	.tn-board.bare & {
-		display: flex;
+	.bd-ldone {
+		display: none;
+		flex: none;
+		color: var(--ok-ink);
+		.ico {
+			width: 12px;
+			height: 12px;
+		}
+		.bd-lane.done-lane & {
+			display: inline-flex;
+		}
 	}
-}
-.tn-board.bare .bd-add-lane {
-	display: none;
-}
-.bd-ring {
-	display: grid;
-	place-items: center;
-	width: 44px;
-	height: 44px;
-	margin-bottom: 6px;
-	border-radius: 50%;
-	color: var(--t2);
-	background: var(--fill-2);
-	box-shadow: 0 0 0 6px color-mix(in srgb, var(--t1) 3%, transparent);
-	.ico {
-		width: 20px;
-		height: 20px;
-	}
-	&.bad {
-		color: var(--bad-ink);
-	}
-}
-.bd-empty-t {
-	font-size: 14px;
-	font-weight: 550;
-	color: var(--t1);
-}
-.bd-empty-s {
-	max-width: 340px;
-	font-size: 12.5px;
-	color: var(--t3);
-}
-.bd-empty-acts {
-	display: flex;
-	gap: 8px;
-	margin-top: 8px;
-}
-
-/* ---------- the details sheet */
-.bd-sheet {
-	display: none;
-	flex: none;
-	flex-direction: column;
-	width: 320px;
-	min-height: 0;
-	background: var(--fill-1);
-	box-shadow: inset 1px 0 0 var(--l1);
-	animation: bdSheet 0.26s var(--out) both;
-	.tn-board.sheeted & {
-		display: flex;
-	}
-}
-@keyframes bdSheet {
-	from {
-		opacity: 0;
-		transform: translateX(14px);
-	}
-}
-.bd-sh-head {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	height: 36px;
-	padding: 0 6px 0 14px;
-}
-.bd-sh-lane {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 11.5px;
-	color: var(--t3);
-}
-.bd-sh-body {
-	flex: 1;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	padding: 2px 14px 14px;
-	overflow-y: auto;
-}
-/* the box sits on the title's first line (--bd-sh-lh, its line height) as it wraps */
-.bd-sh-top {
-	display: flex;
-	align-items: flex-start;
-	gap: 9px;
-	.bd-ck {
+	.bd-fold {
+		display: none;
 		flex: none;
 		width: 18px;
 		height: 18px;
-		margin: calc(var(--bd-sh-lh, 20px) / 2 + 3px - 9px) 0 0;
+		margin-left: -4px;
+		border-radius: 5px;
+		color: var(--t3);
 		.ico {
 			width: 11px;
 			height: 11px;
+			transition: transform 0.2s var(--out);
 		}
 	}
-}
-/* the title wraps to show all of it */
-.bd-sh-title {
-	flex: 1;
-	min-width: 0;
-	min-height: 26px;
-	field-sizing: content;
-	padding: 3px 0;
-	line-height: 20px;
-	border: 0;
-	background: none;
-	outline: none;
-	font-size: 15px;
-	font-weight: 550;
-	letter-spacing: -0.014em;
-	color: var(--t1);
-	.bd-sheet.done & {
-		color: var(--t3);
-	}
-}
-.bd-sh-chips {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 4px;
-}
-.bd-sh-subs {
-	display: flex;
-	flex-direction: column;
-	gap: 1px;
-}
-.bd-sub {
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	border-radius: 6px;
-	transition: background 0.15s var(--ease);
-	&:hover {
-		background: var(--fill-2);
-		transition: none;
-	}
-	&.dragging {
-		z-index: 2;
-		translate: 0 var(--drag-y, 0);
-		background: light-dark(var(--bg-3), color-mix(in srgb, var(--bg-3), var(--t1) 14%));
-		box-shadow: var(--pop-shadow);
-		cursor: grabbing;
-	}
-	&.drop-before {
-		box-shadow: inset 0 2px 0 var(--accent-ring);
-	}
-	.bd-sub-x {
+	.bd-lb {
 		flex: none;
 		width: 22px;
 		height: 22px;
 		border-radius: 6px;
 		color: var(--t4);
 		opacity: 0;
+		transition:
+			opacity 0.15s var(--ease),
+			color 0.15s var(--ease),
+			background 0.15s var(--ease),
+			transform 0.3s var(--out);
+		.ico {
+			width: 13px;
+			height: 13px;
+		}
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+		}
+		.bd-lane:hover &,
+		.bd-lane.cur & {
+			opacity: 1;
+		}
+	}
+	.bd-lane.cur .bd-lh {
+		box-shadow: inset 0 -2px 0 var(--l4);
+	}
+	.bd-cards {
+		flex: 0 1 auto;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 2px 8px 6px;
+		overflow-x: hidden;
+		overflow-y: auto;
+	}
+	.bd-add {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: 30px;
+		margin: 0 8px 8px;
+		padding: 0 8px;
+		border: 0;
+		border-radius: 8px;
+		background: none;
+		font-size: 12.5px;
+		color: var(--t3);
+		text-align: left;
+		transition:
+			background 0.15s var(--ease),
+			color 0.15s var(--ease);
+		.ico {
+			width: 13px;
+			height: 13px;
+		}
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+			transition:
+				background 0s,
+				color 0s;
+		}
+		/* a row as wide as its lane: the press is a tint, never a scale */
+		&:active {
+			background: var(--fill-3);
+			transition: none;
+		}
+	}
+	.bd-add-lane {
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		width: var(--bd-w);
+		height: 40px;
+		border: 1px dashed var(--l3);
+		border-radius: var(--r-card);
+		background: none;
+		font-size: 12.5px;
+		color: var(--t3);
+		transition:
+			color 0.15s var(--ease),
+			border-color 0.15s var(--ease);
+		.ico {
+			width: 13px;
+			height: 13px;
+		}
+		&:hover {
+			color: var(--t1);
+			border-color: var(--l4);
+			transition:
+				color 0s,
+				border-color 0s;
+		}
+		&:active {
+			background: var(--fill-2);
+			transition: none;
+		}
+	}
+	@keyframes bdIn {
+		from {
+			opacity: 0;
+			transform: translateY(6px);
+		}
+	}
+
+	/* ---------- a card */
+	.bd-card {
+		position: relative;
+		flex: none;
+		display: flex;
+		align-items: flex-start;
+		gap: 8px;
+		padding: 8px 10px 8px 8px;
+		border-radius: 6px;
+		background: var(--bg-4);
+		box-shadow:
+			0 0 0 1px var(--bd-ring),
+			var(--bd-shadow);
+		font-size: 13px;
+		line-height: 1.4;
+		color: var(--t1);
+		cursor: default;
+		transition:
+			box-shadow 0.15s var(--ease),
+			background 0.15s var(--ease),
+			opacity 0.15s var(--ease);
+		/* the lift is there with the pointer and eases off behind it; a card never scales */
+		&:hover {
+			background: var(--bg-5);
+			box-shadow:
+				0 0 0 1px var(--l3),
+				var(--bd-shadow-hover);
+			transition:
+				box-shadow 0s,
+				background 0s,
+				opacity 0.15s var(--ease);
+		}
+		/* the press lands on its frame (not for the done circle's own press) */
+		&:active:not(:has(.bd-ck:active)) {
+			background: var(--fill-4);
+			transition: none;
+		}
+		&.cur {
+			box-shadow:
+				0 0 0 1px var(--l4),
+				var(--bd-shadow);
+			.tn-pane.on .bd-lanes:focus & {
+				box-shadow:
+					0 0 0 1px var(--accent),
+					0 0 0 4px var(--accent-tint-strong);
+			}
+		}
+		&.editing,
+		&.draft {
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-tint-strong);
+		}
+	}
+	.bd-cm {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+	}
+	.bd-ct {
+		min-width: 0;
+		overflow-wrap: anywhere;
+		user-select: text;
+		&.untitled {
+			color: var(--t4);
+		}
+		code {
+			padding: 0 4px;
+			border-radius: 4px;
+			font: 12px var(--mono);
+			background: var(--fill-2);
+		}
+	}
+	.bd-link {
+		color: var(--accent-ink);
+	}
+	.bd-card.editing .bd-ct {
+		display: none;
+	}
+	.bd-edit {
+		width: 100%;
+		min-width: 0;
+		height: 18px;
+		padding: 0;
+		border: 0;
+		background: none;
+		outline: none;
+		font: inherit;
+		color: var(--t1);
+	}
+	.bd-card.done {
+		.bd-ct {
+			color: var(--t3);
+		}
+		.bd-cmeta {
+			opacity: 0.7;
+		}
+	}
+
+	/* the done circle */
+	.bd-ck {
+		flex: none;
+		display: inline-grid;
+		place-items: center;
+		width: 16px;
+		height: 16px;
+		margin-top: 1.5px;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: none;
+		color: var(--t3);
+		box-shadow: inset 0 0 0 1.5px var(--l4);
+		transition:
+			background 0.15s var(--ease),
+			box-shadow 0.15s var(--ease);
+		.ico {
+			width: 10px;
+			height: 10px;
+			opacity: 0;
+			transform: scale(0.6);
+			transition:
+				opacity 0.15s var(--ease),
+				transform 0.22s var(--out);
+		}
+		&:hover {
+			box-shadow: inset 0 0 0 1.5px var(--t3);
+			.ico {
+				opacity: 0.45;
+				transform: none;
+			}
+		}
+		.bd-card.done &,
+		.bd-sheet.done .bd-sh-top &,
+		.bd-sub.done & {
+			color: #fff;
+			background: var(--accent-fill);
+			box-shadow: none;
+		}
+	}
+	.bd-card.done .bd-ck .ico,
+	.bd-sheet.done .bd-sh-top .bd-ck .ico,
+	.bd-sub.done .bd-ck .ico {
+		opacity: 1;
+		transform: none;
+	}
+	.bd-card.draft .bd-ck {
+		box-shadow: inset 0 0 0 1.5px var(--l3);
+	}
+
+	/* chips: tags, due date, subtasks, notes */
+	.bd-cmeta {
+		display: none;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px;
+		.bd-card.has-meta & {
+			display: flex;
+		}
+	}
+	.bd-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		height: 18px;
+		padding: 0 6px;
+		/* controls-lint: allow card data chip */
+		border-radius: 999px;
+		white-space: nowrap;
+		font: 500 11px/1 var(--sans);
+		color: var(--t2);
+		background: var(--fill-2);
 		.ico {
 			width: 11px;
 			height: 11px;
+			flex: none;
 		}
-		&:hover {
+	}
+	.bd-due,
+	.bd-subs {
+		font: 11px/1 var(--sans);
+		font-variant-numeric: tabular-nums;
+	}
+	.bd-due {
+		&.late {
+			color: var(--bad-ink);
+			background: var(--bad-tint);
+		}
+		&.today {
+			color: var(--warn-ink);
+			background: var(--warn-tint);
+		}
+		&.soon {
+			color: var(--t1);
+		}
+	}
+	.bd-subs.all {
+		color: var(--ok-ink);
+		background: var(--ok-tint);
+	}
+	.bd-notes {
+		padding: 0 3px;
+		color: var(--t3);
+		background: none;
+	}
+	/* tags are neutral chips: hashed hues made a rainbow that meant nothing */
+	.bd-tag {
+		color: var(--t2);
+		background: var(--fill-2);
+	}
+
+	/* ---------- the list: sections of rows in one column */
+	.tn-board.list {
+		.bd-lanes {
+			display: block;
+			overflow-x: hidden;
+			overflow-y: auto;
+			padding: 10px 0 48px;
+		}
+		.bd-lane {
+			width: auto;
+			max-width: 860px;
+			max-height: none;
+			margin: 0 auto 10px;
+			padding: 0 16px;
+			border-radius: 0;
+			background: none;
+		}
+		.bd-lh {
+			height: 32px;
+			padding: 0 6px 0 4px;
+			border-radius: 0;
+			box-shadow: inset 0 -1px 0 var(--l1);
+		}
+		.bd-lane.cur .bd-lh {
+			box-shadow: inset 0 -1px 0 var(--l4);
+		}
+		.bd-lt {
+			font-size: 13px;
+		}
+		.bd-fold {
+			display: inline-grid;
+		}
+		.bd-lane {
+			&.folded {
+				.bd-fold .ico {
+					transform: rotate(-90deg);
+				}
+				.bd-cards,
+				.bd-add {
+					display: none;
+				}
+			}
+			&.solo .bd-lh {
+				display: none;
+			}
+		}
+		.bd-cards {
+			display: block;
+			overflow: visible;
+			padding: 4px 0 0;
+		}
+		.bd-card {
+			align-items: center;
+			gap: 10px;
+			min-height: 32px;
+			padding: 5px 10px 5px 8px;
+			border-radius: 7px;
+			background: none;
+			box-shadow: none;
+			font-size: 13.5px;
+			&:hover {
+				background: var(--fill-2);
+				box-shadow: none;
+			}
+			&:active:not(:has(.bd-ck:active)) {
+				background: var(--row-press);
+			}
+			&.cur {
+				background: var(--fill-3);
+				box-shadow: none;
+			}
+		}
+	}
+	.tn-pane.on .tn-board.list .bd-lanes:focus .bd-card.cur {
+		box-shadow: none;
+		background: var(--row-cur);
+	}
+	.tn-board.list {
+		.bd-card.editing,
+		.bd-card.draft {
+			background: var(--accent-tint);
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+		}
+		.bd-ck {
+			margin-top: 0;
+		}
+		.bd-cm {
+			flex-direction: row;
+			align-items: center;
+			gap: 10px;
+		}
+		.bd-ct {
+			flex: 0 1 auto;
+			min-width: 0;
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+		.bd-cmeta {
+			flex: none;
+			flex-wrap: nowrap;
+			margin-left: auto;
+		}
+		.bd-card.done .bd-ct {
+			text-decoration: line-through;
+			text-decoration-color: var(--t4);
+		}
+		.bd-add {
+			height: 30px;
+			margin: 2px 0 0;
+			padding: 0 8px 0 10px;
+			font-size: 13px;
+		}
+		.bd-add-lane {
+			width: auto;
+			max-width: 828px;
+			margin: 4px auto 0;
+		}
+		.bd-lane {
+			animation: none;
+		}
+	}
+
+	/* ---------- inline editing */
+	.bd-lh {
+		&.editing .bd-lt,
+		&.editing .bd-ln {
+			display: none;
+		}
+		.bd-edit {
+			flex: 1;
+			height: 22px;
+			font-size: 12.5px;
+			font-weight: 550;
+		}
+	}
+	.bd-lane.draft {
+		box-shadow:
+			0 0 0 1px var(--accent),
+			0 0 0 4px var(--accent-tint-strong);
+		.tn-board.list & {
+			box-shadow: none;
+		}
+	}
+
+	/* ---------- an empty board (no lanes) */
+	.bd-empty {
+		display: none;
+		position: absolute;
+		inset: 0;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		padding: 24px;
+		text-align: center;
+		.tn-board.bare & {
+			display: flex;
+		}
+	}
+	.tn-board.bare .bd-add-lane {
+		display: none;
+	}
+	.bd-ring {
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		margin-bottom: 6px;
+		border-radius: 50%;
+		color: var(--t2);
+		background: var(--fill-2);
+		box-shadow: 0 0 0 6px color-mix(in srgb, var(--t1) 3%, transparent);
+		.ico {
+			width: 20px;
+			height: 20px;
+		}
+		&.bad {
 			color: var(--bad-ink);
 		}
 	}
-	&:hover .bd-sub-x,
-	.bd-sub-x:focus-visible {
-		opacity: 1;
+	.bd-empty-t {
+		font-size: 14px;
+		font-weight: 550;
+		color: var(--t1);
 	}
-}
-.bd-sh-subs.drop-end {
-	box-shadow: inset 0 -2px 0 var(--accent-ring);
-}
-.bd-sub-ck {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-height: 26px;
-	padding: 3px 6px;
-	border: 0;
-	border-radius: 6px;
-	background: none;
-	font-size: 12.5px;
-	color: var(--t1);
-	text-align: left;
-	&:active {
-		background: var(--fill-3);
-	}
-	.bd-ck {
-		width: 14px;
-		height: 14px;
-		margin: 0;
-		.ico {
-			width: 9px;
-			height: 9px;
-		}
-	}
-	.lbl {
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-	&.done .lbl {
+	.bd-empty-s {
+		max-width: 340px;
+		font-size: 12.5px;
 		color: var(--t3);
-		text-decoration: line-through;
-		text-decoration-color: var(--t4);
 	}
-}
-.bd-sh-label {
-	margin-top: 4px;
-	font-size: 11.5px;
-	color: var(--t3);
-}
-/* the notes read as the card's text, every line of them (the sheet scrolls, not the notes): no box
-   until the pointer rests on them or they take the caret */
-.bd-sh-notes {
-	flex: none;
-	min-height: 60px;
-	field-sizing: content;
-	margin: 0 -8px;
-	padding: 6px 8px;
-	border: 0;
-	border-radius: 8px;
-	outline: none;
-	font: 13px/1.5 var(--sans);
-	color: var(--t1);
-	background: none;
-	transition:
-		background 0.15s var(--ease),
-		box-shadow 0.15s var(--ease);
-	&:hover {
-		background: var(--fill-2);
-	}
-	/* a field: the accent hairline, no glow */
-	&:focus {
-		background: var(--fill-2);
-		box-shadow: inset 0 0 0 1px var(--accent-ring);
-		transition: box-shadow 0s;
-	}
-}
-
-/* ---------- dragging (the drag primitive: .dragging past its threshold, --drag-x/y from the press) */
-.bd-card.dragging {
-	position: relative;
-	z-index: 40;
-	translate: var(--drag-x, 0) var(--drag-y, 0);
-	scale: 1.02;
-	pointer-events: none;
-	cursor: grabbing;
-	/* in the air it is opaque paper in both themes (the dark card's face is a tint, which would
-	   show the slot through it) under the one shadow of what floats */
-	background: light-dark(var(--bg-3), color-mix(in srgb, var(--bg-3), var(--t1) 14%));
-	box-shadow: var(--pop-shadow);
-	transition: none;
-	.tn-board.list & {
-		background: light-dark(var(--bg-3), color-mix(in srgb, var(--bg-3), var(--t1) 14%));
-		box-shadow: var(--pop-shadow);
-	}
-}
-/* where it would land: a slot opens before the card it would precede, or at the lane's end */
-.bd-cards {
-	&.drop-over {
-		background: var(--accent-tint);
-	}
-	> .drop-before {
-		margin-top: 34px;
-		transition: margin-top 0.18s var(--out);
-	}
-	&.drop-end {
-		padding-bottom: 40px;
-		transition: padding-bottom 0.18s var(--out);
-	}
-}
-/* a lane in the air (dragged by its header or empty space), and the gap it would land in: before
-   the lane it would precede (or the Add lane button), across on the board, above in a stack */
-.bd-lane.dragging {
-	z-index: 40;
-	translate: var(--drag-x, 0) var(--drag-y, 0);
-	pointer-events: none;
-	cursor: grabbing;
-	background: light-dark(var(--bg-3), color-mix(in srgb, var(--bg-3), var(--t1) 14%));
-	box-shadow: var(--pop-shadow);
-	transition: none;
-}
-.bd-lanes > .drop-before {
-	margin-left: 34px;
-	transition: margin-left 0.18s var(--out);
-}
-.tn-board.list .bd-lanes > .drop-before {
-	margin-left: auto;
-	margin-top: 34px;
-	transition: margin-top 0.18s var(--out);
-}
-@container board (max-width: 599.99px) {
-	.tn-board .bd-lanes > .drop-before {
-		margin-left: 0;
-		margin-top: 34px;
-		transition: margin-top 0.18s var(--out);
-	}
-}
-
-/* ---------- loading, failed, away */
-.bd-state {
-	display: none;
-	position: absolute;
-	left: 0;
-	top: var(--bd-bar-h);
-	right: 0;
-	bottom: 0;
-	z-index: 8;
-	align-items: center;
-	justify-content: center;
-	padding: 24px;
-	background: var(--bg-3);
-	.tn-board.noted & {
+	.bd-empty-acts {
 		display: flex;
+		gap: 8px;
+		margin-top: 8px;
 	}
-}
-.bd-card-state {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 8px;
-	max-width: 420px;
-	text-align: center;
-}
-.bd-state-err {
-	max-width: 100%;
-	padding: 6px 10px;
-	border-radius: 8px;
-	overflow-wrap: anywhere;
-	font: 12px var(--sans);
-	color: var(--t2);
-	background: var(--fill-2);
-	user-select: text;
-}
-.bd-skel {
-	position: absolute;
-	inset: 0;
-	display: flex;
-	align-items: flex-start;
-	gap: 10px;
-	padding: 12px;
-}
-.bd-skel-lane {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	width: var(--bd-w);
-	padding: 12px 8px 10px;
-	border-radius: var(--r-card);
-	background: var(--fill-1);
-}
-.bd-skel-h {
-	width: 40%;
-	height: 10px;
-	margin: 0 4px 6px;
-	border-radius: 5px;
-	background: var(--fill-3);
-}
-.bd-skel-card {
-	height: 44px;
-	border-radius: 6px;
-	background: var(--fill-2);
-	animation: bdShimmer 1.6s var(--ease) infinite;
-}
-@keyframes bdShimmer {
-	50% {
-		opacity: 0.45;
-	}
-}
 
-/* ---------- the renderer's own pieces (view/board/board.luau) */
-.tn-board {
-	/* glyphs: an `.ico` box with the kit's stroked SVG filling it. `:where`
-	   keeps this default below the per-slot `.bd-… .ico` sizes it must not beat. */
-	:where(.bd-i) {
-		display: inline-flex;
+	/* ---------- the details sheet */
+	.bd-sheet {
+		display: none;
 		flex: none;
-		width: 14px;
-		height: 14px;
-		> svg {
-			width: 100%;
-			height: 100%;
+		flex-direction: column;
+		width: 320px;
+		min-height: 0;
+		background: var(--fill-1);
+		box-shadow: inset 1px 0 0 var(--l1);
+		animation: bdSheet 0.26s var(--out) both;
+		.tn-board.sheeted & {
+			display: flex;
 		}
 	}
-	/* Board / List: the segment on the flat plate (no layout-placed thumb) */
-	.bd-modes .mode-seg .seg-btn.on {
-		background-color: var(--fill-2);
+	@keyframes bdSheet {
+		from {
+			opacity: 0;
+			transform: translateX(14px);
+		}
 	}
-	/* tags in the details: a chip with its ×, a field for the next */
-	.bd-chip-x {
-		display: inline-grid;
-		place-items: center;
-		width: 14px;
-		height: 14px;
-		margin-right: -3px;
+	.bd-sh-head {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: 36px;
+		padding: 0 6px 0 14px;
+	}
+	.bd-sh-lane {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 11.5px;
+		color: var(--t3);
+	}
+	.bd-sh-body {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 2px 14px 14px;
+		overflow-y: auto;
+	}
+	/* the box sits on the title's first line (--bd-sh-lh, its line height) as it wraps */
+	.bd-sh-top {
+		display: flex;
+		align-items: flex-start;
+		gap: 9px;
+		.bd-ck {
+			flex: none;
+			width: 18px;
+			height: 18px;
+			margin: calc(var(--bd-sh-lh, 20px) / 2 + 3px - 9px) 0 0;
+			.ico {
+				width: 11px;
+				height: 11px;
+			}
+		}
+	}
+	/* the title wraps to show all of it */
+	.bd-sh-title {
+		flex: 1;
+		min-width: 0;
+		min-height: 26px;
+		field-sizing: content;
+		padding: 3px 0;
+		line-height: 20px;
 		border: 0;
-		border-radius: 4px;
 		background: none;
-		color: inherit;
-		opacity: 0.6;
-		.ico {
-			width: 9px;
-			height: 9px;
+		outline: none;
+		font-size: 15px;
+		font-weight: 550;
+		letter-spacing: -0.014em;
+		color: var(--t1);
+		.bd-sheet.done & {
+			color: var(--t3);
 		}
+	}
+	.bd-sh-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+	.bd-sh-subs {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+	}
+	.bd-sub {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		border-radius: 6px;
+		transition: background 0.15s var(--ease);
 		&:hover {
+			background: var(--fill-2);
+			transition: none;
+		}
+		&.dragging {
+			z-index: 2;
+			translate: 0 var(--drag-y, 0);
+			background: light-dark(var(--bg-3), color-mix(in srgb, var(--bg-3), var(--t1) 14%));
+			box-shadow: var(--pop-shadow);
+			cursor: grabbing;
+		}
+		&.drop-before {
+			box-shadow: inset 0 2px 0 var(--accent-ring);
+		}
+		.bd-sub-x {
+			flex: none;
+			width: 22px;
+			height: 22px;
+			border-radius: 6px;
+			color: var(--t4);
+			opacity: 0;
+			.ico {
+				width: 11px;
+				height: 11px;
+			}
+			&:hover {
+				color: var(--bad-ink);
+			}
+		}
+		&:hover .bd-sub-x,
+		.bd-sub-x:focus-visible {
 			opacity: 1;
+		}
+	}
+	.bd-sh-subs.drop-end {
+		box-shadow: inset 0 -2px 0 var(--accent-ring);
+	}
+	.bd-sub-ck {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 26px;
+		padding: 3px 6px;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+		font-size: 12.5px;
+		color: var(--t1);
+		text-align: left;
+		&:active {
 			background: var(--fill-3);
 		}
+		.bd-ck {
+			width: 14px;
+			height: 14px;
+			margin: 0;
+			.ico {
+				width: 9px;
+				height: 9px;
+			}
+		}
+		.lbl {
+			min-width: 0;
+			overflow-wrap: anywhere;
+		}
+		&.done .lbl {
+			color: var(--t3);
+			text-decoration: line-through;
+			text-decoration-color: var(--t4);
+		}
 	}
-	.bd-sh-tag,
-	.bd-sub-add {
-		min-width: 0;
+	.bd-sh-label {
+		margin-top: 4px;
+		font-size: 11.5px;
+		color: var(--t3);
+	}
+	/* the notes read as the card's text, every line of them (the sheet scrolls, not the notes): no box
+   until the pointer rests on them or they take the caret */
+	.bd-sh-notes {
+		flex: none;
+		min-height: 60px;
+		field-sizing: content;
+		margin: 0 -8px;
+		padding: 6px 8px;
+		border: 0;
+		border-radius: 8px;
+		outline: none;
+		font: 13px/1.5 var(--sans);
+		color: var(--t1);
+		background: none;
+		transition:
+			background 0.15s var(--ease),
+			box-shadow 0.15s var(--ease);
+		&:hover {
+			background: var(--fill-2);
+		}
+		/* a field: the accent hairline, no glow */
+		&:focus {
+			background: var(--fill-2);
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+			transition: box-shadow 0s;
+		}
+	}
+
+	/* ---------- dragging (the drag primitive: .dragging past its threshold, --drag-x/y from the press) */
+	.bd-card.dragging {
+		position: relative;
+		z-index: 40;
+		translate: var(--drag-x, 0) var(--drag-y, 0);
+		scale: 1.02;
+		pointer-events: none;
+		cursor: grabbing;
+		/* in the air it is opaque paper in both themes (the dark card's face is a tint, which would
+	   show the slot through it) under the one shadow of what floats */
+		background: light-dark(var(--bg-3), color-mix(in srgb, var(--bg-3), var(--t1) 14%));
+		box-shadow: var(--pop-shadow);
+		transition: none;
+		.tn-board.list & {
+			background: light-dark(var(--bg-3), color-mix(in srgb, var(--bg-3), var(--t1) 14%));
+			box-shadow: var(--pop-shadow);
+		}
+	}
+	/* where it would land: a slot opens before the card it would precede, or at the lane's end */
+	.bd-cards {
+		&.drop-over {
+			background: var(--accent-tint);
+		}
+		> .drop-before {
+			margin-top: 34px;
+			transition: margin-top 0.18s var(--out);
+		}
+		&.drop-end {
+			padding-bottom: 40px;
+			transition: padding-bottom 0.18s var(--out);
+		}
+	}
+	/* a lane in the air (dragged by its header or empty space), and the gap it would land in: before
+   the lane it would precede (or the Add lane button), across on the board, above in a stack */
+	.bd-lane.dragging {
+		z-index: 40;
+		translate: var(--drag-x, 0) var(--drag-y, 0);
+		pointer-events: none;
+		cursor: grabbing;
+		background: light-dark(var(--bg-3), color-mix(in srgb, var(--bg-3), var(--t1) 14%));
+		box-shadow: var(--pop-shadow);
+		transition: none;
+	}
+	.bd-lanes > .drop-before {
+		margin-left: 34px;
+		transition: margin-left 0.18s var(--out);
+	}
+	.tn-board.list .bd-lanes > .drop-before {
+		margin-left: auto;
+		margin-top: 34px;
+		transition: margin-top 0.18s var(--out);
+	}
+	@container board (max-width: 599.99px) {
+		.tn-board .bd-lanes > .drop-before {
+			margin-left: 0;
+			margin-top: 34px;
+			transition: margin-top 0.18s var(--out);
+		}
+	}
+
+	/* ---------- loading, failed, away */
+	.bd-state {
+		display: none;
+		position: absolute;
+		left: 0;
+		top: var(--bd-bar-h);
+		right: 0;
+		bottom: 0;
+		z-index: 8;
+		align-items: center;
+		justify-content: center;
+		padding: 24px;
+		background: var(--bg-3);
+		.tn-board.noted & {
+			display: flex;
+		}
+	}
+	.bd-card-state {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+		max-width: 420px;
+		text-align: center;
+	}
+	.bd-state-err {
+		max-width: 100%;
+		padding: 6px 10px;
+		border-radius: 8px;
+		overflow-wrap: anywhere;
+		font: 12px var(--sans);
+		color: var(--t2);
+		background: var(--fill-2);
+		user-select: text;
+	}
+	.bd-skel {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: flex-start;
+		gap: 10px;
+		padding: 12px;
+	}
+	.bd-skel-lane {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		width: var(--bd-w);
+		padding: 12px 8px 10px;
+		border-radius: var(--r-card);
+		background: var(--fill-1);
+	}
+	.bd-skel-h {
+		width: 40%;
+		height: 10px;
+		margin: 0 4px 6px;
+		border-radius: 5px;
+		background: var(--fill-3);
+	}
+	.bd-skel-card {
+		height: 44px;
+		border-radius: 6px;
+		background: var(--fill-2);
+		animation: bdShimmer 1.6s var(--ease) infinite;
+	}
+	@keyframes bdShimmer {
+		50% {
+			opacity: 0.45;
+		}
+	}
+
+	/* ---------- the renderer's own pieces (view/board/board.luau) */
+	.tn-board {
+		/* glyphs: an `.ico` box with the kit's stroked SVG filling it. `:where`
+	   keeps this default below the per-slot `.bd-… .ico` sizes it must not beat. */
+		:where(.bd-i) {
+			display: inline-flex;
+			flex: none;
+			width: 14px;
+			height: 14px;
+			> svg {
+				width: 100%;
+				height: 100%;
+			}
+		}
+		/* Board / List: the segment on the flat plate (no layout-placed thumb) */
+		.bd-modes .mode-seg .seg-btn.on {
+			background-color: var(--fill-2);
+		}
+		/* tags in the details: a chip with its ×, a field for the next */
+		.bd-chip-x {
+			display: inline-grid;
+			place-items: center;
+			width: 14px;
+			height: 14px;
+			margin-right: -3px;
+			border: 0;
+			border-radius: 4px;
+			background: none;
+			color: inherit;
+			opacity: 0.6;
+			.ico {
+				width: 9px;
+				height: 9px;
+			}
+			&:hover {
+				opacity: 1;
+				background: var(--fill-3);
+			}
+		}
+		.bd-sh-tag,
+		.bd-sub-add {
+			min-width: 0;
+			height: 22px;
+			padding: 0 6px;
+			border: 0;
+			border-radius: 6px;
+			outline: none;
+			font-size: 12px;
+			color: var(--t1);
+			background: none;
+			&:focus {
+				background: var(--fill-2);
+			}
+		}
+		.bd-sh-tag {
+			flex: 1 1 80px;
+		}
+		.bd-sub-add {
+			height: 26px;
+			margin-left: 26px;
+		}
+		.bd-sh-due {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 4px;
+			color: var(--t3);
+			.bd-due-pick {
+				border: 0;
+				cursor: default;
+				&:hover {
+					color: var(--t1);
+				}
+				&.quiet {
+					background: none;
+				}
+			}
+		}
+		/* the lane chips and the action pill belong to narrow widths */
+		.bd-chips,
+		.bd-pill {
+			display: none;
+		}
+	}
+
+	/* ---------- the Move sheet (a sheet layer) */
+	.bd-move {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		width: min(420px, 100vw);
+		padding: 12px 12px 16px;
+		border-radius: var(--r-panel) var(--r-panel) 0 0;
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--pop-shadow);
+		.bd-move-h {
+			display: flex;
+			flex-direction: column;
+			gap: 2px;
+			padding: 4px 8px 10px;
+		}
+		.bd-move-t {
+			font-size: 15px;
+			font-weight: 600;
+			color: var(--t1);
+		}
+		.bd-move-s {
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			font-size: 12.5px;
+			color: var(--t3);
+		}
+		.bd-move-row {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			min-height: 40px;
+			padding: 0 8px;
+			border-radius: 8px;
+			.lbl {
+				flex: 1;
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+				color: var(--t1);
+			}
+			.n {
+				color: var(--t3);
+				font-variant-numeric: tabular-nums;
+			}
+			&.here {
+				background: var(--fill-2);
+			}
+			.bd-chip {
+				border: 0;
+				&:hover {
+					color: var(--t1);
+					background: var(--fill-3);
+				}
+			}
+		}
+	}
+
+	/* ---------- narrow: lanes stacked as sections, the details a full card page */
+	@container board (max-width: 599.99px) {
+		.tn-board {
+			.bd-chips {
+				flex: none;
+				display: flex;
+				margin: 8px 12px 4px;
+				padding: 2px;
+				border-radius: var(--ctl-r-touch, 9px);
+				background-color: var(--fill-2);
+				overflow-x: auto;
+				scrollbar-width: none;
+				&.solo {
+					display: none;
+				}
+			}
+			.bd-lchip {
+				flex: none;
+				display: inline-flex;
+				align-items: center;
+				gap: 6px;
+				height: 32px;
+				padding: 0 12px;
+				border: 0;
+				border-radius: 6px;
+				background: none;
+				font-size: 13px;
+				color: var(--t2);
+				white-space: nowrap;
+				.n {
+					color: var(--t3);
+					font-variant-numeric: tabular-nums;
+				}
+				&.on {
+					color: var(--t1);
+					background-color: var(--fill-3);
+				}
+			}
+			.bd-lanes {
+				flex-direction: column;
+				align-items: stretch;
+				overflow-x: hidden;
+				overflow-y: auto;
+				padding-bottom: 96px;
+			}
+			.bd-lane {
+				width: auto;
+				max-height: none;
+			}
+			.bd-lh {
+				-stencil-hold: var(--tp-hold-wide, 0.97);
+				min-height: 44px;
+			}
+			.bd-lb {
+				width: 36px;
+				height: 36px;
+				opacity: 1;
+			}
+			.bd-cards {
+				overflow: visible;
+			}
+			.bd-card {
+				-stencil-hold: var(--tp-hold-wide, 0.97);
+				min-height: 52px;
+			}
+			.bd-add-lane,
+			.bd-add {
+				display: none;
+			}
+			/* the board's action pill: hide done, + Card */
+			.bd-board-pill {
+				position: absolute;
+				left: 50%;
+				bottom: calc(12px + var(--tn-home, 0px));
+				z-index: 6;
+				display: flex;
+				gap: 4px;
+				padding: 4px;
+				/* controls-lint: allow floating glass bar (the phone board's action pill) */
+				border-radius: 999px;
+				translate: -50% 0;
+				background: var(--pop-fill);
+				/* controls-lint: allow floating glass bar (the phone board's action pill) */
+				backdrop-filter: var(--pop-filter);
+				box-shadow: var(--pop-shadow);
+			}
+			&.sheeted .bd-board-pill {
+				display: none;
+			}
+			.bd-pill-btn {
+				display: inline-flex;
+				align-items: center;
+				gap: 6px;
+				height: 40px;
+				padding: 0 14px;
+				border: 0;
+				/* controls-lint: allow kept shape: capsules concentric inside the capsule floating bar (+ Card) */
+				border-radius: 999px;
+				background: none;
+				font-size: 14px;
+				font-weight: 500;
+				color: var(--t1);
+				.ico {
+					width: 16px;
+					height: 16px;
+				}
+				&.on {
+					color: var(--accent-ink);
+				}
+				&.bad {
+					color: var(--bad-ink);
+				}
+				&.primary {
+					color: light-dark(var(--t1), #000);
+					background: light-dark(var(--bg-3), var(--t1));
+					/* controls-lint: allow kept shape: the capsule primary in the capsule floating bar (+ Card), whose only edge on light glass this is */
+					box-shadow: 0 1px 2px rgb(0 0 0/12%);
+				}
+				&:active {
+					background: var(--fill-3);
+				}
+			}
+			/* the card page: pushed over the board on a spring, leaving the same way */
+			.bd-sheet {
+				position: absolute;
+				--bd-sh-lh: 30px;
+				inset: 0;
+				z-index: 5;
+				width: auto;
+				background: var(--bg-3);
+				box-shadow: none;
+				animation: bdPagePush 0.5s spring(500ms, 0) both;
+				.bd-sh-head {
+					display: none;
+				}
+				.bd-sh-body {
+					padding: 12px 16px 120px;
+					overflow-y: auto;
+				}
+				.bd-sh-title {
+					font: 600 24px / var(--bd-sh-lh) var(--sans);
+				}
+				.bd-sh-label {
+					margin: 16px 0 6px;
+					font-size: 13px;
+				}
+				.bd-pill {
+					position: absolute;
+					left: 50%;
+					bottom: calc(12px + var(--tn-home, 0px));
+					display: flex;
+					gap: 4px;
+					padding: 4px;
+					/* controls-lint: allow floating glass bar (the card page's action pill) */
+					border-radius: 999px;
+					translate: -50% 0;
+					background: var(--pop-fill);
+					/* controls-lint: allow floating glass bar (the card page's action pill) */
+					backdrop-filter: var(--pop-filter);
+					box-shadow: var(--pop-shadow);
+				}
+			}
+			.bd-sub-ck {
+				min-height: 44px;
+				font-size: 15px;
+			}
+			.bd-sub-x {
+				opacity: 1;
+			}
+		}
+		.bd-move {
+			width: 100%;
+		}
+	}
+	@keyframes bdPagePush {
+		from {
+			transform: translateX(100%);
+		}
+	}
+
+	/* ---------- swipes (the native swipe binding: .swiping / .swipe-open, --swipe-x) */
+	.bd-sw {
+		display: none;
+	}
+	.tn-board.phone {
+		.bd-card {
+			position: relative;
+			overflow: hidden;
+			touch-action: pan-y;
+			> .bd-ck,
+			> .bd-cm {
+				position: relative;
+				z-index: 1;
+				translate: var(--swipe-x, 0px) 0;
+			}
+			&.swiping,
+			&.swipe-open {
+				.bd-sw {
+					display: flex;
+				}
+			}
+		}
+		.bd-sw {
+			position: absolute;
+			top: 0;
+			bottom: 0;
+			align-items: stretch;
+			overflow: hidden;
+			font-size: 13px;
+			font-weight: 500;
+			color: #fff;
+			.ico {
+				width: 18px;
+				height: 18px;
+			}
+			button {
+				display: flex;
+				flex: 1;
+				min-width: 72px;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				gap: 2px;
+				border: 0;
+				color: #fff;
+			}
+		}
+		/* right: done, under the card's left edge as it slides away */
+		.bd-sw-l {
+			left: 0;
+			width: max(0px, var(--swipe-x, 0px));
+			padding-left: 20px;
+			align-items: center;
+			gap: 6px;
+			background: var(--ok-fill);
+		}
+		.swipe-left .bd-sw-l,
+		.swipe-right .bd-sw-r {
+			display: none;
+		}
+		/* left: Move and Delete, Delete taking the full swipe */
+		.bd-sw-r {
+			right: 0;
+			width: max(0px, calc(-1 * var(--swipe-x, 0px)));
+		}
+		.bd-sw-move {
+			background-color: var(--accent-fill);
+		}
+		.bd-sw-del {
+			background-color: var(--bad-fill);
+		}
+		.bd-card.swipe-armed .bd-sw-move {
+			display: none;
+		}
+		.bd-sub {
+			position: relative;
+			touch-action: pan-y;
+			translate: var(--swipe-x, 0px) 0;
+			&.swipe-armed {
+				background: var(--bad-tint);
+			}
+		}
+	}
+	.bd-sub-grip {
+		display: inline-grid;
+		place-items: center;
+		flex: none;
+		width: 18px;
+		height: 26px;
+		color: var(--t4);
+		cursor: grab;
+		.ico {
+			width: 12px;
+			height: 12px;
+		}
+		.tn-board.phone & {
+			width: 44px;
+			height: 44px;
+		}
+	}
+	.bd-due-on {
+		width: 118px;
 		height: 22px;
 		padding: 0 6px;
 		border: 0;
 		border-radius: 6px;
 		outline: none;
 		font-size: 12px;
+		font-variant-numeric: tabular-nums;
 		color: var(--t1);
-		background: none;
+		background: var(--fill-2);
 		&:focus {
-			background: var(--fill-2);
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
 		}
 	}
-	.bd-sh-tag {
-		flex: 1 1 80px;
-	}
-	.bd-sub-add {
-		height: 26px;
-		margin-left: 26px;
-	}
-	.bd-sh-due {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 4px;
-		color: var(--t3);
-		.bd-due-pick {
-			border: 0;
-			cursor: default;
-			&:hover {
-				color: var(--t1);
-			}
-			&.quiet {
-				background: none;
-			}
-		}
-	}
-	/* the lane chips and the action pill belong to narrow widths */
-	.bd-chips,
-	.bd-pill {
-		display: none;
-	}
-}
-
-/* ---------- the Move sheet (a sheet layer) */
-.bd-move {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	width: min(420px, 100vw);
-	padding: 12px 12px 16px;
-	border-radius: var(--r-panel) var(--r-panel) 0 0;
-	background: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	box-shadow: var(--pop-shadow);
-	.bd-move-h {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		padding: 4px 8px 10px;
-	}
-	.bd-move-t {
-		font-size: 15px;
-		font-weight: 600;
-		color: var(--t1);
-	}
-	.bd-move-s {
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-		font-size: 12.5px;
-		color: var(--t3);
-	}
-	.bd-move-row {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		min-height: 40px;
-		padding: 0 8px;
-		border-radius: 8px;
-		.lbl {
-			flex: 1;
-			min-width: 0;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-			color: var(--t1);
-		}
-		.n {
-			color: var(--t3);
-			font-variant-numeric: tabular-nums;
-		}
-		&.here {
-			background: var(--fill-2);
-		}
-		.bd-chip {
-			border: 0;
-			&:hover {
-				color: var(--t1);
-				background: var(--fill-3);
-			}
-		}
-	}
-}
-
-/* ---------- narrow: lanes stacked as sections, the details a full card page */
-@container board (max-width: 599.99px) {
-	.tn-board {
-		.bd-chips {
-			flex: none;
-			display: flex;
-			margin: 8px 12px 4px;
-			padding: 2px;
-			border-radius: var(--ctl-r-touch, 9px);
-			background-color: var(--fill-2);
-			overflow-x: auto;
-			scrollbar-width: none;
-			&.solo {
-				display: none;
-			}
-		}
-		.bd-lchip {
-			flex: none;
-			display: inline-flex;
-			align-items: center;
-			gap: 6px;
-			height: 32px;
-			padding: 0 12px;
-			border: 0;
-			border-radius: 6px;
-			background: none;
-			font-size: 13px;
-			color: var(--t2);
-			white-space: nowrap;
-			.n {
-				color: var(--t3);
-				font-variant-numeric: tabular-nums;
-			}
-			&.on {
-				color: var(--t1);
-				background-color: var(--fill-3);
-			}
-		}
-		.bd-lanes {
-			flex-direction: column;
-			align-items: stretch;
-			overflow-x: hidden;
-			overflow-y: auto;
-			padding-bottom: 96px;
-		}
-		.bd-lane {
-			width: auto;
-			max-height: none;
-		}
-		.bd-lh {
-			-stencil-hold: var(--tp-hold-wide, 0.97);
-			min-height: 44px;
-		}
-		.bd-lb {
-			width: 36px;
-			height: 36px;
-			opacity: 1;
-		}
-		.bd-cards {
-			overflow: visible;
-		}
-		.bd-card {
-			-stencil-hold: var(--tp-hold-wide, 0.97);
-			min-height: 52px;
-		}
-		.bd-add-lane,
-		.bd-add {
-			display: none;
-		}
-		/* the board's action pill: hide done, + Card */
-		.bd-board-pill {
-			position: absolute;
-			left: 50%;
-			bottom: calc(12px + var(--tn-home, 0px));
-			z-index: 6;
-			display: flex;
-			gap: 4px;
-			padding: 4px;
-			border-radius: 999px;
-			translate: -50% 0;
-			background: var(--pop-fill);
-			backdrop-filter: var(--pop-filter);
-			box-shadow: var(--pop-shadow);
-		}
-		&.sheeted .bd-board-pill {
-			display: none;
-		}
-		.bd-pill-btn {
-			display: inline-flex;
-			align-items: center;
-			gap: 6px;
-			height: 40px;
-			padding: 0 14px;
-			border: 0;
-			border-radius: 999px;
-			background: none;
-			font-size: 14px;
-			font-weight: 500;
-			color: var(--t1);
-			.ico {
-				width: 16px;
-				height: 16px;
-			}
-			&.on {
-				color: var(--accent-ink);
-			}
-			&.bad {
-				color: var(--bad-ink);
-			}
-			&.primary {
-				color: light-dark(var(--t1), #000);
-				background: light-dark(var(--bg-3), var(--t1));
-				box-shadow: 0 1px 2px rgb(0 0 0/12%);
-			}
-			&:active {
-				background: var(--fill-3);
-			}
-		}
-		/* the card page: pushed over the board on a spring, leaving the same way */
-		.bd-sheet {
-			position: absolute;
-			--bd-sh-lh: 30px;
-			inset: 0;
-			z-index: 5;
-			width: auto;
-			background: var(--bg-3);
-			box-shadow: none;
-			animation: bdPagePush 0.5s spring(500ms, 0) both;
-			.bd-sh-head {
-				display: none;
-			}
-			.bd-sh-body {
-				padding: 12px 16px 120px;
-				overflow-y: auto;
-			}
-			.bd-sh-title {
-				font: 600 24px / var(--bd-sh-lh) var(--sans);
-			}
-			.bd-sh-label {
-				margin: 16px 0 6px;
-				font-size: 13px;
-			}
-			.bd-pill {
-				position: absolute;
-				left: 50%;
-				bottom: calc(12px + var(--tn-home, 0px));
-				display: flex;
-				gap: 4px;
-				padding: 4px;
-				border-radius: 999px;
-				translate: -50% 0;
-				background: var(--pop-fill);
-				backdrop-filter: var(--pop-filter);
-				box-shadow: var(--pop-shadow);
-			}
-		}
-		.bd-sub-ck {
-			min-height: 44px;
-			font-size: 15px;
-		}
-		.bd-sub-x {
-			opacity: 1;
-		}
-	}
-	.bd-move {
-		width: 100%;
-	}
-}
-@keyframes bdPagePush {
-	from {
-		transform: translateX(100%);
-	}
-}
-
-/* ---------- swipes (the native swipe binding: .swiping / .swipe-open, --swipe-x) */
-.bd-sw {
-	display: none;
-}
-.tn-board.phone {
-	.bd-card {
-		position: relative;
-		overflow: hidden;
-		touch-action: pan-y;
-		> .bd-ck,
-		> .bd-cm {
-			position: relative;
-			z-index: 1;
-			translate: var(--swipe-x, 0px) 0;
-		}
-		&.swiping,
-		&.swipe-open {
-			.bd-sw {
-				display: flex;
-			}
-		}
-	}
-	.bd-sw {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		align-items: stretch;
-		overflow: hidden;
-		font-size: 13px;
-		font-weight: 500;
-		color: #fff;
-		.ico {
-			width: 18px;
-			height: 18px;
-		}
-		button {
-			display: flex;
-			flex: 1;
-			min-width: 72px;
-			flex-direction: column;
-			align-items: center;
-			justify-content: center;
-			gap: 2px;
-			border: 0;
-			color: #fff;
-		}
-	}
-	/* right: done, under the card's left edge as it slides away */
-	.bd-sw-l {
-		left: 0;
-		width: max(0px, var(--swipe-x, 0px));
-		padding-left: 20px;
-		align-items: center;
-		gap: 6px;
-		background: var(--ok-fill);
-	}
-	.swipe-left .bd-sw-l,
-	.swipe-right .bd-sw-r {
-		display: none;
-	}
-	/* left: Move and Delete, Delete taking the full swipe */
-	.bd-sw-r {
-		right: 0;
-		width: max(0px, calc(-1 * var(--swipe-x, 0px)));
-	}
-	.bd-sw-move {
-		background-color: var(--accent-fill);
-	}
-	.bd-sw-del {
-		background-color: var(--bad-fill);
-	}
-	.bd-card.swipe-armed .bd-sw-move {
-		display: none;
-	}
-	.bd-sub {
-		position: relative;
-		touch-action: pan-y;
-		translate: var(--swipe-x, 0px) 0;
-		&.swipe-armed {
-			background: var(--bad-tint);
-		}
-	}
-}
-.bd-sub-grip {
-	display: inline-grid;
-	place-items: center;
-	flex: none;
-	width: 18px;
-	height: 26px;
-	color: var(--t4);
-	cursor: grab;
-	.ico {
-		width: 12px;
-		height: 12px;
-	}
-	.tn-board.phone & {
-		width: 44px;
-		height: 44px;
-	}
-}
-.bd-due-on {
-	width: 118px;
-	height: 22px;
-	padding: 0 6px;
-	border: 0;
-	border-radius: 6px;
-	outline: none;
-	font-size: 12px;
-	font-variant-numeric: tabular-nums;
-	color: var(--t1);
-	background: var(--fill-2);
-	&:focus {
-		box-shadow: inset 0 0 0 1px var(--accent-ring);
-	}
-}
 }

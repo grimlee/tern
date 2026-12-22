@@ -3,779 +3,779 @@
    and, on the right, what the selection and the checked path come to. Selection is the neutral plate. */
 
 @scope (.ed-dr) {
-:scope {
-	flex: 1;
-	display: flex;
-	min-width: 0;
-	min-height: 0;
-	overflow: hidden;
-	outline: none;
-	font: 13px/16px var(--sans);
-	color: var(--t1);
-	.code {
-		font-family: var(--mono);
-	}
-}
-
-.ed-dr-main {
-	flex: 1 1 62%;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	overflow: hidden;
-}
-
-.ed-dr-top {
-	flex: none;
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	padding: 10px 14px 10px;
-	box-shadow: inset 0 -1px 0 var(--l1);
-	&:empty {
-		display: none;
-	}
-	.attrs & {
-		display: none;
-	}
-}
-
-/* check a path: a flat well, the path in mono */
-.ed-dr-check {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 30px;
-	padding: 0 12px 0 10px;
-	border-radius: var(--ctl-r);
-	background: var(--bg-1);
-	> .ico {
-		flex: none;
-		width: 14px;
-		height: 14px;
-		color: var(--t3);
-	}
-	&:focus-within {
-		box-shadow: inset 0 0 0 1px var(--accent-ring);
-	}
-	.ed-dr-side-top & {
-		margin: 12px 16px 4px;
-	}
-}
-.ed-dr-check-in {
-	flex: 1;
-	min-width: 0;
-	padding: 0;
-	border: 0;
-	outline: none;
-	background: none;
-	font: 13px/16px var(--mono);
-	color: var(--t1);
-}
-.ed-dr-check-h {
-	flex: none;
-	font: 12px/16px var(--sans);
-	color: var(--t3);
-	.ed-dr-check:focus-within & {
-		display: none;
-	}
-}
-
-/* the verdict: which rule decided */
-.ed-dr-verdict {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	min-width: 0;
-	padding: 0 2px;
-	white-space: nowrap;
-	color: var(--t1);
-	&[hidden] {
-		display: none;
-	}
-	> .ico {
-		flex: none;
-		width: 16px;
-		height: 16px;
-		margin-right: 2px;
-		color: var(--t2);
-	}
-	.code {
-		font-size: 13px;
-		cursor: pointer;
-		&:hover {
-			text-decoration: underline;
+	:scope {
+		flex: 1;
+		display: flex;
+		min-width: 0;
+		min-height: 0;
+		overflow: hidden;
+		outline: none;
+		font: 13px/16px var(--sans);
+		color: var(--t1);
+		.code {
+			font-family: var(--mono);
 		}
 	}
-	.where {
+
+	.ed-dr-main {
+		flex: 1 1 62%;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+	}
+
+	.ed-dr-top {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding: 10px 14px 10px;
+		box-shadow: inset 0 -1px 0 var(--l1);
+		&:empty {
+			display: none;
+		}
+		.attrs & {
+			display: none;
+		}
+	}
+
+	/* check a path: a flat well, the path in mono */
+	.ed-dr-check {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 30px;
+		padding: 0 12px 0 10px;
+		border-radius: var(--ctl-r);
+		background: var(--bg-1);
+		> .ico {
+			flex: none;
+			width: 14px;
+			height: 14px;
+			color: var(--t3);
+		}
+		&:focus-within {
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+		}
+		.ed-dr-side-top & {
+			margin: 12px 16px 4px;
+		}
+	}
+	.ed-dr-check-in {
+		flex: 1;
+		min-width: 0;
+		padding: 0;
+		border: 0;
+		outline: none;
+		background: none;
+		font: 13px/16px var(--mono);
+		color: var(--t1);
+	}
+	.ed-dr-check-h {
+		flex: none;
+		font: 12px/16px var(--sans);
+		color: var(--t3);
+		.ed-dr-check:focus-within & {
+			display: none;
+		}
+	}
+
+	/* the verdict: which rule decided */
+	.ed-dr-verdict {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+		padding: 0 2px;
+		white-space: nowrap;
+		color: var(--t1);
+		&[hidden] {
+			display: none;
+		}
+		> .ico {
+			flex: none;
+			width: 16px;
+			height: 16px;
+			margin-right: 2px;
+			color: var(--t2);
+		}
+		.code {
+			font-size: 13px;
+			cursor: pointer;
+			&:hover {
+				text-decoration: underline;
+			}
+		}
+		.where {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			color: var(--t3);
+			&.link {
+				cursor: pointer;
+				&:hover {
+					color: var(--t1);
+				}
+			}
+		}
+		&.kept > .ico {
+			color: var(--ok-ink);
+		}
+	}
+
+	.ed-dr-find {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 34px;
+		padding: 0 14px;
+		box-shadow: inset 0 -1px 0 var(--l1);
+		&[hidden] {
+			display: none;
+		}
+		> .ico {
+			width: 13px;
+			height: 13px;
+			color: var(--t3);
+		}
+	}
+	.ed-dr-find-in {
+		flex: 1;
+		min-width: 0;
+		padding: 0;
+		border: 0;
+		outline: none;
+		background: none;
+		font: 13px var(--sans);
+		color: var(--t1);
+	}
+
+	.ed-dr-list {
+		flex: 1 1 auto;
+		min-height: 0;
+		overflow-y: auto;
+		scrollbar-width: thin;
+		padding: 6px 0 8px;
+	}
+
+	/* a section's title: the comment above its rules */
+	.ed-dr-sec {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		height: 28px;
+		margin-top: 6px;
+		padding-left: 52px;
+		font-weight: 550;
+		color: var(--t2);
+		&:first-child {
+			margin-top: 0;
+		}
+		.m {
+			font-weight: 400;
+			color: var(--t3);
+		}
+		.ed-dr-in {
+			font-family: var(--sans);
+			font-weight: 550;
+		}
+	}
+
+	/* a rule: line number, pattern, attributes, facts */
+	.ed-dr-row {
+		position: relative;
+		display: flex;
+		align-items: center;
+		height: 28px;
+		margin: 0 6px;
+		padding: 0 10px 0 0;
+		border-radius: var(--row-r);
+		white-space: nowrap;
+		transition: background-color 0.15s var(--ease);
+		&:hover {
+			background-color: var(--fill-2);
+			transition: background-color 0s;
+		}
+		&:active {
+			background-color: var(--row-press);
+		}
+		&.on {
+			background-color: var(--fill-3);
+			.ed-dr:focus-within & {
+				background-color: var(--row-cur);
+			}
+		}
+	}
+	.ed-dr-n {
+		flex: none;
+		width: 32px;
+		margin-right: 14px;
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+		color: var(--t3);
+	}
+	.ed-dr-p {
+		flex: 0 1 auto;
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
+		font: 13px/16px var(--mono);
+		color: var(--t1);
+		.attrs & {
+			flex: none;
+			width: 180px;
+		}
+		.neg {
+			color: var(--ok-ink);
+		}
+		.glob {
+			color: var(--accent-ink);
+		}
+		.sl {
+			color: var(--t3);
+		}
+		&.bad {
+			text-decoration: underline wavy var(--bad);
+			text-decoration-skip-ink: none;
+		}
+	}
+	.ed-dr-a {
+		flex: 0 1 auto;
+		min-width: 0;
+		display: flex;
+		gap: 6px;
+		overflow: hidden;
+	}
+	.ed-dr-f {
+		flex: 1 1 auto;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 10px;
+		margin-left: 16px;
+		overflow: hidden;
+		font: 12px/16px var(--sans);
 		color: var(--t3);
-		&.link {
-			cursor: pointer;
+		font-variant-numeric: tabular-nums;
+		> span {
+			flex: none;
+		}
+		.keeps {
+			font-weight: 550;
+			color: var(--ok-ink);
+		}
+		.tracked {
+			display: inline-flex;
+			align-items: center;
+			height: 22px;
+			padding: 0 10px;
+			border-radius: var(--ctl-r-sm);
+			background: var(--warn-tint);
+			font-weight: 500;
+			color: var(--warn-ink);
+		}
+		.act {
+			font-weight: 500;
+			color: var(--accent-ink);
+			cursor: default;
+			&:hover {
+				text-decoration: underline;
+			}
+		}
+		.lint {
+			flex: 0 1 auto;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			height: 22px;
+			padding: 3px 10px;
+			border-radius: var(--ctl-r-sm);
+			background: var(--bad-tint);
+			font-weight: 500;
+			color: var(--bad-ink);
+			&.warn {
+				background: var(--warn-tint);
+				color: var(--warn-ink);
+			}
+		}
+		.lintw {
+			margin-right: auto;
+			font-weight: 500;
+			color: var(--bad-ink);
+		}
+		.fixk {
+			color: var(--t3);
 			&:hover {
 				color: var(--t1);
 			}
 		}
 	}
-	&.kept > .ico {
-		color: var(--ok-ink);
-	}
-}
 
-.ed-dr-find {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 34px;
-	padding: 0 14px;
-	box-shadow: inset 0 -1px 0 var(--l1);
-	&[hidden] {
-		display: none;
-	}
-	> .ico {
-		width: 13px;
-		height: 13px;
-		color: var(--t3);
-	}
-}
-.ed-dr-find-in {
-	flex: 1;
-	min-width: 0;
-	padding: 0;
-	border: 0;
-	outline: none;
-	background: none;
-	font: 13px var(--sans);
-	color: var(--t1);
-}
-
-.ed-dr-list {
-	flex: 1 1 auto;
-	min-height: 0;
-	overflow-y: auto;
-	scrollbar-width: thin;
-	padding: 6px 0 8px;
-}
-
-/* a section's title: the comment above its rules */
-.ed-dr-sec {
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	height: 28px;
-	margin-top: 6px;
-	padding-left: 52px;
-	font-weight: 550;
-	color: var(--t2);
-	&:first-child {
-		margin-top: 0;
-	}
-	.m {
-		font-weight: 400;
-		color: var(--t3);
-	}
-	.ed-dr-in {
-		font-family: var(--sans);
-		font-weight: 550;
-	}
-}
-
-/* a rule: line number, pattern, attributes, facts */
-.ed-dr-row {
-	position: relative;
-	display: flex;
-	align-items: center;
-	height: 28px;
-	margin: 0 6px;
-	padding: 0 10px 0 0;
-	border-radius: var(--row-r);
-	white-space: nowrap;
-	transition: background-color 0.15s var(--ease);
-	&:hover {
-		background-color: var(--fill-2);
-		transition: background-color 0s;
-	}
-	&:active {
-		background-color: var(--row-press);
-	}
-	&.on {
-		background-color: var(--fill-3);
-		.ed-dr:focus-within & {
-			background-color: var(--row-cur);
-		}
-	}
-}
-.ed-dr-n {
-	flex: none;
-	width: 32px;
-	margin-right: 14px;
-	text-align: right;
-	font-variant-numeric: tabular-nums;
-	color: var(--t3);
-}
-.ed-dr-p {
-	flex: 0 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	font: 13px/16px var(--mono);
-	color: var(--t1);
-	.attrs & {
+	/* attribute chips: mono on a flat fill, `-` `!` `name=` dim; Git LFS as one tinted chip */
+	.ed-dr .chip {
 		flex: none;
-		width: 180px;
-	}
-	.neg {
-		color: var(--ok-ink);
-	}
-	.glob {
-		color: var(--accent-ink);
-	}
-	.sl {
-		color: var(--t3);
-	}
-	&.bad {
-		text-decoration: underline wavy var(--bad);
-		text-decoration-skip-ink: none;
-	}
-}
-.ed-dr-a {
-	flex: 0 1 auto;
-	min-width: 0;
-	display: flex;
-	gap: 6px;
-	overflow: hidden;
-}
-.ed-dr-f {
-	flex: 1 1 auto;
-	min-width: 0;
-	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	gap: 10px;
-	margin-left: 16px;
-	overflow: hidden;
-	font: 12px/16px var(--sans);
-	color: var(--t3);
-	font-variant-numeric: tabular-nums;
-	> span {
-		flex: none;
-	}
-	.keeps {
-		font-weight: 550;
-		color: var(--ok-ink);
-	}
-	.tracked {
 		display: inline-flex;
 		align-items: center;
+		white-space: pre;
 		height: 22px;
-		padding: 0 10px;
+		padding: 0 8px;
 		border-radius: var(--ctl-r-sm);
-		background: var(--warn-tint);
-		font-weight: 500;
-		color: var(--warn-ink);
-	}
-	.act {
-		font-weight: 500;
-		color: var(--accent-ink);
-		cursor: default;
-		&:hover {
-			text-decoration: underline;
-		}
-	}
-	.lint {
-		flex: 0 1 auto;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		height: 22px;
-		padding: 3px 10px;
-		border-radius: var(--ctl-r-sm);
-		background: var(--bad-tint);
-		font-weight: 500;
-		color: var(--bad-ink);
-		&.warn {
-			background: var(--warn-tint);
-			color: var(--warn-ink);
-		}
-	}
-	.lintw {
-		margin-right: auto;
-		font-weight: 500;
-		color: var(--bad-ink);
-	}
-	.fixk {
-		color: var(--t3);
-		&:hover {
-			color: var(--t1);
-		}
-	}
-}
-
-/* attribute chips: mono on a flat fill, `-` `!` `name=` dim; Git LFS as one tinted chip */
-.ed-dr .chip {
-	flex: none;
-	display: inline-flex;
-	align-items: center;
-	white-space: pre;
-	height: 22px;
-	padding: 0 8px;
-	border-radius: var(--ctl-r-sm);
-	background: var(--fill-2);
-	font: 12px/16px var(--mono);
-	color: var(--t1);
-	.dim {
-		color: var(--t3);
-	}
-	.ico {
-		width: 13px;
-		height: 13px;
-		margin-right: 5px;
-	}
-	&.lfs {
-		background: var(--accent-tint);
-		font: 500 12px/16px var(--sans);
-		color: var(--accent-ink);
-	}
-	&.bad {
-		background: var(--bad-tint);
-		color: var(--bad-ink);
-	}
-	&[data-act] {
-		cursor: default;
-		&:hover {
-			background: var(--fill-3);
-		}
-	}
-	&.add {
-		width: 22px;
-		padding: 0;
-		justify-content: center;
-		background: none;
-		border: 1px dashed var(--l4);
-		color: var(--t3);
-		.ico {
-			width: 11px;
-			height: 11px;
-		}
-	}
-}
-
-.ed-dr-empty {
-	padding: 20px 52px;
-	color: var(--t3);
-}
-
-/* inline editing (two classes: inputs carry the kit field style) */
-.ed-dr .ed-dr-in {
-	width: 100%;
-	min-width: 160px;
-	height: 22px;
-	padding: 0 6px;
-	margin-left: -6px;
-	border: 0;
-	border-radius: var(--ctl-r-sm);
-	outline: none;
-	background: var(--bg-4);
-	box-shadow:
-		0 0 0 1px var(--accent),
-		0 0 0 4px var(--accent-border);
-	font: 13px/16px var(--mono);
-	color: var(--t1);
-}
-.ed-dr-row.new .ed-dr-p,
-.ed-dr-p.editing {
-	flex: 1;
-	max-width: 440px;
-	overflow: visible;
-}
-.ed-dr-attr-in {
-	flex-basis: 100%;
-	margin-top: 4px;
-	.ed-dr-in {
-		margin-left: 0;
-		font-size: 12px;
-	}
-}
-
-/* Add a pattern… */
-.ed-dr-add {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 40px;
-	padding: 0 16px 0 58px;
-	box-shadow: inset 0 1px 0 var(--l1);
-	color: var(--t3);
-	> .ico {
-		flex: none;
-		width: 13px;
-		height: 13px;
-	}
-	.ro & {
-		display: none;
-	}
-}
-.ed-dr-add-in {
-	flex: 1;
-	min-width: 0;
-	padding: 0;
-	border: 0;
-	outline: none;
-	background: none;
-	font: 13px/16px var(--mono);
-	color: var(--t1);
-}
-
-.ed-dr-status {
-	flex: none;
-	padding: 0 16px 8px 58px;
-	font: 12px/16px var(--sans);
-	color: var(--bad-ink);
-	&[hidden] {
-		display: none;
-	}
-}
-
-/* suggestions: untracked paths to ignore, templates; large files for Git LFS */
-.ed-dr-foot {
-	flex: none;
-	&:empty {
-		display: none;
-	}
-}
-.ed-dr-sugg {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px;
-	padding: 8px 16px 12px;
-	.l {
-		margin-right: 8px;
-		font: 12px/16px var(--sans);
-		color: var(--t3);
-	}
-	.chip {
-		cursor: default;
-		&:hover {
-			background: var(--fill-3);
-		}
-		.n {
-			margin-left: 6px;
-			font-family: var(--sans);
+		background: var(--fill-2);
+		font: 12px/16px var(--mono);
+		color: var(--t1);
+		.dim {
 			color: var(--t3);
 		}
-	}
-	.chip.tmpl {
-		background: none;
-		box-shadow: inset 0 0 0 1px var(--l2);
-		font-family: var(--sans);
-		color: var(--t2);
-		&:hover {
-			background: var(--fill-2);
-			color: var(--t1);
+		.ico {
+			width: 13px;
+			height: 13px;
+			margin-right: 5px;
 		}
-	}
-}
-.ed-dr-large {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	margin: 8px 16px 16px;
-	padding: 14px 16px;
-	border-radius: var(--r-card);
-	background: var(--warn-tint);
-	> .ico {
-		flex: none;
-		align-self: flex-start;
-		width: 18px;
-		height: 18px;
-		color: var(--warn-ink);
-	}
-	.b {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-	}
-	.t {
-		font: 550 14px/20px var(--sans);
-		color: var(--t1);
-	}
-	.d {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font: 12px/16px var(--sans);
-		color: var(--t3);
-		.code {
-			color: var(--t1);
+		&.lfs {
+			background: var(--accent-tint);
+			font: 500 12px/16px var(--sans);
+			color: var(--accent-ink);
 		}
-	}
-	.btn {
-		flex: none;
-	}
-}
-
-/* the right pane */
-.ed-dr-side {
-	flex: 0 0 38%;
-	min-width: 280px;
-	max-width: 460px;
-	display: flex;
-	flex-direction: column;
-	overflow-y: auto;
-	scrollbar-width: thin;
-	box-shadow: inset 1px 0 0 var(--l1);
-}
-.ed-dr-side-top:empty {
-	display: none;
-}
-.ed-dr-sect {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	padding: 16px 20px;
-	box-shadow: inset 0 -1px 0 var(--l1);
-	&:last-child {
-		box-shadow: none;
-	}
-	&:empty {
-		display: none;
-	}
-}
-.ed-dr-h {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: 12px;
-	.big {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-size: 15px;
-		line-height: 20px;
-	}
-}
-.ed-dr-title {
-	font: 550 15px/20px var(--sans);
-	letter-spacing: -0.01em;
-	color: var(--t1);
-}
-.ed-dr .meta {
-	flex: none;
-	font: 12px/16px var(--sans);
-	color: var(--t3);
-	font-variant-numeric: tabular-nums;
-	&.code {
-		font-family: var(--mono);
-		font-size: 13px;
-	}
-}
-.ed-dr-sum,
-.ed-dr-note {
-	font: 12px/17px var(--sans);
-	color: var(--t3);
-	&.warn {
-		color: var(--warn-ink);
-	}
-}
-
-/* the selected rule's largest matches, with size bars */
-.ed-dr-top {
-	display: flex;
-	flex-direction: column;
-	margin-top: 4px;
-}
-.ed-dr-m {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 26px;
-	> .ico {
-		flex: none;
-		width: 14px;
-		height: 14px;
-		color: var(--t3);
-	}
-	.nm {
-		flex: 1;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		-stencil-ellipsis-at: path;
-	}
-	.bar {
-		flex: none;
-		position: relative;
-		width: 96px;
-		height: 4px;
-		border-radius: 2px;
-		background: var(--fill-2);
-		overflow: hidden;
-	}
-	.fill {
-		position: absolute;
-		inset: 0 auto 0 0;
-		width: calc(var(--f, 0) * 100%);
-		border-radius: 2px;
-		background: var(--data-0, var(--t3));
-	}
-	.sz {
-		flex: none;
-		width: 64px;
-		text-align: right;
-		font: 12px/16px var(--mono);
-		color: var(--t2);
-	}
-}
-.ed-dr-more {
-	padding-left: 22px;
-	font: 12px/24px var(--sans);
-	color: var(--t3);
-}
-
-/* Rules that apply here */
-.ed-dr-src {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	min-height: 28px;
-	.code {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		-stencil-ellipsis-at: path;
-	}
-	&[data-act] {
-		cursor: default;
-		&:hover .code {
-			text-decoration: underline;
+		&.bad {
+			background: var(--bad-tint);
+			color: var(--bad-ink);
 		}
-	}
-}
-
-/* a path's attributes */
-.ed-dr-attrs {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-}
-.ed-dr-at {
-	display: flex;
-	align-items: baseline;
-	gap: 16px;
-	.an,
-	.av {
-		font-size: 13px;
-	}
-	.an {
-		flex: none;
-		width: 100px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.av {
-		flex: 1;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	&.dim .an,
-	&.dim .av,
-	&.dim .meta {
-		color: var(--t4);
-	}
-}
-.ed-dr-ne {
-	margin-top: -4px;
-	padding-left: 116px;
-	font: 12px/16px var(--sans);
-	color: var(--t3);
-}
-.ed-dr-ok {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	color: var(--t1);
-	> .ico {
-		flex: none;
-		width: 14px;
-		height: 14px;
-		color: var(--ok-ink);
-	}
-	&.off > .ico {
-		color: var(--t3);
-	}
-}
-
-/* the selected rule: Store in Git LFS, its attributes */
-.ed-dr-switch {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	margin-top: 4px;
-	.l {
-		font-size: 14px;
-		line-height: 20px;
-	}
-	.sw {
-		position: relative;
-		flex: none;
-		width: 36px;
-		height: 22px;
-		border-radius: 999px;
-		background: var(--fill-4);
-		box-shadow: inset 0 0 0 1px var(--l1);
-		transition: background 0.25s var(--out);
-		.knob {
-			position: absolute;
-			top: 2px;
-			left: 2px;
-			width: 18px;
-			height: 18px;
-			border-radius: 999px;
-			background: light-dark(var(--bg-3), var(--t1));
-			box-shadow:
-				0 1px 3px rgb(0 0 0/25%),
-				0 0 0 0.5px rgb(0 0 0/6%);
-			transition: transform 500ms spring(500ms, 0.15);
+		&[data-act] {
+			cursor: default;
+			&:hover {
+				background: var(--fill-3);
+			}
 		}
-		&.on {
-			background: var(--accent-fill);
-			.knob {
-				transform: translateX(14px);
+		&.add {
+			width: 22px;
+			padding: 0;
+			justify-content: center;
+			background: none;
+			border: 1px dashed var(--l4);
+			color: var(--t3);
+			.ico {
+				width: 11px;
+				height: 11px;
 			}
 		}
 	}
-	.ro & .sw {
-		opacity: 0.5;
+
+	.ed-dr-empty {
+		padding: 20px 52px;
+		color: var(--t3);
 	}
-}
-.ed-dr-chips {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-	margin-top: 4px;
-	&:empty {
+
+	/* inline editing (two classes: inputs carry the kit field style) */
+	.ed-dr .ed-dr-in {
+		width: 100%;
+		min-width: 160px;
+		height: 22px;
+		padding: 0 6px;
+		margin-left: -6px;
+		border: 0;
+		border-radius: var(--ctl-r-sm);
+		outline: none;
+		background: var(--bg-4);
+		box-shadow:
+			0 0 0 1px var(--accent),
+			0 0 0 4px var(--accent-border);
+		font: 13px/16px var(--mono);
+		color: var(--t1);
+	}
+	.ed-dr-row.new .ed-dr-p,
+	.ed-dr-p.editing {
+		flex: 1;
+		max-width: 440px;
+		overflow: visible;
+	}
+	.ed-dr-attr-in {
+		flex-basis: 100%;
+		margin-top: 4px;
+		.ed-dr-in {
+			margin-left: 0;
+			font-size: 12px;
+		}
+	}
+
+	/* Add a pattern… */
+	.ed-dr-add {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 40px;
+		padding: 0 16px 0 58px;
+		box-shadow: inset 0 1px 0 var(--l1);
+		color: var(--t3);
+		> .ico {
+			flex: none;
+			width: 13px;
+			height: 13px;
+		}
+		.ro & {
+			display: none;
+		}
+	}
+	.ed-dr-add-in {
+		flex: 1;
+		min-width: 0;
+		padding: 0;
+		border: 0;
+		outline: none;
+		background: none;
+		font: 13px/16px var(--mono);
+		color: var(--t1);
+	}
+
+	.ed-dr-status {
+		flex: none;
+		padding: 0 16px 8px 58px;
+		font: 12px/16px var(--sans);
+		color: var(--bad-ink);
+		&[hidden] {
+			display: none;
+		}
+	}
+
+	/* suggestions: untracked paths to ignore, templates; large files for Git LFS */
+	.ed-dr-foot {
+		flex: none;
+		&:empty {
+			display: none;
+		}
+	}
+	.ed-dr-sugg {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		padding: 8px 16px 12px;
+		.l {
+			margin-right: 8px;
+			font: 12px/16px var(--sans);
+			color: var(--t3);
+		}
+		.chip {
+			cursor: default;
+			&:hover {
+				background: var(--fill-3);
+			}
+			.n {
+				margin-left: 6px;
+				font-family: var(--sans);
+				color: var(--t3);
+			}
+		}
+		.chip.tmpl {
+			background: none;
+			box-shadow: inset 0 0 0 1px var(--l2);
+			font-family: var(--sans);
+			color: var(--t2);
+			&:hover {
+				background: var(--fill-2);
+				color: var(--t1);
+			}
+		}
+	}
+	.ed-dr-large {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		margin: 8px 16px 16px;
+		padding: 14px 16px;
+		border-radius: var(--r-card);
+		background: var(--warn-tint);
+		> .ico {
+			flex: none;
+			align-self: flex-start;
+			width: 18px;
+			height: 18px;
+			color: var(--warn-ink);
+		}
+		.b {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+			gap: 4px;
+		}
+		.t {
+			font: 550 14px/20px var(--sans);
+			color: var(--t1);
+		}
+		.d {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font: 12px/16px var(--sans);
+			color: var(--t3);
+			.code {
+				color: var(--t1);
+			}
+		}
+		.btn {
+			flex: none;
+		}
+	}
+
+	/* the right pane */
+	.ed-dr-side {
+		flex: 0 0 38%;
+		min-width: 280px;
+		max-width: 460px;
+		display: flex;
+		flex-direction: column;
+		overflow-y: auto;
+		scrollbar-width: thin;
+		box-shadow: inset 1px 0 0 var(--l1);
+	}
+	.ed-dr-side-top:empty {
 		display: none;
 	}
-}
-.ed-dr-link {
-	align-self: flex-start;
-	font: 13px/16px var(--sans);
-	color: var(--accent-ink);
-	cursor: default;
-	&:hover {
-		text-decoration: underline;
+	.ed-dr-sect {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding: 16px 20px;
+		box-shadow: inset 0 -1px 0 var(--l1);
+		&:last-child {
+			box-shadow: none;
+		}
+		&:empty {
+			display: none;
+		}
 	}
-}
+	.ed-dr-h {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 12px;
+		.big {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font-size: 15px;
+			line-height: 20px;
+		}
+	}
+	.ed-dr-title {
+		font: 550 15px/20px var(--sans);
+		letter-spacing: -0.01em;
+		color: var(--t1);
+	}
+	.ed-dr .meta {
+		flex: none;
+		font: 12px/16px var(--sans);
+		color: var(--t3);
+		font-variant-numeric: tabular-nums;
+		&.code {
+			font-family: var(--mono);
+			font-size: 13px;
+		}
+	}
+	.ed-dr-sum,
+	.ed-dr-note {
+		font: 12px/17px var(--sans);
+		color: var(--t3);
+		&.warn {
+			color: var(--warn-ink);
+		}
+	}
+
+	/* the selected rule's largest matches, with size bars */
+	.ed-dr-top {
+		display: flex;
+		flex-direction: column;
+		margin-top: 4px;
+	}
+	.ed-dr-m {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 26px;
+		> .ico {
+			flex: none;
+			width: 14px;
+			height: 14px;
+			color: var(--t3);
+		}
+		.nm {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			-stencil-ellipsis-at: path;
+		}
+		.bar {
+			flex: none;
+			position: relative;
+			width: 96px;
+			height: 4px;
+			border-radius: 2px;
+			background: var(--fill-2);
+			overflow: hidden;
+		}
+		.fill {
+			position: absolute;
+			inset: 0 auto 0 0;
+			width: calc(var(--f, 0) * 100%);
+			border-radius: 2px;
+			background: var(--data-0, var(--t3));
+		}
+		.sz {
+			flex: none;
+			width: 64px;
+			text-align: right;
+			font: 12px/16px var(--mono);
+			color: var(--t2);
+		}
+	}
+	.ed-dr-more {
+		padding-left: 22px;
+		font: 12px/24px var(--sans);
+		color: var(--t3);
+	}
+
+	/* Rules that apply here */
+	.ed-dr-src {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		min-height: 28px;
+		.code {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			-stencil-ellipsis-at: path;
+		}
+		&[data-act] {
+			cursor: default;
+			&:hover .code {
+				text-decoration: underline;
+			}
+		}
+	}
+
+	/* a path's attributes */
+	.ed-dr-attrs {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.ed-dr-at {
+		display: flex;
+		align-items: baseline;
+		gap: 16px;
+		.an,
+		.av {
+			font-size: 13px;
+		}
+		.an {
+			flex: none;
+			width: 100px;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.av {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		&.dim .an,
+		&.dim .av,
+		&.dim .meta {
+			color: var(--t4);
+		}
+	}
+	.ed-dr-ne {
+		margin-top: -4px;
+		padding-left: 116px;
+		font: 12px/16px var(--sans);
+		color: var(--t3);
+	}
+	.ed-dr-ok {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		color: var(--t1);
+		> .ico {
+			flex: none;
+			width: 14px;
+			height: 14px;
+			color: var(--ok-ink);
+		}
+		&.off > .ico {
+			color: var(--t3);
+		}
+	}
+
+	/* the selected rule: Store in Git LFS, its attributes */
+	.ed-dr-switch {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin-top: 4px;
+		.l {
+			font-size: 14px;
+			line-height: 20px;
+		}
+		.sw {
+			position: relative;
+			flex: none;
+			width: 36px;
+			height: 22px;
+			border-radius: 999px;
+			background: var(--fill-4);
+			box-shadow: inset 0 0 0 1px var(--l1);
+			transition: background 0.25s var(--out);
+			.knob {
+				position: absolute;
+				top: 2px;
+				left: 2px;
+				width: 18px;
+				height: 18px;
+				border-radius: 999px;
+				background: light-dark(var(--bg-3), var(--t1));
+				box-shadow:
+					0 1px 3px rgb(0 0 0/25%),
+					0 0 0 0.5px rgb(0 0 0/6%);
+				transition: transform 500ms spring(500ms, 0.15);
+			}
+			&.on {
+				background: var(--accent-fill);
+				.knob {
+					transform: translateX(14px);
+				}
+			}
+		}
+		.ro & .sw {
+			opacity: 0.5;
+		}
+	}
+	.ed-dr-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-top: 4px;
+		&:empty {
+			display: none;
+		}
+	}
+	.ed-dr-link {
+		align-self: flex-start;
+		font: 13px/16px var(--sans);
+		color: var(--accent-ink);
+		cursor: default;
+		&:hover {
+			text-decoration: underline;
+		}
+	}
 }

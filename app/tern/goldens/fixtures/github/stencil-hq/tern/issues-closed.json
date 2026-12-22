@@ -1,0 +1,146 @@
+{
+  "data": {
+    "open": {
+      "issueCount": 6
+    },
+    "closed": {
+      "issueCount": 3
+    },
+    "search": {
+      "issueCount": 3,
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": "Y3Vyc29yOjE="
+      },
+      "nodes": [
+        {
+          "__typename": "Issue",
+          "number": 60,
+          "title": "Notification bell still shows 1 after a program stops waiting",
+          "url": "https://github.com/stencil-hq/tern/issues/60",
+          "state": "CLOSED",
+          "stateReason": "COMPLETED",
+          "createdAt": "2026-09-10T08:30:00Z",
+          "updatedAt": "2026-09-24T09:12:41Z",
+          "closedAt": "2026-09-24T09:12:40Z",
+          "author": {
+            "login": "mira",
+            "avatarUrl": "https://avatars.githubusercontent.com/u/1000004?v=4"
+          },
+          "labels": {
+            "nodes": [
+              {
+                "name": "bug",
+                "color": "d73a4a",
+                "description": "Something isn't working"
+              },
+              {
+                "name": "ui",
+                "color": "bfd4f2",
+                "description": "Area: ui"
+              }
+            ]
+          },
+          "assignees": {
+            "nodes": [
+              {
+                "login": "ada",
+                "avatarUrl": "https://avatars.githubusercontent.com/u/1000001?v=4"
+              }
+            ]
+          },
+          "comments": {
+            "totalCount": 5
+          },
+          "milestone": null,
+          "closedByPullRequestsReferences": {
+            "totalCount": 1
+          }
+        },
+        {
+          "__typename": "Issue",
+          "number": 58,
+          "title": "Tab titles flicker while a command runs",
+          "url": "https://github.com/stencil-hq/tern/issues/58",
+          "state": "CLOSED",
+          "stateReason": "NOT_PLANNED",
+          "createdAt": "2026-09-08T14:12:00Z",
+          "updatedAt": "2026-09-20T10:00:00Z",
+          "closedAt": "2026-09-20T09:59:58Z",
+          "author": {
+            "login": "ada",
+            "avatarUrl": "https://avatars.githubusercontent.com/u/1000001?v=4"
+          },
+          "labels": {
+            "nodes": [
+              {
+                "name": "ui",
+                "color": "bfd4f2",
+                "description": "Area: ui"
+              }
+            ]
+          },
+          "assignees": {
+            "nodes": []
+          },
+          "comments": {
+            "totalCount": 2
+          },
+          "milestone": null,
+          "closedByPullRequestsReferences": {
+            "totalCount": 0
+          }
+        },
+        {
+          "__typename": "Issue",
+          "number": 55,
+          "title": "Crash when pasting a 10 MB line",
+          "url": "https://github.com/stencil-hq/tern/issues/55",
+          "state": "CLOSED",
+          "stateReason": "COMPLETED",
+          "createdAt": "2026-09-02T19:44:31Z",
+          "updatedAt": "2026-09-16T11:20:00Z",
+          "closedAt": "2026-09-16T11:19:59Z",
+          "author": {
+            "login": "grace",
+            "avatarUrl": "https://avatars.githubusercontent.com/u/1000002?v=4"
+          },
+          "labels": {
+            "nodes": [
+              {
+                "name": "bug",
+                "color": "d73a4a",
+                "description": "Something isn't working"
+              },
+              {
+                "name": "terminal",
+                "color": "bfd4f2",
+                "description": "Area: terminal"
+              },
+              {
+                "name": "prio:p1",
+                "color": "e99695",
+                "description": "Priority 1 of 3"
+              }
+            ]
+          },
+          "assignees": {
+            "nodes": [
+              {
+                "login": "linus",
+                "avatarUrl": "https://avatars.githubusercontent.com/u/1000003?v=4"
+              }
+            ]
+          },
+          "comments": {
+            "totalCount": 11
+          },
+          "milestone": null,
+          "closedByPullRequestsReferences": {
+            "totalCount": 1
+          }
+        }
+      ]
+    }
+  }
+}

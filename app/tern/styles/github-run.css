@@ -1,0 +1,789 @@
+/* GitHub blocks (view/github/run.rs): an Actions run's page. Its header (the
+   outcome, the run's title, a facts row, Re-run jobs or Cancel run), a
+   sidebar of its jobs (a job menu in narrow panes), then the run's summary
+   (job cards, annotations, artifacts) or one job: its steps as an
+   accordion, each open step showing its part of the job's log. */
+
+@layer defaults;
+
+@scope (.gh) {
+	.ghr {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		zoom: var(--tn-zoom, 1);
+	}
+	@keyframes ghrSpin {
+		to {
+			rotate: 1turn;
+		}
+	}
+
+	/* ---------- header */
+	.ghr-top {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding: 16px 20px 14px;
+		box-shadow: inset 0 -1px 0 var(--l1);
+	}
+	.ghr-title-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-width: 0;
+	}
+	.ghr-glyph .ico {
+		width: 18px;
+		height: 18px;
+	}
+	.ghr-title {
+		flex: 1;
+		min-width: 0;
+		margin: 0;
+		font: 550 17px/22px var(--sans);
+		letter-spacing: -0.01em;
+		color: var(--t1);
+		text-wrap: balance;
+		overflow-wrap: anywhere;
+		user-select: text;
+	}
+	.ghr-acts {
+		flex: none;
+		display: flex;
+		gap: 8px;
+	}
+	.ghr-act {
+		gap: 6px;
+		.ico {
+			width: 13px;
+			height: 13px;
+		}
+		> span {
+			text-box: trim-both cap alphabetic;
+		}
+		&.busy > .ico:first-child {
+			animation: ghrSpin 0.9s linear infinite;
+		}
+	}
+	.ghr-facts {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 14px;
+		padding-left: 28px;
+		font-size: 12px;
+		line-height: 16px;
+		color: var(--t3);
+	}
+	.ghr-fact {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		white-space: nowrap;
+		> span {
+			text-box: trim-both cap alphabetic;
+		}
+	}
+	.ghr-strong {
+		color: var(--t2);
+		font-weight: 500;
+	}
+	.ghr-link {
+		transition: color 0.15s var(--ease);
+		&:hover,
+		&:hover .ghr-strong {
+			color: var(--t1);
+			transition: none;
+		}
+	}
+	.ghr-branch {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		max-width: 30ch;
+		height: 20px;
+		padding: 0 7px;
+		border-radius: var(--r-chip);
+		background: var(--fill-2);
+		color: var(--t2);
+		.ico {
+			flex: none;
+			width: 12px;
+			height: 12px;
+			color: var(--t3);
+		}
+		.nm {
+			min-width: 0;
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			-stencil-ellipsis-at: middle;
+		}
+		&:hover {
+			background: var(--fill-3);
+		}
+	}
+
+	/* ---------- the jobs sidebar beside the content */
+	.ghr-body {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+	}
+	.ghr-side {
+		flex: none;
+		width: 232px;
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		padding: 10px 8px;
+		overflow: auto;
+		scrollbar-width: thin;
+		box-shadow: inset -1px 0 0 var(--l1);
+	}
+	.ghr-side-h {
+		padding: 14px 8px 6px;
+		font-size: 12px;
+		line-height: 16px;
+		font-weight: 500;
+		color: var(--t3);
+	}
+	.ghr-side-sp {
+		flex: 1;
+		min-height: 12px;
+	}
+	.ghr-jrow {
+		flex: none;
+		height: 30px;
+		padding: 0 8px;
+		border-radius: var(--row-r);
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		color: var(--t2);
+		transition: background-color 0.15s var(--ease);
+		.gh-tone .ico {
+			width: 14px;
+			height: 14px;
+		}
+		.nm {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+		&:hover {
+			background: var(--fill-2);
+			transition: none;
+		}
+		&.on {
+			background: var(--sel-bg);
+			box-shadow: var(--sel-shadow);
+			color: var(--t1);
+		}
+		&.ghr-file {
+			color: var(--t3);
+		}
+	}
+	.ghr-dur {
+		flex: none;
+		font-size: 12px;
+		color: var(--t3);
+		text-box: trim-both cap alphabetic;
+	}
+	.ghr-main {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		overflow: auto;
+		scrollbar-width: thin;
+	}
+	.ghr-pick {
+		display: none;
+	}
+
+	/* ---------- the summary */
+	.ghr-sum {
+		display: flex;
+		flex-direction: column;
+		gap: 28px;
+		max-width: 1040px;
+		padding: 20px 24px 32px;
+	}
+	.ghr-h {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		margin: 0 0 10px;
+		font: 550 13px/16px var(--sans);
+		color: var(--t1);
+	}
+	.ghr-h-n,
+	.ghr-h-sub {
+		font-size: 12px;
+		font-weight: 400;
+		color: var(--t3);
+	}
+	.ghr-cards {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+		gap: 8px;
+	}
+	.ghr-card {
+		height: 40px;
+		padding: 0 12px;
+		border-radius: var(--ctl-r);
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		background: var(--bg-4);
+		box-shadow: inset 0 0 0 1px var(--l1);
+		color: var(--t1);
+		transition: background-color 0.15s var(--ease);
+		.nm {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+		&:hover {
+			background: var(--bg-5);
+			transition: none;
+		}
+	}
+	.ghr-box {
+		border-radius: var(--r-card);
+		background: var(--bg-4);
+		box-shadow: inset 0 0 0 1px var(--l1);
+		overflow: hidden;
+	}
+	.ghr-agroup + .ghr-agroup {
+		box-shadow: inset 0 1px 0 var(--l1);
+	}
+	.ghr-ajob {
+		height: 36px;
+		padding: 0 14px;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		color: var(--t1);
+		font-weight: 550;
+		.gh-tone .ico {
+			width: 14px;
+			height: 14px;
+		}
+		.nm {
+			text-box: trim-both cap alphabetic;
+		}
+	}
+	.ghr-ann {
+		display: flex;
+		gap: 10px;
+		padding: 10px 14px 12px;
+		box-shadow: inset 0 1px 0 var(--l1);
+		.gh-tone {
+			height: 18px;
+		}
+		.gh-tone .ico {
+			width: 14px;
+			height: 14px;
+		}
+	}
+	.ghr-ann-b {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.ghr-ann-t {
+		color: var(--t1);
+		font-weight: 550;
+		line-height: 18px;
+		overflow-wrap: anywhere;
+		user-select: text;
+	}
+	.ghr-ann-msg {
+		margin: 0;
+		font: 12px/18px var(--mono);
+		color: var(--t2);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		user-select: text;
+	}
+	.ghr-ann-at {
+		align-self: flex-start;
+		font-size: 12px;
+		line-height: 16px;
+		color: var(--accent-ink);
+	}
+	.ghr-art {
+		height: 36px;
+		padding: 0 14px;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		box-shadow: inset 0 1px 0 var(--l1);
+		color: var(--t1);
+		.nm {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+		&:not(.ghr-art-h, .expired):hover {
+			background: var(--fill-1);
+		}
+		&.expired {
+			color: var(--t4);
+		}
+	}
+	.ghr-art-h {
+		height: 30px;
+		box-shadow: none;
+		font-size: 12px;
+		color: var(--t3);
+		.nm {
+			padding-left: 24px;
+		}
+	}
+	.ghr-art-ico {
+		display: grid;
+		place-items: center;
+		color: var(--t3);
+		.ico {
+			width: 14px;
+			height: 14px;
+		}
+	}
+	.ghr-size {
+		flex: none;
+		font-size: 12px;
+		color: var(--t3);
+		text-align: right;
+		text-box: trim-both cap alphabetic;
+	}
+
+	/* ---------- one job */
+	.ghr-job {
+		display: flex;
+		flex-direction: column;
+	}
+	.ghr-jtop {
+		position: sticky;
+		top: 0;
+		z-index: 2;
+		/* without a glass window's alpha, so the log passing under stays hidden */
+		background: rgb(from var(--bg-3) r g b/100%);
+		box-shadow: inset 0 -1px 0 var(--l1);
+	}
+	.ghr-jhead {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 14px 20px;
+	}
+	.ghr-jt {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.ghr-jname {
+		margin: 0;
+		font: 550 15px/20px var(--sans);
+		letter-spacing: -0.01em;
+		color: var(--t1);
+		overflow-wrap: anywhere;
+	}
+	/* the job's name; in narrow panes it opens the job menu */
+	.ghr-jname-b {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		max-width: 100%;
+		margin: 0 -6px;
+		padding: 0 6px;
+		border-radius: var(--ctl-r-sm);
+		font: inherit;
+		color: inherit;
+		text-align: left;
+		pointer-events: none;
+		> .ico {
+			display: none;
+			flex: none;
+			width: 11px;
+			height: 11px;
+			color: var(--t3);
+		}
+	}
+	.ghr-jsub {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 12px;
+		font-size: 12px;
+		line-height: 16px;
+		color: var(--t3);
+	}
+	.ghr-runner,
+	.ghr-runner-l {
+		user-select: text;
+	}
+	.ghr-jacts {
+		flex: none;
+		display: flex;
+		gap: 2px;
+	}
+	.ghr-ib {
+		flex: none;
+		width: 28px;
+		height: 28px;
+		border-radius: var(--ctl-r);
+		display: grid;
+		place-items: center;
+		color: var(--t3);
+		transition:
+			color 0.15s var(--ease),
+			background-color 0.15s var(--ease);
+		.ico {
+			width: 15px;
+			height: 15px;
+		}
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+			transition: none;
+		}
+		&:active {
+			background: var(--fill-3);
+			transition: none;
+		}
+		&.on {
+			color: var(--accent-ink);
+			background: var(--accent-tint);
+		}
+		&[disabled] {
+			color: var(--t4);
+			background: transparent;
+		}
+		&.busy .ico {
+			animation: ghrSpin 0.9s linear infinite;
+		}
+	}
+	.ghr-find {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		padding: 0 20px 10px;
+	}
+	.ghr-find-f {
+		flex: 1;
+		max-width: 360px;
+	}
+	.ghr-find-n {
+		min-width: 9ch;
+		padding: 0 6px;
+		font-size: 12px;
+		color: var(--t3);
+	}
+
+	/* the steps: an accordion of rows, an open one's log under it */
+	.ghr-steps {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		padding: 10px 12px 32px;
+	}
+	.ghr-srow {
+		width: 100%;
+		height: 32px;
+		padding: 0 10px 0 6px;
+		border-radius: var(--row-r);
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		color: var(--t1);
+		text-align: left;
+		transition: background-color 0.15s var(--ease);
+		.gh-tone .ico {
+			width: 14px;
+			height: 14px;
+		}
+		.nm {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+		&:hover {
+			background: var(--fill-2);
+			transition: none;
+		}
+		&.flat {
+			padding-left: 10px;
+			.ghr-chev {
+				display: none;
+			}
+			&:hover {
+				background: transparent;
+			}
+		}
+	}
+	.ghr-chev {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 14px;
+		color: var(--t3);
+		.ico {
+			width: 12px;
+			height: 12px;
+			transition: rotate 0.15s var(--ease);
+		}
+	}
+	.ghr-step.open .ghr-chev .ico {
+		rotate: 90deg;
+	}
+
+	/* a step's log area */
+	.ghr-log,
+	.ghr-log-skel,
+	.ghr-log-fail {
+		margin: 2px 0 10px;
+		border-radius: var(--r-chip);
+		background: var(--bg-4);
+		box-shadow: inset 0 0 0 1px var(--l1);
+	}
+	.ghr-log {
+		padding: 6px 0;
+	}
+	.ghr-log-note {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 6px 12px 10px 34px;
+		font-size: 12px;
+		line-height: 16px;
+		color: var(--t3);
+		.ico {
+			flex: none;
+			width: 13px;
+			height: 13px;
+		}
+		> span {
+			text-box: trim-both cap alphabetic;
+		}
+	}
+	.ghr-steps > .ghr-log-note {
+		padding: 10px;
+	}
+	.ghr-log-skel {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 12px;
+	}
+	.ghr-skel-ln {
+		height: 8px;
+		.bar {
+			display: block;
+			width: var(--w);
+			height: 8px;
+			border-radius: 4px;
+			background: var(--fill-2);
+			animation: ghrShimmer 1.6s var(--ease) infinite;
+		}
+	}
+	@keyframes ghrShimmer {
+		50% {
+			opacity: 0.45;
+		}
+	}
+	.ghr-log-fail {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 8px;
+		padding: 12px;
+	}
+	.ghr-log-fail-t {
+		color: var(--t1);
+		font-weight: 550;
+	}
+	.ghr-err {
+		max-width: 100%;
+		margin: 0;
+		font: 12px/18px var(--mono);
+		color: var(--t2);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		user-select: text;
+	}
+
+	/* log lines: number, time (while shown), text */
+	.ghr-ln {
+		display: grid;
+		grid-template-columns: calc(var(--nw, 3ch) + 26px) auto minmax(0, 1fr);
+		padding-right: 12px;
+		font: 12px/18px var(--mono);
+		color: var(--t2);
+		user-select: text;
+		&.err {
+			background: var(--bad-tint);
+			color: var(--bad-ink);
+		}
+		&.warn {
+			color: var(--warn-ink);
+		}
+		&.note {
+			color: var(--t1);
+		}
+		&.cmd,
+		&.dbg {
+			color: var(--t3);
+		}
+	}
+	.ghr-no {
+		padding-right: 14px;
+		text-align: right;
+		color: var(--t4);
+		font-variant-numeric: tabular-nums;
+		user-select: none;
+	}
+	.ghr-ts {
+		display: none;
+		padding-right: 12px;
+		color: var(--t3);
+		font-variant-numeric: tabular-nums;
+		user-select: none;
+	}
+	.ghr-job.stamps .ghr-ts {
+		display: block;
+	}
+	.ghr-tx {
+		min-width: 0;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		span {
+			color: var(--fg);
+		}
+		.b {
+			font-weight: 700;
+		}
+		.d {
+			opacity: 0.65;
+		}
+		.i {
+			font-style: italic;
+		}
+		.u {
+			text-decoration: underline;
+		}
+		.hit {
+			border-radius: 2px;
+			background: var(--warn-tint-strong);
+		}
+		.cur {
+			background: var(--accent-tint-strong);
+			box-shadow: 0 0 0 1px var(--accent-ring);
+		}
+	}
+	.ghr-lvl {
+		margin-right: 1ch;
+		font-weight: 700;
+	}
+	.grp {
+		color: var(--t1);
+		transition: background-color 0.15s var(--ease);
+		&:hover {
+			background: var(--fill-2);
+			transition: none;
+		}
+	}
+	.ghr-gchev {
+		display: inline-grid;
+		place-items: center;
+		width: 16px;
+		height: 18px;
+		vertical-align: top;
+		color: var(--t3);
+		.ico {
+			width: 10px;
+			height: 10px;
+			transition: rotate 0.15s var(--ease);
+		}
+	}
+	.grp.open .ghr-gchev .ico {
+		rotate: 90deg;
+	}
+
+	/* ---------- narrow panes: the sidebar folds into a job menu */
+	@container gh (width < 760px) {
+		.ghr-top {
+			padding: 12px 16px;
+		}
+		.ghr-facts {
+			padding-left: 0;
+		}
+		.ghr-side {
+			display: none;
+		}
+		.ghr.on-job .ghr-pick {
+			display: none;
+		}
+		.ghr-jname-b {
+			pointer-events: auto;
+			transition: background-color 0.15s var(--ease);
+			> .ico {
+				display: block;
+			}
+			&:hover {
+				background: var(--fill-2);
+				transition: none;
+			}
+		}
+		.ghr-pick {
+			display: inline-flex;
+			align-self: flex-start;
+			max-width: calc(100% - 32px);
+			margin: 12px 16px 0;
+			gap: 6px;
+			.gh-tone .ico {
+				width: 13px;
+				height: 13px;
+			}
+			.nm {
+				min-width: 0;
+				overflow: hidden;
+				white-space: nowrap;
+				text-overflow: ellipsis;
+			}
+			> .ico {
+				width: 11px;
+				height: 11px;
+				color: var(--t3);
+			}
+		}
+		.ghr-sum {
+			padding: 16px;
+		}
+		.ghr-jhead {
+			padding: 12px 16px;
+		}
+		.ghr-find {
+			padding: 0 16px 10px;
+		}
+		.ghr-steps {
+			padding: 8px 8px 24px;
+		}
+	}
+}

@@ -1,121 +1,121 @@
 @scope (.cmpl, .cmpl-row) {
-.cmpl-row {
-	position: relative;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 24px;
-	padding: 0 8px;
-	border-radius: var(--row-r);
-	color: var(--t2);
-	cursor: default;
-	/* the one selection recipe: an inset neutral plate, --row-cur (the keys drive this list while it is open) */
-	&[aria-selected='true'] {
-		background: var(--row-cur);
-		color: var(--t1);
-	}
-}
-/* a bare glyph lead: no tile, no fill, no ring (whatever a palette's .ck-ic draws) */
-.cmpl-ic {
-	flex: none;
-	display: grid;
-	place-items: center;
-	width: 16px;
-	height: 16px;
-	padding: 0;
-	background: none;
-	box-shadow: none;
-	border-radius: 0;
-	color: var(--t3);
-	.ico {
-		width: 14px;
-		height: 14px;
-	}
-	.cmpl-row[aria-selected='true'] & {
+	.cmpl-row {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 24px;
+		padding: 0 8px;
+		border-radius: var(--row-r);
 		color: var(--t2);
+		cursor: default;
+		/* the one selection recipe: an inset neutral plate, --row-cur (the keys drive this list while it is open) */
+		&[aria-selected='true'] {
+			background: var(--row-cur);
+			color: var(--t1);
+		}
 	}
-}
-.cmpl-w {
-	flex: none;
-	max-width: 360px;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: pre;
-	font: 13px var(--sans);
-	color: var(--t1);
-	.dim {
+	/* a bare glyph lead: no tile, no fill, no ring (whatever a palette's .ck-ic draws) */
+	.cmpl-ic {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 16px;
+		height: 16px;
+		padding: 0;
+		background: none;
+		box-shadow: none;
+		border-radius: 0;
+		color: var(--t3);
+		.ico {
+			width: 14px;
+			height: 14px;
+		}
+		.cmpl-row[aria-selected='true'] & {
+			color: var(--t2);
+		}
+	}
+	.cmpl-w {
+		flex: none;
+		max-width: 360px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: pre;
+		font: 13px var(--sans);
+		color: var(--t1);
+		.dim {
+			color: var(--t3);
+		}
+	}
+	.cmpl .ck-sub {
+		flex: 1;
+		min-width: 0;
+		padding-left: 20px;
+		text-align: right;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font: var(--fs-meta) var(--sans);
 		color: var(--t3);
 	}
-}
-.cmpl .ck-sub {
-	flex: 1;
-	min-width: 0;
-	padding-left: 20px;
-	text-align: right;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font: var(--fs-meta) var(--sans);
-	color: var(--t3);
-}
-.cmpl-group {
-	padding: 7px 8px 3px;
-	font-size: var(--fs-meta);
-	color: var(--t3);
-}
-.cmpl-more {
-	padding: 6px 8px 4px;
-	font-size: 12px;
-	color: var(--t4);
-}
+	.cmpl-group {
+		padding: 7px 8px 3px;
+		font-size: var(--fs-meta);
+		color: var(--t3);
+	}
+	.cmpl-more {
+		padding: 6px 8px 4px;
+		font-size: 12px;
+		color: var(--t4);
+	}
 
-.cmpl {
-	position: fixed;
-	z-index: 94;
-	zoom: var(--tn-zoom, 1);
-	width: 380px;
-	max-width: calc(100vw - 16px);
-	display: flex;
-	flex-direction: column;
-	border-radius: 12px;
-	overflow: hidden;
-	/* the floating material, as menus. Typing opens the list and moves it, so it is there on the frame of the key:
+	.cmpl {
+		position: fixed;
+		z-index: 94;
+		zoom: var(--tn-zoom, 1);
+		width: 380px;
+		max-width: calc(100vw - 16px);
+		display: flex;
+		flex-direction: column;
+		border-radius: 12px;
+		overflow: hidden;
+		/* the floating material, as menus. Typing opens the list and moves it, so it is there on the frame of the key:
 	   no arrival */
-	background: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	box-shadow: var(--pop-shadow);
-	-stencil-backdrop-sense: auto;
-	&:-stencil-backdrop-busy {
-		box-shadow: var(--pop-shadow-busy);
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--pop-shadow);
+		-stencil-backdrop-sense: auto;
+		&:-stencil-backdrop-busy {
+			box-shadow: var(--pop-shadow-busy);
+		}
 	}
-}
-.cmpl-list {
-	max-height: 236px;
-	overflow: auto;
-	padding: var(--menu-pad);
-	scrollbar-width: thin;
-}
-.cmpl {
-	mark {
-		background: none;
-		color: var(--accent-ink);
-		font-weight: inherit;
+	.cmpl-list {
+		max-height: 236px;
+		overflow: auto;
+		padding: var(--menu-pad);
+		scrollbar-width: thin;
 	}
-}
-.cmpl-doc {
-	display: none;
-	max-height: 96px;
-	overflow: auto;
-	padding: 7px 12px 9px;
-	border-top: 1px solid var(--l1);
-	font-size: var(--fs-meta);
-	line-height: 16px;
-	color: var(--t2);
-	scrollbar-width: thin;
-	white-space: pre-wrap;
-	user-select: text;
-	&.on {
-		display: block;
+	.cmpl {
+		mark {
+			background: none;
+			color: var(--accent-ink);
+			font-weight: inherit;
+		}
 	}
-}
+	.cmpl-doc {
+		display: none;
+		max-height: 96px;
+		overflow: auto;
+		padding: 7px 12px 9px;
+		border-top: 1px solid var(--l1);
+		font-size: var(--fs-meta);
+		line-height: 16px;
+		color: var(--t2);
+		scrollbar-width: thin;
+		white-space: pre-wrap;
+		user-select: text;
+		&.on {
+			display: block;
+		}
+	}
 }

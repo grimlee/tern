@@ -376,7 +376,7 @@ struct Item {
 	/// Group it lists under.
 	group:  Cow<'static, str>,
 	/// Leading icon.
-	icon:   Icon,
+	icon:   stencil_icons::AnyIcon,
 	/// Label (matched).
 	label:  String,
 	/// Dim detail after the label.
@@ -442,6 +442,8 @@ pub struct Palette {
 	plugins_at:        Option<(u64, u64, u64)>,
 	/// Where focus was as the palette opened: the scope of [`Self::scoped`].
 	focus_scope:       Option<NodeId>,
+	/// The plugin block that held focus before the palette took it.
+	focus_block:       Option<String>,
 	/// The labelled actions plugin UIs claim for that focus, innermost
 	/// first ([`tern_plugins::replica::ScopedAction::in_scope`]); none
 	/// claims its chord in the window's keymap.
@@ -860,7 +862,7 @@ fn prepare_source(app: &mut Tern, query: &str) {
 			group,
 			key,
 			revision,
-			icon: (!matches!(dress, Dress::Pane { .. })).then(|| item.icon.any()),
+			icon: (!matches!(dress, Dress::Pane { .. })).then_some(item.icon),
 			dress,
 			label: item.label,
 			detail: item.sub,
@@ -1061,7 +1063,8 @@ pub(super) fn locale_changed(app: &mut Tern) {
 	}
 	set_hint(app, scope);
 	if is_open(app) {
-		app.palette.plugin_rows = crate::plugins::palette_commands(app);
+		let block = app.palette.focus_block.clone();
+		app.palette.plugin_rows = crate::plugins::palette_commands(app, block.as_deref());
 		app.palette.plugins_at = Some(versions(app));
 		if let Some(handle) = app.palette.handle {
 			let query = app
@@ -1249,13 +1252,15 @@ pub fn open(app: &mut Tern) {
 		// palette taking focus must not change them.
 		let focus = app.ui.focused();
 		app.palette.focus_scope = focus;
+		app.palette.focus_block = crate::plugins::focused_block(app).map(str::to_owned);
 		app.palette.scoped = focus
 			.map(|f| tern_plugins::replica::ScopedAction::in_scope(&app.ui, f))
 			.unwrap_or_default();
 	}
 	app.hosts.pick = super::hosts::Pick::default();
 	super::git::palette::prepare(app);
-	app.palette.plugin_rows = crate::plugins::palette_commands(app);
+	let block = app.palette.focus_block.clone();
+	app.palette.plugin_rows = crate::plugins::palette_commands(app, block.as_deref());
 	app.palette.plugins_at = Some(versions(app));
 	let Some(handle) = app.palette.handle else {
 		return;
@@ -1357,7 +1362,8 @@ fn sync_plugin_rows(app: &mut Tern) {
 	}
 	let now = versions(app);
 	if app.palette.plugins_at != Some(now) {
-		app.palette.plugin_rows = crate::plugins::palette_commands(app);
+		let block = app.palette.focus_block.clone();
+		app.palette.plugin_rows = crate::plugins::palette_commands(app, block.as_deref());
 		app.palette.plugins_at = Some(now);
 	}
 }
@@ -1419,9 +1425,9 @@ fn space_items(app: &Tern, query: &str, create: bool) -> Vec<Item> {
 				action: Action::Space(space.id),
 				group:  "Sessions".into(),
 				icon:   if space.id == s.space {
-					Icon::Check
+					Icon::Check.any()
 				} else {
-					Icon::Layers
+					Icon::Layers.any()
 				},
 				label:  space.name.clone(),
 				sub:    if space.id == s.space {
@@ -1442,7 +1448,7 @@ fn space_items(app: &Tern, query: &str, create: bool) -> Vec<Item> {
 		out.push(Item {
 			action: Action::CreateSpace,
 			group:  "Create".into(),
-			icon:   Icon::Plus,
+			icon:   Icon::Plus.any(),
 			label:  stencil_i18n::tr!("core.palette.create_session_query", query = query),
 			sub:    String::new(),
 			keys:   Vec::new(),
@@ -1483,7 +1489,7 @@ fn manual_items(query: &str) -> Vec<Item> {
 				} else {
 					page.part
 				};
-				row(n, None, part, Icon::File, page.title, page.path.to_owned())
+				row(n, None, part, Icon::File.any(), page.title, page.path.to_owned())
 			})
 			.collect();
 	}
@@ -1492,7 +1498,14 @@ fn manual_items(query: &str) -> Vec<Item> {
 		.filter_map(|hit| {
 			let n = pages.iter().position(|page| std::ptr::eq(page, hit.page))?;
 			let label = hit.heading.unwrap_or(hit.page.title);
-			Some(row(n, u32::try_from(hit.line).ok(), hit.page.title, Icon::Hash, label, hit.excerpt))
+			Some(row(
+				n,
+				u32::try_from(hit.line).ok(),
+				hit.page.title,
+				Icon::Hash.any(),
+				label,
+				hit.excerpt,
+			))
 		})
 		.collect()
 }
@@ -1547,11 +1560,11 @@ fn host_items(app: &Tern) -> Vec<Item> {
 			action: Action::Host(h.id),
 			group:  pick.group().into(),
 			icon:   if h.id == s.current_host() && pick == super::hosts::Pick::Switch {
-				Icon::Check
+				Icon::Check.any()
 			} else if h.is_local() {
-				Icon::Laptop
+				Icon::Laptop.any()
 			} else {
-				Icon::Server
+				Icon::Server.any()
 			},
 			label:  h.name.clone(),
 			sub:    match (pick, h.service()) {
@@ -1572,7 +1585,7 @@ fn host_items(app: &Tern) -> Vec<Item> {
 		out.extend(app.hosts.saved.iter().enumerate().map(|(n, h)| Item {
 			action: Action::SavedHost(n),
 			group:  pick.group().into(),
-			icon:   Icon::Server,
+			icon:   Icon::Server.any(),
 			label:  h.name.clone().unwrap_or_else(|| h.spec.name()),
 			sub:    stencil_i18n::tr!(
 				"core.palette.value1_saved_not_connected",
@@ -1586,7 +1599,7 @@ fn host_items(app: &Tern) -> Vec<Item> {
 		out.push(Item {
 			action: Action::Run(Command::AddRemoteHost),
 			group:  "Add".into(),
-			icon:   Icon::Plus,
+			icon:   Icon::Plus.any(),
 			label:  Command::AddRemoteHost.label().into_owned(),
 			sub:    stencil_i18n::tr!("core.palette.an_address_or_a_tailnet_peer").into_owned(),
 			keys:   Command::AddRemoteHost.keys(),
@@ -1596,7 +1609,7 @@ fn host_items(app: &Tern) -> Vec<Item> {
 			out.push(Item {
 				action: Action::Run(Command::ConnectMobile),
 				group:  "Add".into(),
-				icon:   Command::ConnectMobile.icon(),
+				icon:   Command::ConnectMobile.icon().any(),
 				label:  Command::ConnectMobile.label().into_owned(),
 				sub:    stencil_i18n::tr!("core.palette.scan_a_code_with_your_phone").into_owned(),
 				keys:   Command::ConnectMobile.keys(),
@@ -1646,7 +1659,7 @@ fn items(app: &Tern, query: &str) -> Vec<Item> {
 			out.push(Item {
 				action: Action::OpenUrl(place),
 				group:  "Open".into(),
-				icon:   glyph,
+				icon:   glyph.any(),
 				label:  stencil_i18n::tr!(
 					"core.palette.open_url_label",
 					url = stencil_i18n::Arg::display(&url),
@@ -1665,7 +1678,7 @@ fn items(app: &Tern, query: &str) -> Vec<Item> {
 		out.push(Item {
 			action: Action::Reopen(closed.id),
 			group:  "Recently closed".into(),
-			icon:   Icon::Rewind,
+			icon:   Icon::Rewind.any(),
 			label:  closed.title.clone(),
 			sub:    display_path(&closed.cwd),
 			keys:   Vec::new(),
@@ -1722,7 +1735,7 @@ fn pane_items(
 				action: Action::Pane(id),
 				group: group.clone(),
 				// The row mounts the pane's tile over it.
-				icon: Icon::Terminal,
+				icon: Icon::Terminal.any(),
 				label,
 				sub,
 				keys: match nth {
@@ -1776,7 +1789,7 @@ fn command_items(app: &Tern, query: &str) -> Vec<Item> {
 		out.push(Item {
 			action: Action::Sqlite(chord),
 			group:  "Database".into(),
-			icon:   Icon::Database,
+			icon:   Icon::Database.any(),
 			label:  chord.label().into_owned(),
 			sub:    String::new(),
 			keys:   super::keymap::shown_caps(&action),
@@ -1789,7 +1802,7 @@ fn command_items(app: &Tern, query: &str) -> Vec<Item> {
 		out.push(Item {
 			action: Action::Notebook(chord),
 			group:  "Notebook".into(),
-			icon:   Icon::AppPython,
+			icon:   Icon::AppPython.any(),
 			label:  chord.label().into_owned(),
 			sub:    String::new(),
 			keys:   super::keymap::shown_caps(&action),
@@ -1802,7 +1815,7 @@ fn command_items(app: &Tern, query: &str) -> Vec<Item> {
 		out.push(Item {
 			action: Action::Board(chord),
 			group:  "Board".into(),
-			icon:   Icon::Kanban,
+			icon:   Icon::Kanban.any(),
 			label:  chord.label().into_owned(),
 			sub:    String::new(),
 			keys:   super::keymap::shown_caps(&action),
@@ -1818,7 +1831,7 @@ fn command_items(app: &Tern, query: &str) -> Vec<Item> {
 		out.push(Item {
 			action: Action::Canvas(chord),
 			group:  "Canvas".into(),
-			icon:   tern_icons::Icon::Sketch,
+			icon:   tern_icons::Icon::Sketch.any(),
 			label:  chord.label().into_owned(),
 			sub:    String::new(),
 			keys:   super::keymap::shown_caps(&action),
@@ -1832,7 +1845,7 @@ fn command_items(app: &Tern, query: &str) -> Vec<Item> {
 		out.push(Item {
 			action: Action::Disasm(chord),
 			group:  "Disassembler".into(),
-			icon:   Icon::Cpu,
+			icon:   Icon::Cpu.any(),
 			label:  chord.label().into_owned(),
 			sub:    String::new(),
 			keys:   super::keymap::shown_caps(&action),
@@ -1845,7 +1858,7 @@ fn command_items(app: &Tern, query: &str) -> Vec<Item> {
 		out.push(Item {
 			action: Action::PluginCommand(n),
 			group:  row.group.clone().into(),
-			icon:   tern_surface::icons::named(&row.icon).unwrap_or(Icon::Puzzle),
+			icon:   tern_surface::icons::resolve(&row.icon).unwrap_or_else(|| Icon::Puzzle.any()),
 			label:  row.title.clone(),
 			sub:    String::new(),
 			keys:   super::keymap::shown_caps(&action),
@@ -1862,7 +1875,7 @@ fn command_items(app: &Tern, query: &str) -> Vec<Item> {
 			} else {
 				scoped.category.clone().into()
 			},
-			icon:   Icon::Puzzle,
+			icon:   Icon::Puzzle.any(),
 			label:  scoped.label.clone(),
 			sub:    String::new(),
 			keys:   super::keymap::caps(std::slice::from_ref(&scoped.chord)),
@@ -2017,9 +2030,9 @@ fn command_items(app: &Tern, query: &str) -> Vec<Item> {
 			action: Action::Run(command),
 			group: "Commands".into(),
 			icon: if command.current(app) {
-				Icon::Check
+				Icon::Check.any()
 			} else {
-				command.icon()
+				command.icon().any()
 			},
 			label: match command {
 				Command::Files => super::files::toggle_label(super::files::is_open(app)),
@@ -2062,7 +2075,7 @@ fn block_items(app: &Tern) -> Vec<Item> {
 			out.push(Item {
 				action: Action::PluginBlock(kinds.len()),
 				group:  "Plugins".into(),
-				icon:   tern_surface::icons::named(&block.icon).unwrap_or(Icon::Puzzle),
+				icon:   tern_surface::icons::resolve(&block.icon).unwrap_or_else(|| Icon::Puzzle.any()),
 				label:  stencil_i18n::tr!(
 					"core.palette.new_value1_block",
 					value1 = stencil_i18n::Arg::display(&(block.localized_title()))
@@ -2099,7 +2112,7 @@ fn agent_items(app: &Tern) -> Vec<Item> {
 		out.push(Item {
 			action: Action::AgentBlock(commands.len()),
 			group:  "Agents".into(),
-			icon:   crate::program::Program::named(id).icon(),
+			icon:   crate::program::Program::named(id).icon().any(),
 			label:  stencil_i18n::tr!("core.palette.new_name_block", name = name),
 			sub:    version,
 			keys:   if command == default {
@@ -2128,7 +2141,7 @@ fn git_items(app: &Tern, query: &str) -> Vec<Item> {
 			out.push(Item {
 				action: Action::Git(listed.hits.len()),
 				group:  git_group_key(section.group).into(),
-				icon:   item.icon(),
+				icon:   item.icon().any(),
 				label:  item.label.clone(),
 				sub:    item.sub.clone().unwrap_or_default(),
 				keys:   super::git::palette::keys(&item.hint),
@@ -2310,7 +2323,7 @@ pub struct Found {
 	/// The group it lists under.
 	pub group: String,
 	/// Its icon.
-	pub icon:  Icon,
+	pub icon:  stencil_icons::AnyIcon,
 	/// Its label.
 	pub label: String,
 	/// The dim detail after it.
@@ -2350,7 +2363,8 @@ impl Found {
 pub fn prepare(app: &mut Tern) {
 	app.hosts.pick = super::hosts::Pick::default();
 	super::git::palette::prepare(app);
-	app.palette.plugin_rows = crate::plugins::palette_commands(app);
+	let block = crate::plugins::focused_block(app).map(str::to_owned);
+	app.palette.plugin_rows = crate::plugins::palette_commands(app, block.as_deref());
 	app.palette.plugins_at = Some(versions(app));
 }
 
@@ -2969,7 +2983,7 @@ fn file_items(app: &Tern, query: &str) -> Vec<Item> {
 			let item = Item {
 				action: Action::OpenFile(n, false),
 				group:  group.into(),
-				icon:   stencil_code::Kind::guess(&file.path).icon().into(),
+				icon:   stencil_code::Kind::guess(&file.path).icon().any(),
 				label:  file.name().to_owned(),
 				sub:    rel
 					.rsplit_once('/')
@@ -3038,7 +3052,7 @@ fn path_items(app: &Tern, query: &str) -> Vec<Item> {
 	.map(|(split, label)| Item {
 		action: Action::OpenFile(0, split),
 		group: "Open".into(),
-		icon: Icon::File,
+		icon: Icon::File.any(),
 		label,
 		sub: if exists {
 			String::new()
@@ -3195,7 +3209,7 @@ fn search_items(app: &Tern) -> Vec<Item> {
 			let lines = &file.lines[..file.lines.len().min(room)];
 			let light = light.get_or_init(|| Light::start(&file.path, lines, &app.palette.landed));
 			let path = stencil_files::proto::join(root, file.path.as_bytes());
-			let icon: Icon = stencil_code::Kind::guess(&path).icon().into();
+			let icon = stencil_code::Kind::guess(&path).icon().any();
 			for line in lines {
 				marks.push(HitMarks {
 					matches: line
@@ -3311,7 +3325,7 @@ fn document_symbol_items(app: &Tern) -> Vec<Item> {
 			Item {
 				action: Action::DocSymbol(sym.line, sym.column),
 				group: "Symbols".into(),
-				icon: Icon::Hash,
+				icon: Icon::Hash.any(),
 				label: sym.name,
 				sub,
 				keys: Vec::new(),
@@ -3396,7 +3410,7 @@ fn workspace_symbol_items(app: &Tern) -> Vec<Item> {
 		let root = Path::new(root);
 		for sym in &ws.symbols {
 			let path = stencil_files::proto::join(root, sym.path.as_bytes());
-			let icon: Icon = stencil_code::Kind::guess(&path).icon().into();
+			let icon = stencil_code::Kind::guess(&path).icon().any();
 			let kind_label = sym.symbol.kind.label();
 			let sub = match &sym.symbol.container {
 				Some(container) => {

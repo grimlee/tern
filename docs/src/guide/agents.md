@@ -25,7 +25,7 @@ How chats read is under Settings › Agents › Chat, and in the palette:
 **Chat style: Reader**, **Chat style: Spine**, **Chat style: Console**,
 **Fold work** (tool calls and thoughts under one "Worked for …" head, one
 line per step, instead of each call on its own), **Fold thinking** (a thought
-as a "Thought for 5s" row that opens into its steps, instead of in full) and **Edits: inline or split**. Settings also has **Thought lines**: how many lines (1 to 5, 1 by default) a folded thinking step shows before it is cut off. **Jump to start of reply** ⌘↑ (Ctrl+Shift+Z) goes back to the
+as a "Thought for 5s" row that opens into its steps, instead of in full) and **Edits: inline or split**. Settings also has **Fold finished work**: a finished run reads as its "Worked for …" head and tool icons alone, its steps listed when you click the head; and **Thought lines**: how many lines (1 to 5, 1 by default) a folded thinking step shows before it is cut off. **Jump to start of reply** ⌘↑ (Ctrl+Shift+Z) goes back to the
 start of the answer.
 
 Hover the **+ / −** count beside **Working** or **Worked** for a tree of
@@ -44,9 +44,10 @@ session in a new tab (`omp --resume`).
 ### Other agents (ACP)
 
 With Settings › Agents › ACP chats › Open agent commands as ACP chats on,
-typing `claude`, `codex`, `copilot` or `agy` (Antigravity) in a new Tern
-shell opens that agent in Tern's chat over ACP, even through an alias, a
-wrapper function, `env`, `command` or a full path; `tern plain claude` or
+typing `claude`, `codex`, `copilot`, `agy` (Antigravity) or `vibe` (Mistral
+Vibe, through the `vibe-acp` it installs) in a new Tern shell opens that
+agent in Tern's chat over ACP, even through an alias, a wrapper function,
+`env`, `command` or a full path (`vibe`'s runs as typed); `tern plain claude` or
 `TERN_TSP=0 claude` runs its own interface. The chat
 takes the agent's interactive flags as typed: the session to open (`-c`,
 `--resume` with an id, a name to search for, or

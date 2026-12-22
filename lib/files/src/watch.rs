@@ -73,20 +73,30 @@ impl RepoWatch {
 				"the git directory is outside the worktree",
 			));
 		}
-		let excludes = GitRepo::discover(&root)
+		Self::worktree(&root, latency, changed)
+	}
+
+	/// Watches a canonical worktree root even if its index lives elsewhere.
+	/// The caller must check for changes outside this directory separately.
+	pub fn worktree(
+		root: &Path,
+		latency: Duration,
+		changed: impl Fn() + Send + 'static,
+	) -> io::Result<Self> {
+		let excludes = GitRepo::discover(root)
 			.ok()
 			.flatten()
 			.and_then(|git| git.excludes().ok());
 		let over = Arc::new(AtomicBool::new(false));
 		let dirs = Arc::new(Mutex::new(Dirs {
-			root: root.clone(),
+			root: root.to_owned(),
 			excludes,
 			tree: Weak::new(),
 			watched: HashSet::default(),
 			over: Arc::clone(&over),
 		}));
 		let shared = Arc::clone(&dirs);
-		let tree = Arc::new(tree(&root, latency, move |events: Vec<Event>| {
+		let tree = Arc::new(tree(root, latency, move |events: Vec<Event>| {
 			let mut dirs = shared.lock();
 			let counted = events.iter().filter(|event| dirs.counts(event)).count();
 			if let Some(tree) = dirs.tree.upgrade() {
@@ -102,7 +112,7 @@ impl RepoWatch {
 		if !tree.recursive() {
 			let mut dirs = dirs.lock();
 			dirs.tree = Arc::downgrade(&tree);
-			dirs.walk(&tree, &root);
+			dirs.walk(&tree, root);
 			tracing::debug!(
 				dirs = dirs.watched.len(),
 				over = over.load(Ordering::Relaxed),
@@ -158,7 +168,12 @@ impl Dirs {
 	/// Whether directory `rel` gets a watch of its own: what git does not
 	/// ignore, and of the git directory itself and its refs.
 	fn wanted(&mut self, rel: &[u8]) -> bool {
-		if rel == b".git" || rel == b".git/refs" || rel.starts_with(b".git/refs/") {
+		if rel == b".git"
+			|| rel == b".git/refs"
+			|| rel.starts_with(b".git/refs/")
+			|| rel == b".git/worktrees"
+			|| rel.starts_with(b".git/worktrees/")
+		{
 			return true;
 		}
 		!rel.starts_with(b".git/")
@@ -246,6 +261,8 @@ pub fn git_state_changed(rel: &[u8]) -> bool {
 		|| inner == b"index"
 		|| inner == b"HEAD"
 		|| inner.starts_with(b"refs")
+		|| inner == b"worktrees"
+		|| inner.starts_with(b"worktrees/")
 		|| inner == b"MERGE_HEAD"
 		|| inner == b"info"
 }
@@ -368,6 +385,7 @@ mod tests {
 		assert!(!counts(Event::Dir(root.join("target/debug"))), "an ignored folder");
 		assert!(counts(Event::Dir(root.join(".git"))), "the index or HEAD");
 		assert!(counts(Event::Dir(root.join(".git/refs/heads"))));
+		assert!(counts(Event::Dir(root.join(".git/worktrees/linked"))));
 		assert!(!counts(Event::Dir(root.join(".git/objects/ab"))), "objects alone move nothing");
 		assert!(counts(Event::Rescan(root.join("src"))), "lost changes");
 	}

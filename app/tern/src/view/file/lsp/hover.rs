@@ -5,10 +5,16 @@
 use serde_json::json;
 use stencil_lsp::{position::byte_to_position, types::Hover};
 use stencil_markdown_view::{Builder, Hooks};
-use stencil_ui::{Document, NodeId, TimerId, css::Property as P, gfx, ui};
+use stencil_ui::{
+	Document, NodeId, TimerId,
+	css::Property as P,
+	gfx,
+	top_layer::{InputTrap, KeyScope, LayerTier},
+	ui,
+};
 
 use super::{Pending, caret_rect_of, focused_code_context};
-use crate::view::Tern;
+use crate::view::{Tern, file::views::file_handle};
 
 const GAP: f32 = 4.0;
 const MAX_HEIGHT: f32 = 360.0;
@@ -98,7 +104,10 @@ pub(in crate::view::file) fn moved(app: &mut Tern, block: u64, point: Option<gfx
 }
 
 fn dwell(app: &mut Tern, block: u64, point: gfx::Vec2) {
-	let Some(code) = super::super::views::code_handle(app, block) else {
+	let Some(file) = file_handle(app, block) else {
+		return;
+	};
+	let Some(code) = file.view(&app.ui).and_then(stencil_editor::FileView::code) else {
 		return;
 	};
 	let Some(doc) = app.files.doc_of_block(block) else {
@@ -111,7 +120,7 @@ fn dwell(app: &mut Tern, block: u64, point: gfx::Vec2) {
 			let hit = view.hover_target(ui, &text, point)?;
 			let inlay = hit
 				.markdown
-				.map(|markdown| card(ui, block, hit.rect, markdown));
+				.map(|markdown| card(ui, file.root(), block, hit.rect, markdown));
 			Some((hit.byte, hit.rect, inlay))
 		})
 		.flatten()
@@ -230,10 +239,11 @@ pub(in crate::view::file) fn plugin_replies(app: &mut Tern) {
 	else {
 		return;
 	};
-	if app.files.doc_of_block(block).is_none() {
+	let Some(file) = file_handle(app, block).filter(|_| app.files.doc_of_block(block).is_some())
+	else {
 		hide(app);
 		return;
-	}
+	};
 	let Some(Active { anchor, body, .. }) = app.files.lsp.hover.active.take() else {
 		return;
 	};
@@ -245,7 +255,8 @@ pub(in crate::view::file) fn plugin_replies(app: &mut Tern) {
 		},
 		Body::Card { root, .. } => app.ui.remove(root),
 	}
-	app.files.lsp.hover.active = Some(Active { seq, ..card(&mut app.ui, block, anchor, &markdown) });
+	app.files.lsp.hover.active =
+		Some(Active { seq, ..card(&mut app.ui, file.root(), block, anchor, &markdown) });
 	super::publish_requests(app);
 }
 
@@ -320,9 +331,10 @@ pub(super) fn response(app: &mut Tern, payload: &str) -> bool {
 		wait_for_plugins(app, block, anchor, seq);
 		return false;
 	}
-	app.files.lsp.hover.active = Some(Active { seq, ..card(&mut app.ui, block, anchor, &markdown) });
+	app.files.lsp.hover.active = file_handle(app, block)
+		.map(|file| Active { seq, ..card(&mut app.ui, file.root(), block, anchor, &markdown) });
 	super::publish_requests(app);
-	true
+	app.files.lsp.hover.active.is_some()
 }
 
 fn stay(app: &mut Tern) {
@@ -334,8 +346,8 @@ fn stay(app: &mut Tern) {
 	}
 }
 
-// The card is a sibling of the editor. Give the pointer time to cross the
-// gap in either direction, without postponing dismissal on every move.
+// Give the pointer time to cross the gap in either direction, without
+// postponing dismissal on every move.
 fn leave(app: &mut Tern) {
 	let Some(active) = &mut app.files.lsp.hover.active else {
 		return;
@@ -394,8 +406,13 @@ pub(super) fn close(app: &mut Tern) -> bool {
 	active
 }
 
-fn card(ui: &mut Document, block: u64, anchor: gfx::Rect, markdown: &str) -> Active {
-	let parent = ui.root();
+fn card(
+	ui: &mut Document,
+	parent: NodeId,
+	block: u64,
+	anchor: gfx::Rect,
+	markdown: &str,
+) -> Active {
 	let mut body = NodeId::default();
 	let root = ui!(retain ui, parent =>
 		<div class="lsp-pop lsp-hover" role="tooltip"
@@ -440,6 +457,10 @@ fn card(ui: &mut Document, block: u64, anchor: gfx::Rect, markdown: &str) -> Act
 		.set(P::Left, z.local(left))
 		.set(side, z.local(inset))
 		.set(P::MaxHeight, z.local(room).clamp(0.0, MAX_HEIGHT));
+	// Paint above floating editors while keeping presses inside their
+	// light-dismiss boundary.
+	ui.show_top_layer(root, LayerTier::Popover, InputTrap::None);
+	ui.set_layer_key_scope(root, KeyScope::Passive);
 	Active { block, anchor, seq: 0, body: Body::Card { root, leave: None } }
 }
 
@@ -451,13 +472,19 @@ mod tests {
 	use crate::{session::Session, settings::Settings};
 
 	#[test]
-	fn documentation_stays_open_across_the_gap_and_scrolls_without_reopening() {
+	fn documentation_over_a_floating_editor_stays_open_across_the_gap_and_scrolls() {
 		let mut app = Tern::new(Session::new(Settings::default(), std::env::temp_dir(), true));
-		app.ui.set_viewport(640.0, 400.0, 1.0);
+		let ui = &mut app.ui;
+		ui.set_viewport(640.0, 400.0, 1.0);
+		let parent = ui.body();
+		let editor = ui!(retain ui, parent =>
+			<section style="position: fixed; inset: 220px 0 0; overflow: hidden"/>
+		);
+		ui.show_top_layer(editor, LayerTier::StageOverlay, InputTrap::OverStage);
 		let anchor = gfx::Rect::new(584.0, 335.0, 40.0, 18.0);
 		let markdown =
 			format!("```rust\nv: &Rc<str>\n```\n\n---\n\n{}", "**Size**: `8`\n\n".repeat(40));
-		app.files.lsp.hover.active = Some(card(&mut app.ui, 1, anchor, &markdown));
+		app.files.lsp.hover.active = Some(card(ui, editor, 1, anchor, &markdown));
 		app.ui.update(0.0);
 		let root = app.ui.query_all(".lsp-hover").unwrap()[0];
 		let rect = app.ui.rect(root).raw();
@@ -470,6 +497,18 @@ mod tests {
 			app.drain_deferred();
 		};
 		let point = rect.center();
+		// Outside the floating editor's clip, and over the editor itself.
+		let over = gfx::Vec2::new(point.x, rect.bottom() - 4.0);
+		let top = app.ui.rect_now(editor).raw().y;
+		assert!(point.y < top && over.y > top, "{rect:?}");
+		for p in [point, over] {
+			assert!(
+				app.ui
+					.hit_test(p.x, p.y)
+					.is_some_and(|hit| app.ui.inclusive_ancestors(hit).any(|node| node == root)),
+				"the floating editor covers the documentation at {p:?}"
+			);
+		}
 		let move_to = |app: &mut Tern, p: gfx::Vec2| {
 			app.ui.handle_input(InputEvent::PointerMove {
 				x:       p.x,

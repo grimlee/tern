@@ -457,8 +457,9 @@ enum Settled {
 	Retry(Cond),
 }
 
-/// Reads and runs a line of the app's world commands on its value.
-type WorldFn = fn(&mut dyn Any, &[Token]) -> Result<Settled, String>;
+/// Reads and runs a line of the app's world commands on its value; its
+/// settle and what it answers ([`crate::scenario::World::answer`]).
+type WorldFn = fn(&mut dyn Any, &[Token]) -> Result<(Settled, Option<Value>), String>;
 
 /// `done` over the value of app `A`.
 fn erase<A: 'static>(done: fn(&A) -> bool) -> Cond {
@@ -466,19 +467,25 @@ fn erase<A: 'static>(done: fn(&A) -> bool) -> Cond {
 }
 
 /// Reads `line` as a world command of `A` and runs it on `app`.
-fn run_world<A: Harness>(app: &mut dyn Any, line: &[Token]) -> Result<Settled, String> {
+fn run_world<A: Harness>(
+	app: &mut dyn Any,
+	line: &[Token],
+) -> Result<(Settled, Option<Value>), String> {
 	let app = app
 		.downcast_mut::<A>()
 		.ok_or_else(|| stencil_i18n::tr!("control.world_main_only").into_owned())?;
-	let settle = match A::World::from_tokens(line) {
-		Some(Ok(world)) => world.run(app).map_err(|e| e.to_string())?,
+	let (settle, answer) = match A::World::from_tokens(line) {
+		Some(Ok(world)) => {
+			let settle = world.run(app).map_err(|e| e.to_string())?;
+			(settle, world.answer(app))
+		},
 		Some(Err(message)) => return Err(message),
 		None => {
 			let head = line.first().map_or("", |t| t.text.as_str());
 			return Err(stencil_i18n::tr!("control.unknown_command", command = format!("{head:?}")));
 		},
 	};
-	Ok(match settle {
+	let settled = match settle {
 		Settle::After(ms) => Settled::After(ms),
 		Settle::Until { done, then } => Settled::Until(erase(done), then),
 		Settle::Await { on, then } => Settled::Until(
@@ -489,7 +496,8 @@ fn run_world<A: Harness>(app: &mut dyn Any, line: &[Token]) -> Result<Settled, S
 			then,
 		),
 		Settle::Retry(ready) => Settled::Retry(erase(ready)),
-	})
+	};
+	Ok((settled, answer))
 }
 
 /// What a request is waiting for before its reply goes out.
@@ -933,7 +941,7 @@ fn run(window: &mut dyn ChannelWindow, host: &mut Host, line: &str) -> Done {
 	};
 	match world(window.pane().lent().any(), &tokens) {
 		Err(message) => (Err(message), None),
-		Ok(settle) => {
+		Ok((settle, answer)) => {
 			host.request_frame();
 			let now = host.now();
 			let wait = match settle {
@@ -942,7 +950,7 @@ fn run(window: &mut dyn ChannelWindow, host: &mut Host, line: &str) -> Done {
 				Settled::Until(done, then) => Some(Wait::Done(done, then)),
 				Settled::Retry(ready) => Some(Wait::Retry(ready, line.to_owned())),
 			};
-			(Ok(None), wait)
+			(Ok(answer), wait)
 		},
 	}
 }

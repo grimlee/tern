@@ -693,6 +693,11 @@ fn common(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted) {
 	} else {
 		style
 	};
+	let style = if p.str("role") == Some("omp.composer.context") {
+		crate::tray::keep_ride(cx.ui, el, style)
+	} else {
+		style
+	};
 	// Inline style is common-prop territory; kinds style children instead.
 	cx.ui.set_style(el, style);
 	common_actions(cx, node, m);

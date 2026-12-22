@@ -235,18 +235,18 @@ impl InlineLayout {
 		origin: Vec2,
 		elements: Vec<inline::InlineElement>,
 	) -> Self {
-		let (segments, lines) = inline::segments(&paragraph);
-		let placements = inline::placements(&segments, &lines, &spans, &elements);
-		Self {
+		let mut layout = Self {
+			segments: Vec::with_capacity(paragraph.lines.len()),
+			lines: Vec::with_capacity(paragraph.lines.len() + 1),
+			placements: Vec::with_capacity(elements.len() + spans.len()),
 			paragraph,
 			spans,
 			origin,
 			elements,
-			segments,
-			lines,
-			placements,
 			stop_bounds: Cell::new(None),
-		}
+		};
+		inline::index_fragments(&mut layout);
+		layout
 	}
 
 	/// The top-left and bottom-right corners of the union of the
@@ -272,16 +272,6 @@ impl InlineLayout {
 	/// no scan.
 	fn has_paragraph(&self, paragraph: &Rc<text::Paragraph>) -> bool {
 		Rc::ptr_eq(&self.paragraph, paragraph) || self.paragraph == *paragraph
-	}
-
-	/// Whether line boxes, atomic placements and inline fragments stand.
-	fn same_geometry(&self, other: &Self) -> bool {
-		self.origin == other.origin
-			&& self.spans == other.spans
-			&& self.elements == other.elements
-			&& self.lines == other.lines
-			&& self.segments == other.segments
-			&& same_line_geometry(&self.paragraph, &other.paragraph)
 	}
 
 	/// Raster bounds in the holder's border box. Trimming and tight line
@@ -338,9 +328,9 @@ fn same_line_geometry(a: &text::Paragraph, b: &text::Paragraph) -> bool {
 pub struct LayoutState {
 	/// Something needs relayout.
 	pub dirty:     bool,
-	/// Anonymous inline boxes (runs of inline content in block/flex/grid
-	/// containers).
-	anon:          SlotMap<AnonKey, AnonBox>,
+	/// Inline runs in block/flex/grid containers. Keep only a pointer in
+	/// vacant slots after a large document closes, not a full layout cache.
+	anon:          SlotMap<AnonKey, Box<AnonBox>>,
 	/// Relayout pass counter (stamps visited nodes).
 	pass:          u64,
 	/// Counts the builds of boxes' child lists, which can run more than once

@@ -5,9 +5,164 @@
 //! framework's glyphs and `app/tern-icons/svg`); `provider:<id>` names a
 //! model provider's logo by omp's provider id ([`named`]). Icon glyphs inside
 //! text arrive as Nerd Font codepoints in `icon` spans and render in the
-//! Nerd-patched mono face instead ([`crate::text`]).
+//! Nerd-patched mono face instead ([`crate::text`]). A plugin package's own
+//! icons resolve ([`resolve`]) while an owner holds them ([`PackageIcons`]).
 
+use std::{
+	collections::HashMap,
+	fmt,
+	sync::{
+		LazyLock,
+		atomic::{AtomicU64, Ordering},
+	},
+};
+
+use parking_lot::Mutex;
+use stencil_icons::AnyIcon;
 use tern_icons::Icon;
+
+/// The prefix of a package icon's name ([`package_key`]).
+const PACKAGE: &str = "package:";
+/// Most package icons one owner holds: a host's 64 plugins with 8 each fit.
+const OWNER_MAX: usize = 1024;
+/// Most bytes of icon files one process keeps. A file's data stays once
+/// drawn (`AnyIcon` is a `'static` reference), so only a stream of distinct
+/// files, such as a host sending new ones without end, reaches this.
+const FILES_MAX: usize = 64 << 20;
+
+/// Package icons by [`package_key`], held by their owners. Std `HashMap`:
+/// the keys come from remote hosts' catalogs.
+static PACKAGES: LazyLock<Mutex<Packages>> = LazyLock::new(Mutex::default);
+/// The next [`PackageIcons`] owner.
+static NEXT_OWNER: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Default)]
+struct Packages {
+	/// Every icon file made drawable, by the hash of its SVG: one copy per
+	/// file, whichever plugins name it.
+	files:  HashMap<u64, AnyIcon>,
+	/// Bytes of SVG in [`Self::files`].
+	bytes:  usize,
+	/// The icons some owner holds, by key, with how many owners do.
+	live:   HashMap<String, (AnyIcon, usize)>,
+	/// Each owner's keys.
+	owners: HashMap<u64, Vec<String>>,
+}
+
+impl Packages {
+	/// Holds `key` for one more owner; false when `svg` cannot be an icon.
+	fn hold(&mut self, key: &str, svg: &str) -> bool {
+		if let Some((_, owners)) = self.live.get_mut(key) {
+			*owners += 1;
+			return true;
+		}
+		let hash = stencil_hash::stable_hash(svg.as_bytes());
+		let icon = if let Some(icon) = self.files.get(&hash) {
+			*icon
+		} else {
+			if self.bytes + svg.len() > FILES_MAX {
+				tracing::warn!(%key, "too many plugin icon files; this one draws as a puzzle");
+				return false;
+			}
+			match AnyIcon::leak(format!("{PACKAGE}{hash:016x}"), svg.to_owned()) {
+				Ok(icon) => {
+					self.bytes += svg.len();
+					self.files.insert(hash, icon);
+					icon
+				},
+				Err(error) => {
+					tracing::warn!(%key, %error, "unusable plugin icon");
+					return false;
+				},
+			}
+		};
+		self.live.insert(key.to_owned(), (icon, 1));
+		true
+	}
+
+	/// Lets go of `key` for one owner; the last drops its parsed drawing.
+	fn release(&mut self, key: &str) {
+		let Some((icon, owners)) = self.live.get_mut(key) else {
+			return;
+		};
+		*owners -= 1;
+		if *owners > 0 {
+			return;
+		}
+		let icon = *icon;
+		self.live.remove(key);
+		if !self.live.values().any(|(other, _)| *other == icon) {
+			stencil_icons::forget(icon);
+		}
+	}
+}
+
+/// The package icons one owner draws (a host's catalog, a window's
+/// plugin): they [`resolve`] while some owner holds them, and dropping the
+/// owner lets its icons go.
+pub struct PackageIcons(u64);
+
+impl Default for PackageIcons {
+	fn default() -> Self {
+		Self(NEXT_OWNER.fetch_add(1, Ordering::Relaxed))
+	}
+}
+
+impl fmt::Debug for PackageIcons {
+	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+		f.debug_tuple("PackageIcons").field(&self.0).finish()
+	}
+}
+
+impl PackageIcons {
+	/// Holds exactly `icons`, each `(plugin, name, svg)`, letting go of the
+	/// rest. An SVG that is not an icon draws as a puzzle.
+	pub fn set<'a>(&mut self, icons: impl IntoIterator<Item = (&'a str, &'a str, &'a str)>) {
+		let mut packages = PACKAGES.lock();
+		let mut keys: Vec<String> = Vec::new();
+		for (plugin, name, svg) in icons {
+			if keys.len() == OWNER_MAX {
+				tracing::warn!(plugin, "too many plugin icons; the rest draw as puzzles");
+				break;
+			}
+			let key = package_key(plugin, name, svg);
+			if !keys.contains(&key) && packages.hold(&key, svg) {
+				keys.push(key);
+			}
+		}
+		// Released after the new ones are held, so an unchanged icon keeps its
+		// parse.
+		for key in packages.owners.insert(self.0, keys).unwrap_or_default() {
+			packages.release(&key);
+		}
+	}
+}
+
+impl Drop for PackageIcons {
+	fn drop(&mut self) {
+		let mut packages = PACKAGES.lock();
+		for key in packages.owners.remove(&self.0).unwrap_or_default() {
+			packages.release(&key);
+		}
+	}
+}
+
+/// The name plugin `plugin`'s own icon `name` with SVG `svg` goes by:
+/// `package:<plugin>/<name>/<hash of svg>`, so an edited file is a new name.
+#[must_use]
+pub fn package_key(plugin: &str, name: &str, svg: &str) -> String {
+	format!("{PACKAGE}{plugin}/{name}/{:016x}", stencil_hash::stable_hash(svg.as_bytes()))
+}
+
+/// The icon `name` draws: a held package icon for a `package:` name
+/// ([`PackageIcons`]), else Tern's ([`named`]).
+#[must_use]
+pub fn resolve(name: &str) -> Option<AnyIcon> {
+	if name.starts_with(PACKAGE) {
+		return PACKAGES.lock().live.get(name).map(|(icon, _)| *icon);
+	}
+	named(name).map(Icon::any)
+}
 
 /// omp's icon names (its `symbols.ts` keys without the `icon.`/`status.`
 /// prefix, and common aliases) that differ from Tern's.
@@ -76,7 +231,6 @@ const ALIASES: &[(&str, Icon)] = &[
 	("git-commit", Icon::Commit),
 	("git-pull-request", Icon::Merge),
 	("circle-dot", Icon::Info),
-	("issue", Icon::Info),
 	("sessions", Icon::Message),
 	("sparkles", Icon::Sparkle),
 	// Slash-command icons (omp's `SlashCommandIconName`) not named after a
@@ -125,6 +279,7 @@ const PROVIDERS: &[(&str, Icon)] = &[
 	// Google's branding rules group the AI Ultra plan's models under the Gemini
 	// spark.
 	("google-ai-ultra", Icon::ProviderGemini),
+	("opencode-go", Icon::ProviderOpencode),
 ];
 
 /// Role suffixes (the segment after `omp.tool.`, else the second segment) and
@@ -321,6 +476,38 @@ mod tests {
 	use super::*;
 
 	#[test]
+	fn package_icons_resolve_while_an_owner_holds_them() {
+		const OLD: &str = "<svg viewBox='0 0 16 16' stroke='currentColor'><path d='M2 8h12'/></svg>";
+		const NEW: &str = "<svg viewBox='0 0 16 16' stroke='currentColor'><path d='M8 2v12'/></svg>";
+		const OTHER: &str =
+			"<svg viewBox='0 0 16 16'><rect width='16' height='16' fill='red'/></svg>";
+		let (old, new, other) = (
+			package_key("owned-a", "mark", OLD),
+			package_key("owned-a", "mark", NEW),
+			package_key("owned-b", "logo", OTHER),
+		);
+		let mut window = PackageIcons::default();
+		let mut host = PackageIcons::default();
+		window.set([("owned-a", "mark", OLD)]);
+		host.set([("owned-a", "mark", OLD), ("owned-b", "logo", OTHER)]);
+		assert!(resolve(&old).is_some());
+
+		host.set([("owned-a", "mark", NEW), ("owned-b", "logo", OTHER)]);
+		assert!(resolve(&old).is_some(), "the window still holds the old file");
+		assert!(resolve(&new).is_some());
+		drop(window);
+		assert_eq!(resolve(&old), None, "the last owner let it go");
+		assert!(resolve(&other).is_some(), "another owner's reload leaves this one's icons");
+
+		let mut broken = PackageIcons::default();
+		broken.set([("owned-c", "x", "<svg/>")]);
+		assert_eq!(resolve(&package_key("owned-c", "x", "<svg/>")), None);
+		drop(host);
+		assert_eq!(resolve(&other), None);
+		assert_eq!(resolve("folder"), Some(Icon::Folder.any()));
+	}
+
+	#[test]
 	fn roles_resolve_by_tool_then_fall_back_to_the_generic_tool_icon() {
 		assert_eq!(for_role("omp.tool.bash"), Some(Icon::Terminal));
 		assert_eq!(for_role("omp.tool.bash.output"), Some(Icon::Terminal));
@@ -371,6 +558,8 @@ mod tests {
 		assert_eq!(named("provider:LLAMA_CPP"), Some(Icon::ProviderLlamaCpp));
 		assert_eq!(named("provider:apple"), Some(Icon::ProviderAppleIntelligence));
 		assert_eq!(named("provider:google-ai-ultra"), Some(Icon::ProviderGemini));
+		assert_eq!(named("provider:opencode-go"), Some(Icon::ProviderOpencode));
+		assert_eq!(named("provider:opencode-zen"), Some(Icon::ProviderOpencodeZen));
 		// No logo: the mark draws its initials.
 		assert_eq!(named("provider:g0i"), None);
 		assert_eq!(named("provider:"), None);

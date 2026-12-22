@@ -7,6 +7,7 @@
 //! server.
 
 use std::{
+	borrow::Cow,
 	io::BufWriter,
 	path::Path,
 	sync::Arc,
@@ -35,10 +36,28 @@ fn test_env(_program: &str) -> HostEnvironment {
 		entered.send(()).unwrap();
 		release.recv_timeout(Duration::from_secs(5)).unwrap();
 	}
-	HostEnvironment::Inherit(Default::default())
+	// Explicit environment without PATH or ambient Zed discovery dirs
+	// (HOME/XDG_DATA_HOME/LOCALAPPDATA) so missing-server tests do not depend
+	// on binaries installed on the host.
+	#[cfg(windows)]
+	let vars: Vec<(String, String)> = std::env::var("SYSTEMROOT")
+		.ok()
+		.map(|v| (String::from("SYSTEMROOT"), v))
+		.into_iter()
+		.collect();
+	#[cfg(not(windows))]
+	let vars: Vec<(String, String)> = Vec::new();
+	HostEnvironment::Login(Cow::Owned(vars))
 }
 
 fn main() {
+	// nextest discovers this custom harness twice, once for ignored tests.
+	if std::env::args().any(|arg| arg == "--list") {
+		if !std::env::args().any(|arg| arg == "--ignored") {
+			println!("run_tests: test");
+		}
+		return;
+	}
 	if std::env::args().nth(1).as_deref() == Some("--mock-server") {
 		run_mock_server();
 		return;
@@ -633,7 +652,7 @@ fn run_tests() {
 	let (entered, waiting) = flume::bounded(1);
 	let (release, latch) = flume::bounded(1);
 	*SEARCH_GATE.lock() = Some((entered, latch));
-	mgr.set_config(enabled_cfg);
+	mgr.set_config(enabled_cfg.clone());
 	waiting.recv_timeout(Duration::from_secs(5)).unwrap();
 	let before = Rope::from(format!("// ERR\n{initial}").as_str());
 	let change = ChangeSet::from_edits(before.len(), vec![(3..6, Arc::from("LIVE"))]).unwrap();
@@ -736,7 +755,146 @@ fn run_tests() {
 		}
 	}
 	mgr.shutdown_all();
+
+	// Typst documents map to `typst`, resolve multi-file roots at `typst.toml`,
+	// try built-in `tinymist`, and start when overridden for `typst`.
+	let typst_root = dir.join("paper");
+	let typst_chapter = typst_root.join("chapters/intro.typ");
+	std::fs::create_dir_all(typst_chapter.parent().unwrap()).unwrap();
+	std::fs::write(typst_root.join("typst.toml"), "[package]\nname = \"paper\"\n").unwrap();
+	std::fs::write(&typst_chapter, "= Introduction\n").unwrap();
+	let mut typst_cfg = LspConfig { enabled: true, ..LspConfig::default() };
+	let typst_mgr = LspManager::with_host_env(typst_cfg.clone(), test_env);
+	typst_mgr.did_open(typst_chapter.clone(), 1, Rope::from("= Introduction\n"));
+	let missing = await_status(&typst_mgr, &typst_chapter, |s| matches!(s, ServerStatus::Error(_)));
+	assert!(matches!(&missing.status, ServerStatus::Error(msg) if msg.contains("tinymist")));
+	assert_eq!(
+		(missing.language.as_str(), missing.workspace.as_path()),
+		("typst", typst_root.as_path())
+	);
+	typst_cfg.servers.insert(
+		"typst".to_owned(),
+		serde_json::from_value(json!({
+			"command": exe,
+			"args": ["--mock-server"],
+		}))
+		.unwrap(),
+	);
+	typst_mgr.set_config(typst_cfg);
+	let ready = await_status(&typst_mgr, &typst_chapter, |s| matches!(s, ServerStatus::Ready));
+	assert_eq!(
+		(ready.language.as_str(), ready.workspace.as_path()),
+		("typst", typst_root.as_path())
+	);
+	assert!(typst_mgr.client_for(&typst_chapter).is_some());
+	typst_mgr.shutdown_all();
+
+	warm_servers(enabled_cfg.clone(), &file, &ts, initial);
+	transient_queries(LspConfig { idle_timeout_secs: 0, ..enabled_cfg }, &file, initial);
 	let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn warm_servers(cfg: LspConfig, file: &Path, other: &Path, initial: &str) {
+	let mgr = LspManager::with_host_env(cfg, test_env);
+	let lease = mgr
+		.transient_open(file.to_owned(), Rope::from(initial))
+		.unwrap();
+	await_status(&mgr, file, |s| matches!(s, ServerStatus::Ready));
+	let rust = mgr.client_for(file).unwrap();
+	mgr.did_open(other.to_owned(), 1, Rope::from("const x = 1"));
+	await_status(&mgr, other, |s| matches!(s, ServerStatus::Ready));
+	let web = mgr.client_for(other).unwrap();
+
+	// An unanswered request observes transport closure even after the last
+	// document (and its status) is gone.
+	let held = Some(json!({ "position": { "line": 999 } }));
+	let (_, web_closed) = web
+		.send_request("textDocument/hover", held.clone())
+		.unwrap();
+	drop(lease);
+	// Each timer holds a weak reference. Leaving the web server idle keeps
+	// the same timer alive across the Rust open/close cycles.
+	let workers = Arc::weak_count(&mgr);
+	mgr.did_close(other);
+	mgr.did_open(file.to_owned(), 1, Rope::from(initial));
+	assert!(Arc::ptr_eq(&rust, &mgr.client_for(file).unwrap()));
+	for version in 2..34 {
+		mgr.did_close(file);
+		mgr.did_open(file.to_owned(), version, Rope::from(initial));
+		assert!(Arc::ptr_eq(&rust, &mgr.client_for(file).unwrap()));
+		assert_eq!(Arc::weak_count(&mgr), workers);
+	}
+	mgr.did_open(other.to_owned(), 2, Rope::from("const x = 2"));
+	assert!(Arc::ptr_eq(&web, &mgr.client_for(other).unwrap()));
+	let start = Instant::now();
+	mgr.did_close(other);
+	mgr.set_config(LspConfig { idle_timeout_secs: 1, ..mgr.config() });
+	assert!(matches!(
+		web_closed.recv_timeout(Duration::from_secs(10)).unwrap(),
+		Err(stencil_lsp::LspError::Closed)
+	));
+	assert!(start.elapsed() >= Duration::from_secs(1));
+	assert!(Arc::ptr_eq(&rust, &mgr.client_for(file).unwrap()));
+
+	let (_, rust_closed) = rust.send_request("textDocument/hover", held).unwrap();
+	let start = Instant::now();
+	mgr.did_close(file);
+	assert!(matches!(
+		rust_closed.recv_timeout(Duration::from_secs(10)).unwrap(),
+		Err(stencil_lsp::LspError::Closed)
+	));
+	assert!(start.elapsed() >= Duration::from_secs(1));
+}
+
+fn transient_queries(cfg: LspConfig, file: &Path, initial: &str) {
+	let mgr = LspManager::with_host_env(cfg, test_env);
+	let (entered, waiting) = flume::bounded(1);
+	let (release, latch) = flume::bounded(1);
+	*SEARCH_GATE.lock() = Some((entered, latch));
+	let (_alive, stop) = flume::bounded(0);
+	let lease = mgr
+		.transient_open(file.to_owned(), Rope::from(initial))
+		.unwrap();
+	waiting.recv_timeout(Duration::from_secs(5)).unwrap();
+	let (cancel, canceled) = flume::bounded(1);
+	cancel.send(()).unwrap();
+	let deadline = Instant::now() + Duration::from_secs(5);
+	assert!(matches!(
+		mgr.wait_client(file, deadline, &canceled, |_, _| ()),
+		Err(stencil_lsp::LspError::Canceled)
+	));
+	assert!(matches!(
+		mgr.wait_client(file, Instant::now(), &stop, |_, _| ()),
+		Err(stencil_lsp::LspError::Timeout)
+	));
+	mgr.did_open(file.to_owned(), 1, Rope::from("fn live() {}"));
+	release.send(()).unwrap();
+	let client = mgr
+		.wait_client(file, deadline, &stop, |client, text| {
+			assert_eq!(text.to_string(), "fn live() {}");
+			Arc::clone(client)
+		})
+		.unwrap();
+	let defs = client
+		.queries(Some(&stop))
+		.definition(file, Position::new(0, 4))
+		.unwrap();
+	assert_eq!(defs[0].range, Range::new(Position::new(0, 3), Position::new(0, 8)));
+	let second = mgr
+		.transient_open(file.to_owned(), Rope::from(initial))
+		.unwrap();
+	mgr.did_close(file);
+	drop(second);
+	assert_eq!(mgr.doc_text(file).unwrap().to_string(), "fn live() {}");
+	assert!(Arc::ptr_eq(&client, &mgr.client_for(file).unwrap()));
+	drop(lease);
+	assert!(mgr.doc_text(file).is_none());
+	mgr.did_open(file.to_owned(), 2, Rope::from(initial));
+	let next = mgr
+		.wait_client(file, Instant::now() + Duration::from_secs(5), &stop, |c, _| Arc::clone(c))
+		.unwrap();
+	assert!(!Arc::ptr_eq(&client, &next));
+	mgr.shutdown_all();
 }
 
 fn await_status(

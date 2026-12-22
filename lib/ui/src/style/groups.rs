@@ -591,12 +591,14 @@ impl Values {
 	}
 
 	/// Sets longhand `p` to `value`, unsharing its group unless it holds
-	/// that value already.
+	/// that value already. Returns whether the value changed.
 	#[inline]
-	pub(super) fn set(&mut self, p: Property, value: Value) {
-		if !value_eq(self.get(p), &value) {
-			self.store(p, value);
+	pub(super) fn set(&mut self, p: Property, value: Value) -> bool {
+		if value_eq(self.get(p), &value) {
+			return false;
 		}
+		self.store(p, value);
+		true
 	}
 
 	/// [`Self::set`] with a copy of `value`, made only when it differs.

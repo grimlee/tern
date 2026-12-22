@@ -49,10 +49,12 @@
 //!   direction (`left`, `right`, `up`, `down`), canceling its losing
 //!   descendant. `data-gesture-edge="right"` (or `"left"`) makes a strip
 //!   passive: taps, holds, and vertical scrolling go to the content underneath
-//!   until an unclaimed horizontal drag in that direction wins. A mouse or pen
-//!   press under a `data-gesture-drag` owner is judged the same way past the
-//!   slop ([`crate::Document::gesture_won`] tells the owner it holds the
-//!   press); edges are a finger's only, and trackpad scrolling is untouched.
+//!   until an unclaimed horizontal drag in that direction wins. `"outset"`
+//!   reserves an enlarged handle's area outside its border box for drags only:
+//!   taps there still reach the content underneath. A mouse or pen press under
+//!   a `data-gesture-drag` owner is judged the same way past the slop
+//!   ([`crate::Document::gesture_won`] tells the owner it holds the press);
+//!   edges are a finger's only, and trackpad scrolling is untouched.
 //! - On one surface, a second finger turns the contact into a pinch:
 //!   `PointerCancel` of the first finger's press (or the end of its pan), then
 //!   `Magnify` and `Rotate` about the two fingers' centroid — `Began` at the
@@ -124,20 +126,45 @@ pub(super) fn drag_owner(doc: &Document, target: NodeId, moved: Vec2) -> Option<
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Edge {
-	strip:  NodeId,
-	toward: f32,
+enum EdgeDrag {
+	Right,
+	Left,
+	Outset,
 }
+
+#[derive(Clone, Copy, Debug)]
+struct Edge {
+	strip: NodeId,
+	drag:  EdgeDrag,
+}
+
 impl Edge {
-	fn at(doc: &Document, hit: Option<NodeId>) -> Option<Self> {
+	fn at(doc: &Document, hit: Option<NodeId>, pos: Vec2) -> Option<Self> {
 		let strip = hit?;
 		let val = doc.attr(strip, "data-gesture-edge")?.text()?;
-		let toward = match val.as_ref() {
-			"right" => 1.0,
-			"left" => -1.0,
+		let drag = match val.as_ref() {
+			"right" => EdgeDrag::Right,
+			"left" => EdgeDrag::Left,
+			"outset" => {
+				let r = doc.rect_now(strip).raw();
+				if pos.x >= r.x && pos.x < r.right() && pos.y >= r.y && pos.y < r.bottom() {
+					return None;
+				}
+				EdgeDrag::Outset
+			},
 			_ => return None,
 		};
-		Some(Self { strip, toward })
+		Some(Self { strip, drag })
+	}
+
+	/// The contact already moved past slop; directional edges also need
+	/// that much travel on their own axis.
+	fn takes(self, moved: Vec2, slop: f32) -> bool {
+		match self.drag {
+			EdgeDrag::Right => -moved.x > slop.max(moved.y.abs()),
+			EdgeDrag::Left => moved.x > slop.max(moved.y.abs()),
+			EdgeDrag::Outset => true,
+		}
 	}
 
 	fn below(self, doc: &Document, hit: Option<NodeId>, pos: Vec2) -> Option<NodeId> {
@@ -448,7 +475,7 @@ pub(super) fn down(
 	if doc.input.touch.contacts.iter().any(|c| c.id == id) {
 		return false;
 	}
-	let edge = Edge::at(doc, hit);
+	let edge = Edge::at(doc, hit, p.pos);
 	let hit = edge.map_or(hit, |e| e.below(doc, hit, p.pos));
 	let target = hit.unwrap_or_else(|| doc.root());
 	let control = arena::owner(doc, target);
@@ -563,7 +590,6 @@ pub(super) fn moved(doc: &mut Document, hit: Option<NodeId>, p: PointerInput) ->
 				.press
 				.filter(|press| press.pointer.id == id && doc.contains(press.target));
 			let kept = press.is_none_or(|press| press.claimed || press.explicit);
-			let horizontal = moved.x.abs() > moved.y.abs();
 			let drag = (!kept)
 				.then(|| drag_owner(doc, contact.target, moved))
 				.flatten();
@@ -574,8 +600,7 @@ pub(super) fn moved(doc: &mut Document, hit: Option<NodeId>, p: PointerInput) ->
 			}
 			if !kept
 				&& let Some(edge) = contact.edge
-				&& horizontal
-				&& -moved.x * edge.toward > slop
+				&& edge.takes(moved, slop)
 				&& doc.contains(edge.strip)
 				&& doc.layer_allows(edge.strip)
 			{

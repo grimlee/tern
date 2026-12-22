@@ -1,0 +1,13 @@
+# Float's side tabs use the compact column head, including when revealed from the left edge.
+ready
+account signed-in "ada"
+layout float
+session rename "A session name long enough to need an ellipsis"
+tabs vertical
+shot float-side-tabs-pinned
+session rename "widecheck"
+tabs autohide on
+wait 400
+move 3 400
+wait 600
+shot float-side-tabs-out

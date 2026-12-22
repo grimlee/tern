@@ -371,13 +371,24 @@ enum Parking {
 	Running,
 }
 
+/// Playback state between the first effect attaching and the last leaving.
+#[derive(Clone, Debug, Default)]
+struct Play {
+	/// Effects in composite order.
+	effects: Vec<Effect>,
+	/// Sampled values by property (sorted), applied over the base style.
+	overlay: Vec<(Property, Value)>,
+	/// Timeline times `[from, until)` over which its last [`refresh`] found
+	/// every running effect holding still: [`tick`] skips it in between.
+	still:   DVec2,
+}
+
 /// Per-node running transitions and animations plus the current overlay.
 #[derive(Clone, Debug, Default)]
 pub struct NodeAnim {
-	/// Effects in composite order.
-	effects:       Vec<Effect>,
-	/// Sampled values by property (sorted), applied over the base style.
-	overlay:       Vec<(Property, Value)>,
+	/// Effects, overlay and hold-still window. An idle node costs a pointer,
+	/// and no pass that only might write allocates.
+	play:          Option<Box<Play>>,
 	/// Listed in [`AnimState::running`].
 	queued:        bool,
 	/// Listed in [`AnimState::effect_nodes`].
@@ -394,9 +405,6 @@ pub struct NodeAnim {
 	/// The element was disconnected since its last style: its next style
 	/// change has no before-change style (no transitions).
 	fresh:         bool,
-	/// Timeline times `[from, until)` over which its last [`refresh`] found
-	/// every running effect holding still: [`tick`] skips it in between.
-	still:         DVec2,
 	/// This element's own requested motion cap, and the lowest cap through
 	/// its ancestors (zero means uncapped). The latter is propagated on
 	/// changes, so sampling never needs to walk the tree.
@@ -421,7 +429,7 @@ impl NodeAnim {
 		out: &mut Vec<(Property, Value)>,
 	) {
 		out.clear();
-		effect::sample_seek(&self.effects, base, now, ms, out);
+		effect::sample_seek(self.effects(), base, now, ms, out);
 	}
 
 	/// The longhands its running endless effects animate (CSS
@@ -429,7 +437,7 @@ impl NodeAnim {
 	/// included.
 	pub(crate) fn endless_tracks(&self) -> impl Iterator<Item = Property> + '_ {
 		self
-			.effects
+			.effects()
 			.iter()
 			.filter(|e| e.running() && e.timing.iterations.is_infinite())
 			.flat_map(|e| e.tracks.iter().map(|t| t.property))
@@ -438,7 +446,7 @@ impl NodeAnim {
 	/// The highest-priority running input for a property, including its
 	/// delay. A filling effect alone is not a moving input.
 	pub fn running_source(&self, property: Property) -> Option<u64> {
-		self.effects.iter().rev().find_map(|effect| {
+		self.effects().iter().rev().find_map(|effect| {
 			(effect.running()
 				&& effect
 					.tracks
@@ -450,13 +458,16 @@ impl NodeAnim {
 
 	/// The animated values applied over the base style, sorted by property.
 	pub fn overlay(&self) -> &[(Property, Value)] {
-		&self.overlay
+		match &self.play {
+			Some(play) => &play.overlay,
+			None => &[],
+		}
 	}
 
 	/// Whether an effect currently overrides `property`.
 	pub fn animates(&self, property: Property) -> bool {
 		self
-			.overlay
+			.overlay()
 			.binary_search_by_key(&property, |(p, _)| *p)
 			.is_ok()
 	}
@@ -464,9 +475,51 @@ impl NodeAnim {
 	/// Whether any transition or animation is attached (running, paused or
 	/// filling).
 	pub const fn is_empty(&self) -> bool {
-		self.effects.is_empty()
+		match &self.play {
+			Some(play) => play.effects.is_empty(),
+			None => true,
+		}
+	}
+
+	/// Effects in composite order.
+	fn effects(&self) -> &[Effect] {
+		match &self.play {
+			Some(play) => &play.effects,
+			None => &[],
+		}
+	}
+
+	/// Effects to change in place; allocates nothing.
+	fn effects_mut(&mut self) -> &mut [Effect] {
+		match &mut self.play {
+			Some(play) => &mut play.effects,
+			None => &mut [],
+		}
+	}
+
+	/// The effect list to remove from, when the node holds one; allocates
+	/// nothing.
+	fn held_effects(&mut self) -> Option<&mut Vec<Effect>> {
+		self.play.as_deref_mut().map(|play| &mut play.effects)
+	}
+
+	/// Most nodes have a single effect; avoid growing a whole batch of them
+	/// when attaching the first one.
+	fn play_mut(&mut self) -> &mut Play {
+		self.play.get_or_insert_with(|| {
+			Box::new(Play { effects: Vec::with_capacity(1), ..Play::default() })
+		})
+	}
+
+	/// The hold-still window of the last refresh (zero: none).
+	fn still(&self) -> DVec2 {
+		self.play.as_deref().map_or(DVec2::ZERO, |play| play.still)
 	}
 }
+
+// The resident part stays small: playback state lives behind `play`.
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(std::mem::size_of::<NodeAnim>() <= 40);
 
 /// A disconnected root's position in the two-tick restart sequence.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -709,13 +762,15 @@ impl Document {
 		// A node holding still until its next beat may change at the next
 		// frame under the new pacing.
 		for &node in &self.anim.running {
-			if let Some(n) = self.nodes.get_mut(node) {
+			if let Some(n) = self.nodes.get_mut(node)
+				&& let Some(play) = n.anim.play.as_deref_mut()
+			{
 				let now = self.now;
 				let cap = n.anim.effective_cap;
-				if cap == 0 || n.anim.effects.iter().any(|e| e.cap_at(now, cap) == 0) {
-					n.anim.still = DVec2::ZERO;
+				if cap == 0 || play.effects.iter().any(|e| e.cap_at(now, cap) == 0) {
+					play.still = DVec2::ZERO;
 				} else {
-					n.anim.still.y = grid_ceil(now, f64::from(cap));
+					play.still.y = grid_ceil(now, f64::from(cap));
 				}
 			}
 		}
@@ -784,7 +839,7 @@ impl Document {
 		let mut running = std::mem::take(&mut self.anim.running);
 		running.retain(|&node| {
 			if let Some(n) = self.nodes.get_mut(node) {
-				for effect in n.anim.effects.iter_mut().filter(|e| e.running()) {
+				for effect in n.anim.effects_mut().iter_mut().filter(|e| e.running()) {
 					effect.seek(now, ms);
 				}
 			}
@@ -817,7 +872,7 @@ impl Document {
 			let n = self.nodes.get(node)?;
 			let end = n
 				.anim
-				.effects
+				.effects()
 				.iter()
 				.filter(|e| e.running())
 				.filter_map(|e| {
@@ -847,7 +902,7 @@ impl Document {
 			if let Some(n) = self.nodes.get_mut(node) {
 				for effect in n
 					.anim
-					.effects
+					.effects_mut()
 					.iter_mut()
 					.filter(|e| e.running() && e.hold.is_none())
 				{
@@ -972,14 +1027,16 @@ fn propagate_motion_cap(doc: &mut Document, root: NodeId, inherited: u16) {
 	let mut repace = |node, anim: &mut NodeAnim| {
 		if anim.queued || anim.linked {
 			let cap = anim.effective_cap;
-			let fresh = anim.effects.iter().any(|e| e.cap_at(now, cap) == 0);
+			let fresh = anim.effects().iter().any(|e| e.cap_at(now, cap) == 0);
 			let due = if cap == 0 || fresh {
 				now
 			} else {
 				grid_ceil(now, f64::from(cap))
 			};
 			if anim.queued {
-				anim.still = DVec2::new(now, due);
+				if let Some(play) = anim.play.as_deref_mut() {
+					play.still = DVec2::new(now, due);
+				}
 				earliest = Some(earliest.map_or(due, |at| at.min(due)));
 			}
 			scroll_changed |= anim.linked && cache.repace(node, due);
@@ -1046,13 +1103,13 @@ pub(crate) fn tick(doc: &mut Document) -> bool {
 		if let Some(n) = doc.nodes.get_mut(node) {
 			// Nothing changes before its next change: its overlay, finishes and
 			// pending starts stand (a pending start changes on every tick).
-			let DVec2 { x: from, y: until } = n.anim.still;
+			let DVec2 { x: from, y: until } = n.anim.still();
 			if from <= now && now + DUE_SLACK_MS < until {
 				doc.anim.changes_at(until);
 				return true;
 			}
 			let cap = n.anim.effective_cap;
-			for effect in &mut n.anim.effects {
+			for effect in n.anim.effects_mut() {
 				let cap = effect.cap_at(now, cap);
 				if cap == 0 {
 					effect.tick_pending(now);
@@ -1166,10 +1223,14 @@ pub(crate) fn disconnected(doc: &mut Document, root: NodeId) {
 			doc.anim.check_parking(id);
 		}
 		n.anim.fresh = true;
-		if n.anim.effects.iter().all(|e| matches!(e.kind, Kind::Waapi)) {
+		let Some(effects) = n
+			.anim
+			.held_effects()
+			.filter(|effects| !effects.iter().all(|e| matches!(e.kind, Kind::Waapi)))
+		else {
 			continue;
-		}
-		doc.anim.motion.drop_css(id, &mut n.anim.effects);
+		};
+		doc.anim.motion.drop_css(id, effects);
 		if refresh(&mut doc.nodes, &mut doc.anim, now, id, None).changed {
 			doc.mark_animated(id);
 		}
@@ -1369,7 +1430,7 @@ fn update<'k>(
 		return false;
 	};
 	let settings = transition::Settings::new(new);
-	if n.anim.effects.is_empty()
+	if n.anim.is_empty()
 		&& !n.anim.pending_css
 		&& keyframes::no_animations(new)
 		&& ((!n.style.has_starting() && old.is_none()) || !settings.any_positive())
@@ -1417,11 +1478,11 @@ fn update<'k>(
 			);
 		}
 		keyframes::update(anim, state, node, now, new, delay, reduced, lookup);
-		anim.effects.sort_by_key(Effect::order);
-	} else if !retained {
+		anim.effects_mut().sort_by_key(Effect::order);
+	} else if !retained && let Some(effects) = anim.held_effects() {
 		// Unrendered elements lose their CSS transitions and animations; WAAPI
 		// animations survive, as in browsers.
-		state.motion.drop_css(node, &mut anim.effects);
+		state.motion.drop_css(node, effects);
 	}
 	refresh(nodes, state, now, node, Some(new)).changed
 }
@@ -1538,12 +1599,20 @@ pub(crate) fn stop_hidden(doc: &mut Document, roots: &[NodeId]) -> bool {
 		}
 		stack.extend_from_slice(&n.children);
 		let has_starting = n.style.has_starting();
-		if !has_starting && n.anim.effects.iter().all(|e| matches!(e.kind, Kind::Waapi)) {
+		if !has_starting
+			&& n
+				.anim
+				.effects()
+				.iter()
+				.all(|e| matches!(e.kind, Kind::Waapi))
+		{
 			continue;
 		}
 		let animations = has_starting || !keyframes::no_animations(&n.style.base);
 		let anim = &mut doc.nodes[node].anim;
-		doc.anim.motion.drop_css(node, &mut anim.effects);
+		if let Some(effects) = anim.held_effects() {
+			doc.anim.motion.drop_css(node, effects);
+		}
 		if animations {
 			anim.hidden = true;
 			anim.pending_css = true;
@@ -1749,7 +1818,7 @@ pub(crate) fn retime(doc: &mut Document, node: NodeId) {
 /// ancestor's [`Document::retime_subtree`] delay retimes ([`retime`]).
 pub(crate) fn has_css_animations(anim: &NodeAnim) -> bool {
 	anim
-		.effects
+		.effects()
 		.iter()
 		.any(|e| matches!(e.kind, Kind::Css { .. }))
 }
@@ -1762,7 +1831,7 @@ pub(crate) fn has_css_animations(anim: &NodeAnim) -> bool {
 pub(crate) fn css_settling(doc: &Document, root: NodeId) -> bool {
 	doc.anim.effect_nodes.iter().any(|&id| {
 		doc.nodes.get(id).is_some_and(|n| {
-			n.anim.effects.iter().any(|e| {
+			n.anim.effects().iter().any(|e| {
 				matches!(e.kind, Kind::Transition { .. } | Kind::Css { .. })
 					&& e.running()
 					&& e.timing.active_duration().is_finite()
@@ -1868,44 +1937,46 @@ fn refresh_with_clock(
 		policy
 	};
 
-	let mut i = 0;
-	while i < anim.effects.len() {
-		let effect = &mut anim.effects[i];
-		let end = effect.timing.end_time();
-		if !effect.running()
-			|| effect.local(if sample_cap == 0 {
-				now
-			} else {
-				effect.sample_time(now, policy, cap)
-			}) < end
-		{
-			i += 1;
-			continue;
-		}
-		effect.finished = true;
-		effect.hold = Some(end);
-		match effect.kind {
-			Kind::Transition { .. } => {
-				let done = anim.effects.remove(i);
-				state.motion.ended(node, &done);
-				state.retire(node, done);
+	if let Some(effects) = anim.held_effects() {
+		let mut i = 0;
+		while i < effects.len() {
+			let effect = &mut effects[i];
+			let end = effect.timing.end_time();
+			if !effect.running()
+				|| effect.local(if sample_cap == 0 {
+					now
+				} else {
+					effect.sample_time(now, policy, cap)
+				}) < end
+			{
+				i += 1;
 				continue;
-			},
-			Kind::Css { .. } => state.motion.ended(node, effect),
-			Kind::Waapi => {
-				let id = AnimId(effect.id);
-				state.finished.push(id);
-				if !effect.timing.fill.forwards() {
-					anim.effects.remove(i);
-					state.waapi.remove(&id);
+			}
+			effect.finished = true;
+			effect.hold = Some(end);
+			match effect.kind {
+				Kind::Transition { .. } => {
+					let done = effects.remove(i);
+					state.motion.ended(node, &done);
+					state.retire(node, done);
 					continue;
-				}
-			},
+				},
+				Kind::Css { .. } => state.motion.ended(node, effect),
+				Kind::Waapi => {
+					let id = AnimId(effect.id);
+					state.finished.push(id);
+					if !effect.timing.fill.forwards() {
+						effects.remove(i);
+						state.waapi.remove(&id);
+						continue;
+					}
+				},
+			}
+			i += 1;
 		}
-		i += 1;
 	}
 	remove_replaced(anim, state);
-	if anim.effects.is_empty() && !anim.pending_css {
+	if anim.is_empty() && !anim.pending_css {
 		if std::mem::take(&mut anim.indexed) {
 			state.effect_nodes.remove(&node);
 		}
@@ -1918,7 +1989,7 @@ fn refresh_with_clock(
 	let mut waapi = false;
 	let mut has_css = false;
 	let mut linked = false;
-	for e in &anim.effects {
+	for e in anim.effects() {
 		has_css |= matches!(e.kind, Kind::Css { .. });
 		linked |= scroll_timeline::active(e);
 		if e.running() {
@@ -1947,13 +2018,21 @@ fn refresh_with_clock(
 	if let Some(at) = next {
 		state.changes_at(at);
 	}
-	anim.still = DVec2::new(now, next.unwrap_or(now));
+	// Report the old overlay disappearing even when no effect remains to
+	// sample. Paused, filling and canceled CSS effects still own their tracks.
+	if anim.is_empty() {
+		let changed = !anim.overlay().is_empty();
+		anim.play = None;
+		return Refresh { running: false, changed };
+	}
+	let play = anim.play.as_deref_mut().expect("attached effects");
+	play.still = DVec2::new(now, next.unwrap_or(now));
 	let mut scratch = std::mem::take(&mut state.scratch);
 	scratch.clear();
-	effect::sample(&anim.effects, base, now, sample_policy, sample_cap, &mut scratch);
-	let changed = scratch != anim.overlay;
+	effect::sample(&play.effects, base, now, sample_policy, sample_cap, &mut scratch);
+	let changed = scratch != play.overlay;
 	if changed {
-		std::mem::swap(&mut scratch, &mut anim.overlay);
+		std::mem::swap(&mut scratch, &mut play.overlay);
 	}
 	scratch.clear();
 	state.scratch = scratch;
@@ -1971,20 +2050,23 @@ fn refresh_with_clock(
 fn remove_replaced(anim: &mut NodeAnim, state: &mut AnimState) {
 	let replaceable =
 		|e: &Effect| matches!(e.kind, Kind::Waapi) && e.finished && !e.paused && !e.tracks.is_empty();
-	if anim.effects.iter().filter(|&e| replaceable(e)).count() < 2 {
+	let Some(effects) = anim.held_effects() else {
+		return;
+	};
+	if effects.iter().filter(|&e| replaceable(e)).count() < 2 {
 		return;
 	}
 	let mut covered: smallvec::SmallVec<[Property; 8]> = smallvec::SmallVec::new();
-	let mut i = anim.effects.len();
+	let mut i = effects.len();
 	while i > 0 {
 		i -= 1;
-		let effect = &anim.effects[i];
+		let effect = &effects[i];
 		if !replaceable(effect) {
 			continue;
 		}
 		if effect.tracks.iter().all(|t| covered.contains(&t.property)) {
 			state.waapi.remove(&AnimId(effect.id));
-			anim.effects.remove(i);
+			effects.remove(i);
 		} else {
 			covered.extend(effect.tracks.iter().map(|t| t.property));
 		}

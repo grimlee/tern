@@ -456,6 +456,7 @@ fn open_find(
 		search(ui, &mut typed.borrow_mut(), &query);
 	});
 	for (b, delta) in [(up, -1), (down, 1)] {
+		ui.set_attr(b, "data-preserve-focus", true);
 		let (parts, out) = (Rc::clone(parts), out.clone());
 		ui.on_event(b, EventKind::Click, move |ui, ev| {
 			ev.stop();

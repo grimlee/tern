@@ -10,8 +10,9 @@
 //! no page around it: zooming in (pinch, ⌘-scroll, ⌘= and ⌘−, a two-finger
 //! double tap; up to [`PIXEL_ZOOM`]) and panning (scroll, Space-drag, two
 //! fingers, one where a Pencil draws) stay on the picture, rubber-banding at
-//! its edges, and zooming out stops where it fits (⌘0). The result is never
-//! bigger than the picture: what is drawn past its edges is cut off.
+//! its edges, and zooming out stops where it fits (⌘0). The result is the
+//! picture as cropped (or extended, Crop below): what is drawn past its
+//! edges is cut off.
 //!
 //! Under the picture runs a canvas block's engine ([`stencil_canvas`]'s
 //! editor and renderer, [`CanvasView`] without its chrome) held here alone:
@@ -44,9 +45,11 @@
 //!   the colors it averages, so no text can be read back.
 //! - **Crop** (C): the picture in the canvas's crop mode ([`Editor::crop`]):
 //!   the whole picture shows, the part cut off dimmed, handles on the box, ⇧
-//!   keeping its proportions, a drag inside moving the picture under it. C
-//!   again, ⏎, Esc or a click off it ends it, the tool in hand before coming
-//!   back.
+//!   keeping its proportions, with room around it ([`CROP_FIT`]). The picture
+//!   and what is drawn on it hold still: a drag inside moves the box over them,
+//!   and the handles reach past the picture into the room to add white around
+//!   it; letting go at the room's edge makes more room. C again, ⏎, Esc or a
+//!   click off it ends it, the tool in hand before coming back.
 //!
 //! Then six colors (1–6), undo and redo (⌘Z, ⇧⌘Z), Cancel and Done. Steps
 //! and Redact take the pointer, a pen or one finger over the picture while
@@ -57,7 +60,8 @@
 //! # The result
 //!
 //! Done (⌘⏎) renders the picture as cropped with what was drawn over it, at
-//! its own pixels and transparency, and sends the program a `change` for
+//! its own pixels and transparency (all on white once the box reaches past
+//! the picture), and sends the program a `change` for
 //! the image node whose `value` is the new picture: `{mime, data, w, h}`,
 //! `data` base64, a lossless PNG
 //! ([`super::window::encoded`]). Cancel drops it. An Escape nothing else
@@ -67,9 +71,10 @@
 //! ([`super::keys`]); Edit › Copy, Cut and Paste reach the canvas as they
 //! reach a canvas block ([`super::canvas`]).
 //!
-//! DOM: `.tn-an[role=dialog][data-op]` (the scrim) > `.tn-an-stage` (the
-//! canvas sheet's host, [`STAGE`]; `.tn-an-edge`, the picture's ring and
-//! shadow under the canvas's `.cv`,
+//! DOM: `.tn-an[role=dialog][data-op]` (the scrim; `.cropping` in crop
+//! mode) > `.tn-an-stage` (the canvas sheet's host, [`STAGE`];
+//! `.tn-an-edge`, the result's ring and shadow under its box, white past the
+//! picture, under the canvas's `.cv`,
 //! which holds `.tn-an-pick > .tn-an-band` over its painter) +
 //! `.tn-an-top > .tn-an-bar[role=toolbar]` (`.tn-an-tool[data-mode]`,
 //! `.tn-an-dots > .tn-an-dot`, undo, redo, `.tn-an-end` > Cancel, Done).
@@ -87,6 +92,7 @@ use stencil_canvas::{
 		Align, Asset, Color, Crop, Dash, FORMAT, FillStyle, Form, Id, Image, Kind, Look, Meta, Paper,
 		Shape, Snapshot, VAlign, ZIndex,
 	},
+	theme::Theme,
 	view::{self as canvas_view, CanvasEvent, CanvasView, Options},
 };
 use stencil_color::{Rgba, Rgba8};
@@ -133,6 +139,14 @@ const EDGE: f32 = 20.0;
 
 /// Room between the bar and the picture, px.
 const GAP: f32 = 10.0;
+
+/// How much of the size that would fit them the picture and its box take
+/// in crop mode, leaving the rest of the window for the box to reach into.
+const CROP_FIT: f64 = 0.75;
+
+/// How far past the picture a box still crops it alone, page units: float
+/// error.
+const SLACK: f64 = 1e-3;
 
 /// The canvas's margin around the picture, px: its crop handles reach into
 /// it; the scrim shows through.
@@ -234,6 +248,15 @@ struct Press {
 	pointer: Pointer,
 }
 
+/// Where [`follow`] last laid the edge.
+#[derive(Clone, Copy, PartialEq)]
+struct Edge {
+	/// Its box on the stage, px.
+	rect: [f32; 4],
+	/// White: the box reaches past the picture.
+	past: bool,
+}
+
 /// A drawing session. The dialog owns its target, layout and toolbar.
 struct Drawing {
 	/// The modal layer.
@@ -242,6 +265,10 @@ struct Drawing {
 	root:    NodeId,
 	/// The canvas pointer capture target while an op is armed.
 	pick:    NodeId,
+	/// The result's edge under the canvas ([`follow`]).
+	edge:    NodeId,
+	/// Where it lies now.
+	edge_at: Option<Edge>,
 	/// The canvas.
 	view:    CanvasView,
 	/// The picture's size, px.
@@ -255,6 +282,37 @@ struct Drawing {
 	/// Crop mode was entered from the bar over this tool, which comes back
 	/// when it ends.
 	cropped: Option<Tool>,
+	/// Crop mode's page area ([`crop_room`]), held while it lasts so the
+	/// view stands still under a drag.
+	room:    Option<DRect>,
+}
+
+impl Drawing {
+	/// The whole picture, page units: it lies at the origin, and crop mode
+	/// moves its box over it, never it.
+	fn picture(&self) -> DRect {
+		let (w, h) = self.natural;
+		DRect::new(0.0, 0.0, f64::from(w) / self.scale, f64::from(h) / self.scale)
+	}
+
+	/// Whether page box `b` reaches past the picture: the result is white
+	/// there.
+	fn past(&self, b: DRect) -> bool {
+		!self.picture().outset(SLACK).contains_rect(&b)
+	}
+
+	/// The page area the stage shows with `w`×`h` px of room, and the part of
+	/// it the bar sits over: the result's box, or in crop mode its
+	/// [`crop_room`] (held while crop mode lasts) over the picture and box.
+	fn area(&mut self, w: f64, h: f64) -> Option<(DRect, DRect)> {
+		let editor = self.view.editor();
+		let frame = editor.frame(PICTURE)?;
+		if editor.cropping().is_none() {
+			return Some((frame, frame));
+		}
+		let both = self.picture().union(&frame);
+		Some((*self.room.get_or_insert_with(|| crop_room(both, w, h)), both))
+	}
 }
 
 /// Whether the annotator shows.
@@ -300,13 +358,14 @@ pub fn open(app: &mut Tern, target: Target, bytes: &[u8], name: &str) {
 		tr!("stage.annotate.annotate", name = AsRef::<str>::as_ref(&name))
 	};
 	let mut stage = NodeId::default();
+	let mut edge = NodeId::default();
 	let mut top = NodeId::default();
 	let mut bar = NodeId::default();
 	let root = ui!(retain ui, layer.root =>
 		<div class="tn-an" role="dialog" aria-label={title} data-theme="dark" tabindex="-1"
 			on:keydown={|doc, ev| key(doc, ev)}>
 			<div ref={&mut stage} class="tn-an-stage" data-theme="light">
-				<div class="tn-an-edge"/>
+				<div ref={&mut edge} class="tn-an-edge"/>
 			</div>
 			<div ref={&mut top} class="tn-an-top">
 				<div ref={&mut bar} class="tn-an-bar"/>
@@ -350,7 +409,7 @@ pub fn open(app: &mut Tern, target: Target, bytes: &[u8], name: &str) {
 	// The bar follows whatever the canvas did with a press.
 	ui.on_capture(root, EventKind::PointerUp, move |doc, _| {
 		doc.after_for(root, 0.0, move |doc| {
-			doc.emit(root, AnnotateAction::Sync);
+			doc.emit(root, AnnotateAction::Released);
 		});
 	});
 	let view = CanvasView::mount(ui, stage, editor, Options { keys: false, chrome: false });
@@ -391,12 +450,15 @@ pub fn open(app: &mut Tern, target: Target, bytes: &[u8], name: &str) {
 		layer,
 		root,
 		pick,
+		edge,
+		edge_at: None,
 		view,
 		natural,
 		scale,
 		op: None,
 		press: None,
 		cropped: None,
+		room: None,
 	});
 	let dots = super::phone::on(app);
 	super::canvas::view_edit(app, KEY, |e, m| {
@@ -431,6 +493,8 @@ enum AnnotateAction {
 	Cancel,
 	Done,
 	Sync,
+	/// A press let go.
+	Released,
 }
 
 impl AnnotateAction {
@@ -448,6 +512,7 @@ impl AnnotateAction {
 			},
 			Self::Done => return done(app),
 			Self::Sync => return sync(app),
+			Self::Released => return released(app),
 		}
 		refocus(app);
 	}
@@ -577,22 +642,13 @@ fn snapshot(asset: Asset, scale: f64) -> Snapshot {
 	}
 }
 
-/// The page area the stage shows: the picture as cropped, or all of it in
-/// crop mode (the part cut off shows dimmed).
-fn shown_area(editor: &Editor) -> Option<DRect> {
-	let doc = editor.doc();
-	let shape = doc.shape(PICTURE)?;
-	let Kind::Image(image) = &shape.kind else {
-		return None;
-	};
-	if editor.cropping().is_none() {
-		return Some(DRect::new(shape.x, shape.y, image.w, image.h));
-	}
-	let asset = doc.asset(image.asset)?;
-	let (nw, nh) = (f64::from(asset.width), f64::from(asset.height));
-	let crop = image.crop.unwrap_or(Crop { x: 0.0, y: 0.0, w: nw, h: nh });
-	let (sx, sy) = (image.w / crop.w, image.h / crop.h);
-	Some(DRect::new(shape.x - crop.x * sx, shape.y - crop.y * sy, nw * sx, nh * sy))
+/// Crop mode's page area in `w`×`h` px of room: `both` (the picture and its
+/// box) at [`CROP_FIT`] of the size that fits them (at most [`FIT_ZOOM`]),
+/// centered, the rest of the room around them for the box to reach into
+/// (the canvas holds it there, [`Editor::crop`]).
+fn crop_room(both: DRect, w: f64, h: f64) -> DRect {
+	let zoom = ((w / both.w).min(h / both.h) * CROP_FIT).min(FIT_ZOOM);
+	DRect::from_center_size(both.center(), (DVec2::new(w, h) / zoom).into())
 }
 
 struct BarHeight(f32);
@@ -606,19 +662,18 @@ struct Placement {
 }
 
 /// Lays the picture out on the window when the window, the bar or the area
-/// to show changed: as large as the room beside the bar lets it (at most
-/// [`FIT_ZOOM`]), centered, the stage [`HANDLES`] around it, the bar over
-/// it (under it on a phone, in reach of the thumb, above the home
-/// indicator). The camera fits it and is held on it ([`Editor::set_frame`]):
-/// pinches, ⌘-scrolls and ⌘± zoom in up to [`PIXEL_ZOOM`] and no further
-/// out than the fit, scrolls and drags pan only over the picture.
+/// to show ([`Drawing::area`]) changed: as large as the room beside the bar
+/// lets it (at most [`FIT_ZOOM`]), centered, the stage [`HANDLES`] around
+/// it, the bar over the picture and its box, also in crop mode's room
+/// (under them on a phone, in reach of the thumb, above the home
+/// indicator). The camera fits it and is held on it
+/// ([`Editor::set_frame`]): pinches, ⌘-scrolls and ⌘± zoom in up to
+/// [`PIXEL_ZOOM`] and no further out than the fit, scrolls and drags pan
+/// only over the picture.
 fn layout(app: &mut Tern) {
 	let phone = super::phone::on(app);
 	let home = app.home_indicator as f32;
 	let Some(shown) = app.annotator.open.as_mut() else {
-		return;
-	};
-	let Some(area) = shown_area(&shown.view.editor()) else {
 		return;
 	};
 	let ui = &mut app.ui;
@@ -633,9 +688,15 @@ fn layout(app: &mut Tern) {
 	};
 	let room_w = f64::from(viewport.w - 2.0 * (EDGE + HANDLES));
 	let room_h = f64::from(viewport.h - above - below - 2.0 * HANDLES);
-	if room_w <= 0.0 || room_h <= 0.0 || area.w <= 0.0 || area.h <= 0.0 {
+	if room_w <= 0.0 || room_h <= 0.0 {
 		return;
 	}
+	let Some((area, under)) = shown
+		.area(room_w, room_h)
+		.filter(|(a, _)| a.w > 0.0 && a.h > 0.0)
+	else {
+		return;
+	};
 	let zoom = (room_w / area.w).min(room_h / area.h).min(FIT_ZOOM);
 	let (w, h) = ((area.w * zoom) as f32, (area.h * zoom) as f32);
 	let x = ((viewport.w - w) / 2.0).round();
@@ -644,7 +705,8 @@ fn layout(app: &mut Tern) {
 	let inset = if phone {
 		EDGE + home
 	} else {
-		(y - HANDLES - GAP - bar).max(EDGE)
+		let top = y + ((under.y - area.y) * zoom) as f32;
+		(top - HANDLES - GAP - bar).max(EDGE)
 	};
 	let refit = ui
 		.context::<Placement>(shown.root)
@@ -836,23 +898,27 @@ fn disarm(app: &mut Tern) -> bool {
 
 /// Brings the annotator up to date with the canvas: the tool in hand before
 /// a crop back once crop mode ended (the picture unselected), the layout
-/// (crop mode shows the whole picture; an undo may bring a crop back), and
-/// the bar's pressed mode, color, undo and redo.
+/// (crop mode shows the picture with room around it; an undo may bring a
+/// crop back), and the bar's pressed mode, color, undo and redo.
 fn sync(app: &mut Tern) {
 	let Some(shown) = app.annotator.open.as_mut() else {
 		return;
 	};
 	let cropping = shown.view.editor().cropping().is_some();
-	if !cropping && let Some(before) = shown.cropped.take() {
-		super::canvas::view_edit(app, KEY, |e, _| {
-			e.select(&[]);
-			e.run(Command::Tool(before));
-		});
+	if !cropping {
+		shown.room = None;
+		if let Some(before) = shown.cropped.take() {
+			super::canvas::view_edit(app, KEY, |e, _| {
+				e.select(&[]);
+				e.run(Command::Tool(before));
+			});
+		}
 	}
 	layout(app);
 	let Some(shown) = app.annotator.open.as_ref() else {
 		return;
 	};
+	app.ui.toggle_class(shown.root, "cropping", cropping);
 	let editor = shown.view.editor();
 	let mode = match (shown.op, cropping) {
 		(Some(op), _) => Mode::Op(op),
@@ -877,6 +943,64 @@ fn sync(app: &mut Tern) {
 		discard,
 		saving,
 	});
+}
+
+/// A press let go: a crop box left at the edge of crop mode's room gets
+/// more room around it ([`crop_room`] again); then [`sync`].
+fn released(app: &mut Tern) {
+	if let Some(shown) = app.annotator.open.as_mut()
+		&& let Some(room) = shown.room
+	{
+		let editor = shown.view.editor();
+		let slack = 1.0 / editor.camera().zoom;
+		if editor
+			.frame(PICTURE)
+			.is_some_and(|b| !room.outset(-slack).contains_rect(&b))
+		{
+			shown.room = None;
+		}
+	}
+	sync(app);
+}
+
+/// Lays the result's edge under its box as the camera shows it.
+///
+/// The edge (`.tn-an-edge`) is the result's ring and shadow, white where
+/// the box reaches past the picture, kept to the stage. Every app frame
+/// calls it, as the camera also moves on its own (glides, pinches).
+pub fn follow(app: &mut Tern) {
+	let Tern { annotator, ui, .. } = app;
+	let Some(shown) = annotator.open.as_mut() else {
+		return;
+	};
+	let Some(&Placement { rect: [_, _, w, h], .. }) = ui.context::<Placement>(shown.root) else {
+		return;
+	};
+	let (b, camera) = {
+		let editor = shown.view.editor();
+		let Some(b) = editor.frame(PICTURE) else {
+			return;
+		};
+		(b, editor.camera())
+	};
+	let lo = camera.to_view(b.origin()).as_vec2().max(Vec2::ZERO);
+	let hi = camera.to_view(b.max()).as_vec2().min(Vec2::new(w, h));
+	let size = (hi - lo).max(Vec2::ZERO);
+	let edge = Edge { rect: [lo.x, lo.y, size.x, size.y], past: shown.past(b) };
+	if shown.edge_at == Some(edge) {
+		return;
+	}
+	shown.edge_at = Some(edge);
+	let mut style = InlineStyle::new()
+		.with(P::Left, Length::Px(lo.x))
+		.with(P::Top, Length::Px(lo.y))
+		.with(P::Width, Length::Px(size.x))
+		.with(P::Height, Length::Px(size.y));
+	if edge.past {
+		// The page the result is painted on: the canvas's light one.
+		style = style.with(P::BackgroundColor, Theme::new(false).chrome.page);
+	}
+	ui.set_style(shown.edge, style);
 }
 
 /// The pick layer's input while an op is armed: Redact's box and Steps'
@@ -1467,7 +1591,8 @@ fn attach_failed(app: &mut Tern, error: &str) {
 
 /// The result to draw: the picture as cropped with what was drawn over it
 /// (what reaches past its edges cut off), at its own pixels, in the light
-/// theme the annotator draws in.
+/// theme the annotator draws in; on its white page once the box reaches
+/// past the picture.
 fn picture(app: &mut Tern) -> Result<Picture, String> {
 	let Tern { annotator, ui, .. } = app;
 	let shown = annotator
@@ -1478,13 +1603,14 @@ fn picture(app: &mut Tern) -> Result<Picture, String> {
 	let frame = editor
 		.frame(PICTURE)
 		.ok_or_else(|| tr!("stage.annotate.the_picture_is_gone").into_owned())?;
+	let background = shown.past(frame);
 	// On whole pixels.
 	let scale = shown.scale;
 	let (x0, y0) = ((frame.x * scale).floor() / scale, (frame.y * scale).floor() / scale);
 	let (x1, y1) =
 		(((frame.x + frame.w) * scale).ceil() / scale, ((frame.y + frame.h) * scale).ceil() / scale);
 	let frame = DRect::new(x0, y0, x1 - x0, y1 - y0);
-	let options = export::Options { padding: 0.0, background: false, frame: Some(frame) };
+	let options = export::Options { padding: 0.0, background, frame: Some(frame) };
 	export::picture(editor.doc(), None, false, &options, &mut ui.fonts, scale as f32)
 		.map_err(|error| error.to_string())
 }
@@ -1532,9 +1658,11 @@ pub fn holds_keys(app: &Tern) -> bool {
 	view.holds_focus(&app.ui) && app.ui.closest(focused, "input,textarea").is_none()
 }
 
-/// What the annotator shows, for `state`: where its result goes, the
-/// picture's size and scale, the stage's box, the tool, the armed op, crop
-/// mode and the shapes drawn.
+/// What the annotator shows, for `state`.
+///
+/// Where its result goes, the picture's size and scale, the stage's box,
+/// the tool, the armed op, crop mode, whether the result reaches past the
+/// picture and the shapes drawn.
 pub fn state(app: &Tern) -> Value {
 	let Some(shown) = app.annotator.open.as_ref() else {
 		return Value::Null;
@@ -1550,6 +1678,7 @@ pub fn state(app: &Tern) -> Value {
 		"tool": format!("{:?}", editor.tool()),
 		"op": shown.op.map(Op::name),
 		"cropping": editor.cropping().is_some(),
+		"past": editor.frame(PICTURE).is_some_and(|b| shown.past(b)),
 		"drawn": editor.doc().paint_order().len().saturating_sub(1),
 		"discard": app.ui.context::<Toolbar>(shown.root).is_some_and(|bar| bar.discard),
 	})
@@ -1570,6 +1699,7 @@ mod tests {
 		the_result_is_the_picture_with_what_was_drawn_over_it,
 		a_large_picture_comes_back_at_its_own_pixels,
 		redact_pixelates_the_pixels_under_the_box,
+		a_box_past_the_picture_comes_back_white_there,
 	);
 
 	/// The picture's colors: blue, with a white stripe down columns 12–15.
@@ -1639,6 +1769,62 @@ mod tests {
 
 	fn near(a: Rgba8, b: Rgba8) -> bool {
 		a.0.iter().zip(b.0).all(|(x, y)| x.abs_diff(y) <= 2)
+	}
+
+	/// Window px of page point `p` on the stage.
+	fn on_window(app: &Tern, p: DVec2) -> (f32, f32) {
+		let shown = app.annotator.open.as_ref().expect("shown");
+		let [x, y, ..] = app
+			.ui
+			.context::<Placement>(shown.root)
+			.expect("laid out")
+			.rect;
+		let v = shown.view.editor().camera().to_view(p);
+		(x + v.x as f32, y + v.y as f32)
+	}
+
+	/// A mouse press at page point `from` dragged to `to` and let go.
+	fn drag(app: &mut Tern, from: DVec2, to: DVec2) {
+		app.render();
+		let ((x0, y0), (x1, y1)) = (on_window(app, from), on_window(app, to));
+		let (button, pointer) = (PointerButton::Primary, stencil_ui::Pointer::MOUSE);
+		let mods = stencil_ui::Modifiers::default();
+		let send = |app: &mut Tern, input| {
+			app.ui.handle_input(input);
+			app.ui.run_callbacks();
+			app.drain_deferred();
+		};
+		send(app, stencil_ui::InputEvent::PointerDown {
+			x: x0,
+			y: y0,
+			button,
+			clicks: 1,
+			pointer,
+			mods,
+		});
+		for k in [0.5, 1.0] {
+			let (x, y) = (x0 + (x1 - x0) * k, y0 + (y1 - y0) * k);
+			send(app, stencil_ui::InputEvent::PointerMove { x, y, pointer, mods });
+		}
+		send(app, stencil_ui::InputEvent::PointerUp { x: x1, y: y1, button, pointer, mods });
+		let now = app.ui.now + 16.0;
+		app.ui.update(now);
+		app.ui.run_callbacks();
+		app.drain_deferred();
+	}
+
+	/// The result's box, page units.
+	fn framed(app: &Tern) -> DRect {
+		app.annotator
+			.view()
+			.and_then(|v| v.editor().frame(PICTURE))
+			.expect("the picture")
+	}
+
+	fn same(a: DRect, b: DRect) -> bool {
+		[a.x - b.x, a.y - b.y, a.w - b.w, a.h - b.h]
+			.iter()
+			.all(|d| d.abs() < 1e-3)
 	}
 
 	/// The picture is enlarged to the room under the bar (at most
@@ -1766,6 +1952,93 @@ mod tests {
 		choose(&mut app, Mode::Op(Op::Redact));
 		assert_eq!(state(&app)["cropping"], false);
 		assert_eq!(state(&app)["op"], "redact");
+	}
+
+	/// Crop shows room around the picture. Its box reaches past the picture
+	/// into it, then a drag in the box moves the box over the picture, which
+	/// holds still with what is drawn on it, as does the view; letting go at
+	/// the room's edge makes more room.
+	#[test]
+	fn crop_reaches_past_the_picture_and_moves_its_box_over_it() {
+		let mut app = annotating(&png(400, 100));
+		let drawn = rect(&mut app, DRect::new(10.0, 10.0, 20.0, 20.0));
+		let inset = |app: &Tern| {
+			app.ui
+				.context::<Placement>(app.annotator.open.as_ref().expect("shown").root)
+				.expect("laid out")
+				.inset
+		};
+		let bar = inset(&app);
+		choose(&mut app, Mode::Crop);
+		assert_eq!(inset(&app), bar, "the bar stays over the picture");
+		let room = |app: &Tern| {
+			app.annotator
+				.open
+				.as_ref()
+				.and_then(|s| s.room)
+				.expect("crop mode's room")
+		};
+		let first = room(&app);
+		assert!(first.contains_rect(&DRect::new(-50.0, -50.0, 500.0, 200.0)), "{first:?}");
+
+		drag(&mut app, DVec2::new(400.0, 50.0), DVec2::new(450.0, 50.0));
+		assert!(same(framed(&app), DRect::new(0.0, 0.0, 450.0, 100.0)), "{:?}", framed(&app));
+		assert_eq!(state(&app)["past"], true);
+		assert_eq!(room(&app), first, "let go inside it, the room stays");
+
+		let camera = app.annotator.view().expect("shown").editor().camera();
+		drag(&mut app, DVec2::new(425.0, 50.0), DVec2::new(405.0, 50.0));
+		assert!(same(framed(&app), DRect::new(-20.0, 0.0, 450.0, 100.0)), "{:?}", framed(&app));
+		let editor = app.annotator.view().expect("shown").editor();
+		assert_eq!(editor.camera(), camera, "the view held still");
+		let Some(Kind::Image(image)) = editor.doc().shape(PICTURE).map(|s| &s.kind) else {
+			panic!("the picture");
+		};
+		assert_eq!(image.crop, Some(Crop { x: -20.0, y: 0.0, w: 450.0, h: 100.0 }), "it stayed put");
+		let ink = editor.doc().shape(drawn).expect("drawn");
+		assert_eq!((ink.x, ink.y), (10.0, 10.0));
+		drop(editor);
+
+		drag(&mut app, DVec2::new(-20.0, 50.0), DVec2::new(-115.0, 50.0));
+		assert!(
+			(framed(&app).x - first.x).abs() < 1e-3,
+			"stops at the room's edge: {:?}",
+			framed(&app)
+		);
+		let more = room(&app);
+		assert!(more.x < first.x && more.contains_rect(&framed(&app)), "{more:?}");
+
+		// The box reaching above the picture takes the bar up with it.
+		let (bar, zoom) = (inset(&app), app.annotator.view().expect("shown").editor().camera().zoom);
+		drag(&mut app, DVec2::new(163.0, 0.0), DVec2::new(163.0, -20.0));
+		assert!(same(framed(&app), DRect::new(-104.0, -20.0, 534.0, 120.0)), "{:?}", framed(&app));
+		let rose = bar - inset(&app);
+		assert!((f64::from(rose) - 20.0 * zoom).abs() < 0.01, "rose {rose} px at {zoom}×");
+
+		choose(&mut app, Mode::Crop);
+		assert_eq!(state(&app)["cropping"], false);
+		let area = app
+			.ui
+			.context::<Placement>(app.annotator.open.as_ref().expect("shown").root)
+			.expect("laid out")
+			.area;
+		assert!(same(area, framed(&app)), "the result's box shows: {area:?}");
+	}
+
+	/// A box reaching past the picture adds white there: the result grows by
+	/// it, the picture where it was.
+	#[cfg_attr(not(target_os = "macos"), test)]
+	fn a_box_past_the_picture_comes_back_white_there() {
+		let mut app = annotating(&png(40, 30));
+		choose(&mut app, Mode::Crop);
+		drag(&mut app, DVec2::new(40.0, 15.0), DVec2::new(50.0, 15.0));
+		choose(&mut app, Mode::Crop);
+		let back = result(&mut app);
+		assert_eq!((back.width, back.height), (50, 30));
+		assert!(near(back.pixel(2, 2), BLUE), "kept: {:?}", back.pixel(2, 2));
+		assert!(near(back.pixel(13, 2), WHITE), "kept: {:?}", back.pixel(13, 2));
+		assert!(near(back.pixel(38, 15), BLUE), "in place: {:?}", back.pixel(38, 15));
+		assert!(near(back.pixel(45, 15), WHITE), "white: {:?}", back.pixel(45, 15));
 	}
 
 	/// Escape puts an armed op away first; then closes an untouched

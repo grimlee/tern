@@ -373,6 +373,21 @@ fn every_message_round_trips_through_a_frame() {
 			widget: String::from("servers"),
 			row:    String::from("web ü"),
 			act:    String::from("stop"),
+			value:  None,
+		},
+		Request::WidgetAction {
+			plugin: String::from("yayhii"),
+			widget: String::from("now"),
+			row:    String::from("volume"),
+			act:    String::from("change"),
+			value:  Some(0.0),
+		},
+		Request::WidgetAction {
+			plugin: String::from("yayhii"),
+			widget: String::from("now"),
+			row:    String::from("volume"),
+			act:    String::from("change"),
+			value:  Some(0.35),
 		},
 		Request::PluginMessage {
 			ticket: u64::MAX,
@@ -780,6 +795,7 @@ fn every_message_round_trips_through_a_frame() {
 						kind:     ClientKind::Window,
 						since:    1_700_000_000_000,
 						window:   Some(String::new()),
+						controls: true,
 					},
 					ClientInfo {
 						conn:     2,
@@ -787,6 +803,7 @@ fn every_message_round_trips_through_a_frame() {
 						kind:     ClientKind::Remote,
 						since:    0,
 						window:   Some(String::from("2")),
+						controls: false,
 					},
 				],
 				revision: 41,
@@ -837,6 +854,7 @@ fn every_message_round_trips_through_a_frame() {
 			kind:     ClientKind::Cli,
 			since:    9,
 			window:   Some(String::from("2")),
+			controls: false,
 		})),
 		Reply::Event(Event::ClientLeft(ClientInfo {
 			conn:     3,
@@ -844,6 +862,7 @@ fn every_message_round_trips_through_a_frame() {
 			kind:     ClientKind::Cli,
 			since:    9,
 			window:   None,
+			controls: false,
 		})),
 		Reply::Event(Event::PaneSpawned { pane: 2, by: 3 }),
 		Reply::Event(Event::PaneResized { pane: 2, cols: 100, rows: 30 }),

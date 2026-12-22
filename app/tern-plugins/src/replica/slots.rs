@@ -31,6 +31,10 @@ pub enum Slot {
 	/// A modal owned by the originating instance.
 	#[serde(rename = "overlay.modal")]
 	Modal,
+	/// A persistent floating panel over panes that does not trap background
+	/// input or auto-dismiss on outside clicks.
+	#[serde(rename = "overlay.panel")]
+	Panel,
 	/// A contextual menu owned by the originating instance.
 	#[serde(rename = "context.menu")]
 	Menu,
@@ -41,13 +45,14 @@ pub enum Slot {
 
 impl Slot {
 	/// Every slot, in declaration order.
-	pub const ALL: [Self; 8] = [
+	pub const ALL: [Self; 9] = [
 		Self::Body,
 		Self::Header,
 		Self::Sidebar,
 		Self::Widget,
 		Self::Popover,
 		Self::Modal,
+		Self::Panel,
 		Self::Menu,
 		Self::Lens,
 	];
@@ -61,6 +66,7 @@ impl Slot {
 			Self::Widget => "statusbar.widget",
 			Self::Popover => "statusbar.popover",
 			Self::Modal => "overlay.modal",
+			Self::Panel => "overlay.panel",
 			Self::Menu => "context.menu",
 			Self::Lens => "inline.lens",
 		}
@@ -80,7 +86,7 @@ impl Slot {
 
 	/// Whether a mount in this slot floats in the window's top layer.
 	pub const fn floats(self) -> bool {
-		matches!(self, Self::Popover | Self::Modal | Self::Menu)
+		matches!(self, Self::Popover | Self::Modal | Self::Panel | Self::Menu)
 	}
 }
 
@@ -150,5 +156,6 @@ mod tests {
 			assert_eq!(json, serde_json::Value::from(slot.name()));
 		}
 		assert_eq!(Slot::parse("sidebar"), None);
+		assert!(Slot::Panel.floats() && !Slot::Panel.pane_scoped());
 	}
 }

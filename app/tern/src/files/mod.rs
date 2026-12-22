@@ -29,7 +29,7 @@ mod journal;
 #[cfg(native)]
 pub(crate) mod lsp;
 #[cfg(all(test, native))]
-mod tests;
+pub(crate) mod tests;
 pub mod wire;
 
 /// Whether a viewer can consume the hub's decoded rope rather than the file's

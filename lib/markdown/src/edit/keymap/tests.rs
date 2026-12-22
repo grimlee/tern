@@ -60,7 +60,8 @@ fn type_text(s: &EditorState, text: &str) -> EditorState {
 	for ch in text.chars() {
 		let t = ch.to_string();
 		let (from, to) = (s.selection.from(), s.selection.to());
-		s = if let Some(run) = rules::handle_text_input(&s, from, to, &t) {
+		s = if let Some(run) = rules::handle_text_input(&s, from, to, &t, rules::MathInput::default())
+		{
 			let after = run.typed.map_or_else(|| s.clone(), |typed| s.apply(typed));
 			after.apply(run.rule)
 		} else {

@@ -15,12 +15,12 @@ use stencil_i18n::tr;
 use stencil_kit::rail::{self, Drag, Hit, Mark, Tone};
 use stencil_ui::{Document, Event, NodeId, PointerButton, ScrollBehavior};
 
-use super::{
-	Diff,
-	model::{self, Band},
-	nodes, surface, surface_mut,
+use super::{Diff, nodes, surface, surface_mut};
+use crate::view::{
+	Tern,
+	diff::model::{self, Band},
+	git,
 };
-use crate::view::{Tern, git};
 
 /// What the rail's change bands stand for (its painter holds the rest).
 #[derive(Default)]

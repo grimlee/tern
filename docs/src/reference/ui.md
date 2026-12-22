@@ -460,7 +460,7 @@ tern.ui.list({
 | Builder | Signature | Output |
 | --- | --- | --- |
 | `code` | `(text: string, lang: string?, start: number?) -> Node` | `{k = "code", p = {text, lang?, start?, numbers?}}`: highlighted code in `lang` (a file extension or language name); with `start`, line numbers show from it |
-| `diff` | `(text: string, path: string?) -> Node` | `{k = "diff", p = {text, path?}}`: a unified diff, `path` picking the grammar |
+| `diff` | `(text: string, path: string?) -> Node` | `{k = "diff", p = {text, path?}}`: a unified diff, `path` picking the grammar; `p.actions = {line = "name"}` makes its lines clickable (see [`diff`](../elements/text.md#diff)) |
 | `md` | `(text: string, opts: MdOpts?) -> Node` | `{k = "md", p = {text, cwd?, run?, icons?, head?}}`: Markdown; `opts` set the text's folder, which its relative images, path links and path spans resolve against and its code blocks' Run runs in (`cwd`, `~` and relative paths resolved against the pane's folder), turn Run off (`run = false`), draw icon heads (`icons = true`) and keep heads shown (`head = "always"`); see [`md`](../elements/text.md#md) |
 | `ansi` | `(text: string) -> Node` | `{k = "ansi", p = {text}}`: a mini terminal rendering ANSI escape sequences |
 

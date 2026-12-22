@@ -19,219 +19,219 @@
 
 @scope (html.tn-touch) {
 	:scope {
-	#tn-ph-keys {
-		position: fixed;
-		z-index: 30;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		height: var(--ek-bar);
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 4px;
-		padding: 2px 3px;
-		background: var(--bg-2);
-		box-shadow: 0 -1px 0 var(--l2);
-		&[hidden] {
-			display: none;
+		#tn-ph-keys {
+			position: fixed;
+			z-index: 30;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			height: var(--ek-bar);
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			gap: 4px;
+			padding: 2px 3px;
+			background: var(--bg-2);
+			box-shadow: 0 -1px 0 var(--l2);
+			&[hidden] {
+				display: none;
+			}
 		}
-	}
-	.ek-main,
-	.ek-mine {
-		width: max-content;
-		max-width: 100%;
-		height: 44px;
-		flex: none;
-		display: flex;
-		gap: 1px;
-		min-width: 0;
-		overflow-x: auto;
-		scrollbar-width: none;
-		touch-action: pan-x;
-		&[hidden] {
-			display: none;
+		.ek-main,
+		.ek-mine {
+			width: max-content;
+			max-width: 100%;
+			height: 44px;
+			flex: none;
+			display: flex;
+			gap: 1px;
+			min-width: 0;
+			overflow-x: auto;
+			scrollbar-width: none;
+			touch-action: pan-x;
+			&[hidden] {
+				display: none;
+			}
 		}
-	}
-	.ek-main > .ek-k {
-		width: 52px;
-		min-width: 44px;
-		flex: 0 1 52px;
-		touch-action: pan-x;
-		&[hidden] {
-			display: none;
+		.ek-main > .ek-k {
+			width: 52px;
+			min-width: 44px;
+			flex: 0 1 52px;
+			touch-action: pan-x;
+			&[hidden] {
+				display: none;
+			}
+			.ico {
+				width: 18px;
+				height: 18px;
+			}
 		}
-		.ico {
-			width: 18px;
-			height: 18px;
+		.ek-k.ek-u {
+			flex: 1 0 auto;
+			min-width: 47px;
+			padding: 0 10px;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			white-space: nowrap;
+			font-size: 13px;
 		}
-	}
-	.ek-k.ek-u {
-		flex: 1 0 auto;
-		min-width: 47px;
-		padding: 0 10px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		white-space: nowrap;
-		font-size: 13px;
-	}
 
-	/* ---------- a cap */
-	.ek-k {
-		position: relative;
-		min-width: 0;
-		border-radius: 8px;
-		background-color: var(--fill-2);
-		color: var(--t1);
-		font: 500 15px/1 var(--sans);
-		&.tp-press {
-			transition:
-				background-image 0.2s var(--out),
-				transform 0.2s var(--out);
+		/* ---------- a cap */
+		.ek-k {
+			position: relative;
+			min-width: 0;
+			border-radius: 8px;
+			background-color: var(--fill-2);
+			color: var(--t1);
+			font: 500 15px/1 var(--sans);
+			&.tp-press {
+				transition:
+					background-image 0.2s var(--out),
+					transform 0.2s var(--out);
+			}
+			&.ek-alt[aria-pressed='true'] {
+				color: var(--accent-ink);
+				background-color: var(--accent-tint-strong);
+			}
 		}
-		&.ek-alt[aria-pressed='true'] {
-			color: var(--accent-ink);
-			background-color: var(--accent-tint-strong);
-		}
-	}
-	.ek-l,
-	.ek-f,
-	.ek-c {
-		position: absolute;
-		inset: 0;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-	}
-	.ek-l,
-	.ek-c {
-		transition: opacity 150ms var(--out);
-	}
-	/* the corner glyph: History's clock on ↑ at a prompt */
-	.ek-g {
-		position: absolute;
-		top: 4px;
-		right: 5px;
-		width: 11px;
-		height: 11px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		font: 500 11px/1 var(--sans);
-		color: var(--t4);
-		transition: opacity 0.2s var(--ease);
-		svg {
-			width: 11px;
-			height: 11px;
-		}
-	}
-	#tn-ph-keys.ek-full .ek-g {
-		opacity: 0;
-	}
-	/* what a swipe up on an arrow presses, named small in its top-left
-	   corner (clear of ↑'s History clock) */
-	.ek-s {
-		position: absolute;
-		top: 4px;
-		left: 5px;
-		font: 500 9px/1 var(--sans);
-		color: var(--t4);
-	}
-
-	/* ---------- the chords ctrl makes of the other caps */
-	.ek-c {
-		flex-direction: column;
-		gap: 3px;
-		opacity: 0;
-	}
-	.ek-cc {
-		font: 500 14px/1 var(--sans);
-		color: var(--t1);
-	}
-	.ek-cn {
-		font: 500 11px/1 var(--sans);
-		color: var(--t3);
-	}
-	#tn-ph-keys.ek-chords {
-		.ek-k:not(.ek-ctl) .ek-l {
-			opacity: 0;
-		}
+		.ek-l,
+		.ek-f,
 		.ek-c {
-			opacity: 1;
-		}
-		/* a cap with no chord in a chat's layer keeps its face */
-		.ek-k.ek-nc .ek-l {
-			opacity: 1;
-		}
-		.ek-k.ek-nc .ek-c {
-			opacity: 0;
-		}
-	}
-	/* ---------- ctrl: latched, it fills with the accent and underlines;
-	   locked, it shows the lock */
-	.ek-ctl {
-		&::before {
-			content: '';
 			position: absolute;
 			inset: 0;
-			border-radius: inherit;
-			background: var(--accent-tint-strong);
-			box-shadow: inset 0 0 0 1px var(--accent-ring);
+			display: flex;
+			align-items: center;
+			justify-content: center;
+		}
+		.ek-l,
+		.ek-c {
+			transition: opacity 150ms var(--out);
+		}
+		/* the corner glyph: History's clock on ↑ at a prompt */
+		.ek-g {
+			position: absolute;
+			top: 4px;
+			right: 5px;
+			width: 11px;
+			height: 11px;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			font: 500 11px/1 var(--sans);
+			color: var(--t4);
+			transition: opacity 0.2s var(--ease);
+			svg {
+				width: 11px;
+				height: 11px;
+			}
+		}
+		#tn-ph-keys.ek-full .ek-g {
 			opacity: 0;
-			transform: scale(0.86);
+		}
+		/* what a swipe up on an arrow presses, named small in its top-left
+	   corner (clear of ↑'s History clock) */
+		.ek-s {
+			position: absolute;
+			top: 4px;
+			left: 5px;
+			font: 500 9px/1 var(--sans);
+			color: var(--t4);
+		}
+
+		/* ---------- the chords ctrl makes of the other caps */
+		.ek-c {
+			flex-direction: column;
+			gap: 3px;
+			opacity: 0;
+		}
+		.ek-cc {
+			font: 500 14px/1 var(--sans);
+			color: var(--t1);
+		}
+		.ek-cn {
+			font: 500 11px/1 var(--sans);
+			color: var(--t3);
+		}
+		#tn-ph-keys.ek-chords {
+			.ek-k:not(.ek-ctl) .ek-l {
+				opacity: 0;
+			}
+			.ek-c {
+				opacity: 1;
+			}
+			/* a cap with no chord in a chat's layer keeps its face */
+			.ek-k.ek-nc .ek-l {
+				opacity: 1;
+			}
+			.ek-k.ek-nc .ek-c {
+				opacity: 0;
+			}
+		}
+		/* ---------- ctrl: latched, it fills with the accent and underlines;
+	   locked, it shows the lock */
+		.ek-ctl {
+			&::before {
+				content: '';
+				position: absolute;
+				inset: 0;
+				border-radius: inherit;
+				background: var(--accent-tint-strong);
+				box-shadow: inset 0 0 0 1px var(--accent-ring);
+				opacity: 0;
+				transform: scale(0.86);
+				transition:
+					opacity 0.15s var(--out),
+					transform 0.5s spring(500ms, 0.15);
+			}
+			&::after {
+				content: '';
+				position: absolute;
+				left: calc(50% - 9px);
+				bottom: 6px;
+				width: 18px;
+				height: 2px;
+				border-radius: 1px;
+				background: var(--accent-ink);
+				opacity: 0;
+				transition: opacity 0.15s var(--out);
+			}
+			.ek-f {
+				transition: color 0.15s var(--out);
+			}
+			&[aria-pressed='true'] {
+				&::before {
+					opacity: 1;
+					transform: none;
+				}
+				&::after {
+					opacity: 1;
+				}
+				.ek-f {
+					color: var(--accent-ink);
+				}
+			}
+		}
+		.ek-lock {
+			position: absolute;
+			top: 4px;
+			right: 5px;
+			width: 11px;
+			height: 11px;
+			color: var(--accent-ink);
+			opacity: 0;
+			transform: scale(0.5);
 			transition:
 				opacity 0.15s var(--out),
 				transform 0.5s spring(500ms, 0.15);
-		}
-		&::after {
-			content: '';
-			position: absolute;
-			left: calc(50% - 9px);
-			bottom: 6px;
-			width: 18px;
-			height: 2px;
-			border-radius: 1px;
-			background: var(--accent-ink);
-			opacity: 0;
-			transition: opacity 0.15s var(--out);
-		}
-		.ek-f {
-			transition: color 0.15s var(--out);
-		}
-		&[aria-pressed='true'] {
-			&::before {
-				opacity: 1;
-				transform: none;
-			}
-			&::after {
-				opacity: 1;
-			}
-			.ek-f {
-				color: var(--accent-ink);
+			svg {
+				width: 11px;
+				height: 11px;
 			}
 		}
-	}
-	.ek-lock {
-		position: absolute;
-		top: 4px;
-		right: 5px;
-		width: 11px;
-		height: 11px;
-		color: var(--accent-ink);
-		opacity: 0;
-		transform: scale(0.5);
-		transition:
-			opacity 0.15s var(--out),
-			transform 0.5s spring(500ms, 0.15);
-		svg {
-			width: 11px;
-			height: 11px;
+		.ek-ctl.ek-locked .ek-lock {
+			opacity: 1;
+			transform: none;
 		}
-	}
-	.ek-ctl.ek-locked .ek-lock {
-		opacity: 1;
-		transform: none;
-	}
 	}
 }

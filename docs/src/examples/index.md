@@ -1,7 +1,7 @@
 # Example Plugins
 
 Eight complete plugins ship in [the SDK](../index.md#the-sdk) under
-[`plugins/examples/`](https://github.com/stencil-hq/tern-sdk/tree/main/plugins/examples).
+[`plugins/examples/`](https://github.com/stencil-hq/tern/tree/main/sdk/plugins/examples).
 Each one solves a real problem end to end and is written against the
 current API, so it doubles as a reference for how the pieces fit together.
 Every page explains the design decisions and then includes the full
@@ -40,15 +40,16 @@ Each example is a plugin folder with a `plugin.toml`, its Luau files and a
 `README.md`. Install a copy straight from [the SDK](../index.md#the-sdk):
 
 ```sh
-tern plugin install github.com/stencil-hq/tern-sdk/plugins/examples/jsonx
+tern plugin install github.com/stencil-hq/tern/sdk/plugins/examples/jsonx
 ```
 
 or clone the SDK and link the folder, so Tern reloads the plugin every time
 you save a file in it:
 
 ```sh
-git clone https://github.com/stencil-hq/tern-sdk
-tern plugin link tern-sdk/plugins/examples/jsonx
+git clone --depth 1 --filter=blob:none --sparse https://github.com/stencil-hq/tern
+git -C tern sparse-checkout set sdk
+tern plugin link tern/sdk/plugins/examples/jsonx
 ```
 
 `tern plugin list` shows whether it loaded, and `tern plugin unlink jsonx`

@@ -121,10 +121,10 @@ impl Document {
 			let Some(n) = self.nodes.get(node) else {
 				continue;
 			};
-			if n.anim.effects.iter().all(|e| e.canceled) || !self.is_attached(node) {
+			if n.anim.effects().iter().all(|e| e.canceled) || !self.is_attached(node) {
 				continue;
 			}
-			let live = n.anim.effects.iter().filter(|e| !e.canceled);
+			let live = n.anim.effects().iter().filter(|e| !e.canceled);
 			out.extend(live.map(|e| info(e, node, now)));
 		}
 		out.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.id.cmp(&b.id)));
@@ -156,12 +156,14 @@ impl Document {
 			let Some(at) = self
 				.nodes
 				.get(node)
-				.and_then(|n| n.anim.effects.iter().position(|e| e.id == id.0))
+				.and_then(|n| n.anim.effects().iter().position(|e| e.id == id.0))
 			else {
 				self.anim.waapi.remove(&id);
 				continue;
 			};
-			let effects = &mut self.nodes[node].anim.effects;
+			let Some(effects) = self.nodes[node].anim.held_effects() else {
+				continue;
+			};
 			let effect = &mut effects[at];
 			match control {
 				AnimControl::Pause => take_control(effect, now).pause(now),
@@ -201,7 +203,7 @@ impl Document {
 		if control == AnimControl::Cancel {
 			return None;
 		}
-		let effects = &mut self.nodes.get_mut(node)?.anim.effects;
+		let effects = &mut self.nodes.get_mut(node)?.anim.play_mut().effects;
 		effects.push(effect);
 		effects.sort_by_key(Effect::order);
 		Some(node)
@@ -216,7 +218,7 @@ impl Document {
 			self
 				.nodes
 				.get(node)
-				.is_some_and(|n| n.anim.effects.iter().any(|e| e.id == id.0))
+				.is_some_and(|n| n.anim.effects().iter().any(|e| e.id == id.0))
 		})
 	}
 
@@ -237,7 +239,7 @@ impl Document {
 			};
 			for e in n
 				.anim
-				.effects
+				.effects()
 				.iter()
 				.filter(|e| !matches!(e.kind, Kind::Waapi))
 			{

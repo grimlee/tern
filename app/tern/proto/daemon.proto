@@ -882,15 +882,19 @@ message Request {
   // The hosts this machine saved and shares with the devices that connect
   // to it (level 54), answered by `Reply.SharedHosts`. Windows only.
   message SharedHosts {}
-  // A click on a button of a plugin's widget card (level 59): to the
-  // plugin's host half, whose `widget_action` hooks hear the widget's id,
-  // the row's and the button's (fire-and-forget). Windows only; a window
-  // sends it only to daemons at level 59 or later.
+  // A click on a button of a plugin's widget card (level 59), or the value
+  // its slider was let go at (`value`, level 89): to the plugin's host
+  // half, whose `widget_action` hooks hear the widget's id, the row's, the
+  // button's (`change` for a slider) and the value (fire-and-forget).
+  // Windows only; a window sends it only to daemons at level 59 or later,
+  // and a slider's only to those at level 89 or later (an older one would
+  // drop `value`).
   message WidgetAction {
     string plugin = 1;
     string widget = 2;
     string row = 3;
     string act = 4;
+    optional double value = 5;
   }
   // A message from a plugin's window half to its host half here (level
   // 85, `cx.hosts:send`): `data` is JSON, answered by
@@ -1193,6 +1197,8 @@ message ClientInfo {
   // The window key it shows or scripts (empty: the first window), what
   // `--window` takes; unset from daemons before it was told.
   optional string window = 5;
+  // Whether the connection can take relayed control lines at inspection.
+  bool controls = 6;
 }
 
 // One pane in an inspection.

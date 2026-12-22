@@ -14,367 +14,367 @@
    and scales them in; the pickers on this card keep their own arrival, picker.css) */
 @scope (#pal, #pick, #thm) {
 	:scope#pal.tn-pal {
-	z-index: 95;
-	/* open only: Esc's exit (.closing, below) must win */
-	html:not(.tn-phone) &:not(.closing) {
-		animation: none;
-		> .tn-cmdk {
+		z-index: 95;
+		/* open only: Esc's exit (.closing, below) must win */
+		html:not(.tn-phone) &:not(.closing) {
 			animation: none;
+			> .tn-cmdk {
+				animation: none;
+			}
 		}
 	}
-}
-/* the card (the palette's and the pickers') floats on the modal step of the shadow ladder
+	/* the card (the palette's and the pickers') floats on the modal step of the shadow ladder
    (themes.css): lifted the same way in both themes, no wide haze around it in the light. It
    takes the modal family's 16px corner, the same as dialogs and Settings */
-.cmdk.tn-cmdk {
-	--leave: var(--leave-modal);
-	border-radius: 16px;
-	box-shadow: var(--modal-shadow);
-	/* over busy panes it casts the ladder's busy step (themes.css) */
-	-stencil-backdrop-sense: auto;
-	&:-stencil-backdrop-busy {
-		box-shadow: var(--modal-shadow-busy);
+	.cmdk.tn-cmdk {
+		--leave: var(--leave-modal);
+		border-radius: 16px;
+		box-shadow: var(--modal-shadow);
+		/* over busy panes it casts the ladder's busy step (themes.css) */
+		-stencil-backdrop-sense: auto;
+		&:-stencil-backdrop-busy {
+			box-shadow: var(--modal-shadow-busy);
+		}
 	}
-}
-/* closing, the card fades and softens while its glass dematerializes (motion::leave keeps it drawn for
+	/* closing, the card fades and softens while its glass dematerializes (motion::leave keeps it drawn for
    --leave); the dock's island exit (dock.css) outranks it */
 	:scope.closing > .cmdk.tn-cmdk {
-	animation: tnModalOut var(--leave) var(--ease) both;
-}
-@keyframes tnModalOut {
-	to {
-		opacity: 0;
-		filter: blur(2px);
-		backdrop-filter: none;
-		/* `scale`, not `transform`: the card's own transform centres it (translateX(-50%)); an exit never travels */
-		scale: 0.985;
+		animation: tnModalOut var(--leave) var(--ease) both;
 	}
-}
-@keyframes tnPopOut {
-	to {
-		opacity: 0;
-		filter: blur(2px);
-		backdrop-filter: none;
+	@keyframes tnModalOut {
+		to {
+			opacity: 0;
+			filter: blur(2px);
+			backdrop-filter: none;
+			/* `scale`, not `transform`: the card's own transform centres it (translateX(-50%)); an exit never travels */
+			scale: 0.985;
+		}
 	}
-}
-/* glass arrives by materializing, never by fading the card: the glass (and a solid layout's fill) forms
+	@keyframes tnPopOut {
+		to {
+			opacity: 0;
+			filter: blur(2px);
+			backdrop-filter: none;
+		}
+	}
+	/* glass arrives by materializing, never by fading the card: the glass (and a solid layout's fill) forms
    from nothing while the card stays opaque, and its content fades in a beat later (tnFaceIn on the children) */
-@keyframes tnGlassIn {
-	from {
-		background-color: transparent;
-		backdrop-filter: none;
-		transform: scale(0.98) translateY(-3px);
-	}
-}
-@keyframes tnFaceIn {
-	from {
-		opacity: 0;
-	}
-}
-.tn-cmdk {
-	top: 12vh;
-	width: min(640px, calc(100vw - 48px));
-	zoom: var(--tn-zoom, 1);
-	.ck-top {
-		height: 54px;
-		gap: 12px;
-		> .ico {
-			width: 17px;
-			height: 17px;
-		}
-		input {
-			font-size: 15px;
-		}
-		.kbd {
-			flex: none;
+	@keyframes tnGlassIn {
+		from {
+			background-color: transparent;
+			backdrop-filter: none;
+			transform: scale(0.98) translateY(-3px);
 		}
 	}
-}
-/* the list also stops where the zoomed card would leave the window: 88vh under its 12vh top less the zoomed
+	@keyframes tnFaceIn {
+		from {
+			opacity: 0;
+		}
+	}
+	.tn-cmdk {
+		top: 12vh;
+		width: min(640px, calc(100vw - 48px));
+		zoom: var(--tn-zoom, 1);
+		.ck-top {
+			height: 54px;
+			gap: 12px;
+			> .ico {
+				width: 17px;
+				height: 17px;
+			}
+			input {
+				font-size: 15px;
+			}
+			.kbd {
+				flex: none;
+			}
+		}
+	}
+	/* the list also stops where the zoomed card would leave the window: 88vh under its 12vh top less the zoomed
    chrome (127px: field, scopes, footer) and a margin that grows with the zoom; never binding at the default
    size in a window Tern allows (≥ 440px) */
-.tn-pl-list {
-	max-height: min(460px, 58vh, calc(88vh - 151px + 24px / var(--tn-zoom, 1)));
-	padding: 4px 8px 8px;
-	/* rows concentric with the card: 16 less the list's 8 */
-	.ck-item {
-		border-radius: 8px;
-	}
-}
-/* a long list ends in a fade over the footer's hairline, not a row cut mid-height; the last row
-   comes to rest with its text clear of the fade, and the arrow keys scroll a row clear of it */
-:where(html:not(.tn-phone)) .tn-cmdk .ck-list {
-	padding-bottom: 16px;
-	scroll-padding-bottom: 24px;
-	mask-image: linear-gradient(#000 calc(100% - 24px), transparent);
-}
-/* an icon lead is a bare glyph in tertiary ink, no tile (low specificity: app icons and avatars
-   below keep their own) */
-:where(.tn-cmdk) .ck-ic {
-	color: var(--t3);
-	background: none;
-	box-shadow: none;
-}
-/* the selection is the house plate alone (--row-cur, ink over the glass: themes.css), no edge bar
-   bending around the row's corners; a matched letter is accent ink, never a weight or a box */
-.tn-cmdk mark {
-	background: none;
-	font-weight: inherit;
-	color: var(--accent-ink);
-}
-.tn-pl-item {
-	height: 40px;
-	gap: 11px;
-	padding: 0 10px 0 8px;
-	/* one lead column the app icons and avatars fill and glyphs center in (the theme's 16px glyph
-	   slot would let a tile spill down into the label), so every row's text starts in line */
-	.ck-ic {
-		width: 26px;
-		height: 26px;
-		> .ico {
-			width: 14px;
-			height: 14px;
+	.tn-pl-list {
+		max-height: min(460px, 58vh, calc(88vh - 151px + 24px / var(--tn-zoom, 1)));
+		padding: 4px 8px 8px;
+		/* rows concentric with the card: 16 less the list's 8 */
+		.ck-item {
+			border-radius: 8px;
 		}
 	}
-	&[aria-selected='true'] .ck-ic {
-		color: var(--t1);
+	/* a long list ends in a fade over the footer's hairline, not a row cut mid-height; the last row
+   comes to rest with its text clear of the fade, and the arrow keys scroll a row clear of it */
+	:where(html:not(.tn-phone)) .tn-cmdk .ck-list {
+		padding-bottom: 16px;
+		scroll-padding-bottom: 24px;
+		mask-image: linear-gradient(#000 calc(100% - 24px), transparent);
 	}
-	/* a pane's app icon stands on its own, filling the slot */
-	.ck-ic.deck,
-	&[aria-selected='true'] .ck-ic.deck {
+	/* an icon lead is a bare glyph in tertiary ink, no tile (low specificity: app icons and avatars
+   below keep their own) */
+	:where(.tn-cmdk) .ck-ic {
+		color: var(--t3);
 		background: none;
 		box-shadow: none;
-		.tn-dk {
-			--dk: 32px;
-			margin: -3px;
-		}
 	}
-	.ck-label {
-		font-size: 13px;
-	}
-	.ck-sub {
-		font-size: 12px;
-	}
-}
-/* a session row's state chips (palette.rs space_state), after its tab count */
-.tn-pl-st {
-	margin-left: 10px;
-}
-/* a pane with an unseen alert: a dot after its title, in the attention color */
-.tn-pl-dot {
-	display: inline-block;
-	width: 7px;
-	height: 7px;
-	margin: 0 0 1px 7px;
-	border-radius: 50%;
-	background: var(--ink-pen);
-	box-shadow: 0 0 0 2px rgb(from var(--ink-pen) r g b/18%);
-	vertical-align: middle;
-}
-.tn-pl-item.danger {
-	.ck-ic {
-		color: var(--bad-ink);
-	}
-	&[aria-selected='true'] {
-		background: var(--bad-tint);
-		.ck-label {
-			color: var(--bad-ink);
-		}
-	}
-}
-/* a session row's rename and close buttons and a remote host row's Disconnect (palette.rs
-   space_buttons, host_buttons): out of sight until the row is selected, by the pointer or the keys */
-.tn-pl-acts {
-	flex: none;
-	display: flex;
-	gap: 2px;
-	margin-right: -4px;
-	opacity: 0;
-	transition: opacity 0.15s var(--ease);
-	.icon-btn {
-		width: 26px;
-		height: 26px;
-		border-radius: 7px;
-		color: var(--t3);
-		.ico {
-			width: 13px;
-			height: 13px;
-		}
-		&:hover {
-			background: var(--fill-3);
-			color: var(--t1);
-		}
-		&.danger:hover {
-			background: var(--bad-tint);
-			color: var(--bad-ink);
-		}
-	}
-}
-/* shown on the frame the row is selected (the arrow keys move it), eased away after */
-.tn-pl-item[aria-selected='true'] .tn-pl-acts,
-.tn-pl-item:hover .tn-pl-acts {
-	opacity: 1;
-	transition: none;
-}
-/* the scope pills (sessions.css): Tab and the arrows move the tinted one with no fade trailing
-   behind it; under the pointer a pill tints at once and eases out */
-.tn-cmdk .tn-pl-scope {
-	transition: none;
-}
-.tn-cmdk .tn-pl-scopes:hover .tn-pl-scope {
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease);
-	&:hover,
-	&[aria-selected='true'] {
-		transition: none;
-	}
-}
-.tn-keys,
-.tn-pl-item > .ck-hint {
-	flex: none;
-	display: inline-flex;
-	.kbd {
-		min-width: 18px;
-		height: 18px;
-		padding: 0 4px;
-		font-size: var(--fs-cap, 11px);
-		color: var(--t3);
-	}
-}
-.ck-item[aria-selected='true'] .tn-keys .kbd,
-.tn-pl-item[aria-selected='true'] > .ck-hint .kbd {
-	color: var(--t2);
-	background: var(--bg-4);
-}
-.tn-pl-empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 4px;
-	padding: 38px 16px 34px;
-}
-.tn-pl-empty-ic {
-	width: 42px;
-	height: 42px;
-	margin-bottom: 8px;
-	border-radius: 50%;
-	display: grid;
-	place-items: center;
-	color: var(--t3);
-	background: radial-gradient(circle, var(--l1), transparent 72%);
-	box-shadow:
-		0 0 0 1px var(--l2),
-		0 0 0 7px var(--l1);
-}
-.tn-pl-empty-t {
-	font-size: 14px;
-	font-weight: 500;
-	color: var(--t1);
-}
-.tn-pl-empty-s {
-	font-size: 13px;
-	color: var(--t3);
-}
-.tn-cmdk .ck-foot {
-	height: 40px;
-}
-/* the Sessions scope's footer names the switcher's chord (palette.rs
-   set_hint): one more legend entry, the keycaps a touch brighter */
-.ck-foot .tn-pl-hint[hidden] {
-	display: none;
-}
-.tn-pl-hint .kbd {
-	color: var(--t2);
-}
-/* the Panes and Running scopes' Running only switch (palette.rs footer): a
-   quiet text toggle, accent ink and a check while on */
-.tn-pl-run {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	height: var(--ctl-h-sm);
-	margin-inline: -8px;
-	padding: 0 8px;
-	border-radius: var(--ctl-r-sm);
-	font: inherit;
-	color: var(--t3);
-	transition:
-		background-color 0.15s var(--ease),
-		color 0.15s var(--ease);
-	&:hover {
-		color: var(--t2);
-		background: var(--fill-2);
-		transition: none;
-	}
-	&:active {
-		background: var(--fill-3);
-	}
-	&.on {
+	/* the selection is the house plate alone (--row-cur, ink over the glass: themes.css), no edge bar
+   bending around the row's corners; a matched letter is accent ink, never a weight or a box */
+	.tn-cmdk mark {
+		background: none;
+		font-weight: inherit;
 		color: var(--accent-ink);
 	}
-	.ico {
-		width: 12px;
-		height: 12px;
+	.tn-pl-item {
+		height: 40px;
+		gap: 11px;
+		padding: 0 10px 0 8px;
+		/* one lead column the app icons and avatars fill and glyphs center in (the theme's 16px glyph
+	   slot would let a tile spill down into the label), so every row's text starts in line */
+		.ck-ic {
+			width: 26px;
+			height: 26px;
+			> .ico {
+				width: 14px;
+				height: 14px;
+			}
+		}
+		&[aria-selected='true'] .ck-ic {
+			color: var(--t1);
+		}
+		/* a pane's app icon stands on its own, filling the slot */
+		.ck-ic.deck,
+		&[aria-selected='true'] .ck-ic.deck {
+			background: none;
+			box-shadow: none;
+			.tn-dk {
+				--dk: 32px;
+				margin: -3px;
+			}
+		}
+		.ck-label {
+			font-size: 13px;
+		}
+		.ck-sub {
+			font-size: 12px;
+		}
 	}
-}
-/* the git scopes' tabs show only in a repository (palette.rs set_scope) */
-.tn-pl-scope[hidden] {
-	display: none;
-}
-/* git rows (view/git/palette.rs): a group's "+N more" (a link to its
-   scope), the trailing text hint, a change-kind pill or an avatar for the
-   icon tile */
-.tn-pl-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-}
-.tn-pl-more {
-	display: inline-flex;
-	align-items: center;
-	gap: 2px;
-	height: 20px;
-	padding: 0 6px;
-	border: 0;
-	border-radius: 6px;
-	background: none;
-	font: 11px var(--sans);
-	color: var(--t4);
-	&.link {
-		color: var(--t3);
+	/* a session row's state chips (palette.rs space_state), after its tab count */
+	.tn-pl-st {
+		margin-left: 10px;
+	}
+	/* a pane with an unseen alert: a dot after its title, in the attention color */
+	.tn-pl-dot {
+		display: inline-block;
+		width: 7px;
+		height: 7px;
+		margin: 0 0 1px 7px;
+		border-radius: 50%;
+		background: var(--ink-pen);
+		box-shadow: 0 0 0 2px rgb(from var(--ink-pen) r g b/18%);
+		vertical-align: middle;
+	}
+	.tn-pl-item.danger {
+		.ck-ic {
+			color: var(--bad-ink);
+		}
+		&[aria-selected='true'] {
+			background: var(--bad-tint);
+			.ck-label {
+				color: var(--bad-ink);
+			}
+		}
+	}
+	/* a session row's rename and close buttons and a remote host row's Disconnect (palette.rs
+   space_buttons, host_buttons): out of sight until the row is selected, by the pointer or the keys */
+	.tn-pl-acts {
+		flex: none;
+		display: flex;
+		gap: 2px;
+		margin-right: -4px;
+		opacity: 0;
+		transition: opacity 0.15s var(--ease);
+		.icon-btn {
+			width: 26px;
+			height: 26px;
+			border-radius: 7px;
+			color: var(--t3);
+			.ico {
+				width: 13px;
+				height: 13px;
+			}
+			&:hover {
+				background: var(--fill-3);
+				color: var(--t1);
+			}
+			&.danger:hover {
+				background: var(--bad-tint);
+				color: var(--bad-ink);
+			}
+		}
+	}
+	/* shown on the frame the row is selected (the arrow keys move it), eased away after */
+	.tn-pl-item[aria-selected='true'] .tn-pl-acts,
+	.tn-pl-item:hover .tn-pl-acts {
+		opacity: 1;
+		transition: none;
+	}
+	/* the scope pills (sessions.css): Tab and the arrows move the tinted one with no fade trailing
+   behind it; under the pointer a pill tints at once and eases out */
+	.tn-cmdk .tn-pl-scope {
+		transition: none;
+	}
+	.tn-cmdk .tn-pl-scopes:hover .tn-pl-scope {
 		transition:
 			background 0.15s var(--ease),
 			color 0.15s var(--ease);
-		&:hover {
-			color: var(--accent-ink);
-			background: var(--accent-tint);
+		&:hover,
+		&[aria-selected='true'] {
 			transition: none;
 		}
 	}
-	.ico {
-		width: 11px;
-		height: 11px;
+	.tn-keys,
+	.tn-pl-item > .ck-hint {
+		flex: none;
+		display: inline-flex;
+		.kbd {
+			min-width: 18px;
+			height: 18px;
+			padding: 0 4px;
+			font-size: var(--fs-cap, 11px);
+			color: var(--t3);
+		}
 	}
-}
-.tn-pl-item .ck-hint {
-	flex: none;
-	white-space: nowrap;
-	font-size: 12px;
-	color: var(--t3);
-}
-.tn-pl-avatar,
-.tn-pl-item .ck-ic.tn-pl-avatar {
-	background: none;
-	box-shadow: none;
-	.av-img {
-		width: 22px;
-		height: 22px;
-		font-size: 10px;
-		box-shadow: 0 0 0 1px var(--l2);
+	.ck-item[aria-selected='true'] .tn-keys .kbd,
+	.tn-pl-item[aria-selected='true'] > .ck-hint .kbd {
+		color: var(--t2);
+		background: var(--bg-4);
 	}
-}
+	.tn-pl-empty {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 4px;
+		padding: 38px 16px 34px;
+	}
+	.tn-pl-empty-ic {
+		width: 42px;
+		height: 42px;
+		margin-bottom: 8px;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		color: var(--t3);
+		background: radial-gradient(circle, var(--l1), transparent 72%);
+		box-shadow:
+			0 0 0 1px var(--l2),
+			0 0 0 7px var(--l1);
+	}
+	.tn-pl-empty-t {
+		font-size: 14px;
+		font-weight: 500;
+		color: var(--t1);
+	}
+	.tn-pl-empty-s {
+		font-size: 13px;
+		color: var(--t3);
+	}
+	.tn-cmdk .ck-foot {
+		height: 40px;
+	}
+	/* the Sessions scope's footer names the switcher's chord (palette.rs
+   set_hint): one more legend entry, the keycaps a touch brighter */
+	.ck-foot .tn-pl-hint[hidden] {
+		display: none;
+	}
+	.tn-pl-hint .kbd {
+		color: var(--t2);
+	}
+	/* the Panes and Running scopes' Running only switch (palette.rs footer): a
+   quiet text toggle, accent ink and a check while on */
+	.tn-pl-run {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		height: var(--ctl-h-sm);
+		margin-inline: -8px;
+		padding: 0 8px;
+		border-radius: var(--ctl-r-sm);
+		font: inherit;
+		color: var(--t3);
+		transition:
+			background-color 0.15s var(--ease),
+			color 0.15s var(--ease);
+		&:hover {
+			color: var(--t2);
+			background: var(--fill-2);
+			transition: none;
+		}
+		&:active {
+			background: var(--fill-3);
+		}
+		&.on {
+			color: var(--accent-ink);
+		}
+		.ico {
+			width: 12px;
+			height: 12px;
+		}
+	}
+	/* the git scopes' tabs show only in a repository (palette.rs set_scope) */
+	.tn-pl-scope[hidden] {
+		display: none;
+	}
+	/* git rows (view/git/palette.rs): a group's "+N more" (a link to its
+   scope), the trailing text hint, a change-kind pill or an avatar for the
+   icon tile */
+	.tn-pl-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+	.tn-pl-more {
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+		height: 20px;
+		padding: 0 6px;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+		font: 11px var(--sans);
+		color: var(--t4);
+		&.link {
+			color: var(--t3);
+			transition:
+				background 0.15s var(--ease),
+				color 0.15s var(--ease);
+			&:hover {
+				color: var(--accent-ink);
+				background: var(--accent-tint);
+				transition: none;
+			}
+		}
+		.ico {
+			width: 11px;
+			height: 11px;
+		}
+	}
+	.tn-pl-item .ck-hint {
+		flex: none;
+		white-space: nowrap;
+		font-size: 12px;
+		color: var(--t3);
+	}
+	.tn-pl-avatar,
+	.tn-pl-item .ck-ic.tn-pl-avatar {
+		background: none;
+		box-shadow: none;
+		.av-img {
+			width: 22px;
+			height: 22px;
+			font-size: 10px;
+			box-shadow: 0 0 0 1px var(--l2);
+		}
+	}
 }
 
 /* ---------- find bar positioning within the focused pane */
@@ -398,6 +398,7 @@
 		.find-search,
 		.find-toggle,
 		.find-button {
+			/* controls-lint: allow glyph toggles (Aa ab .*) concentric with the capsule floating find bar */
 			border-radius: 999px;
 		}
 	}
@@ -408,27 +409,27 @@
    never in the pointer's way; every property of the devtools' own look is set here */
 @scope ([data-devtools='fps']) {
 	:scope {
-	position: fixed;
-	right: 12px;
-	bottom: 12px;
-	z-index: 99;
-	height: 22px;
-	padding: 0 9px;
-	border-radius: 999px;
-	pointer-events: none;
-	zoom: var(--tn-zoom, 1);
-	display: flex;
-	align-items: center;
-	font: 550 12px var(--sans);
-	color: var(--t1);
-	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
-	background: var(--pop-fill);
-	backdrop-filter: glass(frosted, var(--glass-tint));
-	box-shadow: var(--pop-shadow);
-	> span {
-		letter-spacing: 0;
-	}
+		position: fixed;
+		right: 12px;
+		bottom: 12px;
+		z-index: 99;
+		height: 22px;
+		padding: 0 9px;
+		border-radius: 999px;
+		pointer-events: none;
+		zoom: var(--tn-zoom, 1);
+		display: flex;
+		align-items: center;
+		font: 550 12px var(--sans);
+		color: var(--t1);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		background: var(--pop-fill);
+		backdrop-filter: glass(frosted, var(--glass-tint));
+		box-shadow: var(--pop-shadow);
+		> span {
+			letter-spacing: 0;
+		}
 	}
 }
 
@@ -438,258 +439,263 @@
    is seen across the whole window */
 @scope (#hud) {
 	:scope {
-	z-index: 93;
-	background: transparent;
-}
-.tn-op {
-	position: fixed;
-	top: 64px !important;
-	left: 50% !important;
-	max-height: none !important;
-	transform: translateX(-50%);
-	width: min(380px, calc(100vw - 32px));
-	padding: 14px 18px 10px;
-	border-radius: 22px;
-	zoom: var(--tn-zoom, 1);
-	background: var(--modal-fill);
-	backdrop-filter: var(--modal-filter);
-	box-shadow: var(--modal-shadow);
-	animation: tnOpIn 0.32s var(--out);
-	> * {
-		animation: tnFaceIn 0.18s var(--out) 0.04s backwards;
+		z-index: 93;
+		background: transparent;
 	}
-}
-@keyframes tnOpIn {
-	from {
-		background-color: transparent;
-		backdrop-filter: none;
-		transform: translateX(-50%) translateY(-8px) scale(0.98);
-	}
-}
-.tn-op-head {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	height: 24px;
-}
-.tn-op.tn-colors {
-	max-height: calc(100vh - 84px) !important;
-	overflow-y: auto;
-	scrollbar-width: thin;
-	.tn-color-reset {
-		margin-left: auto;
-		width: 26px;
-		padding: 0;
-		&.tn-color-idle {
-			display: none;
+	.tn-op {
+		position: fixed;
+		top: 64px !important;
+		left: 50% !important;
+		max-height: none !important;
+		transform: translateX(-50%);
+		width: min(380px, calc(100vw - 32px));
+		padding: 14px 18px 10px;
+		border-radius: 22px;
+		zoom: var(--tn-zoom, 1);
+		background: var(--modal-fill);
+		backdrop-filter: var(--modal-filter);
+		box-shadow: var(--modal-shadow);
+		animation: tnOpIn 0.32s var(--out);
+		> * {
+			animation: tnFaceIn 0.18s var(--out) 0.04s backwards;
 		}
 	}
-}
-html.tn-phone .tn-op.tn-colors {
+	@keyframes tnOpIn {
+		from {
+			background-color: transparent;
+			backdrop-filter: none;
+			transform: translateX(-50%) translateY(-8px) scale(0.98);
+		}
+	}
 	.tn-op-head {
-		height: 44px;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		height: 24px;
 	}
-	.tn-color-reset {
-		width: 44px;
-		height: 44px;
+	.tn-op.tn-colors {
+		max-height: calc(100vh - 84px) !important;
+		overflow-y: auto;
+		scrollbar-width: thin;
+		.tn-color-reset {
+			margin-left: auto;
+			width: 26px;
+			padding: 0;
+			&.tn-color-idle {
+				display: none;
+			}
+		}
 	}
-}
-.tn-op-t {
-	font-size: 15px;
-	font-weight: 550;
-	letter-spacing: -0.014em;
-	color: var(--t1);
-}
-.tn-op-chip {
-	display: inline-flex;
-	align-items: center;
-	height: 22px;
-	padding: 0 9px;
-	/* controls-lint: allow value readout, not a control */
-	border-radius: 999px;
-	font-size: 12px;
-	font-weight: 500;
-	color: var(--t2);
-	background: var(--fill-3);
-	white-space: nowrap;
-}
-/* a knob: its name and value over the slider; the focused one reads
+	html.tn-phone .tn-op.tn-colors {
+		.tn-op-head {
+			height: 44px;
+		}
+		.tn-color-reset {
+			width: 44px;
+			height: 44px;
+		}
+	}
+	.tn-op-t {
+		font-size: 15px;
+		font-weight: 550;
+		letter-spacing: -0.014em;
+		color: var(--t1);
+	}
+	.tn-op-chip {
+		display: inline-flex;
+		align-items: center;
+		height: 22px;
+		padding: 0 9px;
+		/* controls-lint: allow value readout, not a control */
+		border-radius: 999px;
+		font-size: 12px;
+		font-weight: 500;
+		color: var(--t2);
+		background: var(--fill-3);
+		white-space: nowrap;
+	}
+	/* a knob: its name and value over the slider; the focused one reads
    strong, one the material ignores (.off) dims its value */
-.tn-op-knob {
-	margin-top: 10px;
-}
+	.tn-op-knob {
+		margin-top: 10px;
+	}
 }
 @scope (#hud, .tn-color-settings) {
-.tn-op-label {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	height: 20px;
-	.nm,
-	.v {
-		text-box: trim-both cap alphabetic;
-	}
-	font-size: 13px;
-	font-weight: 500;
-	color: var(--t3);
-	.v {
-		font-size: 12px;
-		font-weight: 550;
-		font-variant-numeric: tabular-nums;
-	}
-}
-.tn-op-knob {
-	&:focus-within {
-		.nm {
-			color: var(--t1);
-		}
+	.tn-op-label {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		height: 20px;
+		.nm,
 		.v {
-			color: var(--accent-ink);
+			text-box: trim-both cap alphabetic;
+		}
+		font-size: 13px;
+		font-weight: 500;
+		color: var(--t3);
+		.v {
+			font-size: 12px;
+			font-weight: 550;
+			font-variant-numeric: tabular-nums;
 		}
 	}
-	&.off .v {
-		color: var(--t4);
+	.tn-op-knob {
+		&:focus-within {
+			.nm {
+				color: var(--t1);
+			}
+			.v {
+				color: var(--accent-ink);
+			}
+		}
+		&.off .v {
+			color: var(--t4);
+		}
 	}
-}
-.tn-op-row {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-}
-/* the ends: opacity a hollow disc (clear) and a filled one (opaque); blur a
+	.tn-op-row {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+	}
+	/* the ends: opacity a hollow disc (clear) and a filled one (opaque); blur a
    crisp disc (sharp) and a haloed one (blurred); a gap two blocks close
    together and far apart */
-.tn-op-end {
-	flex: none;
-	width: 12px;
-	height: 12px;
-	border-radius: 50%;
-	box-shadow: inset 0 0 0 1.5px var(--t3);
-	&.hi {
-		width: 14px;
-		height: 14px;
-		background: var(--t2);
-		box-shadow: none;
-	}
-	.tn-op-knob.blur & {
-		&.lo {
-			width: 10px;
-			height: 10px;
-			margin-inline: 1px;
+	.tn-op-end {
+		flex: none;
+		width: 12px;
+		height: 12px;
+		border-radius: 50%;
+		box-shadow: inset 0 0 0 1.5px var(--t3);
+		&.hi {
+			width: 14px;
+			height: 14px;
 			background: var(--t2);
 			box-shadow: none;
 		}
-		&.hi {
-			width: 10px;
-			height: 10px;
-			margin-inline: 2px;
-			background: var(--t3);
-			box-shadow: 0 0 4px 2px var(--t3);
+		.tn-op-knob.blur & {
+			&.lo {
+				width: 10px;
+				height: 10px;
+				margin-inline: 1px;
+				background: var(--t2);
+				box-shadow: none;
+			}
+			&.hi {
+				width: 10px;
+				height: 10px;
+				margin-inline: 2px;
+				background: var(--t3);
+				box-shadow: 0 0 4px 2px var(--t3);
+			}
 		}
-	}
-	.tn-op-knob.color & {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		box-shadow: none;
-		background: transparent;
-		color: var(--t3);
-		.ico {
-			width: 100%;
-			height: 100%;
-			flex: none;
-		}
-		&.hi {
-			width: 16px;
-			height: 16px;
-			color: var(--t2);
-		}
-	}
-	.tn-op-knob.gap & {
-		width: 14px;
-		height: 10px;
-		border-radius: 2px;
-		box-shadow: none;
-		background: linear-gradient(to right, var(--t2) 0 6px, transparent 6px 8px, var(--t2) 8px);
-		&.hi {
-			background: linear-gradient(to right, var(--t2) 0 4px, transparent 4px 10px, var(--t2) 10px);
-		}
-	}
-}
-/* The kit slider owns the entire hit area, ticks included. The HUD has
-   its own value label and reads as a level rather than a thumb. */
-.tn-op-track {
-	--rail-height: 10px;
-	position: relative;
-	flex: 1;
-	min-width: 0;
-	.sld,
-	.sld-track {
-		display: block;
-	}
-	.sld-track {
-		padding: 7px 0;
-		html.tn-phone & {
-			padding-block: 17px;
-		}
-		&:focus-visible {
+		.tn-op-knob.color & {
+			display: flex;
+			align-items: center;
+			justify-content: center;
 			box-shadow: none;
+			background: transparent;
+			color: var(--t3);
+			.ico {
+				width: 100%;
+				height: 100%;
+				flex: none;
+			}
+			&.hi {
+				width: 16px;
+				height: 16px;
+				color: var(--t2);
+			}
+		}
+		.tn-op-knob.gap & {
+			width: 14px;
+			height: 10px;
+			border-radius: 2px;
+			box-shadow: none;
+			background: linear-gradient(to right, var(--t2) 0 6px, transparent 6px 8px, var(--t2) 8px);
+			&.hi {
+				background: linear-gradient(
+					to right,
+					var(--t2) 0 4px,
+					transparent 4px 10px,
+					var(--t2) 10px
+				);
+			}
 		}
 	}
-	.sld-v,
-	.sld-thumb {
-		display: none;
-	}
-	.sld-bar {
-		display: block;
+	/* The kit slider owns the entire hit area, ticks included. The HUD has
+   its own value label and reads as a level rather than a thumb. */
+	.tn-op-track {
+		--rail-height: 10px;
 		position: relative;
-		height: var(--rail-height);
-		border-radius: 999px;
-		overflow: hidden;
-		background: var(--fill-3);
+		flex: 1;
+		min-width: 0;
+		.sld,
+		.sld-track {
+			display: block;
+		}
+		.sld-track {
+			padding: 7px 0;
+			html.tn-phone & {
+				padding-block: 17px;
+			}
+			&:focus-visible {
+				box-shadow: none;
+			}
+		}
+		.sld-v,
+		.sld-thumb {
+			display: none;
+		}
+		.sld-bar {
+			display: block;
+			position: relative;
+			height: var(--rail-height);
+			border-radius: 999px;
+			overflow: hidden;
+			background: var(--fill-3);
+		}
+		.sld-fill {
+			position: absolute;
+			inset: 0;
+			border-radius: 999px;
+			background: var(--t3);
+			transform: scaleX(var(--v, 0));
+			transform-origin: left center;
+			transition:
+				transform 0.14s var(--ease),
+				background-color 0.15s var(--ease);
+		}
+		&:focus-within .sld-fill {
+			background: var(--t1);
+		}
+		.sld.drag .sld-fill {
+			transition: none;
+		}
 	}
-	.sld-fill {
+	/* Only the bar and its endpoints participate in centering, even on a taller touch target. */
+	.tn-op-ticks {
 		position: absolute;
-		inset: 0;
-		border-radius: 999px;
-		background: var(--t3);
-		transform: scaleX(var(--v, 0));
-		transform-origin: left center;
-		transition:
-			transform 0.14s var(--ease),
-			background-color 0.15s var(--ease);
+		left: 0;
+		right: 0;
+		top: calc(50% + var(--rail-height) / 2);
+		pointer-events: none;
+		display: flex;
+		justify-content: space-between;
+		height: 8px;
+		padding: 5px 4px 0;
+		i {
+			width: 2px;
+			height: 2px;
+			border-radius: 50%;
+			background: var(--t4);
+		}
 	}
-	&:focus-within .sld-fill {
-		background: var(--t1);
+	.tn-op-note {
+		margin: 0 0 4px;
+		font-size: 12px;
+		line-height: 1.4;
+		color: var(--t3);
 	}
-	.sld.drag .sld-fill {
-		transition: none;
-	}
-}
-/* Only the bar and its endpoints participate in centering, even on a taller touch target. */
-.tn-op-ticks {
-	position: absolute;
-	left: 0;
-	right: 0;
-	top: calc(50% + var(--rail-height) / 2);
-	pointer-events: none;
-	display: flex;
-	justify-content: space-between;
-	height: 8px;
-	padding: 5px 4px 0;
-	i {
-		width: 2px;
-		height: 2px;
-		border-radius: 50%;
-		background: var(--t4);
-	}
-}
-.tn-op-note {
-	margin: 0 0 4px;
-	font-size: 12px;
-	line-height: 1.4;
-	color: var(--t3);
-}
 }
 
 /* ---------- rename (menus.rs open_rename): a menu under <body>, zoomed with the menus below, whose
@@ -702,6 +708,10 @@ html.tn-phone .tn-op.tn-colors {
 		width: 280px;
 		display: flex;
 		flex-direction: column;
+		/* a GitHub title, sentences long */
+		&.wide {
+			width: 560px;
+		}
 	}
 	.tn-rename-row,
 	.tn-rename-offer {
@@ -791,218 +801,219 @@ html.tn-phone .tn-op.tn-colors {
    fits in keeps its window px */
 @scope (.tn-lb-layer) {
 	:scope.modal {
-	z-index: 92;
-	background: transparent;
-}
-.tn-lb-host {
-	top: 0 !important;
-	left: 0 !important;
-	width: 100%;
-	height: 100%;
-	max-height: none !important;
-	overflow: hidden;
-}
-.tn-lb {
-	position: fixed;
-	inset: 0;
-	z-index: 92;
-	display: flex;
-	flex-direction: column;
-	outline: none;
-	/* the bar's height and the room under the frame (both follow the font size): the side
+		z-index: 92;
+		background: transparent;
+	}
+	.tn-lb-host {
+		top: 0 !important;
+		left: 0 !important;
+		width: 100%;
+		height: 100%;
+		max-height: none !important;
+		overflow: hidden;
+	}
+	.tn-lb {
+		position: fixed;
+		inset: 0;
+		z-index: 92;
+		display: flex;
+		flex-direction: column;
+		outline: none;
+		/* the bar's height and the room under the frame (both follow the font size): the side
 	   buttons stand midway between them */
-	--lb-bar: 48px;
-	--lb-under: 32px;
-	/* the backdrop, which a pull fades (lightbox/pull.rs) */
-	--lb-dim: rgb(0 0 0/95%);
-	background-color: rgb(from var(--lb-dim) r g b / calc(alpha * var(--lb-alpha, 1)));
-	backdrop-filter: blur(14px) saturate(120%);
-	animation: tnLbIn 0.2s var(--out);
-	transition:
-		background-color 0.3s var(--out),
-		opacity 0.2s var(--ease);
-	/* a pull moves the image 1:1 as the chrome steps aside; let go far enough, the image slides
+		--lb-bar: 48px;
+		--lb-under: 32px;
+		/* the backdrop, which a pull fades (lightbox/pull.rs) */
+		--lb-dim: rgb(0 0 0/95%);
+		background-color: rgb(from var(--lb-dim) r g b / calc(alpha * var(--lb-alpha, 1)));
+		backdrop-filter: blur(14px) saturate(120%);
+		animation: tnLbIn 0.2s var(--out);
+		transition:
+			background-color 0.3s var(--out),
+			opacity 0.2s var(--ease);
+		/* a pull moves the image 1:1 as the chrome steps aside; let go far enough, the image slides
 	   out as the overlay fades */
-	&.pulling,
-	&.pulling .tn-lb-frame {
-		transition: none;
-	}
-	&.pulling :is(.tn-lb-bar, .tn-lb-nav) {
-		opacity: 0;
-		pointer-events: none;
-	}
-	&.leaving {
-		opacity: 0;
-	}
-}
-@keyframes tnLbIn {
-	from {
-		opacity: 0;
-	}
-}
-/* the lead clears the traffic lights: window px, over the zoom */
-.tn-lb-bar {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	height: var(--lb-bar);
-	transition: opacity 0.16s var(--ease);
-	zoom: var(--tn-zoom, 1);
-	padding: 0 10px 0 calc(max(84px, var(--tl-inset, 0px)) / var(--tn-zoom, 1));
-}
-.tn-lb-name {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font: 550 13px/1 var(--sans);
-	letter-spacing: -0.006em;
-	color: var(--t1);
-}
-.tn-lb-count {
-	flex: none;
-	font: 12px/1 var(--sans);
-	font-variant-numeric: tabular-nums;
-	color: var(--t3);
-}
-.tn-lb-tools {
-	flex: none;
-	margin-left: auto;
-	display: flex;
-	align-items: center;
-}
-.tn-lb-open {
-	flex: none;
-	gap: 6px;
-	&.off {
-		display: none;
-	}
-	.ico {
-		width: 13px;
-		height: 13px;
-	}
-}
-.tn-lb-close {
-	flex: none;
-	width: 30px;
-	height: 30px;
-	border-radius: 8px;
-	.ico {
-		width: 15px;
-		height: 15px;
-	}
-}
-/* its margins keep the side buttons clear at any font size; the image view fits what is left */
-.tn-lb-frame {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	display: flex;
-	animation: tnLbZoom 0.24s var(--out);
-	transition: transform 0.3s var(--out);
-	margin: 0 calc(72px * var(--tn-zoom, 1)) calc(var(--lb-under) * var(--tn-zoom, 1));
-}
-@keyframes tnLbZoom {
-	from {
-		opacity: 0;
-		transform: scale(0.96);
-	}
-}
-.tn-lb {
-	.ed-img {
-		flex: 1;
-	}
-	/* the image view's own chrome over the image (a GIF's controls, the info card), as in a file block (stage.css) */
-	:is(.ed-anim, .ed-info) {
-		zoom: var(--tn-zoom, 1);
-	}
-	/* the stage holds focus for its keys the whole time: no ring around the frame */
-	.ed-img-stage:focus-visible {
-		box-shadow: none;
-	}
-	/* a video (lightbox.rs open_video) plays edge to edge under the bar, its letterbox the dim */
-	&.video .tn-lb-frame {
-		margin: 0;
-	}
-	.ed-video {
-		background: none;
-	}
-	.ed-video-stage {
-		--ed-video-bg: transparent;
-	}
-}
-.tn-lb-nav {
-	position: absolute;
-	top: 50%;
-	display: none;
-	width: 40px;
-	height: 40px;
-	margin-top: calc((var(--lb-bar) - var(--lb-under) - 40px) / 2);
-	border-radius: 50%;
-	transition: opacity 0.16s var(--ease);
-	zoom: var(--tn-zoom, 1);
-	/* a control over the picture: clear glass, its glyph bold and bright */
-	backdrop-filter: glass(clear);
-	box-shadow: var(--pop-shadow);
-	color: var(--t1);
-	.tn-lb.gallery & {
-		display: grid;
-		place-items: center;
-	}
-	&:hover {
-		background: var(--fill-4);
-	}
-	.ico {
-		width: 18px;
-		height: 18px;
-	}
-	&.prev {
-		left: 16px;
-		.ico {
-			transform: scaleX(-1);
+		&.pulling,
+		&.pulling .tn-lb-frame {
+			transition: none;
+		}
+		&.pulling :is(.tn-lb-bar, .tn-lb-nav) {
+			opacity: 0;
+			pointer-events: none;
+		}
+		&.leaving {
+			opacity: 0;
 		}
 	}
-	&.next {
-		right: 16px;
+	@keyframes tnLbIn {
+		from {
+			opacity: 0;
+		}
 	}
-}
-/* the lightbox's small glass (the side buttons; the phone's bar and hint) flips with what lies
+	/* the lead clears the traffic lights: window px, over the zoom */
+	.tn-lb-bar {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		height: calc(var(--lb-bar) + var(--tn-top, 0px) / var(--tn-zoom, 1));
+		transition: opacity 0.16s var(--ease);
+		zoom: var(--tn-zoom, 1);
+		padding: calc(var(--tn-top, 0px) / var(--tn-zoom, 1)) 10px 0
+			calc(max(84px, var(--tl-inset, 0px)) / var(--tn-zoom, 1));
+	}
+	.tn-lb-name {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font: 550 13px/1 var(--sans);
+		letter-spacing: -0.006em;
+		color: var(--t1);
+	}
+	.tn-lb-count {
+		flex: none;
+		font: 12px/1 var(--sans);
+		font-variant-numeric: tabular-nums;
+		color: var(--t3);
+	}
+	.tn-lb-tools {
+		flex: none;
+		margin-left: auto;
+		display: flex;
+		align-items: center;
+	}
+	.tn-lb-open {
+		flex: none;
+		gap: 6px;
+		&.off {
+			display: none;
+		}
+		.ico {
+			width: 13px;
+			height: 13px;
+		}
+	}
+	.tn-lb-close {
+		flex: none;
+		width: 30px;
+		height: 30px;
+		border-radius: 8px;
+		.ico {
+			width: 15px;
+			height: 15px;
+		}
+	}
+	/* its margins keep the side buttons clear at any font size; the image view fits what is left */
+	.tn-lb-frame {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		animation: tnLbZoom 0.24s var(--out);
+		transition: transform 0.3s var(--out);
+		margin: 0 calc(72px * var(--tn-zoom, 1)) calc(var(--lb-under) * var(--tn-zoom, 1));
+	}
+	@keyframes tnLbZoom {
+		from {
+			opacity: 0;
+			transform: scale(0.96);
+		}
+	}
+	.tn-lb {
+		.ed-img {
+			flex: 1;
+		}
+		/* the image view's own chrome over the image (a GIF's controls, the info card), as in a file block (stage.css) */
+		:is(.ed-anim, .ed-info) {
+			zoom: var(--tn-zoom, 1);
+		}
+		/* the stage holds focus for its keys the whole time: no ring around the frame */
+		.ed-img-stage:focus-visible {
+			box-shadow: none;
+		}
+		/* a video (lightbox.rs open_video) plays edge to edge under the bar, its letterbox the dim */
+		&.video .tn-lb-frame {
+			margin: 0;
+		}
+		.ed-video {
+			background: none;
+		}
+		.ed-video-stage {
+			--ed-video-bg: transparent;
+		}
+	}
+	.tn-lb-nav {
+		position: absolute;
+		top: 50%;
+		display: none;
+		width: 40px;
+		height: 40px;
+		margin-top: calc((var(--lb-bar) - var(--lb-under) - 40px) / 2);
+		border-radius: 50%;
+		transition: opacity 0.16s var(--ease);
+		zoom: var(--tn-zoom, 1);
+		/* a control over the picture: clear glass, its glyph bold and bright */
+		backdrop-filter: glass(clear);
+		box-shadow: var(--pop-shadow);
+		color: var(--t1);
+		.tn-lb.gallery & {
+			display: grid;
+			place-items: center;
+		}
+		&:hover {
+			background: var(--fill-4);
+		}
+		.ico {
+			width: 18px;
+			height: 18px;
+		}
+		&.prev {
+			left: 16px;
+			.ico {
+				transform: scaleX(-1);
+			}
+		}
+		&.next {
+			right: 16px;
+		}
+	}
+	/* the lightbox's small glass (the side buttons; the phone's bar and hint) flips with what lies
    under it both ways, its ink the glass inks */
-:is(.tn-lb-nav, .tn-lb-foot, .tn-lb-hint) {
-	-stencil-backdrop-sense: auto;
-	--t1: var(--glass-t1);
-	--t2: var(--glass-t2);
-	--t3: var(--glass-t3);
-	--t4: var(--glass-t4);
-	--l1: var(--glass-l1);
-	--l2: var(--glass-l2);
-	&:-stencil-backdrop-dark {
-		color-scheme: dark;
+	:is(.tn-lb-nav, .tn-lb-foot, .tn-lb-hint) {
+		-stencil-backdrop-sense: auto;
+		--t1: var(--glass-t1);
+		--t2: var(--glass-t2);
+		--t3: var(--glass-t3);
+		--t4: var(--glass-t4);
+		--l1: var(--glass-l1);
+		--l2: var(--glass-l2);
+		&:-stencil-backdrop-dark {
+			color-scheme: dark;
+		}
+		&:-stencil-backdrop-light {
+			color-scheme: light;
+		}
 	}
-	&:-stencil-backdrop-light {
-		color-scheme: light;
+	.tn-lb-err {
+		margin: auto;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 6px;
+		max-width: 420px;
+		text-align: center;
+		zoom: var(--tn-zoom, 1);
 	}
-}
-.tn-lb-err {
-	margin: auto;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 6px;
-	max-width: 420px;
-	text-align: center;
-	zoom: var(--tn-zoom, 1);
-}
-.tn-lb-err-t {
-	font: 550 14px var(--sans);
-	color: var(--t1);
-}
-.tn-lb-err-s {
-	font: 12px var(--sans);
-	color: var(--t3);
-	overflow-wrap: anywhere;
-}
+	.tn-lb-err-t {
+		font: 550 14px var(--sans);
+		color: var(--t1);
+	}
+	.tn-lb-err-s {
+		font: 12px var(--sans);
+		color: var(--t3);
+		overflow-wrap: anywhere;
+	}
 }
 
 /* ---------- image annotator (annotate.rs): the picture alone on a dark scrim, as large as the
@@ -1011,194 +1022,197 @@ html.tn-phone .tn-op.tn-colors {
    its crop handles reach into. */
 @scope (.tn-an-layer) {
 	:scope {
-	z-index: 92;
-}
-.tn-an-host {
-	top: 0 !important;
-	left: 0 !important;
-	width: 100%;
-	height: 100%;
-	max-height: none !important;
-	overflow: hidden;
-}
-.tn-an {
-	position: fixed;
-	inset: 0;
-	outline: none;
-	background: rgb(0 0 0/72%);
-	backdrop-filter: blur(10px) saturate(110%);
-	animation: tnLbIn 0.2s var(--out);
-}
-.tn-an-stage {
-	position: absolute;
-	.cv {
-		--canvas-page: transparent;
-		/* white knobs over the scrim, as a switch's */
-		--canvas-handle: light-dark(var(--bg-3), var(--t1));
+		z-index: 92;
 	}
-}
-/* the picture's edge on the scrim: a hairline and a soft drop, under the canvas (inset by its
-   handles' margin, annotate.rs HANDLES) */
-.tn-an-edge {
-	position: absolute;
-	inset: 12px;
-	border-radius: 2px;
-	box-shadow:
-		0 0 0 1px rgba(255, 255, 255, 0.14),
-		0 24px 64px -20px rgba(0, 0, 0, 0.85);
-}
-.tn-an-top {
-	position: absolute;
-	left: 0;
-	right: 0;
-	display: flex;
-	justify-content: center;
-	padding: 0 20px;
-	pointer-events: none;
-}
-.tn-an-bar {
-	max-width: 100%;
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	align-items: center;
-	gap: 2px;
-	padding: 4px;
-	border-radius: 12px;
-	pointer-events: auto;
-	/* tools over the picture: dark clear glass, the glyphs bold and bright, a dim under them where
-	   the scrim lets a light window through */
-	color-scheme: dark;
-	background: rgb(0 0 0/35%);
-	backdrop-filter: glass(clear);
-	box-shadow:
-		0 0 0 0.5px rgba(0, 0, 0, 0.6),
-		0 1px 2px rgba(0, 0, 0, 0.35),
-		0 12px 30px -10px rgba(0, 0, 0, 0.6);
-	animation: tnLbZoom 0.24s var(--out);
-}
-/* tools | steps, redact, crop | colors | undo, redo | Cancel, Done (.tn-an-end) */
-.tn-an-group {
-	display: flex;
-	align-items: center;
-	gap: 1px;
-	& + .tn-an-group {
-		margin-left: 4px;
-		padding-left: 5px;
-		box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.1);
+	.tn-an-host {
+		top: 0 !important;
+		left: 0 !important;
+		width: 100%;
+		height: 100%;
+		max-height: none !important;
+		overflow: hidden;
 	}
-}
-.tn-an-tool {
-	width: 30px;
-	height: 30px;
-	border-radius: 8px;
-	color: var(--t2);
-	.ico {
-		width: 15px;
-		height: 15px;
+	.tn-an {
+		position: fixed;
+		inset: 0;
+		outline: none;
+		background: rgb(0 0 0/72%);
+		backdrop-filter: blur(10px) saturate(110%);
+		animation: tnLbIn 0.2s var(--out);
 	}
-	&:hover {
-		color: var(--t1);
-		background: var(--fill-2);
+	.tn-an-stage {
+		position: absolute;
+		.cv {
+			--canvas-page: transparent;
+			/* white knobs over the scrim, as a switch's */
+			--canvas-handle: light-dark(var(--bg-3), var(--t1));
+		}
 	}
-	&.on,
-	&.on:hover {
-		color: #fff;
-		background: var(--accent-fill);
-	}
-	&[disabled] {
-		opacity: 0.35;
-		background: none;
-	}
-}
-/* Cancel and Done: text buttons on the tools' row, their corners concentric with the bar's */
-.tn-an-end {
-	gap: 4px;
-	.btn {
-		height: 30px;
-		padding: 0 12px;
-		border-radius: 8px;
-	}
-	/* Escape armed it: the next one discards the drawing */
-	.armed,
-	.armed:hover {
-		color: var(--bad-ink);
-	}
-}
-.tn-an-dot {
-	display: grid;
-	place-items: center;
-	width: 22px;
-	height: 30px;
-	padding: 0;
-	border: none;
-	border-radius: 6px;
-	background: none;
-	i {
-		width: 14px;
-		height: 14px;
-		border-radius: 50%;
-		box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
-	}
-	&:hover {
-		background: var(--fill-2);
-	}
-	&.on i {
+	/* the result's edge on the scrim: a hairline and a soft drop under the canvas, laid under its
+   box by annotate.rs follow, which paints it the result's white where the box reaches past the
+   picture. Crop mode's box chrome stands for its edge. */
+	.tn-an-edge {
+		position: absolute;
+		border-radius: 2px;
 		box-shadow:
-			0 0 0 2px rgba(30, 30, 34, 1),
-			0 0 0 3.5px #fff;
+			0 0 0 1px rgba(255, 255, 255, 0.14),
+			0 24px 64px -20px rgba(0, 0, 0, 0.85);
 	}
-}
-/* touch screens: finger-sized tools (the phone's bar wraps into rows under the picture,
-   annotate.rs places it over the home indicator); Android's large screens
-   (html.tn-desk) keep the desktop's */
-html.tn-touch:not(.tn-desk) .tn-an {
+	.tn-an.cropping .tn-an-edge {
+		box-shadow: none;
+	}
+	.tn-an-top {
+		position: absolute;
+		left: 0;
+		right: 0;
+		display: flex;
+		justify-content: center;
+		padding: 0 20px;
+		pointer-events: none;
+	}
+	.tn-an-bar {
+		max-width: 100%;
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		align-items: center;
+		gap: 2px;
+		padding: 4px;
+		border-radius: 12px;
+		pointer-events: auto;
+		/* tools over the picture: dark clear glass, the glyphs bold and bright, a dim under them where
+	   the scrim lets a light window through */
+		color-scheme: dark;
+		background: rgb(0 0 0/35%);
+		backdrop-filter: glass(clear);
+		box-shadow:
+			0 0 0 0.5px rgba(0, 0, 0, 0.6),
+			0 1px 2px rgba(0, 0, 0, 0.35),
+			0 12px 30px -10px rgba(0, 0, 0, 0.6);
+		animation: tnLbZoom 0.24s var(--out);
+	}
+	/* tools | steps, redact, crop | colors | undo, redo | Cancel, Done (.tn-an-end) */
+	.tn-an-group {
+		display: flex;
+		align-items: center;
+		gap: 1px;
+		& + .tn-an-group {
+			margin-left: 4px;
+			padding-left: 5px;
+			box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.1);
+		}
+	}
 	.tn-an-tool {
-		width: 38px;
-		height: 38px;
+		width: 30px;
+		height: 30px;
+		border-radius: 8px;
+		color: var(--t2);
+		.ico {
+			width: 15px;
+			height: 15px;
+		}
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+		}
+		&.on,
+		&.on:hover {
+			color: #fff;
+			background: var(--accent-fill);
+		}
+		&[disabled] {
+			opacity: 0.35;
+			background: none;
+		}
+	}
+	/* Cancel and Done: text buttons on the tools' row, their corners concentric with the bar's */
+	.tn-an-end {
+		gap: 4px;
+		.btn {
+			height: 30px;
+			padding: 0 12px;
+			border-radius: 8px;
+		}
+		/* Escape armed it: the next one discards the drawing */
+		.armed,
+		.armed:hover {
+			color: var(--bad-ink);
+		}
 	}
 	.tn-an-dot {
-		width: 30px;
-		height: 38px;
+		display: grid;
+		place-items: center;
+		width: 22px;
+		height: 30px;
+		padding: 0;
+		border: none;
+		border-radius: 6px;
+		background: none;
+		i {
+			width: 14px;
+			height: 14px;
+			border-radius: 50%;
+			box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+		}
+		&:hover {
+			background: var(--fill-2);
+		}
+		&.on i {
+			box-shadow:
+				0 0 0 2px rgba(30, 30, 34, 1),
+				0 0 0 3.5px #fff;
+		}
 	}
-	.tn-an-end .btn {
-		height: 38px;
-		padding: 0 14px;
+	/* touch screens: finger-sized tools (the phone's bar wraps into rows under the picture,
+   annotate.rs places it over the home indicator); Android's large screens
+   (html.tn-desk) keep the desktop's */
+	html.tn-touch:not(.tn-desk) .tn-an {
+		.tn-an-tool {
+			width: 38px;
+			height: 38px;
+		}
+		.tn-an-dot {
+			width: 30px;
+			height: 38px;
+		}
+		.tn-an-end .btn {
+			height: 38px;
+			padding: 0 14px;
+		}
 	}
-}
-/* the phone's bar wraps its groups into rows: no rule at a row's start */
-.tn-an.phone .tn-an-group + .tn-an-group {
-	margin-left: 0;
-	padding-left: 0;
-	box-shadow: none;
-}
-/* An armed op's pointer layer over the canvas's painter */
-.tn-an-pick {
-	position: absolute;
-	inset: 0;
-	cursor: crosshair;
-	touch-action: none;
-	&[hidden] {
-		display: none;
+	/* the phone's bar wraps its groups into rows: no rule at a row's start */
+	.tn-an.phone .tn-an-group + .tn-an-group {
+		margin-left: 0;
+		padding-left: 0;
+		box-shadow: none;
 	}
-	.tn-an[data-op='steps'] & {
-		cursor: copy;
+	/* An armed op's pointer layer over the canvas's painter */
+	.tn-an-pick {
+		position: absolute;
+		inset: 0;
+		cursor: crosshair;
+		touch-action: none;
+		&[hidden] {
+			display: none;
+		}
+		.tn-an[data-op='steps'] & {
+			cursor: copy;
+		}
 	}
-}
-/* Redact's box as it is dragged */
-.tn-an-band {
-	position: absolute;
-	pointer-events: none;
-	border-radius: 2px;
-	box-shadow: inset 0 0 0 1.5px var(--accent);
-	background: repeating-linear-gradient(
-		45deg,
-		var(--accent-tint-strong) 0 6px,
-		var(--accent-tint) 6px 12px
-	);
-	&[hidden] {
-		display: none;
-	}
+	/* Redact's box as it is dragged */
+	.tn-an-band {
+		position: absolute;
+		pointer-events: none;
+		border-radius: 2px;
+		box-shadow: inset 0 0 0 1.5px var(--accent);
+		background: repeating-linear-gradient(
+			45deg,
+			var(--accent-tint-strong) 0 6px,
+			var(--accent-tint) 6px 12px
+		);
+		&[hidden] {
+			display: none;
+		}
 	}
 }
 
@@ -1208,16 +1222,21 @@ html.tn-touch:not(.tn-desk) .tn-an {
    to edge under them, clear of a glass bar of 44px controls floating over the home
    indicator; round ‹ › at the sides for several images. A finger pulling a fitted picture
    up or down (.pulling) moves it 1:1 as the page fades and the chrome steps aside. Phone
-   chrome keeps its size whatever the font size. */
-@scope (html.tn-phone) {
-	:scope {
-	--lb-foot: calc(68px + max(12px, var(--tn-home)));
+   chrome keeps its size whatever the font size. Scoped to the lightbox layer rather than
+   html.tn-phone so rotating a phone to landscape (width > COMPACT, which drops html.tn-phone)
+   keeps the mounted .tn-lb.phone viewer styled and its frame sized. */
+@scope (.tn-lb-layer) {
 	/* a pushed full-screen viewer owns the bar: its Back stands where the menu button was */
 	.tn-lb-host:has(> .tn-lb.phone),
 	.tn-lb.phone {
 		z-index: 40;
 	}
 	.tn-lb.phone {
+		--lb-foot: calc(68px + max(12px, var(--tn-home, 0px)));
+		--lb-bar-inset: var(--ph-bar-inset, min(38px, calc(var(--tn-home, 0px) + 8px)));
+		--lb-bar-h: var(--ph-bar-h, 56px);
+		--lb-bar-r: var(--ph-bar-r, 28px);
+		--lb-bar-shadow: var(--ph-bar-shadow, var(--pop-shadow));
 		--lb-dim: var(--bg-2);
 		backdrop-filter: none;
 		.tn-lb-frame {
@@ -1272,235 +1291,238 @@ html.tn-touch:not(.tn-desk) .tn-an {
 		.ed-mdl-stage:focus-visible {
 			box-shadow: none;
 		}
-	}
-	.tn-lb-top {
-		flex: none;
-		position: relative;
-		z-index: 2;
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		/* below the status bar the view runs under (--tn-top) */
-		min-height: calc(60px + var(--tn-top, 0px));
-		padding: calc(8px + var(--tn-top, 0px)) 12px 8px 4px;
-		box-shadow: 0 1px 0 var(--l1);
-		transition: opacity 0.15s var(--ease);
-	}
-	.tn-lb-back {
-		flex: none;
-		display: inline-flex;
-		align-items: center;
-		gap: 1px;
-		height: 44px;
-		padding: 0 12px 0 6px;
-		border-radius: var(--ctl-r-touch);
-		font: 400 17px/22px var(--sans);
-		letter-spacing: -0.012em;
-		color: var(--accent-ink);
-		.ico {
-			width: 22px;
-			height: 22px;
+		.tn-lb-top {
+			flex: none;
+			position: relative;
+			z-index: 2;
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			/* below the status bar the view runs under (--tn-top) */
+			min-height: calc(60px + var(--tn-top, 0px));
+			padding: calc(8px + var(--tn-top, 0px)) 12px 8px 4px;
+			box-shadow: 0 1px 0 var(--l1);
+			transition: opacity 0.15s var(--ease);
 		}
-	}
-	.tn-lb-title {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-	.tn-lb.phone .tn-lb-name {
-		max-width: 100%;
-		font: 550 var(--tp-title)/var(--tp-title-lh) var(--sans);
-		letter-spacing: -0.014em;
-	}
-	.tn-lb-sub {
-		max-width: 100%;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font: 12px/16px var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--t3);
-	}
-	/* Diagram | Source: two glyphs in the outlined group, at the bar's end */
-	.tn-lb-seg {
-		flex: none;
-		.seg.mode-seg {
-			height: 28px;
-			margin: 0;
+		.tn-lb-back {
+			flex: none;
+			display: inline-flex;
+			align-items: center;
+			gap: 1px;
+			height: 44px;
+			padding: 0 12px 0 6px;
 			border-radius: var(--ctl-r-touch);
-			button.ico-seg {
+			font: 400 17px/22px var(--sans);
+			letter-spacing: -0.012em;
+			color: var(--accent-ink);
+			.ico {
+				width: 22px;
+				height: 22px;
+			}
+		}
+		.tn-lb-title {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+			gap: 2px;
+		}
+		.tn-lb-name {
+			max-width: 100%;
+			font: 550 var(--tp-title, 17px)/var(--tp-title-lh, 22px) var(--sans);
+			letter-spacing: -0.014em;
+		}
+		.tn-lb-sub {
+			max-width: 100%;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font: 12px/16px var(--sans);
+			font-variant-numeric: tabular-nums;
+			color: var(--t3);
+		}
+		/* Diagram | Source: two glyphs in the outlined group, at the bar's end */
+		.tn-lb-seg {
+			flex: none;
+			.seg.mode-seg {
 				height: 28px;
-				padding: 0 10px;
-				.ico {
-					width: 16px;
-					height: 16px;
+				margin: 0;
+				border-radius: var(--ctl-r-touch);
+				button.ico-seg {
+					height: 28px;
+					padding: 0 10px;
+					.ico {
+						width: 16px;
+						height: 16px;
+					}
 				}
 			}
 		}
-	}
-	:is(.tn-lb-seg, .tn-lb-tools, .tn-lb-fb)[hidden] {
-		display: none;
-	}
-	.tn-lb-body {
-		position: relative;
-		flex: 1;
-		min-height: 0;
-	}
-	.tn-lb-src {
-		position: absolute;
-		inset: 0;
-		margin: 0;
-		padding: 16px 16px var(--lb-foot);
-		overflow: auto;
-		font: 13px/1.6 var(--mono);
-		color: var(--t1);
-		tab-size: 2;
-		white-space: pre;
-		user-select: text;
-		opacity: 0;
-		pointer-events: none;
-		transition: opacity 0.16s var(--ease);
-	}
-	.tn-lb-foot {
-		position: absolute;
-		z-index: 2;
-		/* the phone's bar recipe (phone.css) */
-		left: var(--ph-bar-inset);
-		right: var(--ph-bar-inset);
-		bottom: max(var(--ph-bar-inset), var(--tn-home));
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		height: var(--ph-bar-h);
-		padding: 0 6px;
-		border-radius: var(--ph-bar-r);
-		/* controls over the picture: clear glass (flipping with it, above) */
-		backdrop-filter: glass(clear);
-		box-shadow: var(--ph-bar-shadow);
-		transition: opacity 0.15s var(--ease);
-		/* vibrant glyphs and words: the zoom in force primary, the rest secondary; a model's tool
-		   that is on, in the accent, and the filled primary keep their own colors */
-		-stencil-vibrancy: secondary;
-		.tn-lb-fb[aria-pressed='true'] {
-			-stencil-vibrancy: primary;
+		:is(.tn-lb-seg, .tn-lb-tools, .tn-lb-fb)[hidden] {
+			display: none;
 		}
-		.tn-lb-fb.primary,
-		&.tools .tn-lb-fb[aria-pressed='true'] {
-			-stencil-vibrancy: none;
+		.tn-lb-body {
+			position: relative;
+			flex: 1;
+			min-height: 0;
 		}
-	}
-	/* a picture's actions are bare glyphs on the bar (Fit, 100%, Copy), the zoom in force in the
-	   brighter ink; Share… the one solid primary, concentric with the bar's ends */
-	.tn-lb-fb {
-		flex: none;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 6px;
-		min-width: 44px;
-		height: 44px;
-		border-radius: var(--ctl-r-touch);
-		font: 500 14px/20px var(--sans);
-		color: var(--t2);
-		.ico {
-			width: 20px;
-			height: 20px;
-		}
-		&:active {
-			background-color: var(--fill-2);
-		}
-		&[aria-pressed='true'] {
+		.tn-lb-src {
+			position: absolute;
+			inset: 0;
+			margin: 0;
+			padding: 16px 16px var(--lb-foot);
+			overflow: auto;
+			font: 13px/1.6 var(--mono);
 			color: var(--t1);
-		}
-		/* Copy's glyph turns to a check a moment once it copied */
-		&.copied .ico:first-child,
-		&:not(.copied) .ico + .ico {
-			display: none;
-		}
-		&.primary {
-			padding: 0 18px;
-			/* controls-lint: allow concentric with the capsule bar it sits in, like the blocks' pill */
-			border-radius: max(0px, calc(var(--ph-bar-r) - 6px));
-			font-weight: 600;
-			color: #fff;
-			background-color: var(--accent-fill);
-			&:active {
-				background-color: var(--accent-fill-hover);
-			}
-		}
-	}
-	/* the zoom in words, after its two glyphs; it pushes Copy and Share… to the far end */
-	.tn-lb-pct {
-		flex: 1;
-		min-width: 0;
-		padding-left: 6px;
-		font: 500 14px/20px var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--t2);
-	}
-	/* a model's tools: a glyph over its word, sharing the bar */
-	.tn-lb-foot.tools .tn-lb-fb {
-		flex: 1 1 0;
-		flex-direction: column;
-		gap: 3px;
-		min-width: 0;
-		height: 56px;
-		font: 500 12px/14px var(--sans);
-		.ico {
-			width: 22px;
-			height: 22px;
-		}
-		&[aria-pressed='true'] {
-			color: var(--accent-ink);
-		}
-	}
-	/* the 3D viewer's hint, the first times it opens: a readout of frosted glass; it fades on its own */
-	.tn-lb-hint {
-		position: absolute;
-		z-index: 1;
-		top: 16px;
-		left: 50%;
-		transform: translateX(-50%);
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		height: 36px;
-		padding: 0 16px;
-		border-radius: 999px;
-		white-space: nowrap;
-		font: 500 14px/20px var(--sans);
-		color: var(--t2);
-		background: var(--pop-fill);
-		backdrop-filter: glass(frosted, var(--bg-6));
-		box-shadow: var(--pop-shadow);
-		pointer-events: none;
-		animation: tnLbHint 0.3s var(--ease) 3.5s forwards;
-		.ico {
-			width: 16px;
-			height: 16px;
-			color: var(--t3);
-		}
-	}
-	/* figures in a chat: a drag scrolls the transcript (a model turns only in its viewer, so
-	   the inline stage takes no finger and its Reset goes); a tap opens the viewer, the
-	   drawing dimming as the finger lands */
-	.sf-md {
-		.m3d-stage {
+			tab-size: 2;
+			white-space: pre;
+			user-select: text;
+			opacity: 0;
 			pointer-events: none;
+			transition: opacity 0.16s var(--ease);
 		}
-		.m3d-reset {
-			display: none;
+		.tn-lb-foot {
+			position: absolute;
+			z-index: 2;
+			/* the phone's bar recipe (phone-layout.css) */
+			left: var(--lb-bar-inset);
+			right: var(--lb-bar-inset);
+			bottom: max(var(--lb-bar-inset), var(--tn-home, 0px));
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			height: var(--lb-bar-h);
+			padding: 0 6px;
+			border-radius: var(--lb-bar-r);
+			/* controls over the picture: clear glass (flipping with it, above) */
+			backdrop-filter: glass(clear);
+			box-shadow: var(--lb-bar-shadow);
+			transition: opacity 0.15s var(--ease);
+			/* vibrant glyphs and words: the zoom in force primary, the rest secondary; a model's tool
+			   that is on, in the accent, and the filled primary keep their own colors */
+			-stencil-vibrancy: secondary;
+			.tn-lb-fb[aria-pressed='true'] {
+				-stencil-vibrancy: primary;
+			}
+			.tn-lb-fb.primary,
+			&.tools .tn-lb-fb[aria-pressed='true'] {
+				-stencil-vibrancy: none;
+			}
 		}
-		:is(.mfig-zoom, .m3d-body) {
-			transition: opacity 0.3s var(--ease);
+		/* a picture's actions are bare glyphs on the bar (Fit, 100%, Copy), the zoom in force in the
+		   brighter ink; Share… the one solid primary, concentric with the bar's ends */
+		.tn-lb-fb {
+			flex: none;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 6px;
+			min-width: 44px;
+			height: 44px;
+			border-radius: var(--ctl-r-touch);
+			font: 500 14px/20px var(--sans);
+			color: var(--t2);
+			.ico {
+				width: 20px;
+				height: 20px;
+			}
 			&:active {
-				opacity: 0.94;
-				transition: none;
+				background-color: var(--fill-2);
+			}
+			&[aria-pressed='true'] {
+				color: var(--t1);
+			}
+			/* Copy's glyph turns to a check a moment once it copied */
+			&.copied .ico:first-child,
+			&:not(.copied) .ico + .ico {
+				display: none;
+			}
+			&.primary {
+				padding: 0 18px;
+				/* controls-lint: allow concentric with the capsule bar it sits in, like the blocks' pill */
+				border-radius: max(0px, calc(var(--lb-bar-r) - 6px));
+				font-weight: 600;
+				color: #fff;
+				background-color: var(--accent-fill);
+				&:active {
+					background-color: var(--accent-fill-hover);
+				}
+			}
+		}
+		/* the zoom in words, after its two glyphs; it pushes Copy and Share… to the far end */
+		.tn-lb-pct {
+			flex: 1;
+			min-width: 0;
+			padding-left: 6px;
+			font: 500 14px/20px var(--sans);
+			font-variant-numeric: tabular-nums;
+			color: var(--t2);
+		}
+		/* a model's tools: a glyph over its word, sharing the bar */
+		.tn-lb-foot.tools .tn-lb-fb {
+			flex: 1 1 0;
+			flex-direction: column;
+			gap: 3px;
+			min-width: 0;
+			height: 56px;
+			font: 500 12px/14px var(--sans);
+			.ico {
+				width: 22px;
+				height: 22px;
+			}
+			&[aria-pressed='true'] {
+				color: var(--accent-ink);
+			}
+		}
+		/* the 3D viewer's hint, the first times it opens: a readout of frosted glass; it fades on its own */
+		.tn-lb-hint {
+			position: absolute;
+			z-index: 1;
+			top: 16px;
+			left: 50%;
+			transform: translateX(-50%);
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			height: 36px;
+			padding: 0 16px;
+			border-radius: 999px;
+			white-space: nowrap;
+			font: 500 14px/20px var(--sans);
+			color: var(--t2);
+			background: var(--pop-fill);
+			backdrop-filter: glass(frosted, var(--bg-6));
+			box-shadow: var(--pop-shadow);
+			pointer-events: none;
+			animation: tnLbHint 0.3s var(--ease) 3.5s forwards;
+			.ico {
+				width: 16px;
+				height: 16px;
+				color: var(--t3);
 			}
 		}
 	}
+}
+@scope (html.tn-phone) {
+	:scope {
+		/* figures in a chat: a drag scrolls the transcript (a model turns only in its viewer, so
+		   the inline stage takes no finger and its Reset goes); a tap opens the viewer, the
+		   drawing dimming as the finger lands */
+		.sf-md {
+			.m3d-stage {
+				pointer-events: none;
+			}
+			.m3d-reset {
+				display: none;
+			}
+			:is(.mfig-zoom, .m3d-body) {
+				transition: opacity 0.3s var(--ease);
+				&:active {
+					opacity: 0.94;
+					transition: none;
+				}
+			}
+		}
 	}
 }
 @keyframes tnLbHint {
@@ -1509,7 +1531,7 @@ html.tn-touch:not(.tn-desk) .tn-an {
 	}
 }
 @media (prefers-reduced-motion: reduce) {
-	html.tn-phone .tn-lb.phone {
+	.tn-lb.phone {
 		animation: tnLbIn 0.15s linear;
 		.tn-lb-frame {
 			animation: tnLbIn 0.15s linear;
@@ -1524,24 +1546,24 @@ html.tn-touch:not(.tn-desk) .tn-an {
    reads in the text color, its label wrapping anywhere (a long title has few spaces) */
 @scope (.tn-ask) {
 	:scope {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	.tn-ask-msg {
-		margin: 0;
-		font-size: 13px;
-		line-height: 1.45;
-		color: var(--t1);
-		overflow-wrap: anywhere;
-	}
-	.fm-help {
-		font-size: 12px;
-	}
-	/* pairing's facts (address, network, host key) on their own lines; the key has no spaces */
-	.tn-ask-detail {
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-	}
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		.tn-ask-msg {
+			margin: 0;
+			font-size: 13px;
+			line-height: 1.45;
+			color: var(--t1);
+			overflow-wrap: anywhere;
+		}
+		.fm-help {
+			font-size: 12px;
+		}
+		/* pairing's facts (address, network, host key) on their own lines; the key has no spaces */
+		.tn-ask-detail {
+			white-space: pre-wrap;
+			overflow-wrap: anywhere;
+		}
 	}
 }
 
@@ -1550,172 +1572,202 @@ html.tn-touch:not(.tn-desk) .tn-an {
    nested in its menu inherits the zoom */
 @scope (.pop) {
 	:scope {
-	body > & {
-		zoom: var(--tn-zoom, 1);
-	}
-	/* the house floating material (themes.css): the theme's tinted glass, a contact shadow and the
-	   drop ladder, the same in both themes */
-	--leave: var(--leave-pop);
-	padding: var(--menu-pad, 5px);
-	background: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	animation-name: tnGlassIn;
-	> * {
-		animation: tnFaceIn 0.16s var(--out) 0.04s backwards;
-	}
-	&,
-	&:focus-visible {
-		box-shadow: var(--pop-shadow);
-	}
-	&:-stencil-backdrop-busy,
-	&:-stencil-backdrop-busy:focus-visible {
-		box-shadow: var(--pop-shadow-busy);
-	}
-	body > &.closing {
-		animation: tnPopOut var(--leave) var(--ease) both;
-		&.chose {
-			animation: tnPopOut var(--leave) var(--ease) 0.1s both;
+		body > & {
+			zoom: var(--tn-zoom, 1);
 		}
-	}
-	/* a right-click menu is there on the frame of the click (menus.rs marks it .ctx), and so is a
+		/* the house floating material (themes.css): the theme's tinted glass, a contact shadow and the
+	   drop ladder, the same in both themes */
+		--leave: var(--leave-pop);
+		padding: var(--menu-pad, 5px);
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		animation-name: tnGlassIn;
+		> * {
+			animation: tnFaceIn 0.16s var(--out) 0.04s backwards;
+		}
+		&,
+		&:focus-visible {
+			box-shadow: var(--pop-shadow);
+		}
+		&:-stencil-backdrop-busy,
+		&:-stencil-backdrop-busy:focus-visible {
+			box-shadow: var(--pop-shadow-busy);
+		}
+		body > &.closing {
+			animation: tnPopOut var(--leave) var(--ease) both;
+			&.chose {
+				animation: tnPopOut var(--leave) var(--ease) 0.1s both;
+			}
+		}
+		/* a right-click menu is there on the frame of the click (menus.rs marks it .ctx), and so is a
 	   submenu the pointer or an arrow key opens; a button's menu keeps the kit's growth from its
 	   control */
-	&.ctx,
-	&.mi-subpop,
-	&.ctx > *,
-	&.mi-subpop > * {
-		animation: none;
-	}
-	/* a menu opened over its control (menus.rs `toggle_above`: the phone composer's +) grows up
-	   from it */
-	&.up {
-		transform-origin: 0 100%;
-	}
-	/* a Mac menu's density: 24px rows in 5px of padding, their corners concentric with the card's
-	   (12 less 5); the highlight and the press tint are the house plate */
-	.mi {
-		height: var(--menu-row, 24px);
-		gap: 8px;
-		padding: 0 9px;
-		border-radius: 7px;
-		font-size: 13px;
-		white-space: nowrap;
-	}
-	.mi:hover,
-	.mi.sel {
-		background: var(--row-cur);
-	}
-	.mi:active {
-		background: var(--row-press);
-	}
-	.mi .ico,
-	.mi-row .ico {
-		width: 15px;
-		height: 15px;
-		flex: none;
-	}
-	.mi-row {
-		height: var(--menu-row, 24px);
-		gap: 8px;
-		padding: 0 4px 0 9px;
-		border-radius: 7px;
-		font-size: 13px;
-		white-space: nowrap;
-	}
-	/* sibling actions as icon buttons on their row's trailing edge (menus.rs split_row: Split
-	   right, down), each a row-high plate the house highlight fills; tooltips name them */
-	.tn-mi-btns {
-		display: flex;
-		gap: 2px;
-	}
-	.tn-mi-btn {
-		display: grid;
-		place-items: center;
-		width: 30px;
-		height: var(--menu-row, 24px);
-		border-radius: 6px;
-		color: var(--t2);
-		&:hover {
-			background: var(--row-cur);
-			color: var(--t1);
+		&.ctx,
+		&.mi-subpop,
+		&.ctx > *,
+		&.mi-subpop > * {
+			animation: none;
 		}
-		&:active {
+		/* a menu opened over its control (menus.rs `toggle_above`: the phone composer's +) grows up
+	   from it */
+		&.up {
+			transform-origin: 0 100%;
+		}
+		/* a Mac menu's density: 24px rows in 5px of padding, their corners concentric with the card's
+	   (12 less 5); the highlight and the press tint are the house plate */
+		.mi {
+			height: var(--menu-row, 24px);
+			gap: 8px;
+			padding: 0 9px;
+			border-radius: 7px;
+			font-size: 13px;
+			white-space: nowrap;
+		}
+		.mi:hover,
+		.mi.sel {
+			background: var(--row-cur);
+		}
+		.mi:active {
 			background: var(--row-press);
 		}
-		/* the current choice (a picture in picture's corner): the neutral plate, never accent */
-		&.on {
-			background: var(--fill-3);
-			color: var(--t1);
+		.mi .ico,
+		.mi-row .ico {
+			width: 15px;
+			height: 15px;
+			flex: none;
 		}
-	}
-	.mi-sec {
-		padding: 6px 9px 2px;
-	}
-	/* an 11px block, inset to the labels' leading edge */
-	.sep {
-		margin: 5px 9px;
-	}
-	/* a row's shortcut is one plain glyph string in tertiary ink (⇧⌘D), not boxed caps, and it
-	   stays that way under the highlight */
-	.mi > .sub {
-		font: 400 13px/1 var(--sans);
-		color: var(--t3);
-		.kbds {
-			gap: 1px;
+		.mi-row {
+			height: var(--menu-row, 24px);
+			gap: 8px;
+			padding: 0 4px 0 9px;
+			border-radius: 7px;
+			font-size: 13px;
+			white-space: nowrap;
 		}
-		.kbd,
-		.kbd:is(:hover, :active) {
-			min-width: 0;
-			height: auto;
+		/* sibling actions as icon buttons on their row's trailing edge (menus.rs split_row: Split
+	   right, down), each a row-high plate the house highlight fills; tooltips name them */
+		.tn-mi-btns {
+			display: flex;
+			gap: 2px;
+		}
+		.tn-mi-btn {
+			display: grid;
+			place-items: center;
+			width: 30px;
+			height: var(--menu-row, 24px);
+			border-radius: 6px;
+			color: var(--t2);
+			&:hover {
+				background: var(--row-cur);
+				color: var(--t1);
+			}
+			&:active {
+				background: var(--row-press);
+			}
+			&.danger {
+				color: var(--bad);
+				.ico {
+					color: inherit;
+				}
+				&:hover {
+					background: var(--bad-tint);
+					color: var(--bad);
+				}
+				&:active {
+					background: var(--bad-tint-strong);
+				}
+			}
+			/* the current choice (a picture in picture's corner): the neutral plate, never accent */
+			&.on {
+				background: var(--fill-3);
+				color: var(--t1);
+			}
+		}
+		/* a held press has turned into its second action (Stop → Kill) */
+		.tn-mi-btn.held {
+			background: var(--bad-tint-strong);
+		}
+		/* a bare row of icon actions is the menu's toolbar: equal cells across its width */
+		.mi-row.bare:has(> .sub > .tn-mi-btns) {
+			height: 30px;
 			padding: 0;
-			border-radius: 0;
+			> .sub > .tn-mi-btns {
+				flex: 1;
+				> .tn-mi-btn {
+					flex: 1;
+					height: 30px;
+					border-radius: 7px;
+				}
+			}
+		}
+		.mi-sec {
+			padding: 6px 9px 2px;
+		}
+		/* an 11px block, inset to the labels' leading edge */
+		.sep {
+			margin: 5px 9px;
+		}
+		/* a row's shortcut is one plain glyph string in tertiary ink (⇧⌘D), not boxed caps, and it
+	   stays that way under the highlight */
+		.mi > .sub {
+			font: 400 13px/1 var(--sans);
+			color: var(--t3);
+			.kbds {
+				gap: 1px;
+			}
+			.kbd,
+			.kbd:is(:hover, :active) {
+				min-width: 0;
+				height: auto;
+				padding: 0;
+				border-radius: 0;
+				background: none;
+				box-shadow: none;
+				font: 400 13px/1 var(--sans);
+				color: var(--t3);
+			}
+		}
+		.mi:hover > .sub .kbd,
+		.mi.sel > .sub .kbd {
 			background: none;
 			box-shadow: none;
-			font: 400 13px/1 var(--sans);
 			color: var(--t3);
 		}
 	}
-	.mi:hover > .sub .kbd,
-	.mi.sel > .sub .kbd {
-		background: none;
-		box-shadow: none;
-		color: var(--t3);
-	}
-}
-/* the phone's menus keep their finger-sized rows (phone.css) and to the screen, a row's detail
+	/* the phone's menus keep their finger-sized rows (phone.css) and to the screen, a row's detail
    line (surface.rs `kit_menu`: no tooltips on a phone) ellipsized */
 	:where(html.tn-phone) :scope {
-	max-width: calc(100vw - 16px);
-	.mi-text > * {
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.mi,
-	.mi-row {
-		height: 32px;
-		gap: 10px;
-		padding: 0 10px;
-		border-radius: 8px;
-	}
-	.mi-row {
-		padding-right: 6px;
-		border-radius: 0;
-	}
-	.tn-mi-btn {
-		width: 44px;
-		height: 32px;
-		border-radius: 8px;
-	}
-	.mi-sec {
-		padding: 8px 10px 3px;
-	}
-	.sep {
-		margin: 5px 10px;
-	}
-	.mi > .sub {
-		padding-left: 0;
-		font: 12px var(--sans);
-	}
+		max-width: calc(100vw - 16px);
+		.mi-text > * {
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.mi,
+		.mi-row {
+			height: 32px;
+			gap: 10px;
+			padding: 0 10px;
+			border-radius: 8px;
+		}
+		.mi-row {
+			padding-right: 6px;
+			border-radius: 0;
+		}
+		.tn-mi-btn {
+			width: 44px;
+			height: 32px;
+			border-radius: 8px;
+		}
+		.mi-sec {
+			padding: 8px 10px 3px;
+		}
+		.sep {
+			margin: 5px 10px;
+		}
+		.mi > .sub {
+			padding-left: 0;
+			font: 12px var(--sans);
+		}
 	}
 }
 
@@ -1731,40 +1783,40 @@ html.tn-touch:not(.tn-desk) .tn-an {
 	}
 	/* a line of text on glass too small to frost by its size: frosted, so it reads over any pane */
 	:scope.toast {
-	background: var(--pop-fill);
-	backdrop-filter: glass(frosted, var(--glass-tint));
-	box-shadow: var(--pop-shadow);
-	/* over busy panes they cast the ladder's busy step (themes.css), as menus do; small glass, they
+		background: var(--pop-fill);
+		backdrop-filter: glass(frosted, var(--glass-tint));
+		box-shadow: var(--pop-shadow);
+		/* over busy panes they cast the ladder's busy step (themes.css), as menus do; small glass, they
 	   flip against the theme's scheme with what lies under them, taking the glass inks */
-	-stencil-backdrop-sense: auto;
-	&:-stencil-backdrop-busy {
-		box-shadow: var(--pop-shadow-busy);
+		-stencil-backdrop-sense: auto;
+		&:-stencil-backdrop-busy {
+			box-shadow: var(--pop-shadow-busy);
+		}
+		&:-stencil-backdrop-dark:where(html:not([data-theme='dark']) *),
+		&:-stencil-backdrop-light:where([data-theme='dark'] *) {
+			--t1: var(--glass-t1);
+			--t2: var(--glass-t2);
+			--t3: var(--glass-t3);
+			--t4: var(--glass-t4);
+			--l1: var(--glass-l1);
+			--l2: var(--glass-l2);
+		}
+		&:-stencil-backdrop-dark {
+			color-scheme: dark;
+		}
+		&:-stencil-backdrop-light:where([data-theme='dark'] *) {
+			color-scheme: light;
+		}
+		/* a hint of ink on the glass (or into a solid layout's fill) */
+		&.click:hover {
+			background: color-mix(in srgb, var(--pop-fill), var(--t1) 3%);
+		}
+		/* its action's accent ink paints on the glass */
+		.toast-act {
+			-stencil-vibrancy: none;
+		}
 	}
-	&:-stencil-backdrop-dark:where(html:not([data-theme='dark']) *),
-	&:-stencil-backdrop-light:where([data-theme='dark'] *) {
-		--t1: var(--glass-t1);
-		--t2: var(--glass-t2);
-		--t3: var(--glass-t3);
-		--t4: var(--glass-t4);
-		--l1: var(--glass-l1);
-		--l2: var(--glass-l2);
-	}
-	&:-stencil-backdrop-dark {
-		color-scheme: dark;
-	}
-	&:-stencil-backdrop-light:where([data-theme='dark'] *) {
-		color-scheme: light;
-	}
-	/* a hint of ink on the glass (or into a solid layout's fill) */
-	&.click:hover {
-		background: color-mix(in srgb, var(--pop-fill), var(--t1) 3%);
-	}
-	/* its action's accent ink paints on the glass */
-	.toast-act {
-		-stencil-vibrancy: none;
-	}
-}
-/* The desktop showing through the window isn't in the sampled backdrop: the tooltip keeps its
+	/* The desktop showing through the window isn't in the sampled backdrop: the tooltip keeps its
    glass and ink in its own scheme instead of guessing at the desktop. */
 	html.glass :scope.tooltip {
 		-stencil-backdrop-sense: none;
@@ -1787,21 +1839,21 @@ html.tn-touch:not(.tn-desk) .tn-an {
 		box-shadow: var(--modal-shadow);
 	}
 	:scope {
-	border-radius: 16px;
-	-stencil-backdrop-sense: auto;
-	&:-stencil-backdrop-busy,
-	&:-stencil-backdrop-busy:focus {
-		box-shadow: var(--modal-shadow-busy);
-	}
-	/* a header icon tile is neutral; only warn and danger icons carry color */
-	.mdl-ic:not(.warn, .danger, .bad) {
-		background: var(--fill-2);
-		color: var(--t2);
-	}
-	/* a command in the copy never splits across lines */
-	code {
-		white-space: nowrap;
-	}
+		border-radius: 16px;
+		-stencil-backdrop-sense: auto;
+		&:-stencil-backdrop-busy,
+		&:-stencil-backdrop-busy:focus {
+			box-shadow: var(--modal-shadow-busy);
+		}
+		/* a header icon tile is neutral; only warn and danger icons carry color */
+		.mdl-ic:not(.warn, .danger, .bad) {
+			background: var(--fill-2);
+			color: var(--t2);
+		}
+		/* a command in the copy never splits across lines */
+		code {
+			white-space: nowrap;
+		}
 	}
 }
 
@@ -1809,191 +1861,191 @@ html.tn-touch:not(.tn-desk) .tn-an {
    own view (read-only, its toolbar hidden) or the page inside */
 @scope (.pop.tn-ql) {
 	:scope {
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-	padding: 0;
-	overflow: hidden;
-	border-radius: 12px;
-	animation: tnQlIn 0.26s var(--out);
-	/* its text takes the font size itself (quicklook.rs show_text), so the card is not zoomed as a whole: its head and
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		padding: 0;
+		overflow: hidden;
+		border-radius: 12px;
+		animation: tnQlIn 0.26s var(--out);
+		/* its text takes the font size itself (quicklook.rs show_text), so the card is not zoomed as a whole: its head and
      note are, the file view's chrome inside is (stage.css), and quicklook.rs place scales its box */
-	body > & {
-		zoom: 1;
+		body > & {
+			zoom: 1;
+		}
 	}
-}
-.tn-ql-head,
-.tn-ql-note {
-	zoom: var(--tn-zoom, 1);
-}
+	.tn-ql-head,
+	.tn-ql-note {
+		zoom: var(--tn-zoom, 1);
+	}
 	:scope.above {
-	transform-origin: 0 100%;
-	&:not(.closing) {
-		animation-name: tnQlUp;
-	}
-}
-@keyframes tnQlIn {
-	from {
-		background-color: transparent;
-		backdrop-filter: none;
-		transform: scale(0.97) translateY(-4px);
-	}
-}
-@keyframes tnQlUp {
-	from {
-		background-color: transparent;
-		backdrop-filter: none;
-		transform: scale(0.97) translateY(4px);
-	}
-}
-	:scope:focus-visible {
-	outline: none;
-}
-.tn-ql-head {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 40px;
-	padding: 0 8px 0 12px;
-	box-shadow: inset 0 -1px 0 var(--l1);
-}
-.tn-ql-ico {
-	flex: none;
-	display: flex;
-	color: var(--t3);
-	.ico {
-		width: 14px;
-		height: 14px;
-	}
-}
-.tn-ql-path {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	align-items: baseline;
-	white-space: nowrap;
-	font: 13px var(--sans);
-	user-select: text;
-}
-.tn-ql-dir {
-	flex: 0 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	color: var(--t3);
-}
-.tn-ql-name {
-	flex: none;
-	font-weight: 500;
-	color: var(--t1);
-}
-.tn-ql-at {
-	flex: none;
-	color: var(--t3);
-	font-variant-numeric: tabular-nums;
-}
-.tn-ql-open {
-	flex: none;
-	gap: 6px;
-	padding: 0 5px 0 10px;
-	.kbd {
-		min-width: 18px;
-		height: 18px;
-		padding: 0 4px;
-		font-size: 11px;
-		color: var(--t3);
-	}
-}
-.tn-ql-body {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	display: flex;
-	background: var(--bg-3);
-}
-/* a Files pane row's hover card (quicklook.rs open_row, files/flyout.rs): right of the pane, its top at
-   the row's, a notch pointing at the row (its top set inline at the row's middle); it holds no focus */
-	:scope.row {
-	overflow: visible;
-	border-radius: 12px;
-	transform-origin: 0 0;
-	&:not(.closing) {
-		animation: tnQlSide 0.16s var(--out);
-	}
-	&.up {
 		transform-origin: 0 100%;
+		&:not(.closing) {
+			animation-name: tnQlUp;
+		}
 	}
-	&.warm:not(.closing) {
-		animation: none;
+	@keyframes tnQlIn {
+		from {
+			background-color: transparent;
+			backdrop-filter: none;
+			transform: scale(0.97) translateY(-4px);
+		}
+	}
+	@keyframes tnQlUp {
+		from {
+			background-color: transparent;
+			backdrop-filter: none;
+			transform: scale(0.97) translateY(4px);
+		}
+	}
+	:scope:focus-visible {
+		outline: none;
 	}
 	.tn-ql-head {
-		height: 34px;
+		flex: none;
+		display: flex;
+		align-items: center;
 		gap: 8px;
-		padding: 0 8px 0 10px;
+		height: 40px;
+		padding: 0 8px 0 12px;
+		box-shadow: inset 0 -1px 0 var(--l1);
+	}
+	.tn-ql-ico {
+		flex: none;
+		display: flex;
+		color: var(--t3);
+		.ico {
+			width: 14px;
+			height: 14px;
+		}
 	}
 	.tn-ql-path {
-		font-size: 12px;
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: baseline;
+		white-space: nowrap;
+		font: 13px var(--sans);
+		user-select: text;
+	}
+	.tn-ql-dir {
+		flex: 0 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		color: var(--t3);
+	}
+	.tn-ql-name {
+		flex: none;
+		font-weight: 500;
+		color: var(--t1);
+	}
+	.tn-ql-at {
+		flex: none;
+		color: var(--t3);
+		font-variant-numeric: tabular-nums;
+	}
+	.tn-ql-open {
+		flex: none;
+		gap: 6px;
+		padding: 0 5px 0 10px;
+		.kbd {
+			min-width: 18px;
+			height: 18px;
+			padding: 0 4px;
+			font-size: 11px;
+			color: var(--t3);
+		}
 	}
 	.tn-ql-body {
-		overflow: hidden;
-		border-radius: 0 0 12px 12px;
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		background: var(--bg-3);
 	}
-}
-.tn-ql-notch {
-	position: absolute;
-	left: -7px;
-	width: 7px;
-	height: 16px;
-	margin-top: -8px;
-	overflow: hidden;
-	pointer-events: none;
-	&::before {
-		content: '';
+	/* a Files pane row's hover card (quicklook.rs open_row, files/flyout.rs): right of the pane, its top at
+   the row's, a notch pointing at the row (its top set inline at the row's middle); it holds no focus */
+	:scope.row {
+		overflow: visible;
+		border-radius: 12px;
+		transform-origin: 0 0;
+		&:not(.closing) {
+			animation: tnQlSide 0.16s var(--out);
+		}
+		&.up {
+			transform-origin: 0 100%;
+		}
+		&.warm:not(.closing) {
+			animation: none;
+		}
+		.tn-ql-head {
+			height: 34px;
+			gap: 8px;
+			padding: 0 8px 0 10px;
+		}
+		.tn-ql-path {
+			font-size: 12px;
+		}
+		.tn-ql-body {
+			overflow: hidden;
+			border-radius: 0 0 12px 12px;
+		}
+	}
+	.tn-ql-notch {
 		position: absolute;
-		left: 1.35px;
-		top: 2.35px;
-		width: 11.3px;
-		height: 11.3px;
-		transform: rotate(45deg);
-		/* as frosted as the large card it points from (glass thickens with size; a solid fill covers it) */
-		background: var(--pop-fill);
-		backdrop-filter: glass(frosted, var(--glass-tint));
-		box-shadow: 0 0 0 0.5px var(--pop-edge);
+		left: -7px;
+		width: 7px;
+		height: 16px;
+		margin-top: -8px;
+		overflow: hidden;
+		pointer-events: none;
+		&::before {
+			content: '';
+			position: absolute;
+			left: 1.35px;
+			top: 2.35px;
+			width: 11.3px;
+			height: 11.3px;
+			transform: rotate(45deg);
+			/* as frosted as the large card it points from (glass thickens with size; a solid fill covers it) */
+			background: var(--pop-fill);
+			backdrop-filter: glass(frosted, var(--glass-tint));
+			box-shadow: 0 0 0 0.5px var(--pop-edge);
+		}
 	}
-}
-.tn-ql-stat {
-	flex: none;
-	display: inline-flex;
-	gap: 6px;
-	font: 500 11px var(--sans);
-	font-variant-numeric: tabular-nums;
-	.a {
-		color: var(--ok-ink);
+	.tn-ql-stat {
+		flex: none;
+		display: inline-flex;
+		gap: 6px;
+		font: 500 11px var(--sans);
+		font-variant-numeric: tabular-nums;
+		.a {
+			color: var(--ok-ink);
+		}
+		.d {
+			color: var(--bad-ink);
+		}
 	}
-	.d {
-		color: var(--bad-ink);
+	.tn-ql-chip {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		height: 18px;
+		padding: 0 6px;
+		border-radius: var(--r-chip);
+		background: var(--fill-2);
+		font-size: 11px;
+		font-weight: 500;
+		color: var(--t3);
 	}
-}
-.tn-ql-chip {
-	flex: none;
-	display: inline-flex;
-	align-items: center;
-	height: 18px;
-	padding: 0 6px;
-	border-radius: var(--r-chip);
-	background: var(--fill-2);
-	font-size: 11px;
-	font-weight: 500;
-	color: var(--t3);
-}
-@keyframes tnQlSide {
-	from {
-		background-color: transparent;
-		backdrop-filter: none;
-		transform: scale(0.98) translateX(-6px);
+	@keyframes tnQlSide {
+		from {
+			background-color: transparent;
+			backdrop-filter: none;
+			transform: scale(0.98) translateX(-6px);
+		}
 	}
-}
 	:scope .ed-bar,
 	:scope .kit-web-bar {
 		display: none;

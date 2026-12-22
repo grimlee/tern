@@ -1,0 +1,102 @@
+{
+  "id": 7000000002,
+  "name": "Tern",
+  "node_id": "WFR_kwLOWMJ0Pc8AAAALy6FTKw",
+  "head_branch": "main",
+  "head_sha": "b81d07e4c9a3f2560de1a8b7c4f39e0d2a6c5b13",
+  "path": ".github/workflows/tern.yml",
+  "display_title": "fix(gfx): avoid gated shader loops on legacy AMD Metal drivers",
+  "run_number": 587,
+  "event": "push",
+  "status": "in_progress",
+  "conclusion": null,
+  "workflow_id": 446209312,
+  "check_suite_id": 136893130452,
+  "check_suite_node_id": "CS_kwDOWMJ0Pc8AAAAf33dm0g",
+  "url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000002",
+  "html_url": "https://github.com/stencil-hq/tern/actions/runs/7000000002",
+  "pull_requests": [],
+  "created_at": "2026-09-27T11:51:02Z",
+  "updated_at": "2026-09-27T11:58:30Z",
+  "actor": {
+    "login": "ada",
+    "id": 27182,
+    "node_id": "MDQ6VXNlcj27182",
+    "avatar_url": "https://avatars.githubusercontent.com/u/27182?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/ada",
+    "html_url": "https://github.com/ada",
+    "type": "User",
+    "user_view_type": "public",
+    "site_admin": false
+  },
+  "run_attempt": 1,
+  "referenced_workflows": [],
+  "run_started_at": "2026-09-27T11:51:04Z",
+  "triggering_actor": {
+    "login": "ada",
+    "id": 27182,
+    "node_id": "MDQ6VXNlcj27182",
+    "avatar_url": "https://avatars.githubusercontent.com/u/27182?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/ada",
+    "html_url": "https://github.com/ada",
+    "type": "User",
+    "user_view_type": "public",
+    "site_admin": false
+  },
+  "jobs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000002/jobs",
+  "logs_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000002/logs",
+  "check_suite_url": "https://api.github.com/repos/stencil-hq/tern/check-suites/136893130452",
+  "artifacts_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000002/artifacts",
+  "cancel_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000002/cancel",
+  "rerun_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000002/rerun",
+  "previous_attempt_url": null,
+  "workflow_url": "https://api.github.com/repos/stencil-hq/tern/actions/workflows/446209312",
+  "head_commit": {
+    "id": "b81d07e4c9a3f2560de1a8b7c4f39e0d2a6c5b13",
+    "tree_id": "22c3439232d3c85940c9228f696828a93d7dc392",
+    "message": "fix(gfx): avoid gated shader loops on legacy AMD Metal drivers",
+    "timestamp": "2026-09-27T11:51:02Z",
+    "author": {
+      "name": "Ada",
+      "email": "ada@users.noreply.github.com"
+    },
+    "committer": {
+      "name": "Ada",
+      "email": "ada@users.noreply.github.com"
+    }
+  },
+  "repository": {
+    "id": 1489138749,
+    "node_id": "R_kgDOWMJ0Pg",
+    "name": "tern",
+    "full_name": "stencil-hq/tern",
+    "private": false,
+    "owner": {
+      "login": "stencil-hq",
+      "id": 9749,
+      "type": "Organization"
+    },
+    "html_url": "https://github.com/stencil-hq/tern",
+    "description": "A terminal for agents",
+    "fork": false,
+    "url": "https://api.github.com/repos/stencil-hq/tern"
+  },
+  "head_repository": {
+    "id": 1489138749,
+    "node_id": "R_kgDOWMJ0Pg",
+    "name": "tern",
+    "full_name": "stencil-hq/tern",
+    "private": false,
+    "owner": {
+      "login": "stencil-hq",
+      "id": 9749,
+      "type": "Organization"
+    },
+    "html_url": "https://github.com/stencil-hq/tern",
+    "description": "A terminal for agents",
+    "fork": false,
+    "url": "https://api.github.com/repos/stencil-hq/tern"
+  }
+}

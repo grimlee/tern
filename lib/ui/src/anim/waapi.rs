@@ -1,5 +1,7 @@
 //! `Element.animate()`-style animations with playback control.
 
+use smallvec::SmallVec;
+
 use super::{
 	AnimControl, AnimId, AnimPlayState, Keyframe,
 	effect::{
@@ -68,7 +70,7 @@ impl Document {
 		if reduce {
 			effect.reduce();
 		}
-		n.anim.effects.push(effect);
+		n.anim.play_mut().effects.push(effect);
 		self.anim.waapi.insert(id, node);
 		self.anim_sweep_ids();
 		self.anim_refresh(node, false);
@@ -193,7 +195,7 @@ impl Document {
 			.nodes
 			.get(node)?
 			.anim
-			.effects
+			.effects()
 			.iter()
 			.find(|e| e.id == id.0 && !e.canceled)
 	}
@@ -210,7 +212,7 @@ impl Document {
 		};
 		let Some(effect) = n
 			.anim
-			.effects
+			.effects_mut()
 			.iter_mut()
 			.find(|e| e.id == id.0 && !e.canceled)
 		else {
@@ -240,7 +242,7 @@ impl Document {
 		self.anim.waapi.retain(|id, node| {
 			nodes
 				.get(*node)
-				.is_some_and(|n| n.anim.effects.iter().any(|e| e.id == id.0))
+				.is_some_and(|n| n.anim.effects().iter().any(|e| e.id == id.0))
 		});
 		self.anim.sweep_at = self.anim.waapi.len() * 2 + 64;
 	}
@@ -285,28 +287,27 @@ fn tracks(keyframes: Vec<Keyframe>, style: &ComputedStyle) -> Vec<Track> {
 /// Computed keyframe offsets (Web Animations 1 §"Calculating computed keyframe
 /// offsets"): the first defaults to 0, the last to 1, and runs of missing
 /// offsets are spaced evenly between their neighbors.
-fn offsets(keyframes: &[Keyframe]) -> Vec<f64> {
-	let mut out: Vec<Option<f64>> = keyframes.iter().map(|k| k.offset.map(f64::from)).collect();
-	let n = out.len();
-	if n == 0 {
-		return Vec::new();
-	}
-	if n > 1 && out[0].is_none() {
-		out[0] = Some(0.0);
-	}
-	if out[n - 1].is_none() {
-		out[n - 1] = Some(1.0);
-	}
+fn offsets(keyframes: &[Keyframe]) -> SmallVec<[f64; 4]> {
+	let n = keyframes.len();
+	let mut out = SmallVec::with_capacity(n);
+	let Some(first) = keyframes.first() else {
+		return out;
+	};
+	// A single unspecified keyframe is the *last* one.
+	out.push(f64::from(first.offset.unwrap_or(if n == 1 { 1.0 } else { 0.0 })));
 	let mut prev = 0;
-	for i in 1..n {
-		if let Some(end) = out[i] {
-			let start = out[prev].unwrap_or(0.0);
-			let gap = i - prev;
-			for (k, slot) in out[prev + 1..i].iter_mut().enumerate() {
-				*slot = Some(start + (end - start) * (k + 1) as f64 / gap as f64);
-			}
-			prev = i;
+	for (i, frame) in keyframes.iter().enumerate().skip(1) {
+		if frame.offset.is_none() && i + 1 != n {
+			continue;
 		}
+		let start = out[prev];
+		let end = f64::from(frame.offset.unwrap_or(1.0));
+		let gap = i - prev;
+		for k in 1..gap {
+			out.push(start + (end - start) * k as f64 / gap as f64);
+		}
+		out.push(end);
+		prev = i;
 	}
-	out.into_iter().map(|o| o.unwrap_or(0.0)).collect()
+	out
 }

@@ -244,6 +244,8 @@
 	.sf-md .md .tbl {
 		--tbl-bg: var(--bg-3);
 		margin: 12px 0;
+		/* Keep the pinned column above its neighbours, inside the table. */
+		isolation: isolate;
 		overflow-x: auto;
 		overflow-y: hidden;
 		scrollbar-width: thin;
@@ -275,6 +277,22 @@
 	from,
 	96% {
 		mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+	}
+}
+
+/* Standalone Markdown and Spine overlay controls; Reader and Console reserve a row. */
+@scope (:root, .sf-chat-spine) to (.sf-chat-reader, .sf-chat-console) {
+	.sf-md .md .code.head-shown > .code-head {
+		margin: 4px 4px 0;
+	}
+	.sf-md .md .code:not(.head-shown) {
+		display: flex;
+		flex-direction: column;
+		& > .code-head {
+			top: 4px;
+			align-self: flex-end;
+			margin: 0 4px calc(-1 * var(--head-height)) 0;
+		}
 	}
 }
 
@@ -328,21 +346,25 @@
 	.sf-md .md .math-display {
 		margin: calc(0.25 * var(--sf-lh)) 0 calc(0.5 * var(--sf-lh));
 	}
-	/* fences: a --bg-4 block, no head row; language + Copy surface top-right on hover */
+	.sf-md .md.copy-target,
+	.sf-md .md.copy-target .code {
+		background-image: linear-gradient(var(--fill-2), var(--fill-2));
+	}
 	.sf-md .md .code {
 		position: relative;
+		overflow: clip;
 		margin: 12px 0;
 		border-radius: 10px;
 		box-shadow: none;
 		background: var(--bg-4);
 	}
 	.sf-md .md .code-head {
-		position: absolute;
-		top: 4px;
-		right: 4px;
+		--head-height: 22px;
+		position: sticky;
+		top: 0;
 		z-index: 1;
 		gap: 6px;
-		height: 22px;
+		height: var(--head-height);
 		padding: 0 0 0 8px;
 		border: 0;
 		border-radius: 6px;
@@ -354,16 +376,9 @@
 		-webkit-user-select: none;
 	}
 	.sf-md .md .code:hover > .code-head,
-	.sf-md .md .code-head:focus-within {
-		opacity: 1;
-	}
-	/* a head that always shows (an `md` node's head = "always", a phone shell, where nothing hovers)
-	   sits in the flow above the code, not over its first line */
+	.sf-md .md .code-head:focus-within,
 	.sf-md .md .code.head-shown > .code-head {
-		position: static;
-		margin: 4px 4px 0;
 		opacity: 1;
-		background: none;
 	}
 	/* an icon head (an `md` node's icons): square buttons, their words in title and aria-label */
 	.sf-md .md .code-head > .code-icon {
@@ -765,7 +780,11 @@
 		box-sizing: content-box;
 		max-height: var(--sf-clamp);
 		mask-image: linear-gradient(180deg, #000 calc(100% - 2.2 * var(--sf-lh)), transparent);
-		-webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 2.2 * var(--sf-lh)), transparent);
+		-webkit-mask-image: linear-gradient(
+			180deg,
+			#000 calc(100% - 2.2 * var(--sf-lh)),
+			transparent
+		);
 	}
 	/* its button (looks: data.css, with .sf-ansi-more): inside the block's rounded well */
 	.sf-code > .sf-code-more {
@@ -1189,7 +1208,11 @@
 	}
 	.sf-shell.clamped.sv-below .sf-shell-panes {
 		mask-image: linear-gradient(180deg, #000 calc(100% - 2.2 * var(--sf-lh)), transparent);
-		-webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 2.2 * var(--sf-lh)), transparent);
+		-webkit-mask-image: linear-gradient(
+			180deg,
+			#000 calc(100% - 2.2 * var(--sf-lh)),
+			transparent
+		);
 	}
 	.sf-shell.clamped.sv-above:not(.sv-pinned) .sf-shell-panes {
 		mask-image: linear-gradient(180deg, transparent, #000 calc(1.6 * var(--sf-lh)));
@@ -1362,7 +1385,9 @@
 	.sf-shell-segment.st-skipped {
 		opacity: 0.32;
 	}
-	.sf-shell:is(.sv-running, .sv-trailing) .sf-shell-row:not(.active) .sf-shell-segment:not(.active),
+	.sf-shell:is(.sv-running, .sv-trailing)
+		.sf-shell-row:not(.active)
+		.sf-shell-segment:not(.active),
 	.sf-shell:is(.sv-running, .sv-trailing)
 		.sf-shell-row.has-active-segment
 		.sf-shell-segment:not(.active) {
@@ -1727,6 +1752,10 @@
 	}
 	.sf-dl.nil {
 		background: var(--sf-shade);
+	}
+	/* `actions.line`: a click on a line reports it */
+	.sf-diff.sf-line-act .sf-dl:not(.nil) {
+		cursor: pointer;
 	}
 	/* unwrapped (`wrap: false`): a line per row; each text box clips its line, and every row's text (both
 	   halves) shifts by the block's one sideways offset while the numbers and markers stay */

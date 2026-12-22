@@ -457,7 +457,6 @@
 	}
 }
 
-
 /* opened from a folded work line: show the full wrapped summary and keep actions visible */
 @scope (.sf-main) {
 	:scope > .sf-work-open[data-role='omp.fleet.receipt'],
@@ -497,7 +496,6 @@
 		}
 	}
 }
-
 
 /* a delivery's receipts stack flush; any trailing notice sits a small step below */
 @scope (.sf-region) {
@@ -570,7 +568,6 @@
 		filter: blur(2px);
 	}
 }
-
 
 /* ---------- the wait card's tiles and agent rows take a click: a command's tile shows its output,
    a subagent's tile and an agent row open that agent's chat */

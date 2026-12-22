@@ -717,6 +717,85 @@ fn a_daemon_killed_hard_comes_back_with_the_structure_screen_and_scrollback() {
 }
 
 #[test]
+fn tern_ls_lists_the_blocks_a_session_parks_file_blocks_too_and_not_as_detached() {
+	use tern::{
+		daemon::open::{Place, Target},
+		session::Session,
+		settings::Settings,
+	};
+
+	let d = daemon_with("ls-parked", &[("SHELL", "/bin/sh")]);
+	let mut window = Session::new(Settings::default(), PathBuf::from("/tmp"), true);
+	let (client, welcome) = connect(&d.socket);
+	window.attach(client, welcome);
+	let mut script = Script::connect_in(&d.socket, "").expect("a script");
+	let work = script
+		.new_session("work", &Launch::default())
+		.expect("a session");
+	// A running program, named by its command, that the window parks.
+	let sleeper = Launch { command: Some(String::from("sleep 600")), ..Launch::default() };
+	let shell = script
+		.split(work.block, Axis::Row, &sleeper)
+		.expect("a split")
+		.block;
+	// A pane the daemon runs in no tab and no deck stays detached.
+	let (cli, cli_welcome) = connect_cli(&d.socket);
+	let loose = cli_welcome.ids + 1;
+	cli.start(pane(loose, "", &[]));
+	let dir = tempfile::tempdir().expect("a directory");
+	let path = dir.path().join("parked.txt");
+	std::fs::write(&path, "parked\n").expect("a file");
+	let path = path.display().to_string();
+	let target = Target { path: path.clone(), line: None, col: None };
+	let file = script
+		.open(&[target], Place::Right, Some(work.block))
+		.expect("opens")[0];
+	// The window parks the shell, then the file, as its Park pane does.
+	eventually("the window holding both blocks", || {
+		let _ = window.poll();
+		(window.tab_of(shell).is_some() && window.tab_of(file).is_some()).then_some(())
+	});
+	assert!(window.park_pane(shell) && window.park_pane(file), "both park");
+	let tree = eventually("the parked blocks in the tree", || {
+		let _ = window.poll();
+		window.publish();
+		script.reload().ok()?;
+		let tree = script.tree();
+		let parked = tree
+			.sessions
+			.iter()
+			.any(|s| s.name == "work" && s.parked.len() == 2);
+		(parked && tree.detached.iter().any(|b| b.id == loose)).then_some(tree)
+	});
+	let session = tree
+		.sessions
+		.iter()
+		.find(|s| s.name == "work")
+		.expect("work");
+	let parked: Vec<u64> = session.parked.iter().map(|b| b.id).collect();
+	assert_eq!(parked, [shell, file], "in deck order");
+	assert_eq!(session.parked[1].file.as_deref(), Some(path.as_str()), "the file block is listed");
+	let shown: Vec<u64> = session
+		.tabs
+		.iter()
+		.flat_map(|t| t.blocks.iter().map(|b| b.id))
+		.collect();
+	assert_eq!(shown, [work.block]);
+	let detached: Vec<u64> = tree.detached.iter().map(|b| b.id).collect();
+	assert_eq!(detached, [loose], "parked blocks aren't detached");
+	// Parked blocks resolve like any other: a running one by its name,
+	// a file block by its id.
+	assert_eq!(script.resolve("sleep").expect("the parked program"), shell);
+	assert_eq!(script.resolve(&file.to_string()).expect("the parked file"), file);
+	let json = serde_json::to_value(&tree).expect("serializes");
+	let work_json = json["sessions"]
+		.as_array()
+		.and_then(|s| s.iter().find(|s| s["name"] == "work"))
+		.expect("work in the JSON");
+	assert_eq!(work_json["parked"][0]["id"], shell, "`tern ls --json` carries them");
+}
+
+#[test]
 fn a_window_rides_out_a_daemon_crash_and_reattaches_to_its_restored_panes() {
 	let mut d = daemon("rejoin");
 	let (client, welcome) = connect(&d.socket);

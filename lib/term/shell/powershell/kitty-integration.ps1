@@ -93,6 +93,8 @@ $global:__ksi = @{
 	acpScript = $null
 	acpCmd  = $null
 	acpLast = $null
+	# Environment variables temporarily overridden by `__ksi_hint` for the running command.
+	hinted  = [System.Collections.ArrayList]::new()
 }
 # Set here, not in the literal: Windows PowerShell 5.1 cannot parse an entry
 # whose value is an `if` without `else` when another entry follows.
@@ -167,6 +169,142 @@ if ($ExecutionContext.InvokeCommand.PSObject.Properties['LocationChangedAction']
 	}
 }
 
+# Restores or removes environment variables temporarily set by `__ksi_hint`.
+function global:__ksi_unhint {
+	Set-StrictMode -Off
+	if ($global:__ksi.hinted.Count -eq 0) { return }
+	for ($i = $global:__ksi.hinted.Count - 1; $i -ge 0; $i--) {
+		$h = $global:__ksi.hinted[$i]
+		if ($null -eq $h.Value) {
+			Remove-Item -LiteralPath "Env:$($h.Name)" -ErrorAction Ignore
+		} else {
+			[System.Environment]::SetEnvironmentVariable($h.Name, $h.Value, 'Process')
+		}
+	}
+	$global:__ksi.hinted.Clear()
+}
+
+function global:__ksi_set_hint([string] $name, [string] $value) {
+	$prev = [System.Environment]::GetEnvironmentVariable($name, 'Process')
+	[void]$global:__ksi.hinted.Add(@{ Name = $name; Value = $prev })
+	[System.Environment]::SetEnvironmentVariable($name, $value, 'Process')
+}
+
+# With `TERN_LENSES=1`, temporarily sets pager and progress variables for `line`
+# so the terminal can capture and render output natively.
+function global:__ksi_hint([string] $line) {
+	Set-StrictMode -Off
+	__ksi_unhint
+	if ($env:TERN_LENSES -ne '1') { return }
+	$rest = $line.TrimStart()
+	if ($rest -match '^&\s+(.+)$') {
+		$rest = $Matches[1].TrimStart()
+	}
+	if (-not $rest -or $rest -match '[|;&<>]') { return }
+	$tokens = [System.Collections.ArrayList]::new()
+	$i = 0
+	while ($i -lt $rest.Length) {
+		while ($i -lt $rest.Length -and [char]::IsWhiteSpace($rest[$i])) { $i++ }
+		if ($i -ge $rest.Length) { break }
+		$q = $rest[$i]
+		if ($q -eq '"' -or $q -eq "'") {
+			$i++
+			$start = $i
+			while ($i -lt $rest.Length -and $rest[$i] -ne $q) { $i++ }
+			[void]$tokens.Add($rest.Substring($start, $i - $start))
+			if ($i -lt $rest.Length) { $i++ }
+		} else {
+			$start = $i
+			while ($i -lt $rest.Length -and -not [char]::IsWhiteSpace($rest[$i])) { $i++ }
+			[void]$tokens.Add($rest.Substring($start, $i - $start))
+		}
+	}
+	if ($tokens.Count -eq 0) { return }
+	$idx = 0
+	$wrappers = @('sudo', 'env', 'time', 'command', 'nice', 'nohup')
+	while ($idx -lt $tokens.Count) {
+		$w = [string]$tokens[$idx]
+		if ($w -in $wrappers) {
+			$idx++
+			while ($idx -lt $tokens.Count -and ([string]$tokens[$idx]).StartsWith('-')) { $idx++ }
+		} elseif ($w -cmatch '^[A-Za-z_][A-Za-z0-9_]*=') {
+			$idx++
+		} else {
+			break
+		}
+	}
+	if ($idx -ge $tokens.Count) { return }
+	$rawProg = [string]$tokens[$idx]
+	$idx++
+	$parts = $rawProg -split '[\\/]'
+	$prog = $parts[$parts.Length - 1] -replace '(?i)\.exe$', ''
+	$prog = $prog.ToLowerInvariant()
+	$isUnix = [System.IO.Path]::DirectorySeparatorChar -eq '/'
+	switch ($prog) {
+		'git' {
+			while ($idx -lt $tokens.Count -and ([string]$tokens[$idx]).StartsWith('-')) {
+				$opt = [string]$tokens[$idx]
+				if ($opt -ceq '-p' -or $opt -ceq '--paginate') { return }
+				if ($opt -ceq '-C' -or $opt -ceq '-c') { $idx++ }
+				$idx++
+			}
+			if ($idx -ge $tokens.Count) { return }
+			$verb = ([string]$tokens[$idx]).ToLowerInvariant()
+			$idx++
+			if ($verb -eq 'diff') {
+				$noExt = $false
+				for ($j = $idx; $j -lt $tokens.Count; $j++) {
+					if ([string]$tokens[$j] -ceq '--no-ext-diff') { $noExt = $true; break }
+				}
+				if (-not $noExt) {
+					if ($env:GIT_EXTERNAL_DIFF) { return }
+					$savedCode = $global:LASTEXITCODE
+					$external = ''
+					try { $external = -join (& git config --get diff.external 2>$null) } catch {}
+					$global:LASTEXITCODE = $savedCode
+					if ($external.Trim()) { return }
+				}
+				__ksi_set_hint 'GIT_PAGER' 'cat'
+			} elseif ($verb -in @('log', 'show', 'branch', 'tag', 'stash', 'reflog', 'blame', 'shortlog', 'grep', 'ls-files', 'ls-tree')) {
+				__ksi_set_hint 'GIT_PAGER' 'cat'
+			}
+		}
+		'jj' {
+			$jjValued = @('-R', '--repository', '--at-op', '--at-operation', '--config', '--config-file', '--color')
+			while ($idx -lt $tokens.Count -and ([string]$tokens[$idx]).StartsWith('-')) {
+				$opt = [string]$tokens[$idx]
+				if ($opt -ceq '--') { $idx++; break }
+				if ($opt -cin $jjValued) { $idx++ }
+				$idx++
+			}
+			if ($idx -ge $tokens.Count) { return }
+			$verb = ([string]$tokens[$idx]).ToLowerInvariant()
+			if ($verb -in @('st', 'status', 'log', 'diff') -and ($isUnix -or (Get-Command cat -CommandType Application -ErrorAction Ignore))) {
+				__ksi_set_hint 'JJ_PAGER' 'cat'
+			}
+		}
+		'gh' {
+			if ($isUnix -or (Get-Command cat -CommandType Application -ErrorAction Ignore)) {
+				__ksi_set_hint 'GH_PAGER' 'cat'
+			}
+		}
+		'bat' { __ksi_set_hint 'BAT_PAGING' 'never' }
+		'docker' {
+			$first = if ($idx -lt $tokens.Count) { ([string]$tokens[$idx]).ToLowerInvariant() } else { '' }
+			$second = if ($idx + 1 -lt $tokens.Count) { ([string]$tokens[$idx + 1]).ToLowerInvariant() } else { '' }
+			if ($first -eq 'build' -or (($first -in @('compose', 'buildx')) -and $second -eq 'build')) {
+				__ksi_set_hint 'BUILDKIT_PROGRESS' 'plain'
+			}
+		}
+		'man' { if ($isUnix) { __ksi_set_hint 'MANPAGER' 'cat' } }
+		'systemctl' { if ($isUnix) { __ksi_set_hint 'SYSTEMD_PAGER' 'cat' } }
+		'journalctl' { if ($isUnix) { __ksi_set_hint 'SYSTEMD_PAGER' 'cat' } }
+		'aws' { if ($isUnix) { __ksi_set_hint 'AWS_PAGER' '' } }
+		'psql' { if ($isUnix) { __ksi_set_hint 'PSQL_PAGER' 'cat' } }
+		'ls' { if ($isUnix) { __ksi_set_hint 'CLICOLOR' '1' } }
+	}
+}
+
 function global:prompt {
 	$ok = $?
 	# Before reading $LASTEXITCODE, which strict mode refuses until a program
@@ -174,6 +312,7 @@ function global:prompt {
 	Set-StrictMode -Off
 	$code = $global:LASTEXITCODE
 	$failure = $global:Error[0]
+	try { __ksi_unhint } catch {}
 	$esc = [char]27
 	$done = ''
 	$out = ''
@@ -269,6 +408,7 @@ if (Get-Command PSConsoleHostReadLine -CommandType Function -ErrorAction Ignore)
 					return '__ksi_acp_run'
 				}
 			}
+			try { __ksi_hint $line } catch {}
 		}
 		$line
 	}
@@ -414,7 +554,7 @@ if ($global:__ksi.ssh -and -not (Get-Command ssh -CommandType Function, Alias -E
 # through `tern acp`, unless the profiles defined a function or alias of that
 # name.
 if ($env:TERN_ACP) {
-	foreach ($cli in 'claude', 'codex', 'copilot', 'agy') {
+	foreach ($cli in 'claude', 'codex', 'copilot', 'agy', 'vibe') {
 		if (Get-Command $cli -CommandType Function, Alias -ErrorAction Ignore) { continue }
 		Set-Item "function:global:$cli" ([scriptblock]::Create(@"
 if (`$env:TERN_ACP -and (Get-Command `$env:TERN_ACP -CommandType Application -ErrorAction Ignore)) {

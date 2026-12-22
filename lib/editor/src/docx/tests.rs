@@ -227,6 +227,319 @@ fn numbering_continues_across_an_interruption_and_styles_fall_back_to_ids() {
 	);
 }
 
+fn folded_paragraph_inlines(md: &str) -> Vec<stencil_markdown::Inline<'static>> {
+	use stencil_markdown::{Block, Inline, Options, markup};
+
+	let doc = stencil_markdown::parse(md, &Options::default());
+	let Some(Block::Paragraph(nodes)) = doc.blocks.first() else {
+		panic!("expected a single paragraph for {md:?}, got {:?}", doc.blocks);
+	};
+	let folded = markup::fold(nodes).unwrap_or_else(|| nodes.clone());
+	fn own(node: Inline<'_>) -> Inline<'static> {
+		match node {
+			Inline::Text(t) => Inline::Text(t.into_owned().into()),
+			Inline::Html(t) => Inline::Html(t.into_owned().into()),
+			Inline::Strong(c) => Inline::Strong(c.into_iter().map(own).collect()),
+			Inline::Em(c) => Inline::Em(c.into_iter().map(own).collect()),
+			Inline::Del(c) => Inline::Del(c.into_iter().map(own).collect()),
+			Inline::Link { content, href, title, internal } => Inline::Link {
+				content: content.into_iter().map(own).collect(),
+				href: href.into_owned().into(),
+				title: title.map(|t| t.into_owned().into()),
+				internal,
+			},
+			other => panic!("unexpected inline node: {other:?}"),
+		}
+	}
+	folded.into_iter().map(own).collect()
+}
+
+#[test]
+fn ruby_annotations_preserve_base_text_and_formatting() {
+	use stencil_markdown::Inline;
+
+	let styles = concat!(
+		r#"<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">"#,
+		r#"<w:style w:type="character" w:styleId="Emph"><w:rPr><w:i/></w:rPr></w:style>"#,
+		"</w:styles>",
+	);
+	let body = concat!(
+		"<w:p>",
+		"<w:r><w:t>日本語の</w:t></w:r>",
+		"<w:r><w:rPr><w:b/></w:rPr><w:ruby><w:rubyPr/>",
+		"<w:rt><w:r><w:t>かんじ</w:t></w:r></w:rt>",
+		"<w:rubyBase><w:r><w:t>漢字</w:t></w:r></w:rubyBase>",
+		"</w:ruby></w:r>",
+		"<w:r><w:t>と</w:t></w:r>",
+		// Run-level `<w:ruby>` where the outer run is bold and the inner
+		// `<w:rubyBase>` run adds an italic character style (`rStyle`): both
+		// must merge rather than overwriting the inherited bold.
+		"<w:r><w:rPr><w:b/></w:rPr><w:ruby><w:rubyPr/>",
+		"<w:rt><w:r><w:t>pīnyīn</w:t></w:r></w:rt>",
+		r#"<w:rubyBase><w:r><w:rPr><w:rStyle w:val="Emph"/></w:rPr><w:t>拼音</w:t></w:r></w:rubyBase>"#,
+		"</w:ruby></w:r>",
+		"</w:p>",
+	);
+	let md = markdown(body, &[("word/styles.xml", styles)]);
+	assert_eq!(
+		folded_paragraph_inlines(&md),
+		vec![
+			Inline::Text("日本語の".into()),
+			Inline::Strong(vec![Inline::Text("漢字".into())]),
+			Inline::Text("と".into()),
+			Inline::Em(vec![Inline::Strong(vec![Inline::Text("拼音".into())])]),
+		],
+		"markdown was: {md:?}"
+	);
+}
+
+#[test]
+fn cjk_punctuation_emphasis_renders_without_stray_delimiters() {
+	use stencil_markdown::Inline;
+
+	let cases = [
+		(
+			concat!(
+				"<w:p>",
+				"<w:r><w:t>请参见</w:t></w:r>",
+				"<w:r><w:rPr><w:b/></w:rPr><w:t>《用户协议》</w:t></w:r>",
+				"<w:r><w:t>并确认</w:t></w:r>",
+				"</w:p>",
+			),
+			vec![
+				Inline::Text("请参见".into()),
+				Inline::Strong(vec![Inline::Text("《用户协议》".into())]),
+				Inline::Text("并确认".into()),
+			],
+		),
+		(
+			concat!(
+				"<w:p>",
+				"<w:r><w:rPr><w:b/></w:rPr><w:t>注意：</w:t></w:r>",
+				"<w:r><w:t>请先保存</w:t></w:r>",
+				"</w:p>",
+			),
+			vec![Inline::Strong(vec![Inline::Text("注意：".into())]), Inline::Text("请先保存".into())],
+		),
+		(
+			concat!(
+				"<w:p>",
+				"<w:r><w:t>请阅读</w:t></w:r>",
+				"<w:r><w:rPr><w:i/></w:rPr><w:t>「注意事项」</w:t></w:r>",
+				"<w:r><w:t>后再操作</w:t></w:r>",
+				"</w:p>",
+			),
+			vec![
+				Inline::Text("请阅读".into()),
+				Inline::Em(vec![Inline::Text("「注意事项」".into())]),
+				Inline::Text("后再操作".into()),
+			],
+		),
+		(
+			concat!(
+				"<w:p>",
+				"<w:r><w:t>中</w:t></w:r>",
+				"<w:r><w:rPr><w:b/></w:rPr><w:t>a</w:t></w:r>",
+				"<w:r><w:rPr><w:b/><w:i/></w:rPr><w:t>《b</w:t></w:r>",
+				"<w:r><w:t>文</w:t></w:r>",
+				"</w:p>",
+			),
+			vec![
+				Inline::Text("中".into()),
+				Inline::Strong(vec![
+					Inline::Text("a".into()),
+					Inline::Em(vec![Inline::Text("《b".into())]),
+				]),
+				Inline::Text("文".into()),
+			],
+		),
+		(
+			concat!(
+				"<w:p>",
+				"<w:r><w:t>中</w:t></w:r>",
+				"<w:r><w:rPr><w:b/><w:i/></w:rPr><w:t>b》</w:t></w:r>",
+				"<w:r><w:rPr><w:b/></w:rPr><w:t>a</w:t></w:r>",
+				"<w:r><w:t>文</w:t></w:r>",
+				"</w:p>",
+			),
+			vec![
+				Inline::Text("中".into()),
+				Inline::Strong(vec![
+					Inline::Em(vec![Inline::Text("b》".into())]),
+					Inline::Text("a".into()),
+				]),
+				Inline::Text("文".into()),
+			],
+		),
+		// Outer italic with inner HTML bold followed by word text and another
+		// bold+italic span.
+		(
+			concat!(
+				"<w:p>",
+				"<w:r><w:rPr><w:i/></w:rPr><w:t>a</w:t></w:r>",
+				"<w:r><w:rPr><w:b/><w:i/></w:rPr><w:t>《b</w:t></w:r>",
+				"<w:r><w:t>c</w:t></w:r>",
+				"<w:r><w:rPr><w:b/><w:i/></w:rPr><w:t>《d</w:t></w:r>",
+				"</w:p>",
+			),
+			vec![
+				Inline::Em(vec![
+					Inline::Text("a".into()),
+					Inline::Strong(vec![Inline::Text("《b".into())]),
+				]),
+				Inline::Text("c".into()),
+				Inline::Strong(vec![Inline::Em(vec![Inline::Text("《d".into())])]),
+			],
+		),
+		// Inner strike closing right before outer bold next to word text.
+		(
+			concat!(
+				"<w:p>",
+				"<w:r><w:rPr><w:b/></w:rPr><w:t>a</w:t></w:r>",
+				"<w:r><w:rPr><w:b/><w:strike/></w:rPr><w:t>b</w:t></w:r>",
+				"<w:r><w:t>c</w:t></w:r>",
+				"</w:p>",
+			),
+			vec![
+				Inline::Strong(vec![
+					Inline::Text("a".into()),
+					Inline::Del(vec![Inline::Text("b".into())]),
+				]),
+				Inline::Text("c".into()),
+			],
+		),
+		// Bold ending in CJK punctuation followed directly by strikethrough keeps
+		// ** and autolink.
+		(
+			concat!(
+				"<w:p>",
+				"<w:r><w:rPr><w:b/></w:rPr><w:t>https://example.org 注意：</w:t></w:r>",
+				"<w:r><w:rPr><w:strike/></w:rPr><w:t>删</w:t></w:r>",
+				"</w:p>",
+			),
+			vec![
+				Inline::Strong(vec![
+					Inline::Link {
+						content:  vec![Inline::Text("https://example.org".into())],
+						href:     "https://example.org".into(),
+						title:    None,
+						internal: false,
+					},
+					Inline::Text(" 注意：".into()),
+				]),
+				Inline::Del(vec![Inline::Text("删".into())]),
+			],
+		),
+		// Inner italic falling back to HTML due to closing ~~ propagates to outer
+		// bold.
+		(
+			concat!(
+				"<w:p>",
+				"<w:r><w:t>中</w:t></w:r>",
+				"<w:r><w:rPr><w:b/><w:i/></w:rPr><w:t>a</w:t></w:r>",
+				"<w:r><w:rPr><w:b/><w:i/><w:strike/></w:rPr><w:t>b</w:t></w:r>",
+				"<w:r><w:rPr><w:b/></w:rPr><w:t>c</w:t></w:r>",
+				"</w:p>",
+			),
+			vec![
+				Inline::Text("中".into()),
+				Inline::Strong(vec![
+					Inline::Em(vec![
+						Inline::Text("a".into()),
+						Inline::Del(vec![Inline::Text("b".into())]),
+					]),
+					Inline::Text("c".into()),
+				]),
+			],
+		),
+		// Preceding ~~ closing right before inner italic punctuation keeps outer
+		// ** and autolink.
+		(
+			concat!(
+				"<w:p>",
+				"<w:r><w:rPr><w:b/></w:rPr><w:t>https://example.org a</w:t></w:r>",
+				"<w:r><w:rPr><w:b/><w:strike/></w:rPr><w:t>b</w:t></w:r>",
+				"<w:r><w:rPr><w:b/><w:i/></w:rPr><w:t>《c</w:t></w:r>",
+				"<w:r><w:t>d</w:t></w:r>",
+				"</w:p>",
+			),
+			vec![
+				Inline::Strong(vec![
+					Inline::Link {
+						content:  vec![Inline::Text("https://example.org".into())],
+						href:     "https://example.org".into(),
+						title:    None,
+						internal: false,
+					},
+					Inline::Text(" a".into()),
+					Inline::Del(vec![Inline::Text("b".into())]),
+					Inline::Em(vec![Inline::Text("《c".into())]),
+				]),
+				Inline::Text("d".into()),
+			],
+		),
+	];
+
+	for (body, expected) in cases {
+		let md = markdown(body, &[]);
+		assert_eq!(folded_paragraph_inlines(&md), expected, "markdown was: {md:?}");
+	}
+
+	// Adjacent bold/italic boundaries and bold ending with an escaped `*`.
+	for (xml, expected) in [
+		(
+			concat!(
+				"<w:p>",
+				"<w:r><w:rPr><w:b/></w:rPr><w:t>甲</w:t></w:r>",
+				"<w:r><w:rPr><w:i/></w:rPr><w:t>《B》</w:t></w:r>",
+				"</w:p>",
+			),
+			vec![
+				Inline::Strong(vec![Inline::Text("甲".into())]),
+				Inline::Em(vec![Inline::Text("《B》".into())]),
+			],
+		),
+		(
+			concat!(
+				"<w:p>",
+				"<w:r><w:rPr><w:b/></w:rPr><w:t>《A》</w:t></w:r>",
+				"<w:r><w:rPr><w:i/></w:rPr><w:t>乙</w:t></w:r>",
+				"</w:p>",
+			),
+			vec![
+				Inline::Strong(vec![Inline::Text("《A》".into())]),
+				Inline::Em(vec![Inline::Text("乙".into())]),
+			],
+		),
+		(
+			concat!(
+				"<w:p>",
+				"<w:r><w:t>中</w:t></w:r>",
+				"<w:r><w:rPr><w:b/></w:rPr><w:t>foo*</w:t></w:r>",
+				"<w:r><w:t>文</w:t></w:r>",
+				"</w:p>",
+			),
+			vec![
+				Inline::Text("中".into()),
+				Inline::Strong(vec![Inline::Text("foo".into()), Inline::Text("*".into())]),
+				Inline::Text("文".into()),
+			],
+		),
+	] {
+		let md = markdown(xml, &[]);
+		assert_eq!(folded_paragraph_inlines(&md), expected, "markdown was: {md:?}");
+	}
+	// Non-punctuation CJK emphasis stays idiomatic Markdown.
+	let plain = concat!(
+		"<w:p>",
+		"<w:r><w:t>这是</w:t></w:r>",
+		"<w:r><w:rPr><w:b/></w:rPr><w:t>重点</w:t></w:r>",
+		"<w:r><w:t>内容</w:t></w:r>",
+		"</w:p>",
+	);
+	assert_eq!(markdown(plain, &[]), "这是**重点**内容\n");
+}
+
 #[test]
 fn what_is_no_word_document_says_so() {
 	assert!(matches!(parse(b"plain text"), Err(DocxError::Package(_))));

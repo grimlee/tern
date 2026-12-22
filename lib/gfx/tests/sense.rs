@@ -297,6 +297,76 @@ fn glyphs_in_a_fragment_read_light_on_a_window_filling_its_own_ground() {
 	);
 }
 
+/// A translucent light glass window keeps its light appearance even when a
+/// sensing chip inside a retained fragment looks through transparent pixels to
+/// the unknown desktop behind.
+#[cfg_attr(not(target_os = "macos"), test)]
+fn glyphs_in_a_fragment_read_light_on_a_translucent_light_glass_window() {
+	let gpu = test_gpu::device().unwrap();
+	let window = Rect::new(0.0, 0.0, 64.0, 64.0);
+	let glass_light = Rgba::new(0.945, 0.949, 0.949, 0.62);
+	assert_light(
+		&sense_in(&gpu, glass_light, &|scene, chip| {
+			let mut inner = Scene::new(stencil_color::Rgba8::TRANSPARENT);
+			glyphs(&mut inner);
+			chip(&mut inner);
+			let fragment = Arc::new(Fragment {
+				id:      FragmentId::next(),
+				version: 1,
+				size:    window.size(),
+				origin:  stencil_math::Vec2::ZERO,
+				scene:   inner,
+			});
+			scene.fragment(window, &fragment);
+		}),
+		"translucent light clear",
+	);
+	assert_light(
+		&sense_in(&gpu, Rgba::TRANSPARENT, &|scene, chip| {
+			scene.clear(glass_light.to_rgba8());
+			scene.fill(window, Radii::all(8.0), &Paint::Solid(glass_light));
+			scene.push_clip(window, Radii::all(8.0));
+			let mut inner = Scene::new(stencil_color::Rgba8::TRANSPARENT);
+			glyphs(&mut inner);
+			chip(&mut inner);
+			let fragment = Arc::new(Fragment {
+				id:      FragmentId::next(),
+				version: 1,
+				size:    window.size(),
+				origin:  stencil_math::Vec2::ZERO,
+				scene:   inner,
+			});
+			scene.fragment(window, &fragment);
+			scene.pop_clip();
+		}),
+		"rounded translucent light glass",
+	);
+}
+
+/// A translucent dark glass window keeps reading dark under a retained
+/// fragment.
+#[cfg_attr(not(target_os = "macos"), test)]
+fn glyphs_in_a_fragment_read_dark_on_a_translucent_dark_glass_window() {
+	let gpu = test_gpu::device().unwrap();
+	let window = Rect::new(0.0, 0.0, 64.0, 64.0);
+	let glass_dark = Rgba::new(0.047, 0.047, 0.055, 0.38);
+	let heard = sense_in(&gpu, glass_dark, &|scene, chip| {
+		let mut inner = Scene::new(stencil_color::Rgba8::TRANSPARENT);
+		chip(&mut inner);
+		let fragment = Arc::new(Fragment {
+			id:      FragmentId::next(),
+			version: 1,
+			size:    window.size(),
+			origin:  stencil_math::Vec2::ZERO,
+			scene:   inner,
+		});
+		scene.fragment(window, &fragment);
+	});
+	let s = stats(&heard);
+	assert!(s.luminance < 0.1, "translucent dark glass: {s:?}");
+	assert!(s.color.iter().all(|&c| c < 40), "translucent dark glass: {s:?}");
+}
+
 #[test]
 fn probe_glass_tone() {
 	let gpu = Gpu::new().unwrap();
@@ -342,4 +412,6 @@ test_gpu::batch!(shared_device_regressions:
 	stripes_are_busy_and_halfway_bright,
 	glyphs_on_a_white_window_read_light_through_a_backdrop_root,
 	glyphs_in_a_fragment_read_light_on_a_window_filling_its_own_ground,
+	glyphs_in_a_fragment_read_light_on_a_translucent_light_glass_window,
+	glyphs_in_a_fragment_read_dark_on_a_translucent_dark_glass_window,
 );

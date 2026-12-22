@@ -777,6 +777,11 @@ pub struct SavedPane {
 	/// Files block; older structures have none).
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub(crate) explorer:       Option<super::ExplorerBlock>,
+	/// A GitHub block's page and history (`None`: not a GitHub block;
+	/// older structures have none, and a window from before them shows a
+	/// shell there).
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub(crate) github:         Option<super::GitHubBlock>,
 	/// It is a Carly block (older structures have none).
 	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
 	pub(crate) carly:          bool,
@@ -881,6 +886,7 @@ impl SavedPane {
 			profiler: p.profile().cloned(),
 			disasm: p.disasm().cloned(),
 			explorer: p.explorer().cloned(),
+			github: p.github().cloned(),
 			carly: p.is_carly(),
 			chooser: p.is_chooser(),
 			workplane: p.workplane().copied(),
@@ -919,6 +925,8 @@ impl SavedPane {
 			Pane::disasm_block(id, cwd, disasm.clone())
 		} else if let Some(explorer) = &self.explorer {
 			Pane::explorer_block(id, cwd, explorer.clone())
+		} else if let Some(github) = &self.github {
+			Pane::github_block(id, cwd, github.clone())
 		} else if let Some(canvas) = &self.canvas {
 			Pane::canvas_block(id, cwd, canvas.clone())
 		} else if self.carly {
@@ -955,6 +963,7 @@ impl SavedPane {
 			&& self.profiler.is_none()
 			&& self.disasm.is_none()
 			&& self.explorer.is_none()
+			&& self.github.is_none()
 			&& self.workplane.is_none()
 			&& self.plugin.is_none()
 			&& !self.carly
@@ -1154,11 +1163,10 @@ impl Session {
 		}
 	}
 
+	/// Takes a ready welcome without waiting. A Wayland window needs its
+	/// geometry before showing; programs still wait for [`Session::set_wake`].
 	#[cfg(native)]
-	fn poll_attach(&mut self) -> bool {
-		if !self.wakes.ready {
-			return false;
-		}
+	pub(crate) fn poll_attach(&mut self) -> bool {
 		let Some(result) = self.attached.connecting.as_ref().and_then(Dial::take) else {
 			return false;
 		};
@@ -2543,7 +2551,8 @@ impl Session {
 	/// anything changed.
 	pub(super) fn apply_daemon(&mut self) -> bool {
 		#[cfg(native)]
-		let mut changed = self.poll_attach() | self.poll_restart() | self.poll_redial();
+		let mut changed =
+			(self.wakes.ready && self.poll_attach()) | self.poll_restart() | self.poll_redial();
 		#[cfg(wasm)]
 		let mut changed = self.poll_redial();
 		let ids: Vec<HostId> = self
@@ -2610,6 +2619,16 @@ impl Session {
 			}
 			order.extend(space.park.newest().filter(&mut unseen));
 		}
+		// Include covered and stashed panes and the tmux mirrors behind
+		// them. A daemon can also list programs outside this session.
+		for pane in &self.panes {
+			if unseen(&pane.id) {
+				order.push(pane.id);
+			}
+			if let Some(tmux) = &pane.tmux {
+				order.extend(tmux.mirrors.iter().map(|m| m.id).filter(&mut unseen));
+			}
+		}
 		(order, shown, ranks)
 	}
 
@@ -2629,7 +2648,7 @@ impl Session {
 					.collect()
 			};
 			let shown = of_host(&order[..shown]).len();
-			client.prioritize(&of_host(order), shown);
+			client.prioritize_layout(&of_host(order), shown);
 		}
 	}
 
@@ -3163,7 +3182,16 @@ impl Session {
 						header,
 						tail_screen,
 						loaded: loaded_chunks,
+						rebuilt: false,
 					};
+					// Coming into sight rebuilt the terminal before this answer
+					// to its sync came. Showing the same, it stays, with its
+					// views and their elements.
+					let current = p.term.is_some()
+						&& p
+							.hibernate_meta
+							.as_ref()
+							.is_some_and(|held| held.rebuilt && held.shows_as(&meta));
 					p.instance = instance;
 					p.cold_search = None;
 					p.hibernated = true;
@@ -3184,7 +3212,9 @@ impl Session {
 					meta.title.clone_into(&mut p.title);
 					p.ended = None;
 					p.hibernate_meta = Some(meta);
-					if on_screen {
+					if on_screen && current {
+						seed(p);
+					} else if on_screen {
 						let queue = p.wake_queue().clone();
 						let meta = p.hibernate_meta.as_ref().expect("set above");
 						p.term = Some(hibernated_terminal(
@@ -3971,6 +4001,10 @@ fn restore_pane(
 				}
 				pane.dir.path = dir;
 			}
+			// Another window went to another page of its GitHub block.
+			if let (Some(block), Some(github)) = (pane.github_mut(), saved.github) {
+				*block = github;
+			}
 			// Another window looked elsewhere: where this one's view
 			// looks stays its own until it moves.
 			if let (Some(block), Some(canvas)) = (pane.canvas_mut(), saved.canvas) {
@@ -4039,6 +4073,8 @@ fn saved_label(saved: &SavedPane) -> String {
 		"Disassembler block"
 	} else if saved.explorer.is_some() {
 		"Files block"
+	} else if saved.github.is_some() {
+		"GitHub block"
 	} else if saved.carly {
 		"Carly block"
 	} else if saved.chooser {
@@ -4101,6 +4137,17 @@ impl Session {
 			pane.waking = true;
 			pane.wake_error = None;
 		}
+	}
+
+	/// Queues `input` for pane `id` and wakes it when sleeping; returns `false`
+	/// when the pane no longer exists.
+	pub(crate) fn wake_with(&mut self, id: u64, input: super::WakeInput) -> bool {
+		let Some(pane) = self.pane_mut(id) else {
+			return false;
+		};
+		pane.wake_queue().push(input);
+		self.wake_pane(id);
+		true
 	}
 
 	/// Pins pane `id` awake (`on`) or lets its daemon put it to sleep again
@@ -4181,7 +4228,8 @@ impl Session {
 			return;
 		}
 		let queue = pane.wake_queue().clone();
-		let meta = pane.hibernate_meta.as_ref().expect("checked above");
+		let meta = pane.hibernate_meta.as_mut().expect("checked above");
+		meta.rebuilt = true;
 		pane.term =
 			Some(hibernated_terminal(native(id), meta, &client, (*config).clone(), surfaces, &queue));
 		seed(pane);

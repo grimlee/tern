@@ -1169,14 +1169,14 @@ fn a_window_closed_while_its_daemon_is_redialled_is_closed_there() {
 	assert!(attached(other.conn_id()), "the other window stays");
 }
 
-/// A launch may get its answer before the first frame. Its programs must
-/// not start locally, and the saved sibling windows must still reopen.
 #[test]
 #[cfg(native)]
-fn a_restart_launch_delivers_its_welcome_after_the_first_frame() {
+fn a_restart_launch_restores_window_geometry_before_starting_programs() {
 	let dir = tempfile::tempdir().expect("tmp");
 	let mut previous = attached(dir.path());
 	let first = previous.focus_id().expect("pane to restore");
+	let size = DSize::new(2560.0, 1411.0);
+	assert!(previous.set_window_place(size, None, Some(false)));
 	previous.publish();
 	previous
 		.host(LOCAL)
@@ -1206,13 +1206,14 @@ fn a_restart_launch_delivers_its_welcome_after_the_first_frame() {
 	ready
 		.recv_timeout(Duration::from_secs(5))
 		.expect("welcome before first frame");
+	assert!(s.poll_attach());
+	assert_eq!(s.take_open_place(), Place { size: Some(size), ..Place::default() });
+	assert!(!s.local_settled());
+	assert!(s.panes.iter().all(|p| p.term.is_none()), "no shell before the first frame");
 	let (tx, rx) = flume::bounded(1);
 	s.set_wake(Wake::Channel(tx));
 	rx.recv_timeout(Duration::from_secs(5))
 		.expect("early wake delivered");
-	assert!(!s.local_settled());
-	assert!(s.panes.iter().all(|p| p.term.is_none()), "no local shell");
-	assert!(s.poll_attach());
 	assert!(s.local_settled() && s.attached());
 	assert_eq!(s.focus_id(), Some(first));
 	assert_eq!(s.take_reopen(), ["3"]);

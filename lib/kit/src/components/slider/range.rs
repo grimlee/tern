@@ -68,6 +68,13 @@ impl RangeSpec {
 		}
 	}
 
+	/// `v` as the slider writes it beside its track, by `format` and
+	/// `unit`.
+	#[must_use]
+	pub fn step_text(&self, v: f64) -> String {
+		self.text(v, None)
+	}
+
 	/// `v` as text.
 	fn text(&self, v: f64, formatter: Option<&Formatter>) -> String {
 		if let Some(formatter) = formatter {

@@ -13,7 +13,7 @@ impl<A: Harness> Session<A> {
 			Command::Extension { set, line } => {
 				self.extension_command(set, line).map_err(ExecError::Failed)
 			},
-			Command::World(world) => self.world(world).map(|()| None),
+			Command::World(world) => self.world(world),
 		};
 		// A recording that failed during the command fails it.
 		if self

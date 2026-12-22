@@ -326,6 +326,7 @@ impl App {
 			.contains(Traffic::KEY)
 			.then(|| LogView { after: 0, _watch: client.watch_traffic() });
 		self.agent.last_run = None;
+		self.agent.quota = super::Quota::default();
 		self.agent.client = Some(client);
 		self.agent.spec = Some(spec);
 		let request = acp::InitializeRequest::new(ProtocolVersion::V1)
@@ -413,6 +414,7 @@ impl App {
 	/// (its answer awaited up to [`CLOSE_WAIT`]), then its stdin closes and it
 	/// is reaped (killed if it lingers), so it never outlives the chat.
 	pub(super) fn stop_agent(&mut self) {
+		self.agent.quota = super::Quota::default();
 		let Some(mut client) = self.agent.client.take() else {
 			return;
 		};

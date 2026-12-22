@@ -198,7 +198,7 @@
 .tv-block {
 	transition: padding-top 0.6s spring(600ms, 0.12);
 	&.grid-selected::after {
-		content: "";
+		content: '';
 		position: absolute;
 		inset: 0;
 		background: color-mix(in srgb, var(--tv-sel) 50%, transparent);

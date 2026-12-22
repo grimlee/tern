@@ -1,6 +1,6 @@
-//! The `chart` kind's lines, areas, donuts and scatters: where points land in
-//! the domain, what their tooltips say, gaps, clamping, live updates and the
-//! scatter's frontier and clicks.
+//! The `chart` kind's bars, lines, areas, donuts and scatters: where points
+//! land in the domain, what their tooltips say, gaps, clamping, live updates
+//! and the scatter's frontier and clicks.
 
 use serde_json::{Value, json};
 use stencil_ui::NodeId;
@@ -65,6 +65,94 @@ fn heights(pane: &Pane, selector: &str) -> Vec<f64> {
 		.into_iter()
 		.map(|el| (var(pane, el, "--v") * 1e6).round() / 1e6)
 		.collect()
+}
+
+#[test]
+fn bars_group_by_category_or_stack_to_the_sum_and_update_in_place() {
+	let mut pane = pane(json!([{"id": "ch", "k": "chart", "p": {
+		"kind": "bars", "unit": "ms", "labels": ["Mon", "Tue", "Wed"],
+		"series": [{"label": "api", "token": "success", "values": [10, 30, null]},
+			{"label": "web", "values": [20, 10, 5]}],
+		"marks": [{"value": 20, "title": "target"}]
+	}}]));
+	pane.now += 1000.0;
+	pane.sync();
+	assert_eq!(texts(&pane, ".lg .t"), ["api", "web"]);
+	assert_eq!(texts(&pane, ".xl .x"), ["Mon", "Tue", "Wed"]);
+	assert_eq!(titles(&pane, ".band"), [
+		"Mon · api 10 ms · web 20 ms",
+		"Tue · api 30 ms · web 10 ms",
+		"Wed · web 5 ms"
+	]);
+	assert_eq!(heights(&pane, ".bars .b"), [0.333333, 0.666667, 1.0, 0.333333, 0.166667]);
+	let bars = all(&pane, ".bars .b");
+	let [a, b] = [bars[0], bars[1]].map(|el| pane.app.ui.rect(el).raw());
+	assert!(a.w > 0.0 && a.x + a.w < b.x && b.h > a.h, "{a:?} {b:?}");
+	assert!((a.y + a.h - b.y - b.h).abs() < 1.0);
+
+	pane.frame(json!([["set", "ch", {"stacked": true}]]));
+	pane.sync();
+	pane.now += 1000.0;
+	pane.sync();
+	let bars = all(&pane, ".bars .b");
+	let [a, b] = [bars[0], bars[1]].map(|el| pane.app.ui.rect(el).raw());
+	assert!(a.h > 0.0 && a.x == b.x && a.w == b.w, "{a:?} {b:?}");
+	assert!((b.y + b.h - a.y).abs() < 1.0, "{a:?} {b:?}");
+	assert_eq!(heights(&pane, ".bars .b"), [0.25, 0.5, 0.75, 0.25, 0.125]);
+	assert_eq!(heights(&pane, ".mk"), [0.5]);
+	pane.frame(json!([["set", "ch", {"min": 5, "max": 25}]]));
+	pane.sync();
+	assert_eq!(all(&pane, ".bars .b"), bars);
+	assert_eq!(heights(&pane, ".bars .b"), [0.25, 0.75, 1.0, 0.0, 0.0]);
+	assert_eq!(heights(&pane, ".mk"), [0.75]);
+}
+
+#[test]
+fn log_lines_and_areas_break_at_nonpositive_samples_and_label_the_last_positive_one() {
+	for kind in ["line", "area"] {
+		let pane = pane(json!([{"id": "ch", "k": "chart", "p": {
+			"kind": kind, "unit": "%", "yLog": true, "min": 1, "max": 10,
+			"series": [1, 2, 0, 5, 10, -1], "marks": [0, 5]
+		}}]));
+		assert_eq!(texts(&pane, ".ya .y"), ["1%", "2%", "5%", "10%"]);
+		let ticks = [1_f64, 2.0, 5.0, 10.0].map(|v| (v.log10() * 1e6).round() / 1e6);
+		assert_eq!(heights(&pane, ".ya .y"), ticks);
+		assert_eq!(heights(&pane, ".col .pd"), ticks);
+		assert_eq!(heights(&pane, ".mk"), [ticks[2]]);
+		assert_eq!(texts(&pane, ".lv"), ["10%"]);
+		for (class, command) in [(".st", 'M'), (".fa", 'Z')] {
+			let path = attr(&pane, all(&pane, class)[0], "d").expect("a path");
+			assert_eq!(path.matches(command).count(), 2, "{path}");
+		}
+	}
+}
+
+#[test]
+fn log_bars_keep_empty_categories_and_stack_in_value_units() {
+	let mut pane = pane(json!([{"id": "ch", "k": "chart", "p": {
+		"kind": "bars", "yLog": true, "min": 1, "max": 1000,
+		"series": [10, 0, -1, 100, 1000], "marks": [100, -1]
+	}}]));
+	assert_eq!(texts(&pane, ".ya .y"), ["1", "10", "100", "1k"]);
+	assert_eq!(heights(&pane, ".bars .b"), [0.333333, 0.666667, 1.0]);
+	assert_eq!(heights(&pane, ".mk"), [0.666667]);
+	assert_eq!(titles(&pane, ".band"), ["10", "", "", "100", "1k"]);
+	pane.frame(json!([["set", "ch", {"stacked": true,
+		"series": [{"values": [10, -3]}, {"values": [90, 1000]}]}]]));
+	pane.sync();
+	assert_eq!(heights(&pane, ".bars .b"), [0.333333, 0.333333, 1.0]);
+	pane.frame(json!([["set", "ch", {"min": null, "max": null, "marks": [],
+		"series": [{"values": [0, 0.001]}, {"values": [0.01, -2]}]}]]));
+	pane.sync();
+	assert_eq!(titles(&pane, ".band"), ["0.01", "1.00e-3"]);
+	assert_eq!(texts(&pane, ".ya .y"), ["1.00e-3", "2.00e-3", "5.00e-3", "0.01"]);
+	let bars = heights(&pane, ".bars .b");
+	assert_eq!(bars.len(), 2);
+	assert!(bars[0] > bars[1] && bars[1] > 0.0);
+	pane.frame(json!([["set", "ch", {"series": [{"value": 0, "label": "empty"}], "yLog": false}]]));
+	pane.sync();
+	assert_eq!(titles(&pane, ".bars .b"), ["empty"]);
+	assert!(all(&pane, ".ya, .lg").is_empty());
 }
 
 #[test]

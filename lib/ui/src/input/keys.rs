@@ -50,19 +50,27 @@ fn composing(doc: &Document) -> bool {
 /// the view and the menu bar (⌘C copies a page's selection), and no
 /// default action runs. While the focused field's or edit context's IME
 /// composition is open, keys without ⌘ or ⌃ belong to the IME and are not
-/// dispatched: the IME may still pass the key back ([`command`]).
+/// dispatched; chords go to handlers first and, when they leave them, on
+/// to the IME. Either way the IME may pass the key back ([`command`]).
 pub(super) fn down(doc: &mut Document, key: Key, mods: Modifiers, physical: Physical) -> bool {
 	focus::key_pressed(doc, mods.secondary, mods.alt, mods.primary);
 	let press = KeyPress { key, mods, physical };
-	if composing(doc) && !mods.primary && !mods.secondary {
+	if !composing(doc) {
+		return pressed(doc, &press);
+	}
+	if !mods.primary && !mods.secondary {
 		doc.input.ime_key = Some(press);
 		return false;
 	}
-	pressed(doc, press)
+	let handled = pressed(doc, &press);
+	if !handled {
+		doc.input.ime_key = Some(press);
+	}
+	handled
 }
 
 /// Dispatches key press `press` and runs its default action ([`down`]).
-fn pressed(doc: &mut Document, press: KeyPress) -> bool {
+fn pressed(doc: &mut Document, press: &KeyPress) -> bool {
 	let mods = press.mods;
 	let editing = focus::edit_context(doc);
 	let mut event = key_event(doc, EventKind::KeyDown, press.key, mods);
@@ -173,14 +181,15 @@ pub(super) fn preedit(doc: &mut Document, preedit: Preedit) -> bool {
 ///
 /// An input method that ends its composition on a key may pass the key on
 /// as its key binding's command (macOS Hangul input methods commit on Enter,
-/// Tab, Escape or an arrow, then send `insertNewline:` …): handlers get
-/// that key press first, now that nothing composes, as if it went down now,
-/// so a terminal sends Return and a form submits. The command applies only
-/// when they leave the key.
+/// Tab, Escape, an arrow or ⌃A, then send `insertNewline:`,
+/// `moveToBeginningOfParagraph:` …): handlers get that key press first, now
+/// that nothing composes, as if it went down now, so a terminal sends Return
+/// or ^A and a form submits. The command applies only when they leave the
+/// key.
 pub(super) fn command(doc: &mut Document, command: EditCommand) -> bool {
 	if let Some(press) = doc.input.ime_key.take()
 		&& !composing(doc)
-		&& pressed(doc, press)
+		&& pressed(doc, &press)
 	{
 		return true;
 	}

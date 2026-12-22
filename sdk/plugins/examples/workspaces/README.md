@@ -38,14 +38,15 @@ hosts.
 ## Install
 
 ```sh
-tern plugin install github.com/stencil-hq/tern-sdk/plugins/examples/workspaces
+tern plugin install github.com/stencil-hq/tern/sdk/plugins/examples/workspaces
 ```
 
 or, to load a clone in place and reload on every save:
 
 ```sh
-git clone https://github.com/stencil-hq/tern-sdk
-tern plugin link tern-sdk/plugins/examples/workspaces
+git clone --depth 1 --filter=blob:none --sparse https://github.com/stencil-hq/tern
+git -C tern sparse-checkout set sdk
+tern plugin link tern/sdk/plugins/examples/workspaces
 ```
 
 To try the sample, open a shell in this folder and run **Open workspace**:

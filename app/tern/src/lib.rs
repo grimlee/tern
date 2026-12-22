@@ -87,6 +87,7 @@ pub mod files;
 pub mod filetree;
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 pub mod firstrun;
+pub mod github;
 pub mod gitinfo;
 #[cfg(native)]
 pub mod gitwatch;

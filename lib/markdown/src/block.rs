@@ -68,9 +68,8 @@ fn parse_filtered<'a>(
 	window: Option<std::ops::Range<usize>>,
 ) -> Document<'a> {
 	let lines = source_lines(src);
-	let mut machine = Machine::new(src, &lines, defs);
+	let mut machine = Machine::new(src, &lines, defs, opts);
 	machine.window = window;
-	machine.opts = opts;
 	machine.run();
 	let mut m = Mapper { map, parent: BlockSpan::ROOT };
 	let mut mermaid = 0;
@@ -85,10 +84,10 @@ fn parse_filtered<'a>(
 }
 
 /// The link reference definitions `src` defines (block parsing only).
-pub fn definitions(src: &str) -> Definitions {
+pub fn definitions(src: &str, opts: &Options) -> Definitions {
 	let lines = source_lines(src);
 	let none = Definitions::default();
-	let mut machine = Machine::new(src, &lines, &none);
+	let mut machine = Machine::new(src, &lines, &none, *opts);
 	machine.run();
 	let mut defs = Definitions::default();
 	for (label, target) in machine.refs.into_local() {
@@ -533,6 +532,8 @@ enum Kind<'a> {
 		indent: usize,
 		/// Info string.
 		info:   &'a str,
+		/// Line start after an implicitly closed SVG in a generated reply.
+		resume: Option<usize>,
 		/// Content lines.
 		lines:  Vec<Line<'a>>,
 	},
@@ -745,6 +746,37 @@ fn fence_closes(rest: &str, ch: u8, len: usize) -> bool {
 	run >= len && rest[run..].bytes().all(|c| c == b' ' || c == b'\t')
 }
 
+/// A generated SVG may end without its Markdown closer. Only the first
+/// nonblank line after the XML can be that closer: looking past prose
+/// would let a later fence take back an already rendered paragraph.
+pub fn svg_resume(src: &str, from: usize, info: &str, ch: u8, len: usize) -> Option<usize> {
+	if !info.split([' ', '\t']).next()?.eq_ignore_ascii_case("svg") {
+		return None;
+	}
+	let end = from + tag::svg_end(&src[from..])?;
+	let rest = &src[end..];
+	let newline = rest.find(['\r', '\n'])?;
+	if !rest[..newline].trim().is_empty() {
+		return None;
+	}
+	let next = end + newline + 1 + usize::from(rest[newline..].starts_with("\r\n"));
+	if let Some(line) = src[next..]
+		.split(['\r', '\n'])
+		.find(|line| !line.trim().is_empty())
+	{
+		let marker = line.trim_start_matches(' ');
+		// A closer may still be arriving at the end of the stream.
+		if line.len() - marker.len() <= 3
+			&& (fence_closes(marker, ch, len)
+				|| (content::offset_in(src, line)? + line.len() == src.len()
+					&& marker.bytes().all(|b| b == ch)))
+		{
+			return None;
+		}
+	}
+	Some(next)
+}
+
 /// A setext underline: level 1 for `=`, 2 for `-`.
 fn setext_underline(rest: &str) -> Option<u8> {
 	let t = rest.trim_end_matches([' ', '\t']);
@@ -882,7 +914,7 @@ pub fn slug(content: &[Inline<'_>]) -> String {
 impl<'s, 'a, 'd> Machine<'s, 'a, 'd> {
 	/// A machine over `lines` of `src`, resolving references against `defs`
 	/// too.
-	fn new(src: &'a str, lines: &'s [SrcLine<'a>], defs: &'d Definitions) -> Self {
+	fn new(src: &'a str, lines: &'s [SrcLine<'a>], defs: &'d Definitions, opts: Options) -> Self {
 		Self {
 			src,
 			lines,
@@ -895,7 +927,7 @@ impl<'s, 'a, 'd> Machine<'s, 'a, 'd> {
 			unclosed: Vec::new(),
 			eof_fence: None,
 			window: None,
-			opts: Options::default(),
+			opts,
 		}
 	}
 
@@ -1005,7 +1037,13 @@ impl<'s, 'a, 'd> Machine<'s, 'a, 'd> {
 			}
 			if !indented && let Some((ch, len)) = fence_open(rest) {
 				let info = rest[len..].trim_matches([' ', '\t']);
-				let fence = Kind::Fence { ch, len, indent: cur.indent, info, lines: Vec::new() };
+				let resume = if self.opts.recover_svg && container == 0 {
+					svg_resume(self.src, self.line_end(i), info, ch, len)
+				} else {
+					None
+				};
+				let fence =
+					Kind::Fence { ch, len, indent: cur.indent, info, resume, lines: Vec::new() };
 				container = self.add(container, fence);
 				consumed = true;
 				break;
@@ -1191,7 +1229,10 @@ impl<'s, 'a, 'd> Machine<'s, 'a, 'd> {
 					Continues::No
 				}
 			},
-			&Kind::Fence { ch, len, indent, .. } => {
+			&Kind::Fence { ch, len, indent, resume, .. } => {
+				if resume.is_some_and(|at| content::offset_in(self.src, cur.line) == Some(at)) {
+					return Continues::No;
+				}
 				cur.find_nonspace();
 				if cur.indent <= 3 && fence_closes(&cur.line[cur.nonspace..], ch, len) {
 					return Continues::Consumed;

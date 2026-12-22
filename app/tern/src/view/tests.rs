@@ -76,6 +76,142 @@ fn overdue_plugin_wakes_do_not_multiply_a_self_rearming_timer() {
 	}
 }
 
+/// A headless window with a package `probe` whose `window.luau` is `entry`,
+/// loaded the way world command `plugins fixtures` loads packages.
+#[cfg(desktop)]
+fn probe_window(entry: &str) -> (super::Tern, tempfile::TempDir) {
+	use crate::{plugins, session::Session, settings::Settings};
+
+	let dir = tempfile::tempdir().unwrap();
+	let probe = dir.path().join("probe");
+	std::fs::create_dir_all(&probe).unwrap();
+	std::fs::write(
+		probe.join("plugin.toml"),
+		"schema = 1\nid = \"probe\"\nname = \"Probe\"\nversion = \"1\"\nwindow = \"window.luau\"\n",
+	)
+	.unwrap();
+	std::fs::write(probe.join("window.luau"), entry).unwrap();
+	let mut app = super::Tern::new(Session::new(Settings::default(), dir.path().to_owned(), true));
+	app.poll();
+	app.ui.update(0.0);
+	app.ui.run_callbacks();
+	app.drain_deferred();
+	plugins::use_dir_here(dir.path().to_owned());
+	app.session.reload_plugins();
+	plugins::reload(&mut app);
+	(app, dir)
+}
+
+/// What a headless frame does to the plugins at app time `ms`: moves their
+/// clock, runs the document's timers and delivers what the services
+/// published. It never polls the plugins itself, so only a poll the window
+/// scheduled for them reaches them.
+#[cfg(desktop)]
+fn plugin_frame(app: &mut super::Tern, ms: f64) {
+	app.tick_plugin_clock(ms);
+	app.ui.update(ms);
+	app.ui.run_callbacks();
+	app.drain_deferred();
+	app.deliver_services();
+}
+
+/// Plugin source whose `tick` counts itself as a command and re-arms.
+#[cfg(desktop)]
+const TICKING_WINDOW: &str = r#"
+	local tern = require("tern")
+	local n = 0
+	local function tick()
+		n += 1
+		tern.command({id = "tick" .. n, title = "Tick " .. n, run = function() end})
+		tern.timer(100, tick)
+	end
+"#;
+
+#[cfg(desktop)]
+#[test]
+fn a_window_timer_armed_by_plugins_reload_fires_as_time_passes() {
+	let entry = format!("{TICKING_WINDOW}\ntern.timer(100, tick)\n");
+	let (mut app, _dir) = probe_window(&entry);
+	assert_eq!(app.plugins.commands().len(), 0, "nothing is due at load");
+	for tick in 1..=4 {
+		plugin_frame(&mut app, f64::from(tick) * 150.0);
+		assert_eq!(app.plugins.commands().len(), tick as usize, "one tick per 150 ms frame");
+	}
+	// Time standing still leaves the pending timer and its poll alone.
+	let scheduled = app.wakes.plugin_wake;
+	assert!(scheduled.is_some(), "the pending timer has a poll scheduled");
+	for _ in 0..5 {
+		plugin_frame(&mut app, 600.0);
+	}
+	assert_eq!(app.plugins.commands().len(), 4);
+	assert_eq!(app.wakes.plugin_wake, scheduled, "frames without time passing rescheduled the poll");
+}
+
+/// `tern plugin reload <id>` reloads one package: a timer its new code
+/// arms fires too.
+#[cfg(desktop)]
+#[test]
+fn a_window_timer_armed_by_one_plugin_reload_fires_as_time_passes() {
+	let (mut app, dir) = probe_window("");
+	plugin_frame(&mut app, 150.0);
+	assert_eq!(app.plugins.commands().len(), 0, "the plugin armed nothing");
+	let entry = format!("{TICKING_WINDOW}\ntern.timer(100, tick)\n");
+	std::fs::write(dir.path().join("probe").join("window.luau"), entry).unwrap();
+	crate::plugins::reload_one(&mut app, "probe");
+	assert_eq!(app.plugins.commands().len(), 0, "nothing is due at load");
+	for tick in 1..=3 {
+		plugin_frame(&mut app, 150.0 + f64::from(tick) * 150.0);
+		assert_eq!(app.plugins.commands().len(), tick as usize, "one tick per 150 ms frame");
+	}
+}
+
+#[cfg(desktop)]
+#[test]
+fn a_window_timer_armed_by_a_command_fires_as_time_passes() {
+	let entry = format!(
+		r#"{TICKING_WINDOW}
+		tern.command({{id = "go", title = "Go", run = function() tern.timer(100, tick) end}})
+		"#
+	);
+	let (mut app, _dir) = probe_window(&entry);
+	plugin_frame(&mut app, 150.0);
+	assert_eq!(app.plugins.commands().len(), 1, "only the command, no timer yet");
+	assert!(crate::plugins::run_action(&mut app, "plugin.probe.go"));
+	for tick in 1..=3 {
+		plugin_frame(&mut app, 150.0 + f64::from(tick) * 150.0);
+		assert_eq!(app.plugins.commands().len(), 1 + tick as usize, "one tick per 150 ms frame");
+	}
+}
+
+/// Real time passes while the plugins' clock holds still (`tern shot`, a
+/// test): a timer a handler arms then is still due before an older, longer
+/// one.
+#[cfg(desktop)]
+#[test]
+fn a_sooner_window_timer_armed_after_real_time_passed_fires_first() {
+	let has = |app: &super::Tern, id: &str| {
+		app.plugins
+			.commands()
+			.iter()
+			.any(|c| c.action == format!("plugin.probe.{id}"))
+	};
+	let entry = r#"
+		local tern = require("tern")
+		tern.command({id = "go", title = "Go", run = function()
+			tern.timer(100, function() tern.command({id = "short", title = "Short", run = function() end}) end)
+		end})
+		tern.timer(200, function() tern.command({id = "long", title = "Long", run = function() end}) end)
+	"#;
+	let (mut app, _dir) = probe_window(entry);
+	std::thread::sleep(std::time::Duration::from_millis(400));
+	assert!(crate::plugins::run_action(&mut app, "plugin.probe.go"));
+	plugin_frame(&mut app, 150.0);
+	assert!(has(&app, "short"), "the 100 ms timer fires once virtual time passes it");
+	assert!(!has(&app, "long"), "the 200 ms timer is not due yet");
+	plugin_frame(&mut app, 250.0);
+	assert!(has(&app, "long"));
+}
+
 #[test]
 fn plugin_scheme_links_are_never_handed_to_the_system() {
 	assert!(super::plugin_scheme("tern-x://hello"));
@@ -312,4 +448,39 @@ fn a_scrim_click_closes_settings_and_its_scrim_in_the_same_turn() {
 	app.drain_deferred();
 	assert!(!prefs::is_open(&app), "the scrim click closed Settings");
 	assert!(!app.ui.matches(scrim, ".on"), "the scrim went with the sheet");
+}
+
+#[cfg(desktop)]
+#[test]
+fn carly_outgoing_bubble_paints_an_opaque_contrast_safe_fill_in_both_appearances() {
+	use stencil_ui::css::Property;
+
+	use super::{Tern, carly};
+	use crate::{
+		session::Session,
+		settings::{Settings, ThemePref},
+	};
+
+	let mut app = Tern::new(Session::new(Settings::default(), std::env::temp_dir(), true));
+	app.ui.set_viewport(1280.0, 800.0, 1.0);
+	carly::block::open(&mut app);
+	carly::world::Script::Ask(String::from("hello"))
+		.run(&mut app)
+		.unwrap();
+	app.render();
+
+	for appearance in [ThemePref::Light, ThemePref::Dark] {
+		app.session.set_appearance(appearance);
+		app.apply_theme(false);
+		app.ui.update(0.0);
+
+		let bubbles = app.ui.query_all(".cb-side.out .cb-bubble").unwrap();
+		assert_eq!(bubbles.len(), 1, "{appearance:?}: expected one mounted outgoing bubble");
+		let computed = &app.ui.node(bubbles[0]).style().computed;
+		let bg = computed.color(Property::BackgroundColor);
+		let fg = computed.color(Property::Color);
+		assert_eq!(bg.a(), 1.0, "{appearance:?}: outgoing bubble background must be opaque");
+		let contrast = fg.to_rgba8().rgb().contrast(bg.to_rgba8().rgb());
+		assert!(contrast >= 4.5, "{appearance:?}: bubble contrast {contrast:.2}:1 < 4.5:1");
+	}
 }

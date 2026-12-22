@@ -31,6 +31,7 @@ use jiff::Timestamp;
 use stencil_i18n::tr;
 use stencil_kit::{DotState, StatusDot};
 use stencil_term::ProgressState;
+use stencil_termview::{Align, Target};
 use stencil_ui::{Document, NodeId, ui};
 use tern_icons::Icon;
 
@@ -479,18 +480,15 @@ fn show_output(app: &mut Tern, pane: u64, row: u64) {
 		return;
 	};
 	let screen = term.screen();
-	// The command line sits on the row above its output.
-	let top = row.saturating_sub(1);
-	let back = screen
+	// The command line sits just above its output. Give the grid its range
+	// row so it counts inline blocks at their full height, even on the live
+	// screen.
+	let first = screen
 		.lines_pushed()
-		.saturating_sub(top)
-		.min(screen.history_len() as u64);
-	let delta =
-		i64::try_from(back).unwrap_or(i64::MAX) - i64::try_from(screen.display_offset()).unwrap_or(0);
-	let delta = i32::try_from(delta).unwrap_or(if delta < 0 { i32::MIN } else { i32::MAX });
-	if delta != 0 {
-		handle.with_grid(ui, |grid, doc| grid.scroll_by(doc, term, delta));
-	}
+		.saturating_sub(screen.history_len() as u64);
+	let top = row.saturating_sub(1).max(first);
+	let target = Target::Row(top.wrapping_sub(screen.lines_pushed()).cast_signed());
+	handle.with_grid(ui, |grid, doc| grid.reveal(doc, term, target, Align::Start));
 	app.render();
 }
 

@@ -13,163 +13,163 @@
 
 @scope (.tn-crumbs) {
 	:scope {
-	position: fixed;
-	zoom: var(--tn-zoom, 1);
-	display: flex;
-	flex-direction: column;
-	min-width: 260px;
-	max-width: min(360px, calc(100vw - 16px));
-	max-height: 360px;
-	border-radius: var(--r-card);
-	overflow: hidden;
-	/* the popovers' glass and shadow ladder (themes.css): one material for what floats */
-	background: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	box-shadow: var(--pop-shadow);
-	-stencil-backdrop-sense: auto;
-	&:-stencil-backdrop-busy {
-		box-shadow: var(--pop-shadow-busy);
-	}
-	/* it opens from its crumb as the kit's popovers do (popIn) */
-	animation: crumbsIn 0.22s var(--out);
-	transform-origin: 0 0;
-	&.up {
-		animation-name: crumbsUp;
-		transform-origin: 0 100%;
-	}
-	&[hidden] {
-		display: none;
-	}
-
-	.tn-crumbs-q {
-		flex: none;
+		position: fixed;
+		zoom: var(--tn-zoom, 1);
 		display: flex;
-		align-items: center;
-		gap: 7px;
-		height: 30px;
-		padding: 0 10px;
-		border-bottom: 1px solid var(--l1);
-		.fld {
+		flex-direction: column;
+		min-width: 260px;
+		max-width: min(360px, calc(100vw - 16px));
+		max-height: 360px;
+		border-radius: var(--r-card);
+		overflow: hidden;
+		/* the popovers' glass and shadow ladder (themes.css): one material for what floats */
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--pop-shadow);
+		-stencil-backdrop-sense: auto;
+		&:-stencil-backdrop-busy {
+			box-shadow: var(--pop-shadow-busy);
+		}
+		/* it opens from its crumb as the kit's popovers do (popIn) */
+		animation: crumbsIn 0.22s var(--out);
+		transform-origin: 0 0;
+		&.up {
+			animation-name: crumbsUp;
+			transform-origin: 0 100%;
+		}
+		&[hidden] {
+			display: none;
+		}
+
+		.tn-crumbs-q {
+			flex: none;
 			display: flex;
 			align-items: center;
 			gap: 7px;
-			width: 100%;
-			height: 100%;
-			border: 0;
-			background: none;
-			box-shadow: none;
-		}
-		.ico {
-			flex: none;
-			width: 13px;
-			height: 13px;
-			color: var(--t4);
-		}
-		input {
-			flex: 1;
-			min-width: 0;
-			height: 100%;
-			padding: 0;
-			background: none;
-			border: 0;
-			font: 13px var(--sans);
-			color: var(--t1);
-			&::placeholder {
-				font-family: var(--sans);
+			height: 30px;
+			padding: 0 10px;
+			border-bottom: 1px solid var(--l1);
+			.fld {
+				display: flex;
+				align-items: center;
+				gap: 7px;
+				width: 100%;
+				height: 100%;
+				border: 0;
+				background: none;
+				box-shadow: none;
+			}
+			.ico {
+				flex: none;
+				width: 13px;
+				height: 13px;
 				color: var(--t4);
 			}
+			input {
+				flex: 1;
+				min-width: 0;
+				height: 100%;
+				padding: 0;
+				background: none;
+				border: 0;
+				font: 13px var(--sans);
+				color: var(--t1);
+				&::placeholder {
+					font-family: var(--sans);
+					color: var(--t4);
+				}
+			}
 		}
-	}
 
-	/* a row's parts, named for the notes that line up with its name: the twisty, the icon, the gap after each */
-	.tn-crumbs-list {
-		--crumbs-tw: 10px;
-		--crumbs-ic: 14px;
-		--crumbs-gap: 6px;
-		flex: 1;
-		min-height: 0;
-		overflow: auto;
-		padding: 4px 0;
-	}
-
-	.tn-crumbs-row {
-		position: relative;
-		display: flex;
-		align-items: center;
-		gap: var(--crumbs-gap);
-		height: 24px;
-		/* the house selection: an inset rounded plate, 5px in from the glass as menu items */
-		margin: 0 5px;
-		border-radius: var(--row-r);
-		padding-right: 10px;
-		font-size: 13px;
-		color: var(--t2);
-		white-space: nowrap;
-		cursor: default;
-		&:hover {
-			background: var(--fill-2);
+		/* a row's parts, named for the notes that line up with its name: the twisty, the icon, the gap after each */
+		.tn-crumbs-list {
+			--crumbs-tw: 10px;
+			--crumbs-ic: 14px;
+			--crumbs-gap: 6px;
+			flex: 1;
+			min-height: 0;
+			overflow: auto;
+			padding: 4px 0;
 		}
-		.tw {
-			flex: none;
-			display: grid;
-			place-items: center;
-			width: var(--crumbs-tw);
-			height: var(--crumbs-tw);
-			color: var(--t4);
-			.ico {
+
+		.tn-crumbs-row {
+			position: relative;
+			display: flex;
+			align-items: center;
+			gap: var(--crumbs-gap);
+			height: 24px;
+			/* the house selection: an inset rounded plate, 5px in from the glass as menu items */
+			margin: 0 5px;
+			border-radius: var(--row-r);
+			padding-right: 10px;
+			font-size: 13px;
+			color: var(--t2);
+			white-space: nowrap;
+			cursor: default;
+			&:hover {
+				background: var(--fill-2);
+			}
+			.tw {
+				flex: none;
+				display: grid;
+				place-items: center;
 				width: var(--crumbs-tw);
 				height: var(--crumbs-tw);
-				transition: transform 0.2s var(--out);
+				color: var(--t4);
+				.ico {
+					width: var(--crumbs-tw);
+					height: var(--crumbs-tw);
+					transition: transform 0.2s var(--out);
+				}
 			}
-		}
-		&.open .tw .ico {
-			transform: rotate(90deg);
-		}
-		.ic {
-			flex: none;
-			display: grid;
-			place-items: center;
-			width: var(--crumbs-ic);
-			color: var(--t3);
-			.ico {
+			&.open .tw .ico {
+				transform: rotate(90deg);
+			}
+			.ic {
+				flex: none;
+				display: grid;
+				place-items: center;
 				width: var(--crumbs-ic);
-				height: var(--crumbs-ic);
+				color: var(--t3);
+				.ico {
+					width: var(--crumbs-ic);
+					height: var(--crumbs-ic);
+				}
+			}
+			.nm {
+				flex: 1;
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+			/* a filter hit, as the Files pane marks its own (files.css): the accent ink and a weight step */
+			mark {
+				background: none;
+				color: var(--accent-ink);
+				font-weight: 550;
+			}
+			&.on {
+				background: var(--row-cur);
+				color: var(--t1);
+				.ic {
+					color: var(--accent-ink);
+				}
 			}
 		}
-		.nm {
-			flex: 1;
-			min-width: 0;
+
+		.tn-crumbs-note {
+			display: block;
+			height: 24px;
+			line-height: 24px;
+			padding-right: 10px;
+			/* lined up with the names: the twisty and the icon before them */
+			margin-left: calc(var(--crumbs-tw) + var(--crumbs-ic) + 2 * var(--crumbs-gap));
 			overflow: hidden;
 			text-overflow: ellipsis;
+			white-space: nowrap;
+			font-size: 12px;
+			color: var(--t3);
 		}
-		/* a filter hit, as the Files pane marks its own (files.css): the accent ink and a weight step */
-		mark {
-			background: none;
-			color: var(--accent-ink);
-			font-weight: 550;
-		}
-		&.on {
-			background: var(--row-cur);
-			color: var(--t1);
-			.ic {
-				color: var(--accent-ink);
-			}
-		}
-	}
-
-	.tn-crumbs-note {
-		display: block;
-		height: 24px;
-		line-height: 24px;
-		padding-right: 10px;
-		/* lined up with the names: the twisty and the icon before them */
-		margin-left: calc(var(--crumbs-tw) + var(--crumbs-ic) + 2 * var(--crumbs-gap));
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-size: 12px;
-		color: var(--t3);
-	}
 	}
 }
 

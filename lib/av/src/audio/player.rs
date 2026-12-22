@@ -467,7 +467,13 @@ impl AudioWorker {
 		}
 	}
 
-	/// Publishes the current state snapshot to `self.state` and wakes listeners.
+	/// Publishes the worker-owned playback fields to `self.state` and wakes
+	/// listeners.
+	///
+	/// `volume`, `muted`, `rate` and `looping` are written by the
+	/// [`AudioPlayer`] setters before their command is queued; publishing the
+	/// worker's copy here would let an older in-flight command revert a newer
+	/// setting.
 	fn publish_state(&self) {
 		let position_secs = self.current_position_secs();
 		{
@@ -475,10 +481,6 @@ impl AudioWorker {
 			guard.playing = self.playing;
 			guard.position_secs = position_secs;
 			guard.duration_secs = self.duration_secs;
-			guard.volume = self.volume;
-			guard.muted = self.muted;
-			guard.rate = self.rate;
-			guard.looping = self.looping;
 			guard.ended = self.ended;
 		}
 		self.wake.wake();

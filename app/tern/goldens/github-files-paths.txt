@@ -1,0 +1,15 @@
+# Long, short and renamed file paths while resizing a GitHub block.
+size 1375 850 1
+ready
+ui-font-size 15
+github fixtures "goldens/fixtures/github"
+github open "https://github.com/stencil-hq/tern/pull/187/files"
+github wait
+shot github-files-paths-wide
+size 470 850 1
+shot github-files-paths-narrow
+click ".ghf-file:first-child .ghf-act[data-copy]"
+click ".ghf-file:first-child .ghf-viewed .cbx"
+shot github-files-paths-viewed
+size 390 844 1
+shot github-files-paths-compact

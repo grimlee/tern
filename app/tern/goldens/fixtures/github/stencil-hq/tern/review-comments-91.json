@@ -1,0 +1,279 @@
+[
+  {
+    "url": "https://api.github.com/repos/stencil-hq/tern/pulls/comments/5000000097",
+    "pull_request_review_id": 6500000211,
+    "id": 5000000097,
+    "node_id": "PRRC_fixture5000000097",
+    "diff_hunk": "@@ -80,6 +80,14 @@ impl Manifest {\n \tpub fn icons(&self) -> &[IconSpec] {\n \t\t&self.icons\n \t}\n+\n+\t/// The package's icons folder, relative to its root.\n+\tpub fn icon_dir(&self) -> Option<&Path> {\n+\t\tself.icon_dir.as_deref()\n+\t}",
+    "path": "app/tern-plugins/src/manifest.rs",
+    "commit_id": "63adf13fcf68b63459bbdefb73223d295e557422",
+    "original_commit_id": "63adf13fcf68b63459bbdefb73223d295e557422",
+    "user": {
+      "login": "robo-review[bot]",
+      "id": 2001,
+      "node_id": "U_fixture2001",
+      "avatar_url": "",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/robo-review[bot]",
+      "html_url": "https://github.com/robo-review[bot]",
+      "followers_url": "https://api.github.com/users/robo-review[bot]/followers",
+      "following_url": "https://api.github.com/users/robo-review[bot]/following{/other_user}",
+      "gists_url": "https://api.github.com/users/robo-review[bot]/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/robo-review[bot]/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/robo-review[bot]/subscriptions",
+      "organizations_url": "https://api.github.com/users/robo-review[bot]/orgs",
+      "repos_url": "https://api.github.com/users/robo-review[bot]/repos",
+      "events_url": "https://api.github.com/users/robo-review[bot]/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/robo-review[bot]/received_events",
+      "type": "Bot",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "body": "`icon_dir` is read but never checked to stay inside the package root; a `../` path would read outside it.",
+    "created_at": "2026-09-27T08:31:12Z",
+    "updated_at": "2026-09-27T08:31:12Z",
+    "html_url": "https://github.com/stencil-hq/tern/pull/91#discussion_r5000000097",
+    "pull_request_url": "https://api.github.com/repos/stencil-hq/tern/pulls/91",
+    "_links": {
+      "self": {
+        "href": "https://api.github.com/repos/stencil-hq/tern/pulls/comments/5000000097"
+      },
+      "html": {
+        "href": "https://github.com/stencil-hq/tern/pull/91#discussion_r5000000097"
+      },
+      "pull_request": {
+        "href": "https://api.github.com/repos/stencil-hq/tern/pulls/91"
+      }
+    },
+    "reactions": {
+      "url": "https://api.github.com/repos/stencil-hq/tern/pulls/comments/5000000097/reactions",
+      "total_count": 0,
+      "+1": 0,
+      "-1": 0,
+      "laugh": 0,
+      "hooray": 0,
+      "confused": 0,
+      "heart": 0,
+      "rocket": 0,
+      "eyes": 0
+    },
+    "start_line": null,
+    "original_start_line": null,
+    "start_side": null,
+    "line": 88,
+    "original_line": 88,
+    "side": "RIGHT",
+    "author_association": "NONE",
+    "original_position": 12,
+    "position": 12,
+    "subject_type": "line"
+  },
+  {
+    "url": "https://api.github.com/repos/stencil-hq/tern/pulls/comments/5000000194",
+    "pull_request_review_id": 6500000422,
+    "id": 5000000194,
+    "node_id": "PRRC_fixture5000000194",
+    "diff_hunk": "@@ -150,9 +150,20 @@ pub fn register(key: &str, icon: AnyIcon) {\n+/// How many package icons the registry holds at most.\n+const PACKAGES_MAX: usize = 1024;\n+\n+/// Registered package icons by [`package_key`].\n+static PACKAGES: LazyLock<Mutex<HashMap<String, AnyIcon>>> = LazyLock::new(Mutex::default);",
+    "path": "lib/icons/src/lib.rs",
+    "commit_id": "63adf13fcf68b63459bbdefb73223d295e557422",
+    "original_commit_id": "63adf13fcf68b63459bbdefb73223d295e557422",
+    "user": {
+      "login": "linus",
+      "id": 1003,
+      "node_id": "U_fixture1003",
+      "avatar_url": "",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/linus",
+      "html_url": "https://github.com/linus",
+      "followers_url": "https://api.github.com/users/linus/followers",
+      "following_url": "https://api.github.com/users/linus/following{/other_user}",
+      "gists_url": "https://api.github.com/users/linus/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/linus/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/linus/subscriptions",
+      "organizations_url": "https://api.github.com/users/linus/orgs",
+      "repos_url": "https://api.github.com/users/linus/repos",
+      "events_url": "https://api.github.com/users/linus/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/linus/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "body": "A process-wide `static` means every session shares this map, and `PACKAGES_MAX` can be exhausted by one of them. Can this move into the session?",
+    "created_at": "2026-09-27T09:12:05Z",
+    "updated_at": "2026-09-27T09:12:05Z",
+    "html_url": "https://github.com/stencil-hq/tern/pull/91#discussion_r5000000194",
+    "pull_request_url": "https://api.github.com/repos/stencil-hq/tern/pulls/91",
+    "_links": {
+      "self": {
+        "href": "https://api.github.com/repos/stencil-hq/tern/pulls/comments/5000000194"
+      },
+      "html": {
+        "href": "https://github.com/stencil-hq/tern/pull/91#discussion_r5000000194"
+      },
+      "pull_request": {
+        "href": "https://api.github.com/repos/stencil-hq/tern/pulls/91"
+      }
+    },
+    "reactions": {
+      "url": "https://api.github.com/repos/stencil-hq/tern/pulls/comments/5000000194/reactions",
+      "total_count": 0,
+      "+1": 0,
+      "-1": 0,
+      "laugh": 0,
+      "hooray": 0,
+      "confused": 0,
+      "heart": 0,
+      "rocket": 0,
+      "eyes": 0
+    },
+    "start_line": null,
+    "original_start_line": 152,
+    "start_side": "RIGHT",
+    "line": null,
+    "original_line": 155,
+    "side": "RIGHT",
+    "author_association": "MEMBER",
+    "original_position": 12,
+    "position": null,
+    "subject_type": "line"
+  },
+  {
+    "url": "https://api.github.com/repos/stencil-hq/tern/pulls/comments/5000000388",
+    "pull_request_review_id": 6500000422,
+    "id": 5000000388,
+    "node_id": "PRRC_fixture5000000388",
+    "diff_hunk": "@@ -36,7 +36,12 @@ fn plugin_row(app: &Tern, plugin: &Plugin) -> Row {\n \tlet name = plugin.name();\n-\tlet icon = Icon::Plugin;\n+\tlet icon = plugin\n+\t\t.icon()\n+\t\t.and_then(|key| icons::package(key))\n+\t\t.unwrap_or(Icon::Plugin);\n \tRow { name, icon }",
+    "path": "app/tern/src/plugins/icons.rs",
+    "commit_id": "63adf13fcf68b63459bbdefb73223d295e557422",
+    "original_commit_id": "63adf13fcf68b63459bbdefb73223d295e557422",
+    "user": {
+      "login": "linus",
+      "id": 1003,
+      "node_id": "U_fixture1003",
+      "avatar_url": "",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/linus",
+      "html_url": "https://github.com/linus",
+      "followers_url": "https://api.github.com/users/linus/followers",
+      "following_url": "https://api.github.com/users/linus/following{/other_user}",
+      "gists_url": "https://api.github.com/users/linus/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/linus/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/linus/subscriptions",
+      "organizations_url": "https://api.github.com/users/linus/orgs",
+      "repos_url": "https://api.github.com/users/linus/repos",
+      "events_url": "https://api.github.com/users/linus/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/linus/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "body": "Nit: this lookup runs on every row draw. Resolve the icon once when the plugin loads?",
+    "created_at": "2026-09-27T09:12:05Z",
+    "updated_at": "2026-09-27T09:12:05Z",
+    "html_url": "https://github.com/stencil-hq/tern/pull/91#discussion_r5000000388",
+    "pull_request_url": "https://api.github.com/repos/stencil-hq/tern/pulls/91",
+    "_links": {
+      "self": {
+        "href": "https://api.github.com/repos/stencil-hq/tern/pulls/comments/5000000388"
+      },
+      "html": {
+        "href": "https://github.com/stencil-hq/tern/pull/91#discussion_r5000000388"
+      },
+      "pull_request": {
+        "href": "https://api.github.com/repos/stencil-hq/tern/pulls/91"
+      }
+    },
+    "reactions": {
+      "url": "https://api.github.com/repos/stencil-hq/tern/pulls/comments/5000000388/reactions",
+      "total_count": 0,
+      "+1": 0,
+      "-1": 0,
+      "laugh": 0,
+      "hooray": 0,
+      "confused": 0,
+      "heart": 0,
+      "rocket": 0,
+      "eyes": 0
+    },
+    "start_line": 40,
+    "original_start_line": 40,
+    "start_side": "RIGHT",
+    "line": 44,
+    "original_line": 44,
+    "side": "RIGHT",
+    "author_association": "MEMBER",
+    "original_position": 12,
+    "position": 12,
+    "subject_type": "line"
+  },
+  {
+    "url": "https://api.github.com/repos/stencil-hq/tern/pulls/comments/5000000291",
+    "pull_request_review_id": 6500000633,
+    "id": 5000000291,
+    "node_id": "PRRC_fixture5000000291",
+    "diff_hunk": "@@ -150,9 +150,20 @@ pub fn register(key: &str, icon: AnyIcon) {\n+/// How many package icons the registry holds at most.\n+const PACKAGES_MAX: usize = 1024;\n+\n+/// Registered package icons by [`package_key`].\n+static PACKAGES: LazyLock<Mutex<HashMap<String, AnyIcon>>> = LazyLock::new(Mutex::default);",
+    "path": "lib/icons/src/lib.rs",
+    "commit_id": "63adf13fcf68b63459bbdefb73223d295e557422",
+    "original_commit_id": "63adf13fcf68b63459bbdefb73223d295e557422",
+    "user": {
+      "login": "grace",
+      "id": 1002,
+      "node_id": "U_fixture1002",
+      "avatar_url": "",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/grace",
+      "html_url": "https://github.com/grace",
+      "followers_url": "https://api.github.com/users/grace/followers",
+      "following_url": "https://api.github.com/users/grace/following{/other_user}",
+      "gists_url": "https://api.github.com/users/grace/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/grace/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/grace/subscriptions",
+      "organizations_url": "https://api.github.com/users/grace/orgs",
+      "repos_url": "https://api.github.com/users/grace/repos",
+      "events_url": "https://api.github.com/users/grace/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/grace/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "body": "Done in the third commit: each session owns its registry and drops it on reload.",
+    "created_at": "2026-09-27T10:04:48Z",
+    "updated_at": "2026-09-27T10:04:48Z",
+    "html_url": "https://github.com/stencil-hq/tern/pull/91#discussion_r5000000291",
+    "pull_request_url": "https://api.github.com/repos/stencil-hq/tern/pulls/91",
+    "_links": {
+      "self": {
+        "href": "https://api.github.com/repos/stencil-hq/tern/pulls/comments/5000000291"
+      },
+      "html": {
+        "href": "https://github.com/stencil-hq/tern/pull/91#discussion_r5000000291"
+      },
+      "pull_request": {
+        "href": "https://api.github.com/repos/stencil-hq/tern/pulls/91"
+      }
+    },
+    "reactions": {
+      "url": "https://api.github.com/repos/stencil-hq/tern/pulls/comments/5000000291/reactions",
+      "total_count": 1,
+      "+1": 1,
+      "-1": 0,
+      "laugh": 0,
+      "hooray": 0,
+      "confused": 0,
+      "heart": 0,
+      "rocket": 0,
+      "eyes": 0
+    },
+    "start_line": null,
+    "original_start_line": 152,
+    "start_side": "RIGHT",
+    "line": null,
+    "original_line": 155,
+    "side": "RIGHT",
+    "author_association": "CONTRIBUTOR",
+    "original_position": 12,
+    "position": null,
+    "subject_type": "line",
+    "in_reply_to_id": 5000000194
+  }
+]

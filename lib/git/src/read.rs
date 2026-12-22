@@ -28,8 +28,9 @@
 //!
 //! 7. `stash list` (only when `refs/stash` exists);
 //! 8. `submodule status` (only when `.gitmodules` exists);
-//! 9. one `status --porcelain` per linked worktree (none past
-//!    [`COUNTED_WORKTREES`]);
+//! 9. one `status --porcelain` per live linked worktree (the worker defers
+//!    these reads until its interactive jobs are done, and recounts only the
+//!    most recently active between full reads);
 //! 10. `status --porcelain=v2` and change statistics.
 //!
 //! `HEAD` and the in-progress operation are read from files in the git
@@ -113,7 +114,7 @@ pub(crate) struct GraphRead<'a> {
 	git_dir:      PathBuf,
 	has_stash:    bool,
 	/// Indices of linked worktrees eligible for a status read.
-	count:        Vec<usize>,
+	pub count:    Vec<usize>,
 }
 
 impl GraphRead<'_> {
@@ -151,14 +152,16 @@ pub(crate) fn graph_in<'a>(
 	let head_ref = read_head(repo, &dirs.git)?;
 	let refs_out = repo.git(&["for-each-ref", REF_FORMAT])?;
 	let mut refs = parse_refs(&refs_out);
-	let refs_sig = signature(refs.iter().map(|r| (r.name, r.oid)), &head_ref, &dirs.common);
+	let listing = worktree_list(repo, &dirs.common)?;
+	let refs_sig =
+		signature(refs.iter().map(|r| (r.name, r.oid)), &head_ref, &dirs.common, &listing);
 	// A checkout's tracking ref is its `HEAD` as last fetched, not a branch.
 	refs.retain(|r| !checkout_remotes.track(r.name));
 	let remotes = remotes(repo, &checkout_remotes)?;
 	let head = resolve_head(head_ref, &refs);
 	let (branches, tags) = classify(&refs, &remotes, &head);
 	let has_stash = refs.iter().any(|r| r.name == "refs/stash");
-	let (mut worktrees, count) = worktrees(repo)?;
+	let (mut worktrees, count) = worktrees(repo, &listing);
 	worktrees.extend(checkouts);
 	let tips = tips(&head, &branches, &tags, &worktrees);
 	let (mut commits, has_more) = history(repo, &tips, limit)?;
@@ -200,9 +203,8 @@ pub fn status(repo: &Repo) -> Result<(Working, Option<Operation>), GitError> {
 	Ok((working, operation))
 }
 
-/// A digest of every ref, `HEAD` and the stash reflog: equal to
-/// [`Snapshot::refs_sig`] exactly when history has not moved (no history
-/// walk, two git calls).
+/// A digest of every ref, `HEAD`, the stash reflog and worktree placement.
+/// Adding a detached worktree or using an existing branch moves no ref.
 pub fn refs_signature(repo: &Repo) -> Result<u64, GitError> {
 	let _span = tracing::debug_span!("refs_signature").entered();
 	let dirs = Dirs::read(repo)?;
@@ -212,7 +214,7 @@ pub fn refs_signature(repo: &Repo) -> Result<u64, GitError> {
 		let mut fields = record.split('\0');
 		Some((fields.next()?, fields.next()?))
 	});
-	Ok(signature(pairs, &head, &dirs.common))
+	Ok(signature(pairs, &head, &dirs.common, &worktree_list(repo, &dirs.common)?))
 }
 
 /// A commit's metadata and its changes against its first parent (the empty
@@ -644,8 +646,10 @@ fn signature<'a>(
 	refs: impl Iterator<Item = (&'a str, &'a str)>,
 	head: &HeadRef,
 	common: &Path,
+	listing: &str,
 ) -> u64 {
 	let mut hash = Fnv64::new();
+	hash.write(listing.as_bytes());
 	for (name, oid) in refs {
 		hash.write(name.as_bytes());
 		hash.write(&[0]);
@@ -851,30 +855,31 @@ fn stashes(repo: &Repo) -> Result<Vec<Stash>, GitError> {
 		.collect())
 }
 
-/// The most linked worktrees whose changes a snapshot counts, and the most
-/// ovnfs checkouts. Counting runs `git status` in each, so a repository with
-/// hundreds of them (one per agent task) would take minutes to open; past
-/// this many none is counted.
-pub(crate) const COUNTED_WORKTREES: usize = 16;
+/// Avoid another git process on the common path without linked worktrees.
+fn worktree_list(repo: &Repo, common: &Path) -> Result<String, GitError> {
+	if common.join("worktrees").is_dir() {
+		repo.git(&["worktree", "list", "--porcelain"])
+	} else {
+		Ok(String::new())
+	}
+}
 
 /// Linked worktrees other than this one and the indices to count after paint.
-fn worktrees(repo: &Repo) -> Result<(Vec<Worktree>, Vec<usize>), GitError> {
-	let out = repo.git(&["worktree", "list", "--porcelain"])?;
+fn worktrees(repo: &Repo, listing: &str) -> (Vec<Worktree>, Vec<usize>) {
+	if listing.is_empty() {
+		return (Vec::new(), Vec::new());
+	}
 	let here = canonical(&repo.root);
-	let linked: Vec<WorktreeEntry> = parse_worktrees(&out)
+	let linked: Vec<WorktreeEntry> = parse_worktrees(listing)
 		.into_iter()
 		.filter(|w| canonical(&w.worktree.path) != here && !w.bare)
 		.collect();
-	let mut count = Vec::new();
-	if linked.len() <= COUNTED_WORKTREES {
-		count.extend(
-			linked
-				.iter()
-				.enumerate()
-				.filter_map(|(i, w)| (!w.prunable).then_some(i)),
-		);
-	}
-	Ok((linked.into_iter().map(|w| w.worktree).collect(), count))
+	let count = linked
+		.iter()
+		.enumerate()
+		.filter_map(|(i, w)| (!w.prunable).then_some(i))
+		.collect();
+	(linked.into_iter().map(|w| w.worktree).collect(), count)
 }
 
 /// The branches checked out in any worktree of `repo`, this one included
@@ -893,7 +898,7 @@ fn canonical(path: &Path) -> PathBuf {
 }
 
 /// Changed paths in the worktree at `path` (0 when git cannot read it).
-fn changes_in(repo: &Repo, path: &Path) -> usize {
+pub(crate) fn changes_in(repo: &Repo, path: &Path) -> usize {
 	let args = ["status", "--porcelain"];
 	let Ok(mut command) = crate::base_command(&repo.config) else {
 		return 0;
@@ -2065,17 +2070,17 @@ mod tests {
 	}
 
 	#[test]
-	fn many_linked_worktrees_are_listed_without_counting_changes() {
+	fn changes_are_counted_even_past_sixteen_linked_worktrees() {
 		let t = TempRepo::new();
 		let first = t.commit("a.txt", "1\n", "first");
-		for i in 0..=COUNTED_WORKTREES {
+		for i in 0..17 {
 			let wt = t.base.join(format!("wt{i}"));
 			t.git(&["worktree", "add", "-q", "-b", &format!("b{i}"), wt.to_str().unwrap(), &first]);
 			fs::write(wt.join("a.txt"), "changed\n").unwrap();
 		}
 		let s = snapshot(&t.repo, 100).unwrap();
-		assert_eq!(s.worktrees.len(), COUNTED_WORKTREES + 1);
-		assert!(s.worktrees.iter().all(|w| w.changes == 0));
+		assert_eq!(s.worktrees.len(), 17);
+		assert!(s.worktrees.iter().all(|w| w.changes == 1));
 	}
 
 	#[cfg(unix)]

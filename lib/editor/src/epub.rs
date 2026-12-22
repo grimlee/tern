@@ -16,7 +16,7 @@ use quick_xml::{Reader, XmlVersion, events::Event};
 use stencil_archive::{Limits, normalize_path, zip::Archive};
 use stencil_encoding::percent;
 use stencil_hash::HashMap;
-use stencil_markdown::anchor;
+use stencil_markdown::{InlineMark, InlineMarks, anchor};
 
 use crate::doc_import::{DocImporter, ImportedDoc, TocEntry};
 
@@ -2086,14 +2086,14 @@ impl Inline {
 }
 
 /// Emphasis delimiters in nesting order.
-const MARKS: [&str; 3] = ["~~", "**", "*"];
+const MARK_ORDER: [InlineMark; 3] = [InlineMark::Strike, InlineMark::Bold, InlineMark::Italic];
 
 /// Tracks open emphasis delimiters and pending whitespace while rendering
 /// [`Inline`] pieces into Markdown.
 #[derive(Debug)]
 struct Marks {
-	/// Currently open emphasis delimiters.
-	open:       Vec<&'static str>,
+	/// Shared CommonMark flanking-aware delimiter stack.
+	open:       InlineMarks,
 	/// Pending space to emit outside closing delimiters before the next token.
 	pending:    bool,
 	/// Whether nothing has been emitted on the current line yet.
@@ -2108,40 +2108,32 @@ impl Marks {
 			self.pending |= !text.is_empty();
 			return;
 		}
-		let needed: Vec<&'static str> = [fmt.strike, fmt.bold, fmt.italic]
+		let needed: Vec<InlineMark> = [fmt.strike, fmt.bold, fmt.italic]
 			.into_iter()
-			.zip(MARKS)
+			.zip(MARK_ORDER)
 			.filter_map(|(on, mark)| on.then_some(mark))
 			.collect();
-		let keep = self
-			.open
-			.iter()
-			.take_while(|mark| needed.contains(mark))
-			.count();
-		while self.open.len() > keep {
-			out.push_str(self.open.pop().unwrap_or_default());
-		}
+		self.open.close_unneeded(out, &needed);
 		if (self.pending || text.starts_with(|c: char| c.is_ascii_whitespace())) && !self.line_start {
 			out.push(' ');
 		}
 		self.pending = false;
-		for mark in needed {
-			if !self.open.contains(&mark) {
-				out.push_str(mark);
-				self.open.push(mark);
-			}
-		}
+		self.open.open_needed(out, &needed);
 		let mut start = self.line_start && self.open.is_empty();
 		escape(out, inner, &mut start);
+		self.open.settle(out);
 		self.line_start = false;
 		self.pending = text.ends_with(|c: char| c.is_ascii_whitespace());
 	}
 
 	/// Closes all open emphasis delimiters.
 	fn close(&mut self, out: &mut String) {
-		while let Some(mark) = self.open.pop() {
-			out.push_str(mark);
-		}
+		self.open.close_all(out);
+	}
+
+	/// Settles closed emphasis delimiters against the text now in `out`.
+	fn settle(&mut self, out: &mut String) {
+		self.open.settle(out);
 	}
 
 	/// Emits a pending space if not at the start of a line.
@@ -2155,7 +2147,8 @@ impl Marks {
 
 /// Renders `inline` as Markdown into `out`.
 fn render(out: &mut String, inline: &Inline, brk: &str, block: bool) {
-	let mut marks = Marks { open: Vec::new(), pending: false, line_start: block };
+	let mut marks =
+		Marks { open: InlineMarks::default(), pending: false, line_start: block };
 	let mut link: Option<usize> = None;
 	for piece in trim_pieces(&inline.pieces) {
 		let next = match &piece {
@@ -2172,6 +2165,7 @@ fn render(out: &mut String, inline: &Inline, brk: &str, block: bool) {
 				out.push('[');
 				marks.line_start = false;
 			}
+			marks.settle(out);
 			link = next;
 		}
 		match piece {
@@ -2180,11 +2174,13 @@ fn render(out: &mut String, inline: &Inline, brk: &str, block: bool) {
 				marks.close(out);
 				marks.flush(out);
 				write_code_span(out, &text);
+				marks.settle(out);
 				marks.line_start = false;
 			},
 			Piece::Break => {
 				marks.close(out);
 				out.push_str(brk);
+				marks.settle(out);
 				marks.pending = false;
 				marks.line_start = true;
 			},
@@ -2194,6 +2190,7 @@ fn render(out: &mut String, inline: &Inline, brk: &str, block: bool) {
 				out.push_str("![");
 				escape(out, &alt, &mut false);
 				let _ = write!(out, "](<{src}>)");
+				marks.settle(out);
 				marks.line_start = false;
 			},
 		}
@@ -2202,6 +2199,7 @@ fn render(out: &mut String, inline: &Inline, brk: &str, block: bool) {
 	if let Some(index) = link {
 		let _ = write!(out, "]({})", destination(&inline.links[index]));
 	}
+	marks.settle(out);
 }
 
 /// Writes an inline CommonMark code span using a backtick fence longer than
@@ -2753,5 +2751,45 @@ mod tests {
 			.expect("doc_import dispatches epub");
 		assert!(imported.markdown.contains("# Hello EPUB"));
 		assert!(imported.markdown.contains("Body."));
+	}
+
+	#[test]
+	fn cjk_punctuation_emphasis_folds_without_stray_delimiters() {
+		use stencil_markdown::{Block, Inline, Options, markup};
+
+		let opf = r#"<package version="3.0"><manifest><item id="c1" href="c1.xhtml"/></manifest><spine><itemref idref="c1"/></spine></package>"#;
+		let ch1 = "<html><body><p>请参见<strong>《用户协议》</strong>并确认</\
+		           p><p>中<strong><em>《重点》</em></strong>文</p></body></html>";
+		let epub = Builder::new()
+			.stored("mimetype", b"application/epub+zip")
+			.deflated("content.opf", opf.as_bytes())
+			.deflated("c1.xhtml", ch1.as_bytes())
+			.finish(b"");
+		let md = parse(&epub).expect("epub parses").markdown;
+		let doc = stencil_markdown::parse(&md, &Options::default());
+		let fold_para = |idx: usize| -> Vec<Inline<'_>> {
+			let Block::Paragraph(nodes) = &doc.blocks[idx] else {
+				panic!("expected paragraph at {idx} in {md:?}");
+			};
+			markup::fold(nodes).unwrap_or_else(|| nodes.clone())
+		};
+		assert_eq!(
+			fold_para(0),
+			vec![
+				Inline::Text("请参见".into()),
+				Inline::Strong(vec![Inline::Text("《用户协议》".into())]),
+				Inline::Text("并确认".into()),
+			],
+			"markdown was: {md:?}"
+		);
+		assert_eq!(
+			fold_para(1),
+			vec![
+				Inline::Text("中".into()),
+				Inline::Strong(vec![Inline::Em(vec![Inline::Text("《重点》".into())])]),
+				Inline::Text("文".into()),
+			],
+			"markdown was: {md:?}"
+		);
 	}
 }

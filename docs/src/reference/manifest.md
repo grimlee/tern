@@ -44,8 +44,8 @@ match = ["kubectl get *", "k get *"]
 The manifest is checked in two steps:
 
 1. **Text rules**, which need only the file: size, TOML syntax, schema, key
-   names and types, ids, name length, entry, style and syntax paths, and the
-   `[[blocks]]`/`[[lenses]]` rules. `tern plugin install` and
+   names and types, ids, name length, entry, style, syntax and icon paths,
+   and the `[[blocks]]`/`[[lenses]]` rules. `tern plugin install` and
    `tern plugin link` apply them before touching the plugins folder.
 2. **Package rules**, which need the package directory: the named entry files
    and syntaxes exist, and the style sheets can be read and fit the size cap.
@@ -71,11 +71,12 @@ ignored.
 | `name` | string | yes | | 1–64 characters |
 | `version` | string | yes | | Free-form |
 | `description` | string | no | `""` | Free-form, one line |
-| `icon` | string | no | `"puzzle"` | A Tern icon name; unknown names become `puzzle` |
+| `icon` | string | no | `"puzzle"` | One of the package's own `icons`, else a Tern icon name; unknown names become `puzzle` |
+| `icons` | table of strings | no | `{}` | At most 8; names `^[a-z][a-z0-9-]{0,31}$`; each value a relative `.svg` path inside the package, 32 KiB at most; see [`[icons]`](#icons) |
 | `service` (alias `host`) | string | one of `host`, `window`, `ui`, `syntaxes` | absent | Relative path inside the package, ending `.luau` or `.lua` |
 | `window` | string | one of `host`, `window`, `ui`, `syntaxes` | absent | Relative path inside the package, ending `.luau` or `.lua` |
 | `ui` | table of tables (`[ui.<name>]`) | one of `host`, `window`, `ui`, `syntaxes` | `{}` | Named restricted UI entries; see [`[ui.<name>]`](#uiname) |
-| `capabilities` | array of strings | no | `[]` | What the window entry asks for (`cx.cap`): capability names and `terminal.embed`/`web.embed`; granted only once the user approves them |
+| `capabilities` | array of strings | no | `[]` | What the window entry asks for (`cx.cap`, `tern.tools`): capability names (including window-only `tools` / `tools.write`), read-only `lsp` for [language server queries](api-window.md#lsp-cx), and `terminal.embed`/`web.embed`; granted only once the user approves them |
 | `styles` | array of strings | no | `[]` | Each a relative path inside the package; 256 KiB in total |
 | `syntaxes` | array of strings | one of `host`, `window`, `ui`, `syntaxes` | `[]` | Each a relative path inside the package: a `.sublime-syntax` file or a folder of them |
 | `locales` | string | no | `"locales"` if that directory exists | Relative catalog directory inside the package |
@@ -132,11 +133,47 @@ Preferences. Tern never compares versions.
 
 ### `icon`
 
-An icon from Tern's set ([Icon names](../elements/data.md#icon-names): `box`,
-`sparkle`, `terminal`, `chev-r`, …), or one of the aliases
-Tern accepts for omp (`success`, `git-branch`). Anything up to the last `.`
-is ignored, so `icon.folder` is `folder`. An unknown or absent name becomes
+One of the package's own icons ([`[icons]`](#icons)) first, else an icon from
+Tern's set ([Icon names](../elements/data.md#icon-names): `box`, `sparkle`,
+`terminal`, `chev-r`, …), or one of the aliases Tern accepts for omp
+(`success`, `git-branch`). For Tern's names, anything up to the last `.` is
+ignored, so `icon.folder` is `folder`. An unknown or absent name becomes
 `puzzle`; this is not an error. The catalog carries the resolved name.
+
+### `[icons]`
+
+The package's own icons: a name for each SVG file in the package. `icon` at
+the top level and in `[[blocks]]`, `tern.command`'s `icon` and
+`tern.chrome.widget`'s `icon` in this package look a name up here before
+Tern's set, so a package icon named like one of Tern's replaces it for this
+package only. Other plugins cannot name these icons.
+
+```toml
+icon = "mark"   # before [icons]: keys after a table header belong to that table
+
+[icons]
+mark = "icons/mark.svg"
+```
+
+Each file is drawn as Tern draws its own icons:
+
+- The root `<svg>` needs a `viewBox` with a positive width and height.
+- A `stroke` attribute on the root makes a stroke icon, drawn in the theme's
+  ink like Tern's line icons.
+- `fill="currentColor"` parts follow the theme's text color.
+- Any other color stays as drawn.
+
+| Manifest | Message |
+| --- | --- |
+| More than 8 icons | `more than 8 icons` |
+| `[icons]` `Mark = "m.svg"` | `invalid icon name "Mark"` |
+| `mark = "../m.svg"` | `icon "../m.svg" must be a relative path inside the plugin` |
+| `mark = "m.png"` | `icon "mark": "m.png" is not an .svg file` |
+
+An icon file that cannot be drawn (missing, outside the package, larger than
+32 KiB, not UTF-8, no `viewBox` on the root, or an SVG that does not parse)
+is not a manifest error: Tern's log names it (`unusable plugin icon`), what
+names it draws `puzzle`, and the rest of the plugin loads.
 
 ### `host`, `window`
 
@@ -209,7 +246,7 @@ Tern. See
 type mounts the entry its `[[blocks]] ui` names (`main` when absent) in its
 own pane's `pane.body` or `pane.header.actions`, never another pane's. The
 window's slots (`sidebar.panel`, `statusbar.widget`, `statusbar.popover`,
-`overlay.modal`, `context.menu`) and command lens blocks (`inline.lens`) take
+`overlay.modal`, `overlay.panel`, `context.menu`) and command lens blocks (`inline.lens`) take
 no pane: the window entry mounts any entry there with
 `tern.ui.mount(id, { ui = "<name>", slot = … })`
 ([Window mounts](../guides/blocks.md#window-mounts)).
@@ -317,7 +354,7 @@ the palette, "Open with" menus and route decisions see on every replica.
 | --- | --- | --- | --- | --- |
 | `id` | string | yes | | `^[a-z][a-z0-9-]{0,31}$`, unique among this plugin's blocks |
 | `title` | string | yes | | Palette row "New *title* block", "Open with *title*", and the pane title until the block's `title` handler returns one |
-| `icon` | string | no | The plugin's icon | An icon name as for the top-level `icon`; unknown becomes `puzzle` (not the plugin's icon) |
+| `icon` | string | no | The plugin's icon | An icon name as for the top-level `icon` (the package's own first); unknown becomes `puzzle` (not the plugin's icon) |
 | `files` | array of strings | no | `[]` | File-name globs; a matching file offers "Open With › *title*" |
 | `palette` | boolean | no | `true` | Whether the palette offers "New *title* block" |
 | `fullscreen` | boolean | no | `false` | Whether the block has its tab to itself |
@@ -425,7 +462,7 @@ Syntax and type errors carry the TOML parser's message without a location:
 | `id = 5` | ``invalid type: integer `5`, expected a string`` |
 | `palette = "no"` | `invalid type: string "no", expected a boolean` |
 | `version` missing | ``missing field `version` `` |
-| `color = "red"` | ``unknown field `color`, expected one of `schema`, `id`, `name`, `version`, `description`, `icon`, `host`, `window`, `styles`, `blocks`, `lenses`, `locales`, `default_locale`, `l10n` `` |
+| `color = "red"` | ``unknown field `color`, expected one of `schema`, `id`, `name`, `version`, `description`, `icon`, `icons`, `host`, `window`, `styles`, `blocks`, `lenses`, `locales`, `default_locale`, `l10n` `` |
 
 ## File and folder rules
 

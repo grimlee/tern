@@ -160,7 +160,13 @@ impl Completion {
 				.into_iter()
 				.take(LIMIT)
 				.map(|hit| Row {
-					text:   format!("@{} ", hit.item),
+					text:   if hit.item.contains(char::is_whitespace)
+						|| hit.item.contains(['\\', '\'', '"'])
+					{
+						format!("@'{}' ", hit.item.replace('\'', "'\\''"))
+					} else {
+						format!("@{} ", hit.item)
+					},
 					label:  hit.item.clone(),
 					detail: None,
 					icon:   if hit.item.ends_with('/') {
@@ -376,6 +382,21 @@ mod tests {
 		completion.commands_changed();
 		completion.update(&composer, &commands, &[], &mut Files::default(), Path::new("/"));
 		assert_eq!(completion.rows.first().map(|r| r.label.as_str()), Some("ck:cook"));
+	}
+
+	#[test]
+	fn accepting_a_file_with_spaces_mentions_only_the_selected_file() {
+		let dir = tempfile::tempdir().unwrap();
+		let root = dir.path();
+		std::fs::write(root.join("a.mp3"), b"audio").unwrap();
+		std::fs::write(root.join("a.mp3 notes.pdf"), b"%PDF").unwrap();
+		let mut composer = composer("see @notes");
+		let mut completion = Completion::default();
+		completion.update(&composer, &[], &[], &mut Files::default(), root);
+		assert!(completion.key_press(&Key::named("tab"), &mut composer));
+		let prompt =
+			crate::prompt::build(&composer.text, root, Vec::new(), &acp::PromptCapabilities::new());
+		assert!(matches!(prompt.media.as_slice(), [file] if file.name == "a.mp3 notes.pdf"));
 	}
 
 	#[test]

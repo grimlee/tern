@@ -791,9 +791,9 @@ pub(super) enum ResumePlan {
 	/// Run the command as the first process on the pseudoterminal (owning
 	/// process was the first process, or the pane's shell has no integration).
 	Direct { program: String, args: Vec<String>, cwd: String },
-	/// Run the user's login shell with a constant `-c` script that resolves
-	/// `argv[0]` on `$PATH` (bypassing builtins/functions/aliases) and `exec`s
-	/// it with all `argv` elements passed verbatim as positional parameters.
+	/// Run the user's login shell with a `-c` script that resolves `argv[0]`
+	/// on `$PATH` (bypassing builtins/functions/aliases) and runs it with all
+	/// `argv` elements passed verbatim ([`shell_exec_args`]).
 	ShellExec { program: String, args: Vec<String>, cwd: String },
 	/// Start the interactive integrated login shell and hand `argv` via a
 	/// one-time `0600` file (`TERN_RESUME_FILE`) executed at its first prompt.
@@ -879,6 +879,7 @@ pub(super) fn plan_resume(
 	{
 		return None;
 	}
+	let argv = console_argv(&record.argv);
 	// Working directory priority: explicit `cwd` key (must exist or do not
 	// resume!), else OS process cwd at acceptance (if it still exists), else
 	// the pane's start directory (never untrusted OSC 7).
@@ -903,32 +904,46 @@ pub(super) fn plan_resume(
 	};
 
 	let is_c_pane = pane.args.iter().any(|a| a == "-c");
+	let direct =
+		|cwd| ResumePlan::Direct { program: argv[0].clone(), args: argv[1..].to_vec(), cwd };
 	if record.first_process && !is_c_pane {
-		return Some(ResumePlan::Direct {
-			program: record.argv[0].clone(),
-			args: record.argv[1..].to_vec(),
-			cwd,
-		});
+		return Some(direct(cwd));
 	}
 	if is_c_pane {
-		if let Some(args) = shell_exec_args(&pane.program, &pane.args, &record.argv) {
-			return Some(ResumePlan::ShellExec { program: pane.program.clone(), args, cwd });
-		}
-		return Some(ResumePlan::Direct {
-			program: record.argv[0].clone(),
-			args: record.argv[1..].to_vec(),
-			cwd,
+		return Some(match shell_exec_args(&pane.program, &pane.args, &argv) {
+			Some(args) => ResumePlan::ShellExec { program: pane.program.clone(), args, cwd },
+			None => direct(cwd),
 		});
 	}
 	if supports_resume_file(&pane.program) {
-		Some(ResumePlan::ShellFile { argv: record.argv.clone(), cwd })
+		Some(ResumePlan::ShellFile { argv: argv.into_owned(), cwd })
 	} else {
-		Some(ResumePlan::Direct {
-			program: record.argv[0].clone(),
-			args: record.argv[1..].to_vec(),
-			cwd,
-		})
+		Some(direct(cwd))
 	}
+}
+
+/// `argv` as a console runs it: a `tern.exe` program becomes the `tern.com`
+/// console launcher beside it ([`crate::exe`]) when there is one. Windows
+/// shells neither wait for the GUI-subsystem `tern.exe` nor hand it their
+/// console, so a `tern acp` resumed as it ends at once or fights the shell
+/// for the console; the chats of earlier builds reported it.
+fn console_argv(argv: &[String]) -> Cow<'_, [String]> {
+	let launcher = argv
+		.first()
+		.map(Path::new)
+		.filter(|exe| {
+			exe.file_name()
+				.is_some_and(|name| name.eq_ignore_ascii_case("tern.exe"))
+		})
+		.map(|exe| exe.with_file_name("tern.com"))
+		.filter(|launcher| launcher.is_file())
+		.and_then(|launcher| launcher.into_os_string().into_string().ok());
+	let Some(launcher) = launcher else {
+		return Cow::Borrowed(argv);
+	};
+	let mut argv = argv.to_vec();
+	argv[0] = launcher;
+	Cow::Owned(argv)
 }
 
 /// Whether the foreground program is omp itself or its script interpreter.
@@ -966,8 +981,10 @@ fn supports_resume_file(program: &str) -> bool {
 }
 
 /// Builds login-shell `-c` arguments that load startup files and execute
-/// `resume_argv` verbatim from positional parameters without ever constructing
-/// shell source text from user data.
+/// `resume_argv` verbatim: from positional parameters, never shell source
+/// text built from user data, in POSIX shells and fish; as quoted literals
+/// in PowerShell, which passes no positional parameters
+/// ([`powershell_exec`]).
 fn shell_exec_args(
 	program: &str,
 	orig_args: &[String],
@@ -995,6 +1012,11 @@ fn shell_exec_args(
 		"fish" => {
 			r"set p $argv[2]; set rest; if test (count $argv) -gt 2; set rest $argv[3..-1]; end; if string match -q '/*' -- $p; and test -x $p; exec $p $rest; else if command -q -- $p; set -l r (command -s -- $p); exec $r $rest; end"
 		},
+		"pwsh" | "powershell" => {
+			let mut out = orig_args[..=at].to_vec();
+			out.push(powershell_exec(resume_argv)?);
+			return Some(out);
+		},
 		_ => return None,
 	};
 	let mut out = orig_args[..=at].to_vec();
@@ -1002,6 +1024,24 @@ fn shell_exec_args(
 	out.push(RELAUNCHED.to_owned());
 	out.extend_from_slice(resume_argv);
 	Some(out)
+}
+
+/// The PowerShell `-c` command that runs `argv` verbatim: PowerShell reads
+/// every argument after `-c` as command text and passes none on, so each
+/// word is a quoted literal ([`Flavor::quoted_into`]), and the program
+/// resolves as an application only (never an alias, function or cmdlet),
+/// as the shell's resume-file runner resolves it.
+fn powershell_exec(argv: &[String]) -> Option<String> {
+	let (program, args) = argv.split_first()?;
+	let shell = Flavor::PowerShell;
+	let mut line = String::from("& (Get-Command -CommandType Application -TotalCount 1 -Name ");
+	shell.quoted_into(program, &mut line);
+	line.push(')');
+	for arg in args {
+		line.push(' ');
+		shell.quoted_into(arg, &mut line);
+	}
+	Some(line)
 }
 
 /// Writes a private `0600` one-time resume file containing `argv` (one
@@ -2377,6 +2417,74 @@ mod tests {
 			.expect("runs");
 		assert!(!out.status.success());
 		assert!(out.stdout.is_empty());
+	}
+
+	#[test]
+	fn a_powershell_agent_pane_resumes_its_chat_through_the_console_launcher() {
+		let dir = tempfile::tempdir().expect("tmp");
+		for exe in ["tern.exe", "tern.com"] {
+			std::fs::write(dir.path().join(exe), b"").expect("writes");
+		}
+		let exe = |name: &str| dir.path().join(name).to_str().expect("UTF-8").to_owned();
+		let mut p = saved(1, &Screen::new(80, 24));
+		p.program = String::from("pwsh.exe");
+		p.args = words(&["-NoLogo", "-c", "tern acp agy"]);
+		p.saved_at_ms = Some(10_000);
+		p.acp_session = Some(String::from("agy:abc"));
+		// What a chat of an earlier build reported: the GUI-subsystem binary.
+		p.resume = vec![ResumeRecord {
+			pid:           7,
+			argv:          vec![exe("tern.exe"), "acp".into(), "--resume".into(), "agy:abc".into()],
+			cwd:           None,
+			process_cwd:   None,
+			first_process: false,
+			ancestors:     Vec::new(),
+			user:          String::from("uid:501"),
+			started:       Some(1),
+			exited_at_ms:  None,
+		}];
+		// PowerShell stays the pane's program and waits on the launcher.
+		let command = format!(
+			"& (Get-Command -CommandType Application -TotalCount 1 -Name '{}') 'acp' '--resume' \
+			 'agy:abc'",
+			exe("tern.com")
+		);
+		assert_eq!(
+			plan_resume(&p, "uid:501", false),
+			Some(ResumePlan::ShellExec {
+				program: String::from("pwsh.exe"),
+				args:    words(&["-NoLogo", "-c", &command]),
+				cwd:     p.cwd.clone(),
+			})
+		);
+		// An interactive PowerShell gets the launcher in its resume file.
+		p.args = words(&["-NoLogo"]);
+		assert_eq!(
+			plan_resume(&p, "uid:501", false),
+			Some(ResumePlan::ShellFile {
+				argv: vec![exe("tern.com"), "acp".into(), "--resume".into(), "agy:abc".into()],
+				cwd:  p.cwd.clone(),
+			})
+		);
+		// Without a launcher beside it, the record runs as reported.
+		std::fs::remove_file(dir.path().join("tern.com")).expect("removes");
+		let Some(ResumePlan::ShellFile { argv, .. }) = plan_resume(&p, "uid:501", false) else {
+			panic!("a resume file");
+		};
+		assert_eq!(argv[0], exe("tern.exe"));
+	}
+
+	#[test]
+	fn a_powershell_resume_passes_every_word_as_a_literal() {
+		let command =
+			powershell_exec(&words(&["agy", "it's", "\u{2018}q\u{2019}", "$(pwned)", "", "a b"]));
+		assert_eq!(
+			command.as_deref(),
+			Some(
+				"& (Get-Command -CommandType Application -TotalCount 1 -Name 'agy') 'it''s' \
+				 '\u{2018}\u{2018}q\u{2019}\u{2019}' '$(pwned)' '' 'a b'"
+			)
+		);
 	}
 
 	#[test]

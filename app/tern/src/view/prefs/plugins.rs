@@ -112,7 +112,28 @@ fn plugin_row(
 			&mut s.plugins_disabled
 		});
 		grants(doc, prefs, model, sec, entry);
+	} else {
+		super::remote::host_status(doc, ctl);
 	}
+}
+
+fn visible_grants(entry: &Entry) -> impl Iterator<Item = (&str, &String)> {
+	let blocks = entry
+		.ui
+		.iter()
+		.map(|b| (b.name.as_str(), &b.capabilities, false));
+	let window = entry
+		.window
+		.then_some(("window", &entry.window_capabilities, true));
+	blocks.chain(window).flat_map(|(part, caps, window)| {
+		caps
+			.iter()
+			.filter(move |cap| match cap.as_str() {
+				"lsp" => window && cfg!(desktop),
+				_ => tern_plugins::replica::cap::known(cap),
+			})
+			.map(move |cap| (part, cap))
+	})
 }
 
 /// A switch per capability each of `entry`'s UI entries (and its window
@@ -125,26 +146,18 @@ fn grants(
 	sec: NodeId,
 	entry: &Entry,
 ) {
-	let mut asks: Vec<(String, &[String])> = entry
-		.ui
-		.iter()
-		.map(|b| (b.name.clone(), b.capabilities.as_slice()))
-		.collect();
-	if entry.window {
-		asks.push((String::from("window"), entry.window_capabilities.as_slice()));
-	}
-	for (part, caps) in asks {
-		for cap in caps.iter().filter(|c| tern_plugins::replica::cap::known(c)) {
-			let label = format!("{} · {part} · {cap}", entry.localized_name());
-			let hint = if cap.ends_with(".write") || cap == "clipboard" {
-				stencil_i18n::tr!("prefs.plugins.grant_write", part = part.as_str())
-			} else {
-				stencil_i18n::tr!("prefs.plugins.grant_read", part = part.as_str())
-			};
-			let ctl = row(doc, prefs, sec, &format!("{part}: {cap}"), &hint);
-			let key = tern_plugins::replica::cap::approval_key(&entry.id, &part);
-			super::grant_switch(doc, prefs, model, ctl, &label, key, cap.clone());
-		}
+	for (part, cap) in visible_grants(entry) {
+		let label = format!("{} · {part} · {cap}", entry.localized_name());
+		let hint = if cap == "lsp" {
+			stencil_i18n::tr!("prefs.plugins.grant_lsp")
+		} else if cap.strip_suffix(".write").is_some() || cap == "clipboard" {
+			stencil_i18n::tr!("prefs.plugins.grant_write", part = part).into()
+		} else {
+			stencil_i18n::tr!("prefs.plugins.grant_read", part = part).into()
+		};
+		let ctl = row(doc, prefs, sec, &format!("{part}: {cap}"), &hint);
+		let key = tern_plugins::replica::cap::approval_key(&entry.id, part);
+		super::grant_switch(doc, prefs, model, ctl, &label, key, cap.clone());
 	}
 }
 
@@ -369,6 +382,56 @@ mod tests {
 
 	fn entry(id: &str, status: Status) -> Entry {
 		Entry { id: id.into(), name: id.into(), status, ..Entry::default() }
+	}
+
+	#[test]
+	fn lsp_grants_are_only_offered_for_desktop_windows() {
+		let mut plugin = entry("probe", Status::Ready);
+		plugin.window = true;
+		plugin.window_capabilities = vec!["lsp".into()];
+		plugin.ui.push(tern_plugins::catalog::UiBundle {
+			name: "review".into(),
+			capabilities: vec!["lsp".into(), "git".into()],
+			..Default::default()
+		});
+		let shown: Vec<_> = visible_grants(&plugin)
+			.map(|(part, cap)| (part, cap.as_str()))
+			.collect();
+		if cfg!(desktop) {
+			assert_eq!(shown, [("review", "git"), ("window", "lsp")]);
+		} else {
+			assert_eq!(shown, [("review", "git")]);
+		}
+	}
+
+	#[test]
+	fn remote_plugin_status_uses_the_host_heading_not_a_client_label() {
+		use std::{cell::RefCell, rc::Rc};
+
+		use kit::PrefsModel;
+
+		let mut doc = Document::new();
+		let body = doc.body();
+		let model = Rc::new(RefCell::new(TernPrefsModel::default()));
+		let opts = kit::Options { title: "Settings".into(), search: true, form: kit::Form::Sheet };
+		let prefs = kit::Prefs::mount_model(&mut doc, body, opts, Rc::clone(&model));
+		let mut model = model.borrow_mut();
+		model.kit = prefs;
+		model.remote_host = Some(1);
+		let ssh = entry("ssh", Status::Ready);
+		model.local_plugins.push(ssh.clone());
+		model.remote_plugins.push(("server".into(), vec![ssh]));
+		model.build(&mut doc, prefs, super::super::Page::Plugins);
+
+		let badges = doc
+			.query_all_in(prefs.target(&doc), ".tn-pf-badge")
+			.unwrap();
+		let [local, remote] = badges.as_slice() else {
+			panic!("expected both plugin statuses")
+		};
+		let row = |badge| doc.parent(doc.parent(badge).unwrap()).unwrap();
+		assert!(!doc.query_all_in(row(*local), ".tn-at").unwrap().is_empty());
+		assert!(doc.query_all_in(row(*remote), ".tn-at").unwrap().is_empty());
 	}
 
 	#[test]

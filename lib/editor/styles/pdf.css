@@ -5,318 +5,318 @@
 
 /* ---------- root & layout */
 @scope (.ed-pdf) {
-:scope {
-	position: relative;
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-	min-height: 0;
-	overflow: hidden;
-	outline: none;
-	background: var(--bg-1);
-	&:focus-visible {
+	:scope {
+		position: relative;
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+		overflow: hidden;
 		outline: none;
-		box-shadow: none;
+		background: var(--bg-1);
+		&:focus-visible {
+			outline: none;
+			box-shadow: none;
+		}
+		&.ed-off {
+			display: none;
+		}
 	}
-	&.ed-off {
-		display: none;
+	.ed-pdf-shell {
+		flex: 1;
+		display: flex;
+		min-width: 0;
+		min-height: 0;
+		overflow: hidden;
 	}
-}
-.ed-pdf-shell {
-	flex: 1;
-	display: flex;
-	min-width: 0;
-	min-height: 0;
-	overflow: hidden;
-}
 
-/* ---------- document outline / bookmarks sidebar */
-.ed-pdf-outline {
-	flex: none;
-	width: 240px;
-	display: flex;
-	flex-direction: column;
-	min-height: 0;
-	background: var(--bg-3);
-	box-shadow: inset -1px 0 0 var(--l1);
-	&.ed-off {
-		display: none;
+	/* ---------- document outline / bookmarks sidebar */
+	.ed-pdf-outline {
+		flex: none;
+		width: 240px;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		background: var(--bg-3);
+		box-shadow: inset -1px 0 0 var(--l1);
+		&.ed-off {
+			display: none;
+		}
 	}
-}
-.ed-pdf-outline-head {
-	flex: none;
-	display: flex;
-	align-items: center;
-	height: 32px;
-	padding: 0 12px;
-	box-shadow: inset 0 -1px 0 var(--l1);
-}
-.ed-pdf-outline-title {
-	font: 500 11px var(--sans);
-	text-box: trim-both cap alphabetic;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
-	color: var(--t3);
-}
-.ed-pdf-outline-list {
-	flex: 1;
-	min-height: 0;
-	overflow-y: auto;
-	overflow-x: hidden;
-	scrollbar-width: thin;
-	padding: 6px;
-	display: flex;
-	flex-direction: column;
-	gap: 1px;
-}
-.ed-pdf-ol-item {
-	flex: none;
-	display: flex;
-	align-items: center;
-	width: 100%;
-	height: 26px;
-	padding-right: 10px;
-	border: 0;
-	border-radius: 6px;
-	background: none;
-	font: 12px var(--sans);
-	color: var(--t2);
-	text-align: left;
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease);
-	&:hover {
-		background: var(--fill-2);
-		color: var(--t1);
+	.ed-pdf-outline-head {
+		flex: none;
+		display: flex;
+		align-items: center;
+		height: 32px;
+		padding: 0 12px;
+		box-shadow: inset 0 -1px 0 var(--l1);
+	}
+	.ed-pdf-outline-title {
+		font: 500 11px var(--sans);
+		text-box: trim-both cap alphabetic;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: var(--t3);
+	}
+	.ed-pdf-outline-list {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overflow-x: hidden;
+		scrollbar-width: thin;
+		padding: 6px;
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+	}
+	.ed-pdf-ol-item {
+		flex: none;
+		display: flex;
+		align-items: center;
+		width: 100%;
+		height: 26px;
+		padding-right: 10px;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+		font: 12px var(--sans);
+		color: var(--t2);
+		text-align: left;
 		transition:
-			background 0s,
-			color 0s;
+			background 0.15s var(--ease),
+			color 0.15s var(--ease);
+		&:hover {
+			background: var(--fill-2);
+			color: var(--t1);
+			transition:
+				background 0s,
+				color 0s;
+		}
+		&:focus-visible {
+			outline: none;
+			color: var(--t1);
+			box-shadow:
+				inset 0 0 0 1px var(--accent),
+				inset 0 0 0 3px var(--accent-border);
+		}
+		&.bold {
+			font-weight: 550;
+			color: var(--t1);
+		}
+		&.italic {
+			font-style: italic;
+		}
 	}
-	&:focus-visible {
-		outline: none;
-		color: var(--t1);
-		box-shadow:
-			inset 0 0 0 1px var(--accent),
-			inset 0 0 0 3px var(--accent-border);
+	.ed-pdf-ol-t {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		text-box: trim-both cap alphabetic;
 	}
-	&.bold {
-		font-weight: 550;
-		color: var(--t1);
-	}
-	&.italic {
-		font-style: italic;
-	}
-}
-.ed-pdf-ol-t {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	text-box: trim-both cap alphabetic;
-}
 
-/* ---------- scroll stage & painted page stack */
-.ed-pdf-scroll {
-	position: relative;
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	overflow: auto;
-	scrollbar-width: thin;
-}
-.ed-pdf-canvas {
-	position: relative;
-	flex: none;
-	/* tokens read by PdfStagePainted (lib/editor/src/pdf/paint.rs) */
-	--ed-pdf-page-bg: #ffffff;
-	--ed-pdf-page-border: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.1));
-	--ed-pdf-page-shadow: light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.45));
-	--ed-pdf-sel: var(--accent-tint-strong);
-	--ed-pdf-hit: light-dark(rgba(245, 179, 25, 0.36), rgba(245, 185, 40, 0.34));
-	--ed-pdf-hit-cur: light-dark(rgba(242, 134, 12, 0.58), rgba(250, 150, 20, 0.56));
-}
+	/* ---------- scroll stage & painted page stack */
+	.ed-pdf-scroll {
+		position: relative;
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		overflow: auto;
+		scrollbar-width: thin;
+	}
+	.ed-pdf-canvas {
+		position: relative;
+		flex: none;
+		/* tokens read by PdfStagePainted (lib/editor/src/pdf/paint.rs) */
+		--ed-pdf-page-bg: #ffffff;
+		--ed-pdf-page-border: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.1));
+		--ed-pdf-page-shadow: light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.45));
+		--ed-pdf-sel: var(--accent-tint-strong);
+		--ed-pdf-hit: light-dark(rgba(245, 179, 25, 0.36), rgba(245, 185, 40, 0.34));
+		--ed-pdf-hit-cur: light-dark(rgba(242, 134, 12, 0.58), rgba(250, 150, 20, 0.56));
+	}
 
-/* ---------- toolbar controls (mounted in `.ed-tools`) */
+	/* ---------- toolbar controls (mounted in `.ed-tools`) */
 }
 @scope (.ed-pdf-tools) {
-:scope {
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	&.ed-off {
-		display: none;
+	:scope {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		&.ed-off {
+			display: none;
+		}
 	}
-}
-.ed-pdf-btn {
-	width: 24px;
-	height: 24px;
-	border-radius: 7px;
-	color: var(--t3);
-	&.ed-off {
-		display: none;
+	.ed-pdf-btn {
+		width: 24px;
+		height: 24px;
+		border-radius: 7px;
+		color: var(--t3);
+		&.ed-off {
+			display: none;
+		}
+		&.on {
+			color: var(--accent-ink);
+			background: var(--accent-tint);
+		}
+		&[disabled] {
+			opacity: 0.35;
+			pointer-events: none;
+		}
+		.ico {
+			width: 13px;
+			height: 13px;
+		}
 	}
-	&.on {
-		color: var(--accent-ink);
-		background: var(--accent-tint);
+	.ed-pdf-sep {
+		flex: none;
+		width: 1px;
+		height: 14px;
+		margin: 0 3px;
+		background: var(--l2);
+		&.ed-off {
+			display: none;
+		}
 	}
-	&[disabled] {
-		opacity: 0.35;
-		pointer-events: none;
+	.ed-pdf-page {
+		flex: none;
+		height: 24px;
+		padding: 0 5px;
+		align-content: center;
+		font: 12px var(--sans);
+		font-variant-numeric: tabular-nums;
+		text-box: trim-both cap alphabetic;
+		color: var(--t2);
+		white-space: nowrap;
 	}
-	.ico {
-		width: 13px;
-		height: 13px;
-	}
-}
-.ed-pdf-sep {
-	flex: none;
-	width: 1px;
-	height: 14px;
-	margin: 0 3px;
-	background: var(--l2);
-	&.ed-off {
-		display: none;
-	}
-}
-.ed-pdf-page {
-	flex: none;
-	height: 24px;
-	padding: 0 5px;
-	align-content: center;
-	font: 12px var(--sans);
-	font-variant-numeric: tabular-nums;
-	text-box: trim-both cap alphabetic;
-	color: var(--t2);
-	white-space: nowrap;
-}
-.ed-pdf-zoom-btn {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	height: 24px;
-	min-width: 44px;
-	padding: 0 6px;
-	border-radius: var(--r-ctl);
-	font: 12px var(--sans);
-	font-variant-numeric: tabular-nums;
-	color: var(--t2);
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease),
-		transform 0.3s var(--out);
-	&:hover {
-		background: var(--fill-2);
-		color: var(--t1);
+	.ed-pdf-zoom-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		height: 24px;
+		min-width: 44px;
+		padding: 0 6px;
+		border-radius: var(--r-ctl);
+		font: 12px var(--sans);
+		font-variant-numeric: tabular-nums;
+		color: var(--t2);
 		transition:
-			background 0s,
-			color 0s,
+			background 0.15s var(--ease),
+			color 0.15s var(--ease),
 			transform 0.3s var(--out);
+		&:hover {
+			background: var(--fill-2);
+			color: var(--t1);
+			transition:
+				background 0s,
+				color 0s,
+				transform 0.3s var(--out);
+		}
+		&:active {
+			transform: scale(0.97);
+			transition: transform 0.1s var(--out);
+		}
 	}
-	&:active {
-		transform: scale(0.97);
-		transition: transform 0.1s var(--out);
+	.ed-pdf-zoom-t {
+		text-box: trim-both cap alphabetic;
 	}
-}
-.ed-pdf-zoom-t {
-	text-box: trim-both cap alphabetic;
-}
 
-/* ---------- encrypted PDF password overlay & error state */
+	/* ---------- encrypted PDF password overlay & error state */
 }
 @scope (.ed-pdf) {
-.ed-pdf-overlay {
-	position: absolute;
-	inset: 0;
-	z-index: 3;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding: 24px;
-	background: var(--bg-3);
-	&.ed-off {
-		display: none;
+	.ed-pdf-overlay {
+		position: absolute;
+		inset: 0;
+		z-index: 3;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 24px;
+		background: var(--bg-3);
+		&.ed-off {
+			display: none;
+		}
 	}
-}
-.ed-pdf-lock {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 6px;
-	padding: 22px 24px 18px;
-	min-width: min(300px, 100%);
-	max-width: min(400px, 100%);
-	/* a card in the view, not a float: solid, the popover color */
-	border-radius: var(--r-card);
-	background: var(--bg-6);
-	box-shadow: var(--pop-shadow);
-	animation: tnRise 0.28s var(--out);
-}
-.ed-pdf-lock-ic {
-	width: 34px;
-	height: 34px;
-	margin-bottom: 4px;
-	border-radius: 50%;
-	display: grid;
-	place-items: center;
-	color: var(--t2);
-	background: var(--fill-2);
-	box-shadow: inset 0 0 0 1px var(--l2);
-	.ico {
-		width: 15px;
-		height: 15px;
+	.ed-pdf-lock {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 6px;
+		padding: 22px 24px 18px;
+		min-width: min(300px, 100%);
+		max-width: min(400px, 100%);
+		/* a card in the view, not a float: solid, the popover color */
+		border-radius: var(--r-card);
+		background: var(--bg-6);
+		box-shadow: var(--pop-shadow);
+		animation: tnRise 0.28s var(--out);
 	}
-}
-.ed-pdf-lock-t {
-	font-size: 14px;
-	font-weight: 550;
-	letter-spacing: -0.012em;
-	color: var(--t1);
-	text-align: center;
-}
-.ed-pdf-lock-s {
-	font: 12px/16px var(--sans);
-	color: var(--t3);
-	text-align: center;
-}
-.ed-pdf-lock-row {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	width: 100%;
-	margin-top: 8px;
-}
-.ed-pdf-pw {
-	flex: 1 1 auto;
-	min-width: 0;
-	height: 28px;
-	padding: 0 9px;
-	border-radius: var(--ctl-r);
-	font: 12px var(--sans);
-	color: var(--t1);
-	background: var(--bg-1);
-	box-shadow: inset 0 0 0 1px var(--l2);
-	&:focus {
-		outline: none;
-		box-shadow:
-			inset 0 0 0 1px var(--accent),
-			0 0 0 3px var(--accent-border);
+	.ed-pdf-lock-ic {
+		width: 34px;
+		height: 34px;
+		margin-bottom: 4px;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		color: var(--t2);
+		background: var(--fill-2);
+		box-shadow: inset 0 0 0 1px var(--l2);
+		.ico {
+			width: 15px;
+			height: 15px;
+		}
 	}
-}
-.ed-pdf-lock-err {
-	min-height: 16px;
-	margin-top: 2px;
-	font: 12px/16px var(--sans);
-	color: var(--bad-ink);
-	text-align: center;
-	&:empty {
-		display: none;
+	.ed-pdf-lock-t {
+		font-size: 14px;
+		font-weight: 550;
+		letter-spacing: -0.012em;
+		color: var(--t1);
+		text-align: center;
 	}
-}
+	.ed-pdf-lock-s {
+		font: 12px/16px var(--sans);
+		color: var(--t3);
+		text-align: center;
+	}
+	.ed-pdf-lock-row {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: 100%;
+		margin-top: 8px;
+	}
+	.ed-pdf-pw {
+		flex: 1 1 auto;
+		min-width: 0;
+		height: 28px;
+		padding: 0 9px;
+		border-radius: var(--ctl-r);
+		font: 12px var(--sans);
+		color: var(--t1);
+		background: var(--bg-1);
+		box-shadow: inset 0 0 0 1px var(--l2);
+		&:focus {
+			outline: none;
+			box-shadow:
+				inset 0 0 0 1px var(--accent),
+				0 0 0 3px var(--accent-border);
+		}
+	}
+	.ed-pdf-lock-err {
+		min-height: 16px;
+		margin-top: 2px;
+		font: 12px/16px var(--sans);
+		color: var(--bad-ink);
+		text-align: center;
+		&:empty {
+			display: none;
+		}
+	}
 }
 
 @scope (.ed[data-mode='hex']) {
-:scope .ed-pdf {
-	display: none;
-}
+	:scope .ed-pdf {
+		display: none;
+	}
 }

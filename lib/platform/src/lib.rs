@@ -280,6 +280,8 @@ mod custom_cursor;
 mod dialog;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod dispatch;
+#[cfg(all(any(target_os = "macos", target_os = "ios"), feature = "webview"))]
+mod webkit_encoding;
 // Shared libraries loaded at run time: the web engines, PulseAudio on Linux,
 // AAudio on Android.
 #[cfg(any(

@@ -49,7 +49,10 @@ use std::{
 use serde_json::{Value, json};
 use stencil_math::Vec2;
 use stencil_term::{Screen, SurfaceMode, SurfaceState};
-use stencil_termview::Grid;
+use stencil_termview::{
+	Grid,
+	pathlink::{Found, at, quoted},
+};
 use stencil_ui::{
 	Document, EventKind, Modifiers, NodeId, PointerButton, Tag, css::Property as P, gfx::Rect, ui,
 };
@@ -114,12 +117,17 @@ pub struct TermLinks {
 }
 
 struct PendingOpen {
-	until:  f64,
-	pane:   u64,
-	file:   FileRef,
-	line:   Option<u32>,
-	col:    Option<u32>,
-	beside: bool,
+	until:    f64,
+	pane:     u64,
+	path:     Destination,
+	fallback: Option<Destination>,
+	beside:   bool,
+}
+
+struct Destination {
+	file: FileRef,
+	line: Option<u32>,
+	col:  Option<u32>,
 }
 
 /// A link the phone marks: a path that exists or a URL ([`held`]).
@@ -149,15 +157,17 @@ pub enum Link {
 #[derive(Debug)]
 struct Mark {
 	/// First visible row of its line.
-	row:   u16,
+	row:    u16,
 	/// The screen's width in columns.
-	width: u16,
+	width:  u16,
 	/// First cell relative to the beginning of the wrapped line.
-	start: u32,
+	start:  u32,
 	/// Cell after the last.
-	end:   u32,
+	end:    u32,
+	/// Only show an inner token if its enclosing quoted path is missing.
+	quoted: Option<usize>,
 	/// What it is.
-	link:  Link,
+	link:   Link,
 }
 
 /// Parsed links and hit targets live on the pane's underline layer.
@@ -213,6 +223,9 @@ struct Target {
 	start: u32,
 	/// Cell after the last.
 	end:   u32,
+	/// Pointer index for a pending quoted candidate. Only a press needs
+	/// to resolve the original token before the pointer moves.
+	token: Option<usize>,
 	/// The machine it is on (its pane's host).
 	host:  HostId,
 	/// Where it points.
@@ -379,16 +392,36 @@ pub fn answer(app: &mut Tern, ticket: u64, kind: Option<EntryKind>) -> bool {
 	true
 }
 
+impl PendingOpen {
+	/// The pointer may have moved since the click. Only use the token
+	/// captured at press time, and only after a negative answer.
+	fn resolve(&mut self, exists: &pathlink::Exists) -> Option<Kind> {
+		let file = &self.path.file;
+		let kind = exists.get(file.host, &file.path)?;
+		if kind == Kind::Missing
+			&& let Some(token) = self.fallback.take()
+		{
+			self.path = token;
+			let file = &self.path.file;
+			return exists.get(file.host, &file.path);
+		}
+		Some(kind)
+	}
+}
+
 /// An existence answer arrived: a click that waited opens, and the
 /// underline follows.
 fn answered(app: &mut Tern) {
-	if let Some(open) = &app.links.armed
-		&& let Some(kind) = app.links.exists.get(open.file.host, &open.file.path)
-		&& let Some(open) = app.links.armed.take()
+	if let Some(mut open) = app.links.armed.take()
 		&& app.ui.now <= open.until
 		&& app.session.pane(open.pane).is_some()
 	{
-		open_path(app, open.pane, open.file, (open.line, open.col), kind, open.beside);
+		if let Some(kind) = open.resolve(&app.links.exists) {
+			let Destination { file, line, col } = open.path;
+			open_path(app, open.pane, file, (line, col), kind, open.beside);
+		} else {
+			app.links.armed = Some(open);
+		}
 	}
 	if phone::on(app) {
 		fit(app);
@@ -418,19 +451,31 @@ fn press(app: &mut Tern, over: Over, button: PointerButton, mods: Modifiers, cli
 	let file = FileRef { host: t.host, path: t.path.clone() };
 	let (line, col) = (t.line, t.col);
 	app.links.armed = None;
-	match app.links.exists.get(file.host, &file.path) {
-		Some(kind) => open_path(app, over.pane, file, (line, col), kind, mods.alt),
-		None => {
-			app.links.armed = Some(PendingOpen {
-				until: app.ui.now + ARM_MS,
-				pane: over.pane,
-				file,
-				line,
-				col,
-				beside: mods.alt,
-			})
-		},
+	if let Some(kind) = app.links.exists.get(file.host, &file.path) {
+		open_path(app, over.pane, file, (line, col), kind, mods.alt);
+		return;
 	}
+	// Both requests share the click deadline. Ask in parallel, but
+	// never let a faster token answer override the quoted path.
+	let fallback = app.links.target.token.and_then(|i| {
+		let row = app.ui.state::<Row>(over.body)?;
+		let cwd = &app.session.pane(over.pane)?.dir.path;
+		let home = host_home(file.host, &mut app.links.home);
+		row.destination(i, file.host, cwd, home, &mut app.links.written)
+	});
+	if let Some(token) = &fallback {
+		let file = &token.file;
+		app.links
+			.exists
+			.ask(file.host, &file.path, |_| app.files.stat(file));
+	}
+	app.links.armed = Some(PendingOpen {
+		until: app.ui.now + ARM_MS,
+		pane: over.pane,
+		path: Destination { file, line, col },
+		fallback,
+		beside: mods.alt,
+	});
 }
 
 /// Opens `file`, linked in pane `pane`, as ⌘-click does: a file in a file
@@ -583,20 +628,9 @@ fn find(app: &mut Tern, over: Over) -> Option<()> {
 	});
 	let text = ui.state::<Row>(over.body)?;
 	let i = text.index(u32::from(row - first) * u32::from(width) + u32::from(col))?;
-	let link = stencil_termview::pathlink::at(&text.chars, i)?;
-	links.written.clear();
-	links.written.extend(&text.chars[link.path.clone()]);
-	// Another machine's `~` stays as written: its hub expands it.
-	let home = if hosts::on_this_machine(host) {
-		links
-			.home
-			.get_or_insert_with(crate::session::home_dir)
-			.as_path()
-	} else {
-		Path::new("~")
-	};
+	let home = host_home(host, &mut links.home);
 	let t = &mut links.target;
-	pathlink::resolve_in(&mut t.path, host, &links.written, &pane.dir.path, home);
+	let link = t.locate(text, i, host, &pane.dir.path, home, &mut links.written, &links.exists)?;
 	t.pane = Some(over.pane);
 	t.row = first;
 	t.width = width;
@@ -606,6 +640,69 @@ fn find(app: &mut Tern, over: Over) -> Option<()> {
 	t.line = link.line;
 	t.col = link.col;
 	Some(())
+}
+
+/// Another machine's `~` stays as written: its hub expands it.
+fn host_home(host: HostId, home: &mut Option<PathBuf>) -> &Path {
+	if hosts::on_this_machine(host) {
+		home.get_or_insert_with(crate::session::home_dir).as_path()
+	} else {
+		Path::new("~")
+	}
+}
+
+impl Row {
+	fn destination(
+		&self,
+		i: usize,
+		host: HostId,
+		cwd: &Path,
+		home: &Path,
+		written: &mut String,
+	) -> Option<Destination> {
+		let token = at(&self.chars, i)?;
+		let mut path = PathBuf::new();
+		written.clear();
+		written.extend(&self.chars[token.path]);
+		pathlink::resolve_in(&mut path, host, written, cwd, home);
+		Some(Destination { file: FileRef { host, path }, line: token.line, col: token.col })
+	}
+}
+
+impl Target {
+	/// Pending is not missing: a click must wait for the wider path even if
+	/// the pointer leaves the row before the answer arrives.
+	fn locate(
+		&mut self,
+		text: &Row,
+		i: usize,
+		host: HostId,
+		cwd: &Path,
+		home: &Path,
+		written: &mut String,
+		exists: &pathlink::Exists,
+	) -> Option<Found> {
+		let mut resolve = |path: &mut PathBuf, link: &Found| {
+			written.clear();
+			written.extend(&text.chars[link.path.clone()]);
+			pathlink::resolve_in(path, host, written, cwd, home);
+		};
+		self.token = None;
+		if let Some(quoted) = quoted(&text.chars).find(|f| f.span.contains(&i)) {
+			resolve(&mut self.path, &quoted);
+			match exists.get(host, &self.path) {
+				Some(Kind::Missing) => {},
+				Some(_) => return Some(quoted),
+				None => {
+					self.token = Some(i);
+					return Some(quoted);
+				},
+			}
+		}
+		let token = at(&text.chars, i)?;
+		resolve(&mut self.path, &token);
+		Some(token)
+	}
 }
 
 /// The visible rows of the line visible row `row` is on, joining rows the
@@ -802,6 +899,9 @@ impl PaneMarks {
 		self.segs.clear();
 		self.waiting = false;
 		for (k, mark) in self.marks.iter().enumerate() {
+			if !mark.eligible(&self.marks, exists) {
+				continue;
+			}
 			if let Link::Path { file, .. } = &mark.link {
 				match exists.get(file.host, &file.path) {
 					Some(Kind::File | Kind::Dir) => {},
@@ -902,14 +1002,7 @@ pub fn fit(app: &mut Tern) {
 		}
 		let mut m = std::mem::take(ui.state_mut::<PaneMarks>(layer).unwrap());
 		let host = hosts::host_of(id);
-		let home = if hosts::on_this_machine(host) {
-			links
-				.home
-				.get_or_insert_with(crate::session::home_dir)
-				.as_path()
-		} else {
-			Path::new("~")
-		};
+		let home = host_home(host, &mut links.home);
 		let cwd = pane.dir.host.is_none().then_some(pane.dir.path.as_path());
 		let offset = screen.display_offset();
 		let parsed =
@@ -931,7 +1024,8 @@ pub fn fit(app: &mut Tern) {
 			m.cwd.clone_from(&pane.dir.path);
 		}
 		for mark in &m.marks {
-			if let Link::Path { file, .. } = &mark.link
+			if mark.eligible(&m.marks, &links.exists)
+				&& let Link::Path { file, .. } = &mark.link
 				&& links.exists.get(host, &file.path).is_none()
 			{
 				#[cfg(native)]
@@ -999,9 +1093,19 @@ fn marked(screen: &Screen) -> bool {
 		})
 }
 
+impl Mark {
+	fn eligible(&self, marks: &[Self], exists: &pathlink::Exists) -> bool {
+		let Some(k) = self.quoted else { return true };
+		let Link::Path { file, .. } = &marks[k].link else {
+			return false;
+		};
+		exists.get(file.host, &file.path) == Some(Kind::Missing)
+	}
+}
+
 /// Reads `screen`'s visible rows into `out`: each URL, and each
 /// path (resolved against `cwd` and `home` on `host`; none without `cwd`)
-/// that reads as one, a separator or a position in it. At most
+/// with a separator, a position or explicit quotes. At most
 /// [`MAX_MARKS`].
 fn scan(
 	out: &mut Vec<Mark>,
@@ -1016,7 +1120,11 @@ fn scan(
 	let rows = screen.rows();
 	let width = u32::from(screen.cols().max(1));
 	let mut r = 0;
-	while r < rows && out.len() < MAX_MARKS {
+	// A quote and the tokens it replaces share capacity. Quoted names
+	// with no original token use only the slots left after scanning.
+	let mut limit = MAX_MARKS;
+	let mut extra = Vec::new();
+	while r < rows && out.len() < limit {
 		let mut last = r;
 		while last + 1 < rows && last - r + 1 < MAX_ROWS && screen.wrapped(last) {
 			last += 1;
@@ -1029,6 +1137,7 @@ fn scan(
 			width: screen.cols(),
 			start: cells[start],
 			end: cells[end],
+			quoted: None,
 			link,
 		};
 		let url_at = |at: usize| {
@@ -1039,7 +1148,7 @@ fn scan(
 		// URLs first: what they hold is no path.
 		let urls = out.len();
 		let mut j = 0;
-		while j < chars.len() && out.len() < MAX_MARKS {
+		while j < chars.len() && out.len() < limit {
 			if !chars[j..].starts_with(&[':', '/', '/']) {
 				// A URL written without a scheme starts a word; the screen
 				// tells which are (and opens them with the `http://` it adds).
@@ -1083,13 +1192,27 @@ fn scan(
 			r = last + 1;
 			continue;
 		};
+		let mut path_mark = |found: Found| {
+			written.clear();
+			written.extend(&chars[found.path]);
+			let mut path = PathBuf::new();
+			pathlink::resolve_in(&mut path, host, written, cwd, home);
+			let link = Link::Path {
+				file:    FileRef { host, path },
+				written: written.clone(),
+				line:    found.line,
+				col:     found.col,
+			};
+			mark(found.span.start, found.span.end, link)
+		};
+		let paths = out.len();
 		let mut i = 0;
-		while i < chars.len() && out.len() < MAX_MARKS {
+		while i < chars.len() && out.len() < limit {
 			if breaks(chars[i]) {
 				i += 1;
 				continue;
 			}
-			if let Some(url) = out[urls..].iter().find(|u| {
+			if let Some(url) = out[urls..paths].iter().find(|u| {
 				let at = cells[i];
 				u.start <= at && at < u.end
 			}) {
@@ -1099,8 +1222,7 @@ fn scan(
 				}
 				continue;
 			}
-			let found = stencil_termview::pathlink::at(chars, i).filter(|f| f.span.end > i);
-			let Some(found) = found else {
+			let Some(found) = at(chars, i) else {
 				while i < chars.len() && !breaks(chars[i]) {
 					i += 1;
 				}
@@ -1108,26 +1230,41 @@ fn scan(
 			};
 			i = found.span.end;
 			let path = &chars[found.path.clone()];
-			let sep = path.iter().any(|&c| matches!(c, '/' | '\\'));
-			if !(sep || found.line.is_some())
-				|| path.iter().all(|&c| matches!(c, '/' | '\\' | '.' | '~'))
+			if (found.line.is_some() || path.iter().any(|&c| matches!(c, '/' | '\\')))
+				&& !path.iter().all(|&c| matches!(c, '/' | '\\' | '.' | '~'))
+			{
+				out.push(path_mark(found));
+			}
+		}
+		let end = out.len();
+		let mut token = paths;
+		for found in quoted(chars) {
+			let start = cells[found.span.start];
+			let stop = cells[found.span.end];
+			if out[urls..paths]
+				.iter()
+				.any(|url| url.start < stop && start < url.end)
 			{
 				continue;
 			}
-			written.clear();
-			written.extend(path);
-			let mut resolved = PathBuf::new();
-			pathlink::resolve_in(&mut resolved, host, written, cwd, home);
-			let link = Link::Path {
-				file:    FileRef { host, path: resolved },
-				written: written.clone(),
-				line:    found.line,
-				col:     found.col,
-			};
-			out.push(mark(found.span.start, found.span.end, link));
+			while token < end && out[token].start < start {
+				token += 1;
+			}
+			if token < end && out[token].start < stop {
+				let parent = out.len();
+				while token < end && out[token].start < stop {
+					out[token].quoted = Some(parent);
+					token += 1;
+				}
+				out.push(path_mark(found));
+				limit += 1;
+			} else if extra.len() < limit - out.len() {
+				extra.push(path_mark(found));
+			}
 		}
 		r = last + 1;
 	}
+	out.extend(extra.into_iter().take(limit - out.len()));
 }
 
 /// Whether `c` ends a path as [`stencil_termview::pathlink`] reads them:
@@ -1276,6 +1413,109 @@ mod tests {
 		let (mut line, mut written) = (Row::default(), String::new());
 		scan(&mut out, &mut line, &mut written, screen, hosts::LOCAL, None, Path::new("/"));
 		out
+	}
+
+	#[test]
+	fn quoted_diagnostic_falls_back_on_desktop_and_phone() {
+		let message = r#"error: "cannot open ./src/main.rs""#;
+		let mut screen = Screen::new(80, 1);
+		screen.feed(message.as_bytes());
+		let mut row = Row::default();
+		let host = 3;
+		let cwd = Path::new("/project");
+		let mut written = String::new();
+		let mut marks = Vec::new();
+		scan(&mut marks, &mut row, &mut written, &screen, host, Some(cwd), cwd);
+		let i = message.find("main").unwrap();
+		let mut target = Target::default();
+		let mut exists = pathlink::Exists::default();
+		let locate = |target: &mut Target, exists: &pathlink::Exists| {
+			target
+				.locate(&row, i, host, cwd, cwd, &mut String::new(), exists)
+				.unwrap()
+		};
+		let wide = locate(&mut target, &exists);
+		let mut click = PendingOpen {
+			until:    1.0,
+			pane:     1,
+			beside:   false,
+			path:     Destination {
+				file: FileRef { host, path: target.path.clone() },
+				line: wide.line,
+				col:  wide.col,
+			},
+			fallback: row.destination(target.token.unwrap(), host, cwd, cwd, &mut written),
+		};
+		let token = cwd.join("src").join("main.rs");
+		let visible = |exists: &pathlink::Exists| {
+			marks
+				.iter()
+				.filter(|m| m.eligible(&marks, exists))
+				.filter_map(|m| {
+					let Link::Path { file, .. } = &m.link else {
+						return None;
+					};
+					(exists.get(host, &file.path) == Some(Kind::File)).then_some((m.start, m.end))
+				})
+				.collect::<Vec<_>>()
+		};
+		exists.ask(host, &token, |_| 1);
+		assert!(exists.answer(1, Kind::File));
+		assert!(visible(&exists).is_empty());
+		assert_eq!(click.resolve(&exists), None);
+		exists.ask(host, &target.path, |_| 2);
+		assert!(exists.answer(2, Kind::Missing));
+		assert_eq!(click.resolve(&exists), Some(Kind::File));
+		assert_eq!(click.path.file.path, token);
+		let narrow = locate(&mut target, &exists);
+		assert_eq!(target.path, token);
+		assert_eq!(visible(&exists), [(narrow.span.start as u32, narrow.span.end as u32)]);
+		exists.forget();
+		exists.ask(host, &token, |_| 3);
+		assert!(exists.answer(3, Kind::File));
+		locate(&mut target, &exists);
+		exists.ask(host, &target.path, |_| 4);
+		assert!(exists.answer(4, Kind::File));
+		assert_eq!(locate(&mut target, &exists), wide);
+		assert_eq!(visible(&exists), [(wide.span.start as u32, wide.span.end as u32)]);
+
+		// The wide candidate can also answer before the original token.
+		exists.forget();
+		locate(&mut target, &exists);
+		click.path.file.path.clone_from(&target.path);
+		click.fallback = row.destination(i, host, cwd, cwd, &mut written);
+		exists.ask(host, &target.path, |_| 5);
+		exists.ask(host, &token, |_| 6);
+		assert!(exists.answer(5, Kind::Missing));
+		assert_eq!(click.resolve(&exists), None);
+		assert!(exists.answer(6, Kind::Missing));
+		assert_eq!(click.resolve(&exists), Some(Kind::Missing));
+		assert!(visible(&exists).is_empty());
+	}
+
+	#[test]
+	fn quoted_alternatives_do_not_displace_other_mobile_links() {
+		let mut screen = Screen::new(80, MAX_MARKS as u16);
+		screen.feed(b"\"my notes\" \"cannot open ./first.txt\"\r\n");
+		for i in 1..MAX_MARKS {
+			if i > 1 {
+				screen.feed(b"\r\n");
+			}
+			screen.feed(format!("./file{i}.txt").as_bytes());
+		}
+		let cwd = Path::new("/project");
+		let mut marks = Vec::new();
+		scan(&mut marks, &mut Row::default(), &mut String::new(), &screen, 3, Some(cwd), cwd);
+		let last = format!("./file{}.txt", MAX_MARKS - 1);
+		let has = |name: &str| {
+			marks
+				.iter()
+				.any(|m| matches!(&m.link, Link::Path { written, .. } if written == name))
+		};
+		assert!(has("./first.txt"));
+		assert!(has("cannot open ./first.txt"));
+		assert!(has(&last));
+		assert!(!has("my notes"));
 	}
 
 	#[test]

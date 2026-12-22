@@ -1,6 +1,8 @@
 //! The wheel and finger pans: scrolling the scrollback, wheel reports to
 //! programs, the rubber band past the ends and a flick's coast.
 
+use stencil_term::{SurfaceMode, SurfaceState};
+
 use super::*;
 
 /// Follows a trackpad or finger scroll step of `delta` px (web convention)
@@ -178,7 +180,8 @@ pub fn scroll_by(
 /// [`stencil_ui::InputTuning::fast_wheel`]. Pushing
 /// past either end under a trackpad or finger rubber-bands the cells.
 /// Returns false for programs that take the wheel themselves (mouse
-/// tracking, the alternate screen).
+/// tracking without a live inline surface owning the pane, the alternate
+/// screen).
 fn wheel_scrollback(
 	ui: &mut Document,
 	grid: &mut Grid,
@@ -188,9 +191,15 @@ fn wheel_scrollback(
 	precise: bool,
 ) -> bool {
 	let screen = term.screen();
-	if !screen.local_navigation()
-		&& ((screen.mouse_reporting() && !ev.mods.shift) || screen.alt_screen())
-	{
+	// A live inline surface (omp's transcript) owns the pane: the wheel
+	// scrolls it even while the program tracks the mouse, which a Windows
+	// `ConPTY` turns on for any program reading mouse input.
+	let owned = screen
+		.surfaces()
+		.live()
+		.is_some_and(|s| s.mode() == SurfaceMode::Inline && s.state() == SurfaceState::Live);
+	let report = screen.mouse_reporting() && !ev.mods.shift && !owned;
+	if !screen.local_navigation() && (report || screen.alt_screen()) {
 		grid.scrolling.motion.clear();
 		grid.scrolling.glide = None;
 		return false;

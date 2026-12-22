@@ -1,0 +1,36 @@
+# A pull request's Commits, Checks and Files changed tabs (#91 from the
+# fixtures): commits by day (the first message opened), checks by workflow failing
+# first, and the diff beside its file tree with one file folded by hand and
+# one marked viewed and a review thread; then narrow (the tree folds away).
+ready
+github fixtures "goldens/fixtures/github"
+github open "https://github.com/stencil-hq/tern/pull/91/commits"
+github wait
+shot github-pull-commits
+click ".ghc-day .ghc-row:first-child .ghc-more"
+shot github-pull-commits-message
+github go "https://github.com/stencil-hq/tern/pull/91/checks"
+github wait
+shot github-pull-checks
+github go "https://github.com/stencil-hq/tern/pull/91/files"
+github wait
+shot github-pull-files
+click ".ghf-files > .ghf-file:nth-child(4) .ghf-fold"
+click ".ghf-files > .ghf-file:nth-child(3) .ghf-viewed .cbx"
+shot github-pull-files-folded
+click ".ghf-node[data-key='app/tern/src/plugins/icons.rs']"
+move 900 500
+wheel 0 -240
+shot github-pull-files-thread
+size 900 700
+shot github-pull-files-narrow
+click ".ghf-tree-b"
+shot github-pull-files-narrow-tree
+click ".ghf-node[data-key='lib/icons/src/lib.rs']"
+shot github-pull-files-narrow-picked
+github go "https://github.com/stencil-hq/tern/pull/91/checks"
+github wait
+shot github-pull-checks-narrow
+github go "https://github.com/stencil-hq/tern/pull/91/commits"
+github wait
+shot github-pull-commits-narrow

@@ -22,596 +22,593 @@
 }
 
 @scope (html.tn-phone) {
-:scope {
-	.tn-nb {
-		--nb-prompt: 0px;
-		--nb-code-x: 14px;
-		--nb-fs: 13px;
-	}
-	/* the desktop's chrome */
-	.nb-bar,
-	.nb-gut,
-	.nb-bar-in,
-	.nb-bar-out,
-	.nb-sheet,
-	.nb-grip,
-	.nb-end,
-	.nb-drop,
-	.cmpl.nb-cmp {
-		display: none;
-	}
-
-	/* ---------- chips over the cells */
-	.nb-pchips {
-		flex: none;
-		display: flex;
-		gap: 8px;
-		padding: 8px 16px 4px;
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-	.nb-pc {
-		display: inline-flex;
-		align-items: center;
-		gap: 7px;
-		flex: none;
-		height: 36px;
-		padding: 0 14px;
-		border-radius: 18px;
-		color: var(--t2);
-		font: 500 14px/18px var(--sans);
-		white-space: nowrap;
-		background-color: var(--fill-2);
-		box-shadow: inset 0 0 0 1px var(--l2);
-		svg {
-			width: 15px;
-			height: 15px;
-			color: var(--t3);
+	:scope {
+		.tn-nb {
+			--nb-prompt: 0px;
+			--nb-code-x: 14px;
+			--nb-fs: 13px;
 		}
-	}
-	.nb-pc-l {
-		max-width: 150px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.nb-pc-dot {
-		width: 7px;
-		height: 7px;
-		flex: none;
-		border-radius: 50%;
-		box-shadow: inset 0 0 0 1.5px var(--t4);
-	}
-	.nb-pc-k.starting .nb-pc-dot,
-	.nb-pc-k.busy .nb-pc-dot {
-		background: var(--accent);
-		box-shadow: none;
-		animation: nbPhLive 1.2s var(--ease) infinite;
-	}
-	.nb-pc-k.idle .nb-pc-dot {
-		background: var(--ok);
-		box-shadow: none;
-	}
-	.nb-pc-k.dead .nb-pc-dot {
-		background: var(--bad);
-		box-shadow: none;
-	}
-
-	/* ---------- the cells */
-	.nb-scroll {
-		padding: 4px 0 var(--bp-clear);
-	}
-	.nb-cells {
-		max-width: none;
-		padding: 0 16px;
-	}
-	/* the Variables sheet's rows: a long press opens Copy / Inspect */
-	.nb-vars-row {
-		-stencil-hold: var(--tp-hold-wide);
-	}
-	.nb-cell {
-		-stencil-hold: var(--tp-hold-wide);
-		padding: 0;
-		border-radius: 12px;
-		background: none;
-		+ .nb-cell {
-			margin-top: 10px;
-		}
-		&::before {
+		/* the desktop's chrome */
+		.nb-bar,
+		.nb-gut,
+		.nb-bar-in,
+		.nb-bar-out,
+		.nb-sheet,
+		.nb-grip,
+		.nb-end,
+		.nb-drop,
+		.cmpl.nb-cmp {
 			display: none;
 		}
-	}
-	.nb-cell.sel,
-	.nb-scroll:not(:focus-within) .nb-cell.sel {
-		background: none;
-	}
-	.nb-in {
-		display: block;
-	}
 
-	/* prose: the Reader column */
-	.nb-cell:is(.kmd, .kraw) {
-		.nb-src {
-			padding: 4px 0;
-			background: none;
-			box-shadow: none;
+		/* ---------- chips over the cells */
+		.nb-pchips {
+			flex: none;
+			display: flex;
+			gap: 8px;
+			padding: 8px 16px 4px;
+			overflow-x: auto;
+			scrollbar-width: none;
 		}
-		&.sel .nb-src {
-			margin: 0 -10px;
-			padding: 4px 10px;
-			border-radius: 12px;
-			background: var(--row-cur);
-		}
-		&.edit .nb-src {
-			background: var(--bg-4);
-			box-shadow:
-				0 0 0 1px var(--accent),
-				0 0 0 4px var(--accent-border);
-		}
-	}
-	.nb-src .md {
-		font-size: 17px;
-		line-height: 1.6;
-		h1 {
-			font-size: 28px;
-			line-height: 1.15;
-			margin: 12px 0 10px;
-		}
-		h2 {
-			font-size: 22px;
-			margin: 16px 0 6px;
-		}
-		h3 {
-			font-size: 19px;
-		}
-	}
-
-	/* code: a card, its header over the source */
-	.nb-cell.kcode {
-		.nb-in {
-			border-radius: 12px;
-			overflow: hidden;
-			background: var(--bg-4);
+		.nb-pc {
+			display: inline-flex;
+			align-items: center;
+			gap: 7px;
+			flex: none;
+			height: 36px;
+			padding: 0 14px;
+			border-radius: 18px;
+			color: var(--t2);
+			font: 500 14px/18px var(--sans);
+			white-space: nowrap;
+			background-color: var(--fill-2);
 			box-shadow: inset 0 0 0 1px var(--l2);
-			transition: box-shadow 0.2s var(--ease);
+			svg {
+				width: 15px;
+				height: 15px;
+				color: var(--t3);
+			}
 		}
-		&.sel .nb-in {
-			box-shadow:
-				inset 0 0 0 1.5px var(--accent-ring),
-				0 0 0 4px var(--accent-border);
+		.nb-pc-l {
+			max-width: 150px;
+			overflow: hidden;
+			text-overflow: ellipsis;
 		}
-		.nb-src {
-			padding: 10px var(--nb-code-x) 12px;
-			border-radius: 0;
-			background: none;
+		.nb-pc-dot {
+			width: 7px;
+			height: 7px;
+			flex: none;
+			border-radius: 50%;
+			box-shadow: inset 0 0 0 1.5px var(--t4);
+		}
+		.nb-pc-k.starting .nb-pc-dot,
+		.nb-pc-k.busy .nb-pc-dot {
+			background: var(--accent);
+			box-shadow: none;
+			animation: nbPhLive 1.2s var(--ease) infinite;
+		}
+		.nb-pc-k.idle .nb-pc-dot {
+			background: var(--ok);
 			box-shadow: none;
 		}
-		&.edit .nb-src {
+		.nb-pc-k.dead .nb-pc-dot {
+			background: var(--bad);
 			box-shadow: none;
 		}
-		.nb-outs {
-			padding: 8px 0 2px;
+
+		/* ---------- the cells */
+		.nb-scroll {
+			padding: 4px 0 var(--bp-clear);
 		}
-	}
-	.nb-ch {
-		display: flex;
-		align-items: center;
-		gap: 2px;
-		height: 44px;
-		padding: 0 4px 0 14px;
-		box-shadow: inset 0 -1px 0 var(--l1);
-	}
-	/* prose has no card header: the selected cell's ≡ rides its top right corner, on glass */
-	.nb-cell:is(.kmd, .kraw) {
-		position: relative;
-		.nb-ch {
-			display: none;
-			position: absolute;
-			top: -4px;
-			right: -14px;
-			z-index: 2;
+		.nb-cells {
+			max-width: none;
+			padding: 0 16px;
+		}
+		/* the Variables sheet's rows: a long press opens Copy / Inspect */
+		.nb-vars-row {
+			-stencil-hold: var(--tp-hold-wide);
+		}
+		.nb-cell {
+			-stencil-hold: var(--tp-hold-wide);
 			padding: 0;
-			box-shadow: none;
-			> :not(.nb-ch-grip) {
+			border-radius: 12px;
+			background: none;
+			+ .nb-cell {
+				margin-top: 10px;
+			}
+			&::before {
 				display: none;
 			}
 		}
-		&.sel:not(.edit) .nb-ch {
+		.nb-cell.sel,
+		.nb-scroll:not(:focus-within) .nb-cell.sel {
+			background: none;
+		}
+		.nb-in {
+			display: block;
+		}
+
+		/* prose: the Reader column */
+		.nb-cell:is(.kmd, .kraw) {
+			.nb-src {
+				padding: 4px 0;
+				background: none;
+				box-shadow: none;
+			}
+			&.sel .nb-src {
+				margin: 0 -10px;
+				padding: 4px 10px;
+				border-radius: 12px;
+				background: var(--row-cur);
+			}
+			&.edit .nb-src {
+				background: var(--bg-4);
+				box-shadow:
+					0 0 0 1px var(--accent),
+					0 0 0 4px var(--accent-border);
+			}
+		}
+		.nb-src .md {
+			font-size: 17px;
+			line-height: 1.6;
+			h1 {
+				font-size: 28px;
+				line-height: 1.15;
+				margin: 12px 0 10px;
+			}
+			h2 {
+				font-size: 22px;
+				margin: 16px 0 6px;
+			}
+			h3 {
+				font-size: 19px;
+			}
+		}
+
+		/* code: a card, its header over the source */
+		.nb-cell.kcode {
+			.nb-in {
+				border-radius: 12px;
+				overflow: hidden;
+				background: var(--bg-4);
+				box-shadow: inset 0 0 0 1px var(--l2);
+				transition: box-shadow 0.2s var(--ease);
+			}
+			&.sel .nb-in {
+				box-shadow:
+					inset 0 0 0 1.5px var(--accent-ring),
+					0 0 0 4px var(--accent-border);
+			}
+			.nb-src {
+				padding: 10px var(--nb-code-x) 12px;
+				border-radius: 0;
+				background: none;
+				box-shadow: none;
+			}
+			&.edit .nb-src {
+				box-shadow: none;
+			}
+			.nb-outs {
+				padding: 8px 0 2px;
+			}
+		}
+		.nb-ch {
 			display: flex;
+			align-items: center;
+			gap: 2px;
+			height: 44px;
+			padding: 0 4px 0 14px;
+			box-shadow: inset 0 -1px 0 var(--l1);
+		}
+		/* prose has no card header: the selected cell's ≡ rides its top right corner, on glass */
+		.nb-cell:is(.kmd, .kraw) {
+			position: relative;
+			.nb-ch {
+				display: none;
+				position: absolute;
+				top: -4px;
+				right: -14px;
+				z-index: 2;
+				padding: 0;
+				box-shadow: none;
+				> :not(.nb-ch-grip) {
+					display: none;
+				}
+			}
+			&.sel:not(.edit) .nb-ch {
+				display: flex;
+			}
+			.nb-ch-grip {
+				position: relative;
+				width: 44px;
+				min-width: 44px;
+				padding: 0;
+				border-radius: 22px;
+				background: transparent;
+				color: var(--t2);
+				&::before {
+					content: '';
+					position: absolute;
+					inset: 6px;
+					border-radius: 16px;
+					background: var(--bg-5);
+					box-shadow: var(--pop-shadow);
+				}
+				svg {
+					position: relative;
+				}
+			}
+		}
+		.nb-ch-n {
+			font: 13px/1 var(--sans);
+			font-variant-numeric: tabular-nums;
+			color: var(--t3);
+			&.live {
+				color: var(--accent-ink);
+			}
+		}
+		.nb-ch-b {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			gap: 6px;
+			flex: none;
+			min-width: 44px;
+			height: 44px;
+			padding: 0 10px;
+			border-radius: 12px;
+			color: var(--t2);
+			font: 500 15px/20px var(--sans);
+			svg {
+				width: 15px;
+				height: 15px;
+			}
 		}
 		.nb-ch-grip {
-			position: relative;
-			width: 44px;
-			min-width: 44px;
-			padding: 0;
-			border-radius: 22px;
-			background: transparent;
-			color: var(--t2);
-			&::before {
-				content: '';
-				position: absolute;
-				inset: 6px;
-				border-radius: 16px;
-				background: var(--bg-5);
-				box-shadow: var(--pop-shadow);
-			}
-			svg {
-				position: relative;
-			}
+			touch-action: none;
+			color: var(--t4);
+			cursor: grab;
 		}
-	}
-	.nb-ch-n {
-		font: 13px/1 var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--t3);
-		&.live {
-			color: var(--accent-ink);
-		}
-	}
-	.nb-ch-b {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 6px;
-		flex: none;
-		min-width: 44px;
-		height: 44px;
-		padding: 0 10px;
-		border-radius: 12px;
-		color: var(--t2);
-		font: 500 15px/20px var(--sans);
-		svg {
-			width: 15px;
-			height: 15px;
-		}
-	}
-	.nb-ch-grip {
-		touch-action: none;
-		color: var(--t4);
-		cursor: grab;
-	}
-	.nb-ch-go,
-	.nb-ch-st {
-		display: inline-flex;
-	}
-	.nb-ch-st {
-		display: none;
-		color: var(--accent-ink);
-	}
-	.nb-cell:is(.running, .queued) {
-		.nb-ch-go {
-			display: none;
-		}
+		.nb-ch-go,
 		.nb-ch-st {
 			display: inline-flex;
 		}
-		.nb-ch-run {
-			color: var(--t1);
-		}
-	}
-
-	/* ---------- the action pill: Interrupt wears the live dot */
-	.bp-go[data-key='interrupt']::before {
-		content: '';
-		width: 8px;
-		height: 8px;
-		flex: none;
-		border-radius: 50%;
-		background: var(--accent);
-		animation: nbPhLive 1.2s var(--ease) infinite;
-	}
-	/* typing: the key row instead */
-	.tn-nb.nb-typing .bp {
-		display: none;
-	}
-
-	/* ---------- the code key row over the keyboard */
-	.nb-keys {
-		position: absolute;
-		z-index: 6;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		display: flex;
-		flex-direction: column;
-		background: var(--bg-5);
-		box-shadow: 0 -1px 0 var(--l2);
-		&[hidden] {
+		.nb-ch-st {
 			display: none;
-		}
-	}
-	.nb-kcmp {
-		display: none;
-		gap: 6px;
-		padding: 6px 8px 0;
-		overflow-x: auto;
-		scrollbar-width: none;
-		.nb-keys.cmp & {
-			display: flex;
-		}
-	}
-	.nb-kc {
-		flex: none;
-		height: 36px;
-		padding: 0 12px;
-		border-radius: var(--ctl-r-touch);
-		color: var(--t1);
-		font: 13px/1 var(--mono);
-		background-color: var(--fill-2);
-	}
-	.nb-krow {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		height: 52px;
-		padding: 0 8px;
-	}
-	/* the keys scroll sideways; Run stays pinned at the end */
-	.nb-kscroll {
-		display: flex;
-		align-items: center;
-		flex: 1;
-		min-width: 0;
-		gap: 4px;
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-	.nb-k {
-		flex: none;
-		min-width: 36px;
-		height: 44px;
-		padding: 0 8px;
-		border-radius: var(--ctl-r-touch);
-		color: var(--t1);
-		font: 15px/1 var(--sans);
-		background-color: var(--fill-2);
-	}
-	.nb-k-run {
-		display: inline-flex;
-		align-items: center;
-		flex: none;
-		gap: 6px;
-		padding: 0 14px;
-		border-radius: var(--ctl-r-touch);
-		font: 600 15px/1 var(--sans);
-		color: #fff;
-		background-color: var(--accent-fill);
-		svg {
-			width: 14px;
-			height: 14px;
-		}
-	}
-
-	/* ---------- reordering: the lifted card, its neighbours slide (snappy) */
-	.nb-cells.reordering .nb-cell:not(.lifted) {
-		transition: transform 0.4s spring(400ms, 0.15);
-	}
-	.nb-cell.lifted {
-		z-index: 6;
-		scale: 1.03;
-		background: var(--bg-3);
-		box-shadow: var(--pop-shadow);
-		.nb-in {
-			box-shadow:
-				inset 0 0 0 1.5px var(--accent-ring),
-				0 0 0 1px var(--l3);
-		}
-		/* prose wears its selection ring alone */
-		&:is(.kmd, .kraw) {
-			background: none;
-			.nb-in {
-				box-shadow: none;
-			}
-			.nb-src {
-				background: var(--bg-3);
-			}
-		}
-	}
-
-	/* ---------- the cell menu: the cell lifts over a dimmed page */
-	.nb-scrim {
-		position: absolute;
-		z-index: 5;
-		inset: 0;
-		display: block;
-		pointer-events: none;
-		background: rgba(0, 0, 0, 0.5);
-		opacity: 0;
-		transition: opacity 0.25s var(--ease);
-		.tn-nb.lifting & {
-			opacity: 1;
-		}
-	}
-	.tn-nb.lifting .nb-scroll {
-		z-index: 6;
-	}
-	.tn-nb.lifting .nb-cell:not(.nb-lift) {
-		opacity: 0.35;
-		transition: opacity 0.25s var(--ease);
-	}
-	.nb-cell.nb-lift {
-		z-index: 7;
-		scale: 1.02;
-		transition: scale 0.35s spring(350ms, 0.2);
-	}
-	.pop:is(.nb-cmenu, .nb-pmenu) {
-		min-width: 240px;
-		border-radius: 16px;
-		.mi {
-			min-height: 44px;
-			font-size: 15px;
-		}
-	}
-	.nb-tiles {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 6px;
-		width: 100%;
-		padding: 2px 0 4px;
-	}
-	.pop.nb-cmenu .mi-row.bare .sub {
-		flex: 1;
-		margin: 0;
-	}
-	.nb-tile {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 4px;
-		height: 60px;
-		border-radius: var(--ctl-r-touch);
-		color: var(--t1);
-		font: 500 13px/16px var(--sans);
-		svg {
-			width: 17px;
-			height: 17px;
-			color: var(--t2);
-		}
-		&:active {
-			background-color: var(--fill-2);
-		}
-	}
-
-	/* ---------- the inspector sheet: Outline · Variables · Cell */
-	.nb-insp-head {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		/* inset like the sheet's groups under it */
-		margin: 0 12px 12px;
-		.seg.mode-seg {
-			flex: 1;
-			height: 40px;
-			margin-right: 0;
-			border-radius: var(--ctl-r-touch);
-			grid-auto-columns: minmax(max-content, 1fr);
-			&::part(segment) {
-				font-size: 15px;
-			}
-		}
-	}
-	.nb-insp-refresh {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		flex: none;
-		width: 44px;
-		height: 44px;
-		border-radius: var(--ctl-r-touch);
-		color: var(--t2);
-		&[hidden] {
-			display: none;
-		}
-		svg {
-			width: 17px;
-			height: 17px;
-		}
-	}
-	/* a variable's value is its repr: program output */
-	.ps-row.nb-var .ps-val {
-		font-family: var(--mono);
-	}
-	.ps-row.nb-var .ps-val,
-	.ps-row.nb-id .ps-val {
-		font-size: 13px;
-	}
-	.ps-row.nb-ol {
-		&[data-depth='2'] .ps-lbl {
-			padding-left: 14px;
-		}
-		&[data-depth='3'] .ps-lbl {
-			padding-left: 28px;
-		}
-		&:is([data-depth='4'], [data-depth='5']) .ps-lbl {
-			padding-left: 42px;
-		}
-		&[data-depth='1'] .ps-lbl {
-			font-weight: 600;
-		}
-		&.on .ps-lbl {
 			color: var(--accent-ink);
 		}
-	}
-	.nb-tag-x {
-		display: inline-flex;
-		margin-left: auto;
-		color: var(--t3);
-		svg {
-			width: 14px;
-			height: 14px;
+		.nb-cell:is(.running, .queued) {
+			.nb-ch-go {
+				display: none;
+			}
+			.nb-ch-st {
+				display: inline-flex;
+			}
+			.nb-ch-run {
+				color: var(--t1);
+			}
 		}
-	}
-	.nb-tag-f {
-		flex: 1;
-		min-width: 0;
-		height: 36px;
-		border: 0;
-		background: none;
-		color: var(--t1);
-		font: 15px var(--sans);
-		outline: none;
-	}
-	.nb-meta-json {
-		margin: 0;
-		padding: 12px 14px;
-		border-radius: 12px;
-		font: 12px/1.6 var(--mono);
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-		color: var(--t2);
-		background: var(--bg-4);
-	}
-	.nb-insp-empty {
-		padding: 28px 16px;
-		text-align: center;
-	}
-	.nb-insp-et {
-		margin: 0 0 4px;
-		color: var(--t1);
-		font: 500 15px/20px var(--sans);
-	}
-	.nb-insp-es {
-		margin: 0;
-		color: var(--t3);
-		font: 13px/18px var(--sans);
-		&:empty {
+
+		/* ---------- the action pill: Interrupt wears the live dot */
+		.bp-go[data-key='interrupt']::before {
+			content: '';
+			width: 8px;
+			height: 8px;
+			flex: none;
+			border-radius: 50%;
+			background: var(--accent);
+			animation: nbPhLive 1.2s var(--ease) infinite;
+		}
+		/* typing: the key row instead */
+		.tn-nb.nb-typing .bp {
 			display: none;
 		}
-	}
-	/* outputs: no Out[n] column, the output spans the card's width */
-	.tn-nb .nbo-prompt,
-	.nb-val .nbo-prompt {
-		display: none;
-	}
-	.tn-nb .nbo-row,
-	.nb-val .nbo-row {
-		grid-template-columns: minmax(0, 1fr);
-	}
-	/* a pushed value: a frame as its full-width table */
-	.nb-val {
-		--nb-prompt: 0px;
-		.nb-val-s {
-			margin: 8px 0;
-			color: var(--t3);
-			font: 14px/20px var(--sans);
+
+		/* Keep the keys in flow: the cell viewport ends above both the keys
+	   and any completions the kernel sends while typing. */
+		.nb-keys {
+			flex: none;
+			display: flex;
+			flex-direction: column;
+			background: var(--bg-5);
+			box-shadow: 0 -1px 0 var(--l2);
 			&[hidden] {
 				display: none;
 			}
 		}
-		.nbo {
-			max-width: none;
+		.nb-kcmp {
+			display: none;
+			gap: 6px;
+			padding: 6px 8px 0;
+			overflow-x: auto;
+			scrollbar-width: none;
+			.nb-keys.cmp & {
+				display: flex;
+			}
+		}
+		.nb-kc {
+			flex: none;
+			height: 36px;
+			padding: 0 12px;
+			border-radius: var(--ctl-r-touch);
+			color: var(--t1);
+			font: 13px/1 var(--mono);
+			background-color: var(--fill-2);
+		}
+		.nb-krow {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			height: 52px;
+			padding: 0 8px;
+		}
+		/* the keys scroll sideways; Run stays pinned at the end */
+		.nb-kscroll {
+			display: flex;
+			align-items: center;
+			flex: 1;
+			min-width: 0;
+			gap: 4px;
+			overflow-x: auto;
+			scrollbar-width: none;
+		}
+		.nb-k {
+			flex: none;
+			min-width: 36px;
+			height: 44px;
+			padding: 0 8px;
+			border-radius: var(--ctl-r-touch);
+			color: var(--t1);
+			font: 15px/1 var(--sans);
+			background-color: var(--fill-2);
+		}
+		.nb-k-run {
+			display: inline-flex;
+			align-items: center;
+			flex: none;
+			gap: 6px;
+			padding: 0 14px;
+			border-radius: var(--ctl-r-touch);
+			font: 600 15px/1 var(--sans);
+			color: #fff;
+			background-color: var(--accent-fill);
+			svg {
+				width: 14px;
+				height: 14px;
+			}
+		}
+
+		/* ---------- reordering: the lifted card, its neighbours slide (snappy) */
+		.nb-cells.reordering .nb-cell:not(.lifted) {
+			transition: transform 0.4s spring(400ms, 0.15);
+		}
+		.nb-cell.lifted {
+			z-index: 6;
+			scale: 1.03;
+			background: var(--bg-3);
+			box-shadow: var(--pop-shadow);
+			.nb-in {
+				box-shadow:
+					inset 0 0 0 1.5px var(--accent-ring),
+					0 0 0 1px var(--l3);
+			}
+			/* prose wears its selection ring alone */
+			&:is(.kmd, .kraw) {
+				background: none;
+				.nb-in {
+					box-shadow: none;
+				}
+				.nb-src {
+					background: var(--bg-3);
+				}
+			}
+		}
+
+		/* ---------- the cell menu: the cell lifts over a dimmed page */
+		.nb-scrim {
+			position: absolute;
+			z-index: 5;
+			inset: 0;
+			display: block;
+			pointer-events: none;
+			background: rgba(0, 0, 0, 0.5);
+			opacity: 0;
+			transition: opacity 0.25s var(--ease);
+			.tn-nb.lifting & {
+				opacity: 1;
+			}
+		}
+		.tn-nb.lifting .nb-scroll {
+			z-index: 6;
+		}
+		.tn-nb.lifting .nb-cell:not(.nb-lift) {
+			opacity: 0.35;
+			transition: opacity 0.25s var(--ease);
+		}
+		.nb-cell.nb-lift {
+			z-index: 7;
+			scale: 1.02;
+			transition: scale 0.35s spring(350ms, 0.2);
+		}
+		.pop:is(.nb-cmenu, .nb-pmenu) {
+			min-width: 240px;
+			border-radius: 16px;
+			.mi {
+				min-height: 44px;
+				font-size: 15px;
+			}
+		}
+		.nb-tiles {
+			display: grid;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: 6px;
+			width: 100%;
+			padding: 2px 0 4px;
+		}
+		.pop.nb-cmenu .mi-row.bare .sub {
+			flex: 1;
 			margin: 0;
 		}
-		table {
-			width: 100%;
-			font-size: 14px;
+		.nb-tile {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			gap: 4px;
+			height: 60px;
+			border-radius: var(--ctl-r-touch);
+			color: var(--t1);
+			font: 500 13px/16px var(--sans);
+			svg {
+				width: 17px;
+				height: 17px;
+				color: var(--t2);
+			}
+			&:active {
+				background-color: var(--fill-2);
+			}
+		}
+
+		/* ---------- the inspector sheet: Outline · Variables · Cell */
+		.nb-insp-head {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			/* inset like the sheet's groups under it */
+			margin: 0 12px 12px;
+			.seg.mode-seg {
+				flex: 1;
+				height: 40px;
+				margin-right: 0;
+				border-radius: var(--ctl-r-touch);
+				grid-auto-columns: minmax(max-content, 1fr);
+				&::part(segment) {
+					font-size: 15px;
+				}
+			}
+		}
+		.nb-insp-refresh {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			flex: none;
+			width: 44px;
+			height: 44px;
+			border-radius: var(--ctl-r-touch);
+			color: var(--t2);
+			&[hidden] {
+				display: none;
+			}
+			svg {
+				width: 17px;
+				height: 17px;
+			}
+		}
+		/* a variable's value is its repr: program output */
+		.ps-row.nb-var .ps-val {
+			font-family: var(--mono);
+		}
+		.ps-row.nb-var .ps-val,
+		.ps-row.nb-id .ps-val {
+			font-size: 13px;
+		}
+		.ps-row.nb-ol {
+			&[data-depth='2'] .ps-lbl {
+				padding-left: 14px;
+			}
+			&[data-depth='3'] .ps-lbl {
+				padding-left: 28px;
+			}
+			&:is([data-depth='4'], [data-depth='5']) .ps-lbl {
+				padding-left: 42px;
+			}
+			&[data-depth='1'] .ps-lbl {
+				font-weight: 600;
+			}
+			&.on .ps-lbl {
+				color: var(--accent-ink);
+			}
+		}
+		.nb-tag-x {
+			display: inline-flex;
+			margin-left: auto;
+			color: var(--t3);
+			svg {
+				width: 14px;
+				height: 14px;
+			}
+		}
+		.nb-tag-f {
+			flex: 1;
+			min-width: 0;
+			height: 36px;
+			border: 0;
+			background: none;
+			color: var(--t1);
+			font: 15px var(--sans);
+			outline: none;
+		}
+		.nb-meta-json {
+			margin: 0;
+			padding: 12px 14px;
+			border-radius: 12px;
+			font: 12px/1.6 var(--mono);
+			white-space: pre-wrap;
+			overflow-wrap: anywhere;
+			color: var(--t2);
+			background: var(--bg-4);
+		}
+		.nb-insp-empty {
+			padding: 28px 16px;
+			text-align: center;
+		}
+		.nb-insp-et {
+			margin: 0 0 4px;
+			color: var(--t1);
+			font: 500 15px/20px var(--sans);
+		}
+		.nb-insp-es {
+			margin: 0;
+			color: var(--t3);
+			font: 13px/18px var(--sans);
+			&:empty {
+				display: none;
+			}
+		}
+		/* outputs: no Out[n] column, the output spans the card's width */
+		.tn-nb .nbo-prompt,
+		.nb-val .nbo-prompt {
+			display: none;
+		}
+		.tn-nb .nbo-row,
+		.nb-val .nbo-row {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		/* a pushed value: a frame as its full-width table */
+		.nb-val {
+			--nb-prompt: 0px;
+			.nb-val-s {
+				margin: 8px 0;
+				color: var(--t3);
+				font: 14px/20px var(--sans);
+				&[hidden] {
+					display: none;
+				}
+			}
+			.nbo {
+				max-width: none;
+				margin: 0;
+			}
+			table {
+				width: 100%;
+				font-size: 14px;
+			}
 		}
 	}
-}
 
-@keyframes nbPhLive {
-	50% {
-		opacity: 0.35;
+	@keyframes nbPhLive {
+		50% {
+			opacity: 0.35;
+		}
 	}
-}
 }

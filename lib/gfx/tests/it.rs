@@ -21,6 +21,7 @@ mod hlsl;
 #[path = "../src/limits.rs"]
 mod limits;
 mod metal_present;
+mod msl;
 mod native_effects;
 #[cfg(feature = "custom-gpu")]
 mod node;

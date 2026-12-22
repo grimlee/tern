@@ -491,6 +491,16 @@ impl Win {
 			Some(size) => size.max(self.min_size),
 			None => self.wanted.get(),
 		};
+		let size = if free
+			&& !self.configured.get()
+			&& let Some(bounds) = self.wayland().and_then(wayland::Toplevel::bounds)
+		{
+			// The compositor places the first buffer at this size. Cap it to
+			// the compositor's available space, not to an arbitrary output.
+			size.min(bounds).max(self.min_size)
+		} else {
+			size
+		};
 		if !states.constrained() {
 			self.wanted.set(size);
 		}
@@ -747,6 +757,9 @@ impl Win {
 	/// asked for.
 	#[cfg(feature = "webview")]
 	pub fn commit_soon(&self) {
+		if let Some(wayland) = self.wayland() {
+			wayland.web_commit_needed();
+		}
 		if !self.framing.get() {
 			self.request_frame();
 		}

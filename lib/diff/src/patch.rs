@@ -171,6 +171,16 @@ impl FilePatch<'_> {
 		self.header.iter().any(|l| l.starts_with(b"rename from "))
 	}
 
+	/// The decoded path the file was renamed or copied from.
+	pub fn source(&self) -> Option<Cow<'_, [u8]>> {
+		self.header.iter().find_map(|l| {
+			let from = l
+				.strip_prefix(b"rename from ")
+				.or_else(|| l.strip_prefix(b"copy from "))?;
+			path(from, b"")
+		})
+	}
+
 	/// Returns added and removed counts as 32-bit values for git models.
 	pub fn counts(&self) -> (u32, u32) {
 		let stat = self.stats();
@@ -325,6 +335,12 @@ fn parse_section(section: &[u8]) -> FilePatch<'_> {
 			}
 			if let Some(p) = line.strip_prefix(b"--- ") {
 				old_path = path(p, b"a/").or(old_path);
+			}
+			if let Some(p) = line
+				.strip_prefix(b"rename to ")
+				.or_else(|| line.strip_prefix(b"copy to "))
+			{
+				new_path = path(p, b"").or(new_path);
 			}
 			if let Some(p) = line.strip_prefix(b"diff --git ") {
 				let destination = if p.first() == Some(&b'"') {

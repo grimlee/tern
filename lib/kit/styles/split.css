@@ -1,84 +1,84 @@
 /* Split view (sv-): pane and separator slots; the default two-pane view has
    a 1px hairline grip with a 7px hit strip. */
 @scope (.sv) {
-.sv {
-	display: flex;
-	flex: 1 1 auto;
-	width: 100%;
-	height: 100%;
-	min-width: 0;
-	min-height: 0;
-	&.col {
+	.sv {
+		display: flex;
+		flex: 1 1 auto;
+		width: 100%;
+		height: 100%;
+		min-width: 0;
+		min-height: 0;
+		&.col {
+			flex-direction: column;
+		}
+	}
+	.sv-pane {
+		position: relative;
+		display: flex;
 		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+		overflow: hidden;
+		&.a {
+			flex: 0 0 50%;
+		}
+		&.b {
+			flex: 1 1 0;
+		}
+		.sv.solo > &.a {
+			flex-grow: 1;
+		}
 	}
-}
-.sv-pane {
-	position: relative;
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-	min-height: 0;
-	overflow: hidden;
-	&.a {
-		flex: 0 0 50%;
+	.sv-pane[hidden],
+	.sv-grip[hidden] {
+		display: none;
 	}
-	&.b {
-		flex: 1 1 0;
-	}
-	.sv.solo > &.a {
-		flex-grow: 1;
-	}
-}
-.sv-pane[hidden],
-.sv-grip[hidden] {
-	display: none;
-}
-.sv-grip {
-	position: relative;
-	z-index: 3;
-	flex: none;
-	width: 1px;
-	background: var(--l2);
-	cursor: col-resize;
-	/* the line lights with the pointer and on the press (before .dragging lands), and eases back behind it */
-	transition: background-color 0.15s var(--ease);
-	.sv.col > & {
-		width: auto;
-		height: 1px;
-		cursor: row-resize;
-	}
-	&::before {
-		content: '';
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		left: -3px;
-		right: -3px;
-	}
-	.sv.col > &::before {
-		top: -3px;
-		bottom: -3px;
-		left: 0;
-		right: 0;
-	}
-	&:hover,
-	&:active,
-	&.dragging,
-	&:focus-visible {
-		background: var(--accent-ring);
-		box-shadow: none;
-		transition: background-color 0s;
-	}
-}
-.sv {
-	&.resizing {
+	.sv-grip {
+		position: relative;
+		z-index: 3;
+		flex: none;
+		width: 1px;
+		background: var(--l2);
 		cursor: col-resize;
+		/* the line lights with the pointer and on the press (before .dragging lands), and eases back behind it */
+		transition: background-color 0.15s var(--ease);
+		.sv.col > & {
+			width: auto;
+			height: 1px;
+			cursor: row-resize;
+		}
+		&::before {
+			content: '';
+			position: absolute;
+			top: 0;
+			bottom: 0;
+			left: -3px;
+			right: -3px;
+		}
+		.sv.col > &::before {
+			top: -3px;
+			bottom: -3px;
+			left: 0;
+			right: 0;
+		}
+		&:hover,
+		&:active,
+		&.dragging,
+		&:focus-visible {
+			background: var(--accent-ring);
+			box-shadow: none;
+			transition: background-color 0s;
+		}
 	}
-	&.col.resizing {
-		cursor: row-resize;
+	.sv {
+		&.resizing {
+			cursor: col-resize;
+		}
+		&.col.resizing {
+			cursor: row-resize;
+		}
+		&.resizing > .sv-pane {
+			pointer-events: none;
+		}
 	}
-	&.resizing > .sv-pane {
-		pointer-events: none;
-	}
-}
 }

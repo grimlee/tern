@@ -14,7 +14,7 @@ use std::{collections::HashMap, ops::Range};
 
 use memchr::memmem;
 
-use crate::{block, directive, math, tag::HtmlBlock};
+use crate::{Options, block, directive, math, tag::HtmlBlock};
 
 /// Splits markdown `src` into top-level block chunks; the ranges tile
 /// `src` in order.
@@ -60,6 +60,7 @@ pub const fn chunk_iter(src: &str) -> ChunkIter<'_> {
 		item: 0,
 		code: false,
 		eager: false,
+		recover_svg: false,
 	}
 }
 
@@ -67,49 +68,62 @@ pub const fn chunk_iter(src: &str) -> ChunkIter<'_> {
 #[derive(Clone, Copy, Debug)]
 struct Fence {
 	/// `` ` `` or `~`.
-	ch:  u8,
+	ch:     u8,
 	/// Its length.
-	len: usize,
+	len:    usize,
 	/// Content column of the list item holding it (0 at the top level):
 	/// its closing fence is indented `col` to `col + 3` columns, as
 	/// CommonMark has it; more is code (a diff's context line ` ```` ` of
 	/// an indented fence).
-	col: usize,
+	col:    usize,
+	/// Where a generated reply resumes after an SVG without a closer.
+	resume: Option<usize>,
 }
 
 /// The iterator of [`chunk_iter`].
 #[derive(Clone, Debug)]
 pub struct ChunkIter<'s> {
 	/// The source.
-	src:        &'s str,
+	src:         &'s str,
 	/// Offset of the next line.
-	at:         usize,
+	at:          usize,
 	/// Start of the current chunk.
-	start:      usize,
+	start:       usize,
 	/// Inside a code fence.
-	fence:      Option<Fence>,
+	fence:       Option<Fence>,
 	/// Inside a display-math block.
-	math:       Option<math::Fence>,
+	math:        Option<math::Fence>,
 	/// Inside an HTML block that ends at a marker.
-	html:       Option<HtmlBlock>,
+	html:        Option<HtmlBlock>,
 	/// The colons of the open directives, outermost first: openers on a
 	/// line (or a list item's) of the chunk's level or a list's, closed by
 	/// the closers on such a line as the block machine closes them. One
 	/// missed or kept open only joins chunks a split could part.
-	directives: Vec<(usize, directive::Name)>,
+	directives:  Vec<(usize, directive::Name)>,
 	/// The `tab` / `column` directive the last non-blank line closed (at
 	/// the chunk's level): one opening after blank lines joins its group.
-	pane:       Option<directive::Name>,
+	pane:        Option<directive::Name>,
 	/// The last line was blank.
-	blank:      bool,
+	blank:       bool,
 	/// The chunk holds a list.
-	list:       bool,
+	list:        bool,
 	/// Content column of the chunk's last list item.
-	item:       usize,
+	item:        usize,
 	/// The chunk ends in indented code.
-	code:       bool,
+	code:        bool,
 	/// The last line splits as though it were complete.
-	eager:      bool,
+	eager:       bool,
+	/// Read model replies with omitted SVG closers.
+	recover_svg: bool,
+}
+
+impl Options {
+	/// Like [`chunk_iter`], using the same fence boundaries as this parse.
+	pub const fn chunk_iter<'a>(&self, src: &'a str) -> ChunkIter<'a> {
+		let mut iter = chunk_iter(src);
+		iter.recover_svg = self.recover_svg;
+		iter
+	}
 }
 
 impl ChunkIter<'_> {
@@ -155,7 +169,9 @@ impl ChunkIter<'_> {
 		if let Some(fence) = self.fence {
 			let indent = indent_width(body);
 			let trimmed = body.trim_start();
-			if indent < fence.col && !trimmed.is_empty() {
+			if fence.resume == Some(begin) {
+				self.fence = None;
+			} else if indent < fence.col && !trimmed.is_empty() {
 				// Not blank and less indented than its list item: it leaves the
 				// item and its fence (code has no lazy lines) and reads as any
 				// line of the item's parent (a fence there opens anew, not in
@@ -232,7 +248,7 @@ impl ChunkIter<'_> {
 			self.directives.push((open.colons, open.name));
 		}
 		if indent < 4 || self.list {
-			if let Some((ch, len, _)) = fence_open(trimmed) {
+			if let Some((ch, len, info)) = fence_open(trimmed) {
 				// In the last list item when indented to its content; less
 				// indented in a list, in an outer item whose content column is
 				// unknown but at most its own: a line less indented than the
@@ -243,7 +259,12 @@ impl ChunkIter<'_> {
 					(true, false) => indent,
 					(false, _) => 0,
 				};
-				self.fence = Some(Fence { ch, len, col });
+				let resume = if self.recover_svg && col == 0 && self.directives.is_empty() {
+					block::svg_resume(self.src, self.at, info, ch, len)
+				} else {
+					None
+				};
+				self.fence = Some(Fence { ch, len, col, resume });
 				return split;
 			}
 			if let Some((col, rest)) = list_item(body) {
@@ -252,7 +273,7 @@ impl ChunkIter<'_> {
 				if let Some((ch, len, _)) = fence_open(rest) {
 					self.list = true;
 					self.code = false;
-					self.fence = Some(Fence { ch, len, col });
+					self.fence = Some(Fence { ch, len, col, resume: None });
 					return split;
 				}
 			}
@@ -395,21 +416,28 @@ impl Definitions {
 /// chunk's definitions, so a view can keep them per chunk and
 /// [`Definitions::append`] them in order.
 pub fn definitions(src: &str) -> Definitions {
-	let finder = memmem::Finder::new(b"]:");
-	let bytes = src.as_bytes();
-	let mut defs = Definitions::default();
-	let Some(mut hit) = finder.find(bytes) else {
-		return defs;
-	};
-	for chunk in chunk_iter(src) {
-		if hit >= chunk.end {
-			continue;
+	Options::default().definitions(src)
+}
+
+impl Options {
+	/// Like [`definitions`], using the same fence boundaries as this parse.
+	pub fn definitions(&self, src: &str) -> Definitions {
+		let finder = memmem::Finder::new(b"]:");
+		let bytes = src.as_bytes();
+		let mut defs = Definitions::default();
+		let Some(mut hit) = finder.find(bytes) else {
+			return defs;
+		};
+		for chunk in self.chunk_iter(src) {
+			if hit >= chunk.end {
+				continue;
+			}
+			defs.append(block::definitions(&src[chunk.clone()], self));
+			match finder.find(&bytes[chunk.end..]) {
+				Some(next) => hit = chunk.end + next,
+				None => break,
+			}
 		}
-		defs.append(block::definitions(&src[chunk.clone()]));
-		match finder.find(&bytes[chunk.end..]) {
-			Some(next) => hit = chunk.end + next,
-			None => break,
-		}
+		defs
 	}
-	defs
 }

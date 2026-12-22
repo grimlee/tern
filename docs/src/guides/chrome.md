@@ -128,7 +128,7 @@ when its editor opens. The phone shell has none.
 Resting the pointer on a widget, or clicking it, shows its card above it; a
 plugin's widget's card lists its `title` line by line, or the rows of its
 view's `card`: labels, links, section headings, tabs, meters, bar charts
-with a tooltip per bar, and buttons whose clicks reach the plugin as
+with a tooltip per bar, and buttons and sliders that reach the plugin as
 `widget_action` ([Widget cards](../reference/api-window.md#widget-cards)).
 
 `tern.chrome.widget(id, spec)` offers widget `id`, which the bar names
@@ -164,7 +164,7 @@ nothing, and the editor offers to remove it). The spec:
 | --- | --- | --- |
 | `name` | yes | The widget's name in the editor's gallery. |
 | `description` | no | A line under the name in the gallery. |
-| `icon` | no | A Tern icon name drawn before the widget; an unknown name raises. |
+| `icon` | no | A Tern icon name, or one of the package's own ([`[icons]`](../reference/manifest.md#icons)), which wins, drawn before the widget; an unknown name raises. |
 | `styles` | no | The styles the user may pick, its default first: `text`, `bar`, `ring`, `graph`. Default `{ "text" }`; an unknown word raises. |
 | `render` | yes | `(pane: StatusPaneInfo?) -> WidgetView?`: what the widget shows for the focused pane (`nil` when none is), a [formatter](#formatters). |
 
@@ -173,7 +173,7 @@ nothing, and the editor offers to remove it). The spec:
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `text` | yes | The widget's text (may be empty). |
-| `icon` | no | A Tern icon name in place of the declared one. |
+| `icon` | no | A Tern icon name in place of the declared one (Tern's names only). |
 | `tone` | no | Color, as a segment's `tone`. |
 | `title` | no | Its tooltip. |
 | `command` | no | An action name run on click, as a segment's `command`. |
@@ -312,6 +312,34 @@ tern.files.button({
 </header>
 ```
 
+## Git block buttons and menu items
+
+`tern.git.button` adds a button to the git blocks' toolbar,
+`tern.git.file_item` an item to a changed file's context menu and
+`tern.git.line_item` one to the menu of picked diff lines, all after Tern's
+own. The handler gets the repository, the file and the lines' side and range,
+and a `cx`. See [Window API](../reference/api-window.md#terngit).
+
+```lua
+tern.git.file_item({
+	id = "log",
+	title = "Copy log command",
+	icon = "history",
+	run = function(file, cx)
+		cx:copy("git log --follow -- " .. file.path)
+	end,
+})
+```
+
+```html
+<div class="gb-tools">
+	<!-- the toolbar's own tools -->
+	<div class="gb-grp gb-plugins">
+		<button class="icon-btn gb-tb gb-plugin" data-plugin="ID" data-id="BUTTON" title="TITLE">ICON</button>
+	</div>
+</div>
+```
+
 ## Program icons
 
 Each tab shows an icon per pane for the program it runs: an app tile on
@@ -417,6 +445,7 @@ errors` with the sheet's name.
 | A plugin's widgets | `#widgetbar .wg[data-plugin='<id>']`, one with `[data-widget='<id>/<widget>']`, with `[data-style='…']`, `[data-tone='…']` and `.on` ([Widgets](#widgets)) |
 | A plugin's status segments | `#widgetbar .wg-seg[data-plugin='<id>']`, with `[data-tone='…']` and `.on` |
 | A plugin's Files pane buttons | `.ft-head .ft-plugin[data-plugin='<id>']`, one with `[data-id='<button>']` |
+| A plugin's git toolbar buttons | `.gb-tools .gb-plugin[data-plugin='<id>']`, one with `[data-id='<button>']` |
 | A pane's program icon on tabs, pane rows and parked cards | `.tn-dk-c` (an app tile) and `.tn-face` (a flat symbol), with `[data-program='<key>']` ([Program icons](#program-icons)), `[data-icon='<name>']` when one was chosen, `[data-pane='<id>']` and `[data-st='waiting'\|'failed'\|'working'\|'done'\|'bell']` |
 | A plugin block's regions | `.sf-main[data-surface='plugin.<plugin>.<block>']`, likewise `.sf-dock` and `.sf-layer` |
 | Nodes of a block or lens view | `.sf-<kind>` (`.sf-table`, `.sf-badge`, `.sf-card`, …); `[data-role='…']` from a node's `role` prop |

@@ -27,797 +27,799 @@
 @layer defaults {
 	@scope (.tn-nd, .tn-ib, #banners.tn-bn-stack) {
 		:scope {
-	--plat-w: 344px;
-	--plat-r: 18px;
-	/* the dark hairline outside, and the one soft drop under it */
-	--plat-shadow:
-		0 0 0 0.5px var(--pop-edge), 0 8px 24px light-dark(rgb(0 0 0/12%), rgb(0 0 0/25%));
-	/* the same under a pill or a round button standing alone */
-	--plat-shadow-pill:
-		0 0 0 0.5px var(--pop-edge), 0 2px 8px light-dark(rgb(0 0 0/8%), rgb(0 0 0/18%));
-	/* behind text standing on the stage itself (a group's name) */
-	--plat-halo: 0 0 6px light-dark(rgb(255 255 255/70%), rgb(0 0 0/55%));
+			--plat-w: 344px;
+			--plat-r: 18px;
+			/* the dark hairline outside, and the one soft drop under it */
+			--plat-shadow:
+				0 0 0 0.5px var(--pop-edge), 0 8px 24px light-dark(rgb(0 0 0/12%), rgb(0 0 0/25%));
+			/* the same under a pill or a round button standing alone */
+			--plat-shadow-pill:
+				0 0 0 0.5px var(--pop-edge), 0 2px 8px light-dark(rgb(0 0 0/8%), rgb(0 0 0/18%));
+			/* behind text standing on the stage itself (a group's name) */
+			--plat-halo: 0 0 6px light-dark(rgb(255 255 255/70%), rgb(0 0 0/55%));
 		}
 	}
 }
 
 @scope (.tn-nd) {
 	:scope {
-	/* how far back a card behind a folded front leans, a level (motion.rs
+		/* how far back a card behind a folded front leans, a level (motion.rs
 	   reads it; the second edge below spells twice this) */
-	--nd-tilt: 2deg;
-	display: flex;
-	flex-direction: column;
-	isolation: isolate;
-	outline: none;
-	/* the keys' place is the selected card, never the column */
-	&:focus-visible {
-		box-shadow: none;
-	}
-
-	/* ---------- the stage's stacks: over the stage, never pushing it */
-	/* a StageOverlay top layer (needs/mod.rs `mount`): over the stage, under menus, sheets and modals */
-	&.stage {
-		position: fixed;
-		top: calc(var(--tn-bar, 38px) / var(--tn-zoom, 1) + 10px);
-		right: 12px;
-		width: var(--plat-w);
-		max-width: calc(100vw / var(--tn-zoom, 1) - 24px);
-		zoom: var(--tn-zoom, 1);
-		pointer-events: none;
-		/* a group's name stands on the stage itself; in the Center, on its sheet */
-		.tn-nd-hn {
-			text-shadow: var(--plat-halo);
-		}
-	}
-	&.center {
-		position: relative;
-		width: 100%;
-	}
-
-	.tn-nd-list {
+		--nd-tilt: 2deg;
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
-	}
-
-	/* ---------- a stack */
-	.tn-nd-stack {
-		--leave: 240ms;
-		position: relative;
 		isolation: isolate;
-		display: flex;
-		flex-direction: column;
-		pointer-events: auto;
-		user-select: none;
-		/* let go short of putting it off: it springs back from the hand */
-		transition:
-			transform 600ms spring(420ms, 0.12),
-			opacity 200ms var(--ease);
-		/* a swipe or drag holds it: it follows the hand without easing */
-		&.held {
-			transition: none;
+		outline: none;
+		/* the keys' place is the selected card, never the column */
+		&:focus-visible {
+			box-shadow: none;
 		}
-		&.open .tn-nd-cards {
-			gap: 8px;
-		}
-		/* folded: room under the front card for its edges, one level each */
-		&.folded {
-			padding-bottom: 8px;
-			&.deep {
-				padding-bottom: 16px;
+
+		/* ---------- the stage's stacks: over the stage, never pushing it */
+		/* a StageOverlay top layer (needs/mod.rs `mount`): over the stage, under menus, sheets and modals */
+		&.stage {
+			position: fixed;
+			top: calc(var(--tn-bar, 38px) / var(--tn-zoom, 1) + 10px);
+			right: 12px;
+			width: var(--plat-w);
+			max-width: calc(100vw / var(--tn-zoom, 1) - 24px);
+			zoom: var(--tn-zoom, 1);
+			pointer-events: none;
+			/* a group's name stands on the stage itself; in the Center, on its sheet */
+			.tn-nd-hn {
+				text-shadow: var(--plat-halo);
 			}
 		}
-	}
-	/* the cards stand in depth: each behind the one before it, so a card
+		&.center {
+			position: relative;
+			width: 100%;
+		}
+
+		.tn-nd-list {
+			display: flex;
+			flex-direction: column;
+			gap: 10px;
+		}
+
+		/* ---------- a stack */
+		.tn-nd-stack {
+			--leave: 240ms;
+			position: relative;
+			isolation: isolate;
+			display: flex;
+			flex-direction: column;
+			pointer-events: auto;
+			user-select: none;
+			/* let go short of putting it off: it springs back from the hand */
+			transition:
+				transform 600ms spring(420ms, 0.12),
+				opacity 200ms var(--ease);
+			/* a swipe or drag holds it: it follows the hand without easing */
+			&.held {
+				transition: none;
+			}
+			&.open .tn-nd-cards {
+				gap: 8px;
+			}
+			/* folded: room under the front card for its edges, one level each */
+			&.folded {
+				padding-bottom: 8px;
+				&.deep {
+					padding-bottom: 16px;
+				}
+			}
+		}
+		/* the cards stand in depth: each behind the one before it, so a card
 	   unfolding comes out from under its front and folds back under it */
-	.tn-nd-cards {
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		perspective: 900px;
-		> .tn-nd-card:nth-child(2) {
-			z-index: -1;
+		.tn-nd-cards {
+			position: relative;
+			display: flex;
+			flex-direction: column;
+			perspective: 900px;
+			> .tn-nd-card:nth-child(2) {
+				z-index: -1;
+			}
+			> .tn-nd-card:nth-child(3) {
+				z-index: -2;
+			}
+			> .tn-nd-card:nth-child(4) {
+				z-index: -3;
+			}
+			> .tn-nd-card:nth-child(5) {
+				z-index: -4;
+			}
+			> .tn-nd-card:nth-child(6) {
+				z-index: -5;
+			}
+			> .tn-nd-card:nth-child(7) {
+				z-index: -6;
+			}
+			> .tn-nd-card:nth-child(n + 8) {
+				z-index: -7;
+			}
 		}
-		> .tn-nd-card:nth-child(3) {
-			z-index: -2;
-		}
-		> .tn-nd-card:nth-child(4) {
-			z-index: -3;
-		}
-		> .tn-nd-card:nth-child(5) {
-			z-index: -4;
-		}
-		> .tn-nd-card:nth-child(6) {
-			z-index: -5;
-		}
-		> .tn-nd-card:nth-child(7) {
-			z-index: -6;
-		}
-		> .tn-nd-card:nth-child(n + 8) {
-			z-index: -7;
-		}
-	}
-	/* folded: the cards behind the front take its box and show as its edges,
+		/* folded: the cards behind the front take its box and show as its edges,
 	   the same platter each level 8px lower, 5% narrower, dimmer and a hair
 	   tilted back; their faces are out. Past two edges they wait unseen
 	   under the second. */
-	.tn-nd-card.e1,
-	.tn-nd-card.e2,
-	.tn-nd-card.far {
-		position: absolute;
-		inset: 0;
-		opacity: 0.84;
-		transform: translateY(8px) scale(0.95) rotateX(var(--nd-tilt));
-		> * {
-			opacity: 0;
+		.tn-nd-card.e1,
+		.tn-nd-card.e2,
+		.tn-nd-card.far {
+			position: absolute;
+			inset: 0;
+			opacity: 0.84;
+			transform: translateY(8px) scale(0.95) rotateX(var(--nd-tilt));
+			> * {
+				opacity: 0;
+			}
+			.tn-nd-x,
+			.tn-nd-more,
+			.tn-nd-opt,
+			.tn-nd-xp {
+				pointer-events: none;
+			}
 		}
-		.tn-nd-x,
-		.tn-nd-more,
-		.tn-nd-opt,
-		.tn-nd-xp {
+		.tn-nd-card.e2,
+		.tn-nd-card.far {
+			opacity: 0.62;
+			transform: translateY(16px) scale(0.9025) rotateX(4deg);
+		}
+		.tn-nd-card.far {
+			opacity: 0;
 			pointer-events: none;
 		}
-	}
-	.tn-nd-card.e2,
-	.tn-nd-card.far {
-		opacity: 0.62;
-		transform: translateY(16px) scale(0.9025) rotateX(4deg);
-	}
-	.tn-nd-card.far {
-		opacity: 0;
-		pointer-events: none;
-	}
 
-	/* the group's header, unfolded: its name, Show less, ×, one row centered
+		/* the group's header, unfolded: its name, Show less, ×, one row centered
 	   on the name's capitals */
-	.tn-nd-head {
-		--leave: 120ms;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 0 2px 8px 6px;
-		&[hidden] {
+		.tn-nd-head {
+			--leave: 120ms;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			padding: 0 2px 8px 6px;
+			&[hidden] {
+				display: none;
+			}
+			/* folding: out of the cards' way at once, it fades where it stood */
+			&.closing {
+				position: absolute;
+				top: 0;
+				left: 0;
+				right: 0;
+				animation: tnNdHeadOut var(--leave) var(--ease) both;
+			}
+		}
+		.tn-nd-hn {
+			flex: 1;
+			min-width: 0;
+			color: var(--t1);
+			font-size: 15px;
+			font-weight: 600;
+			text-box: trim-both cap alphabetic;
+			/* cut at the sides only: the trimmed box ends at the baseline, the
+		   descenders hang under it */
+			overflow-x: clip;
+			overflow-y: visible;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		/* the pills standing on the stage: each its own small platter */
+		.tn-nd-less,
+		.tn-nd-all,
+		.tn-nd-pill {
+			flex: none;
+			height: 24px;
+			border: none;
+			/* controls-lint: allow floating glass pill on the bare stage, like ↓ Latest */
+			border-radius: 12px;
+			background-color: var(--pop-fill);
+			/* controls-lint: allow floating glass pill on the bare stage, like ↓ Latest */
+			backdrop-filter: var(--pop-filter);
+			box-shadow: var(--plat-shadow-pill);
+			color: var(--t1);
+			font-size: 12px;
+			font-weight: 500;
+			cursor: default;
+			transition:
+				background-color 0.15s var(--ease),
+				transform 0.3s var(--out);
+			&:hover {
+				background-color: var(--fill-2);
+				transition:
+					background-color 0s,
+					transform 0.3s var(--out);
+			}
+			&:active {
+				background-color: var(--fill-3);
+				transform: scale(0.97);
+				transition: transform 0.1s var(--out);
+			}
+		}
+		/* the label is the button's own text node: centered as a flex line on a
+	   1em line box, the cap height lands on the pill's middle */
+		.tn-nd-less,
+		.tn-nd-pill {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			line-height: 1;
+		}
+		.tn-nd-less {
+			padding: 0 10px;
+		}
+		.tn-nd-all {
+			width: 24px;
+			display: grid;
+			place-items: center;
+			color: var(--t2);
+			.ico {
+				width: 12px;
+				height: 12px;
+			}
+		}
+
+		/* the stage under the Notification Center: its cards are the column's */
+		&.stage.away {
 			display: none;
 		}
-		/* folding: out of the cards' way at once, it fades where it stood */
-		&.closing {
-			position: absolute;
-			top: 0;
-			left: 0;
-			right: 0;
-			animation: tnNdHeadOut var(--leave) var(--ease) both;
-		}
-	}
-	.tn-nd-hn {
-		flex: 1;
-		min-width: 0;
-		color: var(--t1);
-		font-size: 15px;
-		font-weight: 600;
-		text-box: trim-both cap alphabetic;
-		/* cut at the sides only: the trimmed box ends at the baseline, the
-		   descenders hang under it */
-		overflow-x: clip;
-		overflow-y: visible;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	/* the pills standing on the stage: each its own small platter */
-	.tn-nd-less,
-	.tn-nd-all,
-	.tn-nd-pill {
-		flex: none;
-		height: 24px;
-		border: none;
-		border-radius: 12px;
-		background-color: var(--pop-fill);
-		backdrop-filter: var(--pop-filter);
-		box-shadow: var(--plat-shadow-pill);
-		color: var(--t1);
-		font-size: 12px;
-		font-weight: 500;
-		cursor: default;
-		transition:
-			background-color 0.15s var(--ease),
-			transform 0.3s var(--out);
-		&:hover {
-			background-color: var(--fill-2);
-			transition:
-				background-color 0s,
-				transform 0.3s var(--out);
-		}
-		&:active {
-			background-color: var(--fill-3);
-			transform: scale(0.97);
-			transition: transform 0.1s var(--out);
-		}
-	}
-	/* the label is the button's own text node: centered as a flex line on a
-	   1em line box, the cap height lands on the pill's middle */
-	.tn-nd-less,
-	.tn-nd-pill {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		line-height: 1;
-	}
-	.tn-nd-less {
-		padding: 0 10px;
-	}
-	.tn-nd-all {
-		width: 24px;
-		display: grid;
-		place-items: center;
-		color: var(--t2);
-		.ico {
-			width: 12px;
-			height: 12px;
-		}
-	}
 
-	/* the stage under the Notification Center: its cards are the column's */
-	&.stage.away {
-		display: none;
-	}
-
-	/* ---------- a card: the platter */
-	.tn-nd-card {
-		--leave: 240ms;
-		position: relative;
-		box-sizing: border-box;
-		border-radius: var(--plat-r);
-		background-color: var(--pop-fill);
-		backdrop-filter: glass(frosted, var(--glass-tint));
-		box-shadow: var(--plat-shadow);
-		color: var(--t1);
-		/* it stands, leans and travels on its bottom edge: the edge a folded
+		/* ---------- a card: the platter */
+		.tn-nd-card {
+			--leave: 240ms;
+			position: relative;
+			box-sizing: border-box;
+			border-radius: var(--plat-r);
+			background-color: var(--pop-fill);
+			backdrop-filter: glass(frosted, var(--glass-tint));
+			box-shadow: var(--plat-shadow);
+			color: var(--t1);
+			/* it stands, leans and travels on its bottom edge: the edge a folded
 		   stack shows of it */
-		transform-origin: 50% 100%;
-		/* its depth cross-fades; a press and the selection let go slowly */
-		transition:
-			opacity 220ms var(--ease),
-			background-image 0.3s var(--out);
-		@media (prefers-contrast: more) {
-			background-color: var(--bg-6);
-			backdrop-filter: none;
-			box-shadow:
-				0 0 0 1px var(--t2),
-				var(--plat-shadow);
-		}
-		/* a press lands at once (a card is wider than anything that dips: it
+			transform-origin: 50% 100%;
+			/* its depth cross-fades; a press and the selection let go slowly */
+			transition:
+				opacity 220ms var(--ease),
+				background-image 0.3s var(--out);
+			@media (prefers-contrast: more) {
+				background-color: var(--bg-6);
+				backdrop-filter: none;
+				box-shadow:
+					0 0 0 1px var(--t2),
+					var(--plat-shadow);
+			}
+			/* a press lands at once (a card is wider than anything that dips: it
 		   tints); expanded, its rows take the presses */
-		&:active:not(.xp) {
+			&:active:not(.xp) {
+				background-image: linear-gradient(var(--fill-2), var(--fill-2));
+				transition:
+					opacity 220ms var(--ease),
+					background-image 0s;
+			}
+		}
+		/* the selection, while the keys are in the stacks (the Center holds the
+	   keys itself: its list wears .kb while its selection came by keys): the
+	   face a shade darker (lighter in the dark), no ring or outline. Nothing
+	   travels from card to card: the card the keys reach shades at once, the
+	   one they leave lets go slowly */
+		&:focus-within .tn-nd-card.sel,
+		.tn-ib-list.kb &.center .tn-nd-card.sel {
 			background-image: linear-gradient(var(--fill-2), var(--fill-2));
 			transition:
 				opacity 220ms var(--ease),
 				background-image 0s;
 		}
-	}
-	/* the selection, while the keys are in the stacks (the Center holds the
-	   keys itself: its list wears .kb while its selection came by keys): the
-	   face a shade darker (lighter in the dark), no ring or outline. Nothing
-	   travels from card to card: the card the keys reach shades at once, the
-	   one they leave lets go slowly */
-	&:focus-within .tn-nd-card.sel,
-	.tn-ib-list.kb &.center .tn-nd-card.sel {
-		background-image: linear-gradient(var(--fill-2), var(--fill-2));
-		transition:
-			opacity 220ms var(--ease),
-			background-image 0s;
-	}
 
-	.tn-nd-face {
-		position: relative;
-		display: flex;
-		align-items: flex-start;
-		gap: 12px;
-		padding: 13px 14px;
-		/* out while its card is an edge, back as it unfolds */
-		transition: opacity 220ms var(--ease);
-	}
-	.tn-nd-ic {
-		margin-top: 2px;
-	}
-	/* the stack's count on a folded front card's icon */
-	.tn-nd-count {
-		position: absolute;
-		z-index: 3;
-		left: 36px;
-		top: 9px;
-		min-width: 16px;
-		height: 16px;
-		box-sizing: border-box;
-		padding: 0 4px;
-		border-radius: 8px;
-		background: var(--t2);
-		color: var(--bg-6);
-		font-size: 10px;
-		font-weight: 700;
-		font-variant-numeric: tabular-nums;
-		text-align: center;
-		align-content: center;
-		&[hidden] {
-			display: none;
+		.tn-nd-face {
+			position: relative;
+			display: flex;
+			align-items: flex-start;
+			gap: 12px;
+			padding: 13px 14px;
+			/* out while its card is an edge, back as it unfolds */
+			transition: opacity 220ms var(--ease);
 		}
-	}
-	/* the lines stand 5px apart; the answered line and the eyebrow bring
+		.tn-nd-ic {
+			margin-top: 2px;
+		}
+		/* the stack's count on a folded front card's icon */
+		.tn-nd-count {
+			position: absolute;
+			z-index: 3;
+			left: 36px;
+			top: 9px;
+			min-width: 16px;
+			height: 16px;
+			box-sizing: border-box;
+			padding: 0 4px;
+			border-radius: 8px;
+			background: var(--t2);
+			color: var(--bg-6);
+			font-size: 10px;
+			font-weight: 700;
+			font-variant-numeric: tabular-nums;
+			text-align: center;
+			align-content: center;
+			&[hidden] {
+				display: none;
+			}
+		}
+		/* the lines stand 5px apart; the answered line and the eyebrow bring
 	   their own 5px, so their rows close to nothing */
-	.tn-nd-tx {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-	}
-	/* room for the clock or › beside the first line */
-	.tn-nd-eye,
-	.tn-nd-hd {
-		padding-right: 46px;
-	}
-	/* the eyebrow's row opens once its card waited 2 min, its words fading
+		.tn-nd-tx {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+		}
+		/* room for the clock or › beside the first line */
+		.tn-nd-eye,
+		.tn-nd-hd {
+			padding-right: 46px;
+		}
+		/* the eyebrow's row opens once its card waited 2 min, its words fading
 	   in as they come down */
-	.tn-nd-eye,
-	.tn-nd-done {
-		display: grid;
-		grid-template-rows: 1fr;
-		transition: grid-template-rows 300ms spring(300ms, 0);
-	}
-	.tn-nd-eye[hidden] {
-		display: grid;
-		grid-template-rows: 0fr;
-	}
-	.tn-nd-eyt,
-	.tn-nd-di {
-		min-height: 0;
-		overflow: hidden;
-		padding-bottom: 5px;
-		font-size: 10px;
-		font-weight: 700;
-		white-space: nowrap;
-		transition:
-			padding-bottom 300ms spring(300ms, 0),
-			opacity 240ms var(--ease),
-			transform 300ms var(--out);
-	}
-	.tn-nd-eyt {
-		color: var(--bad-ink);
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		text-box: trim-both cap alphabetic;
-	}
-	.tn-nd-eye[hidden] > .tn-nd-eyt {
-		padding-bottom: 0;
-		opacity: 0;
-		transform: translateY(-4px);
-	}
-	.tn-nd-hd {
-		display: flex;
-		align-items: baseline;
-		gap: 6px;
-		min-width: 0;
-	}
-	.tn-nd-t {
-		min-width: 0;
-		color: var(--t1);
-		font-size: 13px;
-		font-weight: 600;
-		text-box: trim-both cap alphabetic;
-		overflow-x: clip;
-		overflow-y: visible;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	/* folded identical asks: ×N */
-	.tn-nd-fold {
-		flex: none;
-		color: var(--t2);
-		font-size: 11px;
-		font-weight: 600;
-		font-variant-numeric: tabular-nums;
-		&:empty {
-			display: none;
+		.tn-nd-eye,
+		.tn-nd-done {
+			display: grid;
+			grid-template-rows: 1fr;
+			transition: grid-template-rows 300ms spring(300ms, 0);
 		}
-	}
-	.tn-nd-p,
-	.tn-nd-l {
-		min-width: 0;
-		margin-top: 5px;
-		color: var(--t2);
-		font-size: 13px;
-		text-box: trim-both cap alphabetic;
-		overflow-x: clip;
-		overflow-y: visible;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.tn-nd-l:empty {
-		display: none;
-	}
-	/* the clock, top right: the secondary ink, warning from 30 s, error from
-	   2 min, one color fading into the next */
-	.tn-nd-time {
-		position: absolute;
-		top: 13px;
-		right: 14px;
-		color: var(--t2);
-		font-size: 11px;
-		font-variant-numeric: tabular-nums;
-		text-box: trim-both cap alphabetic;
-		transition:
-			color 300ms var(--ease),
-			opacity 0.15s var(--ease);
-	}
-	.tn-nd-card.t-warn .tn-nd-time {
-		color: var(--warn-ink);
-	}
-	.tn-nd-card.t-late .tn-nd-time {
-		color: var(--bad-ink);
-	}
-
-	/* ---------- hover: ×, ›, Options ▾ (the clock gives › its place). They
-	   materialize as the hand arrives (fade and grow from 90%) and ease away
-	   after it */
-	.tn-nd-x,
-	.tn-nd-more,
-	.tn-nd-opt {
-		position: absolute;
-		z-index: 4;
-		border: none;
-		opacity: 0;
-		transform: scale(0.9);
-		cursor: default;
-		pointer-events: none;
-		transition:
-			opacity 0.15s var(--ease),
-			transform 0.15s var(--ease),
-			background-color 0.15s var(--ease),
-			color 0.15s var(--ease);
-	}
-	/* × overhangs the card's corner: a round platter of its own */
-	.tn-nd-x {
-		left: -6px;
-		top: -6px;
-		width: 22px;
-		height: 22px;
-		display: grid;
-		place-items: center;
-		border-radius: 50%;
-		/* the separator style on the platter: over the stage's edge it
-		   still reads as a disc */
-		background-color: var(--fill-2);
-		backdrop-filter: var(--pop-filter);
-		box-shadow: var(--plat-shadow-pill);
-		color: var(--t2);
-		.ico {
-			width: 11px;
-			height: 11px;
-		}
-	}
-	.tn-nd-more {
-		top: 8px;
-		right: 8px;
-		width: 22px;
-		height: 22px;
-		display: grid;
-		place-items: center;
-		border-radius: 50%;
-		background-color: transparent;
-		color: var(--t2);
-		.ico {
-			width: 13px;
-			height: 13px;
-			/* › turns down as its card opens */
-			transition: transform 380ms spring(380ms, 0);
-		}
-	}
-	.tn-nd-opt {
-		right: 10px;
-		bottom: 10px;
-		height: 20px;
-		display: flex;
-		align-items: center;
-		gap: 2px;
-		padding: 0 6px 0 9px;
-		border-radius: 10px;
-		background-color: var(--fill-2);
-		color: var(--t1);
-		font-size: 11px;
-		font-weight: 500;
-		.ico {
-			width: 11px;
-			height: 11px;
-		}
-	}
-	.tn-nd-ol {
-		text-box: trim-both cap alphabetic;
-	}
-	.tn-nd-card:hover,
-	&:focus-within .tn-nd-card.sel,
-	.tn-ib-list.kb &.center .tn-nd-card.sel,
-	.tn-nd-card.xp {
-		.tn-nd-x,
-		.tn-nd-more,
-		.tn-nd-opt {
-			opacity: 1;
-			transform: none;
-			pointer-events: auto;
-			transition:
-				opacity 0.14s var(--out),
-				transform 0.14s var(--out),
-				background-color 0.15s var(--ease),
-				color 0.15s var(--ease);
-			/* their own hover lands at once, their press dips at once */
-			&:hover {
-				transition:
-					opacity 0.14s var(--out),
-					transform 0.3s var(--out),
-					background-color 0s,
-					color 0s;
-			}
-			&:active {
-				transform: scale(0.97);
-				transition:
-					transform 0s,
-					background-color 0s,
-					color 0s;
-			}
-		}
-		.tn-nd-x:hover {
-			background-color: var(--fill-3);
-			color: var(--t1);
-		}
-		.tn-nd-more:hover {
-			background-color: var(--fill-2);
-			color: var(--t1);
-		}
-		.tn-nd-opt:hover {
-			background-color: var(--fill-3);
-		}
-		.tn-nd-time {
-			opacity: 0;
-		}
-	}
-	/* expanded, › points down and Options waits under the rows' answers */
-	.tn-nd-card.xp {
-		.tn-nd-more .ico {
-			transform: rotate(90deg);
-		}
-		.tn-nd-opt {
-			display: none;
-		}
-	}
-	/* ---------- › expanded in place: preview, answer rows, reply field. Its
-	   grid row opens on a spring that does not overshoot, the cards below
-	   moving with the layout; what it holds fades in behind the edge and
-	   stays under it while it closes */
-	.tn-nd-xp {
-		display: grid;
-		grid-template-rows: 1fr;
-		transition:
-			grid-template-rows 380ms spring(380ms, 0),
-			opacity 220ms var(--ease);
-		&[hidden] {
+		.tn-nd-eye[hidden] {
 			display: grid;
 			grid-template-rows: 0fr;
 		}
-	}
-	.tn-nd-xpi {
-		min-height: 0;
-		overflow: hidden;
-		display: flex;
-		flex-direction: column;
-		transition: opacity 240ms var(--ease) 60ms;
-	}
-	.tn-nd-xp[hidden] > .tn-nd-xpi {
-		opacity: 0;
-		transition: opacity 140ms var(--ease);
-	}
-	.tn-nd-pre {
-		display: flex;
-		flex-direction: column;
-		gap: 3px;
-		margin: 0 14px 12px;
-		padding: 9px 10px;
-		border-radius: 8px;
-		background: var(--fill-2);
-		&[hidden] {
-			display: none;
-		}
-	}
-	.tn-nd-pl {
-		color: var(--t2);
-		font: 11px/15px var(--mono);
-		white-space: pre;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.tn-nd-rows {
-		display: flex;
-		flex-direction: column;
-		&:empty {
-			display: none;
-		}
-	}
-	.tn-nd-row {
-		position: relative;
-		height: 36px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 8px;
-		padding: 0 14px;
-		border: none;
-		border-top: 1px solid var(--l2);
-		background-color: transparent;
-		color: var(--t1);
-		font-size: 13px;
-		cursor: default;
-		transition: background-color 0.15s var(--ease);
-		&:first-child {
-			font-weight: 600;
-		}
-		&:last-child {
-			border-radius: 0 0 var(--plat-r) var(--plat-r);
-		}
-		&:hover,
-		&.hl {
-			background-color: var(--fill-2);
-			transition: background-color 0s;
-		}
-		&:active {
-			background-color: var(--fill-3);
-		}
-		/* a question's options read as a list: number, then label */
-		&.numbered {
-			justify-content: flex-start;
-			font-weight: 400;
-		}
-	}
-	.tn-nd-rl {
-		min-width: 0;
-		text-box: trim-both cap alphabetic;
-		overflow-x: clip;
-		overflow-y: visible;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.tn-nd-rn {
-		flex: none;
-		width: 12px;
-		color: var(--t2);
-		font-size: 11px;
-		font-variant-numeric: tabular-nums;
-		text-box: trim-both cap alphabetic;
-	}
-	.tn-nd-rh {
-		position: absolute;
-		right: 14px;
-		color: var(--t2);
-		font-size: 12px;
-		text-box: trim-both cap alphabetic;
-	}
-	.tn-nd-rn[hidden],
-	.tn-nd-rh[hidden] {
-		display: none;
-	}
-	.tn-nd-reply {
-		box-sizing: border-box;
-		height: 28px;
-		margin: 8px 14px 12px;
-		padding: 0 10px;
-		border: none;
-		border-radius: 8px;
-		background: var(--fill-2);
-		box-shadow: inset 0 0 0 1px var(--l2);
-		color: var(--t1);
-		font-size: 12px;
-		&:focus {
-			box-shadow: inset 0 0 0 1.5px var(--accent-ring);
-		}
-		&[hidden] {
-			display: none;
-		}
-	}
-
-	/* ---------- answered: the card stays as it is; a line saying what the
-	   answer did (✓ Allowed once) opens where its eyebrow stood, the clock
-	   goes, its answers dim, until it leaves. The check draws in from its
-	   short stroke; a denial says so in the secondary ink, without one */
-	.tn-nd-done {
-		grid-template-rows: 0fr;
-	}
-	.tn-nd-di {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		padding-bottom: 0;
-		color: var(--ok-ink);
-		font-size: 11px;
-		font-weight: 600;
-		opacity: 0;
-	}
-	.tn-nd-tick {
-		display: grid;
-		clip-path: inset(0 100% 0 0);
-		.ico {
-			width: 11px;
-			height: 11px;
-		}
-	}
-	.tn-nd-dl {
-		text-box: trim-both cap alphabetic;
-	}
-	.tn-nd-card.done {
-		.tn-nd-done {
-			grid-template-rows: 1fr;
-		}
+		.tn-nd-eyt,
 		.tn-nd-di {
+			min-height: 0;
+			overflow: hidden;
 			padding-bottom: 5px;
-			opacity: 1;
-		}
-		.tn-nd-tick {
-			animation: tnNdTick 240ms var(--out) 120ms forwards;
-		}
-		.tn-nd-eye {
-			grid-template-rows: 0fr;
+			font-size: 10px;
+			font-weight: 700;
+			white-space: nowrap;
+			transition:
+				padding-bottom 300ms spring(300ms, 0),
+				opacity 240ms var(--ease),
+				transform 300ms var(--out);
 		}
 		.tn-nd-eyt {
+			color: var(--bad-ink);
+			letter-spacing: 0.06em;
+			text-transform: uppercase;
+			text-box: trim-both cap alphabetic;
+		}
+		.tn-nd-eye[hidden] > .tn-nd-eyt {
 			padding-bottom: 0;
 			opacity: 0;
+			transform: translateY(-4px);
 		}
+		.tn-nd-hd {
+			display: flex;
+			align-items: baseline;
+			gap: 6px;
+			min-width: 0;
+		}
+		.tn-nd-t {
+			min-width: 0;
+			color: var(--t1);
+			font-size: 13px;
+			font-weight: 600;
+			text-box: trim-both cap alphabetic;
+			overflow-x: clip;
+			overflow-y: visible;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		/* folded identical asks: ×N */
+		.tn-nd-fold {
+			flex: none;
+			color: var(--t2);
+			font-size: 11px;
+			font-weight: 600;
+			font-variant-numeric: tabular-nums;
+			&:empty {
+				display: none;
+			}
+		}
+		.tn-nd-p,
+		.tn-nd-l {
+			min-width: 0;
+			margin-top: 5px;
+			color: var(--t2);
+			font-size: 13px;
+			text-box: trim-both cap alphabetic;
+			overflow-x: clip;
+			overflow-y: visible;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		.tn-nd-l:empty {
+			display: none;
+		}
+		/* the clock, top right: the secondary ink, warning from 30 s, error from
+	   2 min, one color fading into the next */
 		.tn-nd-time {
-			opacity: 0;
+			position: absolute;
+			top: 13px;
+			right: 14px;
+			color: var(--t2);
+			font-size: 11px;
+			font-variant-numeric: tabular-nums;
+			text-box: trim-both cap alphabetic;
+			transition:
+				color 300ms var(--ease),
+				opacity 0.15s var(--ease);
 		}
-		.tn-nd-xpi {
-			opacity: 0.45;
-			pointer-events: none;
+		.tn-nd-card.t-warn .tn-nd-time {
+			color: var(--warn-ink);
 		}
+		.tn-nd-card.t-late .tn-nd-time {
+			color: var(--bad-ink);
+		}
+
+		/* ---------- hover: ×, ›, Options ▾ (the clock gives › its place). They
+	   materialize as the hand arrives (fade and grow from 90%) and ease away
+	   after it */
 		.tn-nd-x,
 		.tn-nd-more,
 		.tn-nd-opt {
+			position: absolute;
+			z-index: 4;
+			border: none;
+			opacity: 0;
+			transform: scale(0.9);
+			cursor: default;
+			pointer-events: none;
+			transition:
+				opacity 0.15s var(--ease),
+				transform 0.15s var(--ease),
+				background-color 0.15s var(--ease),
+				color 0.15s var(--ease);
+		}
+		/* × overhangs the card's corner: a round platter of its own */
+		.tn-nd-x {
+			left: -6px;
+			top: -6px;
+			width: 22px;
+			height: 22px;
+			display: grid;
+			place-items: center;
+			border-radius: 50%;
+			/* the separator style on the platter: over the stage's edge it
+		   still reads as a disc */
+			background-color: var(--fill-2);
+			backdrop-filter: var(--pop-filter);
+			box-shadow: var(--plat-shadow-pill);
+			color: var(--t2);
+			.ico {
+				width: 11px;
+				height: 11px;
+			}
+		}
+		.tn-nd-more {
+			top: 8px;
+			right: 8px;
+			width: 22px;
+			height: 22px;
+			display: grid;
+			place-items: center;
+			border-radius: 50%;
+			background-color: transparent;
+			color: var(--t2);
+			.ico {
+				width: 13px;
+				height: 13px;
+				/* › turns down as its card opens */
+				transition: transform 380ms spring(380ms, 0);
+			}
+		}
+		.tn-nd-opt {
+			right: 10px;
+			bottom: 10px;
+			height: 20px;
+			display: flex;
+			align-items: center;
+			gap: 2px;
+			padding: 0 6px 0 9px;
+			border-radius: 10px;
+			background-color: var(--fill-2);
+			color: var(--t1);
+			font-size: 11px;
+			font-weight: 500;
+			.ico {
+				width: 11px;
+				height: 11px;
+			}
+		}
+		.tn-nd-ol {
+			text-box: trim-both cap alphabetic;
+		}
+		.tn-nd-card:hover,
+		&:focus-within .tn-nd-card.sel,
+		.tn-ib-list.kb &.center .tn-nd-card.sel,
+		.tn-nd-card.xp {
+			.tn-nd-x,
+			.tn-nd-more,
+			.tn-nd-opt {
+				opacity: 1;
+				transform: none;
+				pointer-events: auto;
+				transition:
+					opacity 0.14s var(--out),
+					transform 0.14s var(--out),
+					background-color 0.15s var(--ease),
+					color 0.15s var(--ease);
+				/* their own hover lands at once, their press dips at once */
+				&:hover {
+					transition:
+						opacity 0.14s var(--out),
+						transform 0.3s var(--out),
+						background-color 0s,
+						color 0s;
+				}
+				&:active {
+					transform: scale(0.97);
+					transition:
+						transform 0s,
+						background-color 0s,
+						color 0s;
+				}
+			}
+			.tn-nd-x:hover {
+				background-color: var(--fill-3);
+				color: var(--t1);
+			}
+			.tn-nd-more:hover {
+				background-color: var(--fill-2);
+				color: var(--t1);
+			}
+			.tn-nd-opt:hover {
+				background-color: var(--fill-3);
+			}
+			.tn-nd-time {
+				opacity: 0;
+			}
+		}
+		/* expanded, › points down and Options waits under the rows' answers */
+		.tn-nd-card.xp {
+			.tn-nd-more .ico {
+				transform: rotate(90deg);
+			}
+			.tn-nd-opt {
+				display: none;
+			}
+		}
+		/* ---------- › expanded in place: preview, answer rows, reply field. Its
+	   grid row opens on a spring that does not overshoot, the cards below
+	   moving with the layout; what it holds fades in behind the edge and
+	   stays under it while it closes */
+		.tn-nd-xp {
+			display: grid;
+			grid-template-rows: 1fr;
+			transition:
+				grid-template-rows 380ms spring(380ms, 0),
+				opacity 220ms var(--ease);
+			&[hidden] {
+				display: grid;
+				grid-template-rows: 0fr;
+			}
+		}
+		.tn-nd-xpi {
+			min-height: 0;
+			overflow: hidden;
+			display: flex;
+			flex-direction: column;
+			transition: opacity 240ms var(--ease) 60ms;
+		}
+		.tn-nd-xp[hidden] > .tn-nd-xpi {
+			opacity: 0;
+			transition: opacity 140ms var(--ease);
+		}
+		.tn-nd-pre {
+			display: flex;
+			flex-direction: column;
+			gap: 3px;
+			margin: 0 14px 12px;
+			padding: 9px 10px;
+			border-radius: 8px;
+			background: var(--fill-2);
+			&[hidden] {
+				display: none;
+			}
+		}
+		.tn-nd-pl {
+			color: var(--t2);
+			font: 11px/15px var(--mono);
+			white-space: pre;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.tn-nd-rows {
+			display: flex;
+			flex-direction: column;
+			&:empty {
+				display: none;
+			}
+		}
+		.tn-nd-row {
+			position: relative;
+			height: 36px;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 8px;
+			padding: 0 14px;
+			border: none;
+			border-top: 1px solid var(--l2);
+			background-color: transparent;
+			color: var(--t1);
+			font-size: 13px;
+			cursor: default;
+			transition: background-color 0.15s var(--ease);
+			&:first-child {
+				font-weight: 600;
+			}
+			&:last-child {
+				border-radius: 0 0 var(--plat-r) var(--plat-r);
+			}
+			&:hover,
+			&.hl {
+				background-color: var(--fill-2);
+				transition: background-color 0s;
+			}
+			&:active {
+				background-color: var(--fill-3);
+			}
+			/* a question's options read as a list: number, then label */
+			&.numbered {
+				justify-content: flex-start;
+				font-weight: 400;
+			}
+		}
+		.tn-nd-rl {
+			min-width: 0;
+			text-box: trim-both cap alphabetic;
+			overflow-x: clip;
+			overflow-y: visible;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		.tn-nd-rn {
+			flex: none;
+			width: 12px;
+			color: var(--t2);
+			font-size: 11px;
+			font-variant-numeric: tabular-nums;
+			text-box: trim-both cap alphabetic;
+		}
+		.tn-nd-rh {
+			position: absolute;
+			right: 14px;
+			color: var(--t2);
+			font-size: 12px;
+			text-box: trim-both cap alphabetic;
+		}
+		.tn-nd-rn[hidden],
+		.tn-nd-rh[hidden] {
 			display: none;
 		}
-	}
-	.tn-nd-card.denied {
+		.tn-nd-reply {
+			box-sizing: border-box;
+			height: 28px;
+			margin: 8px 14px 12px;
+			padding: 0 10px;
+			border: none;
+			border-radius: 8px;
+			background: var(--fill-2);
+			box-shadow: inset 0 0 0 1px var(--l2);
+			color: var(--t1);
+			font-size: 12px;
+			&:focus {
+				box-shadow: inset 0 0 0 1.5px var(--accent-ring);
+			}
+			&[hidden] {
+				display: none;
+			}
+		}
+
+		/* ---------- answered: the card stays as it is; a line saying what the
+	   answer did (✓ Allowed once) opens where its eyebrow stood, the clock
+	   goes, its answers dim, until it leaves. The check draws in from its
+	   short stroke; a denial says so in the secondary ink, without one */
+		.tn-nd-done {
+			grid-template-rows: 0fr;
+		}
 		.tn-nd-di {
-			color: var(--t2);
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			padding-bottom: 0;
+			color: var(--ok-ink);
+			font-size: 11px;
+			font-weight: 600;
+			opacity: 0;
 		}
 		.tn-nd-tick {
-			display: none;
+			display: grid;
+			clip-path: inset(0 100% 0 0);
+			.ico {
+				width: 11px;
+				height: 11px;
+			}
 		}
-	}
-
-	/* ---------- the stacks past the stage's room */
-	.tn-nd-pill {
-		align-self: flex-end;
-		margin-top: 10px;
-		padding: 0 12px;
-		pointer-events: auto;
-		&[hidden] {
-			display: none;
+		.tn-nd-dl {
+			text-box: trim-both cap alphabetic;
 		}
-	}
+		.tn-nd-card.done {
+			.tn-nd-done {
+				grid-template-rows: 1fr;
+			}
+			.tn-nd-di {
+				padding-bottom: 5px;
+				opacity: 1;
+			}
+			.tn-nd-tick {
+				animation: tnNdTick 240ms var(--out) 120ms forwards;
+			}
+			.tn-nd-eye {
+				grid-template-rows: 0fr;
+			}
+			.tn-nd-eyt {
+				padding-bottom: 0;
+				opacity: 0;
+			}
+			.tn-nd-time {
+				opacity: 0;
+			}
+			.tn-nd-xpi {
+				opacity: 0.45;
+				pointer-events: none;
+			}
+			.tn-nd-x,
+			.tn-nd-more,
+			.tn-nd-opt {
+				display: none;
+			}
+		}
+		.tn-nd-card.denied {
+			.tn-nd-di {
+				color: var(--t2);
+			}
+			.tn-nd-tick {
+				display: none;
+			}
+		}
 
-	/* ---------- what leaves: lifted where it showed (motion.rs) under what
+		/* ---------- the stacks past the stage's room */
+		.tn-nd-pill {
+			align-self: flex-end;
+			margin-top: 10px;
+			padding: 0 12px;
+			pointer-events: auto;
+			&[hidden] {
+				display: none;
+			}
+		}
+
+		/* ---------- what leaves: lifted where it showed (motion.rs) under what
 	   stays, which glides over its place. Put off for later it slides off
 	   to the right; answered, seen or gone it sinks away */
-	.tn-nd-ghosts {
-		position: absolute;
-		z-index: -1;
-		inset: 0;
-		pointer-events: none;
-	}
-	.tn-nd-ghost {
-		transform-origin: 50% 0;
-		pointer-events: none;
-		transition: none;
-		&.closing {
-			animation: tnNdGo var(--leave) var(--ease) both;
+		.tn-nd-ghosts {
+			position: absolute;
+			z-index: -1;
+			inset: 0;
+			pointer-events: none;
 		}
-		&.later.closing {
-			animation: tnNdLater var(--leave) cubic-bezier(0.3, 0.6, 0.4, 1) both;
+		.tn-nd-ghost {
+			transform-origin: 50% 0;
+			pointer-events: none;
+			transition: none;
+			&.closing {
+				animation: tnNdGo var(--leave) var(--ease) both;
+			}
+			&.later.closing {
+				animation: tnNdLater var(--leave) cubic-bezier(0.3, 0.6, 0.4, 1) both;
+			}
 		}
-	}
 	}
 }
 @keyframes tnNdHeadOut {

@@ -166,6 +166,40 @@ fn text_view(text: &str) -> View {
 }
 
 #[test]
+fn a_failed_ack_flush_keeps_the_rest_of_the_read_for_the_next_query() {
+	let (mut session, pipes) = connected::<()>(1);
+	let sf = session.open(SurfaceOptions::flow()).unwrap();
+	session.render(sf, text_view("first")).unwrap();
+	session.render(sf, text_view("second")).unwrap();
+	pipes.borrow_mut().fail.push_back(b"\x1b_tsp;f;".to_vec());
+	let mut batch = event(&json!({"ev":"ack","sf":"s1","s":1}));
+	batch.extend_from_slice(b"x\x1b_tsp;r;{\"r\":\"blobs\",\"have\":[\"a\"]}\x1b\\");
+	pipes.borrow_mut().input.push_back(batch);
+	assert!(matches!(session.blobs(vec!["a".into()]), Err(Error::Io(_))));
+
+	session.send(sf, Vec::new()).unwrap();
+	pipes
+		.borrow_mut()
+		.input
+		.push_back(b"\x1b_tsp;r;{\"r\":\"blobs\",\"have\":[\"b\"]}\x1b\\".to_vec());
+	pipes.borrow_mut().input.push_back(Vec::new());
+	assert_eq!(session.blobs(vec!["b".into()]).unwrap(), ["b"]);
+	assert!(matches!(session.next(Some(Duration::ZERO)).unwrap(), Some(Input::Key(k)) if k.is("x")));
+}
+
+#[test]
+fn a_failed_blob_query_write_does_not_consume_a_reply() {
+	let (mut session, pipes) = connected::<()>(2);
+	pipes.borrow_mut().fail.push_back(b"\x1b_tsp;q;".to_vec());
+	assert!(matches!(session.blobs(vec!["a".into()]), Err(Error::Io(_))));
+	pipes
+		.borrow_mut()
+		.input
+		.push_back(b"\x1b_tsp;r;{\"r\":\"blobs\",\"have\":[\"b\"]}\x1b\\".to_vec());
+	assert_eq!(session.blobs(vec!["b".into()]).unwrap(), ["b"]);
+}
+
+#[test]
 fn a_wake_ends_an_unbounded_wait() {
 	let (mut term, _pipes) = terminal(vec![hello(4), DA1.to_vec()]);
 	term.waker = Some(Waker::new().expect("waker"));
@@ -382,6 +416,19 @@ fn events_route_to_handlers_and_the_rest_reach_the_loop() {
 	assert!(matches!(&got[5], Input::Event(_)), "another surface's event is not routed");
 	assert!(matches!(&got[6], Input::Key(k) if k.is("q")));
 	assert_eq!(got.len(), 7);
+}
+
+#[test]
+fn kitty_repeats_but_not_releases_reach_the_session() {
+	let (mut session, pipes) = connected::<()>(2);
+	pipes
+		.borrow_mut()
+		.input
+		.push_back(b"\x1b[1;5A\x1b[1;5:2A\x1b[1;5:3A\x1b[3~\x1b[3;1:3~a\x1b[97;1:3uq".to_vec());
+	for chord in ["ctrl+up", "ctrl+up", "delete", "a", "q"] {
+		let input = session.next(Some(Duration::ZERO)).expect("next");
+		assert!(matches!(input, Some(Input::Key(k)) if k.is(chord)), "expected {chord}");
+	}
 }
 
 #[test]

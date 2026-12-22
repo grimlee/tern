@@ -1,0 +1,88 @@
+name: Pull request
+
+# PR code (including build scripts and the justfile) runs only on fresh
+# GitHub-hosted machines. No stencil-ci image, shared build caches or outputs
+# consumed by releases. Keep GitHub's fork approval policy on all external
+# contributors: a PR can propose a different workflow, too.
+on: pull_request
+
+permissions:
+   contents: read
+
+concurrency:
+   group: pr-${{ github.event.pull_request.number }}
+   cancel-in-progress: true
+
+defaults:
+   run:
+      shell: bash
+
+jobs:
+   check:
+      name: ${{ matrix.name }}
+      runs-on: ${{ matrix.os }}
+      timeout-minutes: ${{ matrix.minutes }}
+      strategy:
+         fail-fast: false
+         matrix:
+            include:
+               - { name: Formatting, os: ubuntu-24.04, recipe: fmt-check, minutes: 15 }
+               - { name: 'Linux (clippy, tests)', os: ubuntu-24.04, recipe: clippy, minutes: 120 }
+               - { name: macOS (clippy), os: macos-latest, recipe: check-macos, minutes: 60 }
+               - { name: Windows (clippy), os: windows-latest, recipe: check-windows, minutes: 60 }
+      env:
+         CARGO_TERM_COLOR: always
+         CARGO_INCREMENTAL: '0'
+         # The two tern targets alone can take 6 GiB each on a cold build.
+         CARGO_BUILD_JOBS: ${{ matrix.os == 'macos-latest' && '1' || '2' }}
+         NEXTEST_PROFILE: ci
+      steps:
+         - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+           with:
+              persist-credentials: false
+
+         - name: Install Rust
+           run: rustup toolchain install
+
+         - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2
+           with:
+              tool: ${{ matrix.recipe == 'clippy' && 'just,cargo-nextest' || 'just' }}
+              fallback: none
+
+         - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+           if: runner.os != 'Linux'
+           with:
+              python-version: '3.13'
+
+         - name: Install Linux test dependencies
+           if: matrix.recipe == 'clippy'
+           run: |
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends mold mesa-vulkan-drivers libvulkan1 libegl1 libegl-mesa0 libgl1-mesa-dri fonts-dejavu-core jq
+              echo 'COMPILER_PATH=/usr/libexec/mold' >>"$GITHUB_ENV"
+
+         - name: Check
+           env:
+              RECIPE: ${{ matrix.recipe }}
+           run: |
+              # Git Bash does not guarantee a python3.exe for `just assets`.
+              if [[ $RUNNER_OS == Windows ]]; then
+                 python3() { python "$@"; }
+                 export -f python3
+              fi
+              just "$RECIPE"
+
+         - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+           if: matrix.recipe == 'fmt-check'
+           with:
+              bun-version: 1.4.5
+
+         - name: Lint the stylesheets and the TypeScript SDK
+           if: matrix.recipe == 'fmt-check'
+           run: |
+              bun install --frozen-lockfile
+              bun run lint
+
+         - name: Test
+           if: matrix.recipe == 'clippy'
+           run: just test

@@ -1,6 +1,6 @@
 package ui
 
-import "github.com/stencil-hq/tern-sdk/go/tern"
+import "github.com/stencil-hq/tern/sdk/go/tern"
 
 // List is a selectable list of Item children (kind list). Clicks on items
 // send select, double clicks activate, both with the list as the target.
@@ -100,6 +100,8 @@ type Picker struct {
 	Size Size `json:"size,omitzero"`
 	// Layout is the row template.
 	Layout PickerLayout `json:"layout,omitzero"`
+	// Tap sets phone row behavior. Check TermFeaturePickerTap before relying on it.
+	Tap PickerTap `json:"tap,omitzero"`
 	// Anchor places the sheet: AnchorComposer, AtCaret or AtCaretQuery
 	// (default centered).
 	Anchor Anchor `json:"anchor,omitzero"`
@@ -180,6 +182,15 @@ const (
 	SearchHead PickerSearch = "head"
 	SearchList PickerSearch = "list"
 	SearchBar  PickerSearch = "bar"
+)
+
+// PickerTap is what tapping a picker row does on a phone.
+type PickerTap string
+
+// Phone rows select and activate by default.
+const (
+	TapActivate PickerTap = "activate"
+	TapSelect   PickerTap = "select"
 )
 
 // PickerLayout is a picker's row template.

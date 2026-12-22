@@ -1058,6 +1058,9 @@ impl Host {
 	/// window. Geometry no present carried goes out at the end of the frame.
 	pub fn flush_webviews(&mut self) {
 		self.win.webviews.flush();
+		if let Some(wayland) = self.win.wayland() {
+			wayland.web_flushed();
+		}
 	}
 
 	/// Stacks web views in `order`, back to front, above the ones it leaves

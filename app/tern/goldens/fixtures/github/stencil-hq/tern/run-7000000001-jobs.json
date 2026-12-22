@@ -1,0 +1,249 @@
+{
+  "total_count": 3,
+  "jobs": [
+    {
+      "id": 8000000001,
+      "run_id": 7000000001,
+      "workflow_name": "CI",
+      "head_branch": "plugin-icons",
+      "run_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000001",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOWMJ0Pc8AAAAkZZr3xw",
+      "head_sha": "4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09",
+      "url": "https://api.github.com/repos/stencil-hq/tern/actions/jobs/8000000001",
+      "html_url": "https://github.com/stencil-hq/tern/actions/runs/7000000001/job/8000000001",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-09-27T11:41:10Z",
+      "started_at": "2026-09-27T11:41:17Z",
+      "completed_at": "2026-09-27T11:47:31Z",
+      "name": "build",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-09-27T11:41:18Z",
+          "completed_at": "2026-09-27T11:41:20Z"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-09-27T11:41:20Z",
+          "completed_at": "2026-09-27T11:41:24Z"
+        },
+        {
+          "name": "Install Rust",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-09-27T11:41:24Z",
+          "completed_at": "2026-09-27T11:41:39Z"
+        },
+        {
+          "name": "Run cargo build",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-09-27T11:41:39Z",
+          "completed_at": "2026-09-27T11:47:27Z"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-09-27T11:47:27Z",
+          "completed_at": "2026-09-27T11:47:28Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-09-27T11:47:28Z",
+          "completed_at": "2026-09-27T11:47:28Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/stencil-hq/tern/check-runs/8000000001",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1501,
+      "runner_name": "GitHub Actions 1000003101",
+      "runner_group_id": 1,
+      "runner_group_name": "Default"
+    },
+    {
+      "id": 8000000002,
+      "run_id": 7000000001,
+      "workflow_name": "CI",
+      "head_branch": "plugin-icons",
+      "run_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000001",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOWMJ0Pc8AAAAkZZr3xw",
+      "head_sha": "4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09",
+      "url": "https://api.github.com/repos/stencil-hq/tern/actions/jobs/8000000002",
+      "html_url": "https://github.com/stencil-hq/tern/actions/runs/7000000001/job/8000000002",
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-09-27T11:41:10Z",
+      "started_at": "2026-09-27T11:41:18Z",
+      "completed_at": "2026-09-27T11:52:40Z",
+      "name": "test",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-09-27T11:41:19Z",
+          "completed_at": "2026-09-27T11:41:21Z"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-09-27T11:41:21Z",
+          "completed_at": "2026-09-27T11:41:25Z"
+        },
+        {
+          "name": "Install Rust",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-09-27T11:41:25Z",
+          "completed_at": "2026-09-27T11:41:41Z"
+        },
+        {
+          "name": "Run cargo build --tests",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-09-27T11:41:41Z",
+          "completed_at": "2026-09-27T11:49:58Z"
+        },
+        {
+          "name": "Run cargo nextest",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 5,
+          "started_at": "2026-09-27T11:49:58Z",
+          "completed_at": "2026-09-27T11:52:36Z"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-09-27T11:52:36Z",
+          "completed_at": "2026-09-27T11:52:37Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-09-27T11:52:37Z",
+          "completed_at": "2026-09-27T11:52:37Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/stencil-hq/tern/check-runs/8000000002",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1502,
+      "runner_name": "GitHub Actions 1000003102",
+      "runner_group_id": 1,
+      "runner_group_name": "Default"
+    },
+    {
+      "id": 8000000003,
+      "run_id": 7000000001,
+      "workflow_name": "CI",
+      "head_branch": "plugin-icons",
+      "run_url": "https://api.github.com/repos/stencil-hq/tern/actions/runs/7000000001",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOWMJ0Pc8AAAAkZZr3xw",
+      "head_sha": "4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09",
+      "url": "https://api.github.com/repos/stencil-hq/tern/actions/jobs/8000000003",
+      "html_url": "https://github.com/stencil-hq/tern/actions/runs/7000000001/job/8000000003",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-09-27T11:41:10Z",
+      "started_at": "2026-09-27T11:41:17Z",
+      "completed_at": "2026-09-27T11:44:02Z",
+      "name": "lint",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-09-27T11:41:18Z",
+          "completed_at": "2026-09-27T11:41:19Z"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-09-27T11:41:19Z",
+          "completed_at": "2026-09-27T11:41:23Z"
+        },
+        {
+          "name": "Install Rust",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-09-27T11:41:23Z",
+          "completed_at": "2026-09-27T11:41:37Z"
+        },
+        {
+          "name": "Run cargo fmt --check",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-09-27T11:41:37Z",
+          "completed_at": "2026-09-27T11:41:44Z"
+        },
+        {
+          "name": "Run cargo clippy",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-09-27T11:41:44Z",
+          "completed_at": "2026-09-27T11:43:58Z"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-09-27T11:43:58Z",
+          "completed_at": "2026-09-27T11:43:59Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-09-27T11:43:59Z",
+          "completed_at": "2026-09-27T11:43:59Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/stencil-hq/tern/check-runs/8000000003",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1503,
+      "runner_name": "GitHub Actions 1000003103",
+      "runner_group_id": 1,
+      "runner_group_name": "Default"
+    }
+  ]
+}

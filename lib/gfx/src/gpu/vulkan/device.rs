@@ -84,8 +84,11 @@ pub enum Keep {
 	Framebuffer(Arc<Framebuffer>),
 	/// A stopwatch's query pool.
 	Watch(Arc<Watch>),
-	/// A queue-to-queue signal or wait, through completion of this submission.
+	/// A queue-to-queue signal or wait, or the wait on an image never
+	/// presented, through completion of this submission.
 	Semaphore(Arc<Semaphore>),
+	/// A swapchain whose images' semaphores it names.
+	Swapchain(Arc<Swapchain>),
 }
 
 /// A host-visible buffer staging uploads.
@@ -128,11 +131,19 @@ struct Flight {
 	acquired:  Vec<(Arc<Swapchain>, vk::Semaphore)>,
 }
 
-/// Submissions in flight, oldest first, and fences free for the next.
+/// Submissions in flight, oldest first, unproved batches awaiting a
+/// queue/device idle drain, and fences free for the next submission.
 #[derive(Debug, Default)]
 struct Flights {
-	queue:  VecDeque<Flight>,
-	fences: Vec<Arc<vk::Fence>>,
+	queue:     VecDeque<Flight>,
+	/// Batches whose `vkQueueSubmit` outcome was indeterminate and whose
+	/// immediate `vkQueueWaitIdle` failed with a non-loss error. Kept out of
+	/// `queue` so an unsubmitted fence never stalls ordinary retirement.
+	unretired: Vec<Flight>,
+	/// Acquire semaphores of retired swapchains whose signals no submission
+	/// waits on yet ([`Core::orphan`]).
+	orphans:   Vec<vk::Semaphore>,
+	fences:    Vec<Arc<vk::Fence>>,
 }
 
 /// One descriptor pool and how many live descriptor sets belong to it.
@@ -285,17 +296,76 @@ struct Worker {
 	export:     Mutex<Option<Arc<Semaphore>>>,
 }
 
+/// How a `vkQueueSubmit` result affects pending/in-use lifetime accounting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SubmitOutcome {
+	/// `VK_SUCCESS`: accepted by the queue.
+	Accepted,
+	/// `VK_ERROR_DEVICE_LOST`: counts as submitted for pending/in-use
+	/// accounting until a covering wait retires the flight, while still
+	/// reporting loss to the caller.
+	Lost,
+	/// Guaranteed rejected before reaching the queue: host/device OOM leaves
+	/// queue state untouched per spec, so the batch can roll back immediately.
+	Rejected(vk::Result),
+	/// Any other error (such as `VK_ERROR_VALIDATION_FAILED_EXT` or
+	/// `VK_ERROR_UNKNOWN`): neither guaranteed untouched nor guaranteed to
+	/// signal its fence. Drain the queue before releasing the batch so in-use
+	/// resources are not freed early and an unsubmitted fence cannot hang later
+	/// waits.
+	Indeterminate(vk::Result),
+}
+
+const fn classify_submit(result: Result<(), vk::Result>) -> SubmitOutcome {
+	match result {
+		Ok(()) => SubmitOutcome::Accepted,
+		Err(vk::Result::ERROR_DEVICE_LOST) => SubmitOutcome::Lost,
+		Err(e @ (vk::Result::ERROR_OUT_OF_HOST_MEMORY | vk::Result::ERROR_OUT_OF_DEVICE_MEMORY)) => {
+			SubmitOutcome::Rejected(e)
+		},
+		Err(e) => SubmitOutcome::Indeterminate(e),
+	}
+}
+
+/// Test-only scripted Vulkan faults for deterministic retirement tests.
+#[cfg(test)]
+#[derive(Debug, Default)]
+struct TestFaults {
+	/// Next `vkQueueSubmit` override: `(call_real_submit, result)`.
+	/// When `call_real_submit` is `true`, the real submit runs first and its
+	/// `Ok(())` is replaced by `result`. When `false`, the real submit is
+	/// skipped so the fence genuinely never enters the driver.
+	submits:            VecDeque<(bool, Result<(), vk::Result>)>,
+	/// When `true`, every `vkGetFenceStatus` call reports `VK_NOT_READY`.
+	hold_polls:         bool,
+	/// Scripted `vkGetFenceStatus` overrides consumed in FIFO order.
+	fence_status:       VecDeque<Result<bool, vk::Result>>,
+	/// Next `vkWaitForFences` overrides: `(wait_real_first, result)`.
+	/// When `wait_real_first` is `true`, the real fence wait finishes first so
+	/// Lavapipe and validation observe completion before returning a scripted
+	/// result.
+	waits:              VecDeque<(bool, Result<(), vk::Result>)>,
+	/// Fence handle lists passed to each `vkWaitForFences` call.
+	wait_calls:         Vec<Vec<vk::Fence>>,
+	/// Scripted `vkQueueWaitIdle` overrides consumed in FIFO order.
+	queue_idle_results: VecDeque<Result<(), vk::Result>>,
+	/// Count of `vkQueueWaitIdle` calls made for drain/recovery paths.
+	queue_idles:        usize,
+}
+
 /// One submission lane. Uploads, stream reuse, and flight retirement all use
 /// this lane's own prefix, even on a device with only one hardware queue.
 pub struct Core {
-	shared:    Arc<Shared>,
-	queue:     Arc<Mutex<vk::Queue>>,
-	worker:    Option<Worker>,
-	flights:   Mutex<Flights>,
-	recorders: Mutex<Vec<Recorder>>,
-	uploads:   Mutex<Uploads>,
-	submitted: AtomicU64,
-	completed: AtomicU64,
+	shared:      Arc<Shared>,
+	queue:       Arc<Mutex<vk::Queue>>,
+	worker:      Option<Worker>,
+	flights:     Mutex<Flights>,
+	recorders:   Mutex<Vec<Recorder>>,
+	uploads:     Mutex<Uploads>,
+	submitted:   AtomicU64,
+	completed:   AtomicU64,
+	#[cfg(test)]
+	test_faults: Mutex<TestFaults>,
 }
 
 impl std::ops::Deref for Core {
@@ -404,6 +474,8 @@ impl Core {
 			uploads: Mutex::default(),
 			submitted: AtomicU64::new(0),
 			completed: AtomicU64::new(0),
+			#[cfg(test)]
+			test_faults: Mutex::default(),
 		})
 	}
 
@@ -642,24 +714,188 @@ impl Core {
 		Ok(pass)
 	}
 
+	/// Calls `vkQueueSubmit`, with test fault injection where configured.
+	///
+	/// # Safety
+	/// Same preconditions as `vkQueueSubmit`: every command buffer and resource
+	/// named in `submits` must stay valid until `fence` is retired, and `queue`
+	/// must be externally synchronized.
+	unsafe fn submit_queue(
+		&self,
+		queue: vk::Queue,
+		submits: &[vk::SubmitInfo<'_>],
+		fence: vk::Fence,
+	) -> Result<(), vk::Result> {
+		#[cfg(test)]
+		{
+			let scripted = self.test_faults.lock().submits.pop_front();
+			if let Some((call_real, override_res)) = scripted {
+				if call_real {
+					// SAFETY: caller upholds `vkQueueSubmit` preconditions.
+					return unsafe { self.raw.queue_submit(queue, submits, fence) }.and(override_res);
+				}
+				return override_res;
+			}
+		}
+		// SAFETY: caller upholds `vkQueueSubmit` preconditions.
+		unsafe { self.raw.queue_submit(queue, submits, fence) }
+	}
+
+	/// Calls `vkGetFenceStatus`, with test overrides where configured.
+	///
+	/// # Safety
+	/// `fence` must be a live fence of this device.
+	unsafe fn fence_status(&self, fence: vk::Fence) -> Result<bool, vk::Result> {
+		#[cfg(test)]
+		{
+			let mut faults = self.test_faults.lock();
+			if let Some(result) = faults.fence_status.pop_front() {
+				return result;
+			}
+			if faults.hold_polls {
+				return Ok(false);
+			}
+		}
+		// SAFETY: caller guarantees `fence` is live on this device.
+		unsafe { self.raw.get_fence_status(fence) }
+	}
+
+	/// Calls `vkWaitForFences(..., true, timeout)`, with test overrides where
+	/// configured.
+	///
+	/// # Safety
+	/// Every fence in `fences` must stay live and un-reset for the duration of
+	/// the call.
+	unsafe fn wait_fences(&self, fences: &[vk::Fence], timeout: u64) -> Result<(), vk::Result> {
+		#[cfg(test)]
+		{
+			let scripted = {
+				let mut faults = self.test_faults.lock();
+				faults.wait_calls.push(fences.to_vec());
+				faults.waits.pop_front()
+			};
+			if let Some((wait_real, result)) = scripted {
+				if wait_real {
+					// SAFETY: caller keeps every fence in `fences` live.
+					let _ = unsafe { self.raw.wait_for_fences(fences, true, u64::MAX) };
+				}
+				return result;
+			}
+		}
+		// SAFETY: caller keeps every fence in `fences` live and un-reset.
+		unsafe { self.raw.wait_for_fences(fences, true, timeout) }
+	}
+
+	/// Calls `vkQueueWaitIdle` for indeterminate-submit or shutdown drain.
+	///
+	/// # Safety
+	/// `queue` must be externally synchronized by the caller.
+	unsafe fn wait_queue_idle(&self, queue: vk::Queue) -> Result<(), vk::Result> {
+		#[cfg(test)]
+		{
+			let scripted = {
+				let mut faults = self.test_faults.lock();
+				faults.queue_idles += 1;
+				faults.queue_idle_results.pop_front()
+			};
+			if let Some(result) = scripted {
+				return result;
+			}
+		}
+		// SAFETY: caller holds the queue lock.
+		unsafe { self.raw.queue_wait_idle(queue) }
+	}
+
+	/// Blocks until every queue of the device is idle, for a lane whose own
+	/// queue cannot be drained.
+	fn device_idle(&self) -> Result<(), vk::Result> {
+		let foreground = self
+			.worker
+			.as_ref()
+			.map_or(&self.queue, |worker| &worker.foreground.queue);
+		let _foreground = foreground.lock();
+		let _background = self.background_queue.as_ref().map(|queue| queue.lock());
+		// SAFETY: the device's only two queues are both locked, so no lane
+		// uses either during the wait.
+		unsafe { self.raw.device_wait_idle() }
+	}
+
+	/// Records an error from draining a queue after an indeterminate submit.
+	fn report_queue_idle_error(&self, error: vk::Result) {
+		let err = self.error("waiting for the queue", error);
+		if error != vk::Result::ERROR_DEVICE_LOST {
+			self.faults.raise(err);
+		}
+	}
+
+	/// Frees every queued and unretired flight after a queue or device idle
+	/// has established completion; no lock is held while they are dropped.
+	fn land_all(&self) {
+		let mut done = Vec::new();
+		{
+			let mut flights = self.flights.lock();
+			while let Some(flight) = flights.queue.pop_front() {
+				if self.lost() {
+					self.failures.fetch_add(1, Ordering::Relaxed);
+				}
+				flights.fences.push(Arc::clone(&flight.fence));
+				done.push(flight);
+			}
+			if let Some(last) = done.last() {
+				self.completed.fetch_max(last.serial, Ordering::AcqRel);
+			}
+			let unretired = std::mem::take(&mut flights.unretired);
+			for flight in unretired {
+				flights.fences.push(Arc::clone(&flight.fence));
+				done.push(flight);
+			}
+		}
+		self.land(done);
+	}
+
 	/// Polls the fences of submissions in flight and frees what those that
-	/// ran held. Never blocks on the GPU.
+	/// ran held. Never blocks on the GPU, and device loss alone retires
+	/// nothing: only a signaled fence does.
 	pub fn poll(&self) {
 		let mut done = Vec::new();
 		{
 			let mut flights = self.flights.lock();
 			while let Some(flight) = flights.queue.front() {
-				let ran = self.lost() || {
-					// SAFETY: the fence is the device's and was submitted.
-					match unsafe { self.raw.get_fence_status(*flight.fence) } {
-						Ok(signaled) => signaled,
-						Err(e) => {
-							let _ = self.error("polling a fence", e);
-							self.lost()
-						},
-					}
+				// SAFETY: the fence is the device's and was submitted.
+				let ran = match unsafe { self.fence_status(*flight.fence) } {
+					Ok(signaled) => signaled,
+					Err(e) => {
+						let _ = self.error("polling a fence", e);
+						false
+					},
 				};
 				if !ran {
+					break;
+				}
+				let Some(flight) = flights.queue.pop_front() else {
+					break;
+				};
+				if self.lost() {
+					self.failures.fetch_add(1, Ordering::Relaxed);
+				}
+				flights.fences.push(Arc::clone(&flight.fence));
+				done.push(flight);
+			}
+			if let Some(last) = done.last() {
+				self.completed.fetch_max(last.serial, Ordering::AcqRel);
+			}
+		}
+		self.land(done);
+	}
+
+	/// Frees the flights through `serial` whose fences a wait has retired;
+	/// no lock is held while they are dropped.
+	fn land_through(&self, serial: u64) {
+		let mut done = Vec::new();
+		{
+			let mut flights = self.flights.lock();
+			while let Some(flight) = flights.queue.front() {
+				if flight.serial > serial {
 					break;
 				}
 				let Some(flight) = flights.queue.pop_front() else {
@@ -705,30 +941,105 @@ impl Core {
 		}
 	}
 
-	/// Blocks until the GPU ran submission `serial` and all before it, or
-	/// the device is lost.
-	pub fn wait_for(&self, serial: u64) {
+	/// Blocks until the GPU ran submission `serial` and all before it.
+	///
+	/// On a healthy device, waits on a single target fence without allocating.
+	/// On a lost device, explicitly waits on every unretired fence in the
+	/// prefix through `serial` so a `VK_ERROR_DEVICE_LOST` return retires only
+	/// the flights covered by that wait. A timeout alone retires nothing, and a
+	/// non-loss wait error returns without spinning or retiring unproved work.
+	pub fn wait_for(&self, serial: u64) -> Result<(), Error> {
+		let mut waited_target = false;
 		loop {
 			self.poll();
-			if self.lost() || self.completed() >= serial {
-				return;
+			if self.completed() >= serial {
+				return Ok(());
 			}
-			let fence = self
-				.flights
-				.lock()
-				.queue
-				.iter()
-				.find(|flight| flight.serial == serial)
-				.map(|flight| Arc::clone(&flight.fence));
-			let Some(fence) = fence else {
-				return;
+			if !self.lost() {
+				let target = {
+					let flights = self.flights.lock();
+					let flight = if waited_target {
+						flights
+							.queue
+							.front()
+							.filter(|flight| flight.serial <= serial)
+					} else {
+						flights
+							.queue
+							.iter()
+							.rev()
+							.find(|flight| flight.serial <= serial)
+					};
+					flight.map(|flight| {
+						let covers_prefix = flights
+							.queue
+							.front()
+							.is_some_and(|front| front.serial == flight.serial);
+						(flight.serial, Arc::clone(&flight.fence), covers_prefix)
+					})
+				};
+				let Some((target_serial, fence, covers_prefix)) = target else {
+					return Ok(());
+				};
+				// SAFETY: `fence` pins the handle against a concurrent reset.
+				match unsafe { self.wait_fences(&[*fence], WAIT_STEP_NS) } {
+					Ok(()) => {
+						if covers_prefix {
+							self.land_through(target_serial);
+							if target_serial >= serial {
+								return Ok(());
+							}
+						} else {
+							waited_target = true;
+						}
+					},
+					Err(vk::Result::TIMEOUT) => {},
+					Err(vk::Result::ERROR_DEVICE_LOST) => {
+						let _ = self.error("waiting for a fence", vk::Result::ERROR_DEVICE_LOST);
+						if covers_prefix {
+							self.land_through(target_serial);
+							return Ok(());
+						}
+						// Earlier flights in the prefix were not passed to this
+						// wait; loop into the lost path to cover them explicitly.
+					},
+					Err(e) => return Err(self.error("waiting for a fence", e)),
+				}
+				continue;
+			}
+			let (covered, fences): (u64, Vec<Arc<vk::Fence>>) = {
+				let flights = self.flights.lock();
+				let mut covered = 0;
+				let fences: Vec<_> = flights
+					.queue
+					.iter()
+					.take_while(|flight| flight.serial <= serial)
+					.map(|flight| {
+						covered = flight.serial;
+						Arc::clone(&flight.fence)
+					})
+					.collect();
+				if fences.is_empty() {
+					return Ok(());
+				}
+				(covered, fences)
 			};
-			// SAFETY: the reference pins the fence against a concurrent reset.
-			match unsafe { self.raw.wait_for_fences(&[*fence], true, WAIT_STEP_NS) } {
-				Ok(()) | Err(vk::Result::TIMEOUT) => {},
-				Err(e) => {
-					let _ = self.error("waiting for a fence", e);
+			let raw: Vec<vk::Fence> = fences.iter().map(|fence| **fence).collect();
+			// SAFETY: `fences` pins every handle against a concurrent reset.
+			match unsafe { self.wait_fences(&raw, WAIT_STEP_NS) } {
+				Ok(()) => {
+					self.land_through(covered);
+					if covered >= serial {
+						return Ok(());
+					}
 				},
+				Err(vk::Result::TIMEOUT) => {},
+				Err(vk::Result::ERROR_DEVICE_LOST) => {
+					let _ = self.error("waiting for a fence", vk::Result::ERROR_DEVICE_LOST);
+					self.land_through(covered);
+					return Ok(());
+				},
+				Err(e) => return Err(self.error("waiting for a fence", e)),
 			}
 		}
 	}
@@ -843,8 +1154,15 @@ impl Core {
 			self.faults.raise(error);
 		}
 		let mut export = worker.export.lock();
-		self.wait_for(self.submitted());
+		let waited = match self.wait_for(self.submitted()) {
+			Ok(()) => true,
+			Err(error) => {
+				self.faults.raise(error);
+				false
+			},
+		};
 		if let Some(done) = export.take()
+			&& waited
 			&& !self.lost()
 		{
 			worker.foreground.uploads.lock().ready.push(done);
@@ -914,9 +1232,6 @@ impl Core {
 		}
 		let queue = self.queue.lock();
 		let serial = self.submitted() + 1;
-		for (watch, query) in &stamps {
-			watch.stamped(*query, serial);
-		}
 		let fence = match self.fence() {
 			Ok(fence) => fence,
 			Err(error) => {
@@ -951,29 +1266,83 @@ impl Core {
 			.signal_semaphores(&signals);
 		// SAFETY: every buffer finished recording and names live objects
 		// (`keep` holds them); the queue is used under its lock.
-		if let Err(e) = unsafe { self.raw.queue_submit(*queue, &[info], *fence) } {
-			self.flights.lock().fences.push(fence);
-			drop(queue);
-			drop(uploads);
-			self.give_back(all, staging);
-			return Err(self.error("submitting", e));
+		let outcome = classify_submit(unsafe { self.submit_queue(*queue, &[info], *fence) });
+		match outcome {
+			SubmitOutcome::Rejected(e) => {
+				self.flights.lock().fences.push(fence);
+				drop(queue);
+				drop(uploads);
+				self.give_back(all, staging);
+				return Err(self.error("submitting", e));
+			},
+			SubmitOutcome::Indeterminate(e) => {
+				// Indeterminate dispatch may have consumed the acquire
+				// semaphore and signaled the present semaphore; take ownership
+				// so `Drawable::drop` never puts it back in `held`, and mark
+				// the swapchain outdated so the next acquire replaces it. An
+				// idle queue doesn't tell whether the acquire still signals
+				// its semaphore, so it is leaked: never waited on again,
+				// reused or destroyed.
+				let presented = present.and_then(Drawable::into_parts);
+				if let Some(image) = &presented {
+					image.swapchain.invalidate();
+				}
+				// SAFETY: the queue is used under its lock.
+				let idle = unsafe { self.wait_queue_idle(*queue) };
+				if matches!(idle, Ok(()) | Err(vk::Result::ERROR_DEVICE_LOST)) {
+					uploads.ready.clear();
+					self.flights.lock().fences.push(fence);
+					drop(queue);
+					drop(uploads);
+					drop(presented);
+					self.give_back(all, staging);
+				} else {
+					keep.extend(uploads.ready.drain(..).map(Keep::Semaphore));
+					if let Some(signal) = signal {
+						keep.push(Keep::Semaphore(Arc::clone(signal)));
+					}
+					if let Some(image) = presented {
+						keep.push(Keep::Texture(image.texture));
+						keep.push(Keep::Swapchain(image.swapchain));
+					}
+					self.flights.lock().unretired.push(Flight {
+						serial: 0,
+						fence,
+						recorders: all,
+						keep,
+						staging,
+						acquired: Vec::new(),
+					});
+					drop(queue);
+					drop(uploads);
+				}
+				if let Err(wait_err) = idle {
+					self.report_queue_idle_error(wait_err);
+				}
+				return Err(self.error("submitting", e));
+			},
+			SubmitOutcome::Accepted | SubmitOutcome::Lost => {},
+		}
+		for (watch, query) in &stamps {
+			watch.stamped(*query, serial);
 		}
 		keep.extend(uploads.ready.drain(..).map(Keep::Semaphore));
 		if let Some(signal) = signal {
 			keep.push(Keep::Semaphore(Arc::clone(signal)));
 		}
-		// Accepted: the submission waits on the acquire semaphore, the present
-		// below hands the image back.
-		let present = present.and_then(Drawable::into_parts);
-		if fresh && let Some(image) = &present {
+		// Accepted (or lost, which counts as submitted for pending/in-use
+		// accounting): the submission owns the acquire semaphore until its
+		// flight retires.
+		let presented = present.and_then(Drawable::into_parts);
+		if fresh && let Some(image) = &presented {
 			image.swapchain.used(image.index);
 		}
-		let acquired = present
+		let acquired = presented
 			.as_ref()
 			.map(|image| (Arc::clone(&image.swapchain), image.acquire))
 			.into_iter()
 			.collect();
-		if let Some(image) = &present {
+		if let Some(image) = &presented {
 			keep.push(Keep::Texture(image.texture.clone()));
 		}
 		self.flights.lock().queue.push_back(Flight {
@@ -987,10 +1356,15 @@ impl Core {
 		self.submitted.store(serial, Ordering::Release);
 		// Others may upload while the present waits for the display.
 		drop(uploads);
-		if let Some(image) = present {
+		// A lost submit may not have signaled its present semaphore.
+		let lost = matches!(outcome, SubmitOutcome::Lost);
+		if !lost && let Some(image) = presented {
 			image.swapchain.present(self, *queue, image.index);
 		}
 		drop(queue);
+		if lost {
+			return Err(self.error("submitting", vk::Result::ERROR_DEVICE_LOST));
+		}
 		self.poll();
 		Ok(serial)
 	}
@@ -1008,13 +1382,17 @@ impl Core {
 	/// submitted, then frees what that held.
 	pub fn wait_idle(&self) {
 		if self.lost() {
-			self.poll();
+			if let Err(error) = self.wait_for(self.submitted()) {
+				self.faults.raise(error);
+			}
 			return;
 		}
 		let serial = self
 			.submit(Vec::new(), Vec::new(), Vec::new(), None)
 			.unwrap_or_else(|_| self.submitted());
-		self.wait_for(serial);
+		if let Err(error) = self.wait_for(serial) {
+			self.faults.raise(error);
+		}
 	}
 
 	/// Blocks the queue until it is idle, for destroying what presentation
@@ -1031,43 +1409,103 @@ impl Core {
 		}
 	}
 
-	/// Submits `wait` with no work, so the acquire semaphores of images
-	/// never presented are waited on and free; leaked once the device is
-	/// lost (the wait would never come).
-	pub fn consume(&self, swapchain: &Arc<Swapchain>, semaphores: Vec<vk::Semaphore>) {
-		if semaphores.is_empty() || self.lost() {
+	/// Retires `swapchain`, replaced or without a window: takes the acquire
+	/// semaphores of its images never presented, and submits a wait on them.
+	pub fn consume(&self, swapchain: &Arc<Swapchain>) {
+		let held = swapchain.take_held();
+		let pin = (!held.is_empty()).then(|| Keep::Swapchain(Arc::clone(swapchain)));
+		self.orphan(held);
+		self.wait_orphans(pin);
+	}
+
+	/// Takes acquire semaphores whose signals nothing waits on, from a
+	/// swapchain that goes: destroying one is valid only after a wait on it
+	/// ran. The next [`Self::consume`] or the shutdown submits that wait.
+	pub fn orphan(&self, semaphores: impl IntoIterator<Item = vk::Semaphore>) {
+		self.flights.lock().orphans.extend(semaphores);
+	}
+
+	/// Submits a wait with no work on the orphaned semaphores, which holds
+	/// `pin` and destroys them once it ran. They stay orphaned when the queue
+	/// rejects it, and are leaked once the device is lost (the signals may
+	/// never come).
+	fn wait_orphans(&self, pin: Option<Keep>) {
+		if self.lost() {
+			return;
+		}
+		let orphans = std::mem::take(&mut self.flights.lock().orphans);
+		if orphans.is_empty() {
 			return;
 		}
 		let Ok(fence) = self.fence() else {
+			self.orphan(orphans);
 			return;
 		};
 		let queue = self.queue.lock();
-		let stages = vec![vk::PipelineStageFlags::ALL_COMMANDS; semaphores.len()];
+		let stages = vec![vk::PipelineStageFlags::ALL_COMMANDS; orphans.len()];
 		let info = vk::SubmitInfo::default()
-			.wait_semaphores(&semaphores)
+			.wait_semaphores(&orphans)
 			.wait_dst_stage_mask(&stages);
 		let serial = self.submitted() + 1;
 		// SAFETY: the semaphores have pending signals from acquires; the queue
 		// is used under its lock.
-		if let Err(e) = unsafe { self.raw.queue_submit(*queue, &[info], *fence) } {
-			self.flights.lock().fences.push(fence);
-			drop(queue);
-			let _ = self.error("submitting acquire waits", e);
-			return;
+		let outcome = classify_submit(unsafe { self.submit_queue(*queue, &[info], *fence) });
+		match outcome {
+			SubmitOutcome::Accepted | SubmitOutcome::Lost => {
+				let keep = orphans
+					.into_iter()
+					.map(|raw| {
+						Keep::Semaphore(Arc::new(Semaphore { raw, shared: Arc::clone(&self.shared) }))
+					})
+					.chain(pin)
+					.collect();
+				self.flights.lock().queue.push_back(Flight {
+					serial,
+					fence,
+					recorders: Vec::new(),
+					keep,
+					staging: Vec::new(),
+					acquired: Vec::new(),
+				});
+				self.submitted.store(serial, Ordering::Release);
+				drop(queue);
+				if matches!(outcome, SubmitOutcome::Lost) {
+					let _ = self.error("submitting acquire waits", vk::Result::ERROR_DEVICE_LOST);
+				}
+			},
+			SubmitOutcome::Rejected(e) => {
+				{
+					let mut flights = self.flights.lock();
+					flights.fences.push(fence);
+					flights.orphans.extend(orphans);
+				}
+				drop(queue);
+				let _ = self.error("submitting acquire waits", e);
+			},
+			SubmitOutcome::Indeterminate(e) => {
+				// Whether the wait ran is unknown, so the semaphores can be
+				// neither waited on again nor destroyed: they are leaked.
+				// SAFETY: the queue is used under its lock.
+				let idle = unsafe { self.wait_queue_idle(*queue) };
+				if matches!(idle, Ok(()) | Err(vk::Result::ERROR_DEVICE_LOST)) {
+					self.flights.lock().fences.push(fence);
+				} else {
+					self.flights.lock().unretired.push(Flight {
+						serial: 0,
+						fence,
+						recorders: Vec::new(),
+						keep: pin.into_iter().collect(),
+						staging: Vec::new(),
+						acquired: Vec::new(),
+					});
+				}
+				drop(queue);
+				if let Err(wait_err) = idle {
+					self.report_queue_idle_error(wait_err);
+				}
+				let _ = self.error("submitting acquire waits", e);
+			},
 		}
-		let acquired = semaphores
-			.into_iter()
-			.map(|semaphore| (Arc::clone(swapchain), semaphore))
-			.collect();
-		self.flights.lock().queue.push_back(Flight {
-			serial,
-			fence,
-			recorders: Vec::new(),
-			keep: Vec::new(),
-			staging: Vec::new(),
-			acquired,
-		});
-		self.submitted.store(serial, Ordering::Release);
 	}
 
 	/// A staging chunk of at least `size` bytes.
@@ -1260,12 +1698,11 @@ impl Drop for Core {
 			for fence in &flights.fences {
 				raw.destroy_fence(**fence, None);
 			}
-			for flight in flights.queue {
-				raw.destroy_fence(*flight.fence, None);
-				for recorder in flight.recorders {
-					raw.destroy_command_pool(recorder.pool, None);
-				}
-			}
+			// Any remaining `flights.queue` or `flights.unretired` entries
+			// could not be proved retired even by `shutdown`'s queue/device
+			// idle fallback; do not destroy their fences or pools here.
+			drop(flights.queue);
+			drop(flights.unretired);
 			let uploads = std::mem::take(self.uploads.get_mut());
 			for chunk in uploads
 				.used
@@ -1340,6 +1777,44 @@ impl Core {
 		// A loss reported concurrently with wait_for can end the wait
 		// before its final poll. Retire those flights and their references.
 		self.poll();
+		self.wait_orphans(None);
+		let has_pending = {
+			let flights = self.flights.lock();
+			!flights.queue.is_empty() || !flights.unretired.is_empty()
+		};
+		if has_pending {
+			let queue_idle = {
+				let queue = self.queue.lock();
+				// SAFETY: the queue is used under its lock.
+				unsafe { self.wait_queue_idle(*queue) }
+			};
+			let drained = match queue_idle {
+				Ok(()) => true,
+				Err(vk::Result::ERROR_DEVICE_LOST) => {
+					let _ = self.error("waiting for the queue", vk::Result::ERROR_DEVICE_LOST);
+					true
+				},
+				Err(e) => {
+					self.report_queue_idle_error(e);
+					match self.device_idle() {
+						Ok(()) => true,
+						Err(vk::Result::ERROR_DEVICE_LOST) => {
+							let _ = self.error("waiting for the device", vk::Result::ERROR_DEVICE_LOST);
+							true
+						},
+						Err(dev_err) => {
+							self
+								.faults
+								.raise(self.error("waiting for the device", dev_err));
+							false
+						},
+					}
+				},
+			};
+			if drained {
+				self.land_all();
+			}
+		}
 		let mut uploads = self.uploads.lock();
 		uploads.open = None;
 		uploads.keep.clear();
@@ -1813,6 +2288,735 @@ mod tests {
 		worker.finish_background();
 		drop(worker);
 		assert_eq!(primary.read_texture(&result, [0, 0, 2, 1]).unwrap(), tail);
+	}
+
+	#[test]
+	fn lost_submit_keeps_work_until_a_wait_retires_it() {
+		use std::sync::{Arc, atomic::Ordering};
+
+		use super::{super::instance, Device, Keep};
+		use crate::gpu::{
+			Format, TextureDesc, TextureWrite, Uses, backend::Device as _, types::InstanceDesc,
+		};
+
+		let desc = InstanceDesc { validate: true, ..InstanceDesc::default() };
+		let Some(adapter) = instance::adapters(desc).into_iter().next() else {
+			return; // No headless Vulkan driver installed.
+		};
+		let primary = Device::open(&adapter, Default::default()).unwrap();
+		let desc = TextureDesc::new(
+			"lost readback",
+			Format::Rgba8,
+			[1, 1],
+			Uses::SAMPLED | Uses::COPY_SRC | Uses::COPY_DST,
+		);
+		let texture = primary.texture(&desc).unwrap();
+		let write = TextureWrite { at: [0, 0], size: [1, 1], layer: 0, mip: 0, stride: 4 };
+		primary
+			.write_texture(&texture, &write, &[10, 20, 30, 40])
+			.unwrap();
+		// Flush texture creation and initial upload separately so the fault hits
+		// only the readback copy submission.
+		primary.wait();
+		let core = primary.core();
+		core.test_faults.lock().wait_calls.clear();
+		assert!(core.flights.lock().queue.is_empty());
+		let prior = core.submitted();
+
+		core
+			.test_faults
+			.lock()
+			.submits
+			.push_back((true, Err(vk::Result::ERROR_DEVICE_LOST)));
+		assert!(primary.read_texture(&texture, [0, 0, 1, 1]).is_err());
+		assert!(core.lost());
+		assert_eq!(core.submitted(), prior + 1);
+
+		let (lost_fence, weak_readback) = {
+			let flights = core.flights.lock();
+			assert_eq!(flights.queue.len(), 1, "the lost submission may still be pending");
+			let flight = flights.queue.front().unwrap();
+			assert_eq!(flight.serial, prior + 1);
+			assert!(
+				!flights.fences.iter().any(|fence| **fence == *flight.fence),
+				"its fence must not be recycled before retirement"
+			);
+			assert!(
+				flight
+					.keep
+					.iter()
+					.any(|keep| matches!(keep, Keep::Texture(t) if t.0.image == texture.0.image)),
+				"the source texture must stay owned by the pending submission"
+			);
+			let buffers: Vec<_> = flight
+				.keep
+				.iter()
+				.filter_map(|keep| match keep {
+					Keep::Buffer(buf) => Some(buf),
+					_ => None,
+				})
+				.collect();
+			assert_eq!(buffers.len(), 1, "only the readback destination buffer should be kept");
+			assert!(!flight.recorders.is_empty(), "its command pool must stay pending");
+			(*flight.fence, Arc::downgrade(&buffers[0].0))
+		};
+		assert_eq!(weak_readback.strong_count(), 1, "the flight is the sole buffer owner");
+
+		// Keep the fence deterministically unsignaled so poll() and a timed-out
+		// wait are exercised even on a fast software driver.
+		{
+			let mut faults = core.test_faults.lock();
+			faults.hold_polls = true;
+			faults.waits.push_back((false, Err(vk::Result::TIMEOUT)));
+			faults
+				.waits
+				.push_back((true, Err(vk::Result::ERROR_DEVICE_LOST)));
+		}
+		core.poll();
+		assert_eq!(core.flights.lock().queue.len(), 1, "poll() must not retire on lost flag");
+		assert_eq!(weak_readback.strong_count(), 1, "readback buffer stays alive across poll()");
+		assert_eq!(core.completed(), prior);
+
+		core.wait_for(prior + 1).unwrap();
+		assert!(core.flights.lock().queue.is_empty());
+		assert_eq!(core.completed(), prior + 1);
+		assert_eq!(weak_readback.strong_count(), 0, "readback buffer drops on retirement");
+		assert_eq!(core.failures.load(Ordering::Relaxed), 1);
+		assert_eq!(
+			core.test_faults.lock().wait_calls,
+			vec![vec![lost_fence], vec![lost_fence]],
+			"timeout retires nothing; covering DEVICE_LOST wait retires the flight"
+		);
+		// A repeated wait does not double-retire or re-count the flight.
+		core.wait_for(prior + 1).unwrap();
+		assert_eq!(core.failures.load(Ordering::Relaxed), 1);
+		assert_eq!(core.test_faults.lock().wait_calls.len(), 2);
+	}
+
+	#[test]
+	fn accepted_work_waits_for_covering_loss_and_respects_prefix_boundary() {
+		use super::{super::instance, Device};
+		use crate::gpu::{
+			Format, TextureDesc, TextureWrite, Uses, backend::Device as _, types::InstanceDesc,
+		};
+
+		let desc = InstanceDesc { validate: true, ..InstanceDesc::default() };
+		let Some(adapter) = instance::adapters(desc).into_iter().next() else {
+			return;
+		};
+		let primary = Device::open(&adapter, Default::default()).unwrap();
+		let desc = TextureDesc::new(
+			"prefix boundary",
+			Format::Rgba8,
+			[1, 1],
+			Uses::SAMPLED | Uses::COPY_SRC | Uses::COPY_DST,
+		);
+		let texture = primary.texture(&desc).unwrap();
+		primary.wait();
+		let core = primary.core();
+		core.test_faults.lock().wait_calls.clear();
+		let write = TextureWrite { at: [0, 0], size: [1, 1], layer: 0, mip: 0, stride: 4 };
+
+		core.test_faults.lock().hold_polls = true;
+		let mut serials = Vec::new();
+		for byte in [1_u8, 2, 3] {
+			primary
+				.write_texture(&texture, &write, &[byte, 0, 0, 255])
+				.unwrap();
+			serials.push(
+				core
+					.submit(Vec::new(), Vec::new(), Vec::new(), None)
+					.unwrap(),
+			);
+		}
+		let fences: Vec<vk::Fence> = core
+			.flights
+			.lock()
+			.queue
+			.iter()
+			.map(|flight| *flight.fence)
+			.collect();
+		assert_eq!(fences.len(), 3);
+
+		// Device loss reported elsewhere must not make poll() retire flights.
+		core.lose();
+		core.poll();
+		assert_eq!(core.flights.lock().queue.len(), 3);
+
+		// Wait through serials[1]: timeout retires nothing, then DEVICE_LOST
+		// retires only flights 0 and 1, leaving flight 2 pending.
+		{
+			let mut faults = core.test_faults.lock();
+			faults.waits.push_back((false, Err(vk::Result::TIMEOUT)));
+			faults
+				.waits
+				.push_back((true, Err(vk::Result::ERROR_DEVICE_LOST)));
+		}
+		core.wait_for(serials[1]).unwrap();
+		assert_eq!(core.completed(), serials[1]);
+		assert_eq!(core.flights.lock().queue.len(), 1);
+		assert_eq!(core.flights.lock().queue.front().unwrap().serial, serials[2]);
+		assert_eq!(core.test_faults.lock().wait_calls, vec![vec![fences[0], fences[1]], vec![
+			fences[0], fences[1]
+		]]);
+
+		// Covering the final flight retires it cleanly before teardown.
+		core
+			.test_faults
+			.lock()
+			.waits
+			.push_back((true, Err(vk::Result::ERROR_DEVICE_LOST)));
+		core.wait_for(serials[2]).unwrap();
+		assert!(core.flights.lock().queue.is_empty());
+		assert_eq!(core.completed(), serials[2]);
+		assert_eq!(core.test_faults.lock().wait_calls.last(), Some(&vec![fences[2]]));
+	}
+
+	#[test]
+	fn healthy_wait_pins_one_fence_and_covers_prefix_if_first_loss_hits() {
+		use super::{super::instance, Device};
+		use crate::gpu::{
+			Format, TextureDesc, TextureWrite, Uses, backend::Device as _, types::InstanceDesc,
+		};
+
+		let desc = InstanceDesc { validate: true, ..InstanceDesc::default() };
+		let Some(adapter) = instance::adapters(desc).into_iter().next() else {
+			return;
+		};
+		let primary = Device::open(&adapter, Default::default()).unwrap();
+		let desc = TextureDesc::new(
+			"healthy wait",
+			Format::Rgba8,
+			[1, 1],
+			Uses::SAMPLED | Uses::COPY_SRC | Uses::COPY_DST,
+		);
+		let texture = primary.texture(&desc).unwrap();
+		primary.wait();
+		let core = primary.core();
+		core.test_faults.lock().wait_calls.clear();
+		let write = TextureWrite { at: [0, 0], size: [1, 1], layer: 0, mip: 0, stride: 4 };
+
+		// Healthy multi-flight wait: only the target fence is passed; a timeout
+		// retires nothing before the subsequent wait succeeds.
+		core.test_faults.lock().hold_polls = true;
+		primary
+			.write_texture(&texture, &write, &[1, 0, 0, 255])
+			.unwrap();
+		let _s1 = core
+			.submit(Vec::new(), Vec::new(), Vec::new(), None)
+			.unwrap();
+		primary
+			.write_texture(&texture, &write, &[2, 0, 0, 255])
+			.unwrap();
+		let s2 = core
+			.submit(Vec::new(), Vec::new(), Vec::new(), None)
+			.unwrap();
+		let fence_2 = *core.flights.lock().queue.back().unwrap().fence;
+		{
+			let mut faults = core.test_faults.lock();
+			faults.hold_polls = false;
+			faults.fence_status.push_back(Ok(false));
+			faults.fence_status.push_back(Ok(false));
+			faults.waits.push_back((false, Err(vk::Result::TIMEOUT)));
+			faults.waits.push_back((true, Ok(())));
+		}
+		core.wait_for(s2).unwrap();
+		assert!(!core.lost());
+		assert!(core.flights.lock().queue.is_empty());
+		assert_eq!(
+			core.test_faults.lock().wait_calls,
+			vec![vec![fence_2], vec![fence_2]],
+			"healthy wait should pin only the target fence across timeout and completion"
+		);
+
+		// If the single-fence healthy wait is the first call to report loss,
+		// earlier unretired flights must still be explicitly covered.
+		{
+			let mut faults = core.test_faults.lock();
+			faults.wait_calls.clear();
+			faults.hold_polls = true;
+		}
+		primary
+			.write_texture(&texture, &write, &[3, 0, 0, 255])
+			.unwrap();
+		let _s3 = core
+			.submit(Vec::new(), Vec::new(), Vec::new(), None)
+			.unwrap();
+		primary
+			.write_texture(&texture, &write, &[4, 0, 0, 255])
+			.unwrap();
+		let s4 = core
+			.submit(Vec::new(), Vec::new(), Vec::new(), None)
+			.unwrap();
+		let fences: Vec<vk::Fence> = core
+			.flights
+			.lock()
+			.queue
+			.iter()
+			.map(|flight| *flight.fence)
+			.collect();
+		assert_eq!(fences.len(), 2);
+		{
+			let mut faults = core.test_faults.lock();
+			faults
+				.waits
+				.push_back((false, Err(vk::Result::ERROR_DEVICE_LOST)));
+			faults
+				.waits
+				.push_back((true, Err(vk::Result::ERROR_DEVICE_LOST)));
+		}
+		core.wait_for(s4).unwrap();
+		assert!(core.lost());
+		assert!(core.flights.lock().queue.is_empty());
+		assert_eq!(
+			core.test_faults.lock().wait_calls,
+			vec![vec![fences[1]], vec![fences[0], fences[1]]],
+			"first loss on target fence must loop to cover earlier prefix fences"
+		);
+	}
+
+	#[test]
+	fn rejected_and_indeterminate_submits_do_not_stall_later_retirement() {
+		use super::{super::instance, Device};
+		use crate::gpu::{
+			Format, TextureDesc, TextureWrite, Uses, backend::Device as _, types::InstanceDesc,
+		};
+
+		let desc = InstanceDesc { validate: true, ..InstanceDesc::default() };
+		let Some(adapter) = instance::adapters(desc).into_iter().next() else {
+			return;
+		};
+		let primary = Device::open(&adapter, Default::default()).unwrap();
+		let desc = TextureDesc::new(
+			"rejected submit",
+			Format::Rgba8,
+			[1, 1],
+			Uses::SAMPLED | Uses::COPY_SRC | Uses::COPY_DST,
+		);
+		let texture = primary.texture(&desc).unwrap();
+		let pixels = [11_u8, 22, 33, 44];
+		let write = TextureWrite { at: [0, 0], size: [1, 1], layer: 0, mip: 0, stride: 4 };
+		primary.write_texture(&texture, &write, &pixels).unwrap();
+		primary.wait();
+		let core = primary.core();
+
+		for error in [vk::Result::ERROR_OUT_OF_HOST_MEMORY, vk::Result::ERROR_OUT_OF_DEVICE_MEMORY] {
+			let prior = core.submitted();
+			let idles_before = core.test_faults.lock().queue_idles;
+			core
+				.test_faults
+				.lock()
+				.submits
+				.push_back((false, Err(error)));
+			assert!(primary.read_texture(&texture, [0, 0, 1, 1]).is_err());
+			assert!(!core.lost());
+			assert_eq!(core.submitted(), prior);
+			assert!(core.flights.lock().queue.is_empty());
+			assert_eq!(core.test_faults.lock().queue_idles, idles_before);
+			assert_eq!(primary.read_texture(&texture, [0, 0, 1, 1]).unwrap(), pixels);
+		}
+
+		// Both validation errors and ERROR_UNKNOWN are indeterminate: they
+		// drain the queue whether or not the driver dispatched the batch.
+		for error in [vk::Result::ERROR_VALIDATION_FAILED_EXT, vk::Result::ERROR_UNKNOWN] {
+			for call_real in [false, true] {
+				let prior = core.submitted();
+				let idles_before = core.test_faults.lock().queue_idles;
+				core
+					.test_faults
+					.lock()
+					.submits
+					.push_back((call_real, Err(error)));
+				assert!(primary.read_texture(&texture, [0, 0, 1, 1]).is_err());
+				assert!(!core.lost());
+				assert_eq!(core.submitted(), prior);
+				assert!(core.flights.lock().queue.is_empty());
+				assert!(core.flights.lock().unretired.is_empty());
+				assert_eq!(core.test_faults.lock().queue_idles, idles_before + 1);
+				assert_eq!(primary.read_texture(&texture, [0, 0, 1, 1]).unwrap(), pixels);
+			}
+		}
+	}
+
+	#[test]
+	fn failed_indeterminate_drain_retains_batch_until_shutdown_drains_it() {
+		use std::sync::Arc;
+
+		use super::{super::instance, Device, Keep};
+		use crate::gpu::{
+			Format, TextureDesc, TextureWrite, Uses, backend::Device as _, types::InstanceDesc,
+		};
+
+		let desc = InstanceDesc { validate: true, ..InstanceDesc::default() };
+		let Some(adapter) = instance::adapters(desc).into_iter().next() else {
+			return;
+		};
+		let primary = Device::open(&adapter, Default::default()).unwrap();
+		let desc = TextureDesc::new(
+			"failed drain",
+			Format::Rgba8,
+			[1, 1],
+			Uses::SAMPLED | Uses::COPY_SRC | Uses::COPY_DST,
+		);
+		let texture = primary.texture(&desc).unwrap();
+		let pixels = [5_u8, 6, 7, 8];
+		let write = TextureWrite { at: [0, 0], size: [1, 1], layer: 0, mip: 0, stride: 4 };
+		primary.write_texture(&texture, &write, &pixels).unwrap();
+		primary.wait();
+		let core = Arc::clone(primary.core());
+		let prior = core.submitted();
+
+		{
+			let mut faults = core.test_faults.lock();
+			faults
+				.submits
+				.push_back((true, Err(vk::Result::ERROR_UNKNOWN)));
+			faults
+				.queue_idle_results
+				.push_back(Err(vk::Result::ERROR_OUT_OF_HOST_MEMORY));
+		}
+		assert!(primary.read_texture(&texture, [0, 0, 1, 1]).is_err());
+		assert!(!core.lost());
+		assert_eq!(core.submitted(), prior);
+		assert!(core.flights.lock().queue.is_empty());
+
+		let weak_readback = {
+			let flights = core.flights.lock();
+			assert_eq!(flights.unretired.len(), 1);
+			let flight = &flights.unretired[0];
+			assert!(
+				!flights.fences.iter().any(|fence| **fence == *flight.fence),
+				"unproved fence must not be recycled"
+			);
+			let buf = flight
+				.keep
+				.iter()
+				.find_map(|keep| match keep {
+					Keep::Buffer(buf) => Some(buf),
+					_ => None,
+				})
+				.expect("readback buffer must stay owned until drain succeeds");
+			Arc::downgrade(&buf.0)
+		};
+		assert_eq!(weak_readback.strong_count(), 1);
+
+		// Ordinary submissions continue without stalling on the unretired batch.
+		assert_eq!(primary.read_texture(&texture, [0, 0, 1, 1]).unwrap(), pixels);
+		assert_eq!(weak_readback.strong_count(), 1);
+
+		// Teardown drains the queue and releases the unretired batch cleanly.
+		drop(texture);
+		drop(primary);
+		assert_eq!(weak_readback.strong_count(), 0);
+		assert!(core.flights.lock().unretired.is_empty());
+	}
+
+	#[test]
+	fn worker_shutdown_drains_the_device_when_its_queue_cannot() {
+		use std::sync::Arc;
+
+		use super::{super::instance, Device};
+		use crate::gpu::{
+			Format, TextureDesc, TextureWrite, Uses, backend::Device as _, types::InstanceDesc,
+		};
+
+		let desc = InstanceDesc { validate: true, ..InstanceDesc::default() };
+		let Some(adapter) = instance::adapters(desc).into_iter().next() else {
+			return;
+		};
+		let primary = Device::open(&adapter, Default::default()).unwrap();
+		let desc = TextureDesc::new(
+			"worker drain",
+			Format::Rgba8,
+			[1, 1],
+			Uses::SAMPLED | Uses::COPY_SRC | Uses::COPY_DST,
+		);
+		let texture = primary.texture(&desc).unwrap();
+		let pixels = [1_u8, 2, 3, 4];
+		let write = TextureWrite { at: [0, 0], size: [1, 1], layer: 0, mip: 0, stride: 4 };
+		primary.write_texture(&texture, &write, &pixels).unwrap();
+		primary.wait();
+
+		let worker = primary.background().unwrap();
+		let core = Arc::clone(worker.core());
+		{
+			let mut faults = core.test_faults.lock();
+			faults
+				.submits
+				.push_back((true, Err(vk::Result::ERROR_UNKNOWN)));
+			// Both the drain after the submission and the one at shutdown fail.
+			faults
+				.queue_idle_results
+				.extend([Err(vk::Result::ERROR_OUT_OF_HOST_MEMORY); 2]);
+		}
+		assert!(worker.read_texture(&texture, [0, 0, 1, 1]).is_err());
+		assert_eq!(core.flights.lock().unretired.len(), 1);
+
+		drop(worker);
+		assert!(core.flights.lock().unretired.is_empty());
+		assert_eq!(primary.read_texture(&texture, [0, 0, 1, 1]).unwrap(), pixels);
+	}
+
+	/// A device and a texture to stand in for its swapchain images; `None`
+	/// without a headless Vulkan driver.
+	fn presenting() -> Option<(super::Device, super::Texture)> {
+		use crate::gpu::{Format, TextureDesc, Uses, backend::Device as _, types::InstanceDesc};
+
+		let desc = InstanceDesc { validate: true, ..InstanceDesc::default() };
+		let adapter = super::super::instance::adapters(desc).into_iter().next()?;
+		let primary = super::Device::open(&adapter, Default::default()).unwrap();
+		let desc = TextureDesc::new(
+			"swapchain image",
+			Format::Rgba8,
+			[1, 1],
+			Uses::COPY_SRC | Uses::COPY_DST,
+		);
+		let texture = primary.texture(&desc).unwrap();
+		primary.wait();
+		Some((primary, texture))
+	}
+
+	/// A semaphore with a signal nothing waits on, as an acquire leaves it.
+	fn acquired(core: &super::Core) -> vk::Semaphore {
+		// SAFETY: the device is live; the queue is used under its lock.
+		unsafe {
+			let semaphore = core
+				.raw
+				.create_semaphore(&vk::SemaphoreCreateInfo::default(), None)
+				.unwrap();
+			let signals = [semaphore];
+			let info = vk::SubmitInfo::default().signal_semaphores(&signals);
+			core
+				.raw
+				.queue_submit(*core.queue.lock(), &[info], vk::Fence::null())
+				.unwrap();
+			semaphore
+		}
+	}
+
+	#[test]
+	fn an_unpresented_acquire_outlives_its_swapchain_until_a_wait_runs() {
+		use std::sync::Arc;
+
+		use super::Swapchain;
+		use crate::gpu::backend::Device as _;
+
+		let Some((primary, texture)) = presenting() else {
+			return;
+		};
+		let core = Arc::clone(primary.core());
+		for late in [false, true] {
+			let first = acquired(&core);
+			let swapchain = Swapchain::windowless(&core);
+			let drawable = swapchain.drawable(texture.clone(), first);
+			if late {
+				// The drawable goes after its surface retired the swapchain.
+				core.consume(&swapchain);
+				drop(swapchain);
+				drop(drawable);
+			} else {
+				drop(drawable);
+				core
+					.test_faults
+					.lock()
+					.submits
+					.push_back((false, Err(vk::Result::ERROR_OUT_OF_HOST_MEMORY)));
+				core.consume(&swapchain);
+				drop(swapchain);
+			}
+			assert!(core.flights.lock().queue.is_empty());
+			assert_eq!(core.flights.lock().orphans, [first], "late: {late}");
+
+			// The next swapchain to go takes it along.
+			let swapchain = Swapchain::windowless(&core);
+			drop(swapchain.drawable(texture.clone(), acquired(&core)));
+			core.test_faults.lock().hold_polls = true;
+			core.consume(&swapchain);
+			let weak = Arc::downgrade(&swapchain);
+			drop(swapchain);
+			assert!(core.flights.lock().orphans.is_empty());
+			assert_eq!(core.flights.lock().queue[0].keep.len(), 3);
+			assert_eq!(weak.strong_count(), 1, "the wait holds the swapchain it is for");
+			core.test_faults.lock().hold_polls = false;
+			primary.wait();
+			assert!(core.flights.lock().queue.is_empty());
+			assert_eq!(weak.strong_count(), 0);
+		}
+	}
+
+	#[test]
+	fn shutdown_waits_on_orphaned_acquires_unless_the_device_is_lost() {
+		use std::sync::Arc;
+
+		use super::Swapchain;
+
+		for lost in [false, true] {
+			let Some((primary, texture)) = presenting() else {
+				return;
+			};
+			let core = Arc::clone(primary.core());
+			let semaphore = acquired(&core);
+			let swapchain = Swapchain::windowless(&core);
+			drop(swapchain.drawable(texture, semaphore));
+			if lost {
+				core.lose();
+			} else {
+				core
+					.test_faults
+					.lock()
+					.submits
+					.push_back((false, Err(vk::Result::ERROR_OUT_OF_DEVICE_MEMORY)));
+			}
+			core.consume(&swapchain);
+			drop(swapchain);
+			assert_eq!(core.flights.lock().orphans, [semaphore]);
+
+			let prior = core.submitted();
+			drop(primary);
+			assert!(core.flights.lock().queue.is_empty());
+			if lost {
+				assert_eq!(core.submitted(), prior, "a lost device is never waited on");
+				assert_eq!(core.flights.lock().orphans, [semaphore]);
+				// SAFETY: the loss is made up; its signal ran and nothing waits.
+				unsafe {
+					core.raw.device_wait_idle().unwrap();
+					core.raw.destroy_semaphore(semaphore, None);
+				}
+			} else {
+				assert_eq!(core.completed(), prior + 1);
+				assert!(core.flights.lock().orphans.is_empty());
+			}
+		}
+	}
+
+	#[test]
+	fn an_acquire_of_unknown_state_is_never_reused_or_destroyed() {
+		use std::sync::Arc;
+
+		use super::Swapchain;
+
+		let Some((primary, texture)) = presenting() else {
+			return;
+		};
+		let core = Arc::clone(primary.core());
+		let mut unknown = Vec::new();
+		for presented in [false, true] {
+			for dispatched in [false, true] {
+				for drained in [false, true] {
+					let semaphore = acquired(&core);
+					let swapchain = Swapchain::windowless(&core);
+					let drawable = swapchain.drawable(texture.clone(), semaphore);
+					{
+						let mut faults = core.test_faults.lock();
+						faults
+							.submits
+							.push_back((dispatched, Err(vk::Result::ERROR_UNKNOWN)));
+						if !drained {
+							faults
+								.queue_idle_results
+								.push_back(Err(vk::Result::ERROR_OUT_OF_HOST_MEMORY));
+						}
+					}
+					if presented {
+						core
+							.submit(Vec::new(), Vec::new(), Vec::new(), Some(drawable))
+							.unwrap_err();
+					} else {
+						drop(drawable);
+						core.consume(&swapchain);
+					}
+					let pins = if drained { 1 } else { 2 };
+					assert_eq!(Arc::strong_count(&swapchain), pins, "an unproved batch pins it");
+					unknown.push((swapchain, semaphore));
+				}
+			}
+		}
+		assert_eq!(core.flights.lock().unretired.len(), 4);
+
+		drop(primary);
+		assert!(core.flights.lock().unretired.is_empty());
+		assert!(core.flights.lock().orphans.is_empty());
+		for (swapchain, semaphore) in unknown {
+			assert_eq!(Arc::strong_count(&swapchain), 1);
+			assert!(swapchain.free().is_empty());
+			// SAFETY: the shutdown drained the queue: no signal or wait is left.
+			unsafe { core.raw.destroy_semaphore(semaphore, None) };
+		}
+	}
+
+	#[test]
+	fn non_loss_wait_error_returns_without_spinning_and_shutdown_drains_flight() {
+		use std::sync::Arc;
+
+		use super::{super::instance, Device, Keep};
+		use crate::gpu::{
+			Error, Format, TextureDesc, TextureWrite, Uses, backend::Device as _, types::InstanceDesc,
+		};
+
+		let desc = InstanceDesc { validate: true, ..InstanceDesc::default() };
+		let Some(adapter) = instance::adapters(desc).into_iter().next() else {
+			return;
+		};
+		let primary = Device::open(&adapter, Default::default()).unwrap();
+		let desc = TextureDesc::new(
+			"wait error",
+			Format::Rgba8,
+			[1, 1],
+			Uses::SAMPLED | Uses::COPY_SRC | Uses::COPY_DST,
+		);
+		let texture = primary.texture(&desc).unwrap();
+		let write = TextureWrite { at: [0, 0], size: [1, 1], layer: 0, mip: 0, stride: 4 };
+		primary
+			.write_texture(&texture, &write, &[9, 8, 7, 6])
+			.unwrap();
+		primary.wait();
+		let core = Arc::clone(primary.core());
+		core.test_faults.lock().wait_calls.clear();
+
+		{
+			let mut faults = core.test_faults.lock();
+			faults.hold_polls = true;
+			faults
+				.waits
+				.push_back((false, Err(vk::Result::ERROR_OUT_OF_HOST_MEMORY)));
+		}
+		let err = primary.read_texture(&texture, [0, 0, 1, 1]).unwrap_err();
+		assert!(matches!(err, Error::OutOfMemory(_)));
+		assert!(!core.lost());
+		assert_eq!(core.test_faults.lock().wait_calls.len(), 1);
+		let weak_readback = {
+			let flights = core.flights.lock();
+			assert_eq!(
+				flights.queue.len(),
+				1,
+				"non-loss wait error must not retire the pending flight"
+			);
+			let buf = flights.queue[0]
+				.keep
+				.iter()
+				.find_map(|keep| match keep {
+					Keep::Buffer(buf) => Some(buf),
+					_ => None,
+				})
+				.unwrap();
+			Arc::downgrade(&buf.0)
+		};
+		assert_eq!(weak_readback.strong_count(), 1);
+
+		// Even if wait_for fails again during shutdown, shutdown falls back to
+		// queue idle and retires the pending flight before Core::drop runs.
+		let idles_before = {
+			let mut faults = core.test_faults.lock();
+			faults
+				.waits
+				.push_back((false, Err(vk::Result::ERROR_OUT_OF_HOST_MEMORY)));
+			faults.queue_idles
+		};
+		drop(texture);
+		drop(primary);
+		assert_eq!(core.test_faults.lock().queue_idles, idles_before + 1);
+		assert_eq!(weak_readback.strong_count(), 0);
+		assert!(core.flights.lock().queue.is_empty());
 	}
 
 	fn pool(id: u64) -> vk::DescriptorPool {

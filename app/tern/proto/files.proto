@@ -312,6 +312,8 @@ message Request {
     uint64 handle = 2;
     string method = 3;
     string params_json = 4;
+    // Read-only query by absolute path when handle is zero.
+    optional string path = 5;
   }
   // Cancel an in-flight `LspRequest` (`$/cancelRequest`).
   message LspCancel {

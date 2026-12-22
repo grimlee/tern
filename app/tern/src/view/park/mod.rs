@@ -59,7 +59,7 @@ use super::{
 };
 use crate::{
 	layout::Place,
-	session::{Alert, Pane},
+	session::{Alert, Pane, hosts},
 	settings::PARK_PILE_SIZE_RANGE,
 };
 
@@ -233,16 +233,23 @@ pub fn park_focused(app: &mut Tern) {
 	}
 }
 
-/// Parks pane `pane`: its face is taken from the stage as it shows now,
-/// then its card joins the pile.
-pub fn park(app: &mut Tern, pane: u64) {
+/// Parks pane `pane`; false when the session refuses
+/// ([`Session::park_pane`](crate::session::Session::park_pane)).
+///
+/// Its face is taken from the stage as it shows now, then its card joins
+/// the pile; a pane off the stage, in a tab not shown, just joins the deck.
+pub fn park(app: &mut Tern, pane: u64) -> bool {
+	let staged = app.session.tab().is_some_and(|t| t.holds(pane));
 	if !app.session.park_pane(pane) {
-		return;
+		return false;
 	}
-	// The stage still has its live geometry until render.
-	face::take(app, pane);
-	pile::arriving(app, pane);
+	if staged {
+		// The stage still has its live geometry until render.
+		face::take(app, pane);
+		pile::arriving(app, pane);
+	}
 	app.render();
+	true
 }
 
 /// Deals parked pane `pane` into the current tab; the hand goes.
@@ -369,12 +376,31 @@ pub enum Op {
 	/// dragging a card up or down with the secondary button does.
 	#[op("park size {percent}")]
 	Size(u16),
+	/// Parks block `pane` as Park pane does, its program running on out of
+	/// every tab (`tern park`).
+	#[op("park block {pane}")]
+	Block(u64),
+	/// Brings parked block `pane` back in a tab of its own, last in session
+	/// `space` or else in the session that parked it, and shows it unless
+	/// `quiet`: then the window shows what it showed (`tern unpark`).
+	#[op("park unpark {pane} [in {space}] [quiet]")]
+	Unpark {
+		/// The parked block.
+		pane:  u64,
+		/// The session it goes to.
+		space: Option<u64>,
+		/// Leave the tab shown and the focus as they are.
+		quiet: bool,
+	},
 }
 
 impl Op {
 	/// Runs it; `park` fails without a focused pane, `park hand` and
 	/// `park deal` with nothing parked, `park pick` past the last card,
-	/// `park at` past 100, `park size` outside 50 to 200.
+	/// `park at` past 100, `park size` outside 50 to 200, `park block` for
+	/// a block in no tab, one parked already or one that has its tab to
+	/// itself, `park unpark` for a block that is not parked, an unknown
+	/// session or one on another host.
 	pub fn run(self, app: &mut Tern) -> Result<(), String> {
 		app.render();
 		match self {
@@ -427,9 +453,65 @@ impl Op {
 				}
 				pile::size(app, size);
 			},
+			Self::Block(pane) => park_block(app, pane)?,
+			Self::Unpark { pane, space, quiet } => unpark(app, pane, space, quiet)?,
 		}
 		Ok(())
 	}
+
+	/// Whether its reply goes out once it ran, not once the cards are still:
+	/// `tern park` and `tern unpark` send these to a window that may be out
+	/// of sight, which captures no face to wait for.
+	pub const fn at_once(self) -> bool {
+		matches!(self, Self::Block(_) | Self::Unpark { .. })
+	}
+}
+
+/// `park block`: parks block `pane` ([`park`]), or says why it cannot.
+fn park_block(app: &mut Tern, pane: u64) -> Result<(), String> {
+	if park(app, pane) {
+		return Ok(());
+	}
+	let s = &app.session;
+	let id = stencil_i18n::Arg::display(&pane);
+	Err(if s.parked(pane) {
+		tr!("blocks.park.block_n_is_already_parked", pane = id)
+	} else if s.indivisible(pane) {
+		tr!("blocks.park.block_n_has_its_tab_to_itself", pane = id)
+	} else {
+		tr!("blocks.park.no_block_n_in_a_tab", pane = id)
+	})
+}
+
+/// `park unpark`: moves parked block `pane` into a new last tab of session
+/// `space`, else of the session whose deck holds it, and unless `quiet`
+/// focuses it there, as dealing a card does (the hand goes, a summoned
+/// pane goes back to its tab).
+fn unpark(app: &mut Tern, pane: u64, space: Option<u64>, quiet: bool) -> Result<(), String> {
+	let s = &app.session;
+	let id = stencil_i18n::Arg::display(&pane);
+	let Some(from) = s.parked_in(pane) else {
+		return Err(tr!("blocks.park.block_n_is_not_parked", pane = id));
+	};
+	let space = space.unwrap_or(from);
+	let session = stencil_i18n::Arg::display(&space);
+	if s.space_of(space).is_none() {
+		return Err(tr!("blocks.park.no_session_n", space = session));
+	}
+	// Refused here, not by the move, which would toast it in the window.
+	if hosts::host_of(pane) != hosts::host_of(space) {
+		return Err(tr!("blocks.park.block_n_cannot_move_to_session_n", pane = id, space = session));
+	}
+	if !app.session.move_pane_to_space(pane, space) {
+		return Err(tr!("blocks.park.block_n_is_not_parked", pane = id));
+	}
+	if !quiet {
+		app.session.send_back(pane);
+		app.session.focus(pane);
+		hand::close(app);
+	}
+	app.render();
+	Ok(())
 }
 
 /// The deck for `state`: its cards in order with their stacks, standings
@@ -603,6 +685,61 @@ mod tests {
 		app.render();
 		assert_eq!(leaves(&app), [right]);
 		assert_eq!(app.session.park().cards().collect::<Vec<_>>(), [left]);
+	}
+
+	#[test]
+	fn parked_cards_stop_at_the_widget_bar_even_when_the_pile_is_zoomed() {
+		use stencil_ui::{InputEvent, Modifiers, Pointer, color::Rgba, css::Property};
+
+		use crate::{settings::Layout, widgets::Placed};
+
+		let (mut app, _, right) = split_app();
+		app.session.settings.layout = Layout::Tiles;
+		app.session.settings.widgets = vec![Placed::new("clock")];
+		app.session.settings.park_pile_size = 1.5;
+		park(&mut app, right);
+		laid_out(&mut app);
+		app.ui.update(2000.0);
+
+		let card = app.ui.query_all(".pk-card").unwrap()[0];
+		let bar = crate::view::widgets::bar(&app);
+		let top = app.ui.rect(bar).raw().y;
+		let rect = app.ui.rect(card).raw();
+		let [start, end] = app.ui.visible_part(card).unwrap();
+		assert!(end > start, "the card is still visible");
+		assert!((rect.y + end - top).abs() < 1.0, "the card ends at the bar");
+		let (x, y) = (rect.center().x, top - 8.0);
+		assert_eq!(app.ui.hit_test(x, y), Some(card));
+		app.ui.handle_input(InputEvent::PointerMove {
+			x,
+			y,
+			pointer: Pointer::MOUSE,
+			mods: Modifiers::default(),
+		});
+		app.drain_deferred();
+		app.ui.update(2016.0);
+		app.ui.update(3000.0);
+		tick(&mut app);
+		let rise = slot(&app.ui, card, "pk-rise");
+		let lifted = app.ui.rect(rise).raw();
+		assert!(lifted.y < rect.y && lifted.bottom() > top);
+
+		// Isolate the lifted artwork's contribution on either side of the clip.
+		let gpu = gfx::Gpu::new().expect("GPU");
+		let mut renderer = gfx::Renderer::new(&gpu);
+		let mut edge = |ui: &mut Document| {
+			let clear = Rgba::TRANSPARENT;
+			let (scene, fonts) = ui.frame(&gpu, &mut renderer);
+			let image = renderer.render_to_image(&gpu, scene, fonts, 1280, 800, 1.0, clear);
+			let (x, y) = (x as u32, top.round() as u32);
+			[image.pixel(x, y - 1), image.pixel(x, y)]
+		};
+		let [above, inside] = edge(&mut app.ui);
+		app.ui.style(rise).set(Property::Opacity, 0.0);
+		app.ui.update(3000.0);
+		let [bare_above, bare_inside] = edge(&mut app.ui);
+		assert_ne!(above, bare_above, "the lifted card reaches the bar");
+		assert_eq!(inside, bare_inside, "the lifted card stops at the bar");
 	}
 
 	/// A card pressed and dragged out of the pile lands where the pane drag

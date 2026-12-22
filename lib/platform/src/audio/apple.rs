@@ -18,7 +18,10 @@ const K_AUDIO_FORMAT_LINEAR_PCM: u32 = u32::from_be_bytes(*b"lpcm");
 const K_AUDIO_FORMAT_FLAG_IS_FLOAT: u32 = 1 << 0;
 const K_AUDIO_FORMAT_FLAG_IS_PACKED: u32 = 1 << 3;
 const K_AUDIO_QUEUE_PARAM_VOLUME: u32 = 1;
-const BUFFER_COUNT: usize = 4;
+/// Buffers queued on the device. [`LiveOutput`](super::LiveOutput) writes
+/// 10 ms periods, one to a buffer: ten keep 100 ms queued, enough to ride out
+/// its worker waking late on a busy machine, where four (40 ms) ran dry.
+const BUFFER_COUNT: usize = 10;
 
 #[repr(C)]
 struct AudioStreamBasicDescription {
@@ -176,7 +179,7 @@ impl CoreAudioSink {
 			return Err(AudioError::Failed(format!("AudioQueueNewOutput failed ({status})")));
 		}
 
-		// Four buffers of roughly 20 ms each.
+		// Each buffer holds up to 20 ms; a longer write fills several.
 		let frames_per_buf = (sample_rate / 50).max(256);
 		let buf_bytes = frames_per_buf.saturating_mul(bytes_per_frame);
 		let buf_capacity_samples = (frames_per_buf as usize) * usize::from(channels);

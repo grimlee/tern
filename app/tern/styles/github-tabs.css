@@ -1,0 +1,1009 @@
+/* A pull request's Commits, Checks and Files changed tabs (view/github/commits.rs, checks.rs,
+   files.rs): the commits by day on a thin timeline, the checks by workflow under their tally,
+   and the diff file by file beside a tree of the changed files. Shared atoms (tones, avatars,
+   SHAs, skeleton bars) are github.css's. */
+
+@layer defaults;
+
+@scope (.gh) {
+	/* ---------- what Commits and Checks share */
+	.ghc,
+	.ghk {
+		max-width: 960px;
+		margin: 0 auto;
+		padding: 16px 24px 32px;
+	}
+	.ght-empty {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+		padding: 48px 24px;
+		color: var(--t3);
+		font-size: 13px;
+		text-align: center;
+		text-wrap: balance;
+	}
+	.ght-empty-ico .ico {
+		width: 24px;
+		height: 24px;
+	}
+
+	/* ---------- Commits: day headers on a 1px guide, each day's commits one list */
+	.ghc {
+		--ghc-guide: 33px;
+		background: linear-gradient(var(--l2), var(--l2)) var(--ghc-guide) 24px / 1px
+			calc(100% - 48px) no-repeat;
+	}
+	.ghc-day + .ghc-day {
+		margin-top: 8px;
+	}
+	.ghc-day-h {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		height: 32px;
+		margin: 0;
+		color: var(--t2);
+		font-size: 13px;
+		font-weight: 500;
+	}
+	.ghc-node {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 20px;
+		height: 20px;
+		color: var(--t3);
+		background: var(--bg-3);
+		.ico {
+			width: 15px;
+			height: 15px;
+		}
+	}
+	.ghc-day-t {
+		text-box: trim-both cap alphabetic;
+	}
+	.ghc-list {
+		margin: 4px 0 0 30px;
+		padding: 0;
+		list-style: none;
+		border-radius: var(--r-card);
+		background: var(--bg-3);
+		border: 1px solid var(--l2);
+		overflow: hidden;
+	}
+	.ghc-row {
+		display: flex;
+		align-items: flex-start;
+		gap: 10px;
+		padding: 10px 12px;
+		cursor: pointer;
+		transition: background-color 0.15s var(--ease);
+		& + .ghc-row {
+			border-top: 1px solid var(--l1);
+		}
+		&:hover {
+			background: var(--fill-1);
+		}
+	}
+	/* one author's disc, or a co-authored commit's two smaller discs stacked across the same box, so
+   every headline starts at one edge */
+	.ghc-avs {
+		flex: none;
+		position: relative;
+		display: flex;
+		width: 26px;
+		height: 20px;
+		&.pair > .gh-av {
+			position: absolute;
+			background: var(--bg-5);
+		}
+		&.pair > :nth-child(1) {
+			left: 0;
+			top: 0;
+		}
+		&.pair > :nth-child(2) {
+			right: 0;
+			bottom: 0;
+			box-shadow:
+				inset 0 0 0 1px var(--l2),
+				0 0 0 2px var(--bg-3);
+		}
+	}
+	.ghc-main {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.ghc-line {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+		height: 20px;
+	}
+	.ghc-head {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--t1);
+		font-size: 13px;
+		font-weight: 550;
+		letter-spacing: -0.003em;
+	}
+	.ghc-row:hover .ghc-head {
+		color: var(--t1);
+	}
+	/* the message's rest, behind GitHub's … toggle */
+	.ghc-more {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 22px;
+		height: 16px;
+		padding: 0;
+		border: 0;
+		border-radius: 4px;
+		color: var(--t3);
+		background: var(--fill-2);
+		transition:
+			color 0.15s var(--ease),
+			background-color 0.15s var(--ease);
+		.ico {
+			width: 12px;
+			height: 12px;
+		}
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-3);
+		}
+		&.on {
+			color: var(--t1);
+			background: var(--fill-3);
+		}
+	}
+	.ghc-meta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		color: var(--t3);
+		font-size: 12px;
+		line-height: 16px;
+	}
+	.ghc-who {
+		color: var(--t2);
+		font-weight: 500;
+	}
+	.ghc-body {
+		margin: 4px 0 2px;
+		max-width: 76ch;
+		color: var(--t2);
+		font: 13px/19px var(--sans);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		user-select: text;
+		cursor: text;
+	}
+	.ghc-end {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		height: 20px;
+		.gh-sha {
+			text-box: trim-both cap alphabetic;
+		}
+	}
+
+	/* a copy button: its glyph turns a check for a moment once copied, a glass note above it */
+	.ghc-copy,
+	.ghf-act {
+		position: relative;
+		width: 24px;
+		height: 24px;
+		color: var(--t3);
+		.ico {
+			width: 14px;
+			height: 14px;
+		}
+		.ico + .ico {
+			display: none;
+		}
+		&:hover {
+			color: var(--t1);
+		}
+		&.copied {
+			.ico {
+				display: none;
+			}
+			.ico + .ico {
+				display: block;
+				color: var(--ok);
+			}
+		}
+	}
+	.ghc-copied {
+		display: none;
+		position: absolute;
+		bottom: calc(100% + 4px);
+		right: 0;
+		padding: 3px 7px;
+		border-radius: var(--r-chip);
+		font-size: 11px;
+		line-height: 14px;
+		white-space: nowrap;
+		color: var(--glass-t1);
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--pop-shadow);
+		pointer-events: none;
+	}
+	.ghc-copy.copied .ghc-copied {
+		display: block;
+	}
+
+	/* ---------- Checks: the tally, then each group as one list */
+	.ghk-sum {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 12px 14px;
+		border-radius: var(--r-card);
+		border: 1px solid var(--l2);
+		.gh-tone .ico {
+			width: 20px;
+			height: 20px;
+		}
+	}
+	.ghk-sum-text {
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.ghk-sum-t {
+		color: var(--t1);
+		font-size: 14px;
+		font-weight: 550;
+		letter-spacing: -0.006em;
+	}
+	.ghk-sum-s {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 4px;
+		color: var(--t3);
+		font-size: 12px;
+	}
+	.ghk-grp {
+		margin-top: 16px;
+		border-radius: var(--r-card);
+		border: 1px solid var(--l2);
+		overflow: hidden;
+	}
+	.ghk-grp-h {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 36px;
+		margin: 0;
+		padding: 0 14px;
+		color: var(--t1);
+		font-size: 13px;
+		font-weight: 550;
+		background: var(--bg-4);
+		border-bottom: 1px solid var(--l1);
+	}
+	.ghk-grp-ico {
+		display: grid;
+		color: var(--t3);
+		.ico {
+			width: 14px;
+			height: 14px;
+		}
+	}
+	.ghk-grp-t {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		text-box: trim-both cap alphabetic;
+	}
+	.ghk-grp-n {
+		color: var(--t3);
+		font-size: 12px;
+		font-weight: 400;
+		text-box: trim-both cap alphabetic;
+	}
+	.ghk-list {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.ghk-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 40px;
+		padding: 6px 8px 6px 14px;
+		& + .ghk-row {
+			border-top: 1px solid var(--l1);
+		}
+	}
+	.ghk-main {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		column-gap: 8px;
+		row-gap: 2px;
+	}
+	.ghk-name {
+		color: var(--t1);
+		font-size: 13px;
+		font-weight: 500;
+	}
+	.ghk-meta {
+		color: var(--t3);
+		font-size: 12px;
+	}
+	.ghk-desc {
+		flex-basis: 100%;
+		color: var(--t3);
+		font-size: 12px;
+	}
+	.ghk-details {
+		flex: none;
+	}
+
+	/* ---------- Files changed: a sticky bar, the tree beside the files */
+	.ghf {
+		--ghf-bar: 44px;
+		--ghf-top: calc(var(--gh-sticky, 0px) + var(--ghf-bar));
+		/* the pane's surface without a glass window's alpha: what sticks hides the rows passing under it */
+		--ghf-solid: rgb(from var(--bg-3) r g b/100%);
+		padding: 0 16px 32px;
+	}
+	.ghf-bar {
+		position: sticky;
+		top: var(--gh-sticky, 0px);
+		z-index: 3;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		height: var(--ghf-bar);
+		margin: 0 -16px;
+		padding: 0 12px 0 8px;
+		background: var(--ghf-solid);
+		box-shadow: inset 0 -1px 0 var(--l1);
+	}
+	.ghf-tree-b,
+	.ghf-wrap {
+		width: 28px;
+		height: 28px;
+		color: var(--t3);
+		.ico {
+			width: 15px;
+			height: 15px;
+		}
+		&:hover,
+		&.on {
+			color: var(--t1);
+		}
+		&.on {
+			background: var(--fill-2);
+		}
+	}
+	.ghf-sum {
+		display: flex;
+		align-items: baseline;
+		gap: 10px;
+		min-width: 0;
+		white-space: nowrap;
+	}
+	.ghf-sum-n {
+		color: var(--t1);
+		font-weight: 500;
+	}
+	.ghf-n {
+		flex: none;
+		display: inline-flex;
+		gap: 6px;
+		font-size: 12px;
+		font-weight: 500;
+		white-space: nowrap;
+		.add {
+			color: var(--ok-ink);
+		}
+		.del {
+			color: var(--bad-ink);
+		}
+		.zero {
+			color: var(--t4);
+		}
+	}
+	.ghf-sp {
+		flex: 1;
+	}
+	.ghf-note-fail {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--t3);
+		font-size: 12px;
+		white-space: nowrap;
+	}
+	.ghf-viewed-n {
+		color: var(--t3);
+		font-size: 12px;
+		white-space: nowrap;
+	}
+	/* unified | side by side: one outlined pair, the shown layout on a flat plate */
+	.ghf-lay {
+		flex: none;
+		display: flex;
+		.icon-btn {
+			width: 28px;
+			height: 24px;
+			color: var(--t3);
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+			&:hover {
+				color: var(--t2);
+			}
+			&.on {
+				color: var(--t1);
+				background: var(--fill-2);
+			}
+		}
+		.icon-btn:first-child {
+			border-radius: var(--ctl-r-sm) 0 0 var(--ctl-r-sm);
+			box-shadow: inset 0 0 0 1px var(--l2);
+		}
+		.icon-btn:last-child {
+			margin-left: -1px;
+			border-radius: 0 var(--ctl-r-sm) var(--ctl-r-sm) 0;
+			box-shadow: inset 0 0 0 1px var(--l2);
+		}
+	}
+
+	/* the diff failed: gh's own words, and Try again */
+	.ghf-fail {
+		margin-top: 12px;
+		padding: 12px 14px;
+		border-radius: var(--r-card);
+		border: 1px solid var(--l2);
+	}
+	.ghf-fail-t {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		color: var(--t1);
+		font-weight: 500;
+		.ico {
+			width: 15px;
+			height: 15px;
+			color: var(--warn);
+		}
+		.btn {
+			margin-left: auto;
+		}
+	}
+	.ghf-fail-err {
+		max-height: 160px;
+		margin: 8px 0 0;
+		padding: 8px 10px;
+		overflow: auto;
+		scrollbar-width: thin;
+		border-radius: var(--r-chip);
+		background: var(--bg-4);
+		color: var(--t2);
+		font: 12px/18px var(--mono);
+		white-space: pre-wrap;
+		user-select: text;
+	}
+
+	.ghf-cols {
+		display: grid;
+		grid-template-columns: 248px minmax(0, 1fr);
+		align-items: start;
+		gap: 16px;
+		padding-top: 12px;
+	}
+	.ghf.flip .ghf-cols {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.ghf.flip .ghf-tree {
+		display: none;
+	}
+
+	/* the tree: 24px rows, 14px a level, a 1px guide per level */
+	.ghf-tree {
+		position: sticky;
+		top: calc(var(--ghf-top) + 12px);
+		max-height: calc(var(--ghf-view-h, 100vh) - var(--ghf-bar) - 24px);
+		overflow-y: auto;
+		scrollbar-width: thin;
+		padding-bottom: 8px;
+	}
+	.ghf-node {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: 24px;
+		padding: 0 8px 0 calc(8px + var(--d) * 14px);
+		border-radius: var(--row-r);
+		color: var(--t2);
+		font-size: 12px;
+		outline: none;
+		cursor: default;
+		position: relative;
+		&:hover {
+			background-color: var(--fill-2);
+		}
+		&.picked {
+			background-color: var(--fill-3);
+			color: var(--t1);
+		}
+		&.viewed .ghf-node-nm {
+			color: var(--t3);
+		}
+		.ghf-n {
+			margin-left: auto;
+			font-size: 11px;
+			gap: 4px;
+		}
+	}
+	/* a level's guide, under its parent's chevron */
+	.ghf-g {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: calc(14px + var(--g) * 14px);
+		width: 1px;
+		background: var(--l2);
+		pointer-events: none;
+	}
+	.ghf-node-chev,
+	.ghf-node-ico {
+		flex: none;
+		display: grid;
+		place-items: center;
+		color: var(--t3);
+	}
+	.ghf-node-chev .ico {
+		width: 12px;
+		height: 12px;
+		transition: rotate 0.18s var(--ease);
+	}
+	.ghf-node.shut .ghf-node-chev .ico {
+		rotate: -90deg;
+	}
+	.ghf-node-ico .ico {
+		width: 14px;
+		height: 14px;
+	}
+	.ghf-node-nm {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.ghf-node.dir .ghf-node-nm {
+		color: var(--t2);
+		font-weight: 500;
+	}
+
+	/* a change's letter: A M D R in its tone */
+	.ghf-chg {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 16px;
+		height: 16px;
+		border-radius: 4px;
+		font-size: 10px;
+		font-weight: 600;
+		&.add {
+			color: var(--ok-ink);
+			background: var(--ok-tint);
+		}
+		&.del {
+			color: var(--bad-ink);
+			background: var(--bad-tint);
+		}
+		&.mod {
+			color: var(--warn-ink);
+			background: var(--warn-tint);
+		}
+		&.ren {
+			color: var(--data-4);
+			background: var(--data-tint-4);
+		}
+	}
+
+	/* ---------- a file: its sticky header over its diff and threads */
+	.ghf-files {
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+	/* a stuck header's round corners: the surface outside them over the rows passing under, and the card's
+	   edge around them. It starts on the first card's own corners */
+	.ghf-files::before {
+		content: '';
+		position: sticky;
+		top: var(--ghf-top);
+		z-index: 2;
+		flex: none;
+		height: 12px;
+		margin-bottom: -24px;
+		background:
+			radial-gradient(
+					circle at 12px 12px,
+					transparent 11px,
+					var(--l2) 11px 12px,
+					transparent 12px
+				)
+				0 0 / 12px 12px no-repeat,
+			radial-gradient(circle at 0 12px, transparent 11px, var(--l2) 11px 12px, transparent 12px)
+				100% 0 / 12px 12px no-repeat,
+			radial-gradient(circle at 12px 12px, transparent 11px, var(--ghf-solid) 11px) 0 0 / 12px
+				12px no-repeat,
+			radial-gradient(circle at 0 12px, transparent 11px, var(--ghf-solid) 11px) 100% 0 / 12px
+				12px no-repeat;
+		pointer-events: none;
+	}
+	.ghf-file {
+		position: relative;
+		border-radius: var(--r-card);
+		border: 1px solid var(--l2);
+	}
+	.ghf-anchor {
+		position: absolute;
+		top: calc(-12px - var(--ghf-top));
+		left: 0;
+		width: 1px;
+		height: 1px;
+		pointer-events: none;
+	}
+	.ghf-fh {
+		position: sticky;
+		top: var(--ghf-top);
+		z-index: 2;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 40px;
+		padding: 0 6px 0 4px;
+		border-radius: 11px 11px 0 0;
+		background: var(--bg-4);
+		box-shadow: inset 0 -1px 0 var(--l1);
+	}
+	/* folded, or nothing to show under it (the diff failed: the bar says why) */
+	.ghf-file:is(.shut, .bare) .ghf-fh {
+		border-radius: 11px;
+		box-shadow: none;
+	}
+	.ghf-file.bare .ghf-body {
+		display: none;
+	}
+	.ghf-fold {
+		flex: none;
+		width: 24px;
+		height: 24px;
+		color: var(--t3);
+		.ico {
+			width: 14px;
+			height: 14px;
+			transition: rotate 0.18s var(--ease);
+		}
+		&:hover {
+			color: var(--t1);
+		}
+	}
+	.ghf-file.shut .ghf-fold .ico {
+		rotate: -90deg;
+	}
+	.ghf-act {
+		flex: none;
+	}
+	/* Give the filename first claim on the path width, then fit the prefix. */
+	.ghf-path {
+		flex: 0 1 auto;
+		min-width: 0;
+		display: flex;
+		align-items: baseline;
+		gap: 0;
+		white-space: nowrap;
+		font-size: 13px;
+		user-select: text;
+	}
+	.ghf-path:has(> .ghf-arrow:not(.gone)) {
+		--ghf-arrow-width: 2em;
+	}
+	.ghf-dir,
+	.ghf-from,
+	.ghf-leaf {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.ghf-dir,
+	.ghf-from {
+		min-width: 0;
+		color: var(--t3);
+	}
+	.ghf-from {
+		text-decoration: line-through;
+		text-decoration-color: var(--t4);
+	}
+	.ghf-arrow {
+		flex: none;
+		width: var(--ghf-arrow-width);
+		max-width: 100%;
+		text-align: center;
+		color: var(--t4);
+	}
+	.ghf-leaf {
+		flex: none;
+		max-width: calc(100% - var(--ghf-arrow-width, 0px));
+		color: var(--t1);
+		font-weight: 550;
+	}
+	.ghf-cmt {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		color: var(--t3);
+		font-size: 12px;
+		.ico {
+			width: 13px;
+			height: 13px;
+		}
+	}
+	.ghf-viewed {
+		flex: none;
+		display: flex;
+		align-items: center;
+		font-size: 12px;
+		color: var(--t2);
+		white-space: nowrap;
+	}
+
+	.ghf-body {
+		border-radius: 0 0 11px 11px;
+		overflow: hidden;
+	}
+	/* a file's rows (view/github/patch.rs), styled by diff-rows.css. The page is zoomed already, so the
+	   rows are sized at the default font and their own zoom is 1 */
+	.ghf-rows {
+		--tn-zoom: 1;
+		font: var(--kd-fs, 13px) / var(--kd-rh, 22px) var(--mono);
+		color: var(--t1);
+		letter-spacing: 0;
+		user-select: text;
+		.kd-r:is(.hk, .gp) {
+			user-select: none;
+		}
+		/* wrapping: a line grows its row, and continues under its own indentation */
+		&.soft {
+			.kd-r:not(.hk, .gp) {
+				height: auto;
+				min-height: var(--kd-rh);
+			}
+			.kd-c {
+				padding-left: calc(var(--kd-hang, 0) * 1ch);
+				white-space: pre-wrap;
+				overflow-wrap: anywhere;
+			}
+			.kd-t {
+				display: inline;
+				margin-left: calc(var(--kd-hang, 0) * -1ch);
+				white-space: inherit;
+			}
+		}
+		/* the file's text is on its way */
+		&.busy .kd-xb {
+			color: var(--t4);
+			pointer-events: none;
+		}
+	}
+	.ghf-space {
+		position: relative;
+	}
+	.ghf-held {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 10px;
+		padding: 20px 16px;
+		color: var(--t3);
+		font-size: 12px;
+		text-align: center;
+	}
+	.ghf-quiet {
+		padding: 12px 16px;
+		color: var(--t3);
+		font-size: 12px;
+	}
+	.ghf-skel {
+		display: grid;
+		gap: 10px;
+		padding: 14px 16px;
+	}
+
+	/* review threads: flush bands between hairlines, under their line or at the file's head */
+	.ghf-thread {
+		padding: 12px 16px 14px;
+		border-top: 1px solid var(--l1);
+		font: 400 13px/20px var(--sans);
+		letter-spacing: -0.003em;
+		white-space: normal;
+		.ghf-slot & {
+			border-bottom: 1px solid var(--l1);
+			background: var(--bg-3);
+		}
+		> :is(.ghf-thread-h, .ghf-note) {
+			max-width: 760px;
+		}
+	}
+	/* a file's own threads head its body, whose header draws the line above; two under one line share theirs */
+	.ghf-body > :first-child > .ghf-thread,
+	.ghf-slot + .ghf-slot .ghf-thread {
+		border-top: 0;
+	}
+	/* an outdated thread: one row that opens it */
+	.ghf-thread.folded {
+		padding: 0;
+	}
+	.ghf-old {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: 100%;
+		height: 20px;
+		margin-bottom: 8px;
+		padding: 0;
+		color: var(--t3);
+		font: 400 13px/20px var(--sans);
+		text-align: left;
+		> .ico {
+			flex: none;
+			width: 12px;
+			height: 12px;
+			transition: rotate 0.18s var(--ease);
+		}
+		&:hover {
+			color: var(--t1);
+		}
+		.folded > & {
+			height: 35px;
+			margin: 0;
+			padding: 0 16px;
+			> .ico {
+				rotate: -90deg;
+			}
+			&:hover {
+				background: var(--fill-1);
+			}
+		}
+	}
+	.ghf-old > :is(.ghf-who, .ghf-outdated) {
+		flex: none;
+		white-space: nowrap;
+	}
+	.folded > .ghf-old > .ghf-outdated {
+		margin-left: auto;
+	}
+	.ghf-excerpt {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.ghf-thread-h {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin-bottom: 8px;
+		color: var(--t3);
+		font-size: 12px;
+		.ico {
+			width: 13px;
+			height: 13px;
+		}
+	}
+	.ghf-place {
+		color: var(--t2);
+		font-weight: 500;
+	}
+	.ghf-outdated {
+		padding: 1px 6px;
+		border-radius: 4px;
+		font-size: 11px;
+		color: var(--t3);
+		background: var(--fill-2);
+	}
+	.ghf-note + .ghf-note {
+		margin-top: 12px;
+		padding-top: 12px;
+		border-top: 1px solid var(--l1);
+	}
+	.ghf-note-h {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-bottom: 4px;
+	}
+	.ghf-who {
+		color: var(--t1);
+		font-size: 13px;
+		font-weight: 550;
+	}
+	.ghf-when {
+		color: var(--t3);
+		font-size: 12px;
+		text-decoration: none;
+		cursor: pointer;
+		&:hover {
+			color: var(--t1);
+		}
+	}
+	.ghf-note .gh-prose > :last-child {
+		margin-bottom: 0;
+	}
+	.ghf-note .gh-prose {
+		margin-left: 28px;
+		font-size: 13px;
+		line-height: 20px;
+	}
+
+	/* narrow blocks: the tree folds away; its button shows it above the files */
+	@container gh (width < 900px) {
+		.ghf-cols {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.ghf .ghf-tree {
+			display: none;
+		}
+		.ghf.flip .ghf-tree {
+			display: block;
+			top: calc(var(--ghf-top) + 8px);
+			z-index: 3;
+			max-height: min(320px, calc(var(--ghf-view-h, 100vh) - var(--ghf-bar) - 24px));
+			padding: 4px;
+			border-radius: var(--r-card);
+			border: 1px solid var(--l2);
+			background: var(--ghf-solid);
+			box-shadow: var(--card-shadow);
+		}
+		.ghf-viewed-n {
+			display: none;
+		}
+	}
+	@container gh (width < 640px) {
+		.ghc,
+		.ghk {
+			padding: 12px 12px 24px;
+		}
+		.ghc-list {
+			margin-left: 0;
+		}
+		.ghc {
+			background: none;
+		}
+		.ghf-fh .ghf-n,
+		.ghf-viewed .lbl {
+			display: none;
+		}
+	}
+}

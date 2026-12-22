@@ -298,45 +298,91 @@ pub fn diff_sides(
 /// the first 8000 bytes) with no text. A worktree symlink reads as its
 /// target, like git stores it.
 pub fn file(repo: &Repo, path: &str, rev: &Rev) -> Result<FileDoc, GitError> {
-	let bytes = match rev {
-		Rev::Worktree => worktree_bytes(repo, path)?,
-		Rev::Index => blob_bytes(repo, &format!(":0:{path}"))?,
-		Rev::Commit(id) => blob_bytes(repo, &format!("{id}:{path}"))?,
-	};
-	let binary = is_binary(&bytes);
-	let size = bytes.len() as u64;
+	Ok(decoded(repo, path, rev.clone(), &file_bytes(repo, path, rev)?))
+}
+
+/// The bytes of `path` at `rev` ([`file`]).
+fn file_bytes(repo: &Repo, path: &str, rev: &Rev) -> Result<Vec<u8>, GitError> {
+	match rev {
+		Rev::Worktree => worktree_bytes(repo, path),
+		Rev::Index => blob_bytes(repo, &format!(":0:{path}")),
+		Rev::Commit(id) => blob_bytes(repo, &format!("{id}:{path}")),
+	}
+}
+
+/// `bytes`, the content of `path` at `rev`, as [`file`] reads it.
+fn decoded(repo: &Repo, path: &str, rev: Rev, bytes: &[u8]) -> FileDoc {
+	let binary = is_binary(bytes);
 	let (text, stored, lossy) = if binary {
 		(stencil_textbuf::Rope::new(), stencil_textbuf::encoding::Meta::default(), false)
 	} else {
-		decode(&bytes, repo.config.encoding)
+		decode(bytes, repo.config.encoding)
 	};
-	Ok(FileDoc {
+	FileDoc {
 		path: path.to_owned(),
-		rev: rev.clone(),
+		rev,
 		text,
 		stored,
 		lossy,
-		size,
+		size: bytes.len() as u64,
 		binary,
 		bases: FileBases::default(),
-	})
+	}
 }
 
 /// The whole file `req` names at its scope's new side ([`file`]) with the
 /// versions its changes show against ([`bases`]).
 pub fn whole(repo: &Repo, req: &DiffRequest) -> Result<FileDoc, GitError> {
-	let rev = match &req.scope {
+	with_bases(repo, req, file(repo, &req.path, &new_side(&req.scope))?)
+}
+
+/// Both sides of the file `req` names whole, for a diff drawn from them.
+///
+/// [`whole`], as a rendered Markdown diff reads it, but a new side the path
+/// is missing from (a deleted file) is empty, every line removed, as
+/// [`bases`] reads a missing old side.
+pub fn whole_sides(repo: &Repo, req: &DiffRequest) -> Result<FileDoc, GitError> {
+	let rev = new_side(&req.scope);
+	let bytes = match file_bytes(repo, &req.path, &rev) {
+		Err(_) if !present(repo, &req.path, &rev) => Vec::new(),
+		bytes => bytes?,
+	};
+	with_bases(repo, req, decoded(repo, &req.path, rev, &bytes))
+}
+
+/// `doc` with the versions `req`'s changes show against ([`bases`]), unless
+/// it is binary.
+fn with_bases(repo: &Repo, req: &DiffRequest, mut doc: FileDoc) -> Result<FileDoc, GitError> {
+	if !doc.binary {
+		doc.bases = bases(repo, req)?;
+	}
+	Ok(doc)
+}
+
+/// The revision `scope`'s changes lead to: its diff's new side.
+fn new_side(scope: &Scope) -> Rev {
+	match scope {
 		Scope::Unstaged => Rev::Worktree,
 		Scope::Staged => Rev::Index,
 		Scope::Commit(id) => Rev::Commit(id.clone()),
 		Scope::Range { newest, .. } => Rev::Commit(newest.clone()),
 		Scope::Compare { tip, .. } => Rev::Commit(tip.clone()),
-	};
-	let mut doc = file(repo, &req.path, &rev)?;
-	if !doc.binary {
-		doc.bases = bases(repo, req)?;
 	}
-	Ok(doc)
+}
+
+/// Whether `path` is there at `rev`; a worktree path that cannot be looked
+/// at counts as there (only its absence reads as empty).
+fn present(repo: &Repo, path: &str, rev: &Rev) -> bool {
+	match rev {
+		Rev::Worktree => !matches!(
+			fs::symlink_metadata(repo.abs(path)),
+			Err(error) if error.kind() == std::io::ErrorKind::NotFound
+		),
+		Rev::Index => repo.git(&["cat-file", "-e", &format!(":0:{path}")]).is_ok(),
+		Rev::Commit(id) => repo
+			.git(&["cat-file", "-e", &format!("{id}:{path}")])
+			.is_ok(),
+	}
 }
 
 /// The versions the whole file of `req` shows its changes against.
@@ -524,6 +570,32 @@ pub mod tests {
 	/// Parses and aligns a literal patch.
 	fn aligned(patch: &str) -> (Vec<DiffRow>, Vec<Hunk>) {
 		align(&parse(patch.as_bytes()).hunks, Encoding::Utf8)
+	}
+
+	#[test]
+	fn whole_sides_read_a_deleted_file_as_empty_against_its_old_text() {
+		let t = TempRepo::new();
+		t.write("guide.md", "# Guide\n\nGone soon.\n");
+		t.commit("add");
+		let old = Some("# Guide\n\nGone soon.\n");
+		let read = |scope: Scope| {
+			let doc = whole_sides(&t.repo(), &request("guide.md", scope)).expect("read");
+			(doc.text.to_string(), doc.bases.index.map(|r| r.to_string()))
+		};
+		std::fs::remove_file(t.dir.join("guide.md")).unwrap();
+		assert_eq!(read(Scope::Unstaged), (String::new(), old.map(String::from)), "deleted unstaged");
+		t.git(&["rm", "-q", "--cached", "guide.md"]);
+		assert_eq!(read(Scope::Staged), (String::new(), old.map(String::from)), "deleted staged");
+		let gone = t.commit("remove");
+		assert_eq!(
+			read(Scope::Commit(gone)),
+			(String::new(), old.map(String::from)),
+			"deleted by a commit"
+		);
+		assert!(
+			whole(&t.repo(), &request("guide.md", Scope::Unstaged)).is_err(),
+			"File mode still fails"
+		);
 	}
 
 	#[test]

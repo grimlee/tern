@@ -1330,8 +1330,11 @@ fn go(app: &mut Tern, n: u64, beside: bool) {
 			super::browser::open(app, &url);
 		},
 		Target::Url(url) => {
-			app.system.open_url(url);
-			super::stage::focus_grid(app);
+			let focus = owner.unwrap_or_default();
+			if !super::github::route(app, focus, &url) {
+				app.system.open_url(url);
+				super::stage::focus_grid(app);
+			}
 		},
 	}
 }

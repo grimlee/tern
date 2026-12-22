@@ -4,8 +4,8 @@
 //! system font set; installed fonts refreshed in the background every
 //! [`RECHECK`]; cascade fallback from DirectWrite's system fallback asked
 //! like Blink asks it ([`fallback`]); face bytes mapped by DirectWrite's own
-//! file loaders ([`files`]); and glyph rasterization with the setup of
-//! Skia's `SkScalerContext_DW` ([`raster`]). Advances (the linear ones of
+//! file loaders ([`files`]); and glyph rasterization with light hinting for
+//! small unhinted faces ([`raster`]). Advances (the linear ones of
 //! DirectWrite's natural measuring mode) and color glyphs come from the
 //! font bytes, as in the portable backend ([`super::advances`],
 //! [`super::color`]).
@@ -44,7 +44,7 @@ use windows_core::{BOOL, HSTRING, Interface, PCWSTR, w};
 
 pub use self::{
 	fallback::fallback,
-	raster::{SizedHandle, glyph_mask, rasterize},
+	raster::{SizedHandle, glyph_mask, rasterize, subpixel_mask},
 };
 use crate::fonts::{
 	Face, FaceData, FaceId, FaceStyle, FamilyInfo, FontSystem, SYSTEM_MONO, SYSTEM_UI, family_key,
@@ -695,6 +695,8 @@ pub struct FaceHandle {
 	/// A registered face's bytes as DirectWrite reads them; dropped after
 	/// `base`.
 	registration: Option<files::Registration>,
+	/// Shared glyph styles for light hinting at small sizes.
+	engine:       Option<skrifa::outline::Engine>,
 }
 
 impl FaceHandle {

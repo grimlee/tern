@@ -236,29 +236,33 @@ fn limit_without_trailing_whitespace(line: &crate::cell::Line, mut limit: usize)
 }
 
 impl Screen {
-	/// Caret in a completed shell prompt. A program running its own mouse
-	/// or enhanced keyboard protocol handles editing itself.
-	#[must_use]
-	pub fn input_caret(&self) -> Option<(u16, u16)> {
+	fn input_start_grid(&self) -> Option<(usize, u16)> {
+		let (below, col) = self.shell.prompt_input?;
+		if self.alt_screen() || self.shell.command_running || col >= self.cols {
+			return None;
+		}
+		let row = self.prompt_row()? + below;
+		(row < self.rows).then_some((row, col as u16))
+	}
+
+	fn input_caret_grid(&self) -> Option<(usize, u16)> {
 		if !self.shell_prompt_ready() || self.mouse_reporting() || self.key_flags() != 0 {
 			return None;
 		}
-		let start = self.input_start()?;
-		let (row, col) = self.cursor()?;
+		let start = self.input_start_grid()?;
+		let (row, col) = self.cursor_cell_range();
+		let row = usize::try_from(row).ok()?;
 		let caret = (row, col + u16::from(self.wrap_pending()));
 		(caret >= start).then_some(caret)
 	}
 
-	/// One shell editing step, skipping the second cell of a wide glyph
-	/// and crossing soft wraps but never the prompt or a hard line break.
-	#[must_use]
-	pub fn input_step(&self, (row, col): (u16, u16), right: bool) -> Option<(u16, u16)> {
-		let start = self.input_start()?;
-		let line = self.visible_line(usize::from(row))?;
+	fn input_step_grid(&self, (row, col): (usize, u16), right: bool) -> Option<(usize, u16)> {
+		let start = self.input_start_grid()?;
+		let line = self.grid.get(row)?;
 		if right {
 			let width = line.cells().get(usize::from(col))?.width();
 			let next = col + if width == Width::Wide { 2 } else { 1 };
-			if next == self.cols() && line.wrapped && row + 1 < self.rows() {
+			if next == self.cols() && line.wrapped && row + 1 < self.rows {
 				return Some((row + 1, 0));
 			}
 			return (usize::from(next) <= xlimit(line)).then_some((row, next));
@@ -268,14 +272,14 @@ impl Screen {
 		}
 		let (row, end) = if col == 0 {
 			let prev = row.checked_sub(1)?;
-			if !self.wrapped(prev) {
+			if !self.grid.get(prev).is_some_and(|l| l.wrapped) {
 				return None;
 			}
 			(prev, self.cols())
 		} else {
 			(row, col)
 		};
-		let cells = self.visible_line(usize::from(row))?.cells();
+		let cells = self.grid.get(row)?.cells();
 		let col = end - 1;
 		let spacer = cells
 			.get(usize::from(col))
@@ -283,15 +287,65 @@ impl Screen {
 		Some((row, col.saturating_sub(u16::from(spacer))))
 	}
 
+	/// Caret in a completed shell prompt. A program running its own mouse
+	/// or enhanced keyboard protocol handles editing itself.
+	#[must_use]
+	pub fn input_caret(&self) -> Option<(u16, u16)> {
+		let (row, col) = self.input_caret_grid()?;
+		let start = self.input_start()?;
+		let vis = row + self.scroll.offset;
+		(vis < self.rows)
+			.then_some((vis as u16, col))
+			.filter(|&c| c >= start)
+	}
+
+	/// One shell editing step, skipping the second cell of a wide glyph
+	/// and crossing soft wraps but never the prompt or a hard line break.
+	#[must_use]
+	pub fn input_step(&self, (row, col): (u16, u16), right: bool) -> Option<(u16, u16)> {
+		if usize::from(row) >= self.rows {
+			return None;
+		}
+		let start = self.input_start()?;
+		if !right && (row, col) <= start {
+			return None;
+		}
+		let grid_row = usize::from(row).checked_sub(self.scroll.offset)?;
+		let (next_row, next_col) = self.input_step_grid((grid_row, col), right)?;
+		let vis = next_row + self.scroll.offset;
+		(vis < self.rows).then_some((vis as u16, next_col))
+	}
+
 	/// Signed number of arrows to a click in the live command. A click in
 	/// a wide glyph lands at its start, not in the spacer.
 	#[must_use]
-	pub fn input_distance(&self, mut to: (u16, u16)) -> Option<i32> {
-		let mut at = self.input_caret()?;
-		if to < self.input_start()? {
+	pub fn input_distance(&self, to: (u16, u16)) -> Option<i32> {
+		let _ = self.input_caret()?;
+		if to < self.input_start()? || usize::from(to.0) >= self.rows {
 			return None;
 		}
-		let line = self.visible_line(usize::from(to.0))?;
+		self.input_distance_range((self.range_row(usize::from(to.0)), to.1))
+	}
+
+	/// Range-row counterpart of [`Self::input_distance`] without viewport
+	/// row truncation when hidden covered rows keep the prompt in view while
+	/// scrolled back.
+	#[must_use]
+	pub fn input_distance_range(&self, to: (i64, u16)) -> Option<i32> {
+		if !self.modes.show_cursor {
+			return None;
+		}
+		let mut at = self.input_caret_grid()?;
+		let start = self.input_start_grid()?;
+		let to_row = usize::try_from(to.0).ok()?;
+		if to_row >= self.rows {
+			return None;
+		}
+		let mut to = (to_row, to.1);
+		if to < start {
+			return None;
+		}
+		let line = self.grid.get(to.0)?;
 		if line
 			.cells()
 			.get(usize::from(to.1))
@@ -302,7 +356,7 @@ impl Screen {
 		let right = to > at;
 		let mut steps = 0;
 		while at != to {
-			at = self.input_step(at, right)?;
+			at = self.input_step_grid(at, right)?;
 			steps += if right { 1 } else { -1 };
 			if (right && at > to) || (!right && at < to) {
 				return None;
@@ -315,7 +369,16 @@ impl Screen {
 	/// order, both inclusive). `from` becomes the anchor a later
 	/// [`extend_selection`](Self::extend_selection) keeps.
 	pub fn select(&mut self, from: (u16, u16), to: (u16, u16)) {
-		let (anchor, to) = (self.point(from), self.point(to));
+		self.select_at(self.point(from), self.point(to));
+	}
+
+	/// Range-row counterpart of [`Self::select`] for layouts with hidden
+	/// covered rows.
+	pub fn select_range(&mut self, from: (i64, u16), to: (i64, u16)) {
+		self.select_at(self.point_at_range(from), self.point_at_range(to));
+	}
+
+	fn select_at(&mut self, anchor: Point, to: Point) {
 		self.set_selection(Some(Selection::new(anchor, to, SelectionMode::Char, false)));
 	}
 
@@ -332,8 +395,17 @@ impl Screen {
 	/// Anchors a mouse drag on the text under the press without selecting a cell
 	/// yet.
 	pub fn begin_selection(&mut self, at: (u16, u16)) {
+		self.begin_selection_at(self.point(at));
+	}
+
+	/// Range-row counterpart of [`Self::begin_selection`].
+	pub fn begin_selection_range(&mut self, at: (i64, u16)) {
+		self.begin_selection_at(self.point_at_range(at));
+	}
+
+	fn begin_selection_at(&mut self, at: Point) {
 		self.clear_selection();
-		self.selection = SelectionState::Pressed(self.point(at));
+		self.selection = SelectionState::Pressed(at);
 	}
 
 	/// Releases a plain click's unused anchor; a drag keeps its selected text.
@@ -347,7 +419,15 @@ impl Screen {
 	/// columns of the two points are literal on every line between their
 	/// rows, a rectangle selection.
 	pub fn select_rectangle(&mut self, a: (u16, u16), b: (u16, u16)) {
-		let (anchor, to) = (self.point(a), self.point(b));
+		self.select_rectangle_at(self.point(a), self.point(b));
+	}
+
+	/// Range-row counterpart of [`Self::select_rectangle`].
+	pub fn select_rectangle_range(&mut self, a: (i64, u16), b: (i64, u16)) {
+		self.select_rectangle_at(self.point_at_range(a), self.point_at_range(b));
+	}
+
+	fn select_rectangle_at(&mut self, anchor: Point, to: Point) {
 		self.set_selection(Some(Selection::new(anchor, to, SelectionMode::Char, true)));
 	}
 
@@ -364,7 +444,15 @@ impl Screen {
 	/// [`select_word`](Self::select_word), [`select_line`](Self::select_line)
 	/// or [`select_rectangle`](Self::select_rectangle).
 	pub fn extend_selection(&mut self, to: (u16, u16), mode: SelectionMode) {
-		let to = self.point(to);
+		self.extend_selection_at(self.point(to), mode);
+	}
+
+	/// Range-row counterpart of [`Self::extend_selection`].
+	pub fn extend_selection_range(&mut self, to: (i64, u16), mode: SelectionMode) {
+		self.extend_selection_at(self.point_at_range(to), mode);
+	}
+
+	fn extend_selection_at(&mut self, to: Point, mode: SelectionMode) {
 		let (anchor, rectangle) = match self.selection {
 			SelectionState::Pressed(anchor) if anchor != to => (anchor, false),
 			SelectionState::Range(range) => (range.anchor, range.rectangle),
@@ -388,7 +476,15 @@ impl Screen {
 	/// Selects the word at the visible (row, column), following wrapped rows;
 	/// on a cell that is not part of a word, selects just that cell.
 	pub fn select_word(&mut self, at: (u16, u16)) {
-		let at = self.point(at);
+		self.select_word_at(self.point(at));
+	}
+
+	/// Range-row counterpart of [`Self::select_word`].
+	pub fn select_word_range(&mut self, at: (i64, u16)) {
+		self.select_word_at(self.point_at_range(at));
+	}
+
+	fn select_word_at(&mut self, at: Point) {
 		let selection = match self.word_range_at(at, at) {
 			Some((start, end)) => {
 				Selection { start, end, anchor: start, mode: SelectionMode::Word, rectangle: false }
@@ -401,7 +497,15 @@ impl Screen {
 	/// Selects the whole logical line (wrapped rows included) at visible
 	/// `row`, without its leading and trailing blanks.
 	pub fn select_line(&mut self, row: u16) {
-		let line = self.abs_row(self.clamp_row(row));
+		self.select_line_abs(self.abs_row(self.clamp_row(row)));
+	}
+
+	/// Range-row counterpart of [`Self::select_line`].
+	pub fn select_line_range(&mut self, row: i64) {
+		self.select_line_abs(self.abs_of_range(self.clamp_range_row(row)));
+	}
+
+	fn select_line_abs(&mut self, line: u64) {
 		let (start, end) = self.line_extent(line, line);
 		self.set_selection(Some(Selection {
 			start,
@@ -471,8 +575,20 @@ impl Screen {
 	/// Returns whether the moved end is now the first cell; without a
 	/// selection, selects `to` alone.
 	pub fn move_selection_end(&mut self, start: bool, to: (u16, u16)) -> bool {
+		let to_point = self.point(to);
+		self.move_selection_end_at(start, to_point)
+	}
+
+	/// Range-row counterpart of [`Self::move_selection_end`] for layouts with
+	/// hidden covered rows.
+	pub fn move_selection_end_range(&mut self, start: bool, to: (i64, u16)) -> bool {
+		let to_point = self.point_at_range(to);
+		self.move_selection_end_at(start, to_point)
+	}
+
+	fn move_selection_end_at(&mut self, start: bool, to: Point) -> bool {
 		let Some(selection) = self.selection.range() else {
-			self.select(to, to);
+			self.select_at(to, to);
 			return start;
 		};
 		let fixed = if start {
@@ -480,7 +596,6 @@ impl Screen {
 		} else {
 			selection.start
 		};
-		let to = self.point(to);
 		self.set_selection(Some(Selection::new(fixed, to, SelectionMode::Char, false)));
 		to < fixed || (to == fixed && start)
 	}
@@ -535,15 +650,19 @@ impl Screen {
 		insert_newlines: bool,
 		strip: bool,
 	) -> Vec<String> {
+		let hidden = self.covered_block_ranges();
 		let (first, last) = selection.extent();
 		// A selection may reach into blank rows below the content, which
 		// contribute no text.
 		let mut y_limit = last;
-		while y_limit > first && !self.row_has_selected_text(selection, y_limit) {
+		while y_limit > first && !self.row_has_selected_text(selection, y_limit, &hidden) {
 			y_limit -= 1;
 		}
 		let mut out = Vec::new();
 		for abs in first..=y_limit {
+			if abs_in_ranges(&hidden, abs) {
+				continue;
+			}
 			let Some(line) = self.line_at_abs(abs) else {
 				continue;
 			};
@@ -613,7 +732,10 @@ impl Screen {
 
 	/// Whether any cell the selection covers on absolute line `abs` holds
 	/// text.
-	fn row_has_selected_text(&self, selection: Selection, abs: u64) -> bool {
+	fn row_has_selected_text(&self, selection: Selection, abs: u64, hidden: &[(u64, u64)]) -> bool {
+		if abs_in_ranges(hidden, abs) {
+			return false;
+		}
 		let Some(line) = self.line_at_abs(abs) else {
 			return false;
 		};
@@ -668,6 +790,26 @@ impl Screen {
 	/// The absolute point of a visible (row, column), clamped to the grid.
 	pub(super) fn point(&self, (row, col): (u16, u16)) -> Point {
 		Point { line: self.abs_row(self.clamp_row(row)), col: usize::from(col).min(self.cols - 1) }
+	}
+
+	/// Clamps range `row` into the active screen's kept lines.
+	fn clamp_range_row(&self, row: i64) -> i64 {
+		let min = if self.alt_screen() {
+			0
+		} else {
+			-(self.scroll.history.len() as i64)
+		};
+		let max = (self.rows as i64).saturating_sub(1);
+		row.clamp(min, max)
+	}
+
+	/// The absolute point of a range (row, column), clamped to the active
+	/// screen's kept lines.
+	fn point_at_range(&self, (row, col): (i64, u16)) -> Point {
+		Point {
+			line: self.abs_of_range(self.clamp_range_row(row)),
+			col:  usize::from(col).min(self.cols - 1),
+		}
 	}
 
 	/// The first and last cell of the logical line containing absolute line
@@ -855,6 +997,12 @@ impl Screen {
 		(line.wrapped && self.line_at_abs(p.line + 1).is_some())
 			.then_some(Point { line: p.line + 1, col: 0 })
 	}
+}
+
+/// Whether `abs` falls inside any sorted half-open `[start, end)` interval.
+fn abs_in_ranges(ranges: &[(u64, u64)], abs: u64) -> bool {
+	let i = ranges.partition_point(|r| r.1 <= abs);
+	ranges.get(i).is_some_and(|r| abs >= r.0 && abs < r.1)
 }
 
 #[cfg(test)]

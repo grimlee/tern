@@ -178,8 +178,8 @@ struct Shared {
 /// Starts the agent `command` with piped stdio; `wake` is called whenever a
 /// message arrives or the agent ends.
 ///
-/// The agent leads a process group of its own (Unix), out of the pane's
-/// hangup. On Linux it gets SIGTERM when the calling thread ends, so call
+/// On Unix the agent runs in its own session without the pane's controlling
+/// terminal. On Linux it gets SIGTERM when the calling thread ends, so call
 /// this from a thread that outlives the connection (the main one).
 pub fn spawn(mut command: Command, wake: Wake) -> Result<Connection, SpawnError> {
 	let program = command.get_program().to_string_lossy().into_owned();
@@ -218,24 +218,15 @@ pub fn spawn(mut command: Command, wake: Wake) -> Result<Connection, SpawnError>
 	Ok(Connection { out, next: AtomicU64::new(0), shared, reaped })
 }
 
-/// Keeps the agent out of the signals of the terminal its caller runs in,
-/// since it talks over pipes only. When a pane closes, the hangup reaches
-/// its foreground process group (the shell passes SIGHUP to the job, the
-/// kernel to the foreground group once the shell exits); an agent in that
-/// group would die with the caller, before the caller could send
-/// `session/close`. So on Unix the agent leads a process group of its own,
-/// and on Linux it also gets SIGTERM when the thread that spawned it ends,
-/// should the caller die without closing its stdin (SIGKILL). On Windows
-/// [`windowless`](stencil_os::console::windowless) already gives it a
-/// hidden console of its own, apart from the pane's pseudoconsole and its
-/// close and Ctrl events.
+/// Lets the caller send `session/close` after a pane hangup. A new process
+/// group alone would still be subject to the pane's job control (for example,
+/// `stty` in a shell startup script would stop the group with SIGTTOU).
 #[cfg(unix)]
 fn detach(command: &mut Command) {
-	use std::os::unix::process::CommandExt as _;
-
-	command.process_group(0);
+	stencil_os::process::in_new_session(command);
 	#[cfg(target_os = "linux")]
 	{
+		use std::os::unix::process::CommandExt as _;
 		/// What the agent gets when the spawning thread ends.
 		const DEATH: libc::c_ulong = libc::SIGTERM as libc::c_ulong;
 		let parent = std::process::id();

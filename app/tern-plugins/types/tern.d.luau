@@ -772,7 +772,7 @@ export type Columns = {
 }
 
 --- An event from a node of a block or lens view (`{ev = "action", act = …, …}`). Blocks get only
---- action/select/activate/change/toggle/focus/edit/undo/scroll, and `send` (`id`, `text`: a prompt Tern submits into editor
+--- action/select/activate/change/input/toggle/focus/edit/undo/scroll/range, and `send` (`id`, `text`: a prompt Tern submits into editor
 --- `id`) once they list the "send" feature; lens events are not filtered. An action name containing
 --- `=` is split into `act` and `value`; `mods` lists `shift`/`ctrl`/`alt`/`meta`, present only when a modifier was
 --- held. `change` comes from a clicked `tern.ui.el` checkbox/radio (`id`, `name`, `value`, `checked`)
@@ -786,6 +786,10 @@ export type UiEvent = {
 	id: string?,
 	--- `action`: the action's name, up to its first `=`.
 	act: string?,
+	--- `range`: first requested picker entry, zero-based. On `edit`, a text offset instead.
+	from: number?,
+	--- `range`: one past the last requested entry. On `edit`, a text offset instead.
+	to: number?,
 	--- What was picked inside `id`: a list item, a table row, or the child a `drag` container moved or a `drop`
 	--- node took (that child's id).
 	item: string?,
@@ -799,6 +803,12 @@ export type UiEvent = {
 	--- action/select/activate/change inside an `el` form: its enabled named controls (radio group: the checked
 	--- value, nil when none; lone checkbox: boolean; same-named checkboxes: array of checked values).
 	values: { [string]: any }?,
+	--- `diff` line clicks (`actions.line`): the side of the line clicked.
+	side: ("old" | "new")?,
+	--- `diff` line clicks (`actions.line`): the line's 1-based old number, absent for an added line.
+	old: number?,
+	--- `diff` line clicks (`actions.line`): the line's 1-based new number, absent for a removed line.
+	new: number?,
 	--- Host only: the window key of the window that sent the event, when a daemon knows it.
 	window: string?,
 	--- Host only: the sending client's connection, when a daemon knows it (see `PaneEvent.client`).
@@ -962,7 +972,7 @@ export type ReopenEvent = {
 --- Native pane kinds; agent and plugin blocks are programs with terminal surfaces.
 export type PaneKind = "terminal" | "agent" | "plugin" | "browser" | "file" | "git"
 	| "database" | "notebook" | "board" | "canvas" | "procs" | "screen" | "profile" | "carly"
-	| "workplane"
+	| "workplane" | "disasm" | "chooser" | "files" | "github"
 
 --- A pane from host listing or window inspection; native blocks have no shell-state fields.
 export type PaneInfo = {
@@ -1278,12 +1288,14 @@ export type BrowserResult = {
 	error: { kind: string, message: string }?,
 }
 
---- An agent block in any session; unknown optional fields are tern.json.null.
+--- An agent block in any session; unknown optional fields are absent (nil).
 export type AgentBlock = {
 	pane: number, command: string?, model: string?, cwd: string,
 	state: "idle" | "working" | "waiting_input" | "exited", last_message: string?,
 	--- Why a queued prompt could not be delivered (for example, omp needs updating).
 	delivery_error: string?,
+	--- The session file of the omp it runs, a path on the pane's host, as `tern inspect --json` lists it.
+	omp_session_file: string?,
 }
 
 --- A chat message; tools retain the TSP call's name, target, status, metadata and text.
@@ -1324,7 +1336,8 @@ declare extern type AgentsCx with
 	--- Last messages in chronological order (default 50, max 1000); last=0 returns none.
 	--- Reads the omp.session TSP chat, excluding chrome/thinking; non-omp agents return {}.
 	function transcript(self, agent: number | string | Agent, opts: { last: number? }?): { AgentMessage }
-	--- Sends Ctrl-C to interrupt the current turn without closing its block.
+	--- Interrupts the current turn without closing its block: omp as its composer's Stop does, keeping the draft;
+	--- any other agent by Ctrl-C.
 	function interrupt(self, agent: number | string | Agent): ()
 	--- Closes the agent block and ends its program, without an interactive confirmation.
 	function stop(self, agent: number | string | Agent): ()
@@ -1618,10 +1631,10 @@ export type FloatOpts = { focus: boolean?, size: { number }? }
 export type BlockOpts = { focus: boolean?, target: number?, dir: Dir?, ratio: number? }
 --- Window only: a named session and its ordered tabs.
 export type SessionInfo = { id: number, name: string, current: boolean, locked: boolean, tabs: { number } }
---- A split tree: pane at a leaf; [1] left/top and [2] right/bottom at a split.
-export type TabTree = { pane: number?, split: ("right" | "down")?, ratio: number?, [number]: TabTree }
+--- A split tree: pane and its kind at a leaf; id, [1] left/top and [2] right/bottom at a split.
+export type TabTree = { pane: number?, kind: PaneKind?, id: number?, split: ("right" | "down")?, ratio: number?, [number]: TabTree }
 --- A floating block and its tiled owner.
-export type Float = { pane: number, over: number, corner: Corner }
+export type Float = { pane: number, kind: PaneKind?, over: number, corner: Corner }
 --- A tab's current tree, floats, zoom and focused block.
 export type TabLayout = { tab: number, root: TabTree, floats: { Float }, zoomed: boolean, focus: number }
 --- Every tab's arrangement and parked panes, not programs; restore refuses after blocks open or close.
@@ -1687,7 +1700,7 @@ export type WidgetSpec = {
 	name: string,
 	--- What it shows, under its name in the editor.
 	description: string?,
-	--- Named icon drawn before it; raises when unknown.
+	--- Named icon drawn before it: the package's own (`[icons]`) first, then Tern's; raises when unknown.
 	icon: string?,
 	--- The styles the user may pick, the first the default; default `{ "text" }`. Raises on an unknown word.
 	styles: { WidgetStyle }?,
@@ -1720,12 +1733,12 @@ export type WidgetView = {
 
 --- A row of a widget's hover card.
 export type WidgetCardRow = {
-	--- The row's id (1–64 characters): its buttons' `widget_action` events carry it as `row`, and its element
-	--- `data-id`. Required with `actions`.
+	--- The row's id (1–64 characters): its buttons' and its slider's `widget_action` events carry it as `row`,
+	--- and its element `data-id`. Required with `actions` or `slider`.
 	id: string?,
 	--- Label before the text (≤ 200 characters); a heading row's shows quiet at its right.
 	label: string?,
-	--- Its text (≤ 200 characters). Required unless the row has a `chart` or `tabs`.
+	--- Its text (≤ 200 characters). Required unless the row has a `chart`, `tabs` or a `slider`.
 	text: string?,
 	--- Link the text opens as a plugin view's `href` span does (⌘-click, PC Ctrl-click): an http(s) URL with a
 	--- host, a `file:` URL, or a `tern-<plugin>:` URL `tern.route.link` handlers claim.
@@ -1742,6 +1755,9 @@ export type WidgetCardRow = {
 	meter: number?,
 	--- A chart on a line under the label and text.
 	chart: WidgetCardChart?,
+	--- A slider at the row's end (on a line under the text when the row has one): letting it go after a click or
+	--- a drag delivers `widget_action` with `act = "change"` and the step's `value`.
+	slider: WidgetCardSlider?,
 }
 
 --- A button of a widget card's row: a click delivers `widget_action` to the plugin.
@@ -1767,6 +1783,25 @@ export type WidgetCardChart = {
 	max: number?,
 }
 
+--- A slider on a widget card's row, as a view's `slider` element takes its track: a value on `min`..`max`
+--- in `step`s, its text beside the track. A slider over more than 1001 steps leaves the row out.
+export type WidgetCardSlider = {
+	--- The value it shows (put on the nearest step).
+	value: number,
+	--- The track's lowest value (default 0).
+	min: number?,
+	--- The track's highest value (default 100; at least `min`).
+	max: number?,
+	--- How far one step moves it (above 0; default a hundredth of the span's order of magnitude: 1 over 0–100,
+	--- 0.01 over 0–1).
+	step: number?,
+	--- How the value reads: `"number"` (default; the step's decimals, then `unit`), `"percent"` (0.72 reads
+	--- `72%`) or `"duration"` (milliseconds as `1.2 s`).
+	format: ("number" | "percent" | "duration")?,
+	--- Unit after a `"number"` value (≤ 64 characters).
+	unit: string?,
+}
+
 --- A bar of a widget card's chart, or a mark across it.
 export type WidgetCardBar = {
 	value: number,
@@ -1778,15 +1813,17 @@ export type WidgetCardBar = {
 	tone: string?,
 }
 
---- A click on a button of a widget's card (`tern.on("widget_action", …)`): in the half that offers the
---- widget (the window half when both do).
+--- A click on a button of a widget's card, or the value its slider was let go at
+--- (`tern.on("widget_action", …)`): in the half that offers the widget (the window half when both do).
 export type WidgetActionEvent = {
 	--- The widget's id within the plugin.
 	widget: string,
 	--- The row's `id`.
 	row: string,
-	--- The button's `id`.
+	--- The button's `id`; `"change"` for the row's slider.
 	act: string,
+	--- The value the row's slider ended on; nil for a button.
+	value: number?,
 	--- Host only: the key of the window it came from, when known.
 	window: string?,
 	--- Host only: the sending client's connection, when known (see `PaneEvent.client`).
@@ -1865,16 +1902,59 @@ export type FilesButtonDef = {
 	run: (files: FilesInfo, cx: WindowCx) -> (),
 }
 
+--- Window only: a git block's repository as a `tern.git.button` handler sees it.
+export type GitInfo = {
+	--- The git block's pane id; nil from the Files pane's Changes tab.
+	pane: number?,
+	--- The repository's root, absolute on its host.
+	root: string,
+	--- That host's name.
+	host: string,
+}
+
+--- Window only: a changed file as a `tern.git.file_item` handler sees it.
+export type GitFileInfo = GitInfo & {
+	--- The file, relative to `root`.
+	path: string,
+}
+
+--- Window only: picked diff lines as a `tern.git.line_item` handler sees them.
+export type GitLinesInfo = GitFileInfo & {
+	--- The side the numbers count on: `new` when any picked line is there, else `old` (only removed lines).
+	side: "old" | "new",
+	--- The first picked line, from 1.
+	from: number,
+	--- The last picked line; lines between the two may be unpicked.
+	to: number,
+}
+
+--- Window only: a git toolbar button or menu item for `tern.git`.
+export type GitEntryDef<Info> = {
+	--- Id within the plugin, for this function (`data-id` on a button).
+	id: string,
+	--- A button's tooltip and accessible name, a menu item's label.
+	title: string,
+	--- Named icon (default and unknown: `puzzle`).
+	icon: string?,
+	--- Runs on click.
+	run: (info: Info, cx: WindowCx) -> (),
+}
+
 --- Window only: a palette command for `tern.command`.
 export type CommandDef = {
 	--- Id; the action name is `plugin.<plugin>.<id>`.
 	id: string,
 	--- Palette label.
 	title: string,
-	--- Named icon.
+	--- Optional hint in Settings › Keyboard.
+	description: string?,
+	--- Named icon: the package's own (`[icons]`) first, then Tern's; unknown is `puzzle`.
 	icon: string?,
 	--- Palette group (default: the plugin name).
 	group: string?,
+	--- One of this plugin's blocks (`<plugin>.<block>`). The command and its keys apply only while
+	--- that block has focus and no text field in it has the caret. Hidden from the palette elsewhere.
+	block: string?,
 	--- Default chords (`"cmd+shift+h"`, `"ctrl+a>c"`).
 	keys: { string }?,
 	--- Whether the row shows now (4 ms budget).
@@ -2060,6 +2140,26 @@ export type FloatMovedEvent = {
 	docked: Dir?,
 }
 
+--- Window only: `split_resized` payload: the user moved a split (dragged or double-clicked a divider, a resize
+--- chord, or Even out splits); one event per split that changed. `cx.layout` calls (`set_ratio`, `even`,
+--- `resize`) don't fire it; a command a plugin runs through `cx:command` (Even out splits) does.
+export type SplitResizedEvent = {
+	--- The tab id.
+	tab: number,
+	--- The split's id, as `cx.session:layout` gives it.
+	split: number,
+	--- Its first side's share now, as `cx.session:layout` gives it.
+	ratio: number,
+}
+
+--- Window only: `zoom_changed` payload: a tab's focused block began or stopped filling the tab, whatever did it.
+export type ZoomChangedEvent = {
+	--- The tab id.
+	tab: number,
+	--- Zoomed now.
+	zoomed: boolean,
+}
+
 --- Window only: `session_ended` payload: a session went away (closed here or elsewhere, `tern kill session`, or
 --- an `--end-on-success` block that exited 0). A shown one's window already shows the session it showed before.
 export type SessionEndedEvent = {
@@ -2225,7 +2325,7 @@ export type CanvasInfo = {
 	dock: Node?,
 }
 
---- A canvas click delivered only to the owner's handlers in this window.
+--- A canvas action delivered only to the owner's handlers in this window.
 export type CanvasAction = {
 	--- Canvas pane.
 	pane: number,
@@ -2237,10 +2337,12 @@ export type CanvasAction = {
 	title: string?,
 	--- Purpose and authorized actions.
 	about: string?,
-	--- Clicked node id.
+	--- Action node id: the container on reorder, or the target on drop.
 	node: string,
-	--- Optional event value.
-	value: string?,
+	--- Item id when the action names one, including the moved child's id on reorder or drop.
+	item: string?,
+	--- Action value: a 0-based index on reorder, "before" or "after" on drop.
+	value: (string | number)?,
 	--- Held modifiers.
 	mods: { string }?,
 	--- Creating owner.
@@ -2266,7 +2368,7 @@ export type BlockTypeInfo = {
 	kind: string,
 	--- Display title.
 	title: string,
-	--- Named icon.
+	--- Tern icon name; a package's own icon reads `puzzle`.
 	icon: string,
 	--- Whether the palette offers creation.
 	palette: boolean,
@@ -2285,6 +2387,22 @@ export type DocEdit = { find: string, replace: string, all: boolean? }
 	| { line: number, insert: string } | { heading: string, append: string }
 
 --- Desktop text/Markdown documents; paths resolve like file opens, relative to focused cwd.
+--- One-based lines and Unicode scalar columns, end exclusive. Columns are absent for unreadable targets.
+export type LspLocation = { path: string, line: number, col: number?, end_line: number, end_col: number? }
+--- The server's hover text and optional range, in the same coordinates as LspLocation.
+export type LspHover = { contents: string, kind: "markdown" | "plaintext", line: number?, col: number?, end_line: number?, end_col: number? }
+
+--- Desktop only. Requires the lsp grant. Absolute local paths and one-based lines and Unicode scalar columns.
+--- Positions use the text sent to the server, including unsaved edits. A timeout cancels the query.
+declare extern type LspCx with
+	--- Definition targets for the symbol at this position.
+	function definition(self, path: string, line: number, col: number): Awaitable<{LspLocation}>
+	--- References to this symbol, including its declaration by default.
+	function references(self, path: string, line: number, col: number, include_declaration: boolean?): Awaitable<{LspLocation}>
+	--- Hover documentation or nil when there is none.
+	function hover(self, path: string, line: number, col: number): Awaitable<LspHover?>
+end
+
 --- Async methods use the live buffer when open (undo/dirty/autosave), atomic disk writes otherwise.
 declare extern type DocsCx with
 	--- Opens a document and returns its pane; line is one-based; how defaults to default.
@@ -2538,6 +2656,8 @@ declare extern type LayoutCx with
 	function unpark(self, pane: number, reveal: Reveal?): (boolean, string?)
 	--- Gives the tab's tiled blocks equal shares.
 	function even(self, tab: number): ()
+	--- Sets split's ratio in tab, clamped as a dragged divider; false when the tab has no such split.
+	function set_ratio(self, tab: number, split: number, ratio: number): boolean
 	--- Names a tab; nil or blank restores its pane's label. Raises for an unknown tab.
 	function name_tab(self, tab: number, name: string?): ()
 	--- Sets a tab's color; nil clears it. Raises for an unknown tab.
@@ -2643,6 +2763,8 @@ declare extern type WindowCx with
 	whiteboard: WhiteboardCx
 	--- Desktop text/Markdown files and session-owned notes.
 	docs: DocsCx
+	--- Read-only language server queries (desktop only, requires the lsp grant).
+	lsp: LspCx
 	--- Desktop Markdown task boards, lanes and stable card references.
 	board: BoardCx
 	--- Browser automation; snapshot reads and ref-based actions return awaitables.
@@ -2964,6 +3086,16 @@ declare tern: {
 		--- Stores `value` under `name`, replacing any; nil deletes it.
 		set: (name: string, value: string?) -> Awaitable<nil>,
 	},
+	--- Window only: Tern's built-in host tools and workspace context, backed by the same registry Carly uses.
+	--- Requires approved `tools` capability in the manifest for read access and `tools.write` for mutating tools.
+	tools: {
+		--- Host tool definitions the plugin is currently authorized to call.
+		list: () -> { ToolDef },
+		--- Workspace context (time, window outline, focused block or `target` pane preview).
+		context: (target: number?) -> string,
+		--- Invokes host tool `name` with JSON-safe object `args`; settles with `{ text, error, images? }`.
+		call: (name: string, args: { [string]: any }?) -> Awaitable<ToolResult>,
+	},
 
 	--- Synchronous file access on this context's machine; relative paths resolve against the plugin dir, failures raise.
 	fs: {
@@ -3124,9 +3256,10 @@ declare tern: {
 	--- Both deliver `locale(ev: LocaleEvent)` when their locale changes; window handlers also receive `cx`.
 	--- Window: `window_start(cx: WindowCx)` and `(ev, cx: WindowCx)`
 	--- for `focus`, `pane_created`, `pane_closed` (PaneLifecycleEvent), `tab_created`, `tab_closed` (TabEvent), `command_started`, `command_finished`, `cwd`,
-	--- `title`, `agent_finished`, `agent_state` (AgentStateEvent), `float_moved` (FloatMovedEvent), `session_ended`
-	--- (SessionEndedEvent), `budget` (BudgetEvent), `canvas_action(ev: CanvasAction, cx) -> boolean?` (truthy
-	--- consumes the owner's click), `canvas_resized` (CanvasResized; every owner handler runs),
+	--- `title`, `agent_finished`, `agent_state` (AgentStateEvent), `float_moved` (FloatMovedEvent), `split_resized`
+	--- (SplitResizedEvent), `zoom_changed` (ZoomChangedEvent), `session_ended` (SessionEndedEvent), `budget`
+	--- (BudgetEvent), `canvas_action(ev: CanvasAction, cx) -> boolean?` (truthy consumes the owner's click),
+	--- `canvas_resized` (CanvasResized; every owner handler runs),
 	--- `widget_action(ev: WidgetActionEvent, cx) -> boolean?` (truthy takes the click; none toasts),
 	--- `annotation(ev: AnnotationEvent, cx) -> boolean?` (one of this plugin's `cx.session:annotate` notes clicked,
 	--- hovered or left; truthy stops the plugin's later handlers),
@@ -3200,6 +3333,20 @@ declare tern: {
 		button: (def: FilesButtonDef) -> (),
 	},
 
+	--- Window only: the git blocks. Each function adds an entry after Tern's own; registering an `id` again with it
+	--- replaces that entry in place, and all go when the plugin unloads. Clicks run hook `git.<function> <id>`
+	--- (50 ms). Each raises ``tern.git.<function>: bad id `<id>` ``.
+	git: {
+		--- Window only: adds a button to every git block's toolbar (`.gb-plugin[data-plugin][data-id]`). Reviews and
+		--- phones have no toolbar.
+		button: (def: GitEntryDef<GitInfo>) -> (),
+		--- Window only: adds an item to a changed file's context menu, in git blocks, reviews and the Files pane's
+		--- Changes tab. Folders and several files picked together don't show it.
+		file_item: (def: GitEntryDef<GitFileInfo>) -> (),
+		--- Window only: adds an item to the context menu of the lines picked in a git block's or review's diff.
+		line_item: (def: GitEntryDef<GitLinesInfo>) -> (),
+	},
+
 	--- Window only: installs global CSS as sheet `plugin:local:<id>:<name>`, replacing an earlier one of that name.
 	--- Plugin blocks carry `data-surface="plugin.<plugin>.<block>"` on `.sf-main`/`.sf-dock`/`.sf-layer`; lens blocks
 	--- are `.sf-block[data-role='lens.plugin.<plugin>.<lens>']`. The web tab runs no window entry, so `tern.css`
@@ -3210,12 +3357,14 @@ declare tern: {
 --- `tern.ui`'s window mounts: the plugin's `ui` bundle in a window slot or one of its own lens blocks, with no pane.
 export type UiMounts = {
 	--- Window only: mounts (or replaces) mount `id` (letters, digits, `_`, `-`). `slot` is `"sidebar.panel"`,
-	--- `"statusbar.widget"`, `"statusbar.popover"`, `"overlay.modal"`, `"context.menu"` or `"inline.lens"`; a lens mount
+	--- `"statusbar.widget"`, `"statusbar.popover"`, `"overlay.modal"`, `"overlay.panel"`, `"context.menu"` or `"inline.lens"`; a lens mount
 	--- names `pane` and the plugin's `lens` id and takes that pane's newest block of it. Switching tabs never
 	--- hides a window mount. `event` hears what the bundle sends (`ui.send` or a bound event without its own
 	--- handler) as the event table a pane's service gets; `closed` hears why it went without `unmount`:
 	--- `"dismissed"` (Escape, a press outside a popover or menu), `"detached"` (its lens block closed) or `"failed"`
 	--- (with the error). A reload drops every mount. Raises for a pane slot or an entry the package lacks.
+	--- The floating slots (popover, modal, menu) give a layer only: the entry's `styles` place and dress the mount.
+	--- `"overlay.panel"` floats over the stage, top-right by default, under dialogs; nothing dismisses it.
 	mount: (id: string, spec: UiMount) -> (),
 	--- Window only: hands mount `id`'s bundle a new model (its `update`); its nodes stay. Raises for an unknown id.
 	update: (id: string, model: any) -> (),
@@ -3227,10 +3376,32 @@ export type UiMounts = {
 export type UiMount = {
 	--- The `[ui.<name>]` entry to mount (`"main"` when absent).
 	ui: string?,
-	slot: "sidebar.panel" | "statusbar.widget" | "statusbar.popover" | "overlay.modal" | "context.menu" | "inline.lens",
+	slot: "sidebar.panel" | "statusbar.widget" | "statusbar.popover" | "overlay.modal" | "overlay.panel" | "context.menu" | "inline.lens",
 	model: any?,
 	pane: number?,
 	lens: string?,
 	event: ((ev: { key: string, ev: string, value: string, [string]: any }, cx: WindowCx) -> ())?,
 	closed: ((reason: "dismissed" | "detached" | "failed", error: string?, cx: WindowCx) -> ())?,
+}
+
+--- One host tool entry returned by `tern.tools.list()`.
+export type ToolDef = {
+	name: string,
+	label: string,
+	description: string,
+	parameters: { [string]: any },
+	access: "read" | "write" | "read_write",
+}
+
+--- One base64-encoded image returned in `ToolResult.images` (e.g. `canvas_shot`).
+export type ToolImage = {
+	mime: string,
+	data: string,
+}
+
+--- Result resolved by `tern.tools.call(name, args)`.
+export type ToolResult = {
+	text: string,
+	error: boolean,
+	images: { ToolImage }?,
 }

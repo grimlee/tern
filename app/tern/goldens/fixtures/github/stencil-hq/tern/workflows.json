@@ -1,0 +1,53 @@
+{
+  "total_count": 4,
+  "workflows": [
+    {
+      "id": 446209246,
+      "node_id": "W_kwDOAA",
+      "name": "CI",
+      "path": ".github/workflows/ci.yml",
+      "state": "active",
+      "created_at": "2026-03-09T00:16:05.000+01:00",
+      "updated_at": "2026-09-09T00:16:05.000+01:00",
+      "url": "https://api.github.com/repos/stencil-hq/tern/actions/workflows/446209246",
+      "html_url": "https://github.com/stencil-hq/tern/blob/main/.github/workflows/ci.yml",
+      "badge_url": "https://github.com/stencil-hq/tern/workflows/CI/badge.svg"
+    },
+    {
+      "id": 461627412,
+      "node_id": "W_kwDOAA",
+      "name": "Pull request",
+      "path": ".github/workflows/pr.yml",
+      "state": "active",
+      "created_at": "2026-03-09T00:16:05.000+01:00",
+      "updated_at": "2026-09-09T00:16:05.000+01:00",
+      "url": "https://api.github.com/repos/stencil-hq/tern/actions/workflows/461627412",
+      "html_url": "https://github.com/stencil-hq/tern/blob/main/.github/workflows/pr.yml",
+      "badge_url": "https://github.com/stencil-hq/tern/workflows/Pull%20request/badge.svg"
+    },
+    {
+      "id": 446209248,
+      "node_id": "W_kwDOAA",
+      "name": "Tern",
+      "path": ".github/workflows/tern.yml",
+      "state": "active",
+      "created_at": "2026-03-09T00:16:05.000+01:00",
+      "updated_at": "2026-09-09T00:16:05.000+01:00",
+      "url": "https://api.github.com/repos/stencil-hq/tern/actions/workflows/446209248",
+      "html_url": "https://github.com/stencil-hq/tern/blob/main/.github/workflows/tern.yml",
+      "badge_url": "https://github.com/stencil-hq/tern/workflows/Tern/badge.svg"
+    },
+    {
+      "id": 446209247,
+      "node_id": "W_kwDOAA",
+      "name": "Tern SDK",
+      "path": ".github/workflows/tern-sdk.yml",
+      "state": "active",
+      "created_at": "2026-03-09T00:16:05.000+01:00",
+      "updated_at": "2026-09-09T00:16:05.000+01:00",
+      "url": "https://api.github.com/repos/stencil-hq/tern/actions/workflows/446209247",
+      "html_url": "https://github.com/stencil-hq/tern/blob/main/.github/workflows/tern-sdk.yml",
+      "badge_url": "https://github.com/stencil-hq/tern/workflows/Tern%20SDK/badge.svg"
+    }
+  ]
+}

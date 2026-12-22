@@ -1,0 +1,28 @@
+# What an agent says it is doing (OSC 7501 msg) under its tab's name, with Settings › Appearance ›
+# Show agent activity in tabs (vtabs.rs, tabbar.rs): side tabs wrap it to a second line in meta
+# ink, Rail puts it on the tab's second line in place of the state and directory. It shows while
+# the agent works or waits on you; a shell tab and an agent that says nothing keep one line. Off
+# (the default) first, for the comparison.
+ready
+tabs vertical
+feed "goldens/fixtures/status-activity.txt"
+tab new
+ready
+feed "goldens/fixtures/status-progress.txt"
+tab new
+ready
+feed "goldens/fixtures/status-blocked.txt"
+tab new
+ready
+feed "goldens/fixtures/status-working.txt"
+tab new
+ready
+wait 400
+shot tab-activity-off
+tabs activity on
+wait 400
+shot tab-activity-vertical
+tabs horizontal
+layout rail
+wait 900
+shot tab-activity-rail

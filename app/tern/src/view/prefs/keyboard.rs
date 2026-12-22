@@ -39,6 +39,7 @@ use tern_icons::Icon;
 use super::{At, TernPrefsModel};
 use crate::{
 	layout::Dir,
+	plugins::PluginKeys,
 	settings::{Binding, DEFAULT_PREFIX, KeymapPreset, OptionKey, QuickStyle, RowKey, Settings},
 	view::{
 		commands::Command,
@@ -80,10 +81,19 @@ struct Chord {
 	binds: Vec<(Vec<Shortcut>, Action)>,
 }
 
+/// Commands by keymap name, shared by the shortcut rows and the rebind toast.
+pub(super) type PluginCommands = BTreeMap<Rc<str>, crate::plugins::Command>;
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Topic {
+	Builtin(usize),
+	Plugin(String),
+}
+
 /// One shortcut row.
 struct Row {
-	/// Index into [`TOPICS`].
-	topic:   usize,
+	/// Built-in section or localized plugin group.
+	topic:   Topic,
 	/// Order within the topic.
 	order:   usize,
 	/// What it does.
@@ -203,28 +213,31 @@ pub fn build(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) 
 		);
 	}
 	pane_actions(doc, prefs, model);
-	let rows = rows(&model.settings);
-	for (topic, title) in TOPICS.iter().enumerate() {
-		let mine: Vec<&Rc<Row>> = rows.iter().filter(|r| r.topic == topic).collect();
-		if mine.is_empty() {
-			continue;
-		}
-		let title = match *title {
-			"topic_tabs_and_sessions" => stencil_i18n::tr!("prefs.keyboard.topic_tabs_and_sessions"),
-			"topic_blocks_and_splits" => stencil_i18n::tr!("prefs.keyboard.topic_blocks_and_splits"),
-			"topic_scrollback_find_and_clipboard" => {
-				stencil_i18n::tr!("prefs.keyboard.topic_scrollback_find_and_clipboard")
+	let rows = rows(&model.settings, &model.plugin_commands, &model.plugin_keys);
+	for mine in rows.chunk_by(|a, b| a.topic == b.topic) {
+		let title = match &mine[0].topic {
+			Topic::Plugin(group) => Cow::Borrowed(group.as_str()),
+			Topic::Builtin(topic) => match TOPICS[*topic] {
+				"topic_tabs_and_sessions" => {
+					stencil_i18n::tr!("prefs.keyboard.topic_tabs_and_sessions")
+				},
+				"topic_blocks_and_splits" => {
+					stencil_i18n::tr!("prefs.keyboard.topic_blocks_and_splits")
+				},
+				"topic_scrollback_find_and_clipboard" => {
+					stencil_i18n::tr!("prefs.keyboard.topic_scrollback_find_and_clipboard")
+				},
+				"topic_window" => stencil_i18n::tr!("prefs.keyboard.topic_window"),
+				"topic_typing" => stencil_i18n::tr!("prefs.keyboard.topic_typing"),
+				"topic_editor" => stencil_i18n::tr!("prefs.keyboard.topic_editor"),
+				"topic_databases" => stencil_i18n::tr!("prefs.keyboard.topic_databases"),
+				"topic_notebooks" => stencil_i18n::tr!("prefs.keyboard.topic_notebooks"),
+				"topic_boards" => stencil_i18n::tr!("prefs.keyboard.topic_boards"),
+				"topic_canvases" => stencil_i18n::tr!("prefs.keyboard.topic_canvases"),
+				"topic_disassembler" => Cow::Borrowed("Disassembler"),
+				"topic_git" => stencil_i18n::tr!("prefs.keyboard.topic_git"),
+				_ => unreachable!("unknown shortcut topic"),
 			},
-			"topic_window" => stencil_i18n::tr!("prefs.keyboard.topic_window"),
-			"topic_typing" => stencil_i18n::tr!("prefs.keyboard.topic_typing"),
-			"topic_editor" => stencil_i18n::tr!("prefs.keyboard.topic_editor"),
-			"topic_databases" => stencil_i18n::tr!("prefs.keyboard.topic_databases"),
-			"topic_notebooks" => stencil_i18n::tr!("prefs.keyboard.topic_notebooks"),
-			"topic_boards" => stencil_i18n::tr!("prefs.keyboard.topic_boards"),
-			"topic_canvases" => stencil_i18n::tr!("prefs.keyboard.topic_canvases"),
-			"topic_disassembler" => Cow::Borrowed("Disassembler"),
-			"topic_git" => stencil_i18n::tr!("prefs.keyboard.topic_git"),
-			_ => unreachable!("unknown shortcut topic"),
 		};
 		let sec = section(doc, prefs, &title);
 		for row in mine {
@@ -625,7 +638,7 @@ fn set_prefix(
 	if chord.tapped().is_some() {
 		return Err(stencil_i18n::tr!("prefs.keyboard.the_prefix_needs_a_key_not_a").into_owned());
 	}
-	bindable(&chord)?;
+	bindable(&chord, false)?;
 	let spelled = keymap::spelled(std::slice::from_ref(&chord));
 	if spelled == model.settings.keymap_prefix {
 		return Err(format!("{} is the prefix already", keymap::label(&keymap::caps(&[chord]))));
@@ -654,9 +667,9 @@ const fn workplane() -> bool {
 
 /// Every row, by topic and order: every action bound now or by default,
 /// and every palette command.
-fn rows(settings: &Settings) -> Vec<Rc<Row>> {
+fn rows(settings: &Settings, plugins: &PluginCommands, plugin_keys: &PluginKeys) -> Vec<Rc<Row>> {
 	let keymap = keymap::current();
-	let defaults = Keymap::defaults(settings);
+	let defaults = Keymap::defaults(settings, plugin_keys);
 	let mut all: Vec<&Action> = Vec::new();
 	let mut seen = ByAction::<()>::default();
 	let commands: Vec<Action> = Command::ALL
@@ -667,6 +680,7 @@ fn rows(settings: &Settings) -> Vec<Rc<Row>> {
 		.chain(keymap::BoardChord::ALL.map(Action::Board))
 		.chain(keymap::CanvasChord::all().into_iter().map(Action::Canvas))
 		.chain(keymap::DisasmChord::ALL.map(Action::Disasm))
+		.chain(plugins.keys().cloned().map(Action::Plugin))
 		.collect();
 	let bound = keymap.binds().iter().chain(defaults.binds());
 	for action in bound.flat_map(|(_, actions)| actions).chain(&commands) {
@@ -717,12 +731,29 @@ fn rows(settings: &Settings) -> Vec<Rc<Row>> {
 				binds: vec![(keys.to_vec(), action.clone())],
 			})
 			.collect();
-		let (topic, order) = place(action);
+		let plugin = plugin_command(action, plugins);
+		let (topic, order, hint) = if let Some(cmd) = plugin {
+			let description = cmd.description.as_deref().filter(|s| !s.is_empty());
+			let hint = if let Some(block) = &cmd.block {
+				let scope =
+					stencil_i18n::tr!("prefs.keyboard.context_plugin_block", block = block.as_str());
+				match description {
+					Some(text) => format!("{text} {scope}"),
+					None => scope,
+				}
+			} else {
+				description.map_or_else(|| hint(action), str::to_owned)
+			};
+			(Topic::Plugin(cmd.group.clone()), 0, hint)
+		} else {
+			let (topic, order) = place(action);
+			(Topic::Builtin(topic), order, hint(action))
+		};
 		rows.push(Row {
 			topic,
 			order,
-			label: label(action),
-			hint: hint(action),
+			label: label(action, plugin),
+			hint,
 			target: Target::One(action.clone()),
 			chords,
 			changed,
@@ -730,7 +761,7 @@ fn rows(settings: &Settings) -> Vec<Rc<Row>> {
 	}
 	let (topic, order) = place(&Action::Run(Command::NextTab));
 	rows.push(Row {
-		topic,
+		topic: Topic::Builtin(topic),
 		order,
 		label: stencil_i18n::tr!("prefs.keyboard.show_tab_by_number").into_owned(),
 		hint: format!(
@@ -741,18 +772,18 @@ fn rows(settings: &Settings) -> Vec<Rc<Row>> {
 		chords: tabs,
 		changed: tabs_changed,
 	});
-	rows.sort_by_key(|r| (r.topic, r.order));
+	rows.sort_by(|a, b| (&a.topic, a.order).cmp(&(&b.topic, b.order)));
 	rows.into_iter().map(Rc::new).collect()
 }
 
-/// An action's bucket in [`ByAction`]: its variant, a command's own.
-type Bucket = (Discriminant<Action>, Option<Discriminant<Command>>);
+/// Keep distinct built-in commands and plugin action names in separate buckets.
+type Bucket<'a> = (Discriminant<Action>, Option<Discriminant<Command>>, Option<&'a str>);
 
 /// Values by action, for the hundreds of actions [`rows`] looks up:
 /// [`Action`] has no `Hash`, so actions are bucketed by variant (a command by
 /// its own) and compared whole only within a bucket.
 #[derive(Default)]
-struct ByAction<'a, T>(stencil_hash::HashMap<Bucket, Vec<(&'a Action, T)>>);
+struct ByAction<'a, T>(stencil_hash::HashMap<Bucket<'a>, Vec<(&'a Action, T)>>);
 
 impl<'a, T: Default> ByAction<'a, T> {
 	/// `action`'s value, made the first time, and whether it was.
@@ -784,7 +815,7 @@ impl<'a> ByAction<'a, Vec<&'a [Shortcut]>> {
 	}
 
 	/// The keys bound to `action`.
-	fn get(&self, action: &Action) -> &[&'a [Shortcut]] {
+	fn get<'b>(&'b self, action: &'b Action) -> &'b [&'a [Shortcut]] {
 		self
 			.0
 			.get(&bucket(action))
@@ -794,12 +825,13 @@ impl<'a> ByAction<'a, Vec<&'a [Shortcut]>> {
 }
 
 /// [`Bucket`] of `action`.
-const fn bucket(action: &Action) -> Bucket {
-	let command = match action {
-		Action::Run(command) => Some(discriminant(command)),
-		_ => None,
-	};
-	(discriminant(action), command)
+fn bucket(action: &Action) -> Bucket<'_> {
+	let kind = discriminant(action);
+	match action {
+		Action::Run(command) => (kind, Some(discriminant(command)), None),
+		Action::Plugin(name) => (kind, None, Some(name)),
+		_ => (kind, None, None),
+	}
 }
 
 /// Whether tab-by-number keys `a` and `b` share a row: the same chords
@@ -821,7 +853,7 @@ fn remove(doc: &mut Document, model: &mut TernPrefsModel, row: &Rc<Row>, i: usiz
 	for (keys, action) in &chord.binds {
 		keymap::unbind(&mut model.settings, keys, action);
 	}
-	let _ = keymap::apply(&model.settings, &model.plugin_binds);
+	let _ = keymap::apply(&model.settings, &model.plugin_keys);
 	let keybinds = model.settings.keybinds.clone();
 	crate::view::defer(doc, move |app| {
 		app.session.settings.keybinds = keybinds;
@@ -850,13 +882,18 @@ fn add(
 	else {
 		return Err(String::new());
 	};
-	bindable(first)?;
+	let scoped = matches!(&row.target, Target::One(action)
+		if plugin_command(action, &model.plugin_commands).is_some_and(|cmd| cmd.block.is_some()));
+	bindable(first, scoped)?;
 	if keymap::mixed(&keys) {
 		return Err(
 			stencil_i18n::tr!("prefs.keyboard.a_modifier_tapped_alone_goes_only_with").into_owned(),
 		);
 	}
 	let keymap = keymap::current();
+	if scoped && !keymap.scoped_chord(&keys) {
+		return Err(stencil_i18n::tr!("prefs.keyboard.scoped_needs_one_chord").into_owned());
+	}
 	let binds: Vec<(Vec<Shortcut>, Action)> = match &row.target {
 		Target::One(action) => vec![(keys.clone(), action.clone())],
 		Target::Tabs => digit_row(press)
@@ -885,13 +922,13 @@ fn add(
 	let mut taken: Vec<String> = Vec::new();
 	for (keys, action) in &binds {
 		for other in keymap::bind(&mut model.settings, keys, action) {
-			let name = label(&other);
+			let name = label(&other, plugin_command(&other, &model.plugin_commands));
 			if !taken.contains(&name) {
 				taken.push(name);
 			}
 		}
 	}
-	let _ = keymap::apply(&model.settings, &model.plugin_binds);
+	let _ = keymap::apply(&model.settings, &model.plugin_keys);
 	let keybinds = model.settings.keybinds.clone();
 	crate::view::defer(doc, move |app| {
 		app.session.settings.keybinds = keybinds;
@@ -913,13 +950,13 @@ fn add(
 }
 
 /// Whether `shortcut` can run a command without taking a key programs and
-/// text fields need: characters (and Space) need ⌃, ⌥ or ⌘; ↵, ⇥, ⌫, ⌦
-/// and ⎋ need a modifier; other keys (arrows, F-keys, …) bind bare.
-fn bindable(shortcut: &Shortcut) -> Result<(), String> {
+/// text fields need: characters (and Space) need ⌃, ⌥ or ⌘ outside a
+/// plugin block; ↵, ⇥, ⌫, ⌦ and ⎋ need a modifier; other keys bind bare.
+fn bindable(shortcut: &Shortcut, scoped: bool) -> Result<(), String> {
 	let m = shortcut.mods;
 	let chord = m.secondary || m.alt || m.primary;
 	let ok = match shortcut.key {
-		Key::Char(_) | Key::Space => chord,
+		Key::Char(_) | Key::Space => scoped || chord,
 		Key::Enter | Key::Tab | Key::Backspace | Key::Delete | Key::Escape => chord || m.shift,
 		_ => true,
 	};
@@ -970,7 +1007,8 @@ fn reset(doc: &mut Document, model: &mut TernPrefsModel, row: &Rc<Row>) {
 	match &row.target {
 		Target::One(action) => keymap::reset(settings, action),
 		Target::Tabs => {
-			let (now, defaults) = (keymap::current(), Keymap::defaults(settings));
+			let now = keymap::current();
+			let defaults = Keymap::defaults(settings, &model.plugin_keys);
 			let mut tabs: Vec<&Action> = Vec::new();
 			for action in now
 				.binds()
@@ -987,7 +1025,7 @@ fn reset(doc: &mut Document, model: &mut TernPrefsModel, row: &Rc<Row>) {
 			}
 		},
 	}
-	let _ = keymap::apply(&model.settings, &model.plugin_binds);
+	let _ = keymap::apply(&model.settings, &model.plugin_keys);
 	let keybinds = model.settings.keybinds.clone();
 	crate::view::defer(doc, move |app| {
 		app.session.settings.keybinds = keybinds;
@@ -1052,8 +1090,18 @@ fn words(id: &str) -> String {
 		.map_or_default(|c| c.to_uppercase().chain(chars).collect())
 }
 
-/// The row's name.
-fn label(action: &Action) -> String {
+fn plugin_command<'a>(
+	action: &Action,
+	plugins: &'a PluginCommands,
+) -> Option<&'a crate::plugins::Command> {
+	match action {
+		Action::Plugin(name) => plugins.get(name),
+		_ => None,
+	}
+}
+
+/// The row's name, also used when another command takes its shortcut.
+fn label(action: &Action, plugin: Option<&crate::plugins::Command>) -> String {
 	let way = |d: &Dir| match d {
 		Dir::Left => tr!("prefs.keyboard.direction_left"),
 		Dir::Right => tr!("prefs.keyboard.direction_right"),
@@ -1093,7 +1141,7 @@ fn label(action: &Action) -> String {
 		Action::Board(chord) => chord.label().trim_end_matches('…').to_owned(),
 		Action::Canvas(chord) => chord.label().trim_end_matches('…').to_owned(),
 		Action::Disasm(chord) => chord.label().trim_end_matches('…').to_owned(),
-		Action::Plugin(name) => name.to_string(),
+		Action::Plugin(name) => plugin.map_or_else(|| name.to_string(), |cmd| cmd.title.clone()),
 	}
 }
 
@@ -1296,11 +1344,11 @@ const fn topic(command: Command) -> usize {
 mod tests {
 	use stencil_ui::{Key, KeyPress, Modifiers, Physical};
 
-	use super::{Command, Settings, TOPICS, digit_row, rows};
+	use super::{Command, PluginKeys, Settings, TOPICS, digit_row, rows};
 
 	#[test]
 	fn numbered_tabs_share_a_row_and_every_command_has_one() {
-		let rows = rows(&Settings::default());
+		let rows = rows(&Settings::default(), &super::PluginCommands::new(), &PluginKeys::default());
 		#[cfg_attr(
 			not(target_os = "macos"),
 			expect(clippy::needless_collect, reason = "macOS indexes the rows below")
@@ -1328,7 +1376,11 @@ mod tests {
 				.iter()
 				.any(|r| r.label == Command::SignOut.label() && r.chords.is_empty())
 		);
-		assert!(rows.iter().all(|r| !r.changed && r.topic < TOPICS.len()));
+		assert!(
+			rows
+				.iter()
+				.all(|r| !r.changed && matches!(r.topic, super::Topic::Builtin(i) if i < TOPICS.len()))
+		);
 		// Send to cloud has a row only in builds that offer it.
 		assert_eq!(
 			rows.iter().any(|r| r.label == Command::SendToCloud.label()),
@@ -1342,6 +1394,131 @@ mod tests {
 			super::workplane(),
 			"the New Workplane row follows cfg(workplane)"
 		);
+	}
+
+	fn scoped_command() -> crate::plugins::Command {
+		crate::plugins::Command {
+			action:      "plugin.probe.next".into(),
+			block:       Some("probe.view".into()),
+			conditional: false,
+			title:       "Next".into(),
+			description: Some("Next change.".into()),
+			group:       "Probe".into(),
+			icon:        "puzzle".into(),
+		}
+	}
+
+	#[test]
+	fn scoped_plugin_recording_leaves_user_sequences_intact() {
+		let mut app = crate::view::Tern::new(crate::session::Session::new(
+			Settings::default(),
+			std::env::temp_dir(),
+			true,
+		));
+		let mut model = super::TernPrefsModel::default();
+		let command = scoped_command();
+		let name = command.action.clone();
+		model.plugin_keys.actions.insert(name.clone());
+		model
+			.plugin_keys
+			.scopes
+			.insert(name.clone(), "probe.view".into());
+		model.plugin_commands.insert(name.as_str().into(), command);
+		model
+			.settings
+			.keybinds
+			.insert("ctrl+g>g".into(), super::Binding::One("new_tab".into()));
+		let before = model.settings.keybinds.clone();
+		let _ = super::keymap::apply(&model.settings, &model.plugin_keys);
+		let row = rows(&model.settings, &model.plugin_commands, &model.plugin_keys)
+			.into_iter()
+			.find(|row| matches!(&row.target, super::Target::One(super::Action::Plugin(_))))
+			.expect("scoped row");
+		let g = KeyPress::new(
+			Key::Char('g'),
+			stencil_ui::Held { ctrl: true, ..stencil_ui::Held::default() }
+				.modifiers(model.settings.keyboard().keymap()),
+		);
+		let result = super::add(&mut app.ui, &mut model, &row, std::slice::from_ref(&g));
+		assert_eq!(model.settings.keybinds, before);
+		assert!(result.is_err());
+		assert!(
+			super::add(&mut app.ui, &mut model, &row, &[
+				g,
+				KeyPress::new(Key::Char('j'), Modifiers::default())
+			])
+			.is_err()
+		);
+		assert_eq!(model.settings.keybinds, before);
+		let _ = super::keymap::apply(&Settings::default(), &PluginKeys::default());
+	}
+
+	#[test]
+	fn scoped_plugin_shortcuts_name_their_block_and_allow_bare_characters() {
+		let command = scoped_command();
+		let commands = super::PluginCommands::from([(command.action.as_str().into(), command)]);
+		let row = rows(&Settings::default(), &commands, &PluginKeys::default())
+			.into_iter()
+			.find(|row| matches!(&row.target, super::Target::One(super::Action::Plugin(_))))
+			.expect("plugin command");
+		assert_eq!(row.hint, "Next change. In probe.view blocks.");
+		for key in [Key::Char('j'), Key::Space] {
+			let chord = super::Shortcut { key, mods: Modifiers::default() };
+			assert!(super::bindable(&chord, true).is_ok());
+			assert!(super::bindable(&chord, false).is_err());
+		}
+	}
+
+	#[test]
+	fn plugin_shortcuts_reset_to_the_registered_keys_even_after_removal() {
+		use super::{Action, Target, Topic, keymap};
+		let mut settings = Settings::default();
+		let plugin = crate::plugins::Command {
+			action:      "plugin.board.open".into(),
+			block:       None,
+			conditional: false,
+			title:       "会话看板".into(),
+			description: Some("Browse conversations".into()),
+			group:       "Board".into(),
+			icon:        "puzzle".into(),
+		};
+		let bindings = PluginKeys {
+			binds: vec![("ctrl+alt+shift+f8".into(), plugin.action.clone())],
+			actions: std::iter::once(plugin.action.clone()).collect(),
+			..PluginKeys::default()
+		};
+		let action = Action::Plugin(plugin.action.as_str().into());
+		let commands = super::PluginCommands::from([(plugin.action.as_str().into(), plugin)]);
+		let row = |settings: &Settings| {
+			rows(settings, &commands, &bindings)
+				.into_iter()
+				.find(|row| matches!(&row.target, Target::One(a) if a == &action))
+				.expect("registered command")
+		};
+		let _ = keymap::apply(&settings, &bindings);
+		let initial = row(&settings);
+		assert!(!initial.changed);
+		assert_eq!(initial.label, "会话看板");
+		assert_eq!(initial.hint, "Browse conversations");
+		assert!(matches!(&initial.topic, Topic::Plugin(group) if group == "Board"));
+		let keys = &initial.chords[0].binds[0].0;
+		keymap::unbind(&mut settings, keys, &action);
+		let _ = keymap::apply(&settings, &bindings);
+		let removed = row(&settings);
+		assert!(removed.changed && removed.chords.is_empty());
+		keymap::reset(&mut settings, &action);
+		let _ = keymap::apply(&settings, &bindings);
+		assert!(settings.keybinds.is_empty());
+		assert!(!row(&settings).changed);
+		assert_eq!(keymap::current().get(keys), std::slice::from_ref(&action));
+
+		let _ = keymap::bind(&mut settings, keys, &Action::Run(Command::NextTab));
+		let _ = keymap::apply(&settings, &bindings);
+		assert!(row(&settings).changed);
+		keymap::reset(&mut settings, &action);
+		let _ = keymap::apply(&settings, &bindings);
+		assert_eq!(keymap::current().get(keys), [action]);
+		let _ = keymap::apply(&settings, &PluginKeys::default());
 	}
 
 	#[test]

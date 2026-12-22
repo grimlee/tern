@@ -608,21 +608,6 @@ pub fn apply_focused(app: &mut Tern, id: u64) {
 	}
 }
 
-/// A JSON editor's [`CodeHandle`] for `key`.
-pub fn code_handle(app: &Tern, block: u64, key: u32) -> Option<CodeHandle> {
-	let pane = app
-		.stage
-		.registered::<crate::view::notebook::NotebookView>(block)?
-		.sheets
-		.properties
-		.as_ref()?;
-	Some(if key == CELL_KEY {
-		pane.cell_json.code
-	} else {
-		pane.nb_json.code
-	})
-}
-
 impl Pane {
 	/// Every frame: the JSON editors (highlighting, caret); whether frames
 	/// are still needed.

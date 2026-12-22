@@ -1,1472 +1,1472 @@
 /* The manifest form (`.ed-df-*`) and the lockfile explorer (`.ed-dl-*`). */
 
 @scope (.ed-df) {
-:scope {
-	container: ed-form / inline-size;
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	position: relative;
-	min-width: 0;
-	min-height: 0;
-	overflow: auto;
-	scrollbar-width: thin;
-	outline: none;
-	font: 13px/1.4 var(--sans);
-	color: var(--t1);
-	.mono {
-		font-family: var(--mono);
-		font-size: 12px;
-	}
-
-	/* Head: icon, name, version pill, description, chips. */
-	.ed-df-head {
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 15px 16px 17px 20px;
-		box-shadow: inset 0 -1px 0 var(--l2);
-	}
-	.ed-df-icon {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 40px;
-		height: 40px;
-		border-radius: 10px;
-		background: var(--fill-2);
-		box-shadow: inset 0 0 0 1px var(--l2);
-		color: var(--t1);
-		.ico {
-			width: 20px;
-			height: 20px;
-		}
-	}
-	.ed-df-id {
+	:scope {
+		container: ed-form / inline-size;
 		flex: 1;
-		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
-	}
-	.ed-df-line {
-		display: flex;
-		align-items: center;
-		gap: 10px;
+		position: relative;
 		min-width: 0;
-	}
-	.ed-df-name {
-		font: 600 17px/22px var(--sans);
-		letter-spacing: -0.01em;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		border-radius: 5px;
-		&.none {
-			color: var(--t3);
-		}
-	}
-	.ed-df-ver {
-		flex: none;
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		height: 20px;
-		padding: 0 7px 0 8px;
-		border-radius: 6px;
-		box-shadow: inset 0 0 0 1px var(--l2);
-		color: var(--t1);
-		.ico {
-			width: 12px;
-			height: 12px;
-			color: var(--t3);
-		}
-		.ed-df-ws {
-			font-size: 11px;
-			color: var(--t3);
-		}
-		&:hover {
-			background: var(--fill-2);
-		}
-	}
-	.ed-df-desc {
-		display: flex;
-		align-items: center;
-		gap: 5px;
-		color: var(--t3);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		border-radius: 5px;
-		.ico {
-			width: 12px;
-			height: 12px;
-		}
-		&.none {
-			color: var(--t4);
-		}
-	}
-	.ed-df-name,
-	.ed-df-desc {
-		margin: 0 -4px;
-		padding: 0 4px;
-		border-radius: var(--row-r);
-	}
-	.ed-df-chips {
-		flex: none;
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: flex-end;
-		gap: 6px;
-		max-width: 50%;
-	}
-	.ed-df-chip {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		height: 20px;
-		padding: 0 8px;
-		border-radius: 5px;
-		background: var(--fill-2);
-		font: 500 11px/1 var(--sans);
-		color: var(--t2);
-		white-space: nowrap;
-		.ico {
-			width: 11px;
-			height: 11px;
-			color: var(--t3);
-		}
-		&.off {
-			color: var(--t3);
-		}
-		&:hover {
-			background: var(--fill-3);
-			color: var(--t1);
-		}
-	}
-
-	/* Inline editors. */
-	.ed-df-in {
-		min-width: 0;
-		height: 22px;
-		padding: 0 6px;
-		border-radius: 5px;
-		background: var(--bg-4);
-		box-shadow: 0 0 0 1.5px var(--accent);
-		font: inherit;
-		color: var(--t1);
+		min-height: 0;
+		overflow: auto;
+		scrollbar-width: thin;
 		outline: none;
-		&.mono {
+		font: 13px/1.4 var(--sans);
+		color: var(--t1);
+		.mono {
 			font-family: var(--mono);
 			font-size: 12px;
 		}
-	}
-	.ed-df-name-in {
-		font: 600 17px/22px var(--sans);
-		width: 240px;
-	}
-	.ed-df-ver-in {
-		width: 96px;
-	}
-	.ed-df-desc-in {
-		width: 100%;
-		max-width: 460px;
-	}
-	.ed-df-chip-in {
-		width: 120px;
-		height: 20px;
-		font-size: 11px;
-	}
 
-	/* Body: left column (scripts or features, more fields), right column
+		/* Head: icon, name, version pill, description, chips. */
+		.ed-df-head {
+			flex: none;
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			padding: 15px 16px 17px 20px;
+			box-shadow: inset 0 -1px 0 var(--l2);
+		}
+		.ed-df-icon {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 40px;
+			height: 40px;
+			border-radius: 10px;
+			background: var(--fill-2);
+			box-shadow: inset 0 0 0 1px var(--l2);
+			color: var(--t1);
+			.ico {
+				width: 20px;
+				height: 20px;
+			}
+		}
+		.ed-df-id {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+			gap: 4px;
+		}
+		.ed-df-line {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			min-width: 0;
+		}
+		.ed-df-name {
+			font: 600 17px/22px var(--sans);
+			letter-spacing: -0.01em;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			border-radius: 5px;
+			&.none {
+				color: var(--t3);
+			}
+		}
+		.ed-df-ver {
+			flex: none;
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			height: 20px;
+			padding: 0 7px 0 8px;
+			border-radius: 6px;
+			box-shadow: inset 0 0 0 1px var(--l2);
+			color: var(--t1);
+			.ico {
+				width: 12px;
+				height: 12px;
+				color: var(--t3);
+			}
+			.ed-df-ws {
+				font-size: 11px;
+				color: var(--t3);
+			}
+			&:hover {
+				background: var(--fill-2);
+			}
+		}
+		.ed-df-desc {
+			display: flex;
+			align-items: center;
+			gap: 5px;
+			color: var(--t3);
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			border-radius: 5px;
+			.ico {
+				width: 12px;
+				height: 12px;
+			}
+			&.none {
+				color: var(--t4);
+			}
+		}
+		.ed-df-name,
+		.ed-df-desc {
+			margin: 0 -4px;
+			padding: 0 4px;
+			border-radius: var(--row-r);
+		}
+		.ed-df-chips {
+			flex: none;
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: flex-end;
+			gap: 6px;
+			max-width: 50%;
+		}
+		.ed-df-chip {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			height: 20px;
+			padding: 0 8px;
+			border-radius: 5px;
+			background: var(--fill-2);
+			font: 500 11px/1 var(--sans);
+			color: var(--t2);
+			white-space: nowrap;
+			.ico {
+				width: 11px;
+				height: 11px;
+				color: var(--t3);
+			}
+			&.off {
+				color: var(--t3);
+			}
+			&:hover {
+				background: var(--fill-3);
+				color: var(--t1);
+			}
+		}
+
+		/* Inline editors. */
+		.ed-df-in {
+			min-width: 0;
+			height: 22px;
+			padding: 0 6px;
+			border-radius: 5px;
+			background: var(--bg-4);
+			box-shadow: 0 0 0 1.5px var(--accent);
+			font: inherit;
+			color: var(--t1);
+			outline: none;
+			&.mono {
+				font-family: var(--mono);
+				font-size: 12px;
+			}
+		}
+		.ed-df-name-in {
+			font: 600 17px/22px var(--sans);
+			width: 240px;
+		}
+		.ed-df-ver-in {
+			width: 96px;
+		}
+		.ed-df-desc-in {
+			width: 100%;
+			max-width: 460px;
+		}
+		.ed-df-chip-in {
+			width: 120px;
+			height: 20px;
+			font-size: 11px;
+		}
+
+		/* Body: left column (scripts or features, more fields), right column
 	   (dependencies). When the dependency table's columns no longer fit
 	   beside the left column, the table takes the whole width and the left
 	   column goes below it, as wide as the table. */
-	.ed-df-body {
-		flex: 1;
-		display: flex;
-		flex-flow: row-reverse wrap;
-		align-items: flex-start;
-		align-content: flex-start;
-		gap: 24px;
-		padding: 14px 16px 20px 12px;
-	}
-	&.broken .ed-df-side {
-		display: none;
-	}
-	.ed-df-broken {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 12px 14px;
-		border-radius: 8px;
-		background: var(--warn-tint);
-		color: var(--warn-ink);
-		.ico {
-			width: 14px;
-			height: 14px;
+		.ed-df-body {
+			flex: 1;
+			display: flex;
+			flex-flow: row-reverse wrap;
+			align-items: flex-start;
+			align-content: flex-start;
+			gap: 24px;
+			padding: 14px 16px 20px 12px;
 		}
-	}
-	/* Grows on a line of its own only: the table's growth dwarfs it. */
-	.ed-df-side {
-		flex: 1 1 340px;
-		display: flex;
-		flex-direction: column;
-		gap: 22px;
-		min-width: 0;
-	}
-	&.cargo .ed-df-side {
-		flex-basis: 396px;
-	}
-	.ed-df-sec {
-		display: flex;
-		flex-direction: column;
-		gap: 0;
-	}
-	.ed-df-sec-head {
-		display: flex;
-		align-items: center;
-		height: 26px;
-		padding: 0 4px 0 8px;
-		margin-bottom: 4px;
-	}
-	.ed-df-sec-title {
-		flex: 1;
-		font: 600 13px/1 var(--sans);
-	}
-	.ed-df-plus {
-		display: grid;
-		place-items: center;
-		width: 24px;
-		height: 24px;
-		border-radius: 6px;
-		color: var(--t3);
-		.ico {
-			width: 14px;
-			height: 14px;
+		&.broken .ed-df-side {
+			display: none;
 		}
-		&:hover {
-			background: var(--fill-2);
-		}
-		&:hover,
-		&.sel {
-			color: var(--t1);
-		}
-	}
-
-	/* Scripts. */
-	.ed-df-script {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		height: 30px;
-		padding: 0 10px 0 8px;
-		border-radius: var(--row-r);
-		&:hover {
-			background: var(--fill-2);
-		}
-		&.running {
-			background: var(--ok-tint);
-			.ed-df-run {
-				background: var(--ok-tint-strong);
-				color: var(--ok-ink);
-			}
-		}
-	}
-	.ed-df-run,
-	.ed-df-run-gap {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 18px;
-		height: 18px;
-		border-radius: 9px;
-		color: var(--t3);
-		.ico {
-			width: 10px;
-			height: 10px;
-		}
-		&:hover {
-			background: var(--fill-3);
-			color: var(--t1);
-		}
-	}
-	.ed-df-sname {
-		flex: none;
-		font-weight: 500;
-		min-width: 44px;
-	}
-	.ed-df-sname-in {
-		flex: none;
-		width: 90px;
-	}
-	.ed-df-cmd {
-		flex: 1;
-		min-width: 0;
-		color: var(--t3);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.ed-df-cmd-in {
-		flex: 1;
-	}
-	.ed-df-state {
-		flex: none;
-		font: 500 11px/1 var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--t3);
-		&.ok {
-			color: var(--ok-ink);
-		}
-		&.bad {
-			color: var(--bad-ink);
-		}
-	}
-
-	/* Features. */
-	.ed-df-feat {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-height: 30px;
-		padding: 4px 8px 4px 12px;
-		border-radius: var(--row-r);
-		&:hover {
-			background: var(--fill-2);
-		}
-	}
-	.ed-df-fname {
-		flex: none;
-		width: 104px;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.ed-df-fname-in {
-		width: 160px;
-	}
-	.ed-df-enables {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 4px;
-	}
-	.ed-df-nothing {
-		font-size: 11px;
-		color: var(--t3);
-	}
-	.ed-df-en {
-		height: 19px;
-		padding: 0 6px;
-		border-radius: 5px;
-		background: var(--fill-2);
-		color: var(--t2);
-		&.feature {
-			background: var(--accent-tint);
-			color: var(--accent-ink);
-		}
-		&.dep {
-			background: var(--ok-tint);
-			color: var(--ok-ink);
-		}
-		&:hover {
-			filter: brightness(0.96);
-		}
-	}
-	.ed-df-en-in {
-		width: 150px;
-		height: 19px;
-	}
-	.ed-df-en-add {
-		display: grid;
-		place-items: center;
-		width: 20px;
-		height: 18px;
-		border-radius: 5px;
-		border: 1px dashed rgb(from var(--t3) r g b/60%);
-		color: var(--t3);
-		.ico {
-			width: 11px;
-			height: 11px;
-		}
-		&:hover {
-			color: var(--t1);
-		}
-	}
-	.ed-df-pulls {
-		margin: 12px 0 0 12px;
-		font-size: 11px;
-		color: var(--t3);
-		.ed-df-pull {
-			font-weight: 500;
-			color: var(--ok-ink);
-		}
-	}
-
-	/* More fields. */
-	.ed-df-more,
-	.ed-df-addline {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		height: 26px;
-		padding: 0 8px;
-		border-radius: var(--row-r);
-		> .ico {
-			flex: none;
-			width: 12px;
-			height: 12px;
-			color: var(--t3);
-		}
-		&:hover {
-			background: var(--fill-2);
-		}
-	}
-	.ed-df-mkey {
-		flex: none;
-		min-width: 82px;
-	}
-	.ed-df-mkey-in {
-		width: 160px;
-	}
-	.ed-df-mval {
-		flex: 1;
-		min-width: 0;
-		color: var(--t3);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		&.ws {
+		.ed-df-broken {
 			display: flex;
 			align-items: center;
+			gap: 8px;
+			padding: 12px 14px;
+			border-radius: 8px;
+			background: var(--warn-tint);
+			color: var(--warn-ink);
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+		}
+		/* Grows on a line of its own only: the table's growth dwarfs it. */
+		.ed-df-side {
+			flex: 1 1 340px;
+			display: flex;
+			flex-direction: column;
+			gap: 22px;
+			min-width: 0;
+		}
+		&.cargo .ed-df-side {
+			flex-basis: 396px;
+		}
+		.ed-df-sec {
+			display: flex;
+			flex-direction: column;
+			gap: 0;
+		}
+		.ed-df-sec-head {
+			display: flex;
+			align-items: center;
+			height: 26px;
+			padding: 0 4px 0 8px;
+			margin-bottom: 4px;
+		}
+		.ed-df-sec-title {
+			flex: 1;
+			font: 600 13px/1 var(--sans);
+		}
+		.ed-df-plus {
+			display: grid;
+			place-items: center;
+			width: 24px;
+			height: 24px;
+			border-radius: 6px;
+			color: var(--t3);
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+			&:hover {
+				background: var(--fill-2);
+			}
+			&:hover,
+			&.sel {
+				color: var(--t1);
+			}
+		}
+
+		/* Scripts. */
+		.ed-df-script {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			height: 30px;
+			padding: 0 10px 0 8px;
+			border-radius: var(--row-r);
+			&:hover {
+				background: var(--fill-2);
+			}
+			&.running {
+				background: var(--ok-tint);
+				.ed-df-run {
+					background: var(--ok-tint-strong);
+					color: var(--ok-ink);
+				}
+			}
+		}
+		.ed-df-run,
+		.ed-df-run-gap {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 18px;
+			height: 18px;
+			border-radius: 9px;
+			color: var(--t3);
+			.ico {
+				width: 10px;
+				height: 10px;
+			}
+			&:hover {
+				background: var(--fill-3);
+				color: var(--t1);
+			}
+		}
+		.ed-df-sname {
+			flex: none;
+			font-weight: 500;
+			min-width: 44px;
+		}
+		.ed-df-sname-in {
+			flex: none;
+			width: 90px;
+		}
+		.ed-df-cmd {
+			flex: 1;
+			min-width: 0;
+			color: var(--t3);
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.ed-df-cmd-in {
+			flex: 1;
+		}
+		.ed-df-state {
+			flex: none;
+			font: 500 11px/1 var(--sans);
+			font-variant-numeric: tabular-nums;
+			color: var(--t3);
+			&.ok {
+				color: var(--ok-ink);
+			}
+			&.bad {
+				color: var(--bad-ink);
+			}
+		}
+
+		/* Features. */
+		.ed-df-feat {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			min-height: 30px;
+			padding: 4px 8px 4px 12px;
+			border-radius: var(--row-r);
+			&:hover {
+				background: var(--fill-2);
+			}
+		}
+		.ed-df-fname {
+			flex: none;
+			width: 104px;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.ed-df-fname-in {
+			width: 160px;
+		}
+		.ed-df-enables {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
 			gap: 4px;
+		}
+		.ed-df-nothing {
 			font-size: 11px;
+			color: var(--t3);
+		}
+		.ed-df-en {
+			height: 19px;
+			padding: 0 6px;
+			border-radius: 5px;
+			background: var(--fill-2);
+			color: var(--t2);
+			&.feature {
+				background: var(--accent-tint);
+				color: var(--accent-ink);
+			}
+			&.dep {
+				background: var(--ok-tint);
+				color: var(--ok-ink);
+			}
+			&:hover {
+				filter: brightness(0.96);
+			}
+		}
+		.ed-df-en-in {
+			width: 150px;
+			height: 19px;
+		}
+		.ed-df-en-add {
+			display: grid;
+			place-items: center;
+			width: 20px;
+			height: 18px;
+			border-radius: 5px;
+			border: 1px dashed rgb(from var(--t3) r g b/60%);
+			color: var(--t3);
 			.ico {
 				width: 11px;
 				height: 11px;
 			}
-		}
-	}
-	.ed-df-addline {
-		color: var(--t3);
-		padding-left: 22px;
-	}
-
-	/* Workspace members. */
-	.ed-df-sec-n {
-		padding-right: 4px;
-		font: 500 11px/1 var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--t3);
-	}
-	.ed-df-member {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		height: 26px;
-		padding: 0 8px;
-		border-radius: var(--row-r);
-		> .ico {
-			flex: none;
-			width: 12px;
-			height: 12px;
-			color: var(--t3);
-		}
-		> .ico:last-child {
-			opacity: 0;
-		}
-		&:hover {
-			background: var(--fill-2);
-			> .ico:last-child {
-				opacity: 1;
+			&:hover {
+				color: var(--t1);
 			}
 		}
-	}
-	.ed-df-mname {
-		flex: none;
-		max-width: 50%;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		&.none {
-			color: var(--t4);
+		.ed-df-pulls {
+			margin: 12px 0 0 12px;
+			font-size: 11px;
+			color: var(--t3);
+			.ed-df-pull {
+				font-weight: 500;
+				color: var(--ok-ink);
+			}
 		}
-	}
-	.ed-df-mver {
-		flex: none;
-		font-size: 11px;
-		color: var(--t3);
-	}
-	.ed-df-mdir {
-		flex: 1;
-		min-width: 0;
-		text-align: right;
-		font-size: 11px;
-		color: var(--t3);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.ed-df-nomember {
-		padding: 0 8px;
-		font-size: 12px;
-		color: var(--t3);
-	}
 
-	/* Dependencies: tabs, lock state, table. First in the body: right of
-	   the left column, above it once wrapped. Its minimum is its content's
-	   (the table's column minimums), which decides when it wraps. */
-	.ed-df-main {
-		order: -1;
-		flex: 9999 1 0;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-	.ed-df-bar {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-height: 24px;
-	}
-	.ed-df-tabs {
-		display: flex;
-		flex-wrap: wrap;
-		padding: 1px;
-		border-radius: 6px;
-		box-shadow: inset 0 0 0 1px var(--l2);
-	}
-	.ed-df-tab {
-		display: inline-flex;
-		align-items: center;
-		gap: 10px;
-		height: 20px;
-		padding: 0 10px 0 11px;
-		border-radius: 5px;
-		font: 500 11px/1 var(--sans);
-		color: var(--t3);
-		.n {
-			font-weight: 400;
+		/* More fields. */
+		.ed-df-more,
+		.ed-df-addline {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			height: 26px;
+			padding: 0 8px;
+			border-radius: var(--row-r);
+			> .ico {
+				flex: none;
+				width: 12px;
+				height: 12px;
+				color: var(--t3);
+			}
+			&:hover {
+				background: var(--fill-2);
+			}
+		}
+		.ed-df-mkey {
+			flex: none;
+			min-width: 82px;
+		}
+		.ed-df-mkey-in {
+			width: 160px;
+		}
+		.ed-df-mval {
+			flex: 1;
+			min-width: 0;
+			color: var(--t3);
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			&.ws {
+				display: flex;
+				align-items: center;
+				gap: 4px;
+				font-size: 11px;
+				.ico {
+					width: 11px;
+					height: 11px;
+				}
+			}
+		}
+		.ed-df-addline {
+			color: var(--t3);
+			padding-left: 22px;
+		}
+
+		/* Workspace members. */
+		.ed-df-sec-n {
+			padding-right: 4px;
+			font: 500 11px/1 var(--sans);
 			font-variant-numeric: tabular-nums;
 			color: var(--t3);
 		}
-		&:hover {
-			color: var(--t1);
-		}
-		&.on {
-			background: var(--fill-3);
-			color: var(--t1);
-		}
-	}
-	.ed-df-gap {
-		flex: 1;
-	}
-	.ed-df-lock {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		font-size: 11px;
-		color: var(--t3);
-		white-space: nowrap;
-		.dot {
-			width: 6px;
-			height: 6px;
-			border-radius: 3px;
-			background: var(--warn);
-		}
-		.ico {
-			width: 12px;
-			height: 12px;
-			color: var(--ok);
-		}
-		&.warn {
-			font-weight: 500;
-			color: var(--warn-ink);
-		}
-	}
-	.ed-df-install {
-		height: 24px;
-		padding: 0 18px;
-		border-radius: 6px;
-		background: var(--accent-fill);
-		font: 600 11px/1 var(--sans);
-		color: #fff;
-		&:hover {
-			background: var(--accent-fill-hover);
-		}
-	}
-	.ed-df-table {
-		display: flex;
-		flex-direction: column;
-		border-radius: 8px;
-		box-shadow: inset 0 0 0 1px var(--l2);
-		/* The range column grows for what npm values spell out (aliases,
-		   catalogs, git refs). */
-		--df-cols: minmax(120px, 1.2fr) minmax(104px, 1fr) minmax(86px, 0.8fr) 56px;
-		&.latest {
-			--df-cols: minmax(120px, 1.2fr) minmax(104px, 1fr) 96px minmax(112px, 1fr) 56px;
-		}
-	}
-	&.cargo .ed-df-table {
-		--df-cols: minmax(110px, 0.9fr) 98px 108px minmax(96px, 1.6fr) 56px;
-	}
-	.ed-df-thead,
-	.ed-df-row {
-		display: grid;
-		grid-template-columns: var(--df-cols);
-		align-items: center;
-		padding: 0 12px 0 13px;
-	}
-	.ed-df-thead {
-		height: 24px;
-		border-radius: 8px 8px 0 0;
-		background: var(--fill-2);
-		box-shadow: inset 0 -1px 0 var(--l2);
-		font: 500 11px/1 var(--sans);
-		color: var(--t3);
-	}
-	.ed-df-row {
-		position: relative;
-		height: 30px;
-		border-radius: var(--row-r);
-		box-shadow: inset 0 -1px 0 var(--l1);
-		.acts {
+		.ed-df-member {
 			display: flex;
-			justify-content: flex-end;
-			gap: 2px;
-			opacity: 0;
-		}
-		&:hover {
-			background: var(--fill-2);
-		}
-		&:hover,
-		&.sel {
-			.acts {
-				opacity: 1;
+			align-items: center;
+			gap: 6px;
+			height: 26px;
+			padding: 0 8px;
+			border-radius: var(--row-r);
+			> .ico {
+				flex: none;
+				width: 12px;
+				height: 12px;
+				color: var(--t3);
+			}
+			> .ico:last-child {
+				opacity: 0;
+			}
+			&:hover {
+				background: var(--fill-2);
+				> .ico:last-child {
+					opacity: 1;
+				}
 			}
 		}
-		/* The selected feature turns it on: a quiet plate, its name in the
-		   feature's ink at the end. */
-		&.hl {
+		.ed-df-mname {
+			flex: none;
+			max-width: 50%;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			&.none {
+				color: var(--t4);
+			}
+		}
+		.ed-df-mver {
+			flex: none;
+			font-size: 11px;
+			color: var(--t3);
+		}
+		.ed-df-mdir {
+			flex: 1;
+			min-width: 0;
+			text-align: right;
+			font-size: 11px;
+			color: var(--t3);
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.ed-df-nomember {
+			padding: 0 8px;
+			font-size: 12px;
+			color: var(--t3);
+		}
+
+		/* Dependencies: tabs, lock state, table. First in the body: right of
+	   the left column, above it once wrapped. Its minimum is its content's
+	   (the table's column minimums), which decides when it wraps. */
+		.ed-df-main {
+			order: -1;
+			flex: 9999 1 0;
+			display: flex;
+			flex-direction: column;
+			gap: 10px;
+		}
+		.ed-df-bar {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			min-height: 24px;
+		}
+		.ed-df-tabs {
+			display: flex;
+			flex-wrap: wrap;
+			padding: 1px;
+			border-radius: 6px;
+			box-shadow: inset 0 0 0 1px var(--l2);
+		}
+		.ed-df-tab {
+			display: inline-flex;
+			align-items: center;
+			gap: 10px;
+			height: 20px;
+			padding: 0 10px 0 11px;
+			border-radius: 5px;
+			font: 500 11px/1 var(--sans);
+			color: var(--t3);
+			.n {
+				font-weight: 400;
+				font-variant-numeric: tabular-nums;
+				color: var(--t3);
+			}
+			&:hover {
+				color: var(--t1);
+			}
+			&.on {
+				background: var(--fill-3);
+				color: var(--t1);
+			}
+		}
+		.ed-df-gap {
+			flex: 1;
+		}
+		.ed-df-lock {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			font-size: 11px;
+			color: var(--t3);
+			white-space: nowrap;
+			.dot {
+				width: 6px;
+				height: 6px;
+				border-radius: 3px;
+				background: var(--warn);
+			}
+			.ico {
+				width: 12px;
+				height: 12px;
+				color: var(--ok);
+			}
+			&.warn {
+				font-weight: 500;
+				color: var(--warn-ink);
+			}
+		}
+		.ed-df-install {
+			height: 24px;
+			padding: 0 18px;
+			border-radius: 6px;
+			background: var(--accent-fill);
+			font: 600 11px/1 var(--sans);
+			color: #fff;
+			&:hover {
+				background: var(--accent-fill-hover);
+			}
+		}
+		.ed-df-table {
+			display: flex;
+			flex-direction: column;
+			border-radius: 8px;
+			box-shadow: inset 0 0 0 1px var(--l2);
+			/* The range column grows for what npm values spell out (aliases,
+		   catalogs, git refs). */
+			--df-cols: minmax(120px, 1.2fr) minmax(104px, 1fr) minmax(86px, 0.8fr) 56px;
+			&.latest {
+				--df-cols: minmax(120px, 1.2fr) minmax(104px, 1fr) 96px minmax(112px, 1fr) 56px;
+			}
+		}
+		&.cargo .ed-df-table {
+			--df-cols: minmax(110px, 0.9fr) 98px 108px minmax(96px, 1.6fr) 56px;
+		}
+		.ed-df-thead,
+		.ed-df-row {
+			display: grid;
+			grid-template-columns: var(--df-cols);
+			align-items: center;
+			padding: 0 12px 0 13px;
+		}
+		.ed-df-thead {
+			height: 24px;
+			border-radius: 8px 8px 0 0;
 			background: var(--fill-2);
+			box-shadow: inset 0 -1px 0 var(--l2);
+			font: 500 11px/1 var(--sans);
+			color: var(--t3);
 		}
-	}
-	.ed-df-c {
-		min-width: 0;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.ed-df-req {
-		cursor: text;
-		&.edited {
-			color: var(--accent-ink);
+		.ed-df-row {
+			position: relative;
+			height: 30px;
+			border-radius: var(--row-r);
+			box-shadow: inset 0 -1px 0 var(--l1);
+			.acts {
+				display: flex;
+				justify-content: flex-end;
+				gap: 2px;
+				opacity: 0;
+			}
+			&:hover {
+				background: var(--fill-2);
+			}
+			&:hover,
+			&.sel {
+				.acts {
+					opacity: 1;
+				}
+			}
+			/* The selected feature turns it on: a quiet plate, its name in the
+		   feature's ink at the end. */
+			&.hl {
+				background: var(--fill-2);
+			}
 		}
-		/* Where a value no registry range governs comes from: read-only. */
-		&.chip {
+		.ed-df-c {
+			min-width: 0;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.ed-df-req {
+			cursor: text;
+			&.edited {
+				color: var(--accent-ink);
+			}
+			/* Where a value no registry range governs comes from: read-only. */
+			&.chip {
+				display: flex;
+				align-items: center;
+				gap: 4px;
+				padding-right: 10px;
+				font-size: 11px;
+				color: var(--t3);
+				cursor: default;
+				.ico {
+					flex: none;
+					width: 12px;
+					height: 12px;
+				}
+				span {
+					min-width: 0;
+					overflow: hidden;
+					text-overflow: ellipsis;
+				}
+				.lbl {
+					flex: none;
+				}
+				.mono {
+					flex: 0 1 auto;
+					font-size: 11px;
+					color: var(--t2);
+				}
+				.dim {
+					color: var(--t3);
+				}
+			}
+			/* Opens the manifest setting it beside. */
+			&.link {
+				cursor: pointer;
+				&:hover,
+				&:hover .mono {
+					color: var(--accent-ink);
+				}
+			}
+			&.open {
+				position: relative;
+				overflow: visible;
+			}
+		}
+		.ed-df-range-in {
+			width: 80px;
+			margin-left: -7px;
+		}
+		.ed-df-locked {
+			color: var(--t3);
+			&.warn {
+				color: var(--warn-ink);
+			}
+			&.none {
+				color: var(--t4);
+			}
+		}
+		.ed-df-latest {
 			display: flex;
 			align-items: center;
 			gap: 4px;
-			padding-right: 10px;
-			font-size: 11px;
-			color: var(--t3);
-			cursor: default;
+			color: var(--t2);
 			.ico {
 				flex: none;
 				width: 12px;
 				height: 12px;
+				color: var(--t3);
 			}
-			span {
-				min-width: 0;
+			&.newer {
+				color: var(--accent-ink);
+				.ico {
+					color: var(--accent-ink);
+				}
+			}
+		}
+		.ed-df-jump {
+			margin-left: 8px;
+			padding: 2px 6px;
+			border-radius: 5px;
+			background: var(--warn-tint);
+			font: 500 11px/1.2 var(--sans);
+			color: var(--warn-ink);
+		}
+		.ed-df-feats {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+		}
+		.ed-df-fchip {
+			padding: 1px 6px;
+			border-radius: 5px;
+			background: var(--fill-2);
+			color: var(--t1);
+		}
+		.ed-df-note {
+			font-size: 11px;
+			color: var(--t3);
+		}
+		.ed-df-lit {
+			font-size: 11px;
+			font-weight: 500;
+			color: var(--accent-ink);
+		}
+		.ed-df-also {
+			height: 20px;
+			padding: 0 8px;
+			border-radius: 5px;
+			background: var(--warn-tint);
+			font: 500 11px/1 var(--sans);
+			color: var(--warn-ink);
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.ed-df-act {
+			display: grid;
+			place-items: center;
+			width: 24px;
+			height: 22px;
+			border-radius: 6px;
+			color: var(--t3);
+			.ico {
+				width: 13px;
+				height: 13px;
+			}
+			&.up {
+				background: var(--fill-2);
+				color: var(--t1);
+			}
+			&:hover {
+				background: var(--fill-3);
+				color: var(--t1);
+			}
+		}
+		.ed-df-addrow {
+			position: relative;
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			height: 30px;
+			padding: 0 12px 0 13px;
+			color: var(--t3);
+			> .ico {
+				flex: none;
+				width: 12px;
+				height: 12px;
+			}
+			.ed-df-add-label {
+				flex: 1;
+			}
+			.ed-df-kbd {
+				font-size: 11px;
+				color: var(--t3);
+			}
+			&:hover {
+				background: var(--fill-2);
+			}
+			&.open {
+				overflow: visible;
+			}
+		}
+		.ed-df-add-in {
+			flex: 1;
+			max-width: 260px;
+		}
+		.ed-df-hits {
+			position: absolute;
+			z-index: 2;
+			left: 28px;
+			top: 30px;
+			width: 340px;
+			max-height: 260px;
+			overflow: auto;
+			scrollbar-width: thin;
+			padding: 4px;
+			border-radius: 10px;
+			background: var(--pop-fill);
+			backdrop-filter: var(--pop-filter);
+			box-shadow: var(--pop-shadow);
+			color: var(--t1);
+		}
+		.ed-df-hit {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			column-gap: 10px;
+			padding: 5px 8px;
+			border-radius: var(--row-r);
+			.ed-df-hver {
+				color: var(--t3);
+			}
+			.ed-df-hdesc {
+				grid-column: 1 / -1;
+				font-size: 11px;
+				color: var(--t3);
+				white-space: nowrap;
 				overflow: hidden;
 				text-overflow: ellipsis;
 			}
-			.lbl {
-				flex: none;
+			&:hover {
+				background: var(--fill-2);
 			}
-			.mono {
-				flex: 0 1 auto;
-				font-size: 11px;
-				color: var(--t2);
-			}
-			.dim {
-				color: var(--t3);
+			&.on {
+				background: var(--row-cur);
 			}
 		}
-		/* Opens the manifest setting it beside. */
-		&.link {
-			cursor: pointer;
-			&:hover,
-			&:hover .mono {
+
+		/* The version popover. */
+		.ed-df-pop {
+			position: absolute;
+			z-index: 2;
+			left: -12px;
+			top: 26px;
+			width: 252px;
+			padding: 12px 6px 0;
+			border-radius: 10px;
+			background: var(--pop-fill);
+			backdrop-filter: var(--pop-filter);
+			box-shadow: var(--pop-shadow);
+			font: 13px/1.4 var(--sans);
+			color: var(--t1);
+			white-space: normal;
+		}
+		.ed-df-pop-top {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			padding: 0 6px 8px;
+		}
+		.ed-df-seg {
+			display: flex;
+			padding: 1px;
+			border-radius: 5px;
+			box-shadow: inset 0 0 0 1px var(--l2);
+		}
+		.ed-df-segb {
+			display: grid;
+			place-items: center;
+			width: 44px;
+			height: 18px;
+			border-radius: 4px;
+			color: var(--t3);
+			&.on {
+				background: var(--fill-3);
+				color: var(--t1);
+			}
+		}
+		.ed-df-pop-hint {
+			font-size: 11px;
+			color: var(--t3);
+		}
+		.ed-df-choice {
+			display: grid;
+			grid-template-columns: 104px minmax(0, 1fr) auto;
+			align-items: center;
+			height: 24px;
+			padding: 0 8px;
+			border-radius: var(--row-r);
+			&:hover {
+				background: var(--fill-2);
+			}
+			&:active {
+				background: var(--row-press, var(--row-cur));
+			}
+			&.on {
+				background: var(--row-cur);
+			}
+		}
+		.ed-df-ctags {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+		}
+		.ed-df-tag {
+			padding: 1px 5px;
+			border-radius: 4px;
+			background: var(--fill-2);
+			font: 500 11px/1.3 var(--sans);
+			color: var(--t2);
+			&.latest {
+				background: var(--accent-tint-strong);
 				color: var(--accent-ink);
 			}
 		}
-		&.open {
-			position: relative;
-			overflow: visible;
+		.ed-df-lockd {
+			display: inline-flex;
+			align-items: center;
+			gap: 3px;
+			font-size: 11px;
+			color: var(--t3);
+			.ico {
+				width: 11px;
+				height: 11px;
+				color: var(--t1);
+			}
 		}
-	}
-	.ed-df-range-in {
-		width: 80px;
-		margin-left: -7px;
-	}
-	.ed-df-locked {
-		color: var(--t3);
-		&.warn {
+		.ed-df-cright {
+			font-size: 11px;
+			color: var(--t3);
+		}
+		.ed-df-jumpt {
+			font-weight: 500;
 			color: var(--warn-ink);
 		}
-		&.none {
-			color: var(--t4);
-		}
-	}
-	.ed-df-latest {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		color: var(--t2);
-		.ico {
-			flex: none;
-			width: 12px;
-			height: 12px;
+		.ed-df-older {
+			padding: 4px 8px 8px;
 			color: var(--t3);
-		}
-		&.newer {
-			color: var(--accent-ink);
-			.ico {
+			.ed-df-oldv:hover {
 				color: var(--accent-ink);
 			}
 		}
-	}
-	.ed-df-jump {
-		margin-left: 8px;
-		padding: 2px 6px;
-		border-radius: 5px;
-		background: var(--warn-tint);
-		font: 500 11px/1.2 var(--sans);
-		color: var(--warn-ink);
-	}
-	.ed-df-feats {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-	}
-	.ed-df-fchip {
-		padding: 1px 6px;
-		border-radius: 5px;
-		background: var(--fill-2);
-		color: var(--t1);
-	}
-	.ed-df-note {
-		font-size: 11px;
-		color: var(--t3);
-	}
-	.ed-df-lit {
-		font-size: 11px;
-		font-weight: 500;
-		color: var(--accent-ink);
-	}
-	.ed-df-also {
-		height: 20px;
-		padding: 0 8px;
-		border-radius: 5px;
-		background: var(--warn-tint);
-		font: 500 11px/1 var(--sans);
-		color: var(--warn-ink);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.ed-df-act {
-		display: grid;
-		place-items: center;
-		width: 24px;
-		height: 22px;
-		border-radius: 6px;
-		color: var(--t3);
-		.ico {
-			width: 13px;
-			height: 13px;
-		}
-		&.up {
-			background: var(--fill-2);
-			color: var(--t1);
-		}
-		&:hover {
-			background: var(--fill-3);
-			color: var(--t1);
-		}
-	}
-	.ed-df-addrow {
-		position: relative;
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		height: 30px;
-		padding: 0 12px 0 13px;
-		color: var(--t3);
-		> .ico {
-			flex: none;
-			width: 12px;
-			height: 12px;
-		}
-		.ed-df-add-label {
-			flex: 1;
-		}
-		.ed-df-kbd {
+		.ed-df-pop-foot {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			margin: 0 -6px;
+			padding: 8px 14px 10px;
+			box-shadow: inset 0 1px 0 var(--l2);
 			font-size: 11px;
 			color: var(--t3);
+			.mono {
+				font-size: 11px;
+				color: var(--t1);
+			}
 		}
-		&:hover {
-			background: var(--fill-2);
-		}
-		&.open {
-			overflow: visible;
-		}
-	}
-	.ed-df-add-in {
-		flex: 1;
-		max-width: 260px;
-	}
-	.ed-df-hits {
-		position: absolute;
-		z-index: 2;
-		left: 28px;
-		top: 30px;
-		width: 340px;
-		max-height: 260px;
-		overflow: auto;
-		scrollbar-width: thin;
-		padding: 4px;
-		border-radius: 10px;
-		background: var(--pop-fill);
-		backdrop-filter: var(--pop-filter);
-		box-shadow: var(--pop-shadow);
-		color: var(--t1);
-	}
-	.ed-df-hit {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		column-gap: 10px;
-		padding: 5px 8px;
-		border-radius: var(--row-r);
-		.ed-df-hver {
-			color: var(--t3);
-		}
-		.ed-df-hdesc {
-			grid-column: 1 / -1;
-			font-size: 11px;
-			color: var(--t3);
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-		&:hover {
-			background: var(--fill-2);
-		}
-		&.on {
-			background: var(--row-cur);
-		}
-	}
 
-	/* The version popover. */
-	.ed-df-pop {
-		position: absolute;
-		z-index: 2;
-		left: -12px;
-		top: 26px;
-		width: 252px;
-		padding: 12px 6px 0;
-		border-radius: 10px;
-		background: var(--pop-fill);
-		backdrop-filter: var(--pop-filter);
-		box-shadow: var(--pop-shadow);
-		font: 13px/1.4 var(--sans);
-		color: var(--t1);
-		white-space: normal;
-	}
-	.ed-df-pop-top {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: 0 6px 8px;
-	}
-	.ed-df-seg {
-		display: flex;
-		padding: 1px;
-		border-radius: 5px;
-		box-shadow: inset 0 0 0 1px var(--l2);
-	}
-	.ed-df-segb {
-		display: grid;
-		place-items: center;
-		width: 44px;
-		height: 18px;
-		border-radius: 4px;
-		color: var(--t3);
-		&.on {
-			background: var(--fill-3);
-			color: var(--t1);
-		}
-	}
-	.ed-df-pop-hint {
-		font-size: 11px;
-		color: var(--t3);
-	}
-	.ed-df-choice {
-		display: grid;
-		grid-template-columns: 104px minmax(0, 1fr) auto;
-		align-items: center;
-		height: 24px;
-		padding: 0 8px;
-		border-radius: var(--row-r);
-		&:hover {
-			background: var(--fill-2);
-		}
-		&:active {
-			background: var(--row-press, var(--row-cur));
-		}
-		&.on {
-			background: var(--row-cur);
-		}
-	}
-	.ed-df-ctags {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-	}
-	.ed-df-tag {
-		padding: 1px 5px;
-		border-radius: 4px;
-		background: var(--fill-2);
-		font: 500 11px/1.3 var(--sans);
-		color: var(--t2);
-		&.latest {
-			background: var(--accent-tint-strong);
-			color: var(--accent-ink);
-		}
-	}
-	.ed-df-lockd {
-		display: inline-flex;
-		align-items: center;
-		gap: 3px;
-		font-size: 11px;
-		color: var(--t3);
-		.ico {
-			width: 11px;
-			height: 11px;
-			color: var(--t1);
-		}
-	}
-	.ed-df-cright {
-		font-size: 11px;
-		color: var(--t3);
-	}
-	.ed-df-jumpt {
-		font-weight: 500;
-		color: var(--warn-ink);
-	}
-	.ed-df-older {
-		padding: 4px 8px 8px;
-		color: var(--t3);
-		.ed-df-oldv:hover {
-			color: var(--accent-ink);
-		}
-	}
-	.ed-df-pop-foot {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		margin: 0 -6px;
-		padding: 8px 14px 10px;
-		box-shadow: inset 0 1px 0 var(--l2);
-		font-size: 11px;
-		color: var(--t3);
-		.mono {
-			font-size: 11px;
-			color: var(--t1);
-		}
-	}
-
-	/* Selection: one neutral inset plate (recipes › Selection row), a step
+		/* Selection: one neutral inset plate (recipes › Selection row), a step
 	   brighter while the form has the keyboard; never an accent tint or bar. */
-	.ed-df-name,
-	.ed-df-desc,
-	.ed-df-ver,
-	.ed-df-chip,
-	.ed-df-plus,
-	.ed-df-script,
-	.ed-df-feat,
-	.ed-df-more,
-	.ed-df-addline,
-	.ed-df-member,
-	.ed-df-row,
-	.ed-df-addrow {
-		&:active {
-			background: var(--row-press, var(--row-cur));
-		}
-		&.sel {
-			background: var(--fill-3);
-		}
-	}
-	&:focus-within .sel {
-		background: var(--row-cur);
-	}
-	/* Narrow blocks and phones: one column. */
-	@container ed-form (width < 600px) {
-		.ed-df-head {
-			flex-wrap: wrap;
-		}
-		.ed-df-chips {
-			max-width: none;
-			justify-content: flex-start;
-			width: 100%;
-			padding-left: 52px;
-		}
-		.ed-df-body {
-			padding: 12px;
-		}
-		/* Phones: the table fits any width, without the Latest column. */
-		.ed-df-table,
-		.ed-df-table.latest {
-			--df-cols: minmax(0, 1fr) 84px 80px 56px;
-		}
-		.ed-df-table.latest {
-			.ed-df-latest,
-			.ed-df-thead > :nth-child(4) {
-				display: none;
+		.ed-df-name,
+		.ed-df-desc,
+		.ed-df-ver,
+		.ed-df-chip,
+		.ed-df-plus,
+		.ed-df-script,
+		.ed-df-feat,
+		.ed-df-more,
+		.ed-df-addline,
+		.ed-df-member,
+		.ed-df-row,
+		.ed-df-addrow {
+			&:active {
+				background: var(--row-press, var(--row-cur));
+			}
+			&.sel {
+				background: var(--fill-3);
 			}
 		}
-		&.cargo .ed-df-table {
-			--df-cols: minmax(0, 1fr) 84px 84px 56px;
-			.ed-df-feats,
-			.ed-df-thead > :nth-child(4) {
-				display: none;
+		&:focus-within .sel {
+			background: var(--row-cur);
+		}
+		/* Narrow blocks and phones: one column. */
+		@container ed-form (width < 600px) {
+			.ed-df-head {
+				flex-wrap: wrap;
+			}
+			.ed-df-chips {
+				max-width: none;
+				justify-content: flex-start;
+				width: 100%;
+				padding-left: 52px;
+			}
+			.ed-df-body {
+				padding: 12px;
+			}
+			/* Phones: the table fits any width, without the Latest column. */
+			.ed-df-table,
+			.ed-df-table.latest {
+				--df-cols: minmax(0, 1fr) 84px 80px 56px;
+			}
+			.ed-df-table.latest {
+				.ed-df-latest,
+				.ed-df-thead > :nth-child(4) {
+					display: none;
+				}
+			}
+			&.cargo .ed-df-table {
+				--df-cols: minmax(0, 1fr) 84px 84px 56px;
+				.ed-df-feats,
+				.ed-df-thead > :nth-child(4) {
+					display: none;
+				}
 			}
 		}
 	}
-}
 
-/* The lockfile explorer. */
+	/* The lockfile explorer. */
 }
 @scope (.ed-dl) {
-:scope {
-	container: ed-lock / inline-size;
-	flex: 1;
-	display: flex;
-	.ed-dl-grid {
+	:scope {
+		container: ed-lock / inline-size;
 		flex: 1;
-		min-width: 0;
-		min-height: 0;
-		display: grid;
-		grid-template-columns: minmax(240px, 270px) minmax(0, 1fr);
-	}
-	min-width: 0;
-	min-height: 0;
-	overflow: hidden;
-	font: 13px/1.4 var(--sans);
-	color: var(--t1);
-	.mono {
-		font-family: var(--mono);
-		font-size: 12px;
-	}
-	.ed-dl-side {
 		display: flex;
-		flex-direction: column;
-		min-height: 0;
-		padding: 10px 6px 0 10px;
-		box-shadow: inset -1px 0 0 var(--l2);
-	}
-	.ed-dl-find {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		height: 30px;
-		padding: 0 10px;
-		border-radius: 8px;
-		background: var(--bg-1);
-		color: var(--t3);
-		.ico {
-			flex: none;
-			width: 14px;
-			height: 14px;
+		.ed-dl-grid {
+			flex: 1;
+			min-width: 0;
+			min-height: 0;
+			display: grid;
+			grid-template-columns: minmax(240px, 270px) minmax(0, 1fr);
 		}
-	}
-	.ed-dl-filter {
-		flex: 1;
 		min-width: 0;
-		height: 28px;
-		padding: 0;
-		border: 0;
-		background: none;
-		box-shadow: none;
-		font: 13px var(--sans);
+		min-height: 0;
+		overflow: hidden;
+		font: 13px/1.4 var(--sans);
 		color: var(--t1);
-		outline: none;
-		&:focus,
-		&:focus-visible {
-			outline: none;
-			box-shadow: none;
+		.mono {
+			font-family: var(--mono);
+			font-size: 12px;
 		}
-	}
-	.ed-dl-scopes {
-		display: flex;
-		margin-top: 10px;
-		padding: 1px;
-		border-radius: 7px;
-		box-shadow: inset 0 0 0 1px var(--l2);
-	}
-	.ed-dl-scope {
-		flex: 1;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 8px;
-		height: 18px;
-		border-radius: 6px;
-		font: 500 11px/1 var(--sans);
-		color: var(--t2);
-		white-space: nowrap;
-		.n {
-			font-weight: 400;
-			font-variant-numeric: tabular-nums;
+		.ed-dl-side {
+			display: flex;
+			flex-direction: column;
+			min-height: 0;
+			padding: 10px 6px 0 10px;
+			box-shadow: inset -1px 0 0 var(--l2);
+		}
+		.ed-dl-find {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			height: 30px;
+			padding: 0 10px;
+			border-radius: 8px;
+			background: var(--bg-1);
 			color: var(--t3);
+			.ico {
+				flex: none;
+				width: 14px;
+				height: 14px;
+			}
 		}
-		&.on {
-			background: var(--fill-3);
-			color: var(--t1);
-		}
-		&:hover {
-			color: var(--t1);
-		}
-	}
-	.ed-dl-sum {
-		padding: 12px 6px 6px;
-		font-size: 11px;
-		color: var(--t3);
-		.up {
-			color: var(--t2);
-		}
-		.ok {
-			color: var(--ok-ink);
-		}
-		.bad {
-			color: var(--bad-ink);
-		}
-	}
-	.ed-dl-scroll {
-		flex: 1;
-		min-height: 0;
-		overflow: auto;
-		scrollbar-width: thin;
-		outline: none;
-		padding-bottom: 8px;
-		&:focus,
-		&:focus-visible {
-			outline: none;
+		.ed-dl-filter {
+			flex: 1;
+			min-width: 0;
+			height: 28px;
+			padding: 0;
+			border: 0;
+			background: none;
 			box-shadow: none;
+			font: 13px var(--sans);
+			color: var(--t1);
+			outline: none;
+			&:focus,
+			&:focus-visible {
+				outline: none;
+				box-shadow: none;
+			}
 		}
-	}
-	.ed-dl-list {
-		position: relative;
-	}
-	.ed-dl-empty {
-		padding: 10px 8px;
-		color: var(--t3);
-	}
-	.ed-dl-row {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		height: 28px;
-		padding: 0 12px 0 8px;
-		border-radius: var(--row-r);
-		&:hover {
-			background: var(--fill-2);
+		.ed-dl-scopes {
+			display: flex;
+			margin-top: 10px;
+			padding: 1px;
+			border-radius: 7px;
+			box-shadow: inset 0 0 0 1px var(--l2);
 		}
-		&:active {
-			background: var(--row-press, var(--row-cur));
-		}
-		&.sel {
-			background: var(--fill-3);
-		}
-		&.added .ed-dl-vers {
-			color: var(--ok-ink);
-		}
-		&.removed {
-			.ed-dl-name {
+		.ed-dl-scope {
+			flex: 1;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			gap: 8px;
+			height: 18px;
+			border-radius: 6px;
+			font: 500 11px/1 var(--sans);
+			color: var(--t2);
+			white-space: nowrap;
+			.n {
+				font-weight: 400;
+				font-variant-numeric: tabular-nums;
 				color: var(--t3);
 			}
-			.ed-dl-vers {
+			&.on {
+				background: var(--fill-3);
+				color: var(--t1);
+			}
+			&:hover {
+				color: var(--t1);
+			}
+		}
+		.ed-dl-sum {
+			padding: 12px 6px 6px;
+			font-size: 11px;
+			color: var(--t3);
+			.up {
+				color: var(--t2);
+			}
+			.ok {
+				color: var(--ok-ink);
+			}
+			.bad {
 				color: var(--bad-ink);
 			}
 		}
-	}
-	.ed-dl-scroll:focus-within .ed-dl-row.sel {
-		background: var(--row-cur);
-	}
-	.ed-dl-glyph {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 14px;
-		color: var(--accent);
-		.ico {
-			width: 13px;
-			height: 13px;
-		}
-	}
-	.added .ed-dl-glyph {
-		color: var(--ok);
-	}
-	.removed .ed-dl-glyph {
-		color: var(--bad);
-	}
-	.same .ed-dl-glyph {
-		display: none;
-	}
-	.ed-dl-name {
-		flex: 1;
-		min-width: 0;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		&.member {
-			font-weight: 600;
-		}
-	}
-	.ed-dl-row.dir .ed-dl-name {
-		flex: 0 1 auto;
-	}
-	.ed-dl-dir {
-		flex: 1 1 0;
-		min-width: 0;
-		text-align: right;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		font-size: 11px;
-		color: var(--t3);
-	}
-	.ed-dl-vers {
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		color: var(--t1);
-		.old {
-			color: var(--t3);
-		}
-		.ico {
-			width: 10px;
-			height: 10px;
-			color: var(--t3);
-		}
-	}
-
-	/* Detail. */
-	.ed-dl-detail {
-		min-height: 0;
-		overflow: auto;
-		scrollbar-width: thin;
-		padding: 18px 16px 20px 20px;
-	}
-	.ed-dl-wait {
-		color: var(--t3);
-	}
-	.ed-dl-dhead {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px 10px;
-	}
-	.ed-dl-title {
-		min-width: 0;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		font: 600 17px/24px var(--sans);
-		letter-spacing: -0.01em;
-	}
-	.ed-dl-dvers {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		.old {
-			color: var(--t3);
-		}
-		.ico {
-			width: 12px;
-			height: 12px;
-		}
-	}
-	.ed-dl-chip {
-		padding: 2px 6px;
-		border-radius: 5px;
-		background: var(--fill-2);
-		font: 500 11px/1.3 var(--sans);
-		color: var(--t2);
-		&.step {
-			background: var(--accent-tint);
-			color: var(--accent-ink);
-		}
-		&.step.major {
-			background: var(--warn-tint);
-			color: var(--warn-ink);
-		}
-		&.added {
-			background: var(--ok-tint);
-			color: var(--ok-ink);
-		}
-		&.removed {
-			background: var(--bad-tint);
-			color: var(--bad-ink);
-		}
-	}
-	.ed-dl-gap {
-		flex: 1;
-	}
-	.ed-dl-notes {
-		flex: none;
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		white-space: nowrap;
-		height: 24px;
-		padding: 0 14px;
-		border-radius: 6px;
-		box-shadow: inset 0 0 0 1px var(--l2);
-		font: 500 11px/1 var(--sans);
-		.ico {
-			width: 11px;
-			height: 11px;
-		}
-		&:hover {
-			background: var(--fill-2);
-		}
-	}
-	.ed-dl-desc {
-		margin-top: 4px;
-		color: var(--t3);
-	}
-	.ed-dl-sec {
-		margin-top: 22px;
-	}
-	.ed-dl-sec-head {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		margin-bottom: 8px;
-		h3 {
-			font: 600 13px/1 var(--sans);
-		}
-		.aside {
-			font-size: 11px;
-			color: var(--t3);
-			font-variant-numeric: tabular-nums;
-		}
-	}
-	.ed-dl-chain {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 6px 8px;
-		margin-bottom: 6px;
-		> .ico {
-			width: 12px;
-			height: 12px;
-			color: var(--t3);
-		}
-	}
-	.ed-dl-pchip {
-		height: 22px;
-		padding: 0 10px;
-		border-radius: 6px;
-		background: var(--fill-2);
-		color: var(--t1);
-		&.member {
-			background: var(--fill-3);
-			font-weight: 600;
-		}
-		&:hover {
-			background: var(--fill-2);
-		}
-		&:focus {
+		.ed-dl-scroll {
+			flex: 1;
+			min-height: 0;
+			overflow: auto;
+			scrollbar-width: thin;
 			outline: none;
+			padding-bottom: 8px;
+			&:focus,
+			&:focus-visible {
+				outline: none;
+				box-shadow: none;
+			}
 		}
-		&:focus-visible {
-			box-shadow: var(--row-focus);
+		.ed-dl-list {
+			position: relative;
 		}
-	}
-	.ed-dl-chips {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 6px;
-		.none {
-			line-height: 22px;
+		.ed-dl-empty {
+			padding: 10px 8px;
 			color: var(--t3);
 		}
-	}
-	.ed-dl-more {
-		margin-top: 2px;
-		font-size: 11px;
-		color: var(--t3);
-		&:hover {
-			color: var(--t1);
+		.ed-dl-row {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			height: 28px;
+			padding: 0 12px 0 8px;
+			border-radius: var(--row-r);
+			&:hover {
+				background: var(--fill-2);
+			}
+			&:active {
+				background: var(--row-press, var(--row-cur));
+			}
+			&.sel {
+				background: var(--fill-3);
+			}
+			&.added .ed-dl-vers {
+				color: var(--ok-ink);
+			}
+			&.removed {
+				.ed-dl-name {
+					color: var(--t3);
+				}
+				.ed-dl-vers {
+					color: var(--bad-ink);
+				}
+			}
 		}
-	}
-	.ed-dl-names {
-		line-height: 22px;
-		.sep,
-		.none {
-			color: var(--t3);
+		.ed-dl-scroll:focus-within .ed-dl-row.sel {
+			background: var(--row-cur);
 		}
-	}
-	.ed-dl-link {
-		color: var(--t1);
-		&:hover,
-		&:focus {
-			color: var(--accent-ink);
-			outline: none;
+		.ed-dl-glyph {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 14px;
+			color: var(--accent);
+			.ico {
+				width: 13px;
+				height: 13px;
+			}
 		}
-	}
-	.ed-dl-facts {
-		display: grid;
-		grid-template-columns: 104px minmax(0, 1fr);
-		row-gap: 8px;
-		margin-top: 22px;
-		padding-top: 16px;
-		box-shadow: inset 0 1px 0 var(--l2);
-		font-size: 11px;
-		.k {
-			color: var(--t3);
+		.added .ed-dl-glyph {
+			color: var(--ok);
 		}
-		.v {
+		.removed .ed-dl-glyph {
+			color: var(--bad);
+		}
+		.same .ed-dl-glyph {
+			display: none;
+		}
+		.ed-dl-name {
+			flex: 1;
+			min-width: 0;
 			white-space: nowrap;
 			overflow: hidden;
 			text-overflow: ellipsis;
-			&.mono {
+			&.member {
+				font-weight: 600;
+			}
+		}
+		.ed-dl-row.dir .ed-dl-name {
+			flex: 0 1 auto;
+		}
+		.ed-dl-dir {
+			flex: 1 1 0;
+			min-width: 0;
+			text-align: right;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			font-size: 11px;
+			color: var(--t3);
+		}
+		.ed-dl-vers {
+			flex: none;
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			color: var(--t1);
+			.old {
+				color: var(--t3);
+			}
+			.ico {
+				width: 10px;
+				height: 10px;
+				color: var(--t3);
+			}
+		}
+
+		/* Detail. */
+		.ed-dl-detail {
+			min-height: 0;
+			overflow: auto;
+			scrollbar-width: thin;
+			padding: 18px 16px 20px 20px;
+		}
+		.ed-dl-wait {
+			color: var(--t3);
+		}
+		.ed-dl-dhead {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 8px 10px;
+		}
+		.ed-dl-title {
+			min-width: 0;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			font: 600 17px/24px var(--sans);
+			letter-spacing: -0.01em;
+		}
+		.ed-dl-dvers {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			.old {
+				color: var(--t3);
+			}
+			.ico {
+				width: 12px;
+				height: 12px;
+			}
+		}
+		.ed-dl-chip {
+			padding: 2px 6px;
+			border-radius: 5px;
+			background: var(--fill-2);
+			font: 500 11px/1.3 var(--sans);
+			color: var(--t2);
+			&.step {
+				background: var(--accent-tint);
+				color: var(--accent-ink);
+			}
+			&.step.major {
+				background: var(--warn-tint);
+				color: var(--warn-ink);
+			}
+			&.added {
+				background: var(--ok-tint);
+				color: var(--ok-ink);
+			}
+			&.removed {
+				background: var(--bad-tint);
+				color: var(--bad-ink);
+			}
+		}
+		.ed-dl-gap {
+			flex: 1;
+		}
+		.ed-dl-notes {
+			flex: none;
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			white-space: nowrap;
+			height: 24px;
+			padding: 0 14px;
+			border-radius: 6px;
+			box-shadow: inset 0 0 0 1px var(--l2);
+			font: 500 11px/1 var(--sans);
+			.ico {
+				width: 11px;
+				height: 11px;
+			}
+			&:hover {
+				background: var(--fill-2);
+			}
+		}
+		.ed-dl-desc {
+			margin-top: 4px;
+			color: var(--t3);
+		}
+		.ed-dl-sec {
+			margin-top: 22px;
+		}
+		.ed-dl-sec-head {
+			display: flex;
+			align-items: baseline;
+			justify-content: space-between;
+			margin-bottom: 8px;
+			h3 {
+				font: 600 13px/1 var(--sans);
+			}
+			.aside {
 				font-size: 11px;
+				color: var(--t3);
+				font-variant-numeric: tabular-nums;
+			}
+		}
+		.ed-dl-chain {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 6px 8px;
+			margin-bottom: 6px;
+			> .ico {
+				width: 12px;
+				height: 12px;
+				color: var(--t3);
+			}
+		}
+		.ed-dl-pchip {
+			height: 22px;
+			padding: 0 10px;
+			border-radius: 6px;
+			background: var(--fill-2);
+			color: var(--t1);
+			&.member {
+				background: var(--fill-3);
+				font-weight: 600;
+			}
+			&:hover {
+				background: var(--fill-2);
+			}
+			&:focus {
+				outline: none;
+			}
+			&:focus-visible {
+				box-shadow: var(--row-focus);
+			}
+		}
+		.ed-dl-chips {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 6px;
+			.none {
+				line-height: 22px;
+				color: var(--t3);
+			}
+		}
+		.ed-dl-more {
+			margin-top: 2px;
+			font-size: 11px;
+			color: var(--t3);
+			&:hover {
+				color: var(--t1);
+			}
+		}
+		.ed-dl-names {
+			line-height: 22px;
+			.sep,
+			.none {
+				color: var(--t3);
+			}
+		}
+		.ed-dl-link {
+			color: var(--t1);
+			&:hover,
+			&:focus {
+				color: var(--accent-ink);
+				outline: none;
+			}
+		}
+		.ed-dl-facts {
+			display: grid;
+			grid-template-columns: 104px minmax(0, 1fr);
+			row-gap: 8px;
+			margin-top: 22px;
+			padding-top: 16px;
+			box-shadow: inset 0 1px 0 var(--l2);
+			font-size: 11px;
+			.k {
+				color: var(--t3);
+			}
+			.v {
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				&.mono {
+					font-size: 11px;
+				}
+			}
+		}
+		&.loading .ed-dl-detail {
+			opacity: 0.6;
+		}
+	}
+
+	/* Narrow blocks and phones: the list above the detail. */
+	@container ed-lock (width < 600px) {
+		:scope .ed-dl-grid {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: minmax(0, 45%) minmax(0, 1fr);
+			.ed-dl-side {
+				box-shadow: inset 0 -1px 0 var(--l2);
 			}
 		}
 	}
-	&.loading .ed-dl-detail {
-		opacity: 0.6;
-	}
-}
-
-/* Narrow blocks and phones: the list above the detail. */
-@container ed-lock (width < 600px) {
-	:scope .ed-dl-grid {
-		grid-template-columns: minmax(0, 1fr);
-		grid-template-rows: minmax(0, 45%) minmax(0, 1fr);
-		.ed-dl-side {
-			box-shadow: inset 0 -1px 0 var(--l2);
-		}
-	}
-}
 }

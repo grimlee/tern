@@ -111,13 +111,15 @@ impl Backend for Trace {
 	fn adapters(_: InstanceDesc) -> Wait<'static, Vec<TraceAdapter>> {
 		Box::pin(async {
 			vec![TraceAdapter(AdapterInfo {
-				name:      "trace".to_owned(),
-				vendor:    0,
-				kind:      AdapterKind::Other,
-				api:       Api::Vulkan,
-				driver:    String::new(),
-				low_power: false,
-				headless:  true,
+				name:        "trace".to_owned(),
+				vendor:      0,
+				device_id:   None,
+				pci_address: None,
+				kind:        AdapterKind::Other,
+				api:         Api::Vulkan,
+				driver:      String::new(),
+				low_power:   false,
+				headless:    true,
 			})]
 		})
 	}

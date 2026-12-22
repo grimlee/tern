@@ -56,8 +56,11 @@ pub(super) struct Capture {
 	/// The surface clock at the last view.
 	viewed:  Option<u64>,
 	/// What the anchor row replaced; `None` for a capture resumed from a
-	/// snapshot, whose grid state before anchoring is unknown.
+	/// snapshot or shadowing a `ConPTY` screen whose grid rows remain intact.
 	undo:    Option<Anchored>,
+	/// Whether output continues into the main grid alongside this capture
+	/// (Windows `ConPTY` shadow mode) rather than being diverted away.
+	shadow:  bool,
 }
 
 /// Where a CSI sequence goes while a command's output is diverted.
@@ -72,7 +75,13 @@ enum Route {
 
 impl Capture {
 	/// A capture into `key` resolved at `cols` columns.
-	fn new(key: SurfaceId, lens: Box<dyn Lens>, cols: u16, undo: Option<Anchored>) -> Self {
+	fn new(
+		key: SurfaceId,
+		lens: Box<dyn Lens>,
+		cols: u16,
+		undo: Option<Anchored>,
+		shadow: bool,
+	) -> Self {
 		Self {
 			key,
 			lens,
@@ -84,7 +93,14 @@ impl Capture {
 			dirty: false,
 			viewed: None,
 			undo,
+			shadow,
 		}
+	}
+
+	/// Whether output continues into the main grid alongside this capture
+	/// (Windows `ConPTY` shadow mode) rather than being diverted away.
+	pub(super) const fn shadow(&self) -> bool {
+		self.shadow
 	}
 
 	/// The block surface.
@@ -407,15 +423,15 @@ impl Screen {
 
 	/// `OSC 133;C`: asks the lenses about the command (`expanded` is the
 	/// alias-expanded line, when the shell sent one) and, when one reads
-	/// it, anchors a block at the cursor and starts diverting. Only on the
-	/// main screen, with lenses on, while no program surface is live, and
-	/// never behind a `ConPTY` ([`Screen::behind_conpty`]): its own screen
-	/// keeps every row of the output the block stands in for, and the
-	/// prompt's echo, drawn at its rows, would land that far below the
-	/// prompt.
+	/// it, anchors a block at the cursor and starts capturing. Only on the
+	/// main screen, with lenses on, while no program surface is live. Behind
+	/// a `ConPTY` ([`Screen::behind_conpty`]), output continues into the
+	/// main grid as well so the `ConPTY`'s own screen and the terminal's keep
+	/// identical row numbers, and only a blank cursor row starts a block.
 	pub(super) fn lens_open(&mut self, typed: &str, expanded: Option<&str>) {
+		let shadow = self.behind_conpty();
 		if self.shell.lens.is_some()
-			|| self.behind_conpty()
+			|| (shadow && !self.cursor_at_blank_row())
 			|| !self.tsp.surfaces.env.lenses
 			|| self.tsp.surfaces_restoring
 			|| self.alt_screen()
@@ -435,13 +451,21 @@ impl Screen {
 		let key = self.tsp.surfaces.allocate();
 		lens.opened(key);
 		let id = format!("lens{}", key.get());
-		let anchored = self.anchor_inline(key);
-		if let Some(row) = anchored
-			.row
-			.checked_sub(usize::try_from(anchored.after).unwrap_or(0))
-		{
-			self.grid[row].prompt = anchored.replaced.prompt;
-		}
+		let anchored = if shadow {
+			let row = self.cursor.row;
+			self.clear_selection_on_line(row);
+			self.grid[row].surface = Some(key);
+			None
+		} else {
+			let anchored = self.anchor_inline(key);
+			if let Some(row) = anchored
+				.row
+				.checked_sub(usize::try_from(anchored.after).unwrap_or(0))
+			{
+				self.grid[row].prompt = anchored.replaced.prompt;
+			}
+			Some(anchored)
+		};
 		let mut props = Map::new();
 		props.insert("cmd".into(), typed.into());
 		props.insert("line".into(), line.into());
@@ -465,7 +489,95 @@ impl Screen {
 		self.tsp.surfaces.insert(surface);
 		self.surface_changed(key);
 		let cols = self.cols();
-		self.shell.lens = Some(Box::new(Capture::new(key, lens, cols, Some(anchored))));
+		self.shell.lens = Some(Box::new(Capture::new(key, lens, cols, anchored, shadow)));
+	}
+
+	/// Whether an active lens capture diverts output away from the main grid
+	/// (always true outside `ConPTY`, false during a `ConPTY` shadow capture).
+	pub(super) fn lens_diverts(&self) -> bool {
+		self.shell.lens.as_ref().is_some_and(|c| !c.shadow())
+	}
+
+	/// Updates a `ConPTY` shadow capture's covered row count after output
+	/// reached the main grid, aborting if the command entered the alternate
+	/// screen, erased its anchor or moved the cursor above its anchor.
+	pub(super) fn lens_shadow_after(&mut self) {
+		let Some(key) = self
+			.shell
+			.lens
+			.as_ref()
+			.filter(|c| c.shadow())
+			.map(|c| c.key)
+		else {
+			return;
+		};
+		if self.alt_screen() {
+			self.lens_abort();
+			return;
+		}
+		let Some(anchor_abs) = self.surface_anchor_abs(key) else {
+			self.lens_abort();
+			return;
+		};
+		let cur_abs = self.scroll.pushed + self.cursor.row as u64;
+		if cur_abs < anchor_abs {
+			self.lens_abort();
+			return;
+		}
+		let end_abs = cur_abs + u64::from(self.cursor.col > 0);
+		let want = usize::try_from(end_abs.saturating_sub(anchor_abs))
+			.unwrap_or(1)
+			.max(1);
+		if let Some(surface) = self.tsp.surfaces.get_mut(key)
+			&& surface.covered_rows < want
+		{
+			surface.covered_rows = want;
+			self.touch();
+		}
+	}
+
+	/// Before a prompt starts on `OSC 133;A`, trims or removes any multi-row
+	/// lens block covering the cursor row (for example a command whose output
+	/// ended without a trailing newline) so the new prompt stays visible.
+	pub(super) fn lens_clamp_before_prompt(&mut self) {
+		if self.alt_screen()
+			|| !self
+				.tsp
+				.surfaces
+				.list
+				.iter()
+				.any(|s| s.mode == SurfaceMode::Block && (s.covered_rows > 1 || self.behind_conpty()))
+		{
+			return;
+		}
+		let cur_abs = self.scroll.pushed + self.cursor.row as u64;
+		let mut drop = Vec::new();
+		let mut shrink = Vec::new();
+		for surface in &self.tsp.surfaces.list {
+			if surface.mode != SurfaceMode::Block {
+				continue;
+			}
+			let Some(anchor) = self.surface_anchor_abs(surface.key) else {
+				continue;
+			};
+			let end = anchor.saturating_add(surface.covered_rows as u64);
+			if cur_abs == anchor && (self.behind_conpty() || surface.covered_rows > 1) {
+				drop.push(surface.key);
+			} else if anchor < cur_abs && cur_abs < end {
+				shrink.push((surface.key, usize::try_from(cur_abs - anchor).unwrap_or(1).max(1)));
+			}
+		}
+		for key in drop {
+			self.clear_block_anchor(key);
+			self.remove_surface(key);
+			self.touch();
+		}
+		for (key, rows) in shrink {
+			if let Some(surface) = self.tsp.surfaces.get_mut(key) {
+				surface.covered_rows = rows;
+				self.touch();
+			}
+		}
 	}
 
 	/// Diverted text.
@@ -495,9 +607,9 @@ impl Screen {
 	}
 
 	/// An ESC sequence while diverting; `false` when the screen handles it
-	/// (after `ESC =` aborts, or a final byte no sequence uses).
+	/// (after `ESC =` or RIS `ESC c` aborts, or a final byte no sequence uses).
 	pub(super) fn lens_esc(&mut self, intermediates: &[u8], final_byte: u8) -> bool {
-		if intermediates.is_empty() && final_byte == b'=' {
+		if intermediates.is_empty() && matches!(final_byte, b'=' | b'c') {
 			self.lens_abort();
 			return false;
 		}
@@ -651,11 +763,19 @@ impl Screen {
 	}
 
 	/// Removes the block and its anchor row, then replays every captured
-	/// byte through a parser of its own, as if the output had never been
-	/// diverted.
+	/// byte through a parser of its own when the output was diverted; in
+	/// `ConPTY` shadow mode the grid already holds the output so only the
+	/// block and its anchor are dropped.
 	fn lens_unwind(&mut self, cap: Capture) {
 		let _span = tracing::trace_span!("lens_replay").entered();
+		let shadow = cap.shadow();
 		let Capture { key, pending, undo, .. } = cap;
+		if shadow {
+			self.clear_block_anchor(key);
+			self.remove_surface(key);
+			self.touch();
+			return;
+		}
 		let mut raw = self
 			.tsp
 			.surfaces
@@ -668,6 +788,38 @@ impl Screen {
 		self.remove_surface(key);
 		let mut parser = Parser::new();
 		parser.advance(self, raw.as_bytes());
+	}
+
+	/// Clears `key`'s anchor from both the grid and scrollback without
+	/// replaying or restoring blank cells.
+	fn clear_block_anchor(&mut self, key: SurfaceId) {
+		for line in self
+			.grid
+			.iter_mut()
+			.chain(self.scroll.main_stash.iter_mut().flatten())
+		{
+			if line.surface == Some(key) {
+				line.surface = None;
+			}
+		}
+		let oldest = self.scroll.pushed - self.scroll.history.len() as u64;
+		let in_history: Vec<usize> = self
+			.tsp
+			.anchors
+			.iter()
+			.filter(|(_, k)| *k == key)
+			.filter_map(|&(abs, _)| {
+				abs.checked_sub(oldest)
+					.and_then(|i| usize::try_from(i).ok())
+			})
+			.collect();
+		for idx in in_history {
+			if let Some(line) = self.scroll.history.get_mut(idx)
+				&& line.surface == Some(key)
+			{
+				line.surface = None;
+			}
+		}
 	}
 
 	/// Gives the anchor row of `key` back: exactly as it was before
@@ -747,8 +899,12 @@ impl Screen {
 		let Some(mut lens) = lenses.open(&run) else {
 			return false;
 		};
+		let shadow = self.behind_conpty();
+		if shadow && self.surface_anchor_abs(key).is_none() {
+			return false;
+		}
 		lens.opened(key);
-		let mut cap = Capture::new(key, lens, cols, None);
+		let mut cap = Capture::new(key, lens, cols, None, shadow);
 		cap.len = raw.len();
 		cap.scratch.feed(raw.as_bytes());
 		cap.scratch.replies.clear();

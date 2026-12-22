@@ -1,9 +1,17 @@
-//! Glyph outlines filled by tiny-skia, for the backends that draw from the
-//! font bytes: the portable backend's glyphs, the DirectWrite backend's
-//! glyphs DirectWrite gives no bounds and the color glyphs' clip and fill
-//! paths ([`super::color`]).
+//! Glyph outlines filled by tiny-skia: the portable backend's glyphs, small
+//! unhinted TrueType faces and path fallback on Windows, and color glyphs'
+//! clip and fill paths ([`super::color`]).
 
 use skrifa::outline::OutlinePen;
+#[cfg(not(coretext))]
+use skrifa::{
+	GlyphId,
+	instance::{LocationRef, Size},
+	outline::{
+		DrawError, DrawSettings, Engine, GlyphStyles, HintingInstance, HintingOptions,
+		OutlineGlyphCollection, OutlineGlyphFormat, SmoothMode, Target,
+	},
+};
 use tiny_skia::PathBuilder;
 #[cfg(not(coretext))]
 use tiny_skia::{FillRule, Mask, Transform};
@@ -11,7 +19,7 @@ use tiny_skia::{FillRule, Mask, Transform};
 #[cfg(not(coretext))]
 use super::{MAX_EDGE, PAD};
 #[cfg(not(coretext))]
-use crate::raster::GlyphBitmap;
+use crate::{fonts::FontInstance, raster::GlyphBitmap};
 
 /// skrifa outline commands collected into a tiny-skia path.
 pub struct PathPen(pub PathBuilder);
@@ -38,12 +46,76 @@ impl OutlinePen for PathPen {
 	}
 }
 
+/// The light hinter for `font` at `px` device px. Cache the choice of engine
+/// and the autohinter's glyph styles once per face. As with FreeType's
+/// `FT_LOAD_TARGET_LIGHT`, only PostScript and "tricky" TrueType outlines
+/// need their own interpreter; the rest use the automatic hinter.
+#[cfg(not(coretext))]
+pub fn light_hinter(
+	engine: &mut Option<Engine>,
+	outlines: &OutlineGlyphCollection<'_>,
+	font: &FontInstance,
+	px: f32,
+) -> Result<HintingInstance, DrawError> {
+	let engine = engine.get_or_insert_with(|| {
+		let postscript =
+			matches!(outlines.format(), Some(OutlineGlyphFormat::Cff | OutlineGlyphFormat::Cff2));
+		if postscript || outlines.require_interpreter() {
+			Engine::Interpreter
+		} else {
+			Engine::Auto(Some(GlyphStyles::new(outlines)))
+		}
+	});
+	// Grid-fit vertically only. The shaper's linear advances and the glyph's
+	// quarter-pixel x position must survive hinting.
+	let target = Target::Smooth {
+		mode:                    SmoothMode::Light,
+		symmetric_rendering:     true,
+		preserve_linear_metrics: true,
+	};
+	let options = HintingOptions { engine: engine.clone(), target };
+	HintingInstance::new(outlines, Size::new(px), LocationRef::new(&font.coords), options)
+		.inspect_err(|error| {
+			tracing::warn!(error = %error, size = px, "font hinting unavailable");
+		})
+}
+
+/// Draws `glyph` with the sized font's hinter, or as designed if hinting
+/// is unavailable or fails for this glyph. The backend applies its own
+/// mask gamma to the resulting A8 coverage.
+#[cfg(not(coretext))]
+pub fn rasterize(
+	outlines: &OutlineGlyphCollection<'_>,
+	font: &FontInstance,
+	px: f32,
+	glyph: u16,
+	bin: u8,
+	hinter: Option<&HintingInstance>,
+) -> Option<GlyphBitmap> {
+	let Some(shape) = outlines.get(GlyphId::from(glyph)) else {
+		return Some(GlyphBitmap::default());
+	};
+	let mut pen = PathPen(PathBuilder::new());
+	if let Some(hinter) = hinter {
+		if shape
+			.draw(DrawSettings::hinted(hinter, false), &mut pen)
+			.is_ok()
+		{
+			return fill(pen.0, font.skew, bin);
+		}
+		pen = PathPen(PathBuilder::new());
+	}
+	let settings = DrawSettings::unhinted(Size::new(px), LocationRef::new(&font.coords));
+	shape.draw(settings, &mut pen).ok()?;
+	fill(pen.0, font.skew, bin)
+}
+
 /// Antialiased A8 coverage of `outline`, a glyph drawn in device px around
 /// its pen (y up), sheared for synthetic italic and shifted right by
 /// x-subpixel `bin` quarter pixels; cropped to its ink, empty without any.
 /// `None` when the glyph is larger than [`MAX_EDGE`].
 #[cfg(not(coretext))]
-pub fn fill(outline: PathBuilder, skew: f32, bin: u8) -> Option<GlyphBitmap> {
+fn fill(outline: PathBuilder, skew: f32, bin: u8) -> Option<GlyphBitmap> {
 	// Glyph space is y-up and device rows run down; synthetic italic shears x
 	// by the glyph-space y, and the bin shifts right in quarter pixels.
 	let transform = Transform::from_row(1.0, 0.0, skew, -1.0, f32::from(bin) * 0.25, 0.0);

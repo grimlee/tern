@@ -6,702 +6,703 @@
    inside the toolbar darker again. They are opaque mixes, not ink alphas, so the shown tab's fillets and the toolbar
    meet without a seam */
 @scope (.kit-web) {
-.kit-web {
-	position: relative;
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-	--kit-web-strip-h: 38px;
-	--kit-web-bar-h: 40px;
-	background: var(--bg-3);
-}
-/* the tab strip (two tabs or more): Chrome's tabs on the page (`--bg-2`), each an icon (a spinner while its page
+	.kit-web {
+		position: relative;
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		--kit-web-strip-h: 38px;
+		--kit-web-bar-h: 40px;
+		background: var(--bg-3);
+	}
+	/* the tab strip (two tabs or more): Chrome's tabs on the page (`--bg-2`), each an icon (a spinner while its page
    loads), its title fading out and ×, hairlines between the ones at rest; a hovered tab lights an inset plate, the
    shown one is the toolbar's card (`--bg-4`) and runs into it through concave fillets at its feet; + after the last */
-.kit-web-tabs {
-	flex: none;
-	display: flex;
-	align-items: flex-end;
-	height: var(--kit-web-strip-h);
-	padding: 0 10px;
-	background: var(--bg-2);
-	/* Make room at the insertion gap on a drop from another strip. */
-	> .drop-before {
-		transform: translateX(10px);
-	}
-	&[hidden] {
-		display: none;
-	}
-}
-.kit-web-tab {
-	position: relative;
-	flex: 0 1 232px;
-	min-width: 48px;
-	height: 32px;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 0 7px 0 12px;
-	border-radius: 9px 9px 0 0;
-	font-size: 12px;
-	color: var(--t2);
-	cursor: default;
-	transition:
-		transform 0.2s var(--ease),
-		color 0.15s var(--ease);
-	> * {
-		position: relative;
-	}
-	/* the hover plate, inset as Chrome's */
-	&::before {
-		content: '';
-		position: absolute;
-		inset: 4px 2px;
-		border-radius: 8px;
-		transition: background 0.15s var(--ease);
-	}
-	/* the hairline between two tabs at rest */
-	&::after {
-		content: '';
-		position: absolute;
-		left: 0;
-		top: 9px;
-		bottom: 9px;
-		width: 1px;
-		background: var(--l2);
-	}
-	&:first-child::after,
-	&.on + .kit-web-tab::after,
-	&:hover::after,
-	&:hover + .kit-web-tab::after {
-		opacity: 0;
-	}
-	&:hover {
-		color: var(--t1);
-		&::before {
-			background: var(--fill-2);
+	.kit-web-tabs {
+		flex: none;
+		display: flex;
+		align-items: flex-end;
+		height: var(--kit-web-strip-h);
+		padding: 0 10px;
+		background: var(--bg-2);
+		/* Make room at the insertion gap on a drop from another strip. */
+		> .drop-before {
+			transform: translateX(10px);
 		}
-	}
-	&.on {
-		z-index: 1;
-		color: var(--t1);
-		background: var(--bg-4);
-		/* the feet: concave fillets carrying the tab into the toolbar */
-		&::before,
-		&::after {
-			inset: auto;
-			bottom: 0;
-			width: 9px;
-			height: 9px;
-			border-radius: 0;
-			opacity: 1;
-		}
-		&::before {
-			left: -9px;
-			background: radial-gradient(circle at 0 0, transparent 8.5px, var(--bg-4) 9px);
-		}
-		&::after {
-			right: -9px;
-			background: radial-gradient(
-				circle at 100% 0,
-				transparent 8.5px,
-				var(--bg-4) 9px
-			);
-		}
-	}
-	&.drag {
-		z-index: 2;
-		transition: none;
-	}
-}
-.kit-web-tab-ic {
-	flex: none;
-	display: grid;
-	place-items: center;
-	width: 16px;
-	height: 16px;
-	color: var(--t3);
-	.ico {
-		width: 15px;
-		height: 15px;
-	}
-	.kit-web-tab.loading & {
-		.ico {
+		&[hidden] {
 			display: none;
 		}
+	}
+	.kit-web-tab {
+		position: relative;
+		flex: 0 1 232px;
+		min-width: 48px;
+		height: 32px;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 0 7px 0 12px;
+		border-radius: 9px 9px 0 0;
+		font-size: 12px;
+		color: var(--t2);
+		cursor: default;
+		transition:
+			transform 0.2s var(--ease),
+			color 0.15s var(--ease);
+		> * {
+			position: relative;
+		}
+		/* the hover plate, inset as Chrome's */
+		&::before {
+			content: '';
+			position: absolute;
+			inset: 4px 2px;
+			border-radius: 8px;
+			transition: background 0.15s var(--ease);
+		}
+		/* the hairline between two tabs at rest */
 		&::after {
 			content: '';
-			width: 12px;
-			height: 12px;
-			border-radius: 50%;
-			border: 1.75px solid var(--accent);
-			border-right-color: transparent;
-			animation: kitWebSpin 0.8s linear infinite;
+			position: absolute;
+			left: 0;
+			top: 9px;
+			bottom: 9px;
+			width: 1px;
+			background: var(--l2);
+		}
+		&:first-child::after,
+		&.on + .kit-web-tab::after,
+		&:hover::after,
+		&:hover + .kit-web-tab::after {
+			opacity: 0;
+		}
+		&:hover {
+			color: var(--t1);
+			&::before {
+				background: var(--fill-2);
+			}
+		}
+		&.on {
+			z-index: 1;
+			color: var(--t1);
+			background: var(--bg-4);
+			/* the feet: concave fillets carrying the tab into the toolbar */
+			&::before,
+			&::after {
+				inset: auto;
+				bottom: 0;
+				width: 9px;
+				height: 9px;
+				border-radius: 0;
+				opacity: 1;
+			}
+			&::before {
+				left: -9px;
+				/* controls-lint: allow the tab's concave foot joining the toolbar is layout, not a raised plate */
+				background: radial-gradient(circle at 0 0, transparent 8.5px, var(--bg-4) 9px);
+			}
+			&::after {
+				right: -9px;
+				/* controls-lint: allow the tab's concave foot joining the toolbar is layout, not a raised plate */
+				background: radial-gradient(circle at 100% 0, transparent 8.5px, var(--bg-4) 9px);
+			}
+		}
+		&.drag {
+			z-index: 2;
+			transition: none;
 		}
 	}
-}
-/* a page's icon (BrowserView::show_icon), once it loaded, in place of the globe: in the strip (the spinner wins while
-   the page loads), on a tile and on the page area's card */
-.kit-web-tab.iconed:not(.loading) .kit-web-tab-ic {
-	background-image: var(--kit-web-icon, none);
-	background-position: center;
-	background-size: 16px 16px;
-	background-repeat: no-repeat;
-	.ico {
-		display: none;
-	}
-}
-.kit-web-shot.iconed .kit-web-shot-ic,
-.kit-web-page.iconed .kit-web-ic {
-	background-image: var(--kit-web-icon, none);
-	background-position: center;
-	background-size: 24px 24px;
-	background-repeat: no-repeat;
-	.ico {
-		display: none;
-	}
-}
-.kit-web-tab-t {
-	flex: 1;
-	min-width: 0;
-	white-space: nowrap;
-	overflow: hidden;
-	-webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
-	mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
-}
-.kit-web-tab-x {
-	flex: none;
-	display: grid;
-	place-items: center;
-	width: 18px;
-	height: 18px;
-	border-radius: 50%;
-	color: var(--t3);
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease);
-	.ico {
-		width: 10px;
-		height: 10px;
-	}
-	&:hover {
-		color: var(--t1);
-		background: var(--fill-3);
-	}
-}
-.kit-web-new {
-	flex: none;
-	display: grid;
-	place-items: center;
-	width: 28px;
-	height: 28px;
-	margin: 0 0 2px 6px;
-	border-radius: 50%;
-	color: var(--t2);
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease);
-	.ico {
-		width: 16px;
-		height: 16px;
-	}
-	&:hover {
-		color: var(--t1);
-		background: var(--fill-3);
-	}
-}
-.kit-web-bar {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	height: var(--kit-web-bar-h);
-	padding: 0 8px;
-	background: var(--bg-4);
-	box-shadow: inset 0 -1px 0 var(--l1);
-	/* a tab dragged from another view would land here (one page, no strip) */
-	&.drop-into {
-		background-image: linear-gradient(var(--accent-tint), var(--accent-tint));
-	}
-	/* Chrome's round buttons and icons */
-	.kit-web-btn {
-		width: 30px;
-		height: 30px;
-		border-radius: 50%;
-		.ico {
-			width: 18px;
-			height: 18px;
-		}
-	}
-}
-.kit-web-nav {
-	display: flex;
-	gap: 2px;
-}
-/* the toolbar's + stands in for the strip's while there is no strip */
-.kit-web.tabbed .kit-web-add {
-	display: none;
-}
-/* the tab overview (BrowserView::show_overview), Safari's: a grid of tiles over the whole view, each its page (its kept
-   still, else its site under a globe) with a close button and its title under it, the shown one ringed; a bar under
-   them: a new tab, the count, Done. The web views go meanwhile */
-.kit-web-grid {
-	position: absolute;
-	inset: 0;
-	z-index: 3;
-	display: flex;
-	flex-direction: column;
-	background: var(--bg-2);
-	&[hidden] {
-		display: none;
-	}
-}
-.kit-web-tiles {
-	flex: 1;
-	min-height: 0;
-	overflow-y: auto;
-	scrollbar-width: none;
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-	align-content: start;
-	gap: 20px 16px;
-	padding: 18px 16px;
-}
-.kit-web-shot {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	min-width: 0;
-	cursor: default;
-	&.on .kit-web-shot-pic {
-		box-shadow:
-			0 0 0 3px var(--accent),
-			0 8px 22px rgb(0 0 0/22%);
-	}
-}
-.kit-web-shot-pic {
-	position: relative;
-	height: 224px;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 8px;
-	border-radius: 20px;
-	overflow: hidden;
-	background: var(--bg-4);
-	box-shadow:
-		0 0 0 1px var(--l1),
-		0 8px 22px rgb(0 0 0/18%);
-	transition: transform 0.2s var(--ease);
-	.kit-web-shot:active & {
-		transform: scale(0.97);
-	}
-}
-.kit-web-shot-ic {
-	display: grid;
-	place-items: center;
-	width: 44px;
-	height: 44px;
-	border-radius: 12px;
-	color: var(--t3);
-	background: var(--fill-3);
-	.ico {
-		width: 22px;
-		height: 22px;
-	}
-}
-.kit-web-shot-u {
-	max-width: 86%;
-	font-size: 12px;
-	color: var(--t3);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.kit-web-shot-img {
-	position: absolute;
-	inset: 0;
-	pointer-events: none;
-}
-.kit-web-shot-x {
-	position: absolute;
-	top: 8px;
-	right: 8px;
-	display: grid;
-	place-items: center;
-	width: 26px;
-	height: 26px;
-	border-radius: 50%;
-	/* clear glass over the page's screenshot, dimmed for the white glyph */
-	color: #fff;
-	background: rgb(0 0 0/35%);
-	backdrop-filter: glass(clear);
-	.ico {
-		width: 11px;
-		height: 11px;
-	}
-	.kit-web:not(.tabbed) & {
-		display: none;
-	}
-}
-.kit-web-shot-t {
-	font-size: 12px;
-	text-align: center;
-	color: var(--t1);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.kit-web-grid-bar {
-	flex: none;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	height: 60px;
-	padding: 0 16px;
-}
-.kit-web-grid-new,
-.kit-web-grid-done {
-	flex: none;
-	display: grid;
-	place-items: center;
-	width: 44px;
-	height: 44px;
-	border-radius: 50%;
-	color: var(--t1);
-	background: var(--fill-3);
-	.ico {
-		width: 20px;
-		height: 20px;
-	}
-}
-.kit-web-grid-done {
-	color: #fff;
-	background: var(--accent-fill);
-}
-.kit-web-grid-n {
-	font-size: 15px;
-	font-weight: 600;
-	color: var(--t1);
-}
-.kit-web-btn {
-	width: 26px;
-	height: 26px;
-	border-radius: 7px;
-	flex: none;
-	.ico {
-		width: 13px;
-		height: 13px;
-	}
-	&[disabled] {
-		opacity: 0.35;
-		pointer-events: none;
-	}
-}
-/* the security key note: a page asked for a security key or passkey the engine refused (macOS WebKit without Apple's
-   browser entitlement), and the media note: a page tried to play audio or video the engine cannot load (WebKitGTK);
-   strips under the toolbar, outside the page area the native web view covers */
-.kit-web-key,
-.kit-web-media {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-height: 32px;
-	padding: 3px 6px 3px 10px;
-	font-size: 12px;
-	color: var(--t1);
-	background: var(--fill-2);
-	box-shadow: inset 0 -1px 0 var(--l1);
-	&[hidden] {
-		display: none;
-	}
-	.kit-web-key-ic,
-	.kit-web-media-ic {
+	.kit-web-tab-ic {
 		flex: none;
 		display: grid;
 		place-items: center;
+		width: 16px;
+		height: 16px;
 		color: var(--t3);
+		.ico {
+			width: 15px;
+			height: 15px;
+		}
+		.kit-web-tab.loading & {
+			.ico {
+				display: none;
+			}
+			&::after {
+				content: '';
+				width: 12px;
+				height: 12px;
+				border-radius: 50%;
+				border: 1.75px solid var(--accent);
+				border-right-color: transparent;
+				animation: kitWebSpin 0.8s linear infinite;
+			}
+		}
+	}
+	/* a page's icon (BrowserView::show_icon), once it loaded, in place of the globe: in the strip (the spinner wins while
+   the page loads), on a tile and on the page area's card */
+	.kit-web-tab.iconed:not(.loading) .kit-web-tab-ic {
+		background-image: var(--kit-web-icon, none);
+		background-position: center;
+		background-size: 16px 16px;
+		background-repeat: no-repeat;
+		.ico {
+			display: none;
+		}
+	}
+	.kit-web-shot.iconed .kit-web-shot-ic,
+	.kit-web-page.iconed .kit-web-ic {
+		background-image: var(--kit-web-icon, none);
+		background-position: center;
+		background-size: 24px 24px;
+		background-repeat: no-repeat;
+		.ico {
+			display: none;
+		}
+	}
+	.kit-web-tab-t {
+		flex: 1;
+		min-width: 0;
+		white-space: nowrap;
+		overflow: hidden;
+		-webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+		mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+	}
+	.kit-web-tab-x {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 18px;
+		height: 18px;
+		border-radius: 50%;
+		color: var(--t3);
+		transition:
+			background 0.15s var(--ease),
+			color 0.15s var(--ease);
+		.ico {
+			width: 10px;
+			height: 10px;
+		}
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-3);
+		}
+	}
+	.kit-web-new {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		margin: 0 0 2px 6px;
+		border-radius: 50%;
+		color: var(--t2);
+		transition:
+			background 0.15s var(--ease),
+			color 0.15s var(--ease);
+		.ico {
+			width: 16px;
+			height: 16px;
+		}
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-3);
+		}
+	}
+	.kit-web-bar {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: var(--kit-web-bar-h);
+		padding: 0 8px;
+		background: var(--bg-4);
+		box-shadow: inset 0 -1px 0 var(--l1);
+		/* a tab dragged from another view would land here (one page, no strip) */
+		&.drop-into {
+			background-image: linear-gradient(var(--accent-tint), var(--accent-tint));
+		}
+		/* Chrome's round buttons and icons */
+		.kit-web-btn {
+			width: 30px;
+			height: 30px;
+			/* controls-lint: allow icon-only circle (Chrome's toolbar buttons) */
+			border-radius: 50%;
+			.ico {
+				width: 18px;
+				height: 18px;
+			}
+		}
+	}
+	.kit-web-nav {
+		display: flex;
+		gap: 2px;
+	}
+	/* the toolbar's + stands in for the strip's while there is no strip */
+	.kit-web.tabbed .kit-web-add {
+		display: none;
+	}
+	/* the tab overview (BrowserView::show_overview), Safari's: a grid of tiles over the whole view, each its page (its kept
+   still, else its site under a globe) with a close button and its title under it, the shown one ringed; a bar under
+   them: a new tab, the count, Done. The web views go meanwhile */
+	.kit-web-grid {
+		position: absolute;
+		inset: 0;
+		z-index: 3;
+		display: flex;
+		flex-direction: column;
+		background: var(--bg-2);
+		&[hidden] {
+			display: none;
+		}
+	}
+	.kit-web-tiles {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		scrollbar-width: none;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+		align-content: start;
+		gap: 20px 16px;
+		padding: 18px 16px;
+	}
+	.kit-web-shot {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		min-width: 0;
+		cursor: default;
+		&.on .kit-web-shot-pic {
+			box-shadow:
+				0 0 0 3px var(--accent),
+				0 8px 22px rgb(0 0 0/22%);
+		}
+	}
+	.kit-web-shot-pic {
+		position: relative;
+		height: 224px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		border-radius: 20px;
+		overflow: hidden;
+		background: var(--bg-4);
+		box-shadow:
+			0 0 0 1px var(--l1),
+			0 8px 22px rgb(0 0 0/18%);
+		transition: transform 0.2s var(--ease);
+		.kit-web-shot:active & {
+			transform: scale(0.97);
+		}
+	}
+	.kit-web-shot-ic {
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		border-radius: 12px;
+		color: var(--t3);
+		background: var(--fill-3);
+		.ico {
+			width: 22px;
+			height: 22px;
+		}
+	}
+	.kit-web-shot-u {
+		max-width: 86%;
+		font-size: 12px;
+		color: var(--t3);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.kit-web-shot-img {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+	}
+	.kit-web-shot-x {
+		position: absolute;
+		top: 8px;
+		right: 8px;
+		display: grid;
+		place-items: center;
+		width: 26px;
+		height: 26px;
+		border-radius: 50%;
+		/* clear glass over the page's screenshot, dimmed for the white glyph */
+		color: #fff;
+		background: rgb(0 0 0/35%);
+		backdrop-filter: glass(clear);
+		.ico {
+			width: 11px;
+			height: 11px;
+		}
+		.kit-web:not(.tabbed) & {
+			display: none;
+		}
+	}
+	.kit-web-shot-t {
+		font-size: 12px;
+		text-align: center;
+		color: var(--t1);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.kit-web-grid-bar {
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		height: 60px;
+		padding: 0 16px;
+	}
+	.kit-web-grid-new,
+	.kit-web-grid-done {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		/* controls-lint: allow icon-only circles (the tab grid's + and ✓) */
+		border-radius: 50%;
+		color: var(--t1);
+		background: var(--fill-3);
+		.ico {
+			width: 20px;
+			height: 20px;
+		}
+	}
+	.kit-web-grid-done {
+		color: #fff;
+		background: var(--accent-fill);
+	}
+	.kit-web-grid-n {
+		font-size: 15px;
+		font-weight: 600;
+		color: var(--t1);
+	}
+	.kit-web-btn {
+		width: 26px;
+		height: 26px;
+		border-radius: 7px;
+		flex: none;
 		.ico {
 			width: 13px;
 			height: 13px;
 		}
+		&[disabled] {
+			opacity: 0.35;
+			pointer-events: none;
+		}
 	}
-	.kit-web-key-t,
-	.kit-web-media-t {
-		flex: 1;
-		min-width: 0;
-		color: var(--t2);
-	}
-	.kit-web-key-open,
-	.kit-web-media-open {
+	/* the security key note: a page asked for a security key or passkey the engine refused (macOS WebKit without Apple's
+   browser entitlement), and the media note: a page tried to play audio or video the engine cannot load (WebKitGTK);
+   strips under the toolbar, outside the page area the native web view covers */
+	.kit-web-key,
+	.kit-web-media {
 		flex: none;
-		height: 24px;
-		padding: 0 9px;
-		border-radius: 7px;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 32px;
+		padding: 3px 6px 3px 10px;
 		font-size: 12px;
 		color: var(--t1);
-		background: var(--fill-3);
+		background: var(--fill-2);
+		box-shadow: inset 0 -1px 0 var(--l1);
+		&[hidden] {
+			display: none;
+		}
+		.kit-web-key-ic,
+		.kit-web-media-ic {
+			flex: none;
+			display: grid;
+			place-items: center;
+			color: var(--t3);
+			.ico {
+				width: 13px;
+				height: 13px;
+			}
+		}
+		.kit-web-key-t,
+		.kit-web-media-t {
+			flex: 1;
+			min-width: 0;
+			color: var(--t2);
+		}
+		.kit-web-key-open,
+		.kit-web-media-open {
+			flex: none;
+			height: 24px;
+			padding: 0 9px;
+			border-radius: 7px;
+			font-size: 12px;
+			color: var(--t1);
+			background: var(--fill-3);
+			&:hover {
+				background: var(--fill-4);
+			}
+			&:focus-visible {
+				outline: none;
+				box-shadow: 0 0 0 2px var(--accent-ring);
+			}
+		}
+	}
+	/* the profile button: Chrome's avatar for the website data store the pages keep their cookies in, its name in the
+   tooltip; a guest for the shared store, a mask for a private page, else the name's first letter on the name's color.
+   Its press opens the host's menu */
+	.kit-web-chip {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 30px;
+		height: 30px;
+		/* controls-lint: allow the profile avatar's circle (icon-only, as Chrome's) */
+		border-radius: 50%;
+		transition:
+			background 0.15s var(--ease),
+			transform 0.1s var(--ease);
+		&[hidden] {
+			display: none;
+		}
 		&:hover {
-			background: var(--fill-4);
+			background: var(--fill-3);
+		}
+		&:active {
+			transform: scale(0.94);
 		}
 		&:focus-visible {
 			outline: none;
 			box-shadow: 0 0 0 2px var(--accent-ring);
 		}
-	}
-}
-/* the profile button: Chrome's avatar for the website data store the pages keep their cookies in, its name in the
-   tooltip; a guest for the shared store, a mask for a private page, else the name's first letter on the name's color.
-   Its press opens the host's menu */
-.kit-web-chip {
-	flex: none;
-	display: grid;
-	place-items: center;
-	width: 30px;
-	height: 30px;
-	border-radius: 50%;
-	transition:
-		background 0.15s var(--ease),
-		transform 0.1s var(--ease);
-	&[hidden] {
-		display: none;
-	}
-	&:hover {
-		background: var(--fill-3);
-	}
-	&:active {
-		transform: scale(0.94);
-	}
-	&:focus-visible {
-		outline: none;
-		box-shadow: 0 0 0 2px var(--accent-ring);
-	}
-	.kit-web-chip-face {
-		display: grid;
-		place-items: center;
-		width: 22px;
-		height: 22px;
-		border-radius: 50%;
-		font: 600 11px var(--sans);
-		text-box: trim-both cap alphabetic;
-		color: #fff;
-		.ico {
-			width: 14px;
-			height: 14px;
+		.kit-web-chip-face {
+			display: grid;
+			place-items: center;
+			width: 22px;
+			height: 22px;
+			border-radius: 50%;
+			font: 600 11px var(--sans);
+			text-box: trim-both cap alphabetic;
+			color: #fff;
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+		}
+		&.guest .kit-web-chip-face {
+			color: var(--t2);
+			background: var(--fill-3);
+		}
+		&.private .kit-web-chip-face {
+			color: var(--t1);
+			background: var(--fill-4);
 		}
 	}
-	&.guest .kit-web-chip-face {
-		color: var(--t2);
-		background: var(--fill-3);
-	}
-	&.private .kit-web-chip-face {
-		color: var(--t1);
-		background: var(--fill-4);
-	}
-}
-/* where the page loads from (a remote host it loads through): a quiet label beside the address field, the profile
+	/* where the page loads from (a remote host it loads through): a quiet label beside the address field, the profile
    chip's shape without its press; long names truncate */
-.kit-web-via {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	max-width: 148px;
-	height: 26px;
-	padding: 0 10px 0 8px;
-	border-radius: 13px;
-	font-size: 12px;
-	color: var(--t2);
-	background: var(--fill-2);
-	&[hidden] {
-		display: none;
-	}
-	.kit-web-via-ic {
+	.kit-web-via {
 		flex: none;
-		display: grid;
-		place-items: center;
-		color: var(--t3);
-		.ico {
-			width: 12px;
-			height: 12px;
-		}
-	}
-}
-.kit-web-via-t {
-	min-width: 0;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-/* the address field and the searches predicted for what is typed there, listed under it over the page (which they cut
-   through: a native-view hole, Document::set_native_hole) */
-.kit-web-addr {
-	position: relative;
-	flex: 1;
-	min-width: 0;
-	display: flex;
-}
-.pop.kit-web-sugg {
-	position: absolute;
-	top: calc(100% + 5px);
-	left: 0;
-	right: 0;
-	min-width: 0;
-	padding: 4px;
-	z-index: 2;
-	.mi {
 		display: flex;
 		align-items: center;
-		height: 28px;
-		gap: 8px;
-		font-size: 13px;
-		cursor: default;
-		.ico {
+		gap: 4px;
+		max-width: 148px;
+		height: 26px;
+		padding: 0 10px 0 8px;
+		border-radius: 13px;
+		font-size: 12px;
+		color: var(--t2);
+		background: var(--fill-2);
+		&[hidden] {
+			display: none;
+		}
+		.kit-web-via-ic {
 			flex: none;
-			width: 13px;
-			height: 13px;
+			display: grid;
+			place-items: center;
+			color: var(--t3);
+			.ico {
+				width: 12px;
+				height: 12px;
+			}
 		}
 	}
-	.mi.sel {
-		background: var(--row-cur);
+	.kit-web-via-t {
+		min-width: 0;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
-}
-.kit-web-sugg .ck-label {
-	min-width: 0;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-/* the address field: Chrome's omnibox, a capsule sunk into the toolbar */
-.kit-web-field.fld {
-	flex: 1;
-	min-width: 0;
-	height: 30px;
-	padding: 0 14px;
-	border: 0;
-	border-radius: 15px;
-	background: var(--bg-1);
-	box-shadow: none;
-	&:hover {
+	/* the address field and the searches predicted for what is typed there, listed under it over the page (which they cut
+   through: a native-view hole, Document::set_native_hole) */
+	.kit-web-addr {
+		position: relative;
+		flex: 1;
+		min-width: 0;
+		display: flex;
+	}
+	.pop.kit-web-sugg {
+		position: absolute;
+		top: calc(100% + 5px);
+		left: 0;
+		right: 0;
+		min-width: 0;
+		padding: 4px;
+		z-index: 2;
+		.mi {
+			display: flex;
+			align-items: center;
+			height: 28px;
+			gap: 8px;
+			font-size: 13px;
+			cursor: default;
+			.ico {
+				flex: none;
+				width: 13px;
+				height: 13px;
+			}
+		}
+		.mi.sel {
+			background: var(--row-cur);
+		}
+	}
+	.kit-web-sugg .ck-label {
+		min-width: 0;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	/* the address field: Chrome's omnibox, a capsule sunk into the toolbar */
+	.kit-web-field.fld {
+		flex: 1;
+		min-width: 0;
+		height: 30px;
+		padding: 0 14px;
+		border: 0;
+		border-radius: 15px;
+		background: var(--bg-1);
 		box-shadow: none;
-		background: var(--bg-2);
+		&:hover {
+			box-shadow: none;
+			background: var(--bg-2);
+		}
+		&:focus-within {
+			box-shadow: 0 0 0 2px var(--accent-ring);
+		}
 	}
-	&:focus-within {
-		box-shadow: 0 0 0 2px var(--accent-ring);
+	.kit-web-url.fld-in {
+		flex: 1;
+		min-width: 0;
+		height: 30px;
+		padding: 0;
+		border: 0;
+		outline: none;
+		font: 13px var(--sans);
+		color: var(--t1);
+		background: transparent;
+		&::placeholder {
+			color: var(--t4);
+		}
 	}
-}
-.kit-web-url.fld-in {
-	flex: 1;
-	min-width: 0;
-	height: 30px;
-	padding: 0;
-	border: 0;
-	outline: none;
-	font: 13px var(--sans);
-	color: var(--t1);
-	background: transparent;
-	&::placeholder {
+	/* the tabs' page areas, the shown one displayed (the others' web views live on out of sight) */
+	.kit-web-pages {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.kit-web-page {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		display: grid;
+		place-items: center;
+		overflow: hidden;
+		background: var(--fill-2);
+		&[hidden] {
+			display: none;
+		}
+	}
+	.kit-web-snap {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+	}
+	.kit-web-card {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 6px;
+		max-width: 80%;
+		padding: 22px 26px;
+		text-align: center;
+	}
+	.kit-web-ic {
+		display: grid;
+		place-items: center;
+		width: 40px;
+		height: 40px;
+		border-radius: 12px;
+		color: var(--t3);
+		background: var(--fill-3);
+		.ico {
+			width: 20px;
+			height: 20px;
+		}
+	}
+	.kit-web-t {
+		font-size: 14px;
+		font-weight: 600;
+		color: var(--t1);
+		max-width: 100%;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.kit-web-u {
+		font: 12px var(--sans);
+		color: var(--t3);
+		max-width: 100%;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.kit-web-note {
+		font-size: 12px;
 		color: var(--t4);
+		.kit-web.failed & {
+			color: var(--bad);
+		}
 	}
-}
-/* the tabs' page areas, the shown one displayed (the others' web views live on out of sight) */
-.kit-web-pages {
-	flex: 1;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-}
-.kit-web-page {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	display: grid;
-	place-items: center;
-	overflow: hidden;
-	background: var(--fill-2);
-	&[hidden] {
-		display: none;
-	}
-}
-.kit-web-snap {
-	position: absolute;
-	inset: 0;
-	pointer-events: none;
-}
-.kit-web-card {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 6px;
-	max-width: 80%;
-	padding: 22px 26px;
-	text-align: center;
-}
-.kit-web-ic {
-	display: grid;
-	place-items: center;
-	width: 40px;
-	height: 40px;
-	border-radius: 12px;
-	color: var(--t3);
-	background: var(--fill-3);
-	.ico {
-		width: 20px;
-		height: 20px;
-	}
-}
-.kit-web-t {
-	font-size: 14px;
-	font-weight: 600;
-	color: var(--t1);
-	max-width: 100%;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.kit-web-u {
-	font: 12px var(--sans);
-	color: var(--t3);
-	max-width: 100%;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.kit-web-note {
-	font-size: 12px;
-	color: var(--t4);
-	.kit-web.failed & {
+	.kit-web.failed .kit-web-ic {
 		color: var(--bad);
 	}
-}
-.kit-web.failed .kit-web-ic {
-	color: var(--bad);
-}
-.kit-web-prog {
-	position: absolute;
-	left: 0;
-	top: calc(var(--kit-web-bar-h) - 2px);
-	height: 2px;
-	width: 0;
-	border-radius: 0 2px 2px 0;
-	pointer-events: none;
-	background: var(--accent);
-	opacity: 0;
-	transition:
-		width 0.3s var(--ease),
-		opacity 0.2s var(--ease);
-	&.on {
-		opacity: 1;
+	.kit-web-prog {
+		position: absolute;
+		left: 0;
+		top: calc(var(--kit-web-bar-h) - 2px);
+		height: 2px;
+		width: 0;
+		border-radius: 0 2px 2px 0;
+		pointer-events: none;
+		background: var(--accent);
+		opacity: 0;
+		transition:
+			width 0.3s var(--ease),
+			opacity 0.2s var(--ease);
+		&.on {
+			opacity: 1;
+		}
+		.kit-web.tabbed > & {
+			top: calc(var(--kit-web-strip-h) + var(--kit-web-bar-h) - 2px);
+		}
 	}
-	.kit-web.tabbed > & {
-		top: calc(var(--kit-web-strip-h) + var(--kit-web-bar-h) - 2px);
-	}
-}
 }
 @keyframes kitWebSpin {
 	to {

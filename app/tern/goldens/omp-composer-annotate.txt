@@ -1,4 +1,4 @@
-# Annotating a pasted image: a click on omp's image chip (its `annotate` action) opens the picture alone over the dimmed window, enlarged, the bar of tools over it with the red pen in hand; a stroke, an arrow, two numbered steps and a redacted box on it; zoomed in twice (⌘=, the view held on the picture) and back to fit (⌘0); then crop mode (the whole picture, handles on the box), and Escape out of it.
+# Annotating a pasted image: a click on omp's image chip (its `annotate` action) opens the picture alone over the dimmed window, enlarged, the bar of tools over it with the red pen in hand; a stroke, an arrow, two numbered steps and a redacted box on it; zoomed in twice (⌘=, the view held on the picture) and back to fit (⌘0); then crop mode (the whole picture with room around it, handles on the box), the bottom handle dragged past the picture to add white under it, and Escape out of it (the picture on white).
 size 1280 800
 ready
 surface-play "goldens/fixtures/omp-composer-annotate.jsonl" until 2
@@ -38,6 +38,13 @@ wait 400
 key c
 wait 200
 shot omp-composer-annotate-crop
+move 640 543
+down
+move 640 600
+move 640 650
+up
+wait 200
+shot omp-composer-annotate-extended
 key Escape
 wait 200
 shot omp-composer-annotate-done

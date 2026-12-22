@@ -1,11 +1,13 @@
 /* Drag and drop (the common props `drag` and `drop`; drag.rs). A `drag`
    container's children grab (.sf-drag-item); the one picked up floats under
    the pointer (.sf-lifted: out of the flow, its size kept, the translation
-   inline) over the slot it would land in (.sf-drag-slot, the board's slot:
+   inline, in the window's top layer so no scrolling or clipping ancestor cuts
+   it off) over the slot it would land in (.sf-drag-slot, the board's slot:
    an accent-tinted hollow of its size). Over a `drop` node outside the
    container the slot closes (.sf-gone) and an insertion mark shows the child
    going before or after the node (.sf-drop-mark[.sf-across], placed by
-   drag.rs in the gap on that side: a line with a ring at its head); the node
+   drag.rs in the gap on that side: a line with a ring at its head, in the top
+   layer under the lifted child); the node
    itself only carries .sf-drop-at[.sf-drop-after][.sf-drop-across] for a
    program's own sheet. */
 @scope (.sf-region, .sf-drag-item, .sf-drag-slot, .sf-drop-mark) {
@@ -23,7 +25,6 @@
 		position: absolute;
 		left: 0;
 		top: 0;
-		z-index: 40;
 		margin: 0;
 		pointer-events: none;
 		cursor: grabbing;
@@ -51,14 +52,13 @@
 		display: none;
 	}
 	/* its place (a translation) and length (--sf-mark-len) are inline; the line is centered on
-	   that place, under the lifted child */
+	   that place */
 	.sf-drop-mark {
 		--sf-mark: 2px;
 		--sf-mark-ring: 8px;
 		position: absolute;
 		left: 0;
 		top: 0;
-		z-index: 39;
 		width: var(--sf-mark-len, 0px);
 		height: var(--sf-mark);
 		margin: calc(var(--sf-mark) / -2) 0 0;

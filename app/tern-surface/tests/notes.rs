@@ -205,6 +205,37 @@ fn a_note_marks_every_line_it_spans_and_skips_what_is_not_drawn() {
 	assert!(drawn.windows(2).all(|w| w[1].y > w[0].y), "{drawn:?}");
 }
 
+/// Badges of notes on the same line stack down out of each other's way,
+/// zoomed too (a larger interface font), where a badge is taller in
+/// window px than its CSS height.
+#[test]
+fn badges_on_the_same_line_stack_without_overlap() {
+	for zoom in [1.0, 1.5] {
+		badges_stack_at(zoom);
+	}
+}
+
+fn badges_stack_at(zoom: f32) {
+	let mut pane = chat("one two six");
+	pane.app.ui.set_style(pane.host, format!("zoom:{zoom}"));
+	let notes = [("a", 0), ("b", 4), ("c", 8)]
+		.into_iter()
+		.map(|(id, from)| {
+			let range = TextRange { node: "m".into(), from, to: from + 3, of: Of::Source };
+			note(id, vec![range], Some("Question"))
+		})
+		.collect();
+	pane.view.set_notes(&mut pane.app.ui, notes);
+	pane.sync();
+	let badges = pane.app.ui.query_all(".sf-note-badge").expect("selector");
+	assert_eq!(badges.len(), 3);
+	for pair in badges.windows(2) {
+		let above = pane.app.ui.rect(pair[0]).raw();
+		let below = pane.app.ui.rect(pair[1]).raw();
+		assert!(above.bottom() < below.y, "zoom {zoom}: {above:?} and {below:?}");
+	}
+}
+
 /// A click on a note's badge, or a plain one on its text, hands the owner
 /// the note; the pointer coming onto it and leaving does too. A click that
 /// selects nothing elsewhere hands nothing.

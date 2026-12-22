@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 use stencil_ui::NodeId;
 
-use crate::support::Pane;
+use crate::support::{Pane, apc};
 
 impl Pane {
 	/// A phone pane whose dock holds omp's composer, its effort chip (`fx`)
@@ -72,6 +72,53 @@ fn a_model_sheet_stop_sets_the_level_through_the_effort_chip() {
 	pane.sync();
 	assert!(pane.app.ui.has_class(low, "on"), "the tapped stop lights before omp follows");
 	assert!(pane.events().contains(&set("low")));
+}
+
+#[test]
+fn a_programs_models_picker_keeps_its_primary_action_on_a_phone() {
+	let mut pane = Pane::new();
+	pane.phone = true;
+	// A third-party chat, not the harness's usual omp.session.
+	pane
+		.screen
+		.feed(&apc("x", &json!({"id":"s1","keep":false})));
+	pane
+		.screen
+		.feed(&apc("o", &json!({"id":"s1","mode":"inline","chat":true})));
+	pane.frame(json!([["add", "layer", "s1", null, {"id":"layer","k":"col","c":[
+		{"id":"choose","k":"picker","p":{
+			"title":"Models","noun":"models","state":"ready",
+			"items":[{"id":"local","label":"Local"}],"order":["local"],"selected":"local",
+			"actions":[{"id":"download","label":"Download","primary":true}]
+		}}
+	]}]]));
+	for with_level in [false, true] {
+		if with_level {
+			pane.frame(json!([["set","choose",{"tap":"select","level":{
+				"label":"Size","steps":[{"id":"s","label":"Small"},{"id":"l","label":"Large"}],"value":"s"
+			}}]]));
+		}
+		pane.sync();
+		pane.pass(600.0);
+		pane.events();
+		if with_level {
+			// Inspecting a model must not also start the download.
+			let row = pane.app.ui.query_all("#pk-local").unwrap()[0];
+			let at = pane.middle(row);
+			pane.tap_at(at);
+			pane.sync();
+			assert_eq!(pane.events(), [json!({"ev":"select","id":"choose","item":"local","sf":"s1"})]);
+		}
+		let button = pane.by_value("pk-btn", "download");
+		let at = pane.middle(button);
+		pane.tap_at(at);
+		pane.sync();
+		assert!(
+			pane
+				.events()
+				.contains(&json!({"ev":"action","id":"choose","act":"download","sf":"s1"}))
+		);
+	}
 }
 
 #[test]

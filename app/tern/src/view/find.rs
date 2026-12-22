@@ -311,11 +311,11 @@ pub fn mount(app: &mut Tern) {
 	// steps up the scrollback to older matches, ↓ down to newer ones.
 	ui!(retain ui, nodes.row =>
 		<span class="tn-find-ph">
-			<button class="tn-find-step tp-press tp-btn" aria-label={tr!("stage.find.previous_match")}
+			<button class="tn-find-step tp-press tp-btn" data-preserve-focus="" aria-label={tr!("stage.find.previous_match")}
 				 on:click={|doc: &mut Document, _: &mut Event| {
 					crate::view::defer(doc, |app| step_up(app, true));
 				 }}><i:chev-up/></button>
-			<button class="tn-find-step down tp-press tp-btn" aria-label={tr!("stage.find.next_match")}
+			<button class="tn-find-step down tp-press tp-btn" data-preserve-focus="" aria-label={tr!("stage.find.next_match")}
 				 on:click={|doc: &mut Document, _: &mut Event| {
 					crate::view::defer(doc, |app| step_up(app, false));
 				 }}><i:chev-up/></button>

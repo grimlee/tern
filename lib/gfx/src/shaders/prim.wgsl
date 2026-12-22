@@ -167,7 +167,8 @@ fn shade_rrect(pr: Prim, p: vec2f) -> Shaded {
 	let e = prim_exponent(pr);
 	let outer = rrect_cov(p, pr.rect, pr.r0, pr.r1, e);
 	if outer <= 0.0 {
-		return shaded_color(vec4f(0.0));
+		// The ink of a covered pixel, not INK_NONE (see `fs_prim`).
+		return shaded_fill(0.0);
 	}
 	let w = pr.p0;
 	if all(w == vec4f(0.0)) {
@@ -417,9 +418,11 @@ fn shade_stroke(pr: Prim, p: vec2f) -> f32 {
 	let offset = h1.y;
 	let round_caps = h1.z > 0.5;
 	var best = 1e9;
-	for (var k = 0u; k < count; k++) {
+	var k = 0u;
+	while (k < count) {
 		var word = data[list + k / 4u];
 		let seg = u32(word[k % 4u]);
+		k += 1u;
 		let a = data[pts + seg];
 		let b = data[pts + seg + 1u];
 		let first = seg == 0u;
@@ -453,13 +456,15 @@ fn shade_stroke(pr: Prim, p: vec2f) -> f32 {
 		// interval (rounding), the last one, measured from the pattern's end.
 		var lo = 0u;
 		var hi = ndash;
-		for (var step = 0u; step < 32u && lo < hi; step++) {
+		var step = 0u;
+		while (step < 32u && lo < hi) {
 			let mid = (lo + hi) / 2u;
 			if local < data[dash + mid].z {
 				hi = mid;
 			} else {
 				lo = mid + 1u;
 			}
+			step += 1u;
 		}
 		var j = lo;
 		var acc: f32;
@@ -516,9 +521,15 @@ fn image_tile_axis(p: f32, size: f32, gap: f32, repeat: f32) -> vec2f {
 
 // Exact texel sampling shared by ordinary text and the general pipeline.
 fn glyph_texel(pr: Prim, pc: vec2f) -> vec4f {
+	return atlas_texel(pr, pc, pr.kind == 3u);
+}
+
+// The exact texel of `pr`'s glyph at `pc`: from the RGBA atlas when `rgba`,
+// else A8 splatted.
+fn atlas_texel(pr: Prim, pc: vec2f, rgba: bool) -> vec4f {
 	let uv = pr.p1;
 	let local = clamp(floor((pc - pr.quad.xy) * g.scale), vec2f(0.0), uv.zw - vec2f(1.0));
-	if pr.kind == 3u {
+	if rgba {
 		return textureLoad(color_atlas, vec2i(uv.xy + local), i32(pr.p0.x), 0);
 	}
 	return vec4f(textureLoad(mono_atlas, vec2i(uv.xy + local), i32(pr.p0.x), 0).r);
@@ -577,12 +588,16 @@ fn glyph_blur(pr: Prim, local: vec2f, colored: bool) -> vec4f {
 		let hi = min(vec2i(radius + 1), vec2i(uv.zw - base) - 1);
 		// glyph_sample supplies transparent extension if the last pair
 		// straddles the slot edge.
-		for (var y = lo.y; y <= hi.y; y += 2) {
+		var y = lo.y;
+		while (y <= hi.y) {
 			let py = glyph_pair(y, phase.y, radius, spacing * inv_sigma);
-			for (var x = lo.x; x <= hi.x; x += 2) {
+			var x = lo.x;
+			while (x <= hi.x) {
 				let px = glyph_pair(x, phase.x, radius, spacing * inv_sigma);
 				sum += glyph_sample(uv, center + vec2f(px.x, py.x), layer, colored) * (px.y * py.y);
+				x += 2;
 			}
+			y += 2;
 		}
 	} else {
 		// Scaled or sparse taps need their original bilinear footprints.
@@ -590,22 +605,28 @@ fn glyph_blur(pr: Prim, local: vec2f, colored: bool) -> vec4f {
 		let last = clamp(ceil((uv.zw + vec2f(0.5) - local) / step), vec2f(-f32(radius + 1)), vec2f(f32(radius)));
 		let lo = vec2i(first);
 		let hi = vec2i(last);
-		for (var y = lo.y; y <= hi.y; y++) {
+		var y = lo.y;
+		while (y <= hi.y) {
 			let dy = f32(y) * spacing * inv_sigma;
 			let wy = exp(-0.5 * dy * dy);
-			for (var x = lo.x; x <= hi.x; x++) {
+			var x = lo.x;
+			while (x <= hi.x) {
 				let delta = vec2f(f32(x), f32(y)) * spacing;
 				let dx = f32(x) * spacing * inv_sigma;
 				let weight = wy * exp(-0.5 * dx * dx);
 				sum += glyph_sample(uv, local + delta * ratio, layer, colored) * weight;
+				x += 1;
 			}
+			y += 1;
 		}
 	}
 	// The weights are separable, so their sum is one axis's sum squared.
 	var axis = 0.0;
-	for (var x = -radius; x <= radius; x++) {
+	var x = -radius;
+	while (x <= radius) {
 		let dx = f32(x) * spacing * inv_sigma;
 		axis += exp(-0.5 * dx * dx);
+		x += 1;
 	}
 	return sum / max(axis * axis, 1e-6);
 }
@@ -637,6 +658,35 @@ fn prim_clip(pr: Prim, p: vec2f) -> f32 {
 	return clip;
 }
 
+fn shade_image(pr: Prim, p: vec2f) -> Shaded {
+	let center = pixel_center(p);
+	var uv: vec2f;
+	var step: vec2f;
+	var tile_cov = 1.0;
+	if pr.p0.w > 0.5 {
+		let local = center - pr.p1.xy;
+		let x = image_tile_axis(local.x, pr.p1.z, pr.color.z, pr.color.x);
+		let y = image_tile_axis(local.y, pr.p1.w, pr.color.w, pr.color.y);
+		tile_cov = x.y * y.y;
+		if tile_cov <= 0.0 {
+			return shaded_color(vec4f(0.0));
+		}
+		uv = vec2f(x.x, y.x);
+		step = vec2f(1.0) / (pr.p1.zw * g.scale);
+	} else {
+		uv = pr.p1.xy + (center - pr.rect.xy) / pr.rect.zw * pr.p1.zw;
+		step = pr.p1.zw / (pr.rect.zw * g.scale);
+	}
+	var c = sample_image(uv, pr.p0.z, vec2f(step.x, 0.0), vec2f(0.0, step.y));
+	if pr.p0.y > 0.5 {
+		c = vec4f(c.r);
+	}
+	// A patch is an interior piece of one image: the rasterizer partitions
+	// its samples. An analytic fringe here would open translucent seams.
+	let edge = select(rrect_cov(p, pr.rect, pr.r0, pr.r1, prim_exponent(pr)), 1.0, pr.p0.w < 0.0);
+	return shaded_color(c * (tile_cov * pr.p0.x * edge));
+}
+
 @fragment
 fn fs_prim(in: VOut) -> @location(0) vec4f {
 	let pr = prims[in.idx];
@@ -644,83 +694,46 @@ fn fs_prim(in: VOut) -> @location(0) vec4f {
 	let fp = in.pos.xy - g.viewport;
 	let clip = prim_clip(pr, p);
 	var s = shaded_color(vec4f(0.0));
-	switch prim_kind(pr) {
-		case 0u: {
-			s = shade_rrect(pr, p);
-		}
-		case 1u: {
-			s = shaded_color(shade_shadow(pr, p));
-		}
-		case 2u, 3u: {
-			let texel = glyph_texel(pr, pixel_center(p));
-			if pr.kind == 3u {
-				s = Shaded(texel, 1.0, INK_ALPHA);
-			} else {
-				s = shaded_fill(texel.r);
-			}
-		}
-		case 4u: {
-			let center = pixel_center(p);
-			var uv: vec2f;
-			var step: vec2f;
-			var tile_cov = 1.0;
-			if pr.p0.w > 0.5 {
-				let local = center - pr.p1.xy;
-				let x = image_tile_axis(local.x, pr.p1.z, pr.color.z, pr.color.x);
-				let y = image_tile_axis(local.y, pr.p1.w, pr.color.w, pr.color.y);
-				tile_cov = x.y * y.y;
-				if tile_cov <= 0.0 {
-					break;
-				}
-				uv = vec2f(x.x, y.x);
-				step = vec2f(1.0) / (pr.p1.zw * g.scale);
-			} else {
-				uv = pr.p1.xy + (center - pr.rect.xy) / pr.rect.zw * pr.p1.zw;
-				step = pr.p1.zw / (pr.rect.zw * g.scale);
-			}
-			var c = sample_image(uv, pr.p0.z, vec2f(step.x, 0.0), vec2f(0.0, step.y));
-			if pr.p0.y > 0.5 {
-				c = vec4f(c.r);
-			}
-			// A patch is an interior piece of one image: the rasterizer partitions
-			// its samples. An analytic fringe here would open translucent seams.
-			let edge = select(rrect_cov(p, pr.rect, pr.r0, pr.r1, prim_exponent(pr)), 1.0, pr.p0.w < 0.0);
-			s = shaded_color(c * (tile_cov * pr.p0.x * edge));
-		}
-		case 5u: {
-			let uv = pr.p1.xy + (pixel_center(p) - pr.rect.xy) / pr.rect.zw * pr.p1.zw;
-			let c = textureSampleLevel(tex, lin, uv, 0.0);
-			let a = select(c.r, c.a, pr.p0.y > 0.5);
-			let inside = rrect_cov(p, pr.rect, vec4f(0.0), vec4f(0.0), 2.0);
-			s = shaded_fill(a * inside);
-		}
-		case 6u: {
-			s = shaded_fill(shade_stroke(pr, p));
-		}
-		case 7u: {
-			s = shaded_fill(edge_cov(shape_sample(pr.extra, p).z * g.scale));
-		}
-		case 8u, 9u: {
-			s = shade_glyph_effect(pr, pixel_center(p));
-		}
-		case 10u: {
-			if RETAINED_PATHS {
-				s = shaded_fill(path_cov(pr.extra, p, g.scale));
-			}
-		}
-		default: {}
+	// Not a `switch`: WARP (Windows 10) loses the `scale` and `ink` its cases
+	// assign, which filled borders and drew all their sides in one color.
+	let kind = prim_kind(pr);
+	if kind == 0u {
+		s = shade_rrect(pr, p);
+	} else if kind == 1u {
+		s = shaded_color(shade_shadow(pr, p));
+	} else if kind == 2u {
+		s = shaded_fill(glyph_texel(pr, pixel_center(p)).r);
+	} else if kind == 3u {
+		s = Shaded(glyph_texel(pr, pixel_center(p)), 1.0, INK_ALPHA);
+	} else if kind == 4u {
+		s = shade_image(pr, p);
+	} else if kind == 5u {
+		let uv = pr.p1.xy + (pixel_center(p) - pr.rect.xy) / pr.rect.zw * pr.p1.zw;
+		let c = textureSampleLevel(tex, lin, uv, 0.0);
+		let a = select(c.r, c.a, pr.p0.y > 0.5);
+		let inside = rrect_cov(p, pr.rect, vec4f(0.0), vec4f(0.0), 2.0);
+		s = shaded_fill(a * inside);
+	} else if kind == 6u {
+		s = shaded_fill(shade_stroke(pr, p));
+	} else if kind == 7u {
+		s = shaded_fill(edge_cov(shape_sample(pr.extra, p).z * g.scale));
+	} else if kind == 8u || kind == 9u {
+		s = shade_glyph_effect(pr, pixel_center(p));
+	} else if RETAINED_PATHS && kind == 10u {
+		s = shaded_fill(path_cov(pr.extra, p, g.scale));
 	}
 	var out = s.color;
+	// Never branch around the paint on something that differs between the
+	// pixels of one primitive, such as coverage: WARP merges such a branch
+	// wrongly, which left holes in gradient text.
 	if s.ink != INK_NONE {
-		out = vec4f(0.0);
-		if s.scale > 0.0 {
-			var paint_position = p;
-			if pr.kind == 10u {
-				paint_position = mat2x2f(pr.p0.xy, pr.p0.zw) * p + pr.p1.xy;
-			}
-			let ink = paint(pr, paint_position, fp);
-			out = select(ink * s.scale, s.color * (ink.a * s.scale), s.ink == INK_ALPHA);
+		var paint_position = p;
+		if pr.kind == 10u {
+			paint_position = mat2x2f(pr.p0.xy, pr.p0.zw) * p + pr.p1.xy;
 		}
+		let ink = paint(pr, paint_position, fp);
+		let inked = select(ink * s.scale, s.color * (ink.a * s.scale), s.ink == INK_ALPHA);
+		out = select(vec4f(0.0), inked, s.scale > 0.0);
 	}
 	return out * clip;
 }
@@ -732,6 +745,43 @@ fn fs_text(in: VOut) -> @location(0) vec4f {
 	let pr = prims[in.idx];
 	let clip = prim_clip(pr, in.p);
 	let texel = glyph_texel(pr, pixel_center(in.p));
+	return select(pr.color * texel.r, texel * pr.color.a, pr.kind == 3u) * clip;
+}
+
+// Text over an opaque backing with ClearType glyphs (11) among it
+// (`Pipe::TextLcd`, Windows) blends each channel over by its own coverage in
+// two passes: `fs_text_lcd_darken` scales the target by one minus the
+// coverage channel by channel, `fs_text_lcd_ink` adds the premultiplied ink.
+// A8 and color glyphs among them blend as `fs_text` does.
+
+// A text glyph's texel: ClearType and color glyphs from the RGBA atlas.
+fn text_lcd_texel(pr: Prim, pc: vec2f) -> vec4f {
+	return atlas_texel(pr, pc, pr.kind == 3u || pr.kind == 11u);
+}
+
+// The coverage of each color channel, times the ink's alpha.
+fn text_lcd_coverage(pr: Prim, texel: vec4f) -> vec3f {
+	if pr.kind == 11u {
+		return texel.rgb * pr.color.a;
+	}
+	return vec3f(select(texel.r, texel.a, pr.kind == 3u) * pr.color.a);
+}
+
+@fragment
+fn fs_text_lcd_darken(in: VOut) -> @location(0) vec4f {
+	let pr = prims[in.idx];
+	let clip = prim_clip(pr, in.p);
+	return vec4f(text_lcd_coverage(pr, text_lcd_texel(pr, pixel_center(in.p))) * clip, 0.0);
+}
+
+@fragment
+fn fs_text_lcd_ink(in: VOut) -> @location(0) vec4f {
+	let pr = prims[in.idx];
+	let clip = prim_clip(pr, in.p);
+	let texel = text_lcd_texel(pr, pixel_center(in.p));
+	if pr.kind == 11u {
+		return vec4f(pr.color.rgb * texel.rgb * clip, 0.0);
+	}
 	return select(pr.color * texel.r, texel * pr.color.a, pr.kind == 3u) * clip;
 }
 

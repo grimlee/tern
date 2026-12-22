@@ -1,0 +1,1522 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index ca853b9b67..89e4267a15 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -4112,80 +4112,72 @@ dependencies = [
+ [[package]]
+ name = "png"
+-version = "0.17.13"
++version = "0.17.16"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "74dd97503bfc3243017cbaaab16aa755edf3ad8e4769e47a478e242ef065f628"
++checksum = "50d9eb37f02ddd1f128571744277a36602608bd7634647ef006ab474c079af28"
+ dependencies = [
+- "png-sys 0.1.3",
+- "libc",
++ "libc",
+ ]
+ 
+ [[package]]
+ name = "ttf-parser"
+-version = "0.21.1"
++version = "0.25.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "94d7304ef805085f0b705823e8a2d0d66b4a85d63316f547c23a8bacca3b479f"
++checksum = "f120ce7b3f2d3e9d6faf5b51665d094eb94fd2fbf59f11a351c460850f7f4df0"
+ dependencies = [
+- "ttf-parser-sys 0.1.10",
+- "libc",
++ "libc",
+ ]
+ 
+ [[package]]
+ name = "unicode-bidi"
+-version = "0.3.15"
++version = "0.3.18"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "55fe0a0860933f71cd0436b061e31e69231f5ca90be1614f2cd3e8efbe34d689"
++checksum = "219a7de41a4c5b66ce0e99a3aa8fc3dc7f4b7ffb4072dedb8c040696471eef13"
+ dependencies = [
+- "unicode-bidi-sys 0.1.12",
+- "libc",
++ "libc",
+ ]
+ 
+ [[package]]
+ name = "unicode-script"
+-version = "0.5.6"
++version = "0.5.7"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "3befd8e1b424f322229ced854326135d0dcb0e79978b150cefa6f057328d155b"
++checksum = "5d20ab473e7826a6b88541fbed532dc4da0c7a8ac53d09deea32dc7282b3d210"
+ dependencies = [
+- "unicode-script-sys 0.1.14",
+- "libc",
++ "libc",
+ ]
+ 
+ [[package]]
+ name = "roxmltree"
+-version = "0.19.0"
++version = "0.20.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "eade7082db3a58c1781567d4a5261c18b7f98eef1cfe0decaff50462e66b1617"
++checksum = "864a26c266394e28050f0b1422b0c622b250a84c48cf4681e7fdba135b449aba"
+ dependencies = [
+- "roxmltree-sys 0.1.9",
+- "libc",
++ "libc",
+ ]
+ 
+ [[package]]
+ name = "bytemuck"
+-version = "1.16.1"
++version = "1.21.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "877678fddea2e89da9d036f43fe93666e472216ce5752ed41457395bd706a860"
++checksum = "3900d73e99237f38dc14f8cc3941b18b6d3b8ff5cdf480439c1b99ec4c0ec340"
+ dependencies = [
+- "bytemuck-sys 0.1.8",
+- "libc",
++ "libc",
+ ]
+ 
+ [[package]]
+ name = "memmap2"
+-version = "0.9.4"
++version = "0.9.5"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "6e08d843f66e8d6f250538cc68f6cf38709a6e69a08f63f46e1154bf7535a99a"
++checksum = "17dd8ed48f1b4977eef334413f3ce46a74247928e756f061de6adfed4d11f623"
+ dependencies = [
+- "memmap2-sys 0.1.7",
+- "libc",
++ "libc",
+ ]
+ 
+ [[package]]
+ name = "rgb"
+-version = "0.8.37"
++version = "0.8.50"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "9f24124522a4fd55b51edffa56bc17513f1a9abd63a1d04b4399393d21f712fb"
++checksum = "179a031edf5947b70d096bef319e21c92378ee624e9a12d0a28c61b5a3b24b26"
+ dependencies = [
+- "rgb-sys 0.1.3",
+- "libc",
++ "libc",
+ ]
+ 
+@@ -8390,8 +8390,282 @@ version = "0.12.1"
+ ]
+ 
++[[package]]
++name = "arrayref"
++version = "0.3.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "63f5326fa565742648ffc08371c8291311de03683d02a60b8f135dc2d0f04b19"
++
++[[package]]
++name = "arrayvec"
++version = "0.7.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "af03dfa643624d400f881e52cbe8b8c34a4648a4a8dfed1f2eea1393e420e336"
++
++[[package]]
++name = "bytemuck"
++version = "1.21.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3900d73e99237f38dc14f8cc3941b18b6d3b8ff5cdf480439c1b99ec4c0ec340"
++
++[[package]]
++name = "data-url"
++version = "0.3.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f9abc8b4c31a256bf8b5a15c41f9700acd7d551fe45cb3536a133e52830aa30d"
++
++[[package]]
++name = "euclid"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "aab92910b49a83760e3c25cc8b1b3d39f636dd4c50cd5d3bb79013974abc79b8"
++dependencies = [
++ "num-traits",
++]
++
++[[package]]
++name = "float-cmp"
++version = "0.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e5303fddfc73c6289799b49891bc7d830c3924234d535cea0f7b242f5cef901f"
++
++[[package]]
++name = "fontconfig-parser"
++version = "0.5.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0dea94599a8fd9a9cadb5bf38edf0a979fc7173cb7a96cc4aee1d87ecfe2f430"
++dependencies = [
++ "roxmltree",
++]
++
++[[package]]
++name = "fontdb"
++version = "0.23.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "444339b550089f725a54622c0c86057975cd58c91397ab103e3c3b1a9718ce5f"
++dependencies = [
++ "fontconfig-parser",
++ "log",
++ "memmap2",
++ "slotmap",
++ "tinyvec",
++ "ttf-parser",
++]
++
++[[package]]
++name = "imagesize"
++version = "0.13.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4f07a1cdc391b053d3c1305b6ba63f102c27bd27a4b4669d3ec5175c39a5b8df"
++
++[[package]]
++name = "kurbo"
++version = "0.11.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "70a462656eab1a288d23b562e945cc5f586f898ed5e661f83ab691eeb8839552"
++dependencies = [
++ "arrayvec",
++ "euclid",
++ "smallvec",
++]
++
++[[package]]
++name = "memmap2"
++version = "0.9.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "17dd8ed48f1b4977eef334413f3ce46a74247928e756f061de6adfed4d11f623"
++
++[[package]]
++name = "pico-args"
++version = "0.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "743a85728c4b48947d2bee9ffae7705429dbd12fc40dcc6e89dcfaa1208836d4"
++
++[[package]]
++name = "png"
++version = "0.17.16"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "50d9eb37f02ddd1f128571744277a36602608bd7634647ef006ab474c079af28"
++dependencies = [
++ "bitflags 1.3.2",
++ "crc32fast",
++ "fdeflate",
++ "flate2",
++ "miniz_oxide",
++]
++
++[[package]]
++name = "resvg"
++version = "0.45.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "37315d832591e919eeeba426f9ea23cecc4d9487e900cc129077a043ac8a19be"
++dependencies = [
++ "log",
++ "pico-args",
++ "rgb",
++ "svgtypes",
++ "tiny-skia",
++ "usvg",
++]
++
++[[package]]
++name = "rgb"
++version = "0.8.50"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "179a031edf5947b70d096bef319e21c92378ee624e9a12d0a28c61b5a3b24b26"
++
++[[package]]
++name = "roxmltree"
++version = "0.20.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "864a26c266394e28050f0b1422b0c622b250a84c48cf4681e7fdba135b449aba"
++
++[[package]]
++name = "rustybuzz"
++version = "0.20.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9ce514fc0fd8b68d8440582c0629ad89d80c8bbf84a6dd71cdf4220097256461"
++dependencies = [
++ "bitflags 2.9.0",
++ "bytemuck",
++ "core_maths",
++ "log",
++ "smallvec",
++ "ttf-parser",
++ "unicode-bidi-mirroring",
++ "unicode-ccc",
++ "unicode-properties",
++ "unicode-script",
++]
++
++[[package]]
++name = "simplecss"
++version = "0.2.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a1e582146ef4d6406e5fb9c6f1845286df933452350dca19dc0c7e1270069bac"
++
++[[package]]
++name = "siphasher"
++version = "1.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7e1b5ead56508283cd8a387f2aab83954658f18e8ef92aa747d182dd5438b9c4"
++
++[[package]]
++name = "slotmap"
++version = "1.0.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9e99a59d2a091618e84c67685ae6cf6627e5777db26fcb002fdcc0451413cd20"
++
++[[package]]
++name = "strict-num"
++version = "0.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6533151786bc92603b227a7b8109e5b4ada785c75a352659b703decad8ece31b"
++
++[[package]]
++name = "svgtypes"
++version = "0.15.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c5e55c44b5de0a0384a2853fdfc5cfc783d5e3b062ab220dd2c79020a4b95ba2"
++dependencies = [
++ "kurbo",
++ "siphasher",
++]
++
++[[package]]
++name = "tiny-skia"
++version = "0.11.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d6b1e7be6c15ca23b57e8d6b6fb2738edfb02234f8df4e76c12d8e606cfeae52"
++dependencies = [
++ "arrayref",
++ "arrayvec",
++ "bytemuck",
++ "cfg-if",
++ "log",
++ "png",
++ "tiny-skia-path",
++]
++
++[[package]]
++name = "tiny-skia-path"
++version = "0.11.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "32e79b525703bd9f3c06f8075ff9b14bc19a0796f570d6cde5c965bde73eec76"
++dependencies = [
++ "arrayref",
++ "bytemuck",
++ "strict-num",
++]
++
++[[package]]
++name = "ttf-parser"
++version = "0.25.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f120ce7b3f2d3e9d6faf5b51665d094eb94fd2fbf59f11a351c460850f7f4df0"
++
++[[package]]
++name = "unicode-bidi"
++version = "0.3.18"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "219a7de41a4c5b66ce0e99a3aa8fc3dc7f4b7ffb4072dedb8c040696471eef13"
++
++[[package]]
++name = "unicode-bidi-mirroring"
++version = "0.4.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b85f939d51bcb5e0e533093c9a9f1520a3e0737e4c6540a0f4367ec0450701c3"
++
++[[package]]
++name = "unicode-ccc"
++version = "0.4.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bae093fee95aaae31e4b83ccfaeaeae4118c6148c5d9501574e41a7619b93b5c"
++
++[[package]]
++name = "unicode-properties"
++version = "0.1.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d21af0e722e89c4380b3e6912358f5aad143c2ec839cbf5939c1bc7e80679177"
++
++[[package]]
++name = "unicode-script"
++version = "0.5.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5d20ab473e7826a6b88541fbed532dc4da0c7a8ac53d09deea32dc7282b3d210"
++
++[[package]]
++name = "usvg"
++version = "0.45.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1e5376cca10b2303f76ad007c0261c4e68224409016c273f06440e9ca0b76585"
++dependencies = [
++ "base64",
++ "data-url",
++ "flate2",
++ "fontdb",
++ "imagesize",
++ "kurbo",
++ "log",
++ "pico-args",
++ "roxmltree",
++ "rustybuzz",
++ "simplecss",
++ "siphasher",
++ "strict-num",
++ "svgtypes",
++ "tiny-skia-path",
++ "unicode-bidi",
++ "unicode-script",
++ "unicode-vo",
++ "xmlwriter",
++]
++
+ [[package]]
+ name = "stencil-icons-build"
+ version = "0.1.0"
+ dependencies = [
+  "stencil-math"
++ "resvg",
++ "stencil-xml",
++ "usvg",
+ ]
+diff --git a/app/tern-plugins/fixtures/hello/icons/badge.png b/app/tern-plugins/fixtures/hello/icons/badge.png
+new file mode 100644
+index 0000000000..3f2a9c1b7e
+Binary files /dev/null and b/app/tern-plugins/fixtures/hello/icons/badge.png differ
+diff --git a/app/tern-plugins/fixtures/hello/icons/wave.svg b/app/tern-plugins/fixtures/hello/icons/wave.svg
+new file mode 100644
+index 0000000000..92bc344e0a
+--- /dev/null
++++ b/app/tern-plugins/fixtures/hello/icons/wave.svg
+@@ -0,0 +1 @@
++<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='currentColor' stroke-linecap='round'><path d='M2 6c2-3 4-3 6 0s4 3 6 0M2 11c2-3 4-3 6 0s4 3 6 0'/></svg>
+diff --git a/app/tern-plugins/fixtures/hello/plugin.toml b/app/tern-plugins/fixtures/hello/plugin.toml
+index 03848faf76..4fcddac6e0 100644
+--- a/app/tern-plugins/fixtures/hello/plugin.toml
++++ b/app/tern-plugins/fixtures/hello/plugin.toml
+@@ -3,11 +3,15 @@ id = "hello"
+ name = "Hello"
+ version = "0.1.0"
+ description = "The plugin fixture: a greeting lens, a counter block, an echo chat block, a feed block and a few hooks."
+-icon = "sparkle"
++icon = "hello"
+ host = "host.luau"
+ window = "window.luau"
+ styles = ["hello.css"]
+ 
++[icons]
++hello = "icons/hello.svg"
++wave = "icons/wave.svg"
++
+ [[blocks]]
+ id = "counter"
+ title = "Counter"
+diff --git a/app/tern-plugins/src/manifest.rs b/app/tern-plugins/src/manifest.rs
+index 7019fbcd2d..b88231da3f 100644
+--- a/app/tern-plugins/src/manifest.rs
++++ b/app/tern-plugins/src/manifest.rs
+@@ -12,7 +12,9 @@ use serde::Deserialize;
+ use stencil_i18n::{Locale, tr};
+ 
+ use crate::{
+-	catalog::{BlockType, Entry, EntryL10n, LensRule, Problem, STYLES_MAX, Status},
++	catalog::{
++		BlockType, Entry, EntryL10n, ICON_COUNT, ICON_MAX, LensRule, Problem, STYLES_MAX, Status,
++	},
+ 	i18n::disk,
+ };
+ 
+@@ -38,9 +40,12 @@ pub struct Manifest {
+ 	/// One-line description.
+ 	#[serde(default)]
+ 	pub description:    String,
+-	/// Icon name (`tern_surface::icons::named`).
++	/// Icon name: the package's own (`icons`) first, then Tern's.
+ 	#[serde(default)]
+ 	pub icon:           Option<String>,
++	/// The package's own icons by name: SVG files relative to the package.
++	#[serde(default)]
++	pub icons:          BTreeMap<String, String>,
+ 	/// Service entry, relative to the package (`host` in earlier manifests).
+ 	#[serde(default, alias = "service")]
+ 	pub host:           Option<String>,
+@@ -223,6 +228,8 @@ pub struct Package {
+ 	pub ui:             Vec<crate::catalog::UiBundle>,
+ 	/// Its `syntaxes`, absolute paths inside [`Self::dir`] in manifest order.
+ 	pub syntaxes:       Vec<PathBuf>,
++	/// Its `icons`' SVG source, by name.
++	pub icons:          BTreeMap<String, String>,
+ 	/// The translation catalog directory, relative to this package.
+ 	pub locales_dir:    Option<PathBuf>,
+ 	/// The default language tag for plugin messages.
+@@ -261,7 +268,7 @@ impl Package {
+ 	#[must_use]
+ 	pub fn entry(&self, status: Status) -> Entry {
+ 		let m = &self.manifest;
+-		let icon = icon(m.icon.as_deref());
++		let icon = self.icon(m.icon.as_deref());
+ 		let mut entry = Entry {
+ 			id: m.id.clone(),
+ 			name: m.name.clone(),
+@@ -279,7 +286,7 @@ impl Package {
+ 					icon:       b
+ 						.icon
+ 						.as_deref()
+-						.map_or_else(|| icon.clone(), |i| self::icon(Some(i))),
++						.map_or_else(|| icon.clone(), |i| self.icon(Some(i))),
+ 					files:      b.files.clone(),
+ 					palette:    b.palette,
+ 					fullscreen: b.fullscreen,
+@@ -305,6 +312,7 @@ impl Package {
+ 			},
+ 			status,
+ 			icon,
++			icons: self.icons.clone(),
+ 			paused: Vec::new(),
+ 			l10n: BTreeMap::new(),
+ 		};
+@@ -358,14 +366,23 @@ impl Package {
+ 		}
+ 		entry
+ 	}
++
++	/// The name icon `name` goes by ([`icon_name`]), or the default.
++	fn icon(&self, name: Option<&str>) -> String {
++		name
++			.and_then(|name| icon_name(self.id(), &self.icons, name))
++			.unwrap_or_else(|| DEFAULT_ICON.to_owned())
++	}
+ }
+ 
+-/// The canonical name of icon `name`, or the default.
+-fn icon(name: Option<&str>) -> String {
+-	name
+-		.and_then(tern_surface::icons::named)
+-		.map_or(DEFAULT_ICON, |icon| icon.name())
+-		.to_owned()
++/// The name plugin `plugin`'s icon `name` goes by: its package's own icon
++/// (`icons`, SVG by name) first, then Tern's canonical name.
++#[must_use]
++pub fn icon_name(plugin: &str, icons: &BTreeMap<String, String>, name: &str) -> Option<String> {
++	match icons.get(name) {
++		Some(svg) => Some(tern_surface::icons::package_key(plugin, name, svg)),
++		None => tern_surface::icons::named(name).map(|icon| icon.name().to_owned()),
++	}
+ }
+ 
+ /// Whether `id` matches `^[a-z][a-z0-9-]{0,31}$`: a plugin's id, or a
+@@ -480,6 +497,18 @@ pub fn parse(text: &str) -> Result<Manifest, String> {
+ 	for syntax in &m.syntaxes {
+ 		relative("syntax", syntax)?;
+ 	}
++	if m.icons.len() > ICON_COUNT {
++		return Err(format!("more than {ICON_COUNT} icons"));
++	}
++	for (name, path) in &m.icons {
++		if !valid_id(name) {
++			return Err(format!("invalid icon name {name:?}"));
++		}
++		relative("icon", path)?;
++		if Path::new(path).extension().and_then(|e| e.to_str()) != Some("svg") {
++			return Err(format!("icon {name:?}: {path:?} is not an .svg file"));
++		}
++	}
+ 	if let Some(locales) = &m.locales {
+ 		relative("locales", locales)?;
+ 	}
+@@ -608,12 +637,12 @@ fn link(file: &Path) -> Result<PathBuf, String> {
+ 
+ /// [`ui_source`]'s rule for bytes: a bounded regular file beneath the
+ /// package.
+-fn ui_bytes(dir: &Path, name: &str, limit: usize) -> Result<Vec<u8>, String> {
++fn package_bytes(dir: &Path, name: &str, limit: usize) -> Result<Vec<u8>, String> {
+ 	use std::io::Read as _;
+ 	let root = fs::canonicalize(dir).map_err(|e| e.to_string())?;
+ 	let file = fs::canonicalize(dir.join(name)).map_err(|e| e.to_string())?;
+ 	if !file.starts_with(&root) || !file.is_file() {
+-		return Err(format!("invalid UI file: {name}"));
++		return Err(format!("invalid package file: {name}"));
+ 	}
+ 	let mut bytes = Vec::new();
+ 	fs::File::open(file)
+@@ -759,7 +788,7 @@ fn ui_bundle(
+ 	let mut pictured = 0usize;
+ 	for file in &decl.images {
+ 		use stencil_encoding::base64::Engine as _;
+-		let bytes = ui_bytes(dir, file, crate::catalog::IMAGE_MAX)?;
++		let bytes = package_bytes(dir, file, crate::catalog::IMAGE_MAX)?;
+ 		if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+ 			return Err(format!("{file}: UI images are PNG"));
+ 		}
+@@ -800,6 +829,15 @@ fn ui_bundle(
+ 	.sealed())
+ }
+ 
++/// Icon file `path` of the package in `dir`: a bounded UTF-8 SVG that
++/// draws.
++fn icon_file(dir: &Path, path: &str) -> Result<String, String> {
++	let bytes = package_bytes(dir, path, ICON_MAX)?;
++	let svg = String::from_utf8(bytes).map_err(|_| format!("{path} is not UTF-8"))?;
++	stencil_icons::check_svg(&svg).map_err(|e| format!("{path}: {e}"))?;
++	Ok(svg)
++}
++
+ /// The package in `dir`: its manifest, entries and styles, or the problem
+ /// that keeps it from loading.
+ ///
+@@ -850,13 +888,35 @@ pub fn package(dir: &Path) -> Result<Package, String> {
+ 			}
+ 		})
+ 		.collect::<Result<_, _>>()?;
++	// A broken icon file is named in the log and left out, so what names it
++	// draws a puzzle; the rest of the plugin loads.
++	let icons = manifest
++		.icons
++		.iter()
++		.filter_map(|(name, path)| match icon_file(dir, path) {
++			Ok(svg) => Some((name.clone(), svg)),
++			Err(error) => {
++				tracing::warn!(plugin = manifest.id, icon = name, %error, "unusable plugin icon");
++				None
++			},
++		})
++		.collect();
+ 	let locales_dir =
+ 		disk::discover(dir, manifest.locales.as_deref().map(Path::new)).map(Path::to_owned);
+ 	let default_locale = manifest
+ 		.default_locale
+ 		.as_deref()
+ 		.map_or(Ok(Locale::EN), |tag| parse_locale("default_locale", tag))?;
+-	Ok(Package { dir: dir.to_path_buf(), manifest, css, ui, syntaxes, locales_dir, default_locale })
++	Ok(Package {
++		dir: dir.to_path_buf(),
++		manifest,
++		css,
++		ui,
++		syntaxes,
++		icons,
++		locales_dir,
++		default_locale,
++	})
+ }
+ 
+ #[cfg(test)]
+@@ -1007,6 +1067,14 @@ description = "Une grappe"
+ 		rejects(&format!("{base}syntaxes = [\"../zed.sublime-syntax\"]\n"), "relative path");
+ 		rejects(&format!("{base}syntaxes = [\"/abs/zed.sublime-syntax\"]\n"), "relative path");
+ 		rejects(&format!("{base}syntaxes = [\"\"]\n"), "relative path");
++		rejects(&format!("{base}[icons]\nMark = \"m.svg\"\n"), "invalid icon name");
++		rejects(&format!("{base}[icons]\nmark = \"../m.svg\"\n"), "relative path");
++		rejects(&format!("{base}[icons]\nmark = \"m.png\"\n"), "not an .svg");
++		let nine = (0..9)
++			.map(|i| format!("i{i} = \"i{i}.svg\"\n"))
++			.collect::<Vec<_>>()
++			.concat();
++		rejects(&format!("{base}[icons]\n{nine}"), "more than 8 icons");
+ 		rejects(&format!("{base}default_locale = \"!\"\n"), "valid language tag");
+ 		rejects(&format!("{base}[l10n.\"!\"]\nname = \"X\"\n"), "valid language tag");
+ 		rejects(&format!("{base}color = \"red\"\n"), "unknown field");
+@@ -1152,6 +1220,71 @@ description = "Une grappe"
+ 		assert!(over.unwrap_err().contains(&limit.to_string()), "the error names the limit");
+ 	}
+ 
++	const MARK: &str = "<svg viewBox='0 0 16 16' stroke='currentColor'><path d='M2 8h12'/></svg>";
++
++	#[test]
++	fn package_icons_come_before_tern_s_and_stay_in_their_package() {
++		let tmp = tempfile::tempdir().unwrap();
++		let dir = tmp.path().join("k8s");
++		write_package(
++			&dir,
++			"k8s",
++			"icon = \"mark\"\n[icons]\nmark = \"icons/mark.svg\"\nfolder = \
++			 \"icons/folder.svg\"\n[[blocks]]\nid = \"a\"\ntitle = \"A\"\n[[blocks]]\nid = \
++			 \"b\"\ntitle = \"B\"\nicon = \"folder\"\n[[blocks]]\nid = \"c\"\ntitle = \"C\"\nicon = \
++			 \"terminal\"\n",
++		);
++		fs::create_dir(dir.join("icons")).unwrap();
++		let folder = MARK.replace("M2 8h12", "M2 4h12v8H2z");
++		fs::write(dir.join("icons/mark.svg"), MARK).unwrap();
++		fs::write(dir.join("icons/folder.svg"), &folder).unwrap();
++		let entry = package(&dir).unwrap().entry(Status::Ready);
++		let mark = tern_surface::icons::package_key("k8s", "mark", MARK);
++		assert_eq!(entry.icon, mark);
++		assert_eq!(entry.blocks[0].icon, mark, "a block without an icon wears the plugin's");
++		assert_eq!(
++			entry.blocks[1].icon,
++			tern_surface::icons::package_key("k8s", "folder", &folder),
++			"the package's own icon wins over Tern's of the same name"
++		);
++		assert_eq!(entry.blocks[2].icon, "terminal");
++		assert_eq!(entry.icons.len(), 2);
++		let catalog = crate::catalog::Catalog { plugins: vec![entry], ..Default::default() };
++		assert_eq!(crate::catalog::Catalog::from_json(&catalog.to_json()).unwrap(), catalog);
++
++		let other = tmp.path().join("other");
++		write_package(&other, "other", "icon = \"mark\"\n");
++		assert_eq!(package(&other).unwrap().entry(Status::Ready).icon, DEFAULT_ICON);
++	}
++
++	#[test]
++	fn a_broken_icon_file_draws_a_puzzle_and_the_plugin_still_loads() {
++		let tmp = tempfile::tempdir().unwrap();
++		let dir = tmp.path();
++		write_package(dir, "x", "icon = \"mark\"\n[icons]\nmark = \"mark.svg\"\n");
++		let broken = [
++			None,
++			Some("<svg><path/></svg>".to_owned()),
++			Some(" ".repeat(ICON_MAX + 1)),
++			Some("<svg viewBox='0 0 16 16'><path d=".to_owned()),
++		];
++		for file in broken {
++			if let Some(file) = &file {
++				fs::write(dir.join("mark.svg"), file).unwrap();
++			}
++			let loaded = package(dir).expect("the plugin loads");
++			assert!(loaded.icons.is_empty(), "{file:?}");
++			assert_eq!(loaded.entry(Status::Ready).icon, DEFAULT_ICON);
++		}
++		assert!(
++			icon_file(dir, "mark.svg")
++				.unwrap_err()
++				.starts_with("mark.svg: not XML")
++		);
++		fs::write(dir.join("mark.svg"), MARK).unwrap();
++		assert_eq!(package(dir).unwrap().icons.len(), 1);
++	}
++
+ 	fn write_package(dir: &Path, id: &str, extra: &str) {
+ 		fs::create_dir_all(dir).unwrap();
+ 		fs::write(
+diff --git a/app/tern-surface/src/icons.rs b/app/tern-surface/src/icons.rs
+index eac77b3a37..558c2b8f1e 100644
+--- a/app/tern-surface/src/icons.rs
++++ b/app/tern-surface/src/icons.rs
+@@ -5,10 +5,165 @@
+ //! framework's glyphs and `app/tern-icons/svg`); `provider:<id>` names a
+ //! model provider's logo by omp's provider id ([`named`]). Icon glyphs inside
+ //! text arrive as Nerd Font codepoints in `icon` spans and render in the
+-//! Nerd-patched mono face instead ([`crate::text`]).
++//! Nerd-patched mono face instead ([`crate::text`]). A plugin package's own
++//! icons resolve ([`resolve`]) while an owner holds them ([`PackageIcons`]).
+ 
++use std::{
++	collections::HashMap,
++	fmt,
++	sync::{
++		LazyLock,
++		atomic::{AtomicU64, Ordering},
++	},
++};
++
++use parking_lot::Mutex;
++use stencil_icons::AnyIcon;
+ use tern_icons::Icon;
+ 
++/// The prefix of a package icon's name ([`package_key`]).
++const PACKAGE: &str = "package:";
++/// Most package icons one owner holds: a host's 64 plugins with 8 each fit.
++const OWNER_MAX: usize = 1024;
++/// Most bytes of icon files one process keeps. A file's data stays once
++/// drawn (`AnyIcon` is a `'static` reference), so only a stream of distinct
++/// files, such as a host sending new ones without end, reaches this.
++const FILES_MAX: usize = 64 << 20;
++
++/// Package icons by [`package_key`], held by their owners. Std `HashMap`:
++/// the keys come from remote hosts' catalogs.
++static PACKAGES: LazyLock<Mutex<Packages>> = LazyLock::new(Mutex::default);
++/// The next [`PackageIcons`] owner.
++static NEXT_OWNER: AtomicU64 = AtomicU64::new(0);
++
++#[derive(Default)]
++struct Packages {
++	/// Every icon file made drawable, by the hash of its SVG: one copy per
++	/// file, whichever plugins name it.
++	files:  HashMap<u64, AnyIcon>,
++	/// Bytes of SVG in [`Self::files`].
++	bytes:  usize,
++	/// The icons some owner holds, by key, with how many owners do.
++	live:   HashMap<String, (AnyIcon, usize)>,
++	/// Each owner's keys.
++	owners: HashMap<u64, Vec<String>>,
++}
++
++impl Packages {
++	/// Holds `key` for one more owner; false when `svg` cannot be an icon.
++	fn hold(&mut self, key: &str, svg: &str) -> bool {
++		if let Some((_, owners)) = self.live.get_mut(key) {
++			*owners += 1;
++			return true;
++		}
++		let hash = stencil_hash::stable_hash(svg.as_bytes());
++		let icon = if let Some(icon) = self.files.get(&hash) {
++			*icon
++		} else {
++			if self.bytes + svg.len() > FILES_MAX {
++				tracing::warn!(%key, "too many plugin icon files; this one draws as a puzzle");
++				return false;
++			}
++			match AnyIcon::leak(format!("{PACKAGE}{hash:016x}"), svg.to_owned()) {
++				Ok(icon) => {
++					self.bytes += svg.len();
++					self.files.insert(hash, icon);
++					icon
++				},
++				Err(error) => {
++					tracing::warn!(%key, %error, "unusable plugin icon");
++					return false;
++				},
++			}
++		};
++		self.live.insert(key.to_owned(), (icon, 1));
++		true
++	}
++
++	/// Lets go of `key` for one owner; the last drops its parsed drawing.
++	fn release(&mut self, key: &str) {
++		let Some((icon, owners)) = self.live.get_mut(key) else {
++			return;
++		};
++		*owners -= 1;
++		if *owners > 0 {
++			return;
++		}
++		let icon = *icon;
++		self.live.remove(key);
++		if !self.live.values().any(|(other, _)| *other == icon) {
++			stencil_icons::forget(icon);
++		}
++	}
++}
++
++/// The package icons one owner draws (a host's catalog, a window's
++/// plugin): they [`resolve`] while some owner holds them, and dropping the
++/// owner lets its icons go.
++pub struct PackageIcons(u64);
++
++impl Default for PackageIcons {
++	fn default() -> Self {
++		Self(NEXT_OWNER.fetch_add(1, Ordering::Relaxed))
++	}
++}
++
++impl fmt::Debug for PackageIcons {
++	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++		f.debug_tuple("PackageIcons").field(&self.0).finish()
++	}
++}
++
++impl PackageIcons {
++	/// Holds exactly `icons`, each `(plugin, name, svg)`, letting go of the
++	/// rest. An SVG that is not an icon draws as a puzzle.
++	pub fn set<'a>(&mut self, icons: impl IntoIterator<Item = (&'a str, &'a str, &'a str)>) {
++		let mut packages = PACKAGES.lock();
++		let mut keys: Vec<String> = Vec::new();
++		for (plugin, name, svg) in icons {
++			if keys.len() == OWNER_MAX {
++				tracing::warn!(plugin, "too many plugin icons; the rest draw as puzzles");
++				break;
++			}
++			let key = package_key(plugin, name, svg);
++			if !keys.contains(&key) && packages.hold(&key, svg) {
++				keys.push(key);
++			}
++		}
++		// Released after the new ones are held, so an unchanged icon keeps its
++		// parse.
++		for key in packages.owners.insert(self.0, keys).unwrap_or_default() {
++			packages.release(&key);
++		}
++	}
++}
++
++impl Drop for PackageIcons {
++	fn drop(&mut self) {
++		let mut packages = PACKAGES.lock();
++		for key in packages.owners.remove(&self.0).unwrap_or_default() {
++			packages.release(&key);
++		}
++	}
++}
++
++/// The name plugin `plugin`'s own icon `name` with SVG `svg` goes by:
++/// `package:<plugin>/<name>/<hash of svg>`, so an edited file is a new name.
++#[must_use]
++pub fn package_key(plugin: &str, name: &str, svg: &str) -> String {
++	format!("{PACKAGE}{plugin}/{name}/{:016x}", stencil_hash::stable_hash(svg.as_bytes()))
++}
++
++/// The icon `name` draws: a held package icon for a `package:` name
++/// ([`PackageIcons`]), else Tern's ([`named`]).
++#[must_use]
++pub fn resolve(name: &str) -> Option<AnyIcon> {
++	if name.starts_with(PACKAGE) {
++		return PACKAGES.lock().live.get(name).map(|(icon, _)| *icon);
++	}
++	named(name).map(Icon::any)
++}
++
+ /// omp's icon names (its `symbols.ts` keys without the `icon.`/`status.`
+ /// prefix, and common aliases) that differ from Tern's.
+ const ALIASES: &[(&str, Icon)] = &[
+@@ -320,6 +475,38 @@ pub fn for_role(role: &str) -> Option<Icon> {
+ mod tests {
+ 	use super::*;
+ 
++	#[test]
++	fn package_icons_resolve_while_an_owner_holds_them() {
++		const OLD: &str = "<svg viewBox='0 0 16 16' stroke='currentColor'><path d='M2 8h12'/></svg>";
++		const NEW: &str = "<svg viewBox='0 0 16 16' stroke='currentColor'><path d='M8 2v12'/></svg>";
++		const OTHER: &str =
++			"<svg viewBox='0 0 16 16'><rect width='16' height='16' fill='red'/></svg>";
++		let (old, new, other) = (
++			package_key("owned-a", "mark", OLD),
++			package_key("owned-a", "mark", NEW),
++			package_key("owned-b", "logo", OTHER),
++		);
++		let mut window = PackageIcons::default();
++		let mut host = PackageIcons::default();
++		window.set([("owned-a", "mark", OLD)]);
++		host.set([("owned-a", "mark", OLD), ("owned-b", "logo", OTHER)]);
++		assert!(resolve(&old).is_some());
++
++		host.set([("owned-a", "mark", NEW), ("owned-b", "logo", OTHER)]);
++		assert!(resolve(&old).is_some(), "the window still holds the old file");
++		assert!(resolve(&new).is_some());
++		drop(window);
++		assert_eq!(resolve(&old), None, "the last owner let it go");
++		assert!(resolve(&other).is_some(), "another owner's reload leaves this one's icons");
++
++		let mut broken = PackageIcons::default();
++		broken.set([("owned-c", "x", "<svg/>")]);
++		assert_eq!(resolve(&package_key("owned-c", "x", "<svg/>")), None);
++		drop(host);
++		assert_eq!(resolve(&other), None);
++		assert_eq!(resolve("folder"), Some(Icon::Folder.any()));
++	}
++
+ 	#[test]
+ 	fn roles_resolve_by_tool_then_fall_back_to_the_generic_tool_icon() {
+ 		assert_eq!(for_role("omp.tool.bash"), Some(Icon::Terminal));
+diff --git a/app/tern/src/plugins/glyphs.rs b/app/tern/src/plugins/icons.rs
+similarity index 91%
+rename from app/tern/src/plugins/glyphs.rs
+rename to app/tern/src/plugins/icons.rs
+index 1c7a358ef3..11e9006721 100644
+--- a/app/tern/src/plugins/glyphs.rs
++++ b/app/tern/src/plugins/icons.rs
+@@ -237,6 +237,9 @@ struct PackageGlyphs {
+ 	handlers: Rc<RefCell<Handlers>>,
+ 	/// Its `[ui.<name>]` entries, which `tern.ui.mount` mounts by name.
+ 	ui:       Vec<Rc<tern_plugins::catalog::UiBundle>>,
++	/// Its package's own icons, which its commands and widgets name.
++	/// Held for its drop, which lets them go.
++	_icons:   tern_surface::icons::PackageIcons,
+ }
+ 
+ /// What a plugin's window entry registered.
+@@ -712,6 +715,13 @@ impl WindowPlugin {
+ 		let entries: Rc<[String]> = package.ui.iter().map(|b| b.name.clone()).collect();
+ 		mounts::install(&vm, &handlers, wake.clone(), entries).map_err(|e| e.to_string())?;
+ 		install(&vm, &handlers, wake).map_err(|e| e.to_string())?;
++		let mut icons = tern_surface::icons::PackageIcons::default();
++		icons.set(
++			package
++				.icons
++				.iter()
++				.map(|(name, svg)| (package.id(), name.as_str(), svg.as_str())),
++		);
+ 		vm.run(&package.path(entry))?;
+ 		Ok(Self {
+ 			pending: Default::default(),
+@@ -720,6 +730,7 @@ impl WindowPlugin {
+ 			dir: package.dir.clone(),
+ 			handlers,
+ 			ui: package.ui.iter().cloned().map(Rc::new).collect(),
++			_icons: icons,
+ 		})
+ 	}
+ }
+@@ -740,7 +751,7 @@ fn install(
+ 	let id = plugin.clone();
+ 	tern.set(
+ 		"command",
+-		lua.create_function(move |_, def: Table| {
++		lua.create_function(move |lua, def: Table| {
+ 			let cmd: String = def.get("id")?;
+ 			if !valid_name(&cmd) || cmd == "bind" {
+ 				return Err(mlua::Error::runtime(stencil_i18n::tr!(
+@@ -750,9 +761,8 @@ fn install(
+ 			}
+ 			let icon = def
+ 				.get::<Option<String>>("icon")?
+-				.and_then(|i| tern_surface::icons::named(&i))
+-				.map_or("puzzle", |i| i.name())
+-				.to_owned();
++				.and_then(|i| tern_plugins::vm::Vm::icon(lua, &i))
++				.unwrap_or_else(|| "puzzle".to_owned());
+ 			let keys = def.get::<Option<Vec<String>>>("keys")?.unwrap_or_default();
+ 			let row = Def {
+ 				title: def.get("title")?,
+@@ -870,9 +880,9 @@ fn install(
+ 	let h = Rc::clone(handlers);
+ 	chrome.set(
+ 		"widget",
+-		lua.create_function(move |_, (id, spec): (String, Option<Table>)| {
++		lua.create_function(move |lua, (id, spec): (String, Option<Table>)| {
+ 			widget::check_id(&id)?;
+-			let def = spec.map(|spec| widget::spec(&id, &spec)).transpose()?;
++			let def = spec.map(|spec| widget::spec(lua, &id, &spec)).transpose()?;
+ 			let mut h = h.borrow_mut();
+ 			match def {
+ 				None => h.widgets.retain(|w| w.id != id),
+diff --git a/docs/src/reference/manifest.md b/docs/src/reference/manifest.md
+index 84bc0efde7..c9e542bc87 100644
+--- a/docs/src/reference/manifest.md
++++ b/docs/src/reference/manifest.md
+@@ -44,8 +44,8 @@ match = ["kubectl get *", "k get *"]
+ The manifest is checked in two steps:
+ 
+ 1. **Text rules**, which need only the file: size, TOML syntax, schema, key
+-   names and types, ids, name length, entry, style and syntax paths, and the
+-   `[[blocks]]`/`[[lenses]]` rules. `tern plugin install` and
++   names and types, ids, name length, entry, style, syntax and icon paths,
++   and the `[[blocks]]`/`[[lenses]]` rules. `tern plugin install` and
+    `tern plugin link` apply them before touching the plugins folder.
+ 2. **Package rules**, which need the package directory: the named entry files
+    and syntaxes exist, and the style sheets can be read and fit the size cap.
+@@ -71,7 +71,8 @@ ignored.
+ | `name` | string | yes | | 1–64 characters |
+ | `version` | string | yes | | Free-form |
+ | `description` | string | no | `""` | Free-form, one line |
+-| `icon` | string | no | `"puzzle"` | A Tern icon name; unknown names become `puzzle` |
++| `icon` | string | no | `"puzzle"` | One of the package's own `icons`, else a Tern icon name; unknown names become `puzzle` |
++| `icons` | table of strings | no | `{}` | At most 8; names `^[a-z][a-z0-9-]{0,31}$`; each value a relative `.svg` path inside the package, 32 KiB at most; see [`[icons]`](#icons) |
+ | `service` (alias `host`) | string | one of `host`, `window`, `ui`, `syntaxes` | absent | Relative path inside the package, ending `.luau` or `.lua` |
+ | `window` | string | one of `host`, `window`, `ui`, `syntaxes` | absent | Relative path inside the package, ending `.luau` or `.lua` |
+ | `ui` | table of tables (`[ui.<name>]`) | one of `host`, `window`, `ui`, `syntaxes` | `{}` | Named restricted UI entries; see [`[ui.<name>]`](#uiname) |
+@@ -132,12 +133,48 @@ Preferences. Tern never compares versions.
+ 
+ ### `icon`
+ 
+-An icon from Tern's set ([Icon names](../elements/data.md#icon-names): `box`,
+-`sparkle`, `terminal`, `chev-r`, …), or one of the aliases
+-Tern accepts for omp (`success`, `git-branch`). Anything up to the last `.`
+-is ignored, so `icon.folder` is `folder`. An unknown or absent name becomes
++One of the package's own icons ([`[icons]`](#icons)) first, else an icon from
++Tern's set ([Icon names](../elements/data.md#icon-names): `box`, `sparkle`,
++`terminal`, `chev-r`, …), or one of the aliases Tern accepts for omp
++(`success`, `git-branch`). For Tern's names, anything up to the last `.` is
++ignored, so `icon.folder` is `folder`. An unknown or absent name becomes
+ `puzzle`; this is not an error. The catalog carries the resolved name.
+ 
++### `[icons]`
++
++The package's own icons: a name for each SVG file in the package. `icon` at
++the top level and in `[[blocks]]`, `tern.command`'s `icon` and
++`tern.chrome.widget`'s `icon` in this package look a name up here before
++Tern's set, so a package icon named like one of Tern's replaces it for this
++package only. Other plugins cannot name these icons.
++
++```toml
++icon = "mark"   # before [icons]: keys after a table header belong to that table
++
++[icons]
++mark = "icons/mark.svg"
++```
++
++Each file is drawn as Tern draws its own icons:
++
++- The root `<svg>` needs a `viewBox` with a positive width and height.
++- A `stroke` attribute on the root makes a stroke icon, drawn in the theme's
++  ink like Tern's line icons.
++- `fill="currentColor"` parts follow the theme's text color.
++- Any other color stays as drawn.
++
++| Manifest | Message |
++| --- | --- |
++| More than 8 icons | `more than 8 icons` |
++| `[icons]` `Mark = "m.svg"` | `invalid icon name "Mark"` |
++| `mark = "../m.svg"` | `icon "../m.svg" must be a relative path inside the plugin` |
++| `mark = "m.png"` | `icon "mark": "m.png" is not an .svg file` |
++
++An icon file that cannot be drawn (missing, outside the package, larger than
++32 KiB, not UTF-8, no `viewBox` on the root, or an SVG that does not parse)
++is not a manifest error: Tern's log names it (`unusable plugin icon`), what
++names it draws `puzzle`, and the rest of the plugin loads.
++
+ ### `host`, `window`
+ 
+ At least one entry must be present, unless the plugin ships `syntaxes`. `service`
+@@ -317,7 +354,7 @@ the palette, "Open with" menus and route decisions see on every replica.
+ | --- | --- | --- | --- | --- |
+ | `id` | string | yes | | `^[a-z][a-z0-9-]{0,31}$`, unique among this plugin's blocks |
+ | `title` | string | yes | | Palette row "New *title* block", "Open with *title*", and the pane title until the block's `title` handler returns one |
+-| `icon` | string | no | The plugin's icon | An icon name as for the top-level `icon`; unknown becomes `puzzle` (not the plugin's icon) |
++| `icon` | string | no | The plugin's icon | An icon name as for the top-level `icon` (the package's own first); unknown becomes `puzzle` (not the plugin's icon) |
+ | `files` | array of strings | no | `[]` | File-name globs; a matching file offers "Open With › *title*" |
+ | `palette` | boolean | no | `true` | Whether the palette offers "New *title* block" |
+ | `fullscreen` | boolean | no | `false` | Whether the block has its tab to itself |
+@@ -425,7 +462,7 @@ Syntax and type errors carry the TOML parser's message without a location:
+ | `id = 5` | ``invalid type: integer `5`, expected a string`` |
+ | `palette = "no"` | `invalid type: string "no", expected a boolean` |
+ | `version` missing | ``missing field `version` `` |
+-| `color = "red"` | ``unknown field `color`, expected one of `schema`, `id`, `name`, `version`, `description`, `icon`, `host`, `window`, `styles`, `blocks`, `lenses`, `locales`, `default_locale`, `l10n` `` |
++| `color = "red"` | ``unknown field `color`, expected one of `schema`, `id`, `name`, `version`, `description`, `icon`, `icons`, `host`, `window`, `styles`, `blocks`, `lenses`, `locales`, `default_locale`, `l10n` `` |
+ 
+ ## File and folder rules
+ 
+diff --git a/lib/icons-build/src/lib.rs b/lib/icons-build/src/lib.rs
+index 510d037fae..1f2b717fd4 100644
+--- a/lib/icons-build/src/lib.rs
++++ b/lib/icons-build/src/lib.rs
+@@ -43,8 +43,31 @@ struct Read {
+ 	source: String,
+ 	/// The `viewBox` width and height.
+ 	size:   Size,
+-	/// The `IconStyle` variant.
+-	style:  &'static str,
++	/// How it paints.
++	style:  Style,
++}
++
++/// How an icon paints: `stencil_icons::IconStyle`'s variants, for the
++/// build script and for SVG read at run time alike.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Style {
++	/// A root `stroke` attribute.
++	Stroke,
++	/// `currentColor` alone.
++	Fill,
++	/// `currentColor` beside colors of its own.
++	Mixed,
++	/// Colors of its own only.
++	Color,
++}
++
++/// What [`inspect`] reads from one SVG.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct Inspected {
++	/// The `viewBox` width and height.
++	pub size:  Size,
++	/// How it paints.
++	pub style: Style,
+ }
+ 
+ /// Writes `$OUT_DIR/<enum_name>.rs`: `pub enum <enum_name>` with one variant
+@@ -209,7 +232,7 @@ fn data(s: &mut String, enum_name: &str, own: &[Entry]) {
+ 			s,
+ 			"\t::stencil_icons::IconData {{\n\t\tname:   {:?},\n\t\tsource: {source:?},\n\t\tsize:   \
+ 			 ::stencil_icons::Size::new({w:?}, {h:?}),\n\t\tstyle:  \
+-			 ::stencil_icons::IconStyle::{style},\n\t}},",
++			 ::stencil_icons::IconStyle::{style:?},\n\t}},",
+ 			e.name
+ 		);
+ 	}
+@@ -287,74 +310,111 @@ fn entry(path: PathBuf) -> Entry {
+ /// Reads and checks one icon file.
+ fn read(path: &Path) -> Read {
+ 	let source = fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+-	let root = source
+-		.find("<svg")
+-		.and_then(|start| {
+-			source[start..]
+-				.find('>')
+-				.map(|end| &source[start..start + end])
+-		})
+-		.unwrap_or_else(|| panic!("{}: no <svg> root", path.display()));
+-	let view_box = attr(root, "viewBox")
+-		.unwrap_or_else(|| panic!("{}: the root needs a viewBox", path.display()));
+-	let numbers: Vec<f32> = view_box
+-		.split([' ', ','])
++	let Inspected { size, style } =
++		inspect(&source).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
++	Read { source, size, style }
++}
++
++/// The `viewBox` size and paint style of a standalone SVG, by the rules the
++/// generated sets follow.
++///
++/// # Errors
++/// Not XML, no `<svg>` root, no `viewBox` on it, or a `viewBox` that is not
++/// four numbers with a positive width and height.
++pub fn inspect(source: &str) -> Result<Inspected, String> {
++	let options = stencil_xml::ParsingOptions { allow_dtd: true, ..Default::default() };
++	let doc = stencil_xml::Document::parse_with_options(source, options)
++		.map_err(|e| format!("not XML: {e}"))?;
++	let root = doc.root_element();
++	if !root.has_tag_name("svg") {
++		return Err("no <svg> root".to_owned());
++	}
++	let view_box = root
++		.attribute("viewBox")
++		.ok_or("the root needs a viewBox")?;
++	let numbers = view_box
++		.split(|c: char| c.is_ascii_whitespace() || c == ',')
+ 		.filter(|s| !s.is_empty())
+-		.map(|n| {
+-			n.parse()
+-				.unwrap_or_else(|_| panic!("{}: bad viewBox {view_box:?}", path.display()))
+-		})
+-		.collect();
++		.map(str::parse)
++		.collect::<Result<Vec<f32>, _>>()
++		.map_err(|_| format!("bad viewBox {view_box:?}"))?;
+ 	let [_, _, w, h] = numbers[..] else {
+-		panic!("{}: viewBox needs four numbers, got {view_box:?}", path.display());
++		return Err(format!("viewBox needs four numbers, got {view_box:?}"));
+ 	};
+-	let style = if attr(root, "stroke").is_some() {
+-		"Stroke"
+-	} else if !source.contains("currentColor") {
+-		"Color"
+-	} else if own_paint(&source) {
+-		"Mixed"
++	if !(w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0) {
++		return Err(format!("viewBox needs a positive width and height, got {view_box:?}"));
++	}
++	let paint = Paint::of(&doc);
++	let style = if root.attribute("stroke").is_some() {
++		Style::Stroke
++	} else if !paint.current {
++		Style::Color
++	} else if paint.own {
++		Style::Mixed
+ 	} else {
+-		"Fill"
++		Style::Fill
+ 	};
+-	Read { source, size: Size { w, h }, style }
++	Ok(Inspected { size: Size { w, h }, style })
+ }
+ 
+-/// Whether `source` paints a color of its own: a `fill`, `stroke`,
+-/// `stop-color` or `flood-color` attribute or declaration other than
+-/// `currentColor`, `none`, `inherit` or `transparent`.
+-fn own_paint(source: &str) -> bool {
+-	const PAINTS: [&str; 4] = ["fill", "stroke", "stop-color", "flood-color"];
+-	const NEUTRAL: [&str; 4] = ["currentColor", "none", "inherit", "transparent"];
+-	PAINTS.iter().any(|name| {
+-		source.match_indices(name).any(|(at, _)| {
+-			let starts = source[..at]
+-				.chars()
+-				.next_back()
+-				.is_some_and(|c| c.is_whitespace() || matches!(c, ';' | '"' | '{'));
+-			let rest = source[at + name.len()..].trim_start();
+-			let value = if let Some(v) = rest.strip_prefix("=\"") {
+-				v.split('"').next()
+-			} else if let Some(v) = rest.strip_prefix(':') {
+-				v.split([';', '"', '}']).next()
+-			} else {
+-				None
+-			};
+-			starts && value.is_some_and(|v| !NEUTRAL.iter().any(|n| v.trim().eq_ignore_ascii_case(n)))
+-		})
+-	})
++/// The paint an SVG's `fill`, `stroke`, `stop-color` and `flood-color`
++/// attributes and declarations (`style` attributes and `<style>` sheets)
++/// name.
++#[derive(Default)]
++struct Paint {
++	/// Some are `currentColor`.
++	current: bool,
++	/// Some are a color of the file's own: not `currentColor`, `none`,
++	/// `inherit` or `transparent`.
++	own:     bool,
+ }
+ 
+-/// The value of attribute `name` in a start tag.
+-fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+-	let key = format!(" {name}=\"");
+-	let start = tag.find(&key)? + key.len();
+-	tag[start..].find('"').map(|end| &tag[start..start + end])
++impl Paint {
++	fn of(doc: &stencil_xml::Document<'_>) -> Self {
++		let mut paint = Self::default();
++		for node in doc.descendants().filter(stencil_xml::Node::is_element) {
++			for attr in node.attributes() {
++				match attr.name() {
++					"style" => paint.declarations(attr.value()),
++					name => paint.see(name, attr.value()),
++				}
++			}
++			if node.has_tag_name("style") {
++				for text in node.children().filter_map(|child| child.text()) {
++					paint.declarations(text);
++				}
++			}
++		}
++		paint
++	}
++
++	/// The `name: value` declarations of CSS text `css`.
++	fn declarations(&mut self, css: &str) {
++		for declaration in css.split([';', '{', '}']) {
++			if let Some((name, value)) = declaration.split_once(':') {
++				self.see(name.trim(), value);
++			}
++		}
++	}
++
++	fn see(&mut self, name: &str, value: &str) {
++		const PAINTS: [&str; 4] = ["fill", "stroke", "stop-color", "flood-color"];
++		const NEUTRAL: [&str; 3] = ["none", "inherit", "transparent"];
++		if !PAINTS.contains(&name) {
++			return;
++		}
++		let value = value.trim();
++		if value.eq_ignore_ascii_case("currentColor") {
++			self.current = true;
++		} else if !NEUTRAL.iter().any(|n| value.eq_ignore_ascii_case(n)) {
++			self.own = true;
++		}
++	}
+ }
+ 
+ #[cfg(test)]
+ mod tests {
+-	use super::{attr, data, entry, own_paint};
++	use super::{Style, data, entry, inspect};
+ 
+ 	#[test]
+ 	fn generated_data_embeds_svg_text_not_the_build_input_path() {
+@@ -378,10 +438,58 @@ mod tests {
+ 		entry("svg/Chev_R.svg".into());
+ 	}
+ 
++	fn style(svg: &str) -> Style {
++		inspect(svg).unwrap_or_else(|e| panic!("{svg}: {e}")).style
++	}
++
+ 	#[test]
+ 	fn paint_of_its_own_beside_current_color_is_mixed() {
+-		assert!(own_paint(r##"<svg><path fill="currentColor"/><path fill="#c70007"/></svg>"##));
+-		assert!(!own_paint(r#"<svg><path fill="currentColor"/><path fill="none"/></svg>"#));
+-		assert_eq!(attr(r#"<svg viewBox="0 0 16 16" stroke="x""#, "viewBox"), Some("0 0 16 16"));
++		let v = r#"<svg viewBox="0 0 16 16">"#;
++		assert_eq!(
++			style(&format!(r##"{v}<path fill="currentColor"/><path fill="#c70007"/></svg>"##)),
++			Style::Mixed
++		);
++		assert_eq!(
++			style(&format!(r#"{v}<path fill="currentColor"/><path fill="none"/></svg>"#)),
++			Style::Fill
++		);
++		assert_eq!(
++			style(&format!(
++				"{v}<style>.a {{ fill: currentColor }} .b {{ stop-color: #fff }}</style></svg>"
++			)),
++			Style::Mixed
++		);
++		assert_eq!(style(&format!(r#"{v}<path style="fill:#e0249a"/></svg>"#)), Style::Color);
++	}
++
++	#[test]
++	fn any_well_formed_root_reads() {
++		let color = inspect(
++			"<?xml version='1.0'?>\n<!-- <svg viewBox='nope'> -->\n<svg \
++			 xmlns='http://www.w3.org/2000/svg' viewBox = '0\t0\n16,16'><rect width='16' \
++			 height='16' fill='#e0559b'/></svg>",
++		)
++		.unwrap();
++		assert_eq!((color.style, color.size.w, color.size.h), (Style::Color, 16.0, 16.0));
++		assert_eq!(
++			style("<svg\n  viewBox='0 0 24 24'\n  stroke = \"currentColor\"><path d='M1 1'/></svg>"),
++			Style::Stroke
++		);
++		assert!(
++			inspect(r#"<svg viewBox="0 0 0 16"/>"#)
++				.unwrap_err()
++				.contains("positive")
++		);
++		assert!(
++			inspect(r#"<svg viewBox="0 0 16"/>"#)
++				.unwrap_err()
++				.contains("four numbers")
++		);
++		assert_eq!(inspect("<path/>").unwrap_err(), "no <svg> root");
++		assert!(
++			inspect("<svg viewBox='0 0 1 1'>")
++				.unwrap_err()
++				.starts_with("not XML")
++		);
+ 	}
+ }
+diff --git a/lib/icons/src/lib.rs b/lib/icons/src/lib.rs
+index 7b9edbe69e..05c59b9891 100644
+--- a/lib/icons/src/lib.rs
++++ b/lib/icons/src/lib.rs
+@@ -126,6 +126,59 @@ impl AnyIcon {
+ 	pub fn svg(self) -> Option<Svg> {
+ 		paint::parsed(self).map(|icon| icon.svg.clone())
+ 	}
++
++	/// An icon from a standalone SVG read at run time, named `name`: its root
++	/// read as the build script reads `svg/` files, its drawing parsed on
++	/// first draw like any icon's (see [`check_svg`] for the full check).
++	/// Its data lives for the rest of the process, so callers keep one per
++	/// distinct file.
++	///
++	/// # Errors
++	/// Not XML, no `<svg>` root, or no usable `viewBox`.
++	pub fn leak(name: String, source: String) -> Result<Self, String> {
++		let (size, style) = inspect(&source)?;
++		Ok(Self(Box::leak(Box::new(IconData {
++			name: name.leak(),
++			source: source.leak(),
++			size,
++			style,
++		}))))
++	}
++}
++
++/// Checks a standalone SVG read at run time by the rules the build script
++/// applies to `svg/` files: a root `viewBox` with a positive size, and a
++/// document that parses.
++///
++/// # Errors
++/// Why the SVG cannot be an icon.
++pub fn check_svg(source: &str) -> Result<(), String> {
++	read(source).map(drop)
++}
++
++/// Drops the parsed drawing of `icon`, one [`AnyIcon::leak`] made that
++/// nothing draws now; a later draw parses it again.
++pub fn forget(icon: AnyIcon) {
++	paint::forget(icon);
++}
++
++/// The size and paint style of a standalone SVG that parses.
++fn read(source: &str) -> Result<(Size, IconStyle), String> {
++	let (size, style) = inspect(source)?;
++	paint::parse(source.as_bytes(), style).ok_or("the SVG does not parse")?;
++	Ok((size, style))
++}
++
++/// The size and paint style a standalone SVG's root and paint give it.
++fn inspect(source: &str) -> Result<(Size, IconStyle), String> {
++	let stencil_icons_build::Inspected { size, style } = stencil_icons_build::inspect(source)?;
++	let style = match style {
++		stencil_icons_build::Style::Stroke => IconStyle::Stroke,
++		stencil_icons_build::Style::Fill => IconStyle::Fill,
++		stencil_icons_build::Style::Mixed => IconStyle::Mixed,
++		stencil_icons_build::Style::Color => IconStyle::Color,
++	};
++	Ok((size, style))
+ }
+ 
+ impl IconSet for AnyIcon {
+@@ -205,3 +258,20 @@ impl Icon {
+ 		AnyIcon(&ICON_DATA[self as usize])
+ 	}
+ }
++
++#[cfg(test)]
++mod tests {
++	use super::{AnyIcon, IconSet, IconStyle, check_svg};
++
++	#[test]
++	fn svg_read_at_run_time_draws_as_its_root_says() {
++		let icon = AnyIcon::leak(
++			"mark".into(),
++			"<svg viewBox='0 0 16 16' stroke='currentColor'><path d='M2 2L14 14'/></svg>".into(),
++		)
++		.unwrap();
++		assert_eq!(icon.style(), IconStyle::Stroke);
++		assert!(icon.svg().is_some());
++		assert!(check_svg("<svg viewBox='0 0 16 16'><path d=").is_err());
++	}
++}
+diff --git a/lib/icons/src/nerd.rs b/lib/icons/src/nerd.rs
+deleted file mode 100644
+index 5b1e0c2d44..0000000000
+--- a/lib/icons/src/nerd.rs
++++ /dev/null
+@@ -1,73 +0,0 @@
+-//! Nerd Font glyphs by name: the icon names packages could use before
+-//! they shipped their own SVGs, mapped to the codepoints Tern's terminal
+-//! font draws.
+-
+-use std::collections::BTreeMap;
+-
+-use crate::Icon;
+-
+-/// A Nerd Font glyph a package named.
+-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+-pub struct Glyph {
+-	/// Its name, as packages wrote it.
+-	pub name: &'static str,
+-	/// Its codepoint in the Nerd Font private use area.
+-	pub code: char,
+-}
+-
+-/// Every glyph a package may name, sorted by name.
+-pub const GLYPHS: &[Glyph] = &[
+-	Glyph { name: "bell", code: '\u{f0f3}' },
+-	Glyph { name: "bolt", code: '\u{f0e7}' },
+-	Glyph { name: "book", code: '\u{f02d}' },
+-	Glyph { name: "bug", code: '\u{f188}' },
+-	Glyph { name: "clock", code: '\u{f017}' },
+-	Glyph { name: "cloud", code: '\u{f0c2}' },
+-	Glyph { name: "code", code: '\u{f121}' },
+-	Glyph { name: "cog", code: '\u{f013}' },
+-	Glyph { name: "database", code: '\u{f1c0}' },
+-	Glyph { name: "eye", code: '\u{f06e}' },
+-	Glyph { name: "file", code: '\u{f15b}' },
+-	Glyph { name: "flag", code: '\u{f024}' },
+-	Glyph { name: "folder", code: '\u{f07b}' },
+-	Glyph { name: "gift", code: '\u{f06b}' },
+-	Glyph { name: "globe", code: '\u{f0ac}' },
+-	Glyph { name: "heart", code: '\u{f004}' },
+-	Glyph { name: "home", code: '\u{f015}' },
+-	Glyph { name: "key", code: '\u{f084}' },
+-	Glyph { name: "lock", code: '\u{f023}' },
+-	Glyph { name: "music", code: '\u{f001}' },
+-	Glyph { name: "pin", code: '\u{f08d}' },
+-	Glyph { name: "puzzle", code: '\u{f12e}' },
+-	Glyph { name: "rocket", code: '\u{f135}' },
+-	Glyph { name: "search", code: '\u{f002}' },
+-	Glyph { name: "star", code: '\u{f005}' },
+-	Glyph { name: "terminal", code: '\u{f120}' },
+-	Glyph { name: "user", code: '\u{f007}' },
+-	Glyph { name: "wave", code: '\u{f6f0}' },
+-];
+-
+-/// The glyph named `name`, if there is one.
+-pub fn glyph(name: &str) -> Option<Glyph> {
+-	GLYPHS
+-		.binary_search_by(|g| g.name.cmp(name))
+-		.ok()
+-		.map(|i| GLYPHS[i])
+-}
+-
+-/// The framework icon drawn in place of a Nerd Font glyph, for hosts
+-/// without the font.
+-pub fn fallback(name: &str) -> Icon {
+-	match name {
+-		"bell" => Icon::Bell,
+-		"cog" => Icon::Settings,
+-		"folder" => Icon::Folder,
+-		"terminal" => Icon::Terminal,
+-		_ => Icon::Puzzle,
+-	}
+-}
+-
+-/// Glyphs by name, for the catalog's validation.
+-pub fn by_name() -> BTreeMap<&'static str, char> {
+-	GLYPHS.iter().map(|g| (g.name, g.code)).collect()
+-}
+diff --git a/tools/icons/check.sh b/tools/icons/check.sh
+old mode 100644
+new mode 100755

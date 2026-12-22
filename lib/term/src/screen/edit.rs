@@ -512,6 +512,7 @@ impl Screen {
 	/// their shell-integration marks.
 	pub(super) fn erase_rows(&mut self, from: usize, to: usize) {
 		let to = to.min(self.rows);
+		self.clip_covered_blocks_at(from);
 		self.clear_multicells_intersecting(from..to, 0..self.cols, true);
 		for row in from..to {
 			self.clear_selection_on_line(row);

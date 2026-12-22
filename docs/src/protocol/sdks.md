@@ -1,8 +1,8 @@
 # SDKs
 
 Four libraries speak TSP for you, in Rust, Python, Go and TypeScript. They
-live in the [stencil-hq/tern-sdk](https://github.com/stencil-hq/tern-sdk)
-repository and agree byte for byte on the wire.
+live in the [`sdk/`](https://github.com/stencil-hq/tern/tree/main/sdk) folder
+of the stencil-hq/tern repository and agree byte for byte on the wire.
 
 Every SDK builds every kind with typed props: [`button`](../elements/input.md#button),
 [`stats`](../elements/data.md#stats), selectable [`table`](../elements/data.md#table)s with
@@ -13,10 +13,10 @@ looks like Tern's own without a stylesheet.
 
 | Language | Package | Builders |
 | --- | --- | --- |
-| Rust | crate `tern-sdk` ([`rust/`](https://github.com/stencil-hq/tern-sdk/tree/main/rust)) | `ui::card().head("…").child(…)`, handlers as your message type |
-| Python | `tern-sdk`, `import tern_sdk` ([`python/`](https://github.com/stencil-hq/tern-sdk/tree/main/python)) | `ui.card(…, head="…")`, handlers as callables |
-| Go | `github.com/stencil-hq/tern-sdk/go/tern` ([`go/tern/`](https://github.com/stencil-hq/tern-sdk/tree/main/go/tern)) | `ui.Card{Head: ui.T("…")}`, handlers as funcs |
-| TypeScript | `@stencil-hq/tern` ([`typescript/`](https://github.com/stencil-hq/tern-sdk/tree/main/typescript)) | TSX: `<card head="…">`, handlers as props |
+| Rust | crate `tern-sdk` ([`rust/`](https://github.com/stencil-hq/tern/tree/main/sdk/rust)) | `ui::card().head("…").child(…)`, handlers as your message type |
+| Python | `tern-sdk`, `import tern_sdk` ([`python/`](https://github.com/stencil-hq/tern/tree/main/sdk/python)) | `ui.card(…, head="…")`, handlers as callables |
+| Go | `github.com/stencil-hq/tern/sdk/go/tern` ([`go/tern/`](https://github.com/stencil-hq/tern/tree/main/sdk/go/tern)) | `ui.Card{Head: ui.T("…")}`, handlers as funcs |
+| TypeScript | `@stencil-hq/tern` ([`typescript/`](https://github.com/stencil-hq/tern/tree/main/sdk/typescript)) | TSX: `<card head="…">`, handlers as props |
 
 The same card, kept in the scrollback in Tern and printed as plain text
 anywhere else:

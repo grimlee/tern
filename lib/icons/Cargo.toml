@@ -11,6 +11,7 @@ links = "stencil-icons"
 
 [dependencies]
 parking_lot.workspace = true
+stencil-icons-build.workspace = true
 stencil-cache.workspace = true
 stencil-color.workspace = true
 stencil-hash.workspace = true

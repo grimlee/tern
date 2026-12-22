@@ -228,9 +228,11 @@ type Close = unsafe extern "system" fn(HPCON);
 
 /// The pseudoconsole calls of the `ConPTY` in use.
 struct Api {
-	create: Create,
-	resize: Resize,
-	close:  Close,
+	create:  Create,
+	resize:  Resize,
+	close:   Close,
+	#[cfg(test)]
+	shipped: bool,
 }
 
 /// The `ConPTY` in use: that of a `conpty.dll` that loads by name and has
@@ -238,16 +240,24 @@ struct Api {
 /// `conpty.dll` never stands in for it).
 static API: LazyLock<Option<Api>> = LazyLock::new(|| {
 	// SAFETY: kernel32 is loaded in every process.
-	let system = api(unsafe { GetModuleHandleW(w!("kernel32.dll")) })?;
+	let system = api(unsafe { GetModuleHandleW(w!("kernel32.dll")) }, false)?;
 	// SAFETY: a library load by name, the executable's folder searched
 	// first; the module stays loaded for the process (it is never freed).
 	let shipped = unsafe { LoadLibraryW(w!("conpty.dll")) };
-	Some(api(shipped).unwrap_or(system))
+	Some(api(shipped, true).unwrap_or(system))
 });
+
+/// Whether the process loaded a shipped `conpty.dll` (which passes OSC 133
+/// and TSP APC through) rather than falling back to Windows' inbox `conhost`.
+#[cfg(test)]
+pub(crate) fn uses_shipped_conpty() -> bool {
+	API.as_ref().is_some_and(|a| a.shipped)
+}
 
 /// The pseudoconsole calls `module` exports; `None` when it is not loaded
 /// or lacks one.
-fn api(module: HMODULE) -> Option<Api> {
+fn api(module: HMODULE, shipped: bool) -> Option<Api> {
+	let _ = shipped;
 	if module.is_null() {
 		return None;
 	}
@@ -261,9 +271,12 @@ fn api(module: HMODULE) -> Option<Api> {
 			resize: std::mem::transmute::<unsafe extern "system" fn() -> isize, Resize>(
 				GetProcAddress(module, s!("ResizePseudoConsole"))?,
 			),
-			close:  std::mem::transmute::<unsafe extern "system" fn() -> isize, Close>(
-				GetProcAddress(module, s!("ClosePseudoConsole"))?,
-			),
+			close: std::mem::transmute::<unsafe extern "system" fn() -> isize, Close>(GetProcAddress(
+				module,
+				s!("ClosePseudoConsole"),
+			)?),
+			#[cfg(test)]
+			shipped,
 		})
 	}
 }
@@ -425,38 +438,83 @@ fn variable<'a>(env: &'a [(OsString, OsString)], name: &str) -> Option<&'a OsStr
 		.map(|(_, value)| value.as_os_str())
 }
 
-/// The file `program` names: in each directory of `env`'s `PATH` in turn,
-/// `program` there when it exists, else `program` there with each of
-/// `PATHEXT`'s extensions (`.EXE` without one) in place of its own;
-/// `program` as given when no directory has it, which Windows then looks
-/// for in this process's directory.
+/// The file `program` names: if `program` includes a directory or drive,
+/// resolve it directly without walking `PATH`; otherwise search each directory
+/// of `env`'s `PATH` in turn, preferring a regular file with a `PATHEXT`
+/// extension (`.EXE` without one) over an extensionless file, and skipping
+/// directories. Falls back to `program` as given when nothing matches.
 fn resolve(program: &str, env: &[(OsString, OsString)]) -> PathBuf {
+	let extensions = pathext_entries(env);
+	if program.contains(['/', '\\']) || Path::new(program).is_absolute() {
+		let (preferred, fallback) = resolve_candidate(Path::new(program), &extensions);
+		return preferred
+			.or(fallback)
+			.unwrap_or_else(|| PathBuf::from(program));
+	}
 	let Some(path) = variable(env, "PATH") else {
 		return PathBuf::from(program);
 	};
-	let extensions = variable(env, "PATHEXT").unwrap_or_else(|| OsStr::new(".EXE"));
+	let mut fallback = None;
 	for dir in std::env::split_paths(path) {
-		let file = dir.join(program);
-		if file.exists() {
-			return file;
+		let (preferred, bare) = resolve_candidate(&dir.join(program), &extensions);
+		if let Some(found) = preferred {
+			return found;
 		}
-		for extension in std::env::split_paths(extensions) {
-			// An entry without its leading `.` (an empty one: `;;`, a
-			// trailing `;`) or not in UTF-8 names no extension.
-			let Some(extension) = extension.to_str().and_then(|ext| ext.strip_prefix('.')) else {
-				continue;
-			};
-			// `Path::with_extension` panics on a path separator.
-			if extension.contains(['/', '\\']) {
-				continue;
-			}
-			let file = file.with_extension(extension);
-			if file.exists() {
-				return file;
-			}
+		if fallback.is_none() {
+			fallback = bare;
 		}
 	}
-	PathBuf::from(program)
+	fallback.unwrap_or_else(|| PathBuf::from(program))
+}
+
+/// Valid extensions from `PATHEXT` (default `.EXE`), without leading dots.
+/// Empty entries (`;;`, trailing `;`), non-UTF-8 entries, and entries with path
+/// separators are skipped.
+fn pathext_entries(env: &[(OsString, OsString)]) -> Vec<String> {
+	let extensions = variable(env, "PATHEXT").unwrap_or_else(|| OsStr::new(".EXE"));
+	std::env::split_paths(extensions)
+		.filter_map(|entry| {
+			let ext = entry.to_str()?.strip_prefix('.')?;
+			(!ext.is_empty() && !ext.contains(['/', '\\'])).then(|| ext.to_owned())
+		})
+		.collect()
+}
+
+/// Appends `.{ext}` to `base` without replacing any existing dot-suffix on the
+/// program name (e.g. `python3.12` -> `python3.12.EXE`).
+fn append_extension(base: &Path, ext: &str) -> PathBuf {
+	let mut out = base.as_os_str().to_os_string();
+	out.push(".");
+	out.push(ext);
+	PathBuf::from(out)
+}
+
+/// Whether `path` already carries an extension listed in `extensions` (ASCII
+/// case-insensitive).
+fn has_pathext(path: &Path, extensions: &[String]) -> bool {
+	let Some(ext) = path.extension().and_then(OsStr::to_str) else {
+		return false;
+	};
+	extensions
+		.iter()
+		.any(|candidate| ext.eq_ignore_ascii_case(candidate))
+}
+
+/// Resolves `base` inside one candidate directory (or as an explicit path):
+/// `(preferred, fallback)`, where `preferred` is an exact `PATHEXT` file or
+/// `base.<ext>` for the first matching extension, and `fallback` is a regular
+/// file at `base` without a `PATHEXT` extension. Directories never match.
+fn resolve_candidate(base: &Path, extensions: &[String]) -> (Option<PathBuf>, Option<PathBuf>) {
+	if has_pathext(base, extensions) && base.is_file() {
+		return (Some(base.to_path_buf()), None);
+	}
+	for extension in extensions {
+		let candidate = append_extension(base, extension);
+		if candidate.is_file() {
+			return (Some(candidate), None);
+		}
+	}
+	(None, base.is_file().then(|| base.to_path_buf()))
 }
 
 /// `text` in UTF-16 with a terminating NUL.
@@ -532,7 +590,7 @@ fn push_word(line: &mut Vec<u16>, word: &OsStr) {
 ///
 /// # Errors
 /// When a name or value holds a NUL.
-fn environment_block(env: &[(OsString, OsString)]) -> Result<Vec<u16>, String> {
+pub(super) fn environment_block(env: &[(OsString, OsString)]) -> Result<Vec<u16>, String> {
 	let vars: BTreeMap<OsString, (&OsStr, &OsStr)> = env
 		.iter()
 		.map(|(name, value)| (fold(name), (name.as_os_str(), value.as_os_str())))
@@ -569,25 +627,115 @@ pub(super) fn fold(name: &OsStr) -> OsString {
 
 #[cfg(test)]
 mod tests {
+	use std::sync::atomic::{AtomicU64, Ordering};
+
 	use super::*;
+
+	struct TempDir(PathBuf);
+
+	impl TempDir {
+		fn new(label: &str) -> Self {
+			static NEXT: AtomicU64 = AtomicU64::new(0);
+			let id = NEXT.fetch_add(1, Ordering::Relaxed);
+			let dir =
+				std::env::temp_dir().join(format!("stencil-{label}-{}-{id}", std::process::id()));
+			let _ = std::fs::remove_dir_all(&dir);
+			std::fs::create_dir_all(&dir).unwrap();
+			Self(dir)
+		}
+
+		fn path(&self) -> &Path {
+			&self.0
+		}
+	}
+
+	impl Drop for TempDir {
+		fn drop(&mut self) {
+			let _ = std::fs::remove_dir_all(&self.0);
+		}
+	}
+
+	fn env_with(paths: &[&Path], pathext: &str) -> Vec<(OsString, OsString)> {
+		let joined = std::env::join_paths(paths).unwrap();
+		vec![(OsString::from("PATH"), joined), (OsString::from("PATHEXT"), OsString::from(pathext))]
+	}
 
 	#[test]
 	fn resolve_skips_empty_pathext_entries() {
-		let dir = std::env::temp_dir().join(format!("stencil-pathext-{}", std::process::id()));
-		std::fs::create_dir_all(&dir).unwrap();
-		let shell = dir.join("shell.EXE");
+		let dir = TempDir::new("pathext");
+		let shell = dir.path().join("shell.EXE");
 		std::fs::write(&shell, b"").unwrap();
 		// An empty entry (`;;`, a trailing `;`, an empty `PATHEXT`) names
 		// no extension instead of slicing its `.` off.
-		let env = |pathext: &str| {
-			[
-				(OsString::from("PATH"), dir.clone().into_os_string()),
-				(OsString::from("PATHEXT"), OsString::from(pathext)),
-			]
-		};
+		let env = |pathext: &str| env_with(&[dir.path()], pathext);
 		assert_eq!(resolve("shell", &env(";.EXE;")), shell);
 		assert_eq!(resolve("shell", &env("")), PathBuf::from("shell"));
 		assert_eq!(resolve("shell", &env(";")), PathBuf::from("shell"));
-		std::fs::remove_dir_all(&dir).unwrap();
+	}
+
+	#[test]
+	fn resolve_skips_same_named_directory() {
+		let dir1 = TempDir::new("dir1");
+		let dir2 = TempDir::new("dir2");
+		std::fs::create_dir_all(dir1.path().join("git")).unwrap();
+		let git_exe = dir2.path().join("git.EXE");
+		std::fs::write(&git_exe, b"").unwrap();
+		let env = env_with(&[dir1.path(), dir2.path()], ".EXE");
+		assert_eq!(resolve("git", &env), git_exe);
+	}
+
+	#[test]
+	fn resolve_appends_pathext_to_dotted_program_names() {
+		let dir = TempDir::new("dotted");
+		let wrong = dir.path().join("python3.EXE");
+		let expected = dir.path().join("python3.12.EXE");
+		std::fs::write(&wrong, b"").unwrap();
+		std::fs::write(&expected, b"").unwrap();
+		let env = env_with(&[dir.path()], ".EXE");
+		assert_eq!(resolve("python3.12", &env), expected);
+
+		// An explicit PATHEXT suffix resolves directly instead of appending
+		// another.
+		let explicit_ext = dir.path().join("python3.12.exe");
+		assert_eq!(resolve("python3.12.exe", &env), explicit_ext);
+	}
+
+	#[test]
+	fn resolve_prefers_pathext_over_extensionless_shims() {
+		let dir1 = TempDir::new("shim1");
+		let dir2 = TempDir::new("shim2");
+		let shim = dir1.path().join("npm");
+		let cmd = dir1.path().join("npm.cmd");
+		std::fs::write(&shim, b"#!/bin/sh\n").unwrap();
+		std::fs::write(&cmd, b"@echo off\n").unwrap();
+		let env = env_with(&[dir1.path()], ".EXE;.cmd");
+		assert_eq!(resolve("npm", &env), cmd);
+
+		// A POSIX shim in an earlier directory yields to a PATHEXT match later on
+		// PATH.
+		let tool_shim = dir1.path().join("tool");
+		let tool_exe = dir2.path().join("tool.EXE");
+		std::fs::write(&tool_shim, b"#!/bin/sh\n").unwrap();
+		std::fs::write(&tool_exe, b"").unwrap();
+		let env = env_with(&[dir1.path(), dir2.path()], ".EXE;.cmd");
+		assert_eq!(resolve("tool", &env), tool_exe);
+
+		// When only an extensionless file exists, it still serves as a fallback.
+		let bare = dir1.path().join("onlybare");
+		std::fs::write(&bare, b"").unwrap();
+		assert_eq!(resolve("onlybare", &env), bare);
+	}
+
+	#[test]
+	fn resolve_explicit_path_does_not_search_path() {
+		let dir_a = TempDir::new("explicit-a");
+		let dir_b = TempDir::new("explicit-b");
+		let expected = dir_a.path().join("python3.12.EXE");
+		let shadowed = dir_b.path().join("python3.12.EXE");
+		std::fs::write(&expected, b"").unwrap();
+		std::fs::write(&shadowed, b"").unwrap();
+		let env = env_with(&[dir_b.path()], ".EXE");
+		let explicit = dir_a.path().join("python3.12");
+		assert_eq!(resolve(explicit.to_str().unwrap(), &env), expected);
 	}
 }

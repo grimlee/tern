@@ -12,7 +12,7 @@ use std::{
 };
 
 use block2::RcBlock;
-use dispatch2::{DispatchQueue, DispatchRetained};
+use dispatch2::{DispatchQoS, DispatchQueue, DispatchQueueAttr, DispatchRetained};
 use objc2::{
 	AnyThread, DefinedClass, define_class, msg_send,
 	rc::Retained,
@@ -77,7 +77,9 @@ pub(super) fn open(deliver: Deliver) -> Result<AudioCapture, AudioError> {
 	}
 	let filter = content_filter()?;
 	let output = AudioOutput::new(deliver);
-	let queue = DispatchQueue::new("so.stencil.platform.audio", None);
+	let class =
+		DispatchQueueAttr::with_qos_class(DispatchQueueAttr::SERIAL, DispatchQoS::UserInteractive, 0);
+	let queue = DispatchQueue::new("so.stencil.platform.audio", Some(&class));
 	// SAFETY: macOS 13 provides the audio setters. The output conforms to
 	// both protocols, its ivars are thread-safe, and it outlives the stream.
 	let stream = unsafe {

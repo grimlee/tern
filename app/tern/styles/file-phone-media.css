@@ -11,185 +11,185 @@
 
 @scope (html.tn-phone) {
 	:scope {
-	.ed.touch {
-		/* the desktop's zoom menu, ⓘ, reset and navigation icons */
-		.ed-img-tools > :not(.ed-ph),
-		.ed-mdl-tools > :not(.ed-ph) {
-			display: none;
-		}
-		/* a picture's or model's pill leads with its own parts (ⓘ and the zoom
+		.ed.touch {
+			/* the desktop's zoom menu, ⓘ, reset and navigation icons */
+			.ed-img-tools > :not(.ed-ph),
+			.ed-mdl-tools > :not(.ed-ph) {
+				display: none;
+			}
+			/* a picture's or model's pill leads with its own parts (ⓘ and the zoom
 		   chip, ⌂), then the switch; Share or ⓘ close it at the end */
-		&:is([data-mode='image'], [data-mode='model']) > .ed-bar {
-			> .ed-tools {
-				order: -2;
+			&:is([data-mode='image'], [data-mode='model']) > .ed-bar {
+				> .ed-tools {
+					order: -2;
+				}
+				> .ed-modes {
+					order: -1;
+				}
 			}
-			> .ed-modes {
-				order: -1;
+			.ed-img-pill,
+			.ed-mdl-pill {
+				align-items: center;
+				gap: 4px;
 			}
-		}
-		.ed-img-pill,
-		.ed-mdl-pill {
-			align-items: center;
-			gap: 4px;
-		}
-		/* bare glyphs: ⓘ, ⌂, Share; a plate only under the finger */
-		.ed-img-info,
-		.ed-mdl-home,
-		.ed-ph-end > button.ed-ph-share,
-		.ed-ph-end > button.ed-ph-info {
-			display: inline-flex;
-			align-items: center;
-			justify-content: center;
-			width: 40px;
-			height: 40px;
-			margin-right: 0;
-			padding: 0;
-			border-radius: var(--ctl-r-touch);
-			color: var(--t2);
-			background-color: transparent;
-			transition: none;
-			&:active {
+			/* bare glyphs: ⓘ, ⌂, Share; a plate only under the finger */
+			.ed-img-info,
+			.ed-mdl-home,
+			.ed-ph-end > button.ed-ph-share,
+			.ed-ph-end > button.ed-ph-info {
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				width: 40px;
+				height: 40px;
+				margin-right: 0;
+				padding: 0;
+				border-radius: var(--ctl-r-touch);
+				color: var(--t2);
+				background-color: transparent;
+				transition: none;
+				&:active {
+					background-color: var(--fill-2);
+					transform: none;
+				}
+				&[hidden] {
+					display: none;
+				}
+				.ico {
+					width: 20px;
+					height: 20px;
+				}
+			}
+			/* the zoom chip: where the zoom is, a tap to the other level; a flat chip */
+			.ed-zchip {
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				gap: 6px;
+				height: 32px;
+				min-width: 76px;
+				padding: 0 12px;
+				border-radius: var(--ctl-r-touch);
+				font: 500 14px/1 var(--sans);
+				font-variant-numeric: tabular-nums;
+				color: var(--t1);
 				background-color: var(--fill-2);
-				transform: none;
+				transition: transform 0.3s var(--out);
+				&:active {
+					background-color: var(--fill-4);
+					transform: scale(0.97);
+					transition: transform 0.1s var(--out);
+				}
+				.ico {
+					width: 14px;
+					height: 14px;
+				}
 			}
-			&[hidden] {
-				display: none;
+			/* VRML's navigation: one flat chip, a tap to the next mode */
+			.ed-mdl-navchip {
+				display: inline-flex;
+				align-items: center;
+				height: 32px;
+				padding: 0 12px;
+				border-radius: var(--ctl-r-touch);
+				font: 500 14px/1 var(--sans);
+				color: var(--t1);
+				background-color: var(--fill-2);
+				transition: transform 0.3s var(--out);
+				&:active {
+					background-color: var(--fill-4);
+					transform: scale(0.97);
+					transition: transform 0.1s var(--out);
+				}
+				&[hidden] {
+					display: none;
+				}
 			}
-			.ico {
-				width: 20px;
-				height: 20px;
-			}
-		}
-		/* the zoom chip: where the zoom is, a tap to the other level; a flat chip */
-		.ed-zchip {
-			display: inline-flex;
-			align-items: center;
-			justify-content: center;
-			gap: 6px;
-			height: 32px;
-			min-width: 76px;
-			padding: 0 12px;
-			border-radius: var(--ctl-r-touch);
-			font: 500 14px/1 var(--sans);
-			font-variant-numeric: tabular-nums;
-			color: var(--t1);
-			background-color: var(--fill-2);
-			transition: transform 0.3s var(--out);
-			&:active {
-				background-color: var(--fill-4);
-				transform: scale(0.97);
-				transition: transform 0.1s var(--out);
-			}
-			.ico {
-				width: 14px;
-				height: 14px;
-			}
-		}
-		/* VRML's navigation: one flat chip, a tap to the next mode */
-		.ed-mdl-navchip {
-			display: inline-flex;
-			align-items: center;
-			height: 32px;
-			padding: 0 12px;
-			border-radius: var(--ctl-r-touch);
-			font: 500 14px/1 var(--sans);
-			color: var(--t1);
-			background-color: var(--fill-2);
-			transition: transform 0.3s var(--out);
-			&:active {
-				background-color: var(--fill-4);
-				transform: scale(0.97);
-				transition: transform 0.1s var(--out);
-			}
-			&[hidden] {
-				display: none;
-			}
-		}
-		/* the zoom HUD: the % over the picture for a second, on clear glass
+			/* the zoom HUD: the % over the picture for a second, on clear glass
 		   (media under it) dimmed so the bright figures read over a bright
 		   picture */
-		.ed-img-hud {
-			position: absolute;
-			z-index: 3;
-			top: 12px;
-			left: 50%;
-			translate: -50% 0;
-			padding: 7px 14px;
-			border-radius: 16px;
-			font: 600 14px/18px var(--sans);
-			font-variant-numeric: tabular-nums;
-			color: #fff;
-			color-scheme: dark;
-			background: rgb(0 0 0 / 35%);
-			backdrop-filter: glass(clear);
-			box-shadow: var(--pop-shadow);
-			pointer-events: none;
-			opacity: 0;
-			transition: opacity 0.3s var(--ease);
-			&.on {
-				opacity: 1;
-				transition-duration: 0.15s;
+			.ed-img-hud {
+				position: absolute;
+				z-index: 3;
+				top: 12px;
+				left: 50%;
+				translate: -50% 0;
+				padding: 7px 14px;
+				border-radius: 16px;
+				font: 600 14px/18px var(--sans);
+				font-variant-numeric: tabular-nums;
+				color: #fff;
+				color-scheme: dark;
+				background: rgb(0 0 0 / 35%);
+				backdrop-filter: glass(clear);
+				box-shadow: var(--pop-shadow);
+				pointer-events: none;
+				opacity: 0;
+				transition: opacity 0.3s var(--ease);
+				&.on {
+					opacity: 1;
+					transition-duration: 0.15s;
+				}
 			}
 		}
-	}
 
-	/* ---------- the ⓘ sheet */
-	.fo-info {
-		.ps-group .ps-row + .ps-row::before {
-			left: calc(var(--ps-card-in) + 16px);
-		}
-		.fo-stats {
-			display: grid;
-			grid-template-columns: repeat(4, minmax(0, 1fr));
-			gap: 8px;
-			margin: 4px 12px 0;
-		}
-		.fo-stat {
-			display: flex;
-			flex-direction: column;
-			gap: 4px;
-			min-width: 0;
-			padding: 12px 10px 10px 12px;
-			border-radius: 14px;
-			background: var(--fill-1);
-			box-shadow: inset 0 0 0 1px var(--l1);
-		}
-		.fo-stat-v {
-			overflow: hidden;
-			font: 500 16px/20px var(--sans);
-			font-variant-numeric: tabular-nums;
-			color: var(--t1);
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-		.fo-dims .fo-stat-v {
-			font-size: 13px;
-			letter-spacing: -0.02em;
-		}
-		.fo-stat-l {
-			font: 12px/16px var(--sans);
-			color: var(--t3);
-		}
-		.fo-count {
-			margin-left: 6px;
-			color: var(--t4);
-		}
-		.fo-mat {
-			gap: 12px;
-			& + .fo-mat::before {
-				left: 42px;
+		/* ---------- the ⓘ sheet */
+		.fo-info {
+			.ps-group .ps-row + .ps-row::before {
+				left: calc(var(--ps-card-in) + 16px);
+			}
+			.fo-stats {
+				display: grid;
+				grid-template-columns: repeat(4, minmax(0, 1fr));
+				gap: 8px;
+				margin: 4px 12px 0;
+			}
+			.fo-stat {
+				display: flex;
+				flex-direction: column;
+				gap: 4px;
+				min-width: 0;
+				padding: 12px 10px 10px 12px;
+				border-radius: 14px;
+				background: var(--fill-1);
+				box-shadow: inset 0 0 0 1px var(--l1);
+			}
+			.fo-stat-v {
+				overflow: hidden;
+				font: 500 16px/20px var(--sans);
+				font-variant-numeric: tabular-nums;
+				color: var(--t1);
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+			.fo-dims .fo-stat-v {
+				font-size: 13px;
+				letter-spacing: -0.02em;
+			}
+			.fo-stat-l {
+				font: 12px/16px var(--sans);
+				color: var(--t3);
+			}
+			.fo-count {
+				margin-left: 6px;
+				color: var(--t4);
+			}
+			.fo-mat {
+				gap: 12px;
+				& + .fo-mat::before {
+					left: 42px;
+				}
+			}
+			.fo-sw {
+				flex: none;
+				width: 14px;
+				height: 14px;
+				border-radius: 4px;
+				box-shadow: inset 0 0 0 1px rgb(255 255 255 / 12%);
+				&.none {
+					box-shadow: inset 0 0 0 1px var(--t4);
+				}
 			}
 		}
-		.fo-sw {
-			flex: none;
-			width: 14px;
-			height: 14px;
-			border-radius: 4px;
-			box-shadow: inset 0 0 0 1px rgb(255 255 255 / 12%);
-			&.none {
-				box-shadow: inset 0 0 0 1px var(--t4);
-			}
-		}
-	}
 	}
 }

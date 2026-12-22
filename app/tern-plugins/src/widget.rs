@@ -38,6 +38,12 @@ pub const CARD_MARKS_MAX: usize = 4;
 /// `label`.
 pub const CARD_ID_MAX: usize = 64;
 
+/// Most steps a card row's slider takes (`min` to `max`).
+pub const CARD_SLIDER_STEPS_MAX: usize = 1001;
+
+/// Most decimals a card slider's values carry.
+const CARD_SLIDER_DECIMALS_MAX: usize = 6;
+
 /// What a widget shows: its `render`'s result.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WidgetView {
@@ -68,8 +74,8 @@ pub struct WidgetView {
 }
 
 /// A row of a widget's hover card: a label, a text that may link, and
-/// buttons; a heading that starts a section, tabs, and a meter or a chart
-/// under its text.
+/// buttons; a heading that starts a section, tabs, and a meter, a chart or
+/// a slider under its text.
 ///
 /// `text` always crosses the wire (empty for a row of only a chart or
 /// tabs), so a window that predates the newer fields still reads the row.
@@ -82,7 +88,7 @@ pub struct CardRow {
 	/// Its label, before the text.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub label:   Option<String>,
-	/// Its text; empty for a row drawing only a chart or tabs.
+	/// Its text; empty for a row drawing only a chart, tabs or a slider.
 	#[serde(default)]
 	pub text:    String,
 	/// Where its text links: an http(s), `file:` or `tern-<plugin>:` URL.
@@ -108,6 +114,10 @@ pub struct CardRow {
 	/// A chart under its label and text.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub chart:   Option<CardChart>,
+	/// A slider under its label and text, whose release hands the value it
+	/// ended on to the plugin ([`WidgetAction::value`]).
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub slider:  Option<CardSlider>,
 }
 
 /// A button of a widget card's row.
@@ -190,16 +200,109 @@ impl ChartBar {
 	}
 }
 
-/// A click on a button of a widget's card, as the plugin's
-/// `widget_action` handlers hear it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// A click on a button of a widget's card, or the value its slider was
+/// let go at, as the plugin's `widget_action` handlers hear it.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct WidgetAction {
 	/// The widget's id within the plugin.
 	pub widget: String,
 	/// The row's id.
 	pub row:    String,
-	/// The button's id.
+	/// The button's id; [`CardSlider::ACT`] for the row's slider.
 	pub act:    String,
+	/// The value the row's slider ended on (`None` for a button).
+	pub value:  Option<f64>,
+}
+
+/// How a card slider's value reads beside its track: the `slider`
+/// element's `format`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SliderFormat {
+	/// The number with the step's decimals, then `unit`.
+	#[default]
+	Number,
+	/// A fraction as a percentage (`0.72` → `72%`).
+	Percent,
+	/// Milliseconds as `200 ms`, `1.2 s`, `1 min 30 s`.
+	Duration,
+}
+
+/// A slider under a card row: a value on the track `min`..`max`, moved in
+/// `step`s, read as `format` (and `unit`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CardSlider {
+	/// The value it shows.
+	pub value:  f64,
+	/// The track's lowest value.
+	pub min:    f64,
+	/// The track's highest value (at least `min`).
+	pub max:    f64,
+	/// How far one step moves it (above 0).
+	pub step:   f64,
+	/// How its value reads.
+	#[serde(default)]
+	pub format: SliderFormat,
+	/// The unit after a [`SliderFormat::Number`] value.
+	#[serde(default, skip_serializing_if = "String::is_empty")]
+	pub unit:   String,
+}
+
+impl CardSlider {
+	/// The `act` of a [`WidgetAction`] its release delivers.
+	pub const ACT: &str = "change";
+
+	/// How many steps it takes from `min` to `max`, both counted.
+	#[must_use]
+	pub fn step_count(&self) -> usize {
+		steps_between(self.min, self.max, self.step)
+	}
+
+	/// The track as the kit's sliders read it.
+	fn spec(&self) -> stencil_kit::RangeSpec {
+		stencil_kit::RangeSpec {
+			min: self.min,
+			max: self.max,
+			step: self.step,
+			decimals: stencil_kit::slider_decimals(self.step)
+				.max(stencil_kit::slider_decimals(self.min))
+				.min(CARD_SLIDER_DECIMALS_MAX),
+			format: match self.format {
+				SliderFormat::Number => stencil_kit::RangeFormat::Number,
+				SliderFormat::Percent => stencil_kit::RangeFormat::Percent,
+				SliderFormat::Duration => stencil_kit::RangeFormat::Duration,
+			},
+			unit: self.unit.clone(),
+			..stencil_kit::RangeSpec::default()
+		}
+	}
+
+	/// Its steps, `min` first: each one's value, and its text as the
+	/// slider shows it.
+	#[must_use]
+	pub fn steps(&self) -> Vec<(f64, String)> {
+		let spec = self.spec();
+		(0..self.step_count())
+			.map(|i| {
+				let v = spec.snap(self.min + i as f64 * self.step);
+				(v, spec.step_text(v))
+			})
+			.collect()
+	}
+
+	/// The step its value sits nearest.
+	#[must_use]
+	pub fn at(&self) -> usize {
+		let span = (self.value - self.min).clamp(0.0, self.max - self.min);
+		((span / self.step).round() as usize).min(self.step_count().saturating_sub(1))
+	}
+}
+
+/// How many steps of `step` a track from `min` to `max` takes, both ends
+/// counted (a span that isn't a whole number of steps ends on the last
+/// whole one).
+fn steps_between(min: f64, max: f64, step: f64) -> usize {
+	(((max - min) / step + 1e-9).floor() as usize).saturating_add(1)
 }
 
 /// Whether a card row may link to `href`: an http(s) URL with a host, a
@@ -293,10 +396,11 @@ mod lua {
 	use mlua::{Function, Table, Value};
 
 	use super::{
-		CARD_ACTIONS_MAX, CARD_ID_MAX, CARD_MARKS_MAX, CARD_ROWS_MAX, CARD_TABS_MAX, CARD_TEXT_MAX,
-		CardButton, CardChart, CardRow, ChartBar, ChartKind, SERIES_MAX, STYLES, WidgetView, href_ok,
+		CARD_ACTIONS_MAX, CARD_ID_MAX, CARD_MARKS_MAX, CARD_ROWS_MAX, CARD_SLIDER_STEPS_MAX,
+		CARD_TABS_MAX, CARD_TEXT_MAX, CardButton, CardChart, CardRow, CardSlider, ChartBar,
+		ChartKind, SERIES_MAX, STYLES, SliderFormat, WidgetView, href_ok, steps_between,
 	};
-	use crate::manifest;
+	use crate::catalog::valid_id;
 
 	/// A widget as `tern.chrome.widget`'s `spec` declares it.
 	#[derive(Clone, Debug)]
@@ -320,7 +424,7 @@ mod lua {
 	/// # Errors
 	/// `tern.chrome.widget: bad id …`.
 	pub fn check_id(id: &str) -> mlua::Result<()> {
-		if manifest::valid_id(id) {
+		if valid_id(id) {
 			return Ok(());
 		}
 		Err(mlua::Error::runtime(stencil_i18n::tr!("widget.id", id = id)))
@@ -331,7 +435,7 @@ mod lua {
 	///
 	/// # Errors
 	/// No name or render function, an unknown icon or style.
-	pub fn spec(id: &str, spec: &Table) -> mlua::Result<Spec> {
+	pub fn spec(lua: &mlua::Lua, id: &str, spec: &Table) -> mlua::Result<Spec> {
 		let fail = |why: String| {
 			mlua::Error::runtime(stencil_i18n::tr!("widget.spec", id = id, reason = why))
 		};
@@ -344,8 +448,7 @@ mod lua {
 		let icon = spec
 			.get::<Option<String>>("icon")?
 			.map(|name| {
-				tern_surface::icons::named(name.trim())
-					.map(|icon| icon.name().to_owned())
+				crate::vm::Vm::icon(lua, name.trim())
 					.ok_or_else(|| fail(stencil_i18n::tr!("widget.icon", name = name.as_str())))
 			})
 			.transpose()?;
@@ -457,10 +560,15 @@ mod lua {
 			Value::Table(chart) => Some(card_chart(&chart)?),
 			other => return Err(format!("`chart` is a table, not a {}", other.type_name())),
 		};
-		// A row of only a chart or tabs needs no text.
+		let slider = match t.get::<Value>("slider").map_err(|e| e.to_string())? {
+			Value::Nil => None,
+			Value::Table(slider) => Some(card_slider(&slider)?),
+			other => return Err(format!("`slider` is a table, not a {}", other.type_name())),
+		};
+		// A row of only a chart, tabs or a slider needs no text.
 		let text = match opt_text(&t, "text", CARD_TEXT_MAX)? {
 			Some(text) => text,
-			None if chart.is_some() || tabs => String::new(),
+			None if chart.is_some() || tabs || slider.is_some() => String::new(),
 			None => return Err(String::from("no `text`")),
 		};
 		let href = opt_text(&t, "href", usize::MAX)?;
@@ -490,7 +598,51 @@ mod lua {
 		if !actions.is_empty() && id.is_none() {
 			return Err(String::from("buttons need the row's `id`"));
 		}
-		Ok(CardRow { id, label, text, href, tone, actions, heading, tabs, meter, chart })
+		if slider.is_some() && id.is_none() {
+			return Err(String::from("a slider needs the row's `id`"));
+		}
+		Ok(CardRow { id, label, text, href, tone, actions, heading, tabs, meter, chart, slider })
+	}
+
+	/// A card row's `slider` table, or why it can't show: its `value`, the
+	/// track's `min` (default 0) and `max` (default 100), its `step` (by
+	/// default a hundredth of the span's order of magnitude, as a view's
+	/// slider), `format` and `unit`.
+	fn card_slider(t: &Table) -> Result<CardSlider, String> {
+		let number = |key: &str| match t.get::<Value>(key).map_err(|e| e.to_string())? {
+			Value::Nil => Ok(None),
+			value => lua_number(&value)
+				.filter(|n| n.is_finite())
+				.map(Some)
+				.ok_or_else(|| format!("slider `{key}` is a finite number")),
+		};
+		let value = number("value")?.ok_or("a slider has no `value`")?;
+		let min = number("min")?.unwrap_or(0.0);
+		let max = number("max")?.unwrap_or(100.0);
+		if max < min {
+			return Err(format!("slider `max` {max} is below its `min` {min}"));
+		}
+		let step = match number("step")? {
+			Some(step) if step > 0.0 => step,
+			Some(step) => return Err(format!("slider `step` {step} is not above 0")),
+			None => stencil_kit::slider_default_step(max - min),
+		};
+		let steps = steps_between(min, max, step);
+		if steps > CARD_SLIDER_STEPS_MAX {
+			return Err(format!("a slider of {steps} steps (at most {CARD_SLIDER_STEPS_MAX})"));
+		}
+		let format = match opt_text(t, "format", CARD_ID_MAX)?.as_deref() {
+			None | Some("number") => SliderFormat::Number,
+			Some("percent") => SliderFormat::Percent,
+			Some("duration") => SliderFormat::Duration,
+			Some(other) => {
+				return Err(format!(
+					"slider `format` {other:?} is not \"number\", \"percent\" or \"duration\""
+				));
+			},
+		};
+		let unit = opt_text(t, "unit", CARD_ID_MAX)?.unwrap_or_default();
+		Ok(CardSlider { value, min, max, step, format, unit: unit.trim().to_owned() })
 	}
 
 	/// A card row's button `value`, or why it can't show.
@@ -899,6 +1051,60 @@ mod tests {
 			"{err}"
 		);
 		assert_eq!(view_of(r#"return { text = "" }"#).unwrap().unwrap().card, Vec::new());
+	}
+
+	#[test]
+	fn card_sliders_decode_step_and_cross_the_wire() {
+		let v = view_of(
+			r#"return { text = "", card = {
+				{ id = "volume", label = "Volume", slider = { value = 0.21, min = 0, max = 1,
+					step = 0.05, format = "percent" } },
+				{ id = "gain", text = "Gain", slider = { value = 7, unit = " dB " } },
+			} }"#,
+		)
+		.unwrap()
+		.unwrap();
+		assert_eq!(v.card[0].text, "", "a slider needs no text");
+		let volume = v.card[0].slider.as_ref().unwrap();
+		assert_eq!(volume.step_count(), 21);
+		assert_eq!(volume.at(), 4, "0.21 sits nearest 0.20");
+		let steps = volume.steps();
+		assert_eq!(steps[4], (0.2, "20%".to_owned()));
+		assert_eq!(steps[20], (1.0, "100%".to_owned()));
+		// Without `min`, `max` and `step`: 0 to 100 by 1, as a view's slider.
+		let gain = v.card[1].slider.as_ref().unwrap();
+		assert_eq!((gain.min, gain.max, gain.step, gain.unit.as_str()), (0.0, 100.0, 1.0, "dB"));
+		assert_eq!(gain.steps()[7].1, "7 dB");
+		let json = serde_json::to_string(&v.card).unwrap();
+		assert_eq!(
+			json,
+			r#"[{"id":"volume","label":"Volume","text":"","slider":{"value":0.21,"min":0.0,"max":1.0,"step":0.05,"format":"percent"}},{"id":"gain","text":"Gain","slider":{"value":7.0,"min":0.0,"max":100.0,"step":1.0,"format":"number","unit":"dB"}}]"#
+		);
+		assert_eq!(serde_json::from_str::<Vec<CardRow>>(&json).unwrap(), v.card);
+	}
+
+	#[test]
+	fn bad_card_sliders_are_dropped() {
+		let v = view_of(
+			r#"return { text = "", card = {
+				{ text = "no id", slider = { value = 1 } },
+				{ id = "r", slider = { } },
+				{ id = "r", slider = { value = "1" } },
+				{ id = "r", slider = { value = 0 / 0 } },
+				{ id = "r", slider = { value = 1, min = 5, max = 1 } },
+				{ id = "r", slider = { value = 1, step = 0 } },
+				{ id = "r", slider = { value = 1, step = 0.01 } },
+				{ id = "r", slider = { value = 1, step = 1e-300 } },
+				{ id = "r", slider = { value = 1, format = "money" } },
+				{ id = "r", slider = "loud" },
+				{ id = "r", slider = { value = 250 } },
+			} }"#,
+		)
+		.unwrap()
+		.unwrap();
+		assert_eq!(v.card.len(), 1, "{:?}", v.card);
+		let kept = v.card[0].slider.as_ref().unwrap();
+		assert_eq!(kept.at(), 100, "a value past `max` sits on the last step");
 	}
 
 	#[test]

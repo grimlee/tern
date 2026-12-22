@@ -1,0 +1,412 @@
+/* GitHub blocks (view/github): the toolbar (Back, Forward, where the page is,
+   Reload, ↗ in the corner), the state card standing in for a page while its
+   answer loads or cannot come, and what every page draws alike: state pills
+   and glyphs, label chips, avatar discs, Markdown bodies. The lists, pull
+   request and issue pages and run pages have their own sheets
+   (github-list.css, github-pull.css, github-run.css). */
+
+@layer defaults;
+
+@scope (.gh) {
+	:scope {
+		container: gh / inline-size;
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		background: var(--bg-3);
+		color: var(--t2);
+		font: 13px/16px var(--sans);
+		outline: none;
+	}
+	.gone {
+		display: none !important;
+	}
+
+	/* ---------- toolbar */
+	.gh-head {
+		flex: none;
+		zoom: var(--tn-zoom, 1);
+		box-shadow: inset 0 -1px 0 var(--l1);
+	}
+	.gh-tb {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		height: 40px;
+		padding: 0 6px;
+	}
+	.gh-tb-b {
+		flex: none;
+		width: 28px;
+		height: 28px;
+		border-radius: var(--ctl-r);
+		display: grid;
+		place-items: center;
+		color: var(--t3);
+		transition:
+			color 0.15s var(--ease),
+			background-color 0.15s var(--ease);
+		.ico {
+			width: 15px;
+			height: 15px;
+		}
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+			transition: none;
+		}
+		&:active {
+			background: var(--fill-3);
+			transition: none;
+		}
+		&[disabled] {
+			color: var(--t4);
+			background: transparent;
+		}
+		&.busy .ico {
+			animation: ghSpin 0.9s linear infinite;
+		}
+	}
+	@keyframes ghSpin {
+		to {
+			rotate: 1turn;
+		}
+	}
+	.gh-crumbs {
+		flex: 0 1 auto;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		margin-left: 4px;
+	}
+	.gh-crumb {
+		min-width: 0;
+		height: 24px;
+		padding: 0 6px;
+		border-radius: var(--ctl-r-sm);
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		white-space: nowrap;
+		color: var(--t2);
+		.nm,
+		.dim {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			text-box: trim-both cap alphabetic;
+		}
+		.dim {
+			flex: 0 1 auto;
+			color: var(--t3);
+		}
+		.ico {
+			flex: none;
+			width: 12px;
+			height: 12px;
+			color: var(--t3);
+		}
+	}
+	button.gh-crumb {
+		transition: background-color 0.15s var(--ease);
+		&:hover {
+			background: var(--fill-2);
+			transition: none;
+		}
+		&:active,
+		&.open {
+			background: var(--fill-3);
+			transition: none;
+		}
+	}
+	.gh-repo {
+		gap: 0;
+	}
+	.gh-repo .nm {
+		color: var(--t1);
+		font-weight: 550;
+	}
+	.gh-leaf {
+		color: var(--t1);
+		font-weight: 550;
+		font-variant-numeric: tabular-nums;
+		text-box: trim-both cap alphabetic;
+	}
+	.gh-sep {
+		flex: none;
+		color: var(--t4);
+	}
+	.gh-tb-sp {
+		flex: 1;
+	}
+
+	/* ---------- the state card: loading, signed out, no gh, failed */
+	.gh-note {
+		display: contents;
+	}
+	.gh-state-wrap {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		zoom: var(--tn-zoom, 1);
+	}
+	.gh-skel {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		padding: 20px 24px;
+		&.list {
+			gap: 18px;
+			padding-top: 64px;
+		}
+	}
+	.gh-skel-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		height: 16px;
+	}
+	.gh-skel-dot {
+		flex: none;
+		width: 16px;
+		height: 16px;
+		border-radius: 50%;
+		background: var(--fill-2);
+		animation: ghShimmer 1.6s var(--ease) infinite;
+	}
+	.gh-skel-bar {
+		width: var(--w);
+		height: 10px;
+		border-radius: 5px;
+		background: var(--fill-2);
+		animation: ghShimmer 1.6s var(--ease) infinite;
+	}
+	@keyframes ghShimmer {
+		50% {
+			opacity: 0.45;
+		}
+	}
+	.gh-state {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		padding: 24px;
+		text-align: center;
+	}
+	.gh-state-ico {
+		width: 32px;
+		height: 32px;
+		margin-bottom: 4px;
+		color: var(--t3);
+		.ico {
+			width: 32px;
+			height: 32px;
+		}
+	}
+	.gh-state-title {
+		color: var(--t1);
+		font-size: 14px;
+		font-weight: 550;
+	}
+	.gh-state-sub {
+		max-width: 40ch;
+		color: var(--t3);
+		font-size: 12px;
+		line-height: 18px;
+		text-wrap: balance;
+	}
+	.gh-state-err {
+		max-width: min(640px, 90%);
+		max-height: 160px;
+		margin: 6px 0 0;
+		padding: 8px 10px;
+		overflow: auto;
+		scrollbar-width: thin;
+		border-radius: var(--r-chip);
+		background: var(--bg-4);
+		color: var(--t2);
+		font: 12px/18px var(--mono);
+		text-align: left;
+		white-space: pre-wrap;
+		user-select: text;
+	}
+	.gh-state-acts {
+		display: flex;
+		gap: 8px;
+		margin-top: 10px;
+	}
+
+	/* ---------- the page */
+	.gh-page {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+	}
+
+	/* ---------- shared atoms */
+
+	/* a state's or outcome's glyph, in its tone */
+	.gh-tone {
+		flex: none;
+		display: inline-grid;
+		place-items: center;
+		color: var(--t3);
+		.ico {
+			width: 16px;
+			height: 16px;
+		}
+		&.open,
+		&.ok {
+			color: var(--ok);
+		}
+		&.closed,
+		&.bad {
+			color: var(--bad);
+		}
+		&.merged,
+		&.done {
+			color: var(--data-4);
+		}
+		&.run,
+		&.ask {
+			color: var(--warn);
+		}
+		&.run .ico {
+			animation: ghSpin 2.4s linear infinite;
+		}
+	}
+
+	/* a pull request's or issue's state as a data chip: Open, Draft, Merged,
+   Closed, Not planned */
+	.gh-badge {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		height: 24px;
+		padding: 0 10px 0 8px;
+		border-radius: 999px;
+		font-size: 12px;
+		font-weight: 550;
+		color: var(--t2);
+		background: var(--fill-2);
+		box-shadow: inset 0 0 0 1px var(--l2);
+		.ico {
+			width: 14px;
+			height: 14px;
+		}
+		> span {
+			text-box: trim-both cap alphabetic;
+		}
+		&.open,
+		&.ok {
+			color: var(--ok-ink);
+			background: var(--ok-tint);
+			box-shadow: inset 0 0 0 1px var(--ok-border);
+		}
+		&.closed,
+		&.bad {
+			color: var(--bad-ink);
+			background: var(--bad-tint);
+			box-shadow: inset 0 0 0 1px var(--bad-border);
+		}
+		&.merged,
+		&.done {
+			color: var(--data-4);
+			background: var(--data-tint-4);
+			box-shadow: inset 0 0 0 1px var(--l2);
+		}
+		&.run,
+		&.ask {
+			color: var(--warn-ink);
+			background: var(--warn-tint);
+			box-shadow: inset 0 0 0 1px var(--warn-border);
+		}
+	}
+
+	/* a label, in its own color (`--tc`, set from GitHub's) */
+	.gh-label {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		max-width: 22ch;
+		height: 20px;
+		padding: 0 8px;
+		border-radius: 999px;
+		font-size: 11.5px;
+		font-weight: 500;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		--tc: var(--t3);
+		color: light-dark(
+			oklch(from var(--tc) min(l, 0.45) max(c, 0.06) h),
+			oklch(from var(--tc) max(l, 0.8) c h)
+		);
+		background: rgb(from var(--tc) r g b/16%);
+		box-shadow: inset 0 0 0 1px rgb(from var(--tc) r g b/32%);
+	}
+	.gh-labels {
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+
+	/* avatar discs: initials until the picture lands (view/git/avatar.rs) */
+	.gh-av {
+		width: 20px;
+		height: 20px;
+		border-radius: 50%;
+		flex: none;
+		display: inline-grid;
+		place-items: center;
+		overflow: hidden;
+		font: 600 9px/1 var(--sans);
+		color: var(--t1);
+		background: light-dark(var(--fill-3), var(--fill-2));
+		box-shadow: inset 0 0 0 1px var(--l2);
+		&.has-img {
+			color: transparent;
+		}
+		&.sm {
+			width: 16px;
+			height: 16px;
+			font-size: 8px;
+		}
+		&.lg {
+			width: 32px;
+			height: 32px;
+			font-size: 12px;
+		}
+	}
+
+	/* Markdown bodies: descriptions, comments, reviews */
+	.gh-prose {
+		font-size: 14px;
+		line-height: 22px;
+		color: var(--t1);
+		user-select: text;
+		overflow-wrap: anywhere;
+		.gh-ref {
+			color: var(--accent-ink);
+			text-decoration: none;
+		}
+	}
+
+	/* a mono SHA or number that sits in a row */
+	.gh-sha {
+		font: 12px var(--mono);
+		color: var(--t3);
+		user-select: text;
+	}
+	.gh-num {
+		font-variant-numeric: tabular-nums;
+	}
+}

@@ -1,0 +1,352 @@
+test	Set up job	﻿2026-09-27T11:41:19.0003008Z Current runner version: '2.328.0'
+test	Set up job	2026-09-27T11:41:19.0006001Z ##[group]Runner Image Provisioner
+test	Set up job	2026-09-27T11:41:19.0009001Z Hosted Compute Agent
+test	Set up job	2026-09-27T11:41:19.0012003Z Version: 20250829.383
+test	Set up job	2026-09-27T11:41:19.0015001Z Commit: 27cb235aab5b0e52e153a26cd86b4742e89dac5d
+test	Set up job	2026-09-27T11:41:19.0018001Z ##[endgroup]
+test	Set up job	2026-09-27T11:41:19.0021004Z ##[group]Operating System
+test	Set up job	2026-09-27T11:41:19.0024004Z Ubuntu
+test	Set up job	2026-09-27T11:41:19.0027000Z 24.04.3
+test	Set up job	2026-09-27T11:41:19.0030002Z LTS
+test	Set up job	2026-09-27T11:41:19.0033004Z ##[endgroup]
+test	Set up job	2026-09-27T11:41:19.0036002Z ##[group]Runner Image
+test	Set up job	2026-09-27T11:41:19.0039006Z Image: ubuntu-24.04
+test	Set up job	2026-09-27T11:41:19.0042004Z Version: 20250907.24.1
+test	Set up job	2026-09-27T11:41:19.0045006Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20250907.24/images/ubuntu/Ubuntu2404-Readme.md
+test	Set up job	2026-09-27T11:41:19.0048002Z ##[endgroup]
+test	Set up job	2026-09-27T11:41:19.0051008Z ##[group]GITHUB_TOKEN Permissions
+test	Set up job	2026-09-27T11:41:19.0054008Z Contents: read
+test	Set up job	2026-09-27T11:41:19.0057009Z Metadata: read
+test	Set up job	2026-09-27T11:41:19.0060007Z ##[endgroup]
+test	Set up job	2026-09-27T11:41:19.0063005Z Secret source: None
+test	Set up job	2026-09-27T11:41:19.0066001Z Prepare workflow directory
+test	Set up job	2026-09-27T11:41:19.0069004Z Prepare all required actions
+test	Set up job	2026-09-27T11:41:19.0072000Z Getting action download info
+test	Set up job	2026-09-27T11:41:19.0075002Z Download action repository 'actions/checkout@v4' (SHA:08eba0b27e820071cde6df949e0beb9ba4906955)
+test	Set up job	2026-09-27T11:41:19.0078006Z Complete job name: test
+test	Run actions/checkout@v4	﻿2026-09-27T11:41:21.0003001Z ##[group]Run actions/checkout@v4
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0006004Z with:
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0009000Z   repository: stencil-hq/tern
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0012001Z   token: ***
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0015004Z   ssh-strict: true
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0018001Z   persist-credentials: true
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0021009Z   clean: true
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0024003Z   fetch-depth: 1
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0027001Z   lfs: false
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0030004Z   submodules: false
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0033001Z ##[endgroup]
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0036007Z Syncing repository: stencil-hq/tern
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0039000Z ##[group]Getting Git version info
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0042005Z Working directory is '/home/runner/work/tern/tern'
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0045008Z [command]/usr/bin/git version
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0048006Z git version 2.51.0
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0051004Z ##[endgroup]
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0054009Z Temporarily overriding HOME='/home/runner/work/_temp/5b0c7e1f' before making global git config changes
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0057002Z [command]/usr/bin/git init /home/runner/work/tern/tern
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0060000Z Initialized empty Git repository in /home/runner/work/tern/tern/.git/
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0063008Z [command]/usr/bin/git remote add origin https://github.com/stencil-hq/tern
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0066003Z ##[group]Fetching the repository
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0069001Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09:refs/remotes/pull/91/merge
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0072002Z From https://github.com/stencil-hq/tern
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0075004Z  * [new ref]         4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09 -> pull/91/merge
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0078000Z ##[endgroup]
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0081002Z ##[group]Checking out the ref
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0084003Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/91/merge
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0087004Z HEAD is now at 4f2a9c8 Merge 4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09 into 9b1e0c7d2a44f8e3a6b5d0c1e2f3a4b5c6d7e8f9
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0090004Z ##[endgroup]
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0093008Z [command]/usr/bin/git log -1 --format=%H
+test	Run actions/checkout@v4	2026-09-27T11:41:21.0096003Z 4f2a9c81d03be7a65c1e94f0b2d7a3c58e6f1b09
+test	Install Rust	﻿2026-09-27T11:41:25.0003004Z ##[group]Run rustup toolchain install stable --profile minimal --component clippy,rustfmt
+test	Install Rust	2026-09-27T11:41:25.0006007Z ^[[36;1mrustup toolchain install stable --profile minimal --component clippy,rustfmt^[[0m
+test	Install Rust	2026-09-27T11:41:25.0009008Z shell: /usr/bin/bash -e {0}
+test	Install Rust	2026-09-27T11:41:25.0012002Z env:
+test	Install Rust	2026-09-27T11:41:25.0015004Z   CARGO_TERM_COLOR: always
+test	Install Rust	2026-09-27T11:41:25.0018005Z ##[endgroup]
+test	Install Rust	2026-09-27T11:41:25.0021000Z info: syncing channel updates for 'stable-x86_64-unknown-linux-gnu'
+test	Install Rust	2026-09-27T11:41:25.0024004Z info: latest update on 2026-09-18, rust version 1.92.0 (ded5c06cf 2026-09-15)
+test	Install Rust	2026-09-27T11:41:25.0027000Z info: downloading component 'cargo'
+test	Install Rust	2026-09-27T11:41:25.0030000Z info: downloading component 'clippy'
+test	Install Rust	2026-09-27T11:41:25.0033000Z info: downloading component 'rust-std'
+test	Install Rust	2026-09-27T11:41:25.0036008Z info: downloading component 'rustc'
+test	Install Rust	2026-09-27T11:41:25.0039008Z info: downloading component 'rustfmt'
+test	Install Rust	2026-09-27T11:41:25.0042003Z info: installing component 'cargo'
+test	Install Rust	2026-09-27T11:41:25.0045008Z info: installing component 'clippy'
+test	Install Rust	2026-09-27T11:41:25.0048007Z info: installing component 'rust-std'
+test	Install Rust	2026-09-27T11:41:25.0051003Z info: installing component 'rustc'
+test	Install Rust	2026-09-27T11:41:25.0054007Z info: installing component 'rustfmt'
+test	Install Rust	2026-09-27T11:41:25.0057001Z 
+test	Install Rust	2026-09-27T11:41:25.0060006Z   stable-x86_64-unknown-linux-gnu installed - rustc 1.92.0 (ded5c06cf 2026-09-15)
+test	Install Rust	2026-09-27T11:41:25.0063007Z 
+test	Run cargo build --tests	﻿2026-09-27T11:41:41.0003008Z ##[group]Run cargo build --tests --locked
+test	Run cargo build --tests	2026-09-27T11:41:41.0006006Z ^[[36;1mcargo build --tests --locked^[[0m
+test	Run cargo build --tests	2026-09-27T11:41:41.0009008Z shell: /usr/bin/bash -e {0}
+test	Run cargo build --tests	2026-09-27T11:41:41.0012004Z env:
+test	Run cargo build --tests	2026-09-27T11:41:41.0015003Z   CARGO_TERM_COLOR: always
+test	Run cargo build --tests	2026-09-27T11:41:41.0018003Z   CARGO_INCREMENTAL: 0
+test	Run cargo build --tests	2026-09-27T11:41:41.0021005Z ##[endgroup]
+test	Run cargo build --tests	2026-09-27T11:41:41.0221003Z ^[[1m^[[92m    Updating^[[0m crates.io index
+test	Run cargo build --tests	2026-09-27T11:41:42.2221002Z ^[[1m^[[92m Downloading^[[0m crates ...
+test	Run cargo build --tests	2026-09-27T11:41:42.2721006Z ^[[1m^[[92m  Downloaded^[[0m proc-macro2 v1.0.101
+test	Run cargo build --tests	2026-09-27T11:41:42.3221005Z ^[[1m^[[92m  Downloaded^[[0m unicode-ident v1.0.19
+test	Run cargo build --tests	2026-09-27T11:41:42.3721000Z ^[[1m^[[92m  Downloaded^[[0m libc v0.2.176
+test	Run cargo build --tests	2026-09-27T11:41:42.4221002Z ^[[1m^[[92m  Downloaded^[[0m cfg-if v1.0.3
+test	Run cargo build --tests	2026-09-27T11:41:42.4721000Z ^[[1m^[[92m  Downloaded^[[0m autocfg v1.5.0
+test	Run cargo build --tests	2026-09-27T11:41:42.5221001Z ^[[1m^[[92m  Downloaded^[[0m quote v1.0.40
+test	Run cargo build --tests	2026-09-27T11:41:42.5721004Z ^[[1m^[[92m  Downloaded^[[0m syn v2.0.106
+test	Run cargo build --tests	2026-09-27T11:41:42.6221006Z ^[[1m^[[92m  Downloaded^[[0m serde v1.0.226
+test	Run cargo build --tests	2026-09-27T11:41:42.6721002Z ^[[1m^[[92m  Downloaded^[[0m memchr v2.7.6
+test	Run cargo build --tests	2026-09-27T11:41:42.7221000Z ^[[1m^[[92m  Downloaded^[[0m smallvec v1.15.1
+test	Run cargo build --tests	2026-09-27T11:41:42.7721001Z ^[[1m^[[92m  Downloaded^[[0m once_cell v1.21.3
+test	Run cargo build --tests	2026-09-27T11:41:42.8221006Z ^[[1m^[[92m  Downloaded^[[0m itoa v1.0.15
+test	Run cargo build --tests	2026-09-27T11:41:42.8721008Z ^[[1m^[[92m  Downloaded^[[0m log v0.4.28
+test	Run cargo build --tests	2026-09-27T11:41:42.9221004Z ^[[1m^[[92m  Downloaded^[[0m bitflags v2.9.4
+test	Run cargo build --tests	2026-09-27T11:41:42.9721009Z ^[[1m^[[92m  Downloaded^[[0m serde_derive v1.0.226
+test	Run cargo build --tests	2026-09-27T11:41:43.0221003Z ^[[1m^[[92m  Downloaded^[[0m serde_json v1.0.145
+test	Run cargo build --tests	2026-09-27T11:41:43.0721004Z ^[[1m^[[92m  Downloaded^[[0m hashbrown v0.16.0
+test	Run cargo build --tests	2026-09-27T11:41:43.1221000Z ^[[1m^[[92m  Downloaded^[[0m indexmap v2.11.4
+test	Run cargo build --tests	2026-09-27T11:41:43.1721007Z ^[[1m^[[92m  Downloaded^[[0m bytes v1.10.1
+test	Run cargo build --tests	2026-09-27T11:41:43.2221002Z ^[[1m^[[92m  Downloaded^[[0m pin-project-lite v0.2.16
+test	Run cargo build --tests	2026-09-27T11:41:43.2721002Z ^[[1m^[[92m  Downloaded^[[0m tokio v1.47.1
+test	Run cargo build --tests	2026-09-27T11:41:43.3221004Z ^[[1m^[[92m  Downloaded^[[0m tracing-core v0.1.34
+test	Run cargo build --tests	2026-09-27T11:41:43.3721007Z ^[[1m^[[92m  Downloaded^[[0m tracing v0.1.41
+test	Run cargo build --tests	2026-09-27T11:41:43.4221000Z ^[[1m^[[92m  Downloaded^[[0m regex-syntax v0.8.6
+test	Run cargo build --tests	2026-09-27T11:41:43.4721004Z ^[[1m^[[92m  Downloaded^[[0m aho-corasick v1.1.3
+test	Run cargo build --tests	2026-09-27T11:41:43.5221005Z ^[[1m^[[92m  Downloaded^[[0m regex-automata v0.4.11
+test	Run cargo build --tests	2026-09-27T11:41:43.5721005Z ^[[1m^[[92m  Downloaded^[[0m regex v1.11.3
+test	Run cargo build --tests	2026-09-27T11:41:43.6221008Z ^[[1m^[[92m  Downloaded^[[0m thiserror-impl v2.0.16
+test	Run cargo build --tests	2026-09-27T11:41:43.6721005Z ^[[1m^[[92m  Downloaded^[[0m anyhow v1.0.100
+test	Run cargo build --tests	2026-09-27T11:41:43.7221003Z ^[[1m^[[92m  Downloaded^[[0m roxmltree v0.20.0
+test	Run cargo build --tests	2026-09-27T11:41:45.8003300Z ^[[1m^[[92m   Compiling^[[0m proc-macro2 v1.0.101
+test	Run cargo build --tests	2026-09-27T11:41:46.8752554Z ^[[1m^[[92m   Compiling^[[0m unicode-ident v1.0.19
+test	Run cargo build --tests	2026-09-27T11:41:50.8506743Z ^[[1m^[[92m   Compiling^[[0m libc v0.2.176
+test	Run cargo build --tests	2026-09-27T11:41:51.4708045Z ^[[1m^[[92m   Compiling^[[0m cfg-if v1.0.3
+test	Run cargo build --tests	2026-09-27T11:41:54.7789192Z ^[[1m^[[92m   Compiling^[[0m autocfg v1.5.0
+test	Run cargo build --tests	2026-09-27T11:41:57.0999140Z ^[[1m^[[92m   Compiling^[[0m quote v1.0.40
+test	Run cargo build --tests	2026-09-27T11:41:57.6363075Z ^[[1m^[[92m   Compiling^[[0m syn v2.0.106
+test	Run cargo build --tests	2026-09-27T11:42:00.7794346Z ^[[1m^[[92m   Compiling^[[0m serde v1.0.226
+test	Run cargo build --tests	2026-09-27T11:42:01.1969081Z ^[[1m^[[92m   Compiling^[[0m memchr v2.7.6
+test	Run cargo build --tests	2026-09-27T11:42:03.9120527Z ^[[1m^[[92m   Compiling^[[0m smallvec v1.15.1
+test	Run cargo build --tests	2026-09-27T11:42:04.5172134Z ^[[1m^[[92m   Compiling^[[0m once_cell v1.21.3
+test	Run cargo build --tests	2026-09-27T11:42:05.2433488Z ^[[1m^[[92m   Compiling^[[0m itoa v1.0.15
+test	Run cargo build --tests	2026-09-27T11:42:07.9055593Z ^[[1m^[[92m   Compiling^[[0m log v0.4.28
+test	Run cargo build --tests	2026-09-27T11:42:12.9013013Z ^[[1m^[[92m   Compiling^[[0m bitflags v2.9.4
+test	Run cargo build --tests	2026-09-27T11:42:13.8193528Z ^[[1m^[[92m   Compiling^[[0m serde_derive v1.0.226
+test	Run cargo build --tests	2026-09-27T11:42:15.3141370Z ^[[1m^[[92m   Compiling^[[0m serde_json v1.0.145
+test	Run cargo build --tests	2026-09-27T11:42:19.1532491Z ^[[1m^[[92m   Compiling^[[0m hashbrown v0.16.0
+test	Run cargo build --tests	2026-09-27T11:42:24.8499604Z ^[[1m^[[92m   Compiling^[[0m indexmap v2.11.4
+test	Run cargo build --tests	2026-09-27T11:42:28.3971571Z ^[[1m^[[92m   Compiling^[[0m bytes v1.10.1
+test	Run cargo build --tests	2026-09-27T11:42:30.8979032Z ^[[1m^[[92m   Compiling^[[0m pin-project-lite v0.2.16
+test	Run cargo build --tests	2026-09-27T11:42:36.7601826Z ^[[1m^[[92m   Compiling^[[0m tokio v1.47.1
+test	Run cargo build --tests	2026-09-27T11:42:37.2303619Z ^[[1m^[[92m   Compiling^[[0m tracing-core v0.1.34
+test	Run cargo build --tests	2026-09-27T11:42:42.4094780Z ^[[1m^[[92m   Compiling^[[0m tracing v0.1.41
+test	Run cargo build --tests	2026-09-27T11:42:44.2892116Z ^[[1m^[[92m   Compiling^[[0m regex-syntax v0.8.6
+test	Run cargo build --tests	2026-09-27T11:42:45.3258900Z ^[[1m^[[92m   Compiling^[[0m aho-corasick v1.1.3
+test	Run cargo build --tests	2026-09-27T11:42:46.2090844Z ^[[1m^[[92m   Compiling^[[0m regex-automata v0.4.11
+test	Run cargo build --tests	2026-09-27T11:42:48.1982784Z ^[[1m^[[92m   Compiling^[[0m regex v1.11.3
+test	Run cargo build --tests	2026-09-27T11:42:53.1318103Z ^[[1m^[[92m   Compiling^[[0m thiserror-impl v2.0.16
+test	Run cargo build --tests	2026-09-27T11:42:54.3800231Z ^[[1m^[[92m   Compiling^[[0m anyhow v1.0.100
+test	Run cargo build --tests	2026-09-27T11:42:57.9533039Z ^[[1m^[[92m   Compiling^[[0m roxmltree v0.20.0
+test	Run cargo build --tests	2026-09-27T11:43:01.8590018Z ^[[1m^[[92m   Compiling^[[0m usvg v0.45.1
+test	Run cargo build --tests	2026-09-27T11:43:04.2189062Z ^[[1m^[[92m   Compiling^[[0m tiny-skia v0.11.4
+test	Run cargo build --tests	2026-09-27T11:43:07.5958239Z ^[[1m^[[92m   Compiling^[[0m resvg v0.45.1
+test	Run cargo build --tests	2026-09-27T11:43:08.1599996Z ^[[1m^[[92m   Compiling^[[0m stencil-hash v0.1.0 (/home/runner/work/tern/tern/lib/hash)
+test	Run cargo build --tests	2026-09-27T11:43:08.7056855Z ^[[1m^[[92m   Compiling^[[0m stencil-color v0.1.0 (/home/runner/work/tern/tern/lib/color)
+test	Run cargo build --tests	2026-09-27T11:43:10.1002457Z ^[[1m^[[92m   Compiling^[[0m stencil-svg v0.1.0 (/home/runner/work/tern/tern/lib/svg)
+test	Run cargo build --tests	2026-09-27T11:43:14.2465642Z ^[[1m^[[92m   Compiling^[[0m stencil-icons v0.1.0 (/home/runner/work/tern/tern/lib/icons)
+test	Run cargo build --tests	2026-09-27T11:43:16.9265994Z ^[[1m^[[92m   Compiling^[[0m tern-plugins v0.1.0 (/home/runner/work/tern/tern/crates/plugins)
+test	Run cargo build --tests	2026-09-27T11:43:18.9486529Z ^[[1m^[[92m   Compiling^[[0m tern v0.42.0 (/home/runner/work/tern/tern/app/tern)
+test	Run cargo build --tests	2026-09-27T11:43:20.9486522Z ^[[1m^[[33mwarning^[[0m^[[1m: unused import: `std::path::Path`^[[0m
+test	Run cargo build --tests	2026-09-27T11:43:20.9486520Z    ^[[1m^[[94m--> ^[[0mcrates/plugins/src/icons.rs:4:5
+test	Run cargo build --tests	2026-09-27T11:43:20.9486528Z     ^[[1m^[[94m|^[[0m
+test	Run cargo build --tests	2026-09-27T11:43:20.9486526Z ^[[1m^[[94m4^[[0m   ^[[1m^[[94m|^[[0m use std::path::Path;
+test	Run cargo build --tests	2026-09-27T11:43:20.9486528Z     ^[[1m^[[94m|^[[0m     ^[[1m^[[33m^^^^^^^^^^^^^^^^[[0m
+test	Run cargo build --tests	2026-09-27T11:43:20.9486522Z 
+test	Run cargo build --tests	2026-09-27T11:43:23.9486528Z ^[[1m^[[92m    Finished^[[0m `test` profile [unoptimized + debuginfo] target(s) in 8m 14s
+test	Run cargo nextest	﻿2026-09-27T11:49:58.0003008Z ##[group]Run cargo nextest run --workspace --locked --no-fail-fast
+test	Run cargo nextest	2026-09-27T11:49:58.0006009Z ^[[36;1mcargo nextest run --workspace --locked --no-fail-fast^[[0m
+test	Run cargo nextest	2026-09-27T11:49:58.0009000Z shell: /usr/bin/bash -e {0}
+test	Run cargo nextest	2026-09-27T11:49:58.0012009Z env:
+test	Run cargo nextest	2026-09-27T11:49:58.0015003Z   CARGO_TERM_COLOR: always
+test	Run cargo nextest	2026-09-27T11:49:58.0018001Z   NEXTEST_PROFILE: ci
+test	Run cargo nextest	2026-09-27T11:49:58.0021000Z ##[endgroup]
+test	Run cargo nextest	2026-09-27T11:49:59.5021000Z ^[[1m^[[92m    Finished^[[0m `test` profile [unoptimized + debuginfo] target(s) in 0.41s
+test	Run cargo nextest	2026-09-27T11:49:59.8021002Z ────────────
+test	Run cargo nextest	2026-09-27T11:49:59.8021005Z  ^[[32;1mNextest run^[[0m ID 0f1c2a4b-7d6e-4a1f-9c3b-2e5d8f7a6b90 with nextest profile: ci
+test	Run cargo nextest	2026-09-27T11:49:59.8021001Z     ^[[32;1mStarting^[[0m ^[[1m412^[[0m tests across ^[[1m38^[[0m binaries (^[[1m6^[[0m tests skipped)
+test	Run cargo nextest	2026-09-27T11:49:59.9212846Z ^[[32;1m        PASS^[[0m [   0.409s] (  1/412) ^[[35;1mtern-plugins^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mreads_the_defaults^[[0m
+test	Run cargo nextest	2026-09-27T11:49:59.9847387Z ^[[32;1m        PASS^[[0m [   0.715s] (  2/412) ^[[35;1mtern-plugins^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_unknown_keys^[[0m
+test	Run cargo nextest	2026-09-27T11:50:00.1260418Z ^[[32;1m        PASS^[[0m [   0.221s] (  3/412) ^[[35;1mtern-plugins^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mloads_a_packages_svg_icons^[[0m
+test	Run cargo nextest	2026-09-27T11:50:00.2430530Z ^[[32;1m        PASS^[[0m [   0.474s] (  4/412) ^[[35;1mtern-plugins^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mnamespaces_icons_by_plugin^[[0m
+test	Run cargo nextest	2026-09-27T11:50:00.2530530Z ^[[31;1m        FAIL^[[0m [   0.048s] (  5/412) ^[[35;1mtern-plugins^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1msvg_icons_keep_their_viewbox^[[0m
+test	Run cargo nextest	2026-09-27T11:50:00.4287048Z ^[[32;1m        PASS^[[0m [   0.657s] (  6/412) ^[[35;1mtern-plugins^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_scripted_svgs^[[0m
+test	Run cargo nextest	2026-09-27T11:50:00.4898513Z ^[[32;1m        PASS^[[0m [   0.882s] (  7/412) ^[[35;1mtern-plugins^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mfalls_back_to_the_default_glyph^[[0m
+test	Run cargo nextest	2026-09-27T11:50:00.5178737Z ^[[32;1m        PASS^[[0m [   0.377s] (  8/412) ^[[35;1mtern-plugins^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mparses_icon_entries^[[0m
+test	Run cargo nextest	2026-09-27T11:50:00.6705154Z ^[[32;1m        PASS^[[0m [   0.138s] (  9/412) ^[[35;1mtern-plugins^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_paths_outside_the_package^[[0m
+test	Run cargo nextest	2026-09-27T11:50:00.7708620Z ^[[32;1m        PASS^[[0m [   0.037s] ( 10/412) ^[[35;1mtern-plugins^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1mreloads_on_change^[[0m
+test	Run cargo nextest	2026-09-27T11:50:00.9061647Z ^[[32;1m        PASS^[[0m [   0.689s] ( 11/412) ^[[35;1mtern-plugins^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1morders_by_priority^[[0m
+test	Run cargo nextest	2026-09-27T11:50:01.0229041Z ^[[32;1m        PASS^[[0m [   0.788s] ( 12/412) ^[[35;1mtern-plugins^[[0m ^[[36msandbox::tests^[[0m^[[36m::^[[0m^[[34;1mdenies_network_by_default^[[0m
+test	Run cargo nextest	2026-09-27T11:50:01.0890848Z ^[[32;1m        PASS^[[0m [   0.626s] ( 13/412) ^[[35;1mstencil-svg^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mreads_the_defaults^[[0m
+test	Run cargo nextest	2026-09-27T11:50:01.2099868Z ^[[32;1m        PASS^[[0m [   0.523s] ( 14/412) ^[[35;1mstencil-svg^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_unknown_keys^[[0m
+test	Run cargo nextest	2026-09-27T11:50:01.3039461Z ^[[32;1m        PASS^[[0m [   0.756s] ( 15/412) ^[[35;1mstencil-svg^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mloads_a_packages_svg_icons^[[0m
+test	Run cargo nextest	2026-09-27T11:50:01.4931588Z ^[[32;1m        PASS^[[0m [   0.428s] ( 16/412) ^[[35;1mstencil-svg^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mnamespaces_icons_by_plugin^[[0m
+test	Run cargo nextest	2026-09-27T11:50:01.6276671Z ^[[32;1m        PASS^[[0m [   0.056s] ( 17/412) ^[[35;1mstencil-svg^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1msvg_icons_keep_their_viewbox^[[0m
+test	Run cargo nextest	2026-09-27T11:50:01.7694577Z ^[[32;1m        PASS^[[0m [   0.583s] ( 18/412) ^[[35;1mstencil-svg^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_scripted_svgs^[[0m
+test	Run cargo nextest	2026-09-27T11:50:01.9681104Z ^[[32;1m        PASS^[[0m [   0.740s] ( 19/412) ^[[35;1mstencil-svg^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mfalls_back_to_the_default_glyph^[[0m
+test	Run cargo nextest	2026-09-27T11:50:02.0286061Z ^[[32;1m        PASS^[[0m [   0.348s] ( 20/412) ^[[35;1mstencil-svg^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mparses_icon_entries^[[0m
+test	Run cargo nextest	2026-09-27T11:50:02.1639934Z ^[[32;1m        PASS^[[0m [   0.022s] ( 21/412) ^[[35;1mstencil-svg^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_paths_outside_the_package^[[0m
+test	Run cargo nextest	2026-09-27T11:50:02.2590233Z ^[[32;1m        PASS^[[0m [   0.153s] ( 22/412) ^[[35;1mstencil-svg^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1mreloads_on_change^[[0m
+test	Run cargo nextest	2026-09-27T11:50:02.2868563Z ^[[32;1m        PASS^[[0m [   0.055s] ( 23/412) ^[[35;1mstencil-svg^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1morders_by_priority^[[0m
+test	Run cargo nextest	2026-09-27T11:50:02.4416613Z ^[[32;1m        PASS^[[0m [   0.118s] ( 24/412) ^[[35;1mstencil-svg^[[0m ^[[36msandbox::tests^[[0m^[[36m::^[[0m^[[34;1mdenies_network_by_default^[[0m
+test	Run cargo nextest	2026-09-27T11:50:02.4949457Z ^[[32;1m        PASS^[[0m [   0.353s] ( 25/412) ^[[35;1mstencil-icons^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mreads_the_defaults^[[0m
+test	Run cargo nextest	2026-09-27T11:50:02.6698727Z ^[[32;1m        PASS^[[0m [   0.074s] ( 26/412) ^[[35;1mstencil-icons^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_unknown_keys^[[0m
+test	Run cargo nextest	2026-09-27T11:50:02.7624636Z ^[[32;1m        PASS^[[0m [   0.495s] ( 27/412) ^[[35;1mstencil-icons^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mloads_a_packages_svg_icons^[[0m
+test	Run cargo nextest	2026-09-27T11:50:02.9397221Z ^[[32;1m        PASS^[[0m [   0.738s] ( 28/412) ^[[35;1mstencil-icons^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mnamespaces_icons_by_plugin^[[0m
+test	Run cargo nextest	2026-09-27T11:50:03.1131987Z ^[[32;1m        PASS^[[0m [   0.252s] ( 29/412) ^[[35;1mstencil-icons^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1msvg_icons_keep_their_viewbox^[[0m
+test	Run cargo nextest	2026-09-27T11:50:03.1991804Z ^[[32;1m        PASS^[[0m [   0.324s] ( 30/412) ^[[35;1mstencil-icons^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_scripted_svgs^[[0m
+test	Run cargo nextest	2026-09-27T11:50:03.3765970Z ^[[32;1m        PASS^[[0m [   0.862s] ( 31/412) ^[[35;1mstencil-icons^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mfalls_back_to_the_default_glyph^[[0m
+test	Run cargo nextest	2026-09-27T11:50:03.4110269Z ^[[32;1m        PASS^[[0m [   0.160s] ( 32/412) ^[[35;1mstencil-icons^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mparses_icon_entries^[[0m
+test	Run cargo nextest	2026-09-27T11:50:03.4612573Z ^[[32;1m        PASS^[[0m [   0.212s] ( 33/412) ^[[35;1mstencil-icons^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_paths_outside_the_package^[[0m
+test	Run cargo nextest	2026-09-27T11:50:03.5608241Z ^[[32;1m        PASS^[[0m [   0.531s] ( 34/412) ^[[35;1mstencil-icons^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1mreloads_on_change^[[0m
+test	Run cargo nextest	2026-09-27T11:50:03.6170599Z ^[[32;1m        PASS^[[0m [   0.006s] ( 35/412) ^[[35;1mstencil-icons^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1morders_by_priority^[[0m
+test	Run cargo nextest	2026-09-27T11:50:03.7037532Z ^[[32;1m        PASS^[[0m [   0.334s] ( 36/412) ^[[35;1mstencil-icons^[[0m ^[[36msandbox::tests^[[0m^[[36m::^[[0m^[[34;1mdenies_network_by_default^[[0m
+test	Run cargo nextest	2026-09-27T11:50:03.8191895Z ^[[32;1m        PASS^[[0m [   0.858s] ( 37/412) ^[[35;1mtern^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mreads_the_defaults^[[0m
+test	Run cargo nextest	2026-09-27T11:50:03.9588354Z ^[[32;1m        PASS^[[0m [   0.465s] ( 38/412) ^[[35;1mtern^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_unknown_keys^[[0m
+test	Run cargo nextest	2026-09-27T11:50:04.0842654Z ^[[32;1m        PASS^[[0m [   0.609s] ( 39/412) ^[[35;1mtern^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mloads_a_packages_svg_icons^[[0m
+test	Run cargo nextest	2026-09-27T11:50:04.0997939Z ^[[32;1m        PASS^[[0m [   0.810s] ( 40/412) ^[[35;1mtern^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mnamespaces_icons_by_plugin^[[0m
+test	Run cargo nextest	2026-09-27T11:50:04.2568879Z ^[[32;1m        PASS^[[0m [   0.787s] ( 41/412) ^[[35;1mtern^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1msvg_icons_keep_their_viewbox^[[0m
+test	Run cargo nextest	2026-09-27T11:50:04.4174722Z ^[[32;1m        PASS^[[0m [   0.354s] ( 42/412) ^[[35;1mtern^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_scripted_svgs^[[0m
+test	Run cargo nextest	2026-09-27T11:50:04.5002720Z ^[[32;1m        PASS^[[0m [   0.095s] ( 43/412) ^[[35;1mtern^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mfalls_back_to_the_default_glyph^[[0m
+test	Run cargo nextest	2026-09-27T11:50:04.6289587Z ^[[32;1m        PASS^[[0m [   0.058s] ( 44/412) ^[[35;1mtern^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mparses_icon_entries^[[0m
+test	Run cargo nextest	2026-09-27T11:50:04.6470900Z ^[[32;1m        PASS^[[0m [   0.189s] ( 45/412) ^[[35;1mtern^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_paths_outside_the_package^[[0m
+test	Run cargo nextest	2026-09-27T11:50:04.6837397Z ^[[32;1m        PASS^[[0m [   0.307s] ( 46/412) ^[[35;1mtern^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1mreloads_on_change^[[0m
+test	Run cargo nextest	2026-09-27T11:50:04.6989914Z ^[[32;1m        PASS^[[0m [   0.002s] ( 47/412) ^[[35;1mtern^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1morders_by_priority^[[0m
+test	Run cargo nextest	2026-09-27T11:50:04.7334871Z ^[[32;1m        PASS^[[0m [   0.093s] ( 48/412) ^[[35;1mtern^[[0m ^[[36msandbox::tests^[[0m^[[36m::^[[0m^[[34;1mdenies_network_by_default^[[0m
+test	Run cargo nextest	2026-09-27T11:50:04.8093903Z ^[[32;1m        PASS^[[0m [   0.025s] ( 49/412) ^[[35;1mtern-plugins^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mreads_the_defaults1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:04.9848847Z ^[[32;1m        PASS^[[0m [   0.553s] ( 50/412) ^[[35;1mtern-plugins^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_unknown_keys1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:05.0188514Z ^[[32;1m        PASS^[[0m [   0.229s] ( 51/412) ^[[35;1mtern-plugins^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mloads_a_packages_svg_icons1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:05.0915918Z ^[[32;1m        PASS^[[0m [   0.329s] ( 52/412) ^[[35;1mtern-plugins^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mnamespaces_icons_by_plugin1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:05.1205454Z ^[[32;1m        PASS^[[0m [   0.764s] ( 53/412) ^[[35;1mtern-plugins^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1msvg_icons_keep_their_viewbox1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:05.3192007Z ^[[32;1m        PASS^[[0m [   0.420s] ( 54/412) ^[[35;1mtern-plugins^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_scripted_svgs1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:05.4185477Z ^[[32;1m        PASS^[[0m [   0.079s] ( 55/412) ^[[35;1mtern-plugins^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mfalls_back_to_the_default_glyph1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:05.4434737Z ^[[32;1m        PASS^[[0m [   0.310s] ( 56/412) ^[[35;1mtern-plugins^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mparses_icon_entries1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:05.5001001Z ^[[32;1m        PASS^[[0m [   0.746s] ( 57/412) ^[[35;1mtern-plugins^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_paths_outside_the_package1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:05.5365808Z ^[[32;1m        PASS^[[0m [   0.023s] ( 58/412) ^[[35;1mtern-plugins^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1mreloads_on_change1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:05.7270223Z ^[[32;1m        PASS^[[0m [   0.476s] ( 59/412) ^[[35;1mtern-plugins^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1morders_by_priority1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:05.7606094Z ^[[32;1m        PASS^[[0m [   0.490s] ( 60/412) ^[[35;1mtern-plugins^[[0m ^[[36msandbox::tests^[[0m^[[36m::^[[0m^[[34;1mdenies_network_by_default1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:05.7708821Z ^[[32;1m        PASS^[[0m [   0.476s] ( 61/412) ^[[35;1mstencil-svg^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mreads_the_defaults1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:05.9666897Z ^[[32;1m        PASS^[[0m [   0.777s] ( 62/412) ^[[35;1mstencil-svg^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_unknown_keys1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:06.1074470Z ^[[32;1m        PASS^[[0m [   0.236s] ( 63/412) ^[[35;1mstencil-svg^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mloads_a_packages_svg_icons1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:06.1839534Z ^[[32;1m        PASS^[[0m [   0.152s] ( 64/412) ^[[35;1mstencil-svg^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mnamespaces_icons_by_plugin1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:06.3394807Z ^[[32;1m        PASS^[[0m [   0.480s] ( 65/412) ^[[35;1mstencil-svg^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1msvg_icons_keep_their_viewbox1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:06.4963951Z ^[[32;1m        PASS^[[0m [   0.298s] ( 66/412) ^[[35;1mstencil-svg^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_scripted_svgs1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:06.5448888Z ^[[32;1m        PASS^[[0m [   0.731s] ( 67/412) ^[[35;1mstencil-svg^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mfalls_back_to_the_default_glyph1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:06.7419487Z ^[[32;1m        PASS^[[0m [   0.768s] ( 68/412) ^[[35;1mstencil-svg^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mparses_icon_entries1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:06.9041334Z ^[[32;1m        PASS^[[0m [   0.737s] ( 69/412) ^[[35;1mstencil-svg^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_paths_outside_the_package1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:07.0534086Z ^[[32;1m        PASS^[[0m [   0.206s] ( 70/412) ^[[35;1mstencil-svg^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1mreloads_on_change1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:07.1593473Z ^[[32;1m        PASS^[[0m [   0.321s] ( 71/412) ^[[35;1mstencil-svg^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1morders_by_priority1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:07.1699983Z ^[[32;1m        PASS^[[0m [   0.027s] ( 72/412) ^[[35;1mstencil-svg^[[0m ^[[36msandbox::tests^[[0m^[[36m::^[[0m^[[34;1mdenies_network_by_default1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:07.2294841Z ^[[32;1m        PASS^[[0m [   0.235s] ( 73/412) ^[[35;1mstencil-icons^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mreads_the_defaults1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:07.3695259Z ^[[32;1m        PASS^[[0m [   0.861s] ( 74/412) ^[[35;1mstencil-icons^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_unknown_keys1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:07.4617341Z ^[[32;1m        PASS^[[0m [   0.843s] ( 75/412) ^[[35;1mstencil-icons^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mloads_a_packages_svg_icons1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:07.6594012Z ^[[32;1m        PASS^[[0m [   0.860s] ( 76/412) ^[[35;1mstencil-icons^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mnamespaces_icons_by_plugin1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:07.7355048Z ^[[32;1m        PASS^[[0m [   0.200s] ( 77/412) ^[[35;1mstencil-icons^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1msvg_icons_keep_their_viewbox1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:07.7847384Z ^[[32;1m        PASS^[[0m [   0.179s] ( 78/412) ^[[35;1mstencil-icons^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_scripted_svgs1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:07.8295905Z ^[[32;1m        PASS^[[0m [   0.562s] ( 79/412) ^[[35;1mstencil-icons^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mfalls_back_to_the_default_glyph1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:08.0101502Z ^[[32;1m        PASS^[[0m [   0.757s] ( 80/412) ^[[35;1mstencil-icons^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mparses_icon_entries1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:08.1086479Z ^[[32;1m        PASS^[[0m [   0.588s] ( 81/412) ^[[35;1mstencil-icons^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_paths_outside_the_package1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:08.2695778Z ^[[32;1m        PASS^[[0m [   0.078s] ( 82/412) ^[[35;1mstencil-icons^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1mreloads_on_change1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:08.4033914Z ^[[32;1m        PASS^[[0m [   0.819s] ( 83/412) ^[[35;1mstencil-icons^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1morders_by_priority1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:08.5609401Z ^[[32;1m        PASS^[[0m [   0.676s] ( 84/412) ^[[35;1mstencil-icons^[[0m ^[[36msandbox::tests^[[0m^[[36m::^[[0m^[[34;1mdenies_network_by_default1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:08.6591565Z ^[[32;1m        PASS^[[0m [   0.162s] ( 85/412) ^[[35;1mtern^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mreads_the_defaults1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:08.8180373Z ^[[32;1m        PASS^[[0m [   0.301s] ( 86/412) ^[[35;1mtern^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_unknown_keys1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:08.9791977Z ^[[32;1m        PASS^[[0m [   0.875s] ( 87/412) ^[[35;1mtern^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mloads_a_packages_svg_icons1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:09.0613857Z ^[[32;1m        PASS^[[0m [   0.362s] ( 88/412) ^[[35;1mtern^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mnamespaces_icons_by_plugin1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:09.2510106Z ^[[32;1m        PASS^[[0m [   0.653s] ( 89/412) ^[[35;1mtern^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1msvg_icons_keep_their_viewbox1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:09.2891600Z ^[[32;1m        PASS^[[0m [   0.116s] ( 90/412) ^[[35;1mtern^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_scripted_svgs1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:09.3236342Z ^[[32;1m        PASS^[[0m [   0.815s] ( 91/412) ^[[35;1mtern^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mfalls_back_to_the_default_glyph1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:09.4859010Z ^[[32;1m        PASS^[[0m [   0.133s] ( 92/412) ^[[35;1mtern^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mparses_icon_entries1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:09.6520707Z ^[[32;1m        PASS^[[0m [   0.882s] ( 93/412) ^[[35;1mtern^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_paths_outside_the_package1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:09.7852377Z ^[[32;1m        PASS^[[0m [   0.317s] ( 94/412) ^[[35;1mtern^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1mreloads_on_change1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:09.8972256Z ^[[32;1m        PASS^[[0m [   0.120s] ( 95/412) ^[[35;1mtern^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1morders_by_priority1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:09.9050024Z ^[[32;1m        PASS^[[0m [   0.874s] ( 96/412) ^[[35;1mtern^[[0m ^[[36msandbox::tests^[[0m^[[36m::^[[0m^[[34;1mdenies_network_by_default1^[[0m
+test	Run cargo nextest	2026-09-27T11:50:10.0366882Z ^[[32;1m        PASS^[[0m [   0.475s] ( 97/412) ^[[35;1mtern-plugins^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mreads_the_defaults2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:10.2237446Z ^[[32;1m        PASS^[[0m [   0.392s] ( 98/412) ^[[35;1mtern-plugins^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_unknown_keys2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:10.3987335Z ^[[32;1m        PASS^[[0m [   0.744s] ( 99/412) ^[[35;1mtern-plugins^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mloads_a_packages_svg_icons2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:10.4448866Z ^[[32;1m        PASS^[[0m [   0.228s] (100/412) ^[[35;1mtern-plugins^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mnamespaces_icons_by_plugin2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:10.5070145Z ^[[32;1m        PASS^[[0m [   0.218s] (101/412) ^[[35;1mtern-plugins^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1msvg_icons_keep_their_viewbox2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:10.6263691Z ^[[32;1m        PASS^[[0m [   0.235s] (102/412) ^[[35;1mtern-plugins^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_scripted_svgs2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:10.7130765Z ^[[32;1m        PASS^[[0m [   0.120s] (103/412) ^[[35;1mtern-plugins^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mfalls_back_to_the_default_glyph2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:10.8955290Z ^[[32;1m        PASS^[[0m [   0.320s] (104/412) ^[[35;1mtern-plugins^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mparses_icon_entries2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:10.9898705Z ^[[32;1m        PASS^[[0m [   0.526s] (105/412) ^[[35;1mtern-plugins^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_paths_outside_the_package2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:11.1712075Z ^[[32;1m        PASS^[[0m [   0.380s] (106/412) ^[[35;1mtern-plugins^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1mreloads_on_change2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:11.3551626Z ^[[32;1m        PASS^[[0m [   0.452s] (107/412) ^[[35;1mtern-plugins^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1morders_by_priority2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:11.4638671Z ^[[32;1m        PASS^[[0m [   0.472s] (108/412) ^[[35;1mtern-plugins^[[0m ^[[36msandbox::tests^[[0m^[[36m::^[[0m^[[34;1mdenies_network_by_default2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:11.4725143Z ^[[32;1m        PASS^[[0m [   0.397s] (109/412) ^[[35;1mstencil-svg^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mreads_the_defaults2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:11.5132200Z ^[[32;1m        PASS^[[0m [   0.006s] (110/412) ^[[35;1mstencil-svg^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_unknown_keys2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:11.6740584Z ^[[32;1m        PASS^[[0m [   0.157s] (111/412) ^[[35;1mstencil-svg^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mloads_a_packages_svg_icons2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:11.7713894Z ^[[32;1m        PASS^[[0m [   0.653s] (112/412) ^[[35;1mstencil-svg^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mnamespaces_icons_by_plugin2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:11.8849015Z ^[[32;1m        PASS^[[0m [   0.295s] (113/412) ^[[35;1mstencil-svg^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1msvg_icons_keep_their_viewbox2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:11.9909781Z ^[[32;1m        PASS^[[0m [   0.501s] (114/412) ^[[35;1mstencil-svg^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_scripted_svgs2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:12.1489116Z ^[[32;1m        PASS^[[0m [   0.097s] (115/412) ^[[35;1mstencil-svg^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mfalls_back_to_the_default_glyph2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:12.2631686Z ^[[32;1m        PASS^[[0m [   0.225s] (116/412) ^[[35;1mstencil-svg^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mparses_icon_entries2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:12.3221669Z ^[[32;1m        PASS^[[0m [   0.695s] (117/412) ^[[35;1mstencil-svg^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_paths_outside_the_package2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:12.4261701Z ^[[32;1m        PASS^[[0m [   0.506s] (118/412) ^[[35;1mstencil-svg^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1mreloads_on_change2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:12.5793685Z ^[[32;1m        PASS^[[0m [   0.821s] (119/412) ^[[35;1mstencil-svg^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1morders_by_priority2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:12.6708016Z ^[[32;1m        PASS^[[0m [   0.552s] (120/412) ^[[35;1mstencil-svg^[[0m ^[[36msandbox::tests^[[0m^[[36m::^[[0m^[[34;1mdenies_network_by_default2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:12.7743834Z ^[[32;1m        PASS^[[0m [   0.462s] (121/412) ^[[35;1mstencil-icons^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mreads_the_defaults2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:12.9144650Z ^[[32;1m        PASS^[[0m [   0.408s] (122/412) ^[[35;1mstencil-icons^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_unknown_keys2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:13.0234554Z ^[[32;1m        PASS^[[0m [   0.431s] (123/412) ^[[35;1mstencil-icons^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mloads_a_packages_svg_icons2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:13.2120471Z ^[[32;1m        PASS^[[0m [   0.630s] (124/412) ^[[35;1mstencil-icons^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mnamespaces_icons_by_plugin2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:13.3879710Z ^[[32;1m        PASS^[[0m [   0.848s] (125/412) ^[[35;1mstencil-icons^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1msvg_icons_keep_their_viewbox2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:13.4435914Z ^[[32;1m        PASS^[[0m [   0.504s] (126/412) ^[[35;1mstencil-icons^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_scripted_svgs2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:13.6325282Z ^[[32;1m        PASS^[[0m [   0.756s] (127/412) ^[[35;1mstencil-icons^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mfalls_back_to_the_default_glyph2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:13.6642693Z ^[[32;1m        PASS^[[0m [   0.111s] (128/412) ^[[35;1mstencil-icons^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mparses_icon_entries2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:13.7554824Z ^[[32;1m        PASS^[[0m [   0.067s] (129/412) ^[[35;1mstencil-icons^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_paths_outside_the_package2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:13.8074066Z ^[[32;1m        PASS^[[0m [   0.068s] (130/412) ^[[35;1mstencil-icons^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1mreloads_on_change2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:13.9429538Z ^[[32;1m        PASS^[[0m [   0.706s] (131/412) ^[[35;1mstencil-icons^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1morders_by_priority2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:14.1228735Z ^[[32;1m        PASS^[[0m [   0.141s] (132/412) ^[[35;1mstencil-icons^[[0m ^[[36msandbox::tests^[[0m^[[36m::^[[0m^[[34;1mdenies_network_by_default2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:14.2675163Z ^[[32;1m        PASS^[[0m [   0.595s] (133/412) ^[[35;1mtern^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mreads_the_defaults2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:14.3003965Z ^[[32;1m        PASS^[[0m [   0.795s] (134/412) ^[[35;1mtern^[[0m ^[[36mconfig::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_unknown_keys2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:14.4940676Z ^[[32;1m        PASS^[[0m [   0.199s] (135/412) ^[[35;1mtern^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mloads_a_packages_svg_icons2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:14.6848050Z ^[[32;1m        PASS^[[0m [   0.360s] (136/412) ^[[35;1mtern^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mnamespaces_icons_by_plugin2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:14.7848206Z ^[[32;1m        PASS^[[0m [   0.891s] (137/412) ^[[35;1mtern^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1msvg_icons_keep_their_viewbox2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:14.9521468Z ^[[32;1m        PASS^[[0m [   0.147s] (138/412) ^[[35;1mtern^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_scripted_svgs2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:15.0412928Z ^[[32;1m        PASS^[[0m [   0.465s] (139/412) ^[[35;1mtern^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1mfalls_back_to_the_default_glyph2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:15.1124193Z ^[[32;1m        PASS^[[0m [   0.178s] (140/412) ^[[35;1mtern^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mparses_icon_entries2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:15.1795311Z ^[[32;1m        PASS^[[0m [   0.650s] (141/412) ^[[35;1mtern^[[0m ^[[36mmanifest::tests^[[0m^[[36m::^[[0m^[[34;1mrejects_paths_outside_the_package2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:15.1883300Z ^[[32;1m        PASS^[[0m [   0.500s] (142/412) ^[[35;1mtern^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1mreloads_on_change2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:15.2792196Z ^[[32;1m        PASS^[[0m [   0.018s] (143/412) ^[[35;1mtern^[[0m ^[[36mregistry::tests^[[0m^[[36m::^[[0m^[[34;1morders_by_priority2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:15.3488617Z ^[[32;1m        PASS^[[0m [   0.562s] (144/412) ^[[35;1mtern^[[0m ^[[36msandbox::tests^[[0m^[[36m::^[[0m^[[34;1mdenies_network_by_default2^[[0m
+test	Run cargo nextest	2026-09-27T11:50:15.3491619Z ────────────
+test	Run cargo nextest	2026-09-27T11:50:15.3494612Z ^[[31;1m     Summary^[[0m [ 152.611s] ^[[1m412^[[0m tests run: ^[[1m411^[[0m ^[[32;1mpassed^[[0m, ^[[1m1^[[0m ^[[31;1mfailed^[[0m, ^[[1m6^[[0m ^[[33;1mskipped^[[0m
+test	Run cargo nextest	2026-09-27T11:50:15.3497614Z ^[[31;1m        FAIL^[[0m [   0.048s] ( 5/412) ^[[35;1mtern-plugins^[[0m ^[[36micons::tests^[[0m^[[36m::^[[0m^[[34;1msvg_icons_keep_their_viewbox^[[0m
+test	Run cargo nextest	2026-09-27T11:50:15.3500617Z ^[[31;1m  stdout ───^[[0m
+test	Run cargo nextest	2026-09-27T11:50:15.3503610Z 
+test	Run cargo nextest	2026-09-27T11:50:15.3506618Z running 1 test
+test	Run cargo nextest	2026-09-27T11:50:15.3509612Z test icons::tests::svg_icons_keep_their_viewbox ... FAILED
+test	Run cargo nextest	2026-09-27T11:50:15.3512612Z 
+test	Run cargo nextest	2026-09-27T11:50:15.3515617Z failures:
+test	Run cargo nextest	2026-09-27T11:50:15.3518616Z 
+test	Run cargo nextest	2026-09-27T11:50:15.3521615Z failures:
+test	Run cargo nextest	2026-09-27T11:50:15.3524614Z     icons::tests::svg_icons_keep_their_viewbox
+test	Run cargo nextest	2026-09-27T11:50:15.3527614Z 
+test	Run cargo nextest	2026-09-27T11:50:15.3530614Z test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 47 filtered out; finished in 0.04s
+test	Run cargo nextest	2026-09-27T11:50:15.3533614Z 
+test	Run cargo nextest	2026-09-27T11:50:15.3536616Z ^[[31;1m  stderr ───^[[0m
+test	Run cargo nextest	2026-09-27T11:50:15.3539613Z 
+test	Run cargo nextest	2026-09-27T11:50:15.3542614Z thread 'icons::tests::svg_icons_keep_their_viewbox' panicked at crates/plugins/src/icons.rs:142:9:
+test	Run cargo nextest	2026-09-27T11:50:15.3545617Z assertion `left == right` failed: an icon keeps the viewBox its file declares
+test	Run cargo nextest	2026-09-27T11:50:15.3548618Z   left: "0 0 24 24"
+test	Run cargo nextest	2026-09-27T11:50:15.3551616Z  right: "0 0 16 16"
+test	Run cargo nextest	2026-09-27T11:50:15.3554611Z note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test	Run cargo nextest	2026-09-27T11:50:15.3557612Z 
+test	Run cargo nextest	2026-09-27T11:50:15.3560612Z ^[[31;1merror^[[0m: test run failed
+test	Run cargo nextest	2026-09-27T11:50:15.3563611Z ##[error]Process completed with exit code 100.
+test	Post Run actions/checkout@v4	﻿2026-09-27T11:52:36.0003003Z Post job cleanup.
+test	Post Run actions/checkout@v4	2026-09-27T11:52:36.0006008Z [command]/usr/bin/git version
+test	Post Run actions/checkout@v4	2026-09-27T11:52:36.0009007Z git version 2.51.0
+test	Post Run actions/checkout@v4	2026-09-27T11:52:36.0012008Z Temporarily overriding HOME='/home/runner/work/_temp/0e3c9a71' before making global git config changes
+test	Post Run actions/checkout@v4	2026-09-27T11:52:36.0015003Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+test	Post Run actions/checkout@v4	2026-09-27T11:52:36.0018007Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+test	Complete job	﻿2026-09-27T11:52:37.0003005Z Cleaning up orphan processes
+test	Complete job	2026-09-27T11:52:37.0006007Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

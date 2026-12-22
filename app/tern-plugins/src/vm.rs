@@ -165,6 +165,8 @@ pub struct Owner {
 	pub locales_dir:    Option<PathBuf>,
 	/// Default language for plugin messages.
 	pub default_locale: Locale,
+	/// Its package's own icons, SVG source by name.
+	pub icons:          BTreeMap<String, String>,
 }
 
 impl From<&Package> for Owner {
@@ -175,6 +177,7 @@ impl From<&Package> for Owner {
 			dir:            package.dir.clone(),
 			locales_dir:    package.locales_dir.clone(),
 			default_locale: package.default_locale.clone(),
+			icons:          package.icons.clone(),
 		}
 	}
 }
@@ -435,6 +438,8 @@ pub(crate) struct State {
 	pub(crate) id: String,
 	/// The plugin name.
 	pub(crate) name: String,
+	/// Its package's own icons, SVG source by name.
+	pub(crate) icons: BTreeMap<String, String>,
 	/// The package directory (absolute).
 	pub(crate) dir: PathBuf,
 	/// Translation catalogs for this VM only.
@@ -661,6 +666,7 @@ impl Vm {
 			profile: setup.profile,
 			id: setup.owner.id,
 			name: setup.owner.name,
+			icons: setup.owner.icons,
 			gate: RefCell::default(),
 			write_root: RefCell::default(),
 			prints: RefCell::default(),
@@ -756,6 +762,16 @@ impl Vm {
 		lua.app_data_ref::<Weak<State>>()
 			.and_then(|state| state.upgrade())
 			.map_or_default(|state| state.callback_scope.get())
+	}
+
+	/// The plugin whose VM runs `lua`, whoever called into it: `None` for
+	/// Carly's own VMs ([`Profile::Carly`]) and a Lua no [`Vm`] made.
+	#[must_use]
+	pub fn plugin_of(lua: &Lua) -> Option<String> {
+		lua.app_data_ref::<Weak<State>>()
+			.and_then(|state| state.upgrade())
+			.filter(|state| state.profile == Profile::Plugin)
+			.map(|state| state.id.clone())
 	}
 
 	/// Whether the innermost hook in this VM was a user command or function
@@ -900,6 +916,20 @@ impl Vm {
 	#[must_use]
 	pub fn context(&self) -> Context {
 		self.state.context
+	}
+
+	/// The name icon `name` goes by for the plugin whose VM runs `lua`
+	/// ([`crate::manifest::icon_name`]); a Lua no [`Vm`] made sees Tern's
+	/// icons only.
+	#[must_use]
+	pub fn icon(lua: &Lua, name: &str) -> Option<String> {
+		match lua
+			.app_data_ref::<Weak<State>>()
+			.and_then(|state| state.upgrade())
+		{
+			Some(state) => crate::manifest::icon_name(&state.id, &state.icons, name),
+			None => crate::manifest::icon_name("", &BTreeMap::new(), name),
+		}
 	}
 
 	/// Sets environment variable `name` to `value` for every child

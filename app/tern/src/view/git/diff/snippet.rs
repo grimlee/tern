@@ -13,12 +13,14 @@ use std::{
 use stencil_git::model::{DiffDoc, Line, RowKind, Scope, short};
 use stencil_i18n::tr;
 
-use super::model;
 use crate::{
 	session::hosts::HostId,
-	view::file::{
-		FileRef,
-		send::{fence, shown},
+	view::{
+		diff::model,
+		file::{
+			FileRef,
+			send::{fence, shown},
+		},
 	},
 };
 

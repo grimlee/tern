@@ -892,6 +892,8 @@ impl Terminal {
 		let spawn = Spawn { program, args: &args, cwd, env: env.entries(), cols, rows };
 		let local = Local::spawn(&spawn, wake)?;
 		let mut screen = Screen::with_config(cols, rows, config);
+		#[cfg(windows)]
+		screen.set_behind_conpty();
 		if let Some(token) = resume_token {
 			screen.set_resume_token(token);
 		}

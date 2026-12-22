@@ -61,7 +61,7 @@ fn files_buttons_replace_by_id_and_run_with_the_panes_folder_and_selection() {
 		..Window::default()
 	};
 	app.plugins.rebuild();
-	let button = |id: &str, title: &str, icon: &str| FilesButton {
+	let button = |id: &str, title: &str, icon: &str| PaneButton {
 		plugin: String::from("probe"),
 		id:     id.to_owned(),
 		title:  title.to_owned(),
@@ -105,7 +105,7 @@ fn locale_change_updates_lua_and_invalidates_cached_chrome() {
 		local function noop() end
 		local function register(keys)
 			local title = tern.i18n.t("label")
-			tern.command({id = "probe", title = title, keys = keys, run = noop})
+			tern.command({id = "probe", title = title, description = title .. "!", keys = keys, run = noop})
 			tern.files.button({id = "probe", title = title, run = noop})
 		end
 		register({"Alt+1"})
@@ -138,9 +138,15 @@ fn locale_change_updates_lua_and_invalidates_cached_chrome() {
 		assert_eq!(app.plugins.window_title(&win).as_deref(), Some("مرحبا/ar"));
 		assert_eq!(app.plugins.commands().len(), 1);
 		assert_eq!(app.plugins.commands()[0].title, "مرحبا");
+		assert_eq!(app.plugins.commands()[0].description.as_deref(), Some("مرحبا!"));
 		assert_eq!(app.plugins.files_buttons().len(), 1);
 		assert_eq!(app.plugins.files_buttons()[0].title, "مرحبا");
-		let chords = app.plugins.binds().iter().map(|(chord, _)| chord.as_str());
+		let chords = app
+			.plugins
+			.keys()
+			.binds
+			.iter()
+			.map(|(chord, _)| chord.as_str());
 		assert!(chords.eq(["Alt+2", "Alt+3"]));
 
 		let fr = Locale::parse("fr").expect("French locale");
@@ -581,6 +587,61 @@ fn program_icons_reach_the_session_first_plugin_first() {
 	]);
 }
 
+#[test]
+fn canvas_drag_actions_tell_the_owner_which_child_moved() {
+	use serde_json::{Value as Json, json};
+
+	let dir = tempfile::tempdir().unwrap();
+	let mut app = Tern::new(Session::new(Settings::default(), dir.path().to_path_buf(), true));
+	load_entry(
+		&mut app,
+		dir.path(),
+		"probe",
+		r#"
+		local tern = require("tern")
+		local ui = tern.ui
+		tern.command({id = "open", title = "Open", run = function(cx)
+			assert(cx.canvas:open({title = "Layers", how = "tab", view = ui.col({
+				ui.node("col", {key = "list", drag = "reorder"}, {
+					ui.node("text", {key = "a", text = "A"}),
+					ui.node("text", {key = "b", text = "B"}),
+				}),
+				ui.node("text", {key = "target", text = "Drop here", drop = "drop"}),
+			})}))
+		end})
+		heard = {}
+		tern.on("canvas_action", function(ev)
+			table.insert(heard, tern.json.encode({node = ev.node, item = ev.item, value = ev.value}))
+			return true
+		end)
+		"#,
+	);
+	assert!(run_action(&mut app, "plugin.probe.open"));
+	let pane = app.session.focus_id().expect("the canvas pane");
+	for action in [
+		json!({"ev": "action", "id": "main.1.list", "act": "reorder", "item": "main.1.list.b", "value": 0}),
+		json!({"ev": "action", "id": "main.1.target", "act": "drop", "item": "main.1.list.a", "value": "after"}),
+		json!({"ev": "action", "id": "main.1.target", "act": "open"}),
+	] {
+		crate::plugins::canvas_event(&mut app, pane, action);
+	}
+	let heard: Table = app.plugins.registry.plugins[0]
+		.vm
+		.lua()
+		.globals()
+		.get("heard")
+		.unwrap();
+	let heard: Vec<Json> = heard
+		.sequence_values::<String>()
+		.map(|event| serde_json::from_str(&event.unwrap()).unwrap())
+		.collect();
+	assert_eq!(heard, [
+		json!({"node": "main.1.list", "item": "main.1.list.b", "value": 0}),
+		json!({"node": "main.1.target", "item": "main.1.list.a", "value": "after"}),
+		json!({"node": "main.1.target"}),
+	]);
+}
+
 /// A canvas split the user let go of keeps its shares as its `sizes`
 /// (what `cx.canvas:get` reads and a recreated canvas draws), and every
 /// `canvas_resized` handler of its owner hears of it with them.
@@ -677,6 +738,156 @@ fn a_canvas_split_let_go_of_keeps_its_shares_and_tells_its_owner() {
 	let other = json!({"ev": "change", "id": "main.regions.0", "value": [1.0]});
 	crate::plugins::canvas_event(&mut app, pane, other);
 	assert_eq!(shown(&app).len(), before + 1);
+}
+
+#[test]
+fn a_command_can_only_name_its_own_plugins_blocks() {
+	let dir = tempfile::tempdir().expect("tmp");
+	let mut app = Tern::new(Session::new(Settings::default(), std::env::temp_dir(), true));
+	load_entry(
+		&mut app,
+		dir.path(),
+		"probe",
+		r#"
+		local tern = require("tern")
+		for _, block in {"other.view", "probe.", "probe.bad.id"} do
+			local ok, err = pcall(tern.command, {
+				id = "next", title = "Next", block = block, run = function() end,
+			})
+			assert(not ok and string.find(tostring(err), block, 1, true))
+		end
+	"#,
+	);
+	assert!(app.plugins.commands().is_empty());
+}
+
+#[test]
+fn a_scoped_command_is_available_and_runs_only_in_its_block() {
+	use stencil_ui::{Key, KeyPress, Modifiers};
+
+	use crate::view::{keymap, keys};
+
+	let dir = tempfile::tempdir().expect("tmp");
+	let mut app = Tern::new(Session::new(Settings::default(), std::env::temp_dir(), true));
+	load_entry(
+		&mut app,
+		dir.path(),
+		"probe",
+		r#"
+		local tern = require("tern")
+		local ran = "idle"
+		tern.chrome.window_title(function() return ran end)
+		tern.command({id = "next", title = "Next", block = "probe.view", run = function()
+			ran = "ran"
+			tern.chrome.refresh()
+		end})
+		tern.bind("j", "plugin.probe.next")
+	"#,
+	);
+	let name = "plugin.probe.next";
+	assert_eq!(app.plugins.scope(name), Some("probe.view"));
+	let _ = keymap::apply(&app.session.settings, app.plugins.keys());
+	let j = KeyPress::new(Key::Char('j'), Modifiers::default());
+	assert_eq!(keys::resolve(&app, &j), None);
+	assert!(palette_commands(&mut app, None).is_empty());
+	assert_eq!(palette_commands(&mut app, Some("probe.view"))[0].action, name);
+	let available = |app: &mut Tern| {
+		cx::actions::list(app, None)
+			.into_iter()
+			.find(|row| row["id"] == name)
+			.expect("command")["available"]
+			== true
+	};
+	assert!(!available(&mut app));
+	assert!(!run_action(&mut app, name));
+	let win = WinInput::of(&app.session);
+	assert_eq!(app.plugins.window_title(&win).as_deref(), Some("idle"));
+
+	let pane = app.session.focus_id().expect("focused pane");
+	app.session.pane_mut(pane).expect("pane").plugin = Some(crate::session::PluginPane {
+		kind:       "probe.view".into(),
+		args:       Vec::new(),
+		title:      "Probe".into(),
+		icon:       "puzzle".into(),
+		fullscreen: false,
+	});
+	app.ui.set_viewport(1280.0, 800.0, 1.0);
+	app.render();
+	let input = app.stage.grid(&app.ui, pane).expect("pane grid").input();
+	app.ui.focus(input);
+	assert!(available(&mut app));
+	assert_eq!(
+		keys::resolve(&app, &j),
+		Some(keys::Resolved::Run(keymap::Action::Plugin(name.into())))
+	);
+	assert!(run_action(&mut app, name));
+	assert_eq!(app.plugins.window_title(&win).as_deref(), Some("ran"));
+
+	crate::view::tabbar::focus_tabs(&mut app);
+	assert_eq!(app.session.focus_id(), Some(pane));
+	assert_eq!(keys::resolve(&app, &j), None);
+	assert!(!run_action(&mut app, name));
+	let block = focused_block(&app).map(str::to_owned);
+	assert!(palette_commands(&mut app, block.as_deref()).is_empty());
+	let _ = keymap::apply(&app.session.settings, &PluginKeys::default());
+}
+
+#[test]
+fn a_handler_cannot_queue_a_scoped_command_outside_its_block() {
+	let dir = tempfile::tempdir().expect("tmp");
+	let mut app = Tern::new(Session::new(Settings::default(), std::env::temp_dir(), true));
+	load_entry(
+		&mut app,
+		dir.path(),
+		"probe",
+		r#"
+		local tern = require("tern")
+		local result = "not attempted"
+		tern.chrome.window_title(function() return result end)
+		tern.command({id = "next", title = "Next", block = "probe.view", run = function()
+			result = "ran"
+		end})
+		tern.command({id = "call", title = "Call", run = function(cx)
+			local ok = pcall(function() cx.actions:run("plugin.probe.next") end)
+			result = tostring(ok)
+		end})
+	"#,
+	);
+	assert!(run_action(&mut app, "plugin.probe.call"));
+	assert_eq!(
+		app.plugins
+			.window_title(&WinInput::of(&app.session))
+			.as_deref(),
+		Some("false")
+	);
+}
+
+#[test]
+fn scoped_plugin_commands_remain_discoverable_inside_a_plugin_handler() {
+	let dir = tempfile::tempdir().expect("tmp");
+	let mut app = Tern::new(Session::new(Settings::default(), std::env::temp_dir(), true));
+	load_entry(
+		&mut app,
+		dir.path(),
+		"probe",
+		r#"
+		local tern = require("tern")
+		local result = "not queried"
+		tern.chrome.window_title(function() return result end)
+		tern.command({id = "next", title = "Next", block = "probe.view", run = function() end})
+		tern.command({id = "inspect", title = "Inspect", run = function(cx)
+			result = tostring(cx.actions:describe("plugin.probe.next").available)
+			tern.chrome.refresh()
+		end})
+	"#,
+	);
+	assert!(run_action(&mut app, "plugin.probe.inspect"));
+	assert_eq!(
+		app.plugins
+			.window_title(&WinInput::of(&app.session))
+			.as_deref(),
+		Some("false")
+	);
 }
 
 /// A plugin handler runs plugin actions, its own included (#548): they run
@@ -858,4 +1069,366 @@ fn ui_entry_styles_install_with_the_package_sheet() {
 		.expect("the entry's styles install without top-level styles");
 	assert!(sheet.source.contains("rgb(0, 200, 0)"), "{}", sheet.source);
 	assert!(sheet.rules > 0, "the scoped rule parses");
+}
+
+/// Zoom on, then off, tells `zoom_changed` each time with the tab; a
+/// toggle that leaves the zoom as it was (a tab of one block) tells
+/// nothing.
+#[test]
+fn zoom_changed_tells_each_turn_on_and_off_and_nothing_else() {
+	let dir = tempfile::tempdir().unwrap();
+	let probe = start(
+		dir.path(),
+		"probe",
+		r#"
+		local tern = require("tern")
+		heard = {}
+		tern.on("zoom_changed", function(ev)
+			table.insert(heard, string.format("%d %s", ev.tab, tostring(ev.zoomed)))
+		end)
+	"#,
+	);
+	let mut app = event_app(vec![probe]);
+	app.session.split(crate::layout::Axis::Row);
+	let tab = app.session.tab().expect("a tab").id;
+	// An idle window's frame: the plugins hear only what woke delivery.
+	let mut t = 0.0;
+	let mut frame = |app: &mut Tern| {
+		t += 16.0;
+		let _ = stencil_window::Doc::tick(app, t);
+		stencil_window::update(app, t);
+	};
+	frame(&mut app);
+	app.session.toggle_zoom();
+	frame(&mut app);
+	app.session.toggle_zoom();
+	frame(&mut app);
+	assert_eq!(heard(&app.plugins.registry.plugins[0]), [
+		format!("{tab} true"),
+		format!("{tab} false")
+	]);
+	app.session.new_tab();
+	app.session.toggle_zoom();
+	frame(&mut app);
+	assert_eq!(heard(&app.plugins.registry.plugins[0]).len(), 2, "a lone block never zooms");
+}
+
+/// Dragging a tab's divider tells `split_resized` once, on release, with
+/// the split's id and share as `cx.session:layout` reads them; the
+/// plugin's own `set_ratio` and `even` that follow tell nothing.
+#[test]
+fn a_divider_drag_tells_split_resized_once_and_plugin_moves_never() {
+	use stencil_ui::{InputEvent, Modifiers, Pointer, PointerButton};
+
+	let dir = tempfile::tempdir().unwrap();
+	let probe = start(
+		dir.path(),
+		"probe",
+		r#"
+		local tern = require("tern")
+		heard = {}
+		tern.on("split_resized", function(ev, cx)
+			local root = cx.session:layout(ev.tab).root
+			table.insert(heard, string.format("%s %s %.4f",
+				tostring(ev.split == root.id), tostring(ev.ratio == root.ratio), ev.ratio))
+			assert(cx.layout:set_ratio(ev.tab, ev.split, 0.3))
+			cx.layout:even(ev.tab)
+		end)
+	"#,
+	);
+	let mut app = event_app(vec![probe]);
+	app.session.settings.shell = String::from("/bin/sh");
+	app.session.set_wake(stencil_thread::Wake::Noop);
+	app.session.split(crate::layout::Axis::Row);
+	app.ui.set_viewport(1280.0, 800.0, 1.0);
+	app.render();
+	app.ui.update(0.0);
+	app.ui.dispatch_pending();
+	app.drain_deferred();
+	let _ = poll(&mut app);
+	assert!(heard(&app.plugins.registry.plugins[0]).is_empty(), "nothing before the drag");
+	let grip = app.ui.query_all(".tn-div.row").expect("divider selector")[0];
+	let r = app.ui.rect_now(grip).raw();
+	let (x, y) = (r.center().x, r.center().y);
+	let (button, pointer, mods) = (PointerButton::Primary, Pointer::MOUSE, Modifiers::default());
+	app.ui
+		.handle_input(InputEvent::PointerDown { x, y, button, clicks: 1, pointer, mods });
+	app.drain_deferred();
+	for step in 1..=3 {
+		let x = x - 40.0 * step as f32;
+		app.ui
+			.handle_input(InputEvent::PointerMove { x, y, pointer, mods });
+		app.drain_deferred();
+		// A frame lands the move; the plugins hear nothing while it drags.
+		let t = 16.0 * f64::from(step);
+		let _ = stencil_window::Doc::tick(&mut app, t);
+		stencil_window::update(&mut app, t);
+		let _ = poll(&mut app);
+		assert!(heard(&app.plugins.registry.plugins[0]).is_empty(), "heard mid-drag at step {step}");
+	}
+	app.ui
+		.handle_input(InputEvent::PointerUp { x: x - 120.0, y, button, pointer, mods });
+	app.drain_deferred();
+	let tab = app.session.tab().expect("a tab").id;
+	let crate::session::TabTree::Split { ratio: dragged, .. } =
+		app.session.tree(tab).expect("a tree").root
+	else {
+		panic!("a split root");
+	};
+	assert!(dragged < 0.45, "the drag moved the divider: {dragged}");
+	for _ in 0..3 {
+		let _ = poll(&mut app);
+	}
+	assert_eq!(heard(&app.plugins.registry.plugins[0]), [format!("true true {dragged:.4}")]);
+	let crate::session::TabTree::Split { ratio: evened, .. } =
+		app.session.tree(tab).expect("a tree").root
+	else {
+		panic!("a split root");
+	};
+	assert!((evened - 0.5).abs() < 1e-4, "the plugin's moves landed: {evened}");
+}
+
+/// A resize chord and the Even command tell `split_resized` for each split
+/// they moved, with its share after the move; one they left alone tells
+/// nothing.
+#[test]
+fn resize_chords_and_even_tell_each_split_they_moved() {
+	use crate::{layout::Axis, view::commands};
+
+	let dir = tempfile::tempdir().unwrap();
+	let probe = start(
+		dir.path(),
+		"probe",
+		r#"
+		local tern = require("tern")
+		heard = {}
+		tern.on("split_resized", function(ev)
+			table.insert(heard, string.format("%d %d %.4f", ev.tab, ev.split, ev.ratio))
+		end)
+	"#,
+	);
+	let mut app = event_app(vec![probe]);
+	// `A | (B / C)`, both splits off even.
+	app.session.split(Axis::Row);
+	app.session.split(Axis::Column);
+	let tab = app.session.tab().expect("a tab").id;
+	let floor = crate::view::stage::floor(&app);
+	let [(outer, _), (inner, _)] = app.session.split_ratios(tab)[..] else {
+		panic!("two splits");
+	};
+	assert!(app.session.set_tab_ratio(tab, outer, 0.3, floor));
+	assert!(app.session.set_tab_ratio(tab, inner, 0.7, floor));
+	let told = |app: &Tern, splits: &[u64]| -> Vec<String> {
+		let now = app.session.split_ratios(tab);
+		splits
+			.iter()
+			.map(|s| {
+				let ratio = now.iter().find(|(id, _)| id == s).expect("split").1;
+				format!("{tab} {s} {:.4}", f64::from(ratio))
+			})
+			.collect()
+	};
+	let _ = poll(&mut app);
+	assert!(heard(&app.plugins.registry.plugins[0]).is_empty(), "set_ratio tells nothing");
+	// The focused pane (`C`) grows up: only the inner split moves.
+	commands::resize(&mut app, crate::layout::Dir::Up);
+	let _ = poll(&mut app);
+	let mut expected = told(&app, &[inner]);
+	assert_eq!(heard(&app.plugins.registry.plugins[0]), expected);
+	commands::Command::Equalize.run(&mut app);
+	let _ = poll(&mut app);
+	expected.extend(told(&app, &[outer, inner]));
+	assert_eq!(heard(&app.plugins.registry.plugins[0]), expected);
+	// Even again: every split already even, nothing to tell.
+	commands::Command::Equalize.run(&mut app);
+	let _ = poll(&mut app);
+	assert_eq!(heard(&app.plugins.registry.plugins[0]).len(), expected.len());
+}
+
+/// A double click whose second press slips tells the slip's drag first,
+/// with the share it dragged to, then the double click's even share.
+#[test]
+fn a_slipping_double_click_tells_the_drag_then_the_even_share() {
+	use stencil_ui::{InputEvent, Modifiers, Pointer, PointerButton};
+
+	let dir = tempfile::tempdir().unwrap();
+	let probe = start(
+		dir.path(),
+		"probe",
+		r#"
+		local tern = require("tern")
+		heard = {}
+		tern.on("split_resized", function(ev)
+			table.insert(heard, string.format("%d %.4f", ev.split, ev.ratio))
+		end)
+	"#,
+	);
+	let mut app = event_app(vec![probe]);
+	app.session.settings.shell = String::from("/bin/sh");
+	app.session.set_wake(stencil_thread::Wake::Noop);
+	app.session.split(crate::layout::Axis::Row);
+	let tab = app.session.tab().expect("a tab").id;
+	let split = app.session.split_ratios(tab)[0].0;
+	let floor = crate::view::stage::floor(&app);
+	assert!(app.session.set_tab_ratio(tab, split, 0.6, floor));
+	app.ui.set_viewport(1280.0, 800.0, 1.0);
+	app.render();
+	app.ui.update(0.0);
+	app.ui.dispatch_pending();
+	app.drain_deferred();
+	let grip = app.ui.query_all(".tn-div.row").expect("divider selector")[0];
+	let r = app.ui.rect_now(grip).raw();
+	let (x, y) = (r.center().x, r.center().y);
+	let (button, pointer, mods) = (PointerButton::Primary, Pointer::MOUSE, Modifiers::default());
+	let slip = x - 6.0;
+	// A still first click, then a second press that slips before it lets go.
+	for (clicks, to) in [(1, None), (2, Some(slip))] {
+		app.ui
+			.handle_input(InputEvent::PointerDown { x, y, button, clicks, pointer, mods });
+		app.drain_deferred();
+		if let Some(x) = to {
+			app.ui
+				.handle_input(InputEvent::PointerMove { x, y, pointer, mods });
+			app.drain_deferred();
+		}
+		let to = to.unwrap_or(x);
+		app.ui
+			.handle_input(InputEvent::PointerUp { x: to, y, button, pointer, mods });
+		app.ui.dispatch_pending();
+		app.drain_deferred();
+	}
+	let _ = poll(&mut app);
+	let heard = heard(&app.plugins.registry.plugins[0]);
+	let [dragged, evened] = &heard[..] else {
+		panic!("a drag then a double click: {heard:?}");
+	};
+	let ratio = |line: &str| -> f64 { line.rsplit(' ').next().unwrap().parse().unwrap() };
+	assert!(dragged.starts_with(&format!("{split} ")) && evened.starts_with(&format!("{split} ")));
+	assert!(ratio(dragged) < 0.6 && ratio(dragged) > 0.55, "the slip's share: {dragged}");
+	assert_eq!(evened, &format!("{split} 0.5000"));
+}
+
+/// `A | (B / C)` with the outer divider held and moved one frame, then
+/// `write` (what `cx.layout:set_ratio` does) given the tab and its outer
+/// and inner split; `more` moves the pointer once more before the release.
+/// The splits heard, and the tab's ratios after.
+fn held_drag(
+	write: impl FnOnce(&mut Tern, u64, u64, u64),
+	more: bool,
+) -> (Vec<String>, u64, u64, Vec<(u64, f32)>) {
+	use stencil_ui::{InputEvent, Modifiers, Pointer, PointerButton};
+
+	let dir = tempfile::tempdir().unwrap();
+	let probe = start(
+		dir.path(),
+		"probe",
+		r#"
+		local tern = require("tern")
+		heard = {}
+		tern.on("split_resized", function(ev)
+			table.insert(heard, string.format("%d", ev.split))
+		end)
+	"#,
+	);
+	let mut app = event_app(vec![probe]);
+	app.session.settings.shell = String::from("/bin/sh");
+	app.session.set_wake(stencil_thread::Wake::Noop);
+	app.session.split(crate::layout::Axis::Row);
+	app.session.split(crate::layout::Axis::Column);
+	let tab = app.session.tab().expect("a tab").id;
+	let [(outer, _), (inner, _)] = app.session.split_ratios(tab)[..] else {
+		panic!("two splits");
+	};
+	app.ui.set_viewport(1280.0, 800.0, 1.0);
+	app.render();
+	app.ui.update(0.0);
+	app.ui.dispatch_pending();
+	app.drain_deferred();
+	let grip = app.ui.query_all(".tn-div.row").expect("divider selector")[0];
+	let r = app.ui.rect_now(grip).raw();
+	// Above where the inner divider meets it.
+	let (x, y) = (r.center().x, r.y + r.h * 0.25);
+	let (button, pointer, mods) = (PointerButton::Primary, Pointer::MOUSE, Modifiers::default());
+	app.ui
+		.handle_input(InputEvent::PointerDown { x, y, button, clicks: 1, pointer, mods });
+	app.drain_deferred();
+	app.ui
+		.handle_input(InputEvent::PointerMove { x: x - 40.0, y, pointer, mods });
+	app.drain_deferred();
+	let _ = stencil_window::Doc::tick(&mut app, 16.0);
+	stencil_window::update(&mut app, 16.0);
+	write(&mut app, tab, outer, inner);
+	let x = if more {
+		app.ui
+			.handle_input(InputEvent::PointerMove { x: x - 80.0, y, pointer, mods });
+		app.drain_deferred();
+		x - 80.0
+	} else {
+		x - 40.0
+	};
+	app.ui
+		.handle_input(InputEvent::PointerUp { x, y, button, pointer, mods });
+	app.drain_deferred();
+	let _ = poll(&mut app);
+	let heard = heard(&app.plugins.registry.plugins[0]);
+	(heard, outer, inner, app.session.split_ratios(tab))
+}
+
+/// A divider held while a plugin moves another split of the tab tells
+/// only the split the drag moved.
+#[test]
+fn a_drag_tells_only_its_own_split_when_a_plugin_moves_another_meanwhile() {
+	let set = |app: &mut Tern, tab, _, inner| {
+		let floor = crate::view::stage::floor(app);
+		assert!(app.session.set_tab_ratio(tab, inner, 0.3, floor));
+	};
+	let (heard, outer, _, ratios) = held_drag(set, true);
+	assert_eq!(heard, [outer.to_string()]);
+	assert!((ratios[1].1 - 0.3).abs() < 1e-4, "the plugin's move stands: {ratios:?}");
+}
+
+/// A plugin that sets the held split itself after the drag's last move
+/// owns that ratio: the release tells nothing.
+#[test]
+fn a_drag_tells_nothing_when_a_plugin_sets_the_held_split_after_its_last_move() {
+	let set = |app: &mut Tern, tab, outer, _| {
+		let floor = crate::view::stage::floor(app);
+		assert!(app.session.set_tab_ratio(tab, outer, 0.7, floor));
+	};
+	let (heard, _, _, ratios) = held_drag(set, false);
+	assert_eq!(heard, Vec::<String>::new());
+	assert!((ratios[0].1 - 0.7).abs() < 1e-4, "the plugin's move stands: {ratios:?}");
+}
+
+/// An edit that leaves the shown tab as it was (`{focus=false}`) unzooms
+/// and rezooms it unheard; a real unzoom after it is heard once.
+#[test]
+fn a_non_revealing_edit_of_a_zoomed_tab_tells_no_zoom_change() {
+	let dir = tempfile::tempdir().unwrap();
+	let probe = start(
+		dir.path(),
+		"probe",
+		r#"
+		local tern = require("tern")
+		heard = {}
+		tern.on("zoom_changed", function(ev) table.insert(heard, tostring(ev.zoomed)) end)
+	"#,
+	);
+	let mut app = event_app(vec![probe]);
+	app.session.split(crate::layout::Axis::Row);
+	app.session.toggle_zoom();
+	let _ = poll(&mut app);
+	// What `cx.layout:split(..., {focus=false})` does: the split unzooms
+	// the tab, the restore zooms it back.
+	let shown = crate::session::Shown::capture(&app.session);
+	let target = app.session.focus_id().expect("a focused pane");
+	let _ =
+		app.session
+			.split_at(target, crate::layout::Dir::Right, crate::session::Launch::default());
+	shown.restore(&mut app.session);
+	assert!(app.session.tab().is_some_and(|t| t.zoomed), "the tab is zoomed again");
+	let _ = poll(&mut app);
+	app.session.toggle_zoom();
+	let _ = poll(&mut app);
+	assert_eq!(heard(&app.plugins.registry.plugins[0]), ["true", "false"]);
 }

@@ -288,14 +288,19 @@ impl Matcher {
 		let lo = self.range(text).start;
 		if let Engine::Regex(_) = self.engine {
 			let first = text.byte_to_line(lo);
+			// A regex matches inside one line, and the lines after this step's
+			// line had no match in the steps before it, so each step reads
+			// its own line only.
+			let mut end = at;
 			for line in (first..=text.byte_to_line(at)).rev() {
 				let start = text.line_to_byte(line).max(lo);
-				if let Some(m) = self.matches(text, start..at).last() {
+				if let Some(m) = self.matches(text, start..end).last() {
 					return Some(m);
 				}
 				if start <= lo {
 					break;
 				}
+				end = start;
 			}
 			return None;
 		}

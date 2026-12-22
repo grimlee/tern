@@ -760,10 +760,20 @@ fn open(
 		}
 	});
 	// A hold in the menu is no hold on what lies under it.
-	ui.on_event(root, EventKind::PointerDown, |_, ev| {
+	let rc = cx.rc.clone();
+	ui.on_event(root, EventKind::PointerDown, move |ui, ev| {
 		if ev.button == PointerButton::Secondary {
 			ev.prevent();
 			ev.stop();
+		} else if ev.button == PointerButton::Primary
+			&& ui.has_class(card, "selecting")
+			&& !ui.inclusive_ancestors(ev.target).any(|p| p == card)
+			&& let Ok(mut st) = rc.try_borrow_mut()
+		{
+			// Text selection can consume the rest of the tap.
+			ev.prevent();
+			ev.stop();
+			close(&mut st, ui);
 		}
 	});
 	// A tap anywhere but the held preview or the menu closes it: the scrim,
@@ -772,7 +782,7 @@ fn open(
 	ui.on_event(root, EventKind::Click, move |ui, ev| {
 		if ui
 			.inclusive_ancestors(ev.target)
-			.any(|p| p == preview || p == menu)
+			.any(|p| p == preview || p == menu || ui.has_class(p, "sf-hold-text"))
 		{
 			return;
 		}
@@ -890,6 +900,7 @@ fn select(st: &mut State, ui: &mut UiDocument) {
 		return;
 	};
 	card_content(ui, hold.card, None, Some(hold.text.trim()));
+	ui.add_class(hold.card, "selecting");
 	st.dirty = true;
 }
 

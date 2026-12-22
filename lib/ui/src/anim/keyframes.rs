@@ -93,7 +93,7 @@ macro_rules! list {
 /// ([`update`]).
 pub fn timed_with(anim: &NodeAnim, style: &ComputedStyle, delay: Option<f64>) -> bool {
 	let delays = list!(style, AnimationDelay, Times);
-	anim.effects.iter().all(|e| match e.kind {
+	anim.effects().iter().all(|e| match e.kind {
 		Kind::Css { position, .. } => {
 			e.timing.delay == delay.unwrap_or_else(|| secs_to_ms(cycle(delays, position, 0.0)))
 		},
@@ -130,7 +130,7 @@ pub fn update<'k>(
 ) {
 	let names = list!(new, AnimationName, AnimationNames);
 	let has_css = anim
-		.effects
+		.effects()
 		.iter()
 		.any(|e| matches!(e.kind, Kind::Css { .. }));
 	if !has_css && names.iter().all(Option::is_none) {
@@ -146,10 +146,11 @@ pub fn update<'k>(
 	let timelines = list!(new, AnimationTimeline, Timelines);
 	let ranges = list!(new, AnimationRange, Ranges);
 
-	let mut previous: Vec<_> = anim
-		.effects
-		.extract_if(.., |e| matches!(e.kind, Kind::Css { .. }))
-		.collect();
+	let mut previous: Vec<Effect> = anim.held_effects().map_or_else(Vec::new, |effects| {
+		effects
+			.extract_if(.., |e| matches!(e.kind, Kind::Css { .. }))
+			.collect()
+	});
 
 	for (position, name) in names.iter().enumerate() {
 		let Some(name) = name else {
@@ -252,7 +253,7 @@ pub fn update<'k>(
 				}
 			}
 			relink(&mut effect, link, now);
-			anim.effects.push(effect);
+			anim.play_mut().effects.push(effect);
 		} else if let Some(kf) = keyframes(name) {
 			let (tracks, uses_vars, logical) = tracks(kf, new, easing);
 			let kind = Kind::Css {
@@ -283,7 +284,7 @@ pub fn update<'k>(
 			if paused {
 				effect.pause(now);
 			}
-			anim.effects.push(effect);
+			anim.play_mut().effects.push(effect);
 		}
 	}
 	for gone in &previous {

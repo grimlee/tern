@@ -6,210 +6,229 @@
 
 @scope (.lsp-pop, .lsp-hover, .lsp-sig, .lsp-rename, .lsp-list-pop) {
 	:scope.lsp-pop {
-	position: fixed;
-	z-index: 96;
-	display: flex;
-	flex-direction: column;
-	border-radius: var(--r-card, 10px);
-	overflow: hidden;
-	background: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	box-shadow: var(--pop-shadow);
-	-stencil-backdrop-sense: auto;
-	color: var(--t1);
-	font: 400 12.5px/1.35 var(--sans);
-	@media (prefers-contrast: more) {
-		background: var(--bg-6);
-		backdrop-filter: none;
+		position: fixed;
+		z-index: 96;
+		display: flex;
+		flex-direction: column;
+		border-radius: var(--r-card, 10px);
+		overflow: hidden;
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--pop-shadow);
+		-stencil-backdrop-sense: auto;
+		color: var(--t1);
+		font: 400 12.5px/1.35 var(--sans);
+		@media (prefers-contrast: more) {
+			background: var(--bg-6);
+			backdrop-filter: none;
+		}
 	}
-}
 
-/* The card scrolls as one document, including its code examples. */
+	/* The card scrolls as one document, including its code examples. */
 	:scope.lsp-hover {
-	/* Even a single signature floats over several lines of source. */
-	--pop-filter: glass(frosted, var(--glass-tint));
-	zoom: var(--tn-zoom, 1);
-	display: block;
-	width: max-content;
-	max-width: min(540px, calc(100vw - 16px));
-	overflow-y: auto;
-	overscroll-behavior: contain;
-	scrollbar-width: thin;
-	pointer-events: auto;
-	.md {
-		padding: 10px 12px;
-		font: 400 13px/1.45 var(--sans);
-		overflow-wrap: anywhere;
-		user-select: text;
-		p,
-		ul,
-		ol,
-		blockquote,
-		.callout,
-		.tbl,
-		.code {
-			margin: 0 0 8px;
-		}
-		h1,
-		h2,
-		h3,
-		h4,
-		h4.h5,
-		h4.h6 {
-			margin: 12px 0 4px;
-			font: 550 13px/1.35 var(--sans);
-			letter-spacing: -0.01em;
-			color: var(--t1);
-		}
-		h1,
-		h2 {
-			font-size: 15px;
-		}
-		strong {
-			font-weight: 550;
-		}
-		hr {
-			margin: 10px 0;
-		}
-		ul,
-		ol {
-			padding-left: 18px;
-		}
-		li {
-			margin: 0 0 4px;
-		}
-		blockquote {
-			padding: 0 0 0 10px;
-		}
-		.callout {
-			padding: 8px;
-			gap: 8px;
-			font-size: 13px;
-		}
-		code {
-			font-size: 12px;
-		}
-		.code {
-			border-radius: 6px;
-			background: var(--fill-2);
-			box-shadow: none;
-			.code-head {
-				display: none;
+		/* Even a single signature floats over several lines of source. */
+		--pop-filter: glass(frosted, var(--glass-tint));
+		zoom: var(--tn-zoom, 1);
+		display: block;
+		width: max-content;
+		max-width: min(540px, calc(100vw - 16px));
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: thin;
+		pointer-events: auto;
+		.md {
+			padding: 10px 12px;
+			/* the card's ink, not a file block's reading copy (mdedit.css) around it */
+			color: inherit;
+			font: 400 13px/1.45 var(--sans);
+			overflow-wrap: anywhere;
+			user-select: text;
+			p,
+			ul,
+			ol,
+			blockquote,
+			.callout,
+			.tbl,
+			.code {
+				margin: 0 0 8px;
 			}
-			pre {
-				padding: 6px 8px;
-				overflow: visible;
-				white-space: pre-wrap;
-				line-height: 1.45;
+			h1,
+			h2,
+			h3,
+			h4,
+			h4.h5,
+			h4.h6 {
+				margin: 12px 0 4px;
+				font: 550 13px/1.35 var(--sans);
+				letter-spacing: -0.01em;
+				color: var(--t1);
 			}
-		}
-		> :first-child {
-			margin-top: 0;
-		}
-		> :last-child,
-		blockquote > :last-child {
-			margin-bottom: 0;
+			h1,
+			h2 {
+				font-size: 15px;
+			}
+			strong {
+				font-weight: 550;
+			}
+			hr {
+				margin: 10px 0;
+			}
+			ul,
+			ol {
+				padding-left: 18px;
+			}
+			li {
+				margin: 0 0 4px;
+			}
+			blockquote {
+				padding: 0 0 0 10px;
+			}
+			.callout {
+				padding: 8px;
+				gap: 8px;
+				font-size: 13px;
+			}
+			code {
+				font-size: 12px;
+			}
+			.code {
+				border-radius: 6px;
+				background: var(--fill-2);
+				box-shadow: none;
+				.code-head {
+					display: none;
+				}
+				pre {
+					padding: 6px 8px;
+					overflow: visible;
+					white-space: pre-wrap;
+					line-height: 1.45;
+				}
+			}
+			> :first-child {
+				margin-top: 0;
+			}
+			> :last-child,
+			blockquote > :last-child {
+				margin-bottom: 0;
+			}
 		}
 	}
-}
 
-/* Signature help bar */
+	/* Signature help bar */
 	:scope.lsp-sig {
-	max-width: min(560px, calc(100vw - 24px));
-	padding: 5px 10px;
-	pointer-events: none;
-	flex-direction: row;
-	align-items: center;
-	gap: 4px;
-	font: 400 12px/1.35 var(--mono);
-	color: var(--t2);
-}
+		max-width: min(560px, calc(100vw - 24px));
+		padding: 5px 10px;
+		pointer-events: none;
+		flex-direction: row;
+		align-items: center;
+		gap: 4px;
+		font: 400 12px/1.35 var(--mono);
+		color: var(--t2);
+	}
 
-.lsp-sig-active {
-	font-weight: 600;
-	color: var(--accent-ink);
-}
+	.lsp-sig-active {
+		font-weight: 600;
+		color: var(--accent-ink);
+	}
 
-/* Inline rename input */
+	/* Inline rename input */
 	:scope.lsp-rename {
-	padding: 6px 8px;
-	gap: 6px;
-	min-width: 240px;
-	max-width: 380px;
-}
-
-.lsp-rename-head {
-	font: 500 11px/1.2 var(--sans);
-	color: var(--t3);
-}
-
-.lsp-rename-in {
-	width: 100%;
-	padding: 5px 8px;
-	border-radius: 6px;
-	border: 1px solid var(--l2);
-	background: var(--fill-2);
-	color: var(--t1);
-	font: 400 12.5px/1.3 var(--mono);
-	outline: none;
-	&:focus {
-		border-color: var(--accent);
+		padding: 6px 8px;
+		gap: 6px;
+		min-width: 240px;
+		max-width: 380px;
 	}
-}
 
-/* Code actions & References list */
-	:scope.lsp-list-pop {
-	min-width: 300px;
-	max-width: min(560px, calc(100vw - 24px));
-}
+	.lsp-rename-head {
+		font: 500 11px/1.2 var(--sans);
+		color: var(--t3);
+	}
 
-.lsp-list-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding: 6px 10px;
-	border-bottom: 1px solid var(--l1);
-	font: 600 11.5px/1.2 var(--sans);
-	color: var(--t2);
-}
-
-.lsp-list-body {
-	display: flex;
-	flex-direction: column;
-	padding: 4px;
-	max-height: 280px;
-	overflow-y: auto;
-}
-
-.lsp-list-row {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 10px;
-	padding: 5px 8px;
-	border-radius: 6px;
-	border: 0;
-	background: transparent;
-	color: var(--t1);
-	cursor: pointer;
-	text-align: left;
-	&:hover {
+	.lsp-rename-in {
+		width: 100%;
+		padding: 5px 8px;
+		border-radius: 6px;
+		border: 1px solid var(--l2);
 		background: var(--fill-2);
+		color: var(--t1);
+		font: 400 12.5px/1.3 var(--mono);
+		outline: none;
+		&:focus {
+			border-color: var(--accent);
+		}
 	}
-	&.sel {
-		background: var(--row-cur, var(--fill-3));
-	}
-}
 
-.lsp-list-title {
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font: 400 12.5px/1.3 var(--sans);
-	color: var(--t1);
-}
+	/* Code actions & References list */
+	:scope.lsp-list-pop {
+		min-width: 300px;
+		max-width: min(560px, calc(100vw - 24px));
+	}
+
+	.lsp-list-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 6px 10px;
+		border-bottom: 1px solid var(--l1);
+		font: 600 11.5px/1.2 var(--sans);
+		color: var(--t2);
+	}
+
+	.lsp-list-body {
+		display: flex;
+		flex-direction: column;
+		padding: 4px;
+		max-height: 280px;
+		overflow-y: auto;
+	}
+
+	.lsp-list-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 5px 8px;
+		border-radius: 6px;
+		border: 0;
+		background: transparent;
+		color: var(--t1);
+		cursor: pointer;
+		text-align: left;
+		&:hover {
+			background: var(--fill-2);
+		}
+		&.sel {
+			background: var(--row-cur, var(--fill-3));
+		}
+	}
+
+	.lsp-list-title {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font: 400 12.5px/1.3 var(--sans);
+		color: var(--t1);
+	}
+
+	/* A reference's dim parent path starts at the segment that tells same-named
+   files apart; a middle cut keeps that start and the end in a narrow popup. */
+	.lsp-list-title.file {
+		flex: 0 1 auto;
+	}
+
+	.lsp-list-dir {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		-stencil-ellipsis-at: middle;
+		font: 400 11.5px/1.3 var(--sans);
+		color: var(--t3);
+	}
 
 	.lsp-list-meta {
 		flex: none;

@@ -51,7 +51,8 @@ fn variable_blur(device: vec2f) -> vec4f {
 	var ratio = exp(-0.5 * normalized_step * normalized_step);
 	let ratio_step = ratio * ratio;
 	var weight = 1.0;
-	for (var i = 1; i <= radius; i++) {
+	var i = 1;
+	while (i <= radius) {
 		weight *= ratio;
 		ratio *= ratio_step;
 		var w = weight;
@@ -75,6 +76,7 @@ fn variable_blur(device: vec2f) -> vec4f {
 			sum += (spatial_sample_local_at(local.xy - offset, at) + spatial_sample_local_at(local.xy + offset, at)) * w;
 		}
 		weights += 2.0 * w;
+		i += 1;
 	}
 	return sum / max(weights, 1e-6);
 }

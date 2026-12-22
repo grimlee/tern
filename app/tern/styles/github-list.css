@@ -1,0 +1,598 @@
+/* GitHub blocks' lists (view/github/list.rs): pull requests, issues and Actions runs. A filter bar stays above rows
+   that scroll: the state switch (the kit's outlined group) and a flat search line, or for runs the status switch and
+   branch and actor fields beside a workflows sidebar that folds into a menu button in narrow panes. Rows are links
+   on a neutral selection plate, hairlines between them inset to the text. */
+
+@layer defaults;
+
+@scope (.gh) {
+	.gl {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		zoom: var(--tn-zoom, 1);
+	}
+
+	/* ---------- the filter bar */
+	.gl-bar {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		min-height: 44px;
+		padding: 0 12px;
+		box-shadow: inset 0 -1px 0 var(--l1);
+	}
+	.gl-states {
+		margin-right: 0;
+		button {
+			gap: 6px;
+		}
+		.gl-sl,
+		.gl-n {
+			text-box: trim-both cap alphabetic;
+		}
+		.gl-n {
+			font-variant-numeric: tabular-nums;
+			color: var(--t4);
+		}
+		button.on .gl-n {
+			color: var(--t3);
+		}
+	}
+	/* the search: a flat line in the bar (glyph, bare text), no well */
+	.gl-search {
+		flex: 1 1 180px;
+		min-width: 0;
+		height: var(--ctl-h);
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		color: var(--t3);
+		> .ico {
+			flex: none;
+			width: 14px;
+			height: 14px;
+		}
+		&:focus-within > .ico {
+			color: var(--t2);
+		}
+		input {
+			flex: 1;
+			min-width: 0;
+			height: 100%;
+			padding: 0;
+			border: 0;
+			outline: none;
+			background: none;
+			color: var(--t1);
+			font: 13px var(--sans);
+			user-select: text;
+		}
+		input::placeholder {
+			color: var(--t3);
+		}
+	}
+	.gl-clear {
+		flex: none;
+		width: 22px;
+		height: 22px;
+		border-radius: var(--ctl-r-sm);
+		display: grid;
+		place-items: center;
+		color: var(--t3);
+		.ico {
+			width: 12px;
+			height: 12px;
+		}
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+		}
+	}
+	/* a run list's branch and actor: small wells side by side */
+	.gl-field {
+		flex: 0 1 160px;
+		height: var(--ctl-h-sm);
+		padding: 0 8px;
+		gap: 6px;
+		border-radius: var(--ctl-r-sm);
+		background: var(--bg-1);
+		box-shadow: inset 0 0 0 1px var(--l1);
+		> .ico {
+			width: 12px;
+			height: 12px;
+		}
+		input {
+			font-size: 12px;
+		}
+		&:focus-within {
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+		}
+	}
+	/* the narrow pane's workflow menu button (the sidebar folded) */
+	.gl-flows {
+		display: none;
+		flex: 0 1 auto;
+		min-width: 0;
+		align-items: center;
+		gap: 5px;
+		padding: 0 8px;
+		.ico {
+			flex: none;
+			width: 13px;
+			height: 13px;
+			color: var(--t3);
+		}
+	}
+	.gl-flows-t {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		text-box: trim-both cap alphabetic;
+	}
+
+	/* ---------- the rows */
+	.gl-rows {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		scrollbar-width: thin;
+		padding: 6px 6px 16px;
+		outline: none;
+		/* the list shows focus by its selection plate, not a ring */
+		&:focus-visible {
+			box-shadow: none;
+		}
+	}
+	.gl-row {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 52px;
+		padding: 8px 12px 8px 10px;
+		border-radius: var(--row-r);
+		transition: background-color 0.15s var(--ease);
+		&:hover {
+			background: var(--fill-2);
+			transition: none;
+		}
+		&:active {
+			background: var(--row-press);
+			transition: none;
+		}
+		&.cur {
+			background: var(--fill-3);
+		}
+		/* the hairline between rows, from the title's edge; gone around a plate */
+		& + .gl-row::before {
+			content: '';
+			position: absolute;
+			top: 0;
+			left: 36px;
+			right: 12px;
+			height: 1px;
+			background: var(--l1);
+		}
+		&:is(:hover, .cur)::before,
+		&:is(:hover, .cur) + .gl-row::before {
+			opacity: 0;
+		}
+	}
+	.gl-rows:focus .gl-row.cur {
+		background: var(--row-cur);
+	}
+	.gl-run {
+		min-height: 48px;
+		padding-block: 6px;
+	}
+	/* the state or outcome glyph, on the title's first line */
+	.gl-glyph {
+		align-self: flex-start;
+		height: 20px;
+	}
+	.gl-run .gl-glyph {
+		height: 18px;
+	}
+	.gl-main {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.gl-title {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+		color: var(--t1);
+		font-size: 14px;
+		line-height: 20px;
+		font-weight: 550;
+		letter-spacing: -0.006em;
+		/* the gap after the title and each label, so a wrapped line starts flush */
+		.gl-t,
+		.gh-label {
+			margin-right: 6px;
+		}
+		.gh-label {
+			letter-spacing: 0;
+		}
+	}
+	/* a run's title: one line, its attempt beside it */
+	.gl-line {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		line-height: 18px;
+		.gl-t {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+	}
+	.gl-meta {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--t3);
+		font-size: var(--fs-meta);
+		line-height: 16px;
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* what the row's right side says: checks, review, linked, milestone, people, comments; a run's branch and times */
+	.gl-side {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		color: var(--t3);
+		font-size: var(--fs-meta);
+	}
+	/* the columns: one width per column so they line up from row to row */
+	.gl-c {
+		flex: none;
+		display: flex;
+		align-items: center;
+	}
+	.gl-checks {
+		width: 16px;
+		justify-content: center;
+		.ico {
+			width: 15px;
+			height: 15px;
+		}
+	}
+	.gl-rv {
+		width: 120px;
+	}
+	.gl-linked,
+	.gl-comments {
+		width: 32px;
+		justify-content: flex-end;
+	}
+	.gl-review,
+	.gl-attempt {
+		flex: none;
+		display: block;
+		align-content: center;
+		height: 20px;
+		padding: 0 7px;
+		border-radius: 5px;
+		font-size: 11px;
+		font-weight: 500;
+		white-space: nowrap;
+		color: var(--t3);
+		background: var(--fill-2);
+	}
+	.gl-review {
+		&.ok {
+			color: var(--ok-ink);
+			background: var(--ok-tint);
+			box-shadow: inset 0 0 0 1px var(--ok-border);
+		}
+		&.bad {
+			color: var(--bad-ink);
+			background: var(--bad-tint);
+			box-shadow: inset 0 0 0 1px var(--bad-border);
+		}
+	}
+	.gl-attempt {
+		height: 18px;
+		padding: 0 6px;
+		border-radius: 4px;
+	}
+	.gl-fact {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		white-space: nowrap;
+		.ico {
+			flex: none;
+			width: 13px;
+			height: 13px;
+		}
+		> span {
+			text-box: trim-both cap alphabetic;
+		}
+	}
+	.gl-milestone {
+		width: 72px;
+		.gl-fact {
+			min-width: 0;
+		}
+		.gl-ms {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+	}
+	/* assignees: up to three discs */
+	.gl-people {
+		width: 64px;
+		justify-content: flex-end;
+		gap: 2px;
+	}
+	/* a run's branch: a neutral chip that loses its middle */
+	.gl-branch {
+		flex: 0 1 auto;
+		max-width: 168px;
+		height: 20px;
+		padding: 0 7px;
+		border-radius: 5px;
+		display: block;
+		align-content: center;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		-stencil-ellipsis-at: middle;
+		color: var(--t2);
+		background: var(--fill-2);
+	}
+	.gl-when {
+		flex: none;
+		width: 104px;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 4px;
+		font-variant-numeric: tabular-nums;
+		span {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			white-space: nowrap;
+			line-height: 14px;
+		}
+		.ico {
+			flex: none;
+			width: 12px;
+			height: 12px;
+		}
+	}
+
+	/* ---------- the end: Show more, a page coming, a page that failed */
+	.gl-tail-in {
+		display: contents;
+	}
+	.gl-more {
+		width: 100%;
+		height: 36px;
+		margin-top: 4px;
+		border-radius: var(--row-r);
+		display: grid;
+		place-items: center;
+		color: var(--t2);
+		font-size: 13px;
+		font-weight: 500;
+		transition:
+			color 0.15s var(--ease),
+			background-color 0.15s var(--ease);
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+			transition: none;
+		}
+		&:active {
+			background: var(--fill-3);
+			transition: none;
+		}
+	}
+	.gl-skel {
+		display: flex;
+		flex-direction: column;
+	}
+	.gl-skel-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		height: 52px;
+		padding: 0 12px 0 10px;
+	}
+	.gl-skel-dot {
+		flex: none;
+		width: 16px;
+		height: 16px;
+		border-radius: 50%;
+		background: var(--fill-2);
+		animation: ghShimmer 1.6s var(--ease) infinite;
+	}
+	.gl-skel-bar {
+		width: var(--w);
+		height: 10px;
+		border-radius: 5px;
+		background: var(--fill-2);
+		animation: ghShimmer 1.6s var(--ease) infinite;
+	}
+	.gl-fail {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 10px;
+		padding: 16px 12px;
+	}
+	.gl-err {
+		max-width: min(640px, 100%);
+		max-height: 140px;
+		margin: 0;
+		padding: 8px 10px;
+		overflow: auto;
+		scrollbar-width: thin;
+		border-radius: var(--r-chip);
+		background: var(--bg-4);
+		color: var(--t2);
+		font: 12px/18px var(--mono);
+		white-space: pre-wrap;
+		user-select: text;
+	}
+
+	/* ---------- empty */
+	.gl-empty {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 12px;
+		padding: 88px 24px 24px;
+		text-align: center;
+	}
+	.gl-empty-ico {
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		color: var(--t3);
+		.ico {
+			width: 32px;
+			height: 32px;
+		}
+	}
+	.gl-empty-t {
+		max-width: 40ch;
+		color: var(--t2);
+		font-size: 14px;
+		font-weight: 550;
+		text-wrap: balance;
+	}
+
+	/* ---------- runs: the workflows sidebar beside the list */
+	.gl-runs {
+		flex-direction: row;
+	}
+	.gl-col {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.gl-sidebar {
+		flex: none;
+		width: 208px;
+		min-height: 0;
+		overflow-y: auto;
+		scrollbar-width: thin;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding: 10px 8px;
+		background: var(--fill-1);
+		box-shadow: inset -1px 0 0 var(--l1);
+	}
+	.gl-nav {
+		flex: none;
+		height: 30px;
+		padding: 0 10px;
+		border-radius: var(--row-r);
+		display: flex;
+		align-items: center;
+		color: var(--t2);
+		font-size: 13px;
+		text-align: left;
+		transition:
+			color 0.15s var(--ease),
+			background-color 0.15s var(--ease);
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+			transition: none;
+		}
+		&:active {
+			background: var(--fill-3);
+			transition: none;
+		}
+		&.off {
+			color: var(--t4);
+		}
+		&.on {
+			color: var(--t1);
+			background: var(--sel-bg);
+			box-shadow: var(--sel-shadow);
+		}
+	}
+	.gl-nav-t {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		text-box: trim-both cap alphabetic;
+	}
+	.gl-side-skel {
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
+		padding: 12px 10px;
+	}
+	.gl-side-fail {
+		padding: 8px 2px;
+		.gl-err {
+			max-width: 100%;
+		}
+	}
+
+	/* ---------- narrow panes */
+	@container gh (width < 760px) {
+		.gl-sidebar,
+		.gl-milestone,
+		.gl-linked {
+			display: none;
+		}
+		.gl-flows {
+			display: inline-flex;
+		}
+		.gl-bar {
+			gap: 10px;
+		}
+		.gl-field {
+			flex-basis: 120px;
+		}
+	}
+	@container gh (width < 560px) {
+		.gl-bar {
+			flex-wrap: wrap;
+			padding: 8px 12px;
+			row-gap: 8px;
+		}
+		.gl-search {
+			flex-basis: 100%;
+		}
+		.gl-field {
+			flex: 1 1 0;
+		}
+		.gl-rv,
+		.gl-people,
+		.gl-branch {
+			display: none;
+		}
+		.gl-when {
+			width: auto;
+			align-items: flex-end;
+		}
+	}
+}

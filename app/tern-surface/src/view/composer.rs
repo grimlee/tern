@@ -179,6 +179,17 @@ pub fn composer(cx: &Cx<'_>) -> Option<NodeId> {
 	Some(cx.st.nodes.get(composer_node(cx.st, cx.doc())?.id())?.el)
 }
 
+/// The dialog omp draws over its composer (`omp.dock.dialog`: the call
+/// panel, a question, a waiting approval) as drawn; the upper one of two.
+pub fn composer_dialog(cx: &Cx<'_>) -> Option<NodeId> {
+	let doc = cx.doc();
+	let column = doc.get(composer_node(cx.st, doc)?.parent()?)?;
+	let dialog = doc
+		.children(column)
+		.find(|n| Props(n.props()).str("role") == Some("omp.dock.dialog"))?;
+	Some(cx.st.nodes.get(dialog.id())?.el)
+}
+
 /// How long the composer's fold and unfold motion takes (ms). Hosts keep a
 /// pane's motion at full rate at least this long once it loses focus, so
 /// the fold never plays under a background frame cap.

@@ -248,7 +248,7 @@ pub fn press(
 		Key::PageDown if mods.shift && !mods.ctrl && !mods.alt => Press::Page(-1),
 		Key::PageUp => send(TermKey::PageUp),
 		Key::PageDown => send(TermKey::PageDown),
-		Key::F(n @ 1..=12) => send(TermKey::F(*n)),
+		Key::F(n) if stencil_ui::Code::function_key(*n).is_some() => send(TermKey::F(*n)),
 		Key::F(_) | Key::Other(_) => Press::App,
 	}
 }
@@ -300,7 +300,7 @@ const fn term_key(key: Key, shift: bool) -> Option<TermKey> {
 		Key::End => TermKey::End,
 		Key::PageUp => TermKey::PageUp,
 		Key::PageDown => TermKey::PageDown,
-		Key::F(n @ 1..=12) => TermKey::F(n),
+		Key::F(n) if stencil_ui::Code::function_key(n).is_some() => TermKey::F(n),
 		Key::F(_) | Key::Other(_) => return None,
 	})
 }

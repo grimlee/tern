@@ -6,13 +6,48 @@
 
 #[cfg(native)]
 use std::rc::Weak;
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+use std::{cell::RefCell, ops::Range, rc::Rc, sync::Arc};
 
 use stencil_ui::{Document, NodeId, Tag};
 
 use super::{Grammar, Job, Spans, Token};
 #[cfg(native)]
 use super::{job, syntax::generation, tracker};
+
+/// The text a [`Fill`] highlights and the elements drawing it. Whole lines
+/// with an element each convert into one.
+#[derive(Clone, Debug, Default)]
+pub struct Excerpt {
+	/// Its lines.
+	pub lines:  Vec<String>,
+	/// The lines the text breaks off before, ascending: each lexes from
+	/// scratch, as a diff's hunks do.
+	pub breaks: Vec<usize>,
+	/// The elements drawing its lines: a line may have several, or none.
+	pub parts:  Vec<Part>,
+}
+
+/// An element drawing part of one line of an [`Excerpt`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Part {
+	/// The element; its children are the drawn text alone.
+	pub node:  NodeId,
+	/// The line's index in [`Excerpt::lines`].
+	pub line:  usize,
+	/// The bytes of the line it draws.
+	pub range: Range<usize>,
+}
+
+impl From<Vec<(NodeId, String)>> for Excerpt {
+	fn from(lines: Vec<(NodeId, String)>) -> Self {
+		let (parts, lines) = lines
+			.into_iter()
+			.enumerate()
+			.map(|(line, (node, text))| (Part { node, line, range: 0..text.len() }, text))
+			.unzip();
+		Self { lines, breaks: Vec::new(), parts }
+	}
+}
 
 /// Retained highlighting for a code block whose text or mounted rows change.
 /// Unchanged text keeps its colors while new spans are computed off-thread.
@@ -22,19 +57,17 @@ pub struct Fill {
 }
 
 impl Fill {
-	/// Highlights `lines` as one text, restoring cached colors immediately.
-	/// Each target already shows its plain text; removed targets are skipped.
-	/// Changing the grammar discards the cache.
-	pub fn set(&mut self, doc: &mut Document, grammar: Grammar, lines: Vec<(NodeId, String)>) {
-		let mut s = self.state.borrow_mut();
+	/// Highlights `text`, restoring cached colors immediately. Each element
+	/// already shows its plain text; removed ones are skipped. Changing the
+	/// grammar discards the cache.
+	pub fn set(&mut self, doc: &mut Document, grammar: Grammar, text: impl Into<Excerpt>) {
+		let Excerpt { lines, breaks, mut parts } = text.into();
+		// Spans land line by line.
+		parts.sort_by_key(|part| part.line);
+		let mut state = self.state.borrow_mut();
+		let s = &mut *state;
 		let same_grammar = s.grammar.as_ref() == Some(&grammar);
-		let changed = !same_grammar
-			|| s.lines.len() != lines.len()
-			|| s
-				.lines
-				.iter()
-				.zip(&lines)
-				.any(|(old, (_, text))| old != text);
+		let changed = !same_grammar || *s.lines != *lines || s.breaks != breaks;
 		if changed {
 			s.job = None;
 			s.finished = false;
@@ -42,11 +75,11 @@ impl Fill {
 				s.spans.clear();
 			}
 			s.spans.resize_with(lines.len(), Vec::new);
-		}
-		for (i, (target, text)) in lines.iter().enumerate() {
-			let old = s.lines.get(i);
-			let same_text = old == Some(text);
-			if changed && same_grammar && !same_text {
+			for (i, (spans, text)) in s.spans.iter_mut().zip(&lines).enumerate() {
+				let old = s.lines.get(i);
+				if old == Some(text) {
+					continue;
+				}
 				// Only the unchanged prefix has meaningful old byte ranges.
 				let prefix = old.map_or(0, |old| {
 					old.chars()
@@ -55,21 +88,24 @@ impl Fill {
 						.map(|(ch, _)| ch.len_utf8())
 						.sum()
 				});
-				s.spans[i].retain(|(_, range)| range.end <= prefix);
-			}
-			let same_target = s.targets.get(i) == Some(target);
-			if !same_target || !same_text || !same_grammar {
-				apply(doc, *target, text, &s.spans[i]);
+				spans.retain(|(_, range)| range.end <= prefix);
 			}
 		}
-		s.targets.clear();
-		s.targets.extend(lines.iter().map(|(target, _)| *target));
+		for (i, part) in parts.iter().enumerate() {
+			let text = &lines[part.line];
+			let same_text = !changed || s.lines.get(part.line) == Some(text);
+			if !same_grammar || !same_text || s.parts.get(i) != Some(part) {
+				apply(doc, part, text, &s.spans[part.line]);
+			}
+		}
+		s.parts = parts;
 		if changed {
-			s.lines = lines.into_iter().map(|(_, text)| text).collect();
+			s.lines = lines.into();
+			s.breaks = breaks;
 			s.grammar = Some(grammar.clone());
 		}
 		if s.job.is_none() && !s.finished && !s.lines.is_empty() {
-			start(doc, &self.state, &mut s, grammar);
+			start(doc, &self.state, s, grammar);
 		}
 	}
 }
@@ -89,7 +125,13 @@ fn start(doc: &mut Document, state: &Rc<RefCell<State>>, s: &mut State, grammar:
 		}
 	}
 	let job = Job::start(grammar, stencil_thread::Wake::Noop);
-	job.push(0, Arc::clone(&s.lines));
+	let mut at = 0;
+	for &line in &s.breaks {
+		job.push_range(0, Arc::clone(&s.lines), at..line);
+		job.reset(0);
+		at = line;
+	}
+	job.push_range(0, Arc::clone(&s.lines), at..s.lines.len());
 	s.job = Some(job);
 	s.finished = false;
 	s.next = 0;
@@ -180,8 +222,11 @@ pub const fn settle_trackers() -> bool {
 #[derive(Default)]
 struct State {
 	grammar:    Option<Grammar>,
-	targets:    Vec<NodeId>,
+	/// The elements drawing `lines`, in line order.
+	parts:      Vec<Part>,
 	lines:      Arc<[String]>,
+	/// The lines the lexer starts over before.
+	breaks:     Vec<usize>,
 	spans:      Vec<Spans>,
 	job:        Option<Job>,
 	next:       usize,
@@ -218,35 +263,44 @@ fn step(doc: &mut Document, s: &mut State, epoch: u64) -> bool {
 	// Read before syncing: batches published before a `false` are pulled.
 	let pending = job.pending();
 	job.sync();
+	let mut at = s.parts.partition_point(|part| part.line < s.next);
 	while let Some(spans) = job.spans(0, s.next) {
-		if s.spans[s.next] != *spans {
-			apply(doc, s.targets[s.next], &s.lines[s.next], spans);
+		let changed = s.spans[s.next] != *spans;
+		while let Some(part) = s.parts.get(at).filter(|part| part.line == s.next) {
+			if changed {
+				apply(doc, part, &s.lines[s.next], spans);
+			}
+			at += 1;
+		}
+		if changed {
 			s.spans[s.next].clone_from(spans);
 		}
 		s.next += 1;
 	}
 	s.finished = !pending || s.next == s.lines.len();
-	if s.finished || !s.targets[s.next..].iter().any(|&node| doc.contains(node)) {
+	if s.finished || !s.parts[at..].iter().any(|part| doc.contains(part.node)) {
 		s.job = None;
 		return false;
 	}
 	true
 }
 
-/// Replaces a line with plain and token runs, including a return to plain
-/// text when a grammar or an earlier line changed its syntax context.
+/// Replaces `part`'s text with plain and token runs of its `line`, including
+/// a return to plain text when a grammar or an earlier line changed its
+/// syntax context.
 ///
 /// The runs reconcile by position and token class: an unchanged run keeps its
 /// text node or `<span>`, a run whose text changed is patched in place, and
 /// one that appears, disappears or changes class is (re)mounted. The plain
 /// text a node was mounted with before its first reconciliation is dropped,
 /// so no child of the line outlives the runs.
-fn apply(doc: &mut Document, node: NodeId, line: &str, spans: &Spans) {
+fn apply(doc: &mut Document, part: &Part, line: &str, spans: &Spans) {
+	let node = part.node;
 	if !doc.contains(node) {
 		return;
 	}
 	let mut count = 0;
-	let rows = runs(line, spans).map(|run| {
+	let rows = runs(line, part.range.clone(), spans).map(|run| {
 		let key = RunKey(count, run.token());
 		count += 1;
 		(node, key, run)
@@ -267,21 +321,27 @@ fn apply(doc: &mut Document, node: NodeId, line: &str, spans: &Spans) {
 	}
 }
 
-/// The child runs of `line`, in order: the plain text between tokens and each
-/// token's run over its byte range.
-fn runs<'a>(line: &'a str, spans: &Spans) -> impl Iterator<Item = Run<'a>> {
-	let mut spans = spans.iter().peekable();
-	let mut at = 0;
+/// The child runs of bytes `drawn` of `line`, in order: the plain text
+/// between tokens and each token's run over its byte range, cut to `drawn`.
+fn runs<'a>(line: &'a str, drawn: Range<usize>, spans: &Spans) -> impl Iterator<Item = Run<'a>> {
+	let first = spans.partition_point(|(_, range)| range.end <= drawn.start);
+	let mut spans = spans[first..]
+		.iter()
+		.take_while(move |(_, range)| range.start < drawn.end)
+		.peekable();
+	let mut at = drawn.start;
 	std::iter::from_fn(move || {
-		let start = spans.peek().map_or(line.len(), |(_, range)| range.start);
+		let start = spans
+			.peek()
+			.map_or(drawn.end, |(_, range)| range.start.max(drawn.start));
 		if at < start {
 			let plain = &line[at..start];
 			at = start;
 			return Some(Run::Plain(plain));
 		}
 		let (token, range) = spans.next()?;
-		at = range.end;
-		Some(Run::Token(*token, &line[range.clone()]))
+		at = range.end.min(drawn.end);
+		Some(Run::Token(*token, &line[start..at]))
 	})
 }
 

@@ -47,9 +47,13 @@ pub fn mount(app: &mut Tern) {
 	// window drag region (`tabs.css`).
 	ui!(retain ui, body => <div id="tn-band" aria-hidden="true"/>);
 	use tern_plugins::replica::slots::{Slot, register};
-	for (slot, node) in
-		[(Slot::Sidebar, sidebar), (Slot::Popover, body), (Slot::Modal, body), (Slot::Menu, body)]
-	{
+	for (slot, node) in [
+		(Slot::Sidebar, sidebar),
+		(Slot::Popover, body),
+		(Slot::Modal, body),
+		(Slot::Panel, body),
+		(Slot::Menu, body),
+	] {
 		register(ui, body, slot, node);
 	}
 	app.regions = Regions { sidebar, panel };

@@ -157,7 +157,7 @@ pub fn show_file(app: &mut Tern, id: u64, file: &Rc<FileDoc>) {
 			ui.provide(root, policy);
 			ui.on_action::<EditorAction>(root, move |doc, action| match action {
 				EditorAction::File(FileAction::ToggleWrap) => {
-					crate::view::defer(doc, move |app| diff::toggle_wrap(app, id));
+					crate::view::defer(doc, move |app| crate::view::diff::toggle_wrap(app));
 					true
 				},
 				EditorAction::Menu { x, y, at } => {
@@ -178,7 +178,7 @@ pub fn show_file(app: &mut Tern, id: u64, file: &Rc<FileDoc>) {
 					true
 				},
 				CodeAction::ToggleWrap => {
-					crate::view::defer(doc, move |app| diff::toggle_wrap(app, id));
+					crate::view::defer(doc, move |app| crate::view::diff::toggle_wrap(app));
 					true
 				},
 				CodeAction::Menu { x, y, at } => {
@@ -385,7 +385,7 @@ fn prefs(app: &Tern) -> Prefs {
 	Prefs {
 		font: diff::font(app),
 		line_height: LINE_HEIGHT,
-		wrap: diff::wraps(app),
+		wrap: crate::view::diff::wraps(app),
 		line_numbers: true,
 		sticky_scroll: settings.files.sticky_scroll,
 		font_ligatures: settings.files.font_ligatures,

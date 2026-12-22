@@ -19,197 +19,197 @@
 
 @scope (html.tn-phone) {
 	html:scope {
-	/* Inherit the clearance through each block's own scrolling content. */
-	:host {
-		--bp-clear: 84px;
-		--bp-in: var(--ph-bar-inset);
-	}
+		/* Inherit the clearance through each block's own scrolling content. */
+		:host {
+			--bp-clear: 84px;
+			--bp-in: var(--ph-bar-inset);
+		}
 
-	.bp {
-		position: absolute;
-		z-index: 6;
-		left: var(--bp-in);
-		right: var(--bp-in);
-		bottom: var(--ph-bar-foot);
-		display: flex;
-		flex-direction: column;
-		align-items: stretch;
-		gap: 8px;
-		pointer-events: none;
-		&.empty:not(.pending) {
-			display: none;
+		.bp {
+			position: absolute;
+			z-index: 6;
+			left: var(--bp-in);
+			right: var(--bp-in);
+			bottom: var(--ph-bar-foot);
+			display: flex;
+			flex-direction: column;
+			align-items: stretch;
+			gap: 8px;
+			pointer-events: none;
+			&.empty:not(.pending) {
+				display: none;
+			}
+			&.empty .bp-pill {
+				display: none;
+			}
 		}
-		&.empty .bp-pill {
-			display: none;
-		}
-	}
-	/* a sheet covers the block: its pill steps away rather than blurring
+		/* a sheet covers the block: its pill steps away rather than blurring
 	   through the sheet's glass (sheets are the body's children: the :has()
 	   looks no further, where one for any descendant would search the whole
 	   window each time a pane's content comes or goes) */
-	&:has(> body > .ps-sheet:not(.ps-out)) .bp {
-		visibility: hidden;
-	}
-	.bp-pill,
-	.bp-cap {
-		display: flex;
-		align-items: center;
-		gap: 2px;
-		pointer-events: auto;
-		/* the phone's one floating bar (phone.css --ph-bar-*) */
-		background: var(--pop-fill);
-		/* controls-lint: allow phone floating bar shape */
-		backdrop-filter: var(--pop-filter);
-		box-shadow: var(--ph-bar-shadow);
-		-stencil-backdrop-sense: auto;
-		--t1: var(--glass-t1);
-		--t2: var(--glass-t2);
-		--t3: var(--glass-t3);
-		--t4: var(--glass-t4);
-		--l1: var(--glass-l1);
-		--l2: var(--glass-l2);
-		-stencil-vibrancy: primary;
-		&:-stencil-backdrop-dark {
-			color-scheme: dark;
+		&:has(> body > .ps-sheet:not(.ps-out)) .bp {
+			visibility: hidden;
 		}
-		&:-stencil-backdrop-light:where([data-theme='dark'] *) {
-			color-scheme: light;
-		}
-	}
-	.bp-pill {
-		height: var(--ph-bar-h);
-		padding: 6px;
-		border-radius: var(--ph-bar-r);
-	}
-	.bp-gap {
-		flex: 1;
-	}
-	/* an action with a long press (Run's options) */
-	.bp-hold {
-		-stencil-hold: var(--tp-hold);
-	}
-	/* a quiet action: an icon and a word, 44px tall */
-	.bp-act {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 6px;
-		flex: none;
-		min-width: 44px;
-		height: 44px;
-		padding: 0 12px;
-		border-radius: var(--ctl-r-touch);
-		color: var(--t2);
-		font: 500 15px/20px var(--sans);
-		white-space: nowrap;
-		&.bare {
-			padding: 0;
-		}
-		svg {
-			width: 18px;
-			height: 18px;
-			flex: none;
-		}
-		&:disabled {
-			opacity: 0.4;
-		}
-	}
-	/* the primary: a solid capsule, concentric with the bar's ends; the block's next action */
-	.bp-go {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 8px;
-		flex: none;
-		min-width: 96px;
-		height: 44px;
-		padding: 0 20px;
-		/* controls-lint: allow concentric with the capsule bar it sits in (user's call, #91) */
-		border-radius: 22px;
-		background-color: var(--tp-primary-bg);
-		color: #fff;
-		&:active {
-			background-color: var(--accent-fill-press);
-		}
-		/* on its own fill, not the glass */
-		-stencil-vibrancy: none;
-		font: 600 15px/20px var(--sans);
-		white-space: nowrap;
-		svg {
-			width: 16px;
-			height: 16px;
-			flex: none;
-		}
-		&.busy,
-		&:disabled {
-			opacity: 0.55;
-		}
-	}
-	/* a status line at the far end ("Updated live") */
-	.bp-note {
-		flex: none;
-		padding: 0 14px 0 8px;
-		color: var(--t3);
-		-stencil-vibrancy: secondary;
-		font: 400 13px/18px var(--sans);
-		white-space: nowrap;
-	}
-	.bp-act .bp-l,
-	.bp-go .bp-l {
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-
-	/* ---------- the change capsule: the pending change, Undo, the commit */
-	.bp-cap {
-		min-height: 52px;
-		padding: 4px 4px 4px 18px;
-		border-radius: 26px;
-		gap: 4px;
-		&[hidden] {
-			display: none;
-		}
-		.bp-go {
-			min-width: 76px;
-			padding: 0 18px;
-		}
-		&.bad {
-			box-shadow:
-				0 0 0 1px var(--bad-ring),
-				var(--composer-shadow);
-			.bp-cap-l {
-				color: var(--bad-ink);
-				-stencil-vibrancy: none;
+		.bp-pill,
+		.bp-cap {
+			display: flex;
+			align-items: center;
+			gap: 2px;
+			pointer-events: auto;
+			/* the phone's one floating bar (phone.css --ph-bar-*) */
+			background: var(--pop-fill);
+			/* controls-lint: allow phone floating bar shape */
+			backdrop-filter: var(--pop-filter);
+			box-shadow: var(--ph-bar-shadow);
+			-stencil-backdrop-sense: auto;
+			--t1: var(--glass-t1);
+			--t2: var(--glass-t2);
+			--t3: var(--glass-t3);
+			--t4: var(--glass-t4);
+			--l1: var(--glass-l1);
+			--l2: var(--glass-l2);
+			-stencil-vibrancy: primary;
+			&:-stencil-backdrop-dark {
+				color-scheme: dark;
+			}
+			&:-stencil-backdrop-light:where([data-theme='dark'] *) {
+				color-scheme: light;
 			}
 		}
-	}
-	.bp-cap-t {
-		display: flex;
-		flex-direction: column;
-		flex: 1;
-		min-width: 0;
-		gap: 1px;
-	}
-	.bp-cap-l {
-		overflow: hidden;
-		color: var(--t1);
-		font: 500 14px/18px var(--sans);
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-	.bp-cap-e {
-		overflow: hidden;
-		color: var(--t3);
-		font: 400 12px/16px var(--sans);
-		-stencil-vibrancy: secondary;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-	/* it buds out of the pill (snappy) */
-	.bp-cap.bp-bud {
-		transform-origin: 50% 100%;
-		animation: bpBud 0.4s spring(400ms, 0.15) both;
-	}
+		.bp-pill {
+			height: var(--ph-bar-h);
+			padding: 6px;
+			border-radius: var(--ph-bar-r);
+		}
+		.bp-gap {
+			flex: 1;
+		}
+		/* an action with a long press (Run's options) */
+		.bp-hold {
+			-stencil-hold: var(--tp-hold);
+		}
+		/* a quiet action: an icon and a word, 44px tall */
+		.bp-act {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			gap: 6px;
+			flex: none;
+			min-width: 44px;
+			height: 44px;
+			padding: 0 12px;
+			border-radius: var(--ctl-r-touch);
+			color: var(--t2);
+			font: 500 15px/20px var(--sans);
+			white-space: nowrap;
+			&.bare {
+				padding: 0;
+			}
+			svg {
+				width: 18px;
+				height: 18px;
+				flex: none;
+			}
+			&:disabled {
+				opacity: 0.4;
+			}
+		}
+		/* the primary: a solid capsule, concentric with the bar's ends; the block's next action */
+		.bp-go {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			gap: 8px;
+			flex: none;
+			min-width: 96px;
+			height: 44px;
+			padding: 0 20px;
+			/* controls-lint: allow concentric with the capsule bar it sits in (user's call, #91) */
+			border-radius: 22px;
+			background-color: var(--tp-primary-bg);
+			color: #fff;
+			&:active {
+				background-color: var(--accent-fill-press);
+			}
+			/* on its own fill, not the glass */
+			-stencil-vibrancy: none;
+			font: 600 15px/20px var(--sans);
+			white-space: nowrap;
+			svg {
+				width: 16px;
+				height: 16px;
+				flex: none;
+			}
+			&.busy,
+			&:disabled {
+				opacity: 0.55;
+			}
+		}
+		/* a status line at the far end ("Updated live") */
+		.bp-note {
+			flex: none;
+			padding: 0 14px 0 8px;
+			color: var(--t3);
+			-stencil-vibrancy: secondary;
+			font: 400 13px/18px var(--sans);
+			white-space: nowrap;
+		}
+		.bp-act .bp-l,
+		.bp-go .bp-l {
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		/* ---------- the change capsule: the pending change, Undo, the commit */
+		.bp-cap {
+			min-height: 52px;
+			padding: 4px 4px 4px 18px;
+			border-radius: 26px;
+			gap: 4px;
+			&[hidden] {
+				display: none;
+			}
+			.bp-go {
+				min-width: 76px;
+				padding: 0 18px;
+			}
+			&.bad {
+				box-shadow:
+					0 0 0 1px var(--bad-ring),
+					var(--composer-shadow);
+				.bp-cap-l {
+					color: var(--bad-ink);
+					-stencil-vibrancy: none;
+				}
+			}
+		}
+		.bp-cap-t {
+			display: flex;
+			flex-direction: column;
+			flex: 1;
+			min-width: 0;
+			gap: 1px;
+		}
+		.bp-cap-l {
+			overflow: hidden;
+			color: var(--t1);
+			font: 500 14px/18px var(--sans);
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+		.bp-cap-e {
+			overflow: hidden;
+			color: var(--t3);
+			font: 400 12px/16px var(--sans);
+			-stencil-vibrancy: secondary;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+		/* it buds out of the pill (snappy) */
+		.bp-cap.bp-bud {
+			transform-origin: 50% 100%;
+			animation: bpBud 0.4s spring(400ms, 0.15) both;
+		}
 	}
 }
 

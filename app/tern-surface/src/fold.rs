@@ -90,9 +90,12 @@
 //!   ends; once it does not, whether it answered, went on with a call, was
 //!   cancelled or interrupted, failed, or the turn ended, that step is a line
 //!   too, never whole;
-//! - the steps the head holds while others show read on a line of their own
-//!   under it (and under its pictures), over the lines that show: their tools'
-//!   icons and "+12" ([`More`]);
+//! - the steps the head holds read on a line of their own under it (and under
+//!   its pictures), over the lines that show: their tools' icons and "+12"
+//!   ([`More`]);
+//! - with [`Env::fold_finished`], a run the agent no longer works on holds
+//!   every step but those the user opened, whatever their count: it reads as
+//!   its head and that line;
 //! - a click on the head, open or done, lines up every step, and folds them
 //!   back to the last few; a click on the steps it holds lines them up too;
 //! - a click on a line shows its step under it (`sf-work-open`), its
@@ -137,6 +140,7 @@
 //! opened close once its blocks have folded.
 //!
 //! [`Env::fold_work`]: crate::Env::fold_work
+//! [`Env::fold_finished`]: crate::Env::fold_finished
 //! [`Env::expand_thoughts`]: crate::Env::expand_thoughts
 
 use std::{
@@ -196,9 +200,8 @@ struct HeadDom {
 	stat:         [NodeId; 2],
 	/// The Spotlight figure for all the run's steps.
 	spot:         SpotFigure,
-	/// The steps it holds while others show ([`Show::Gone`]): their tools'
-	/// icons and "+12", on a line of their own under the head and its
-	/// pictures.
+	/// The steps it holds ([`Show::Gone`]): their tools' icons and "+12", on
+	/// a line of their own under the head and its pictures.
 	more:         More,
 	/// The pictures the run's reads showed, right under the head.
 	shots:        Shots,
@@ -256,66 +259,72 @@ impl HeadDom {
 /// drawn for it.
 pub struct Head {
 	/// Mounted head DOM, built lazily when the run's first block is mounted.
-	dom:        Option<HeadDom>,
+	dom:           Option<HeadDom>,
 	/// The run's pictures from its tools and read galleries (model).
-	shots:      Vec<Shot>,
+	shots:         Vec<Shot>,
 	/// The run's steps, first to last.
-	steps:      Vec<Step>,
+	steps:         Vec<Step>,
 	/// The current item presentation, independent of mounted rows.
-	projection: Projection,
+	projection:    Projection,
 	/// The timing, state and stat of the run, once scanned.
-	header:     Option<Header>,
+	header:        Option<Header>,
 	/// The agent still works on the run ([`Header::working`]): its last step
 	/// shows whole.
-	working:    bool,
+	working:       bool,
 	/// Its thoughts read inline ([`Show::Inline`]) rather than as "Thought
 	/// for 3s" lines: thoughts never fold ([`Env::expand_thoughts`]).
 	///
 	/// [`Env::expand_thoughts`]: crate::Env::expand_thoughts
-	inline:     bool,
+	inline:        bool,
+	/// Once the agent no longer works on it, it holds every step the user
+	/// did not open ([`Env::fold_finished`]).
+	///
+	/// [`Env::fold_finished`]: crate::Env::fold_finished
+	fold_finished: bool,
 	/// The user showed every step from the head, or find revealed a step
 	/// it holds ([`Head::all`]); off, the run folds as it goes.
-	all:        bool,
+	all:           bool,
 	/// The steps the user opened from their lines, by first block id.
-	opened:     HashSet<String>,
+	opened:        HashSet<String>,
 	/// The disclosures each opened step found collapsed, by its first block
 	/// id, to close again when it folds back: those its opening opened and
 	/// those it left at their preview, which their button may open.
-	opens:      HashMap<String, Vec<String>>,
+	opens:         HashMap<String, Vec<String>>,
 	/// The lines drawn (for the steps mounted), by their step's first block
 	/// id.
-	lines:      HashMap<String, Line>,
+	lines:         HashMap<String, Line>,
 	/// The user's hand changed what the run shows ([`flip`], [`toggle`]),
 	/// or an [`apply`] began a closing: the next [`place`] grows in what it
 	/// seats, and an [`apply`] by the user's hand the blocks it unfolds.
-	moving:     bool,
+	moving:        bool,
 	/// An element of the run was closing as last applied and placed
 	/// ([`close_el`]): every sync applies the run again until none is, so a
 	/// block released mid-close still folds in the item model.
-	closing:    bool,
+	closing:       bool,
 	/// Steps opened while their blocks were stubs or not mounted, by first
 	/// block id, waiting for them to mount before opening their
 	/// disclosures.
-	pending:    HashSet<String>,
+	pending:       HashSet<String>,
 }
 
 impl Head {
 	fn empty() -> Self {
 		Self {
-			dom:        None,
-			shots:      Vec::new(),
-			steps:      Vec::new(),
-			projection: Projection::default(),
-			header:     None,
-			working:    false,
-			inline:     false,
-			all:        false,
-			opened:     HashSet::default(),
-			opens:      HashMap::default(),
-			lines:      HashMap::default(),
-			moving:     false,
-			closing:    false,
-			pending:    HashSet::default(),
+			dom:           None,
+			shots:         Vec::new(),
+			steps:         Vec::new(),
+			projection:    Projection::default(),
+			header:        None,
+			working:       false,
+			inline:        false,
+			fold_finished: false,
+			all:           false,
+			opened:        HashSet::default(),
+			opens:         HashMap::default(),
+			lines:         HashMap::default(),
+			moving:        false,
+			closing:       false,
+			pending:       HashSet::default(),
 		}
 	}
 
@@ -332,10 +341,12 @@ impl Head {
 		}
 	}
 
-	/// Whether the same run (including its inline thought counts) is stored.
-	fn draws(&self, run: &Run, inline: bool) -> bool {
+	/// Whether the same run (including its inline thought counts) is stored,
+	/// projected with the same `fold_finished`.
+	fn draws(&self, run: &Run, inline: bool, fold_finished: bool) -> bool {
 		self.header == Some(run.header)
 			&& self.inline == inline
+			&& self.fold_finished == fold_finished
 			&& self.steps == run.steps
 			&& self.shots == run.shots
 	}
@@ -489,6 +500,7 @@ impl Head {
 			&self.steps,
 			self.working,
 			self.inline,
+			self.fold_finished,
 			self.all,
 			&self.opened,
 			gallery,
@@ -624,9 +636,9 @@ fn sync_shots_dom(cx: &mut Cx<'_>, key: &str) {
 	}
 }
 
-/// The head's note of the steps it holds while others show, a line of its
-/// own (`div.sf-deco.sf-work-more`) under the head and its pictures, over
-/// the lines that show: the icons of their tools, first seen first, up to
+/// The head's note of the steps it holds, a line of its own
+/// (`div.sf-deco.sf-work-more`) under the head and its pictures, over the
+/// lines that show: the icons of their tools, first seen first, up to
 /// [`More::ICONS`], and their count ("+12"); a click lines them up, as one
 /// on the head does. A thought step held reads a brain.
 struct More {
@@ -710,6 +722,7 @@ impl Projection {
 		steps: &[Step],
 		working: bool,
 		inline: bool,
+		fold_finished: bool,
 		all: bool,
 		opened: &HashSet<String>,
 		gallery: bool,
@@ -723,9 +736,18 @@ impl Projection {
 				1
 			}
 		};
+		let open = |i: usize| opened.contains(&steps[i].ids[0]);
+		// A finished run folded to its head holds every step the user did
+		// not open.
+		let bare = fold_finished && !working && !all;
 		// Holding a single unit under a new count row would save no space.
 		let extra = if all {
 			0
+		} else if bare {
+			(0..steps.len())
+				.filter(|&i| !now(i) && !open(i))
+				.map(units)
+				.sum()
 		} else {
 			(0..steps.len())
 				.map(units)
@@ -737,7 +759,12 @@ impl Projection {
 		self.held = 0;
 		for i in 0..steps.len() {
 			let n = units(i);
-			let held = if now(i) { 0 } else { left.min(n) };
+			let open = open(i);
+			let held = if now(i) || (bare && open) {
+				0
+			} else {
+				left.min(n)
+			};
 			left -= held;
 			self.held += held;
 			let show = if now(i) {
@@ -746,7 +773,7 @@ impl Projection {
 				Show::Gone
 			} else if inline(i) {
 				Show::Inline
-			} else if opened.contains(&steps[i].ids[0]) {
+			} else if open {
 				Show::Open
 			} else {
 				Show::Line
@@ -759,7 +786,7 @@ impl Projection {
 				more: false,
 			});
 		}
-		if self.held > 0 && self.items.iter().any(|item| item.show != Show::Gone) {
+		if self.held > 0 {
 			self.items[0].more = true;
 		}
 	}
@@ -1762,7 +1789,10 @@ fn forget_tail(cx: &mut Cx<'_>, old: &[Checkpoint], runs: &[Run], force: bool) -
 		let Some(head) = cx.st.transcript.folds.get(key) else {
 			continue;
 		};
-		if !force && next.is_some_and(|run| head.draws(run, cx.st.look.expand_thoughts)) {
+		if !force
+			&& next.is_some_and(|run| {
+				head.draws(run, cx.st.look.expand_thoughts, cx.st.look.fold_finished)
+			}) {
 			continue;
 		}
 		marked.extend(
@@ -1865,10 +1895,12 @@ fn draw_run(cx: &mut Cx<'_>, key: &str, run: Run) {
 		return;
 	};
 	let inline = cx.st.look.expand_thoughts;
-	if head.draws(&run, inline) {
+	let fold_finished = cx.st.look.fold_finished;
+	if head.draws(&run, inline, fold_finished) {
 		return;
 	}
 	head.inline = inline;
+	head.fold_finished = fold_finished;
 	let mut spot_changed = false;
 	if head.steps != run.steps {
 		let firsts: HashSet<&str> = run.steps.iter().map(|s| s.ids[0].as_str()).collect();

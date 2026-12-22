@@ -16,6 +16,38 @@ use crate::{
 	settings::Settings,
 };
 
+#[cfg(desktop)]
+#[test]
+fn dropping_a_path_query_cancels_its_outstanding_rpc() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = dir.path();
+	std::fs::write(root.join("Cargo.toml"), "").unwrap();
+	let file = root.join("query.rs");
+	std::fs::write(&file, "fn main() {}").unwrap();
+	let hub = hub();
+	let mut app = Tern::new(Session::new(Settings::default(), root.to_owned(), true));
+	app.files.client.in_process(LOCAL, &hub);
+	app.files
+		.client
+		.set_lsp_config(crate::files::tests::mock_lsp());
+	let query = app.files.lsp_query(
+		file.display().to_string(),
+		"hover",
+		serde_json::json!({"line":1,"col":1}),
+	);
+	let wait_for = |app: &mut Tern, marker: &str| {
+		let deadline = Instant::now() + Duration::from_secs(5);
+		while !root.join(marker).exists() {
+			assert!(Instant::now() < deadline, "no {marker}");
+			poll(app);
+			thread::sleep(Duration::from_millis(2));
+		}
+	};
+	wait_for(&mut app, "hovering");
+	drop(query);
+	wait_for(&mut app, "canceled");
+}
+
 #[test]
 fn markdown_images_resolve_against_the_file() {
 	let tmp = tempfile::tempdir().expect("a temporary folder");
@@ -155,6 +187,22 @@ fn a_rendered_markdown_file_shows_its_images() {
 		.map(|&c| app.ui.text_content(c))
 		.collect();
 	assert_eq!(label, "gone", "a missing image shows its alt text");
+}
+
+#[test]
+fn a_system_open_reveals_the_existing_file_without_replacing_another() {
+	let dir = tempfile::tempdir().expect("tmp");
+	let hub = hub();
+	let (mut app, first) = window_on(&hub, dir.path());
+	let other = file_in(dir.path(), "two.txt", "two");
+	open_files(&mut app, std::slice::from_ref(&other.path));
+	let second = app.session.focus_id().expect("new tab");
+	assert_ne!(first, second);
+	let tabs = app.session.tabs.len();
+	open_files(&mut app, &[dir.path().join("block.md")]);
+	assert_eq!(app.session.focus_id(), Some(first));
+	assert_eq!(app.session.tabs.len(), tabs);
+	assert_eq!(app.session.blocks_showing(&other), [second]);
 }
 
 #[test]

@@ -135,11 +135,20 @@ const fn nix_dirs(_env: Option<&[(String, String)]>) -> Vec<PathBuf> {
 }
 
 /// `key` in `env`, or in this process's environment when `env` is `None`.
+///
+/// On Windows names match in any case, as Windows matches them: the
+/// environment a new login gets ([`env::pane`]) names `PATH` `Path`.
 fn var(env: Option<&[(String, String)]>, key: &str) -> Option<OsString> {
 	match env {
 		Some(env) => env
 			.iter()
-			.find(|(name, _)| name == key)
+			.find(|(name, _)| {
+				if cfg!(windows) {
+					name.eq_ignore_ascii_case(key)
+				} else {
+					name == key
+				}
+			})
 			.map(|(_, value)| OsString::from(value)),
 		None => std::env::var_os(key),
 	}
@@ -230,5 +239,42 @@ mod tests {
 		let program = find(Some(&env));
 		std::fs::remove_dir_all(&home).unwrap();
 		assert_eq!(program, Some(bin.join("omp")));
+	}
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+	use super::*;
+
+	/// The environment a new Windows login gets names `PATH` `Path`: omp
+	/// on it, in no folder omp installs to, is found, and runs with that
+	/// `PATH` whole rather than only its own folder.
+	#[test]
+	fn omp_on_a_path_named_path_is_found_and_keeps_the_whole_path() {
+		let root = std::env::temp_dir().join(format!("stencil-omp-path-{}", std::process::id()));
+		let bin = root.join("scoop").join("bun").join("bin");
+		let tools = root.join("tools");
+		std::fs::create_dir_all(&bin).unwrap();
+		std::fs::write(bin.join("omp.exe"), "").unwrap();
+		let path = std::env::join_paths([&tools, &bin])
+			.unwrap()
+			.into_string()
+			.unwrap();
+		let env = [
+			(String::from("Path"), path.clone()),
+			(String::from("USERPROFILE"), root.display().to_string()),
+			(String::from("LOCALAPPDATA"), root.join("local").display().to_string()),
+			(String::from("APPDATA"), root.join("roaming").display().to_string()),
+		];
+		let program = find(Some(&env));
+		let launched_path = program.as_deref().and_then(|program| {
+			launch(program, Some(&env))
+				.get_envs()
+				.find(|(key, _)| key.eq_ignore_ascii_case("PATH"))
+				.and_then(|(_, value)| value.map(std::ffi::OsStr::to_os_string))
+		});
+		std::fs::remove_dir_all(&root).unwrap();
+		assert_eq!(program, Some(bin.join("omp.exe")));
+		assert_eq!(launched_path, Some(OsString::from(path)));
 	}
 }

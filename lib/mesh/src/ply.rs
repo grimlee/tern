@@ -2,8 +2,9 @@
 //!
 //! The header declares elements and their properties. Read are:
 //! - `vertex`: positions (doubles rebased onto the first vertex, see
-//!   [`Mesh::origin`]), normals, colors, uvs, `material_index`, and the DC
-//!   color and opacity of Gaussian-splat files (a point preview; their other
+//!   [`Mesh::origin`]), normals, colors (`ushort` ones span 0..=65535 once one
+//!   is above 255, as LAS colors do), uvs, `material_index`, and the DC color
+//!   and opacity of Gaussian-splat files (a point preview; their other
 //!   attributes are ignored);
 //! - `face`: index lists (ear-clipped when concave), `red/green/blue/alpha` and
 //!   `nx/ny/nz` per face, MeshLab `texcoord` lists and `texnumber` (choosing
@@ -33,7 +34,7 @@ use stencil_math::{DVec3, Vec2, Vec3};
 
 use crate::{
 	Error, Input,
-	mesh::{Groups, Map, Material, Mesh, Primitive, accumulate_normals, unit},
+	mesh::{Groups, Map, Material, Mesh, Primitive, accumulate_normals, byte16, unit},
 	polygon::Triangulator,
 };
 
@@ -765,6 +766,10 @@ struct Body {
 	has_normal:   bool,
 	/// Whether it has colors.
 	has_color:    bool,
+	/// Which of its color channels are `ushort`.
+	sixteen:      [bool; 4],
+	/// A `ushort` color above 255 was read: those channels span 0..=65535.
+	wide:         bool,
 	/// Whether it has uvs.
 	has_uv:       bool,
 	/// Whether it has material indices.
@@ -826,7 +831,10 @@ impl Body {
 			for (role, prop) in roles.iter().zip(&vertex.props) {
 				match role {
 					Role::Normal(_) => body.has_normal = true,
-					Role::Color(_) => body.has_color = true,
+					Role::Color(i) => {
+						body.has_color = true;
+						body.sixteen[*i] = prop.ty() == Ty::U16;
+					},
 					Role::Dc(_) => {
 						body.has_color = true;
 						body.splat = true;
@@ -1059,11 +1067,42 @@ impl Body {
 		}
 	}
 
+	/// Reads the `ushort` channels of a vertex's `color` over their whole
+	/// range once one (`raw`, as read) is above 255. Until then they are
+	/// bytes stored in 16 bits and stay as read.
+	fn widen(&mut self, color: &mut [u8; 4], raw: [f64; 4]) {
+		let sixteen = self.sixteen;
+		if !self.wide
+			&& sixteen
+				.iter()
+				.zip(raw)
+				.any(|(&on, value)| on && value > 255.0)
+		{
+			self.wide = true;
+			// The vertices before this one hold their values as read.
+			for stored in &mut self.colors {
+				for (c, on) in stored.0.iter_mut().zip(sixteen) {
+					if on {
+						*c = byte16(f64::from(*c));
+					}
+				}
+			}
+		}
+		if self.wide {
+			for ((c, value), on) in color.iter_mut().zip(raw).zip(sixteen) {
+				if on {
+					*c = byte16(value);
+				}
+			}
+		}
+	}
+
 	/// Uses one vertex record.
 	fn vertex(&mut self, element: &Element, roles: &[Role], scalars: &[f64]) {
 		let mut position = DVec3::ZERO;
 		let mut normal = Vec3::ZERO;
 		let mut color = [255u8; 4];
+		let mut raw = [0.0f64; 4];
 		let mut uv = Vec2::ZERO;
 		let mut dc = DVec3::ZERO;
 		let mut opacity = 0.0f64;
@@ -1072,7 +1111,10 @@ impl Body {
 			match *role {
 				Role::Position(i) => position[i] = value,
 				Role::Normal(i) => normal[i] = value as f32,
-				Role::Color(i) => color[i] = byte(value, prop.ty()),
+				Role::Color(i) => {
+					color[i] = byte(value, prop.ty());
+					raw[i] = value;
+				},
 				Role::Uv(i) => uv[i] = value as f32,
 				Role::Dc(i) => dc[i] = value,
 				Role::Opacity => opacity = value,
@@ -1082,6 +1124,9 @@ impl Body {
 				},
 				_ => {},
 			}
+		}
+		if self.sixteen != [false; 4] {
+			self.widen(&mut color, raw);
 		}
 		if self.splat {
 			for (c, d) in color.iter_mut().zip(dc.to_array()) {
@@ -1676,6 +1721,44 @@ mod tests {
 		assert_eq!(mesh.colors.as_ref().unwrap()[0], Rgba8::new(255, 128, 0, 255));
 		assert_eq!(mesh.uvs.as_ref().unwrap()[0], Vec2::new(0.25, 0.75));
 		assert_eq!(mesh.stats.points, 2, "no faces: a point cloud");
+	}
+
+	#[test]
+	fn ushort_vertex_colors_span_sixteen_bits() {
+		let header = "ply\nformat ascii 1.0\nelement vertex 4\nproperty float x\nproperty float \
+		              y\nproperty float z\nproperty uint16 red\nproperty uint16 green\nproperty \
+		              ushort blue\nproperty uchar alpha\nend_header\n";
+		let colors = |records: &str| {
+			let text = format!("{header}{records}");
+			parse(text.as_bytes(), Input::Complete)
+				.unwrap()
+				.colors
+				.unwrap()
+		};
+		// As PDAL writes a LAS cloud's colors; the first value above 255
+		// comes after a whole record and after its own record's red.
+		assert_eq!(
+			colors(
+				"0 0 0 200 100 0 128\n1 0 0 300 65535 0 128\n0 1 0 65535 32896 0 7\n1 1 0 0 257 65535 \
+				 255\n"
+			),
+			[
+				Rgba8::new(1, 0, 0, 128),
+				Rgba8::new(1, 255, 0, 128),
+				Rgba8::new(255, 128, 0, 7),
+				Rgba8::new(0, 1, 255, 255),
+			]
+		);
+		// Bytes stored in 16 bits stay bytes.
+		assert_eq!(
+			colors("0 0 0 255 128 0 128\n1 0 0 0 255 64 128\n0 1 0 10 20 30 7\n1 1 0 0 0 0 255\n"),
+			[
+				Rgba8::new(255, 128, 0, 128),
+				Rgba8::new(0, 255, 64, 128),
+				Rgba8::new(10, 20, 30, 7),
+				Rgba8::new(0, 0, 0, 255),
+			]
+		);
 	}
 
 	/// A binary PLY: a triangle's vertices (with an unknown `quality` double

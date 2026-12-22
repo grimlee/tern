@@ -1,0 +1,18 @@
+# An issue's page (#86): the header with its state, author and comment count,
+# the description and timeline (labels added and swapped, an assignment, a
+# rename, a milestone, comments with a log and reactions) beside the rail, the
+# composer with Close issue ⌄ at its end; then narrow, the rail a facts strip.
+ready
+github fixtures "goldens/fixtures/github"
+github open "https://github.com/stencil-hq/tern/issues/86"
+github wait
+wait 300
+shot github-issue
+move 600 500
+wheel 0 6000
+wait 300
+shot github-issue-end
+size 720 900
+wheel 0 -20000
+wait 300
+shot github-issue-narrow

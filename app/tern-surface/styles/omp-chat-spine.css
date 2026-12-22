@@ -1233,6 +1233,8 @@
 	:scope.sf-folded .sf-col[data-role^='omp.editor'] {
 		min-height: 26px;
 		gap: 0;
+		/* its paper's hairline lies on the glass */
+		--l2: var(--glass-l2);
 	}
 	:scope .sf-caption {
 		left: 8px;

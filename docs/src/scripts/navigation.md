@@ -11,6 +11,7 @@ states or move a pane without clicking through menus.
 | `tabs [horizontal\|vertical\|toggle]` | Sets the tab orientation, or toggles it when omitted. |
 | `tabs autohide on\|off` | Hides or keeps the vertical tab column at the window's edge. |
 | `tabs global-numbers on\|off` | Numbers the vertical tab list through every session (so `goto_tab:N` reaches any session's tab), or the current session's tabs only. |
+| `tabs activity on\|off` | Shows what each tab's agent says it is doing under its name (side tabs and Rail), or keeps one line. |
 | `filter ["<query>"]` | Sets the vertical tab list's filter; omit the query to clear it. |
 | `widgets classic` | Fills the widget bar with the widgets of the old status line (directory, branch, last command, scrollback, grid size, plugin segments). |
 | `widgets set [ID[@STYLE]...]` | Fills the widget bar with these widgets, each in its style (`text`, `bar`, `ring`, `graph`) or its default; no ids empties it. |
@@ -32,7 +33,7 @@ State exposes `tab_orientation`, `pane_headers`, `layout`,
 split` and `Always`. `widgets` holds the bar's `ids` (as `widgets set`
 takes them), whether it is `shown`, and whether its editor is open
 (`editing`). There is no dedicated state field for the filter,
-autohide, global-numbers or cross-session-click setting; inspect the visible list with
+autohide, global-numbers, activity or cross-session-click setting; inspect the visible list with
 `tree` or `dump`, and session selection with `sessions`.
 
 ## Pickers and paths

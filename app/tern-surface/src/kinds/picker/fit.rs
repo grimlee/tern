@@ -19,6 +19,12 @@ pub fn fit(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted) {
 	} else {
 		None
 	};
+	// A sheet for the caret's text stays by the composer it completes.
+	let dialog = if ps.at_composer && ps.anchor_caret.is_none() {
+		view::composer_dialog(cx)
+	} else {
+		None
+	};
 	let caret = ps
 		.anchor_caret
 		.as_deref()
@@ -70,7 +76,7 @@ pub fn fit(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted) {
 		let placed = composer.map(|c| {
 			let anchor = match (reach, caret) {
 				(Reach::Anywhere, Some(k)) => Anchor::Caret(k),
-				_ => Anchor::Composer(c),
+				_ => Anchor::Composer { col: c, dialog },
 			};
 			ps.anchor = Some(anchor);
 			Rise::of(ui, cx.st, c, anchor, want, tiles_w, reach)
@@ -441,37 +447,44 @@ pub(crate) fn float(st: &State, ui: &Document, m: &Mounted, layer: NodeId) -> Op
 /// The drawn target used both to place the sheet and to request room.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Anchor {
-	Composer(NodeId),
+	/// The composer, with the dialog drawn over it (the call panel its model
+	/// button opens the sheet from), which the sheet clears too.
+	Composer {
+		col:    NodeId,
+		dialog: Option<NodeId>,
+	},
 	Caret(NodeId),
 }
 
 impl Anchor {
 	fn node(self) -> NodeId {
 		match self {
-			Self::Composer(node) | Self::Caret(node) => node,
+			Self::Composer { col: node, .. } | Self::Caret(node) => node,
 		}
 	}
 
 	fn gap(self) -> f32 {
 		match self {
-			Self::Composer(_) => RISE_GAP,
+			Self::Composer { .. } => RISE_GAP,
 			Self::Caret(_) => CARET_GAP,
 		}
 	}
 
 	fn rect(self, ui: &Document) -> gfx::Rect {
-		let composer = match self {
+		let (composer, dialog) = match self {
 			Self::Caret(k) => return ui.rect_now(k).raw(),
-			Self::Composer(c) => c,
+			Self::Composer { col, dialog } => (col, dialog),
 		};
 		let cr = ui.rect_now(composer).raw();
-		// A child riding over the composer's top (the context meter)
-		// counts. Keep its bottom: a child easing inside the box as its
-		// rows fold must not push a dropped sheet off the composer.
+		// The dialog over the composer and a child riding over its top (the
+		// context meter) count. Keep its bottom: a child easing inside the
+		// box as its rows fold must not push a dropped sheet off the composer.
 		let top = ui
 			.children(composer)
 			.iter()
-			.map(|&c| ui.rect_now(c).raw())
+			.copied()
+			.chain(dialog.filter(|&d| ui.contains(d) && ui.is_attached(d)))
+			.map(|c| ui.rect_now(c).raw())
 			.filter(|r| !r.is_empty())
 			.fold(cr.y, |top, r| top.min(r.y));
 		gfx::Rect::new(cr.x, top, cr.w, cr.bottom() - top)
@@ -556,7 +569,7 @@ impl Rise {
 		let width = width
 			.unwrap_or_else(|| {
 				let composer_w = match anchor {
-					Anchor::Composer(_) => target.w,
+					Anchor::Composer { .. } => target.w,
 					Anchor::Caret(_) => ui.rect_now(composer).raw().w / zoom,
 				};
 				if reach == Reach::Anywhere {

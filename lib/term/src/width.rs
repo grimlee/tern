@@ -14,7 +14,8 @@
 //!   conjuncts and the CR LF pair.
 //! * [`cluster_width`] — the cells the finished cluster takes: the width of its
 //!   first character, with U+FE0F adding a cell to a narrow emoji presentation
-//!   base and U+FE0E removing one from a wide one.
+//!   base, U+FE0E removing one from a wide one, and Thai and Lao AM adding one
+//!   to a narrow base ([`widens_narrow_cell`]).
 //!
 //! Widths are kitty's, from [`xutf::width_char`] and [`xutf::simple_width`].
 //! Clustering uses xutf's extended grapheme clusters
@@ -34,7 +35,7 @@
 //! 4. A width of one or two writes a new cell, whose cluster is the characters
 //!    gathered since the last break; [`cluster_width`] gives the cells that
 //!    cluster reserved, which differs from the first character's width only for
-//!    the two variation selectors.
+//!    the two variation selectors and Thai and Lao AM.
 
 use std::cmp::Ordering;
 
@@ -114,6 +115,20 @@ fn other_marks(base: char, tail: &str, mut end: usize, left: usize) -> usize {
 		}
 	}
 	end
+}
+
+/// Whether `c`, joining a one-cell cluster, widens it to two cells: Thai and
+/// Lao AM (U+0E33, U+0EB3), the spacing marks with a width of their own, whose
+/// SARA AA half takes the column the program printing them counts for it
+/// (kitty's rule). xutf decides, as for the widths it measures: `c` is joined
+/// to a plain one-cell base.
+#[must_use]
+#[inline]
+pub(crate) fn widens_narrow_cell(c: char) -> bool {
+	char_width(c) != 0 && {
+		let mut cluster = xutf::Cluster::new('a');
+		cluster.push(c) && cluster.width() == 2
+	}
 }
 
 /// A mark still needs a grapheme check, but neither presentation selector may
@@ -264,10 +279,11 @@ impl Segmenter {
 ///
 /// This is the width of the cluster's first character — later characters of a
 /// cluster never add a cell — except that U+FE0F turns a one-cell emoji
-/// presentation base into a two-cell one and U+FE0E turns a two-cell one back
-/// into a one-cell one. `cluster` is expected to be a single cluster, as
-/// delimited by [`Segmenter`]; anything longer is reported as at most two
-/// cells.
+/// presentation base into a two-cell one, U+FE0E turns a two-cell one back
+/// into a one-cell one, and Thai or Lao AM turns a one-cell base into a
+/// two-cell one ([`widens_narrow_cell`]). `cluster` is expected to be a single
+/// cluster, as delimited by [`Segmenter`]; anything longer is reported as at
+/// most two cells.
 #[must_use]
 pub(crate) fn cluster_width(cluster: &str) -> u8 {
 	let mut segmenter = Segmenter::new();
@@ -278,7 +294,8 @@ pub(crate) fn cluster_width(cluster: &str) -> u8 {
 	for c in cluster.chars() {
 		if segmenter.step(c) && can_combine {
 			// A character that continues the cell adds nothing, but the two
-			// variation selectors change the width of the base before them.
+			// variation selectors change the width of the base before them,
+			// and Thai and Lao AM widen a narrow one.
 			match c {
 				'\u{fe0f}' if prev.is_some_and(xutf::is_emoji_presentation_base) && prev_width == 1 => {
 					total = (total + 1).min(2);
@@ -289,6 +306,10 @@ pub(crate) fn cluster_width(cluster: &str) -> u8 {
 					prev_width = 1;
 				},
 				'\u{fe0f}' | '\u{fe0e}' => prev_width = 0,
+				_ if prev_width == 1 && widens_narrow_cell(c) => {
+					total = (total + 1).min(2);
+					prev_width = 2;
+				},
 				_ => {},
 			}
 		} else {
@@ -571,6 +592,20 @@ mod tests {
 		// A prepend character joins the first indicator without pairing it.
 		let after_prepend = clusters(&format!("\u{600}{u}{s}"));
 		assert_eq!(after_prepend, [format!("\u{600}{u}"), s.to_string()]);
+	}
+
+	#[test]
+	fn thai_and_lao_am_widen_a_narrow_cluster() {
+		assert!(continues_cluster("ค", '\u{e33}'));
+		assert_eq!(cells("คำ"), 2);
+		assert_eq!(cells("น\u{e49}ำ"), 2); // a tone mark before AM
+		assert_eq!(cells("ຄຳ"), 2);
+		// Widening happens once, and never past two cells.
+		assert_eq!(cells("คำำ"), 2);
+		assert_eq!(cells("\u{4e00}ำ"), 2);
+		// Other characters that join with a width of their own add nothing.
+		assert_eq!(cells("\u{1161}\u{11a8}"), 1); // Hangul V T
+		assert_eq!(cells("\u{ff76}\u{ff9e}"), 1); // halfwidth ka, voiced mark
 	}
 
 	#[test]

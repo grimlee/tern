@@ -248,13 +248,19 @@ impl Session {
 
 	/// Takes parked pane `pane` out of its deck; false when no deck holds it.
 	pub(super) fn unpark(&mut self, pane: u64) -> bool {
-		let Some(space) = self.parked_in(pane) else {
+		if !self.parked(pane) {
 			return false;
-		};
-		if let Some(park) = self.park_mut(space) {
-			park.remove(pane);
 		}
+		self.take_parked(pane);
 		true
+	}
+
+	/// Takes parked pane `pane` out of its deck ([`Self::unpark`]) with the
+	/// name and color of the tab it was alone in, if it was
+	/// ([`Park::labels`]).
+	pub(super) fn take_parked(&mut self, pane: u64) -> Option<TabLabel> {
+		let space = self.parked_in(pane)?;
+		self.park_mut(space)?.remove(pane)
 	}
 
 	/// Whether pane `pane` needs attention (any alert but a bell): it parks

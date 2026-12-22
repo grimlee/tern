@@ -657,9 +657,14 @@ fn sample_with(
 
 /// Appends a keyframe to `property`'s track, creating the track.
 pub fn push_frame(tracks: &mut Vec<Track>, property: Property, frame: Frame) {
-	match tracks.iter_mut().find(|t| t.property == property) {
-		Some(track) => track.frames.push(frame),
-		None => tracks.push(Track { property, frames: vec![frame] }),
+	if let Some(track) = tracks.iter_mut().find(|t| t.property == property) {
+		track.frames.push(frame);
+	} else {
+		// close_track supplies any missing endpoints, so even a lone
+		// authored frame needs room for at least two samples.
+		let mut frames = Vec::with_capacity(2);
+		frames.push(frame);
+		tracks.push(Track { property, frames });
 	}
 }
 

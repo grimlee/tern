@@ -891,6 +891,14 @@ impl Repos {
 		}
 	}
 
+	/// Explicit refresh, including all linked working trees.
+	pub fn reload(&mut self, root: &Place) {
+		if let Some(entry) = self.entries.get_mut(root) {
+			entry.repo.reload();
+			entry.refreshed = Instant::now();
+		}
+	}
+
 	/// Fetches in every repository whose auto-fetch interval elapsed; true when
 	/// at least one repository started a fetch.
 	pub fn auto_fetch(&mut self) -> bool {

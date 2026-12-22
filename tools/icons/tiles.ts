@@ -275,6 +275,15 @@ const TILES: Record<string, Tile> = {
          '<circle cx="40" cy="19" r="2.3" fill="#f86a43"/>',
       shade: '#7a1a05',
    },
+   // A GitHub block: a pull request's branch merging back, on GitHub's ink.
+   github: {
+      bg: ['#3d444d', '#0d1117'],
+      art:
+         `<path d="M19 24.5v27M34.5 19h6.5a4.5 4.5 0 0 1 4.5 4.5v16" stroke="url(#w)" stroke-width="4.5" ${ROUND}/>` +
+         '<circle cx="19" cy="19" r="5.6" fill="url(#w)"/><circle cx="45.5" cy="45" r="5.6" fill="url(#w)"/>',
+      over: '<circle cx="19" cy="19" r="2.3" fill="#363c44"/><circle cx="45.5" cy="45" r="2.3" fill="#1a1f26"/>',
+      shade: '#000000',
+   },
    lazygit: {
       bg: ['#ffdb6a', '#f2a00d'],
       art:

@@ -28,7 +28,7 @@ fn graph_morphology(p: vec2f) -> vec4f {
 		return graph_morphology_color(c);
 	}
 	let q = vec2i(p);
-	let center = graph_morphology_color(graph_texel(src, q, fp.v[1]));
+	let center = graph_morphology_color(graph_src_texel(q, fp.v[1]));
 	let step = vec2i(fp.v[3].xy);
 	if all(step == vec2i(0)) {
 		return center;
@@ -44,8 +44,8 @@ fn graph_morphology(p: vec2f) -> vec4f {
 		left = clamp(left, vec2i(0), last);
 		right = clamp(right, vec2i(0), last);
 	}
-	let lo = graph_morphology_color(graph_texel(src, left, fp.v[1]));
-	let hi = graph_morphology_color(graph_texel(src, right, fp.v[1]));
+	let lo = graph_morphology_color(graph_src_texel(left, fp.v[1]));
+	let hi = graph_morphology_color(graph_src_texel(right, fp.v[1]));
 	return select(max(center, max(lo, hi)), min(center, min(lo, hi)), erode);
 }
 
@@ -103,8 +103,10 @@ fn graph_convolve(p: vec2f) -> vec4f {
 		// At most MAX_KERNEL taps, whatever the parameters hold.
 		let cols = min(order.x, MAX_KERNEL);
 		let rows = min(order.y, MAX_KERNEL / max(cols, 1u));
-		for (var y = 0u; y < rows; y++) {
-			for (var x = 0u; x < cols; x++) {
+		var y = 0u;
+		while (y < rows) {
+			var x = 0u;
+			while (x < cols) {
 				// SVG convolution rotates the coefficient matrix by 180 degrees.
 				let i = count - 1u - y * order.x - x;
 				let weight = data[fp.row + i / 4u][i % 4u];
@@ -116,7 +118,9 @@ fn graph_convolve(p: vec2f) -> vec4f {
 					}
 					sum += weight * tap;
 				}
+				x += 1u;
 			}
+			y += 1u;
 		}
 	}
 	let divisor = fp.v[5].x;

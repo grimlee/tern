@@ -3,13 +3,19 @@
    fitting its content at the medium detent (md pickers) or filling the pane under the top bar at the
    large one (`.ph-lg`, `.ph-up` once pulled up or the search tapped); a grabber tops it; the 54px
    head has the centered title over a mono subtitle and Done as accent text (the esc keycap). The
-   search is a 40px well under the head, scopes an outlined segmented group (Models | Roles) or a
+   search is a 44pt well, scopes an outlined segmented group (Models | Roles) or a
    joined track, tabs a joined track that scrolls and fades. Rows are 52px (one line) or 64px (two):
    tags and facts on the second line, the current row tinted with a green check. The footer is one
    solid primary and one quiet action or a bare ⋯; the model sheet's is the thinking level (seven
    stops on a joined track). A long press lifts a preview card over a menu
    (`.pk-peek`); the roles scope pushes a role page (`.pk-page`) with an undo toast. Also the
    composer effort chip's level pull-down (`.sf-eff-pull`, kinds/effort.rs). */
+
+@scope (html.tn-touch) {
+	.sf-unfocused .sf-picker .pk-search .caret {
+		display: none;
+	}
+}
 
 @scope (html.tn-phone) {
 	html.tn-phone {
@@ -188,12 +194,11 @@
 				}
 			}
 
-			/* the search: a 40px well under the head */
 			.pk-search {
 				flex: none;
 				display: flex;
 				align-items: center;
-				height: 40px;
+				height: var(--tp-ctl, 44px);
 				margin: 4px 16px 8px;
 				padding: 0 14px;
 				border-radius: var(--ctl-r-touch);
@@ -1024,7 +1029,6 @@
 	}
 }
 
-
 /* a long press lifts a row's card or a fallback's menu (picker_phone.rs): the row presses in */
 @scope (html.tn-phone) {
 	html.tn-phone .sf-picker.ph :is(.pk-row[data-pk='row']:not(.off), .pg-fb) {
@@ -1060,7 +1064,6 @@
 		opacity: 0;
 	}
 }
-
 
 /* omp's mention bar (`@`, `^`, `#`: `modal: false`, `search: "bar"`; picker.rs `.pk-tap`): no phone
    sheet but the desktop's list and scope bar (omp-pickers.css), docked above the composer as wide as

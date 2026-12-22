@@ -63,7 +63,7 @@ use stencil_thread::{Builder, Qos};
 use crate::{
 	Repo,
 	model::{Worktree, WorktreeKind},
-	read::{COUNTED_WORKTREES, config_regexp, is_oid},
+	read::{config_regexp, is_oid},
 };
 
 /// The file in a repository's common git directory that holds its checkout
@@ -340,6 +340,9 @@ impl Entry {
 		self.touched.is_empty() || self.counted.as_ref() != Some(&self.touched)
 	}
 }
+
+/// Maximum number of ovnfs checkouts whose changes are counted.
+const COUNTED_WORKTREES: usize = 16;
 
 impl Checkouts {
 	/// Checkouts for a repository's worker, counting changes on a thread of

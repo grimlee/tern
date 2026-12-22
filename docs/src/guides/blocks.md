@@ -216,8 +216,9 @@ service and UI bundle.
 
 A plugin with a `window` entry can show any of its `[ui.<name>]` entries
 without a pane (`tern.ui.mount(id, { ui = "<name>", slot = … })`, `main` by
-default): in the sidebar, the widget bar, a popover, a modal, a context menu
-or one of its own command lens blocks. The window entry supplies the model
+default): in the sidebar, the widget bar, a popover, a modal, a persistent
+floating panel (`overlay.panel`), a context menu or one of its own command lens
+blocks. The window entry supplies the model
 and hears the bundle's events. Switching tabs never hides a window mount. A
 mount leases its entry's approved capabilities like a pane's instance, and
 its model's `nativeLeaves` show the host's own picker for a terminal or page
@@ -245,6 +246,25 @@ press outside a popover or menu), `"detached"` (the lens block closed) or
 `"failed"` with the error; `tern.ui.unmount(id)` removes a mount without
 calling it. Reloading the plugin removes its mounts. Terminal and web leaves
 are granted only to panes, so window mounts cannot embed them.
+
+What each slot does for a mount:
+
+| Slot | Where it shows | Input | Dismissed by |
+| --- | --- | --- | --- |
+| `sidebar.panel` | In the sidebar | Like the sidebar's | Never |
+| `statusbar.widget` | A row of the widget bar | Like the widget bar's | Never |
+| `overlay.modal` | Above the window, as a dialog | Presses, keys and focus stay in the mount | Escape |
+| `statusbar.popover` | Above dialogs | Window shortcuts stand down | Escape, a press outside |
+| `context.menu` | Above popovers | Window shortcuts stand down | Escape, a press outside |
+| `overlay.panel` | Over the stage, under dialogs, popovers and menus; top-right by default | Like the stage's | Never |
+| `inline.lens` | In the lens block | Like the block's | Never |
+
+The popover, modal and menu slots give the mount a layer and nothing else: no
+anchor, size, surface, scrim or focus. The `.plugin-mount` lays out full
+width at the top of the window; an `overlay.panel` starts in the window's
+top-right corner instead. Place and dress it with the entry's
+`styles`, which can tell the slots apart (`:scope[data-slot="overlay.modal"]`).
+Focus stays where it was until the mount focuses one of its own nodes.
 
 To display a native code, diff or Markdown leaf, put its text in
 `model.nativeLeaves[token]` with `kind = "code"`, `"diff"` or `"markdown"`,
@@ -409,6 +429,26 @@ the modifiers held, when any. `event` also receives `select`, `activate`
 and `toggle` events from nodes that ask for them, and `change` events from
 checkboxes and radios ([Forms and controls](views.md#forms-and-controls)). The full list and the
 built-in action names are in [Building Views](views.md#actions-and-events).
+
+A [picker](../elements/lists.md#picker) with `window = { at = first, size = total }`
+asks for missing rows with `ev.ev == "range"`. In `event`, save the range in
+the block's state: `s.first, s.last = ev.from, ev.to`. Tern ignores the return
+value of `event` and calls `view` with that state. In `view`, return the picker
+with `items` and `order` covering `s.first` through `s.last - 1` (zero-based,
+including overscan).
+Set `window.at` to the first index you supply and keep `window.size` at the
+total count. Use stable item ids across windows.
+
+Handle Home and End in `key`: move `selected` and supply the rows around it
+together. Once you've filled a `range`, you can drop those rows when you
+jump away. Scrolling back asks for them again.
+
+A `range` asks for data, not a change of selection. It can arrive on the
+first layout or a resize, and scrolling within the supplied rows sends
+nothing. If you're renaming a row, keep its id and draft in the block
+and put a keyed `editor` in the picker's preview. Update `items` and
+`order` without replacing that editor, so scrolling the row out of view
+doesn't interrupt an input method's composition.
 
 ## Updating in the background
 

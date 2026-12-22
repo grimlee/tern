@@ -1,0 +1,33 @@
+# A pull request's conversation (#91): the header with its state, branches and
+# tabs, the description, the timeline (labels, review requests, a push, a
+# cross-reference, reviews with inline threads, one outdated and one answered,
+# a force-push, a rename, comments) beside the metadata rail; then scrolled to
+# its end: the merge box (a failing check, approved, no conflicts, Squash and
+# merge ⌄) and the composer. Narrow, the rail folds into a facts strip. The
+# title's tools: Edit title opens the title as a field row, ⋯ offers Convert
+# to draft and Copy link.
+ready
+github fixtures "goldens/fixtures/github"
+github open "https://github.com/stencil-hq/tern/pull/91"
+github wait
+wait 300
+shot github-pull
+click ".gh-pv-tools .gh-tb-b:first-child"
+wait 300
+shot github-pull-retitle
+key Escape
+click ".gh-pv-tools .gh-tb-b:last-child"
+wait 300
+shot github-pull-more
+key Escape
+move 600 500
+wheel 0 1400
+wait 300
+shot github-pull-mid
+wheel 0 6000
+wait 300
+shot github-pull-end
+size 720 900
+wheel 0 -20000
+wait 300
+shot github-pull-narrow

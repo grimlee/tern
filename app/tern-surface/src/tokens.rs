@@ -93,6 +93,7 @@ omp_tokens! {
 	("mdHr", "muted"),
 	("mdLink", "link"),
 	("mdLinkUrl", "muted"),
+	("mdExtensionLink", "link"),
 	("mdListBullet", "accent"),
 	("mdQuote", "muted"),
 	("mdQuoteBorder", "muted"),

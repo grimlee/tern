@@ -28,14 +28,15 @@ Ways to open it:
 ## Install
 
 ```sh
-tern plugin install github.com/stencil-hq/tern-sdk/plugins/examples/jsonx
+tern plugin install github.com/stencil-hq/tern/sdk/plugins/examples/jsonx
 ```
 
 or, to load a clone in place and reload on every save:
 
 ```sh
-git clone https://github.com/stencil-hq/tern-sdk
-tern plugin link tern-sdk/plugins/examples/jsonx
+git clone --depth 1 --filter=blob:none --sparse https://github.com/stencil-hq/tern
+git -C tern sparse-checkout set sdk
+tern plugin link tern/sdk/plugins/examples/jsonx
 ```
 
 Walkthrough: <https://docs.stencil.so/tern/examples/jsonx.html>.

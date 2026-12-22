@@ -162,7 +162,7 @@ struct HeadProps {
 	/// The block doesn't report its directory.
 	unreported: bool,
 	/// Plugin header buttons.
-	plugins:    Vec<crate::plugins::FilesButton>,
+	plugins:    Vec<crate::plugins::PaneButton>,
 	/// Active tab.
 	tab:        FilesTab,
 	/// Whether the pane follows a git checkout.

@@ -127,8 +127,9 @@ impl<'a, O: Output> Reflow<'a, O> {
 		}
 		let rewrap = &mut self.rewrap;
 		let cols = rewrap.cols;
-		if source.surface.is_some() {
-			// A surface anchor ends the row before it and stands alone,
+		let x_limit = limit(&source);
+		if source.surface.is_some() && x_limit == 0 && !source.wrapped {
+			// A blank surface anchor ends the row before it and stands alone,
 			// without text; the next source row starts afresh.
 			rewrap.pending = source.prompt;
 			rewrap.pending_surface = source.surface;
@@ -140,11 +141,14 @@ impl<'a, O: Output> Reflow<'a, O> {
 			return;
 		}
 		// A row that continues the one above carries on in the row being
-		// filled; otherwise this row starts a fresh one.
-		let newline = !self.prev_wrapped;
+		// filled; a row carrying a surface anchor with output text starts a
+		// fresh row so its anchor stays on the first row of that output.
+		let newline = !self.prev_wrapped || source.surface.is_some();
 		self.prev_wrapped = source.wrapped;
-		let x_limit = limit(&source);
 		rewrap.pending = source.prompt;
+		if source.surface.is_some() {
+			rewrap.pending_surface = source.surface;
+		}
 		if newline {
 			rewrap.next_row(false);
 			rewrap.first = rewrap.out.len();

@@ -16,32 +16,47 @@
 @scope (html) {
 	:scope {
 		--tn-card-r: max(10px, calc(var(--win-r, 16px) - var(--tn-inset, 0px)));
+		/* Carly's brand palette: the glow inside her pill (carly.css), the block's bubbles and
+		   avatar/voice gradients (carly-block.css), and the Fix it toast action (report.css). */
+		--carly-pink: #ff4f9a;
+		--carly-violet: #7b5cff;
+		--carly-blue: #4f8cff;
+		/* Messages' blue for outgoing bubbles and send (carly-block.css): >= 4.5:1 against #fff in both themes. */
+		--carly-bubble: light-dark(#006be0, #0064d2);
+		--carly-bubble-hover: color-mix(in oklab, var(--carly-bubble), light-dark(black, white) 14%);
+		--carly-bubble-press: color-mix(in oklab, var(--carly-bubble), light-dark(black, white) 24%);
+		--carly-bubble-sel: rgb(255 255 255/32%);
+		--carly-glass-shadow: rgb(0 0 0/5.4%);
+		--carly-block-gradient: linear-gradient(120deg, #ff4f9a, #8b5cf6 55%, #3b82f6);
 	}
 	/* a glass window before its theme lands: the pane is the profile's black at .6 */
 	:scope.glass {
 		--bg-3: light-dark(rgb(251 251 250/80%), rgb(0 0 0/60%));
 	}
 
-/* ---------- tokens from the channels */
+	/* ---------- tokens from the channels */
 	:scope.tn-themed {
-	/* the surface ladder (src/themes.rs `LADDER`): the variant sets `--bg-1`, `--bg-4`…`--bg-6`
+		/* the surface ladder (src/themes.rs `LADDER`): the variant sets `--bg-1`, `--bg-4`…`--bg-6`
 	   outright; the page and the pane come from channels so a glass window can thin them (below)
 	   without a property reading itself */
-	--bg-2: var(--tn-bg-2);
-	--bg-3: var(--tv-bg);
-	--tn-grad-face: linear-gradient(var(--tn-grad-face-color), var(--tn-grad-face-color));
-	--fill-1: rgb(from var(--t1) r g b/3%);
-	--fill-2: rgb(from var(--t1) r g b/6%);
-	--fill-3: rgb(from var(--t1) r g b/10%);
-	--fill-4: rgb(from var(--t1) r g b/15%);
-	--row-cur: var(--tn-selection-face, var(--fill-3));
-	--row-press: color-mix(in oklab, var(--row-cur), var(--t1) 8%);
-	--l1: rgb(from var(--t1) r g b/6%);
-	--l2: rgb(from var(--t1) r g b/9%);
-	--l3: rgb(from var(--t1) r g b/14%);
-	--l4: rgb(from var(--t1) r g b/22%);
-	--topbar-bg: light-dark(rgb(from var(--tn-bg-2) r g b/72%), rgb(from var(--tn-bg-2) r g b/56%));
-	/* floating glass (kit's `glass()` material, theme.css) leans toward the theme's popover face
+		--bg-2: var(--tn-bg-2);
+		--bg-3: var(--tv-bg);
+		--tn-grad-face: linear-gradient(var(--tn-grad-face-color), var(--tn-grad-face-color));
+		--fill-1: rgb(from var(--t1) r g b/3%);
+		--fill-2: rgb(from var(--t1) r g b/6%);
+		--fill-3: rgb(from var(--t1) r g b/10%);
+		--fill-4: rgb(from var(--t1) r g b/15%);
+		--row-cur: var(--tn-selection-face, var(--fill-3));
+		--row-press: color-mix(in oklab, var(--row-cur), var(--t1) 8%);
+		--l1: rgb(from var(--t1) r g b/6%);
+		--l2: rgb(from var(--t1) r g b/9%);
+		--l3: rgb(from var(--t1) r g b/14%);
+		--l4: rgb(from var(--t1) r g b/22%);
+		--topbar-bg: light-dark(
+			rgb(from var(--tn-bg-2) r g b/72%),
+			rgb(from var(--tn-bg-2) r g b/56%)
+		);
+		/* floating glass (kit's `glass()` material, theme.css) leans toward the theme's popover face
 	   instead of a neutral one: in the light the face itself, in the dark that hue near black (a
 	   mid gray turns the glass to fog over a dark terminal), so a theme's glass is its own
 	   without the accent, which stays for selection and focus. The tint's 70% alpha scales the
@@ -49,163 +64,192 @@
 	   would. `--glass-frost` is Settings › Appearance › Glass frost (view/picker.rs sets it on
 	   <html>), regular by default. `--bg-6` is the opaque popover face (Increase Contrast's
 	   fill). The composer's face lets 40% of the transcript through */
-	--composer-face: rgb(from var(--bg-6) r g b/60%);
-	--glass-tint: light-dark(rgb(from var(--bg-6) r g b/70%), oklch(from var(--bg-6) 0.2 c h/70%));
-	--glass-frost: 0.5;
-	--pop-filter: glass(var(--glass-frost), var(--glass-tint));
-	--modal-filter: glass(var(--glass-frost), var(--glass-tint));
-	/* the light dim is ink, not page: page over a page-colored window dimmed nothing */
-	--modal-dim: light-dark(rgb(from var(--t1) r g b/8%), rgb(0 0 0/30%));
-	--modal-dim-filter: none;
-	/* the edge of what floats is light inside, dark outside: glass lights its rim itself, solid
+		--composer-face: rgb(from var(--bg-6) r g b/60%);
+		--glass-tint: light-dark(
+			rgb(from var(--bg-6) r g b/70%),
+			oklch(from var(--bg-6) 0.2 c h/70%)
+		);
+		--glass-frost: 0.5;
+		--pop-filter: glass(var(--glass-frost), var(--glass-tint));
+		--modal-filter: glass(var(--glass-frost), var(--glass-tint));
+		/* the light dim is ink, not page: page over a page-colored window dimmed nothing */
+		--modal-dim: light-dark(rgb(from var(--t1) r g b/8%), rgb(0 0 0/30%));
+		--modal-dim-filter: none;
+		/* the edge of what floats is light inside, dark outside: glass lights its rim itself, solid
 	   raised surfaces take `-stencil-rim: var(--rim)` (white, strongest at the top, faint down the
 	   sides and back at the bottom). Outside, a hairline of black (--pop-edge) under the ladder: a
 	   contact shadow, a near one and a soft drop that reaches past the sides; modals take the same
 	   steps one size up. No inset light in the shadows */
-	--rim: linear-gradient(
-		180deg,
-		light-dark(rgb(255 255 255/95%), rgb(255 255 255/4%)),
-		light-dark(rgb(255 255 255/30%), rgb(255 255 255/2.5%)) 140px,
-		light-dark(rgb(255 255 255/55%), rgb(255 255 255/3%))
-	);
-	--pop-edge: light-dark(rgb(0 0 0/17%), rgb(0 0 0/60%));
-	--pop-shadow:
-		0 0 0 0.5px var(--pop-edge), 0 1px 2px light-dark(rgb(0 0 0/1.5%), rgb(0 0 0/35%)),
-		0 3px 8px light-dark(rgb(0 0 0/2.5%), rgb(0 0 0/30%)),
-		0 8px 21px -7px light-dark(rgb(0 0 0/9%), rgb(0 0 0/55%));
-	--modal-shadow:
-		0 0 0 0.5px var(--pop-edge), 0 1px 3px light-dark(rgb(0 0 0/1%), rgb(0 0 0/40%)),
-		0 4px 10px light-dark(rgb(0 0 0/2%), rgb(0 0 0/35%)),
-		0 10px 24px -8px light-dark(rgb(0 0 0/11%), rgb(0 0 0/60%));
-	/* over busy content (text, detail) the same ladder casts harder: 1.6x the drops' alpha and
+		--rim: linear-gradient(
+			180deg,
+			light-dark(rgb(255 255 255/95%), rgb(255 255 255/4%)),
+			light-dark(rgb(255 255 255/30%), rgb(255 255 255/2.5%)) 140px,
+			light-dark(rgb(255 255 255/55%), rgb(255 255 255/3%))
+		);
+		--pop-edge: light-dark(rgb(0 0 0/17%), rgb(0 0 0/60%));
+		--pop-shadow:
+			0 0 0 0.5px var(--pop-edge), 0 1px 2px light-dark(rgb(0 0 0/1.5%), rgb(0 0 0/35%)),
+			0 3px 8px light-dark(rgb(0 0 0/2.5%), rgb(0 0 0/30%)),
+			0 8px 21px -7px light-dark(rgb(0 0 0/9%), rgb(0 0 0/55%));
+		--modal-shadow:
+			0 0 0 0.5px var(--pop-edge), 0 1px 3px light-dark(rgb(0 0 0/1%), rgb(0 0 0/40%)),
+			0 4px 10px light-dark(rgb(0 0 0/2%), rgb(0 0 0/35%)),
+			0 10px 24px -8px light-dark(rgb(0 0 0/11%), rgb(0 0 0/60%));
+		/* over busy content (text, detail) the same ladder casts harder: 1.6x the drops' alpha and
 	   1.25x their blur, as Apple's glass darkens its shadow over text. A surface that senses its
 	   backdrop (-stencil-backdrop-sense) switches to these under :-stencil-backdrop-busy, below */
-	--pop-shadow-busy:
-		0 0 0 0.5px var(--pop-edge), 0 1px 2.5px light-dark(rgb(0 0 0/2.4%), rgb(0 0 0/56%)),
-		0 3px 10px light-dark(rgb(0 0 0/4%), rgb(0 0 0/48%)),
-		0 8px 26.25px -7px light-dark(rgb(0 0 0/14.4%), rgb(0 0 0/88%));
-	--modal-shadow-busy:
-		0 0 0 0.5px var(--pop-edge), 0 1px 3.75px light-dark(rgb(0 0 0/1.6%), rgb(0 0 0/64%)),
-		0 4px 12.5px light-dark(rgb(0 0 0/3.2%), rgb(0 0 0/56%)),
-		0 10px 30px -8px light-dark(rgb(0 0 0/17.6%), rgb(0 0 0/96%));
-	/* what doesn't float: a static card is its hairline and a contact shadow; anything dragged or
+		--pop-shadow-busy:
+			0 0 0 0.5px var(--pop-edge), 0 1px 2.5px light-dark(rgb(0 0 0/2.4%), rgb(0 0 0/56%)),
+			0 3px 10px light-dark(rgb(0 0 0/4%), rgb(0 0 0/48%)),
+			0 8px 26.25px -7px light-dark(rgb(0 0 0/14.4%), rgb(0 0 0/88%));
+		--modal-shadow-busy:
+			0 0 0 0.5px var(--pop-edge), 0 1px 3.75px light-dark(rgb(0 0 0/1.6%), rgb(0 0 0/64%)),
+			0 4px 12.5px light-dark(rgb(0 0 0/3.2%), rgb(0 0 0/56%)),
+			0 10px 30px -8px light-dark(rgb(0 0 0/17.6%), rgb(0 0 0/96%));
+		/* what doesn't float: a static card is its hairline and a contact shadow; anything dragged or
 	   moving lifts on the float's edge and a short drop */
-	--card-shadow: 0 0 0 1px light-dark(var(--l1), var(--l2)), 0 1px 2px rgb(0 0 0/6%);
-	--lift-shadow:
-		0 0 0 0.5px var(--pop-edge), 0 1px 2px rgb(0 0 0/6%), 0 6px 16px -4px rgb(0 0 0/10%);
-	/* status text: the hue at a lightness that reads at 4.5:1 or more on the terminal and the page
+		--card-shadow: 0 0 0 1px light-dark(var(--l1), var(--l2)), 0 1px 2px rgb(0 0 0/6%);
+		--lift-shadow:
+			0 0 0 0.5px var(--pop-edge), 0 1px 2px rgb(0 0 0/6%), 0 6px 16px -4px rgb(0 0 0/10%);
+		/* status text: the hue at a lightness that reads at 4.5:1 or more on the terminal and the page
 	   of any theme, its chroma kept up to Apple's system colors' (dots, bars and tints keep the
 	   base hue) */
-	--ok-ink: light-dark(
-		oklch(from var(--ok) min(l, 0.5) min(c, 0.2) h),
-		oklch(from var(--ok) max(l, 0.74) min(c, 0.2) h)
-	);
-	--warn-ink: light-dark(
-		oklch(from var(--warn) min(l, 0.5) min(c, 0.2) h),
-		oklch(from var(--warn) max(l, 0.74) min(c, 0.2) h)
-	);
-	--bad-ink: light-dark(
-		oklch(from var(--bad) min(l, 0.5) min(c, 0.2) h),
-		oklch(from var(--bad) max(l, 0.74) min(c, 0.2) h)
-	);
-	/* data colors (charts, conditional formats, tags, flame boxes, lanes): the theme's own hues
+		--ok-ink: light-dark(
+			oklch(from var(--ok) min(l, 0.5) min(c, 0.2) h),
+			oklch(from var(--ok) max(l, 0.74) min(c, 0.2) h)
+		);
+		--warn-ink: light-dark(
+			oklch(from var(--warn) min(l, 0.5) min(c, 0.2) h),
+			oklch(from var(--warn) max(l, 0.74) min(c, 0.2) h)
+		);
+		--bad-ink: light-dark(
+			oklch(from var(--bad) min(l, 0.5) min(c, 0.2) h),
+			oklch(from var(--bad) max(l, 0.74) min(c, 0.2) h)
+		);
+		/* data colors (charts, conditional formats, tags, flame boxes, lanes): the theme's own hues
 	   (its ANSI colors, then hues between them) at one lightness and chroma per appearance, so no
 	   series outshouts another, saturated enough to read as color; tints are their 16% washes */
-	--data-0: light-dark(oklch(from var(--ansi4) 0.55 0.15 h), oklch(from var(--ansi4) 0.68 0.14 h));
-	--data-1: light-dark(oklch(from var(--ansi2) 0.55 0.15 h), oklch(from var(--ansi2) 0.68 0.14 h));
-	--data-2: light-dark(
-		oklch(from var(--ansi1) 0.55 0.15 calc(h + 30)),
-		oklch(from var(--ansi1) 0.68 0.14 calc(h + 30))
-	);
-	--data-3: light-dark(oklch(from var(--ansi5) 0.55 0.15 h), oklch(from var(--ansi5) 0.68 0.14 h));
-	--data-4: light-dark(var(--tn-cyan-mark), oklch(from var(--ansi6) 0.68 0.14 h));
-	--data-5: light-dark(oklch(from var(--ansi1) 0.55 0.15 h), oklch(from var(--ansi1) 0.68 0.14 h));
-	--data-6: light-dark(var(--tn-yellow-mark), oklch(from var(--ansi3) 0.68 0.14 h));
-	--data-7: light-dark(
-		oklch(from var(--ansi4) 0.55 0.15 calc(h + 40)),
-		oklch(from var(--ansi4) 0.68 0.14 calc(h + 40))
-	);
-	--data-8: light-dark(
-		oklch(from var(--ansi2) 0.55 0.15 calc(h + 30)),
-		oklch(from var(--ansi2) 0.68 0.14 calc(h + 30))
-	);
-	--data-9: light-dark(
-		oklch(from var(--ansi4) 0.55 0.15 calc(h - 30)),
-		oklch(from var(--ansi4) 0.68 0.14 calc(h - 30))
-	);
-	/* code views (files, Markdown, notebooks, diffs) in the theme's syntax colors, as its omp
+		--data-0: light-dark(
+			oklch(from var(--ansi4) 0.55 0.15 h),
+			oklch(from var(--ansi4) 0.68 0.14 h)
+		);
+		--data-1: light-dark(
+			oklch(from var(--ansi2) 0.55 0.15 h),
+			oklch(from var(--ansi2) 0.68 0.14 h)
+		);
+		--data-2: light-dark(
+			oklch(from var(--ansi1) 0.55 0.15 calc(h + 30)),
+			oklch(from var(--ansi1) 0.68 0.14 calc(h + 30))
+		);
+		--data-3: light-dark(
+			oklch(from var(--ansi5) 0.55 0.15 h),
+			oklch(from var(--ansi5) 0.68 0.14 h)
+		);
+		--data-4: light-dark(var(--tn-cyan-mark), oklch(from var(--ansi6) 0.68 0.14 h));
+		--data-5: light-dark(
+			oklch(from var(--ansi1) 0.55 0.15 h),
+			oklch(from var(--ansi1) 0.68 0.14 h)
+		);
+		--data-6: light-dark(var(--tn-yellow-mark), oklch(from var(--ansi3) 0.68 0.14 h));
+		--data-7: light-dark(
+			oklch(from var(--ansi4) 0.55 0.15 calc(h + 40)),
+			oklch(from var(--ansi4) 0.68 0.14 calc(h + 40))
+		);
+		--data-8: light-dark(
+			oklch(from var(--ansi2) 0.55 0.15 calc(h + 30)),
+			oklch(from var(--ansi2) 0.68 0.14 calc(h + 30))
+		);
+		--data-9: light-dark(
+			oklch(from var(--ansi4) 0.55 0.15 calc(h - 30)),
+			oklch(from var(--ansi4) 0.68 0.14 calc(h - 30))
+		);
+		/* code views (files, Markdown, notebooks, diffs) in the theme's syntax colors, as its omp
 	   chats show them; the highlighter's in-between categories follow the nearest of them */
-	--tk-comment: var(--omp-syntaxComment, var(--t3));
-	--tk-doc: var(--omp-syntaxComment, var(--t3));
-	--tk-keyword: var(--omp-syntaxKeyword, var(--accent-ink));
-	--tk-function: var(--omp-syntaxFunction, var(--accent-ink));
-	--tk-macro: var(--omp-syntaxFunction, var(--accent-ink));
-	--tk-variable: var(--omp-syntaxVariable, var(--t1));
-	--tk-property: var(--omp-syntaxVariable, var(--t1));
-	--tk-string: var(--omp-syntaxString, var(--ok-ink));
-	--tk-escape: var(--omp-syntaxString, var(--ok-ink));
-	--tk-number: var(--omp-syntaxNumber, var(--warn-ink));
-	--tk-constant: var(--omp-syntaxNumber, var(--warn-ink));
-	--tk-type: var(--omp-syntaxType, var(--accent-ink));
-	--tk-tag: var(--omp-syntaxKeyword, var(--accent-ink));
-	--tk-heading: var(--omp-mdHeading, var(--accent-ink));
-	--tk-link: var(--omp-mdLink, var(--accent-ink));
-	--tk-operator: var(--omp-syntaxOperator, var(--t2));
-	--tk-punct: var(--omp-syntaxPunctuation, var(--t2));
-	--tk-inserted: var(--omp-toolDiffAdded, var(--ok-ink));
-	--tk-deleted: var(--omp-toolDiffRemoved, var(--bad-ink));
-	--data-tint-0: rgb(from var(--data-0) r g b/16%);
-	--data-tint-1: rgb(from var(--data-1) r g b/16%);
-	--data-tint-2: rgb(from var(--data-2) r g b/16%);
-	--data-tint-3: rgb(from var(--data-3) r g b/16%);
-	--data-tint-4: rgb(from var(--data-4) r g b/16%);
-	--data-tint-5: rgb(from var(--data-5) r g b/16%);
-	--data-tint-6: rgb(from var(--data-6) r g b/16%);
-	--data-tint-7: rgb(from var(--data-7) r g b/16%);
-	--data-tint-8: rgb(from var(--data-8) r g b/16%);
-	--data-tint-9: rgb(from var(--data-9) r g b/16%);
-	/* the grid's flat selection: in the light the gradient path's tint (termview), the selection's
+		--tk-comment: var(--omp-syntaxComment, var(--t3));
+		--tk-doc: var(--omp-syntaxComment, var(--t3));
+		--tk-keyword: var(--omp-syntaxKeyword, var(--accent-ink));
+		--tk-function: var(--omp-syntaxFunction, var(--accent-ink));
+		--tk-macro: var(--omp-syntaxFunction, var(--accent-ink));
+		--tk-variable: var(--omp-syntaxVariable, var(--t1));
+		--tk-property: var(--omp-syntaxVariable, var(--t1));
+		--tk-string: var(--omp-syntaxString, var(--ok-ink));
+		--tk-escape: var(--omp-syntaxString, var(--ok-ink));
+		--tk-number: var(--omp-syntaxNumber, var(--warn-ink));
+		--tk-constant: var(--omp-syntaxNumber, var(--warn-ink));
+		--tk-type: var(--omp-syntaxType, var(--accent-ink));
+		--tk-tag: var(--omp-syntaxKeyword, var(--accent-ink));
+		--tk-heading: var(--omp-mdHeading, var(--accent-ink));
+		--tk-link: var(--omp-mdLink, var(--accent-ink));
+		/* a link a program claims acts in place: the theme's mdExtensionLink, else 45% of the link ink in
+	   the text's, as omp derives it */
+		--tk-link-claimed: var(
+			--omp-mdExtensionLink,
+			color-mix(in srgb, var(--tk-link) 45%, var(--t1))
+		);
+		--tk-operator: var(--omp-syntaxOperator, var(--t2));
+		--tk-punct: var(--omp-syntaxPunctuation, var(--t2));
+		--tk-inserted: var(--omp-toolDiffAdded, var(--ok-ink));
+		--tk-deleted: var(--omp-toolDiffRemoved, var(--bad-ink));
+		--data-tint-0: rgb(from var(--data-0) r g b/16%);
+		--data-tint-1: rgb(from var(--data-1) r g b/16%);
+		--data-tint-2: rgb(from var(--data-2) r g b/16%);
+		--data-tint-3: rgb(from var(--data-3) r g b/16%);
+		--data-tint-4: rgb(from var(--data-4) r g b/16%);
+		--data-tint-5: rgb(from var(--data-5) r g b/16%);
+		--data-tint-6: rgb(from var(--data-6) r g b/16%);
+		--data-tint-7: rgb(from var(--data-7) r g b/16%);
+		--data-tint-8: rgb(from var(--data-8) r g b/16%);
+		--data-tint-9: rgb(from var(--data-9) r g b/16%);
+		/* the grid's flat selection: in the light the gradient path's tint (termview), the selection's
 	   hue at L .83 with its chroma held to .045–.11, so a grayish theme still shows a colored one */
-	--tv-sel: light-dark(
-		oklch(from var(--tn-sel) 0.83 max(0.045, min(c, 0.11)) h),
-		rgb(from var(--tn-sel) r g b/34%)
-	);
-	/* glass windows: the page and the panel let the blurred desktop through,
+		--tv-sel: light-dark(
+			oklch(from var(--tn-sel) 0.83 max(0.045, min(c, 0.11)) h),
+			rgb(from var(--tn-sel) r g b/34%)
+		);
+		/* glass windows: the page and the panel let the blurred desktop through,
      as much as the opacity setting says (view/picker.rs sets the alphas for
      the appearance) */
-	&.glass {
-		--bg-2: rgb(from var(--tn-bg-2) r g b/var(--tn-page-a));
-		--topbar-bg: transparent;
-		--bg-3: rgb(from var(--tv-bg) r g b/var(--tn-panel-a));
+		&.glass {
+			--bg-2: rgb(from var(--tn-bg-2) r g b/var(--tn-page-a));
+			--topbar-bg: transparent;
+			--bg-3: rgb(from var(--tv-bg) r g b/var(--tn-panel-a));
+		}
+		/* the kit's blue ambient glow is its own brand, not the theme's */
+		#ambient {
+			display: none;
+		}
 	}
-	/* the kit's blue ambient glow is its own brand, not the theme's */
-	#ambient {
-		display: none;
-	}
-}
 
-/* Keep the theme's hues, but give names and punctuation a quiet base in files.
+	/* Keep the theme's hues, but give names and punctuation a quiet base in files.
    Other code surfaces (command output, chat, notebooks) keep the full palette. */
-.ed-body > .ed-code {
-	font-family: var(--tn-editor-font, var(--mono));
-	--tv-thicken: var(--tn-editor-thicken, none);
-	--ed-fg: color-mix(in oklab, var(--tv-fg) 90%, var(--tv-bg));
-	--tk-variable: var(--ed-fg);
-	--tk-property: var(--ed-fg);
-	--tk-operator: color-mix(in oklab, var(--ed-fg) 84%, var(--tv-bg));
-	--tk-punct: var(--tk-operator);
-	--tk-keyword: color-mix(in oklab, var(--omp-syntaxKeyword, var(--accent-ink)) 72%, var(--ed-fg));
-	--tk-function: color-mix(in oklab, var(--omp-syntaxFunction, var(--accent-ink)) 72%, var(--ed-fg));
-	--tk-type: color-mix(in oklab, var(--omp-syntaxType, var(--accent-ink)) 72%, var(--ed-fg));
-	--tk-string: color-mix(in oklab, var(--omp-syntaxString, var(--ok-ink)) 78%, var(--ed-fg));
-	--tk-number: color-mix(in oklab, var(--omp-syntaxNumber, var(--warn-ink)) 78%, var(--ed-fg));
-	--tk-tag: var(--tk-keyword);
-	--tk-macro: var(--tk-function);
-	--tk-escape: var(--tk-string);
-	--tk-constant: var(--tk-number);
-}
+	.ed-body > .ed-code {
+		font-family: var(--tn-editor-font, var(--mono));
+		--tv-thicken: var(--tn-editor-thicken, none);
+		--ed-fg: color-mix(in oklab, var(--tv-fg) 90%, var(--tv-bg));
+		--tk-variable: var(--ed-fg);
+		--tk-property: var(--ed-fg);
+		--tk-operator: color-mix(in oklab, var(--ed-fg) 84%, var(--tv-bg));
+		--tk-punct: var(--tk-operator);
+		--tk-keyword: color-mix(
+			in oklab,
+			var(--omp-syntaxKeyword, var(--accent-ink)) 72%,
+			var(--ed-fg)
+		);
+		--tk-function: color-mix(
+			in oklab,
+			var(--omp-syntaxFunction, var(--accent-ink)) 72%,
+			var(--ed-fg)
+		);
+		--tk-type: color-mix(in oklab, var(--omp-syntaxType, var(--accent-ink)) 72%, var(--ed-fg));
+		--tk-string: color-mix(in oklab, var(--omp-syntaxString, var(--ok-ink)) 78%, var(--ed-fg));
+		--tk-number: color-mix(in oklab, var(--omp-syntaxNumber, var(--warn-ink)) 78%, var(--ed-fg));
+		--tk-tag: var(--tk-keyword);
+		--tk-macro: var(--tk-function);
+		--tk-escape: var(--tk-string);
+		--tk-constant: var(--tk-number);
+	}
 
-/* what floats on glass (menus, completions, the palette, pickers, overlay cards, the omp
+	/* what floats on glass (menus, completions, the palette, pickers, overlay cards, the omp
    settings window, quick looks, dialogs): the opaque ladder would stand out of the material
    (a card a step over the pane is a slab on a sheet), so its fields, cards and selection turn
    to ink over the glass and sit a step off it over any backdrop. The theme's selection face is
@@ -213,74 +257,75 @@
    row, a step more in the dark, where the same step reads fainter. The kit's own floats are
    in theme-geist's theme.css; `:where` leaves a layout's own plate (the dock's) ahead of it */
 	:where(:scope.tn-themed) :where(.pk-sheet, .sf-ov-card, .sf-prefs.sf-window, .tn-ql, .dialog) {
-	--bg-1: light-dark(rgb(0 0 0/4%), rgb(0 0 0/22%));
-	--bg-4: var(--fill-1);
-	--bg-5: var(--fill-2);
-	--row-cur: light-dark(var(--fill-3), var(--fill-4));
-	--row-press: var(--fill-4);
-}
+		--bg-1: light-dark(rgb(0 0 0/4%), rgb(0 0 0/22%));
+		--bg-4: var(--fill-1);
+		--bg-5: var(--fill-2);
+		--row-cur: light-dark(var(--fill-3), var(--fill-4));
+		--row-press: var(--fill-4);
+	}
 
-/* the glows' light (stage.css): an agent's edge runs from the accent to --live and back the
+	/* the glows' light (stage.css): an agent's edge runs from the accent to --live and back the
    short way round the hue circle (purple and pink from a blue or teal accent, never through
    green); a finished turn's ring closes behind a head brighter than --ok; a recorded pane's
    red runs into a deeper (light) or brighter (dark) red and back */
 	:scope.tn-themed {
-	.tn-glow {
-		--tn-glow-stops:
-			var(--accent) 0%, color-mix(in oklch increasing hue, var(--accent) 60%, var(--live)) 16%,
-			color-mix(in oklch increasing hue, var(--accent) 25%, var(--live)) 32%, var(--live) 44%,
-			color-mix(in oklch increasing hue, var(--accent), var(--live)) 62%,
-			var(--accent-ring) 82%, var(--accent) 100%;
+		.tn-glow {
+			--tn-glow-stops:
+				var(--accent) 0%,
+				color-mix(in oklch increasing hue, var(--accent) 60%, var(--live)) 16%,
+				color-mix(in oklch increasing hue, var(--accent) 25%, var(--live)) 32%, var(--live) 44%,
+				color-mix(in oklch increasing hue, var(--accent), var(--live)) 62%,
+				var(--accent-ring) 82%, var(--accent) 100%;
+		}
+		.tn-pane.finished .tn-glow {
+			--tn-done-tail: var(--ok-ring);
+			--tn-done-head: color-mix(in oklab, var(--ok), white 35%);
+		}
+		.tn-pane.recording .tn-glow {
+			--tn-rec-hi: light-dark(
+				color-mix(in oklab, var(--bad), black 18%),
+				color-mix(in oklab, var(--bad), white 30%)
+			);
+			--tn-glow-stops:
+				var(--bad) 0%, color-mix(in oklch, var(--bad) 60%, var(--tn-rec-hi)) 20%,
+				var(--tn-rec-hi) 42%, color-mix(in oklch, var(--bad) 60%, var(--tn-rec-hi)) 64%,
+				var(--bad-ring) 84%, var(--bad) 100%;
+		}
 	}
-	.tn-pane.finished .tn-glow {
-		--tn-done-tail: var(--ok-ring);
-		--tn-done-head: color-mix(in oklab, var(--ok), white 35%);
-	}
-	.tn-pane.recording .tn-glow {
-		--tn-rec-hi: light-dark(
-			color-mix(in oklab, var(--bad), black 18%),
-			color-mix(in oklab, var(--bad), white 30%)
-		);
-		--tn-glow-stops:
-			var(--bad) 0%, color-mix(in oklch, var(--bad) 60%, var(--tn-rec-hi)) 20%,
-			var(--tn-rec-hi) 42%, color-mix(in oklch, var(--bad) 60%, var(--tn-rec-hi)) 64%,
-			var(--bad-ring) 84%, var(--bad) 100%;
-	}
-}
 
-/* The brand gradient marks the brand things alone (the marks, the assistant's spine, the git
+	/* The brand gradient marks the brand things alone (the marks, the assistant's spine, the git
    avatar); every primary button, the hero one included, is the kit's flat accent fill under
    white. Text-bearing gradients retain their hue stops; a theme whose stops cannot share readable
    ink gets a neutral face inside a gradient rim. */
 	:scope.tn-themed {
-	.pf-mark,
-	.me,
-	.tn-signin-mark.brand,
-	.sf-chat-spine.sf-main > [data-role^='omp.assistant'] > .sf-md::before,
-	.sf-chat-spine [data-role='omp.app.git.avatar'] {
-		color: var(--grad-ink);
-		border: 1px solid transparent;
-		background:
-			var(--tn-grad-face) padding-box,
-			var(--grad) border-box;
+		.pf-mark,
+		.me,
+		.tn-signin-mark.brand,
+		.sf-chat-spine.sf-main > [data-role^='omp.assistant'] > .sf-md::before,
+		.sf-chat-spine [data-role='omp.app.git.avatar'] {
+			color: var(--grad-ink);
+			border: 1px solid transparent;
+			background:
+				var(--tn-grad-face) padding-box,
+				var(--grad) border-box;
+		}
 	}
-}
-/* Studio primary controls deliberately use the selection's tint instead of
+	/* Studio primary controls deliberately use the selection's tint instead of
    the accent fill; keep their foreground paired with that surface. */
 	:scope.tn-themed.lay-studio .tn-hd-foot .btn:not(.quiet) {
-	color: var(--t1);
-	border-color: transparent;
-	background: var(--row-cur);
-}
+		color: var(--t1);
+		border-color: transparent;
+		background: var(--row-cur);
+	}
 
-/* a floating surface that senses its backdrop casts the busy step of the ladder while what lies
+	/* a floating surface that senses its backdrop casts the busy step of the ladder while what lies
    under it is busy; `:where` leaves a surface's own shadow tokens (the dock's ink) ahead of it */
 	:where(:scope.tn-themed) :-stencil-backdrop-busy {
-	--pop-shadow: var(--pop-shadow-busy);
-	--modal-shadow: var(--modal-shadow-busy);
-}
+		--pop-shadow: var(--pop-shadow-busy);
+		--modal-shadow: var(--modal-shadow-busy);
+	}
 
-/* a window out of focus recedes: what floats on the shared glass frosts, as Apple's glass shifts
+	/* a window out of focus recedes: what floats on the shared glass frosts, as Apple's glass shifts
    its appearance when its window loses focus (view/window.rs sets `inactive`) */
 	:scope.tn-themed.inactive {
 		--pop-filter: glass(frosted, rgb(from var(--glass-tint) r g b/100%));
@@ -290,50 +335,50 @@
 	@media (prefers-contrast: more) {
 		:scope.tn-themed,
 		:scope.tn-themed.inactive {
-		--modal-fill: var(--bg-6);
-		--pop-fill: var(--bg-6);
-		--modal-filter: none;
-		--pop-filter: none;
-		--composer-face: var(--bg-6);
-		--composer-filter: none;
-		/* what floats takes the opaque fill and no glass (the tokens above) and an outline */
-		&.lay-float #tabbar .tb-in,
-		.cmdk,
-		.pk-sheet,
-		.tn-hd,
-		.dlg-card,
-		.mdl {
-			outline: 1px solid var(--t2);
+			--modal-fill: var(--bg-6);
+			--pop-fill: var(--bg-6);
+			--modal-filter: none;
+			--pop-filter: none;
+			--composer-face: var(--bg-6);
+			--composer-filter: none;
+			/* what floats takes the opaque fill and no glass (the tokens above) and an outline */
+			&.lay-float #tabbar .tb-in,
+			.cmdk,
+			.pk-sheet,
+			.tn-hd,
+			.dlg-card,
+			.mdl {
+				outline: 1px solid var(--t2);
+			}
+			/* the scope bar's body is outlined by its rim */
+			.pk-sb-rim {
+				background: var(--t2);
+			}
+			.tn-find,
+			#cmp,
+			.tn-ib,
+			.tn-pip-tab,
+			.tn-pip-chip,
+			#carly.tn-carly .cy-pill {
+				background: var(--bg-6);
+				backdrop-filter: none;
+				box-shadow: 0 0 0 1px var(--l4);
+			}
+			/* frosted glass: its fill is opaque, the glass goes */
+			.tn-rec,
+			.tn-secure,
+			.tn-wait-chip,
+			.tn-card,
+			.toast,
+			[data-devtools='fps'],
+			.tn-ql-notch::before {
+				backdrop-filter: none;
+			}
+			#carly.tn-carly .cy-pill::before,
+			#carly.tn-carly .cy-pill::after {
+				display: none;
+			}
 		}
-		/* the scope bar's body is outlined by its rim */
-		.pk-sb-rim {
-			background: var(--t2);
-		}
-		.tn-find,
-		#cmp,
-		.tn-ib,
-		.tn-pip-tab,
-		.tn-pip-chip,
-		#carly.tn-carly .cy-pill {
-			background: var(--bg-6);
-			backdrop-filter: none;
-			box-shadow: 0 0 0 1px var(--l4);
-		}
-		/* frosted glass: its fill is opaque, the glass goes */
-		.tn-rec,
-		.tn-secure,
-		.tn-wait-chip,
-		.tn-card,
-		.toast,
-		[data-devtools='fps'],
-		.tn-ql-notch::before {
-			backdrop-filter: none;
-		}
-		#carly.tn-carly .cy-pill::before,
-		#carly.tn-carly .cy-pill::after {
-			display: none;
-		}
-	}
 	}
 }
 
@@ -342,112 +387,112 @@
    size as the palette does (overlays.css) */
 @scope (#thm) {
 	:scope {
-	position: fixed;
-	inset: 0;
-	z-index: 92;
-	/* Esc or a choice fades the card out (overlays.css `.closing > .cmdk`) */
-	--leave: var(--leave-modal);
-	&[hidden] {
-		display: none;
+		position: fixed;
+		inset: 0;
+		z-index: 92;
+		/* Esc or a choice fades the card out (overlays.css `.closing > .cmdk`) */
+		--leave: var(--leave-modal);
+		&[hidden] {
+			display: none;
+		}
 	}
-}
-.tn-thm {
-	top: 10vh;
-	width: min(440px, calc(100vw - 48px));
-	zoom: var(--tn-zoom, 1);
-	.ck-top {
-		height: 50px;
+	.tn-thm {
+		top: 10vh;
+		width: min(440px, calc(100vw - 48px));
+		zoom: var(--tn-zoom, 1);
+		.ck-top {
+			height: 50px;
+			gap: 10px;
+			> .ico {
+				width: 16px;
+				height: 16px;
+			}
+			input {
+				font-size: 15px;
+			}
+		}
+	}
+	/* the Dark | Light switch: an outlined segmented pair of glyphs */
+	.tn-thm-mode {
+		flex: none;
+		display: inline-flex;
+		height: 24px;
+		border: 1px solid var(--l2);
+		border-radius: 6px;
+		overflow: hidden;
+	}
+	.tn-thm-opt {
+		display: grid;
+		place-items: center;
+		width: 28px;
+		color: var(--t3);
+		background: none;
+		& + & {
+			border-left: 1px solid var(--l2);
+		}
+		&:hover {
+			color: var(--t2);
+		}
+		&.on {
+			color: var(--t1);
+			background: var(--fill-2);
+		}
+		.ico {
+			width: 13px;
+			height: 13px;
+		}
+	}
+	/* stops where the zoomed card would leave the window (as the palette's list: overlays.css), chrome 92px */
+	.tn-thm-list {
+		max-height: min(430px, 56vh, calc(90vh - 116px + 24px / var(--tn-zoom, 1)));
+		padding: 6px 6px 8px;
+		/* rows scrolled up under the filter field fade out instead of being cut flat */
+		-webkit-mask-image: linear-gradient(transparent, #000 16px);
+		mask-image: linear-gradient(transparent, #000 16px);
+	}
+	.tn-thm-row {
+		height: 36px;
 		gap: 10px;
-		> .ico {
-			width: 16px;
-			height: 16px;
+		padding: 0 10px 0 6px;
+		font-size: 14px;
+		/* fuzzy hits change color only, never weight, so the name keeps its width */
+		.ck-label mark {
+			font-weight: inherit;
+			color: var(--accent-ink);
 		}
-		input {
-			font-size: 15px;
-		}
 	}
-}
-/* the Dark | Light switch: an outlined segmented pair of glyphs */
-.tn-thm-mode {
-	flex: none;
-	display: inline-flex;
-	height: 24px;
-	border: 1px solid var(--l2);
-	border-radius: 6px;
-	overflow: hidden;
-}
-.tn-thm-opt {
-	display: grid;
-	place-items: center;
-	width: 28px;
-	color: var(--t3);
-	background: none;
-	& + & {
-		border-left: 1px solid var(--l2);
-	}
-	&:hover {
-		color: var(--t2);
-	}
-	&.on {
-		color: var(--t1);
-		background: var(--fill-2);
-	}
-	.ico {
-		width: 13px;
-		height: 13px;
-	}
-}
-/* stops where the zoomed card would leave the window (as the palette's list: overlays.css), chrome 92px */
-.tn-thm-list {
-	max-height: min(430px, 56vh, calc(90vh - 116px + 24px / var(--tn-zoom, 1)));
-	padding: 6px 6px 8px;
-	/* rows scrolled up under the filter field fade out instead of being cut flat */
-	-webkit-mask-image: linear-gradient(transparent, #000 16px);
-	mask-image: linear-gradient(transparent, #000 16px);
-}
-.tn-thm-row {
-	height: 36px;
-	gap: 10px;
-	padding: 0 10px 0 6px;
-	font-size: 14px;
-	/* fuzzy hits change color only, never weight, so the name keeps its width */
-	.ck-label mark {
-		font-weight: inherit;
+	.tn-thm-cur {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 18px;
+		height: 18px;
 		color: var(--accent-ink);
+		.ico {
+			width: 13px;
+			height: 13px;
+		}
 	}
-}
-.tn-thm-cur {
-	flex: none;
-	display: grid;
-	place-items: center;
-	width: 18px;
-	height: 18px;
-	color: var(--accent-ink);
-	.ico {
-		width: 13px;
-		height: 13px;
+	/* the swatch: the variant's background with a sample of its text and hues */
+	.tn-sw {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		height: 22px;
+		padding: 0 7px 0 6px;
+		border-radius: 6px;
+		box-shadow: inset 0 0 0 1px var(--l2);
 	}
-}
-/* the swatch: the variant's background with a sample of its text and hues */
-.tn-sw {
-	flex: none;
-	display: inline-flex;
-	align-items: center;
-	gap: 3px;
-	height: 22px;
-	padding: 0 7px 0 6px;
-	border-radius: 6px;
-	box-shadow: inset 0 0 0 1px var(--l2);
-}
-.tn-sw-fg {
-	font: 600 11px/1 var(--sans);
-	margin-right: 3px;
-}
-.tn-sw-dot {
-	width: 7px;
-	height: 7px;
-	border-radius: 50%;
-}
+	.tn-sw-fg {
+		font: 600 11px/1 var(--sans);
+		margin-right: 3px;
+	}
+	.tn-sw-dot {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+	}
 	.tn-thm-row[aria-selected='true'] .tn-sw {
 		box-shadow:
 			inset 0 0 0 1px var(--l3),

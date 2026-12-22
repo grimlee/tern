@@ -27,16 +27,19 @@ through a bound chord, clicked as a status segment, or named in the user's
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `id` | yes | ASCII letters, digits, `_` and `-`; not `bind`. The action name is `plugin.<plugin>.<id>`. |
-| `title` | yes | The palette label. |
-| `icon` | no | A Tern icon name (`file`, `terminal`, `sparkle`, `branch`, …). Absent or unknown: `puzzle`. |
-| `group` | no | The palette group. Default: the manifest `name`. |
+| `title` | yes | The label in the palette and Settings › Keyboard. |
+| `description` | no | A hint under the command in Settings › Keyboard. |
+| `icon` | no | A Tern icon name (`file`, `terminal`, `sparkle`, `branch`, …), or one of the package's own ([`[icons]`](../reference/manifest.md#icons)), which wins. Absent or unknown: `puzzle`. |
+| `group` | no | The group in the palette and Settings › Keyboard. Default: the localized manifest `name`. |
+| `block` | no | One of your blocks as `<plugin>.<block>`. The command runs and appears in the palette only when this block has focus and no text field in it has the caret. |
 | `keys` | no | Default chords, added to the plugin bind layer exactly as `tern.bind` adds them. |
 | `available` | no | `fn(cx) -> boolean`: whether the row shows now. |
 | `run` | yes | `fn(cx)`: what the command does. |
 
 A bad `id` raises at the call: `tern.command: bad id`. Registering an id the
-plugin already registered replaces that row; chords from the earlier
-registration's `keys` stay bound.
+plugin already registered replaces that row and its default `keys`. Pass the
+keys again when updating a label on a locale change. Settings search matches
+the title, description and action name. Reset restores the plugin's shortcuts.
 
 `available` runs each time the palette lists the plugin's rows, under the
 4 ms formatter budget. Any value other than `nil` or `false` shows the row. An
@@ -114,7 +117,7 @@ The keymap is built in layers, each taking its keys from the layers under it:
 | Plugin binds | Every plugin's `tern.bind` and command `keys`, in plugin id order. |
 | User | `settings.json` `keybinds`. |
 
-Plugins only add keys. A plugin bind is left out, with the warning `plugin
+Global plugin binds only add keys. A global bind is left out, with the warning `plugin
 bind left out: the preset binds these keys`, when the defaults or the preset
 already bind the same keys, bind a sequence those keys start, or bind a chord
 that starts them (a preset binding `ctrl+b` alone shuts out a plugin's
@@ -123,9 +126,15 @@ as that exact sequence is free. Two plugins binding the same keys share the
 binding: both actions stay on it in plugin order, and a press runs the first
 that applies.
 
-The user layer always wins. A `keybinds` entry replaces every binding of its
-keys, plugin binds included, and `"unbind"` or `[]` removes a plugin's chord
-without replacing it.
+Block-scoped commands go first on their chord, leaving the other actions as
+fallbacks outside the block. In both plugin defaults and `keybinds`, a
+block-scoped command needs one chord that doesn't start a bound sequence.
+In Settings › Keyboard you can even record a bare key like `j`
+for these commands. A user's `keybinds` entry that assigns only block-scoped
+commands to a single chord also keeps the fallbacks. Tern ignores overrides
+that name only unloaded plugin actions. Any other entry replaces
+the bindings on those keys, including plugin defaults; `"unbind"` or `[]`
+removes them all.
 
 Choose chords the defaults leave free: the hello fixture uses
 `ctrl+alt+shift+h`. The binds are rebuilt on every reload and whenever a
@@ -147,7 +156,7 @@ sit above every plugin's:
 
 An entry may also be a list of action names in priority order; a press runs
 the first that applies where focus is. The Keyboard page of Preferences lists
-plugin actions in effect with the description "A plugin's action."
+plugin commands with their descriptions and, when set, the block they apply to.
 
 ## Overrides
 

@@ -14,8 +14,10 @@
 //! group appends each keystroke's inverse to a list (no text copying) and
 //! composes them when it closes.
 //!
-//! Caps: 10,000 groups or 64 MiB of stored text; the oldest groups go first
-//! (the newest group is always kept, so a huge reload stays undoable).
+//! Caps: 10,000 groups or 64 MiB of stored text across both stacks; the
+//! oldest groups go first, undo groups from the oldest, then redo groups from
+//! the last to redo. The step just made, redone or undone is always kept, so
+//! a huge reload stays undoable (and redoable once undone).
 //!
 //! Collaboration: each window undoes only its own edits. A remote or disk
 //! change applied to the text is folded in with [`History::transform_all`],
@@ -84,7 +86,7 @@ pub struct History {
 	/// Undo groups, oldest first.
 	undo:       VecDeque<Group>,
 	/// Redo groups, the next redo last.
-	redo:       Vec<Group>,
+	redo:       VecDeque<Group>,
 	/// Whether the newest undo group still accepts keystrokes.
 	open:       bool,
 	/// Stored text across both stacks.
@@ -114,7 +116,7 @@ impl History {
 	pub fn with_limits(max_groups: usize, max_bytes: usize) -> Self {
 		Self {
 			undo: VecDeque::new(),
-			redo: Vec::new(),
+			redo: VecDeque::new(),
 			open: false,
 			bytes: 0,
 			max_groups: max_groups.max(1),
@@ -197,7 +199,7 @@ impl History {
 			});
 			self.open = tx.kind.coalesces();
 		}
-		self.trim();
+		self.trim(EditKind::Undo);
 	}
 
 	/// Closes the open group: the next edit starts a new one.
@@ -212,13 +214,25 @@ impl History {
 		self.open = false;
 	}
 
-	/// Drops the oldest groups beyond the caps (never the newest).
-	fn trim(&mut self) {
-		while self.undo.len() > 1
-			&& (self.undo.len() > self.max_groups || self.bytes > self.max_bytes)
-		{
-			let old = self.undo.pop_front().expect("len > 1");
-			self.bytes -= old.bytes;
+	/// Drops the oldest groups beyond the caps: undo groups oldest first,
+	/// then redo groups last-to-redo first. Keeps the step that just moved
+	/// onto `grown` (the newest undo, or after an undo the next redo) even
+	/// if it alone exceeds the byte cap.
+	fn trim(&mut self, grown: EditKind) {
+		let (keep_undo, keep_redo) = if grown == EditKind::Redo {
+			(0, 1)
+		} else {
+			(1, 0)
+		};
+		while self.undo.len() > self.max_groups || self.bytes > self.max_bytes {
+			let old = if self.undo.len() > keep_undo {
+				self.undo.pop_front()
+			} else if self.redo.len() > keep_redo {
+				self.redo.pop_front()
+			} else {
+				break;
+			};
+			self.bytes -= old.expect("len > keep").bytes;
 		}
 	}
 
@@ -232,7 +246,8 @@ impl History {
 		self.bytes -= g.bytes;
 		let g = Self::reversed(g, reverse);
 		self.bytes += g.bytes;
-		self.redo.push(g);
+		self.redo.push_back(g);
+		self.trim(EditKind::Redo);
 		Some(tx)
 	}
 
@@ -240,13 +255,13 @@ impl History {
 	/// transaction (kind [`EditKind::Redo`]).
 	pub fn redo(&mut self, text: &mut Rope) -> Option<Transaction> {
 		self.break_group();
-		let g = self.redo.pop()?;
+		let g = self.redo.pop_back()?;
 		let (tx, reverse) = Self::step(text, &g, EditKind::Redo);
 		self.bytes -= g.bytes;
 		let g = Self::reversed(g, reverse);
 		self.bytes += g.bytes;
 		self.undo.push_back(g);
-		self.trim();
+		self.trim(EditKind::Undo);
 		Some(tx)
 	}
 
@@ -286,7 +301,7 @@ impl History {
 			top.materialize();
 		}
 		let mut bytes = 0;
-		for stack in [self.undo.make_contiguous(), self.redo.as_mut_slice()] {
+		for stack in [&mut self.undo, &mut self.redo] {
 			let mut r = remote.clone();
 			for g in stack.iter_mut().rev() {
 				g.from.map(&r);

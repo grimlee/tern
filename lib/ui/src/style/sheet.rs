@@ -303,6 +303,8 @@ struct Parsed {
 	var_reads:    u64,
 	/// Longhands these declarations could set, including shorthands and `all`.
 	properties:   Longhands,
+	/// Typed inline patches beaten by an important declaration.
+	blocked:      u8,
 }
 
 impl Parsed {
@@ -321,8 +323,10 @@ impl Parsed {
 		let mut has_custom = false;
 		let mut var_reads = 0u64;
 		let mut properties = [0; WORDS];
+		let mut blocked = 0;
 		for declaration in &declarations {
 			note_property(&mut properties, declaration.property);
+			blocked |= super::cascade::blocks_patch(declaration);
 			match &declaration.value {
 				DeclValue::Custom { .. } => has_custom = true,
 				DeclValue::Unresolved(raw) => var_reads |= super::VarMask::of_raw(raw),
@@ -330,7 +334,7 @@ impl Parsed {
 				DeclValue::Value(_) => {},
 			}
 		}
-		Self { declarations, has_content, has_custom, var_reads, properties }
+		Self { declarations, has_content, has_custom, var_reads, properties, blocked }
 	}
 }
 
@@ -417,6 +421,11 @@ impl Rule {
 		&self.parsed().declarations
 	}
 
+	/// Whether it overrides any typed write in `patched`.
+	pub(super) fn blocks_patch(&self, patched: u8) -> bool {
+		self.parsed().blocked & patched != 0
+	}
+
 	/// Whether it declares `content` (or `all`).
 	pub(super) fn has_content(&self) -> bool {
 		self.parsed().has_content
@@ -445,7 +454,7 @@ impl Rule {
 
 	/// The cascade sort key below specificity: the sheet's slot, then the
 	/// rule's place in it (layers rank above specificity, [`Self::rank`]).
-	const fn position(&self) -> (u32, u32, u32) {
+	pub(super) const fn position(&self) -> (u32, u32, u32) {
 		(self.sheet, self.line, self.column)
 	}
 }

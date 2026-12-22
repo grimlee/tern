@@ -404,7 +404,7 @@ impl RetainedComponent for PhonePage {
 							true
 						}}/>
 				</div>
-				<div class="fb-chips" role="radiogroup"
+				<div class="fb-chips" role="radiogroup" data-preserve-focus=""
 					aria-label={stencil_i18n::tr!("files_carly.files_phone_mod.search_in")}
 					hidden={(!props.searching).then_some(true)}>
 					for chip in &props.chips, key = chip.kind as u8 {

@@ -32,9 +32,11 @@ fn filter_main(q: vec2i, pos: vec4f) -> vec4f {
 			let uv = vec2f(q + 1) * inv_size;
 			let end = textureGather(3, src, lin, uv + vec2f(f32(n - 1) * inv_size.x, 0.0));
 			least = min(least, min(end.w, end.z));
-			for (var i = 1 - n; i < n - 1 && least != 0.0; i += 2) {
+			var i = 1 - n;
+			while (i < n - 1 && least != 0.0) {
 				let taps = textureGather(3, src, lin, uv + vec2f(f32(i) * inv_size.x, 0.0));
 				least = min(least, min(taps.w, taps.z));
+				i += 2;
 			}
 		}
 		return vec4f(least);
@@ -59,9 +61,11 @@ fn filter_main(q: vec2i, pos: vec4f) -> vec4f {
 				let uv = vec2f(q + 1) * inv_size;
 				let end = textureGather(3, src, lin, uv + vec2f(0.0, f32(n - 1) * inv_size.y));
 				least = min(least, min(end.w, end.x));
-				for (var dy = 1 - n; dy < n - 1 && least != 0.0; dy += 2) {
+				var dy = 1 - n;
+				while (dy < n - 1 && least != 0.0) {
 					let taps = textureGather(3, src, lin, uv + vec2f(0.0, f32(dy) * inv_size.y));
 					least = min(least, min(taps.w, taps.x));
+					dy += 2;
 				}
 			}
 		}

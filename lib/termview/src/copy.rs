@@ -218,7 +218,7 @@ impl Grid {
 		let rects: Vec<gfx::Rect> = spans
 			.iter()
 			.map(|&(r, from, to, _)| {
-				let top = u16::try_from(r).map_or_default(|r| self.row_top(ui, r));
+				let top = u16::try_from(r).map_or_default(|r| self.slot_top(ui, r));
 				gfx::Rect::new(f32::from(from) * m.w, top, f32::from(to - from) * m.w, m.h)
 			})
 			.collect();

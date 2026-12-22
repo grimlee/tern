@@ -1,12 +1,12 @@
 {
    "name": "@stencil-hq/tern",
-   "version": "0.2.0",
+   "version": "1.0.2",
    "description": "Talk to Tern over the Tern Surface Protocol: typed nodes and TSX, diffing, flow control, events, and a plain-text fallback.",
    "license": "MIT",
    "repository": {
       "type": "git",
-      "url": "git+https://github.com/stencil-hq/tern-sdk.git",
-      "directory": "typescript"
+      "url": "git+https://github.com/stencil-hq/tern.git",
+      "directory": "sdk/typescript"
    },
    "files": [
       "dist",

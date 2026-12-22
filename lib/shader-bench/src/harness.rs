@@ -12,7 +12,7 @@
 
 use stencil_color::Rgba;
 use stencil_gfx::{
-	GlyphImage, GlyphKey, GlyphSource, Gpu, RenderOptions, Renderer, Scene,
+	GlyphFormat, GlyphImage, GlyphKey, GlyphSource, Gpu, RenderOptions, Renderer, Scene,
 	gpu::{self, BufferDesc, BufferUses, Lap, UNIFORM_ALIGN},
 };
 
@@ -28,7 +28,7 @@ impl GlyphSource for Blocks {
 			left:   0,
 			top:    3,
 			data:   vec![255; 9],
-			color:  false,
+			format: GlyphFormat::Mask,
 		})
 	}
 }

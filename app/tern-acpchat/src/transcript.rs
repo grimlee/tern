@@ -1,9 +1,9 @@
 //! Folds ACP session updates into the structured transcript (`model.rs`).
 //!
-//! One live turn at a time: [`Transcript::submit`] pushes the user's prompt
-//! and opens it (ACP doesn't echo live prompts), [`Transcript::apply`] lands
-//! each `session/update` in it, and [`Transcript::end_turn`] closes it from
-//! the `session/prompt` answer. Updates arriving with no live turn (a
+//! One live turn at a time: [`Transcript::submit_user`] pushes the user's
+//! prompt and opens it (ACP doesn't echo live prompts), [`Transcript::apply`]
+//! lands each `session/update` in it, and [`Transcript::end_turn`] closes it
+//! from the `session/prompt` answer. Updates arriving with no live turn (a
 //! `session/load` replay, agent-initiated output) go into a turn created as
 //! done.
 //!
@@ -11,9 +11,8 @@
 //! - entries: [`Transcript::push`], [`Transcript::update`] (mutate one in
 //!   place), [`Transcript::clear`], and the shorthands [`Transcript::notice`],
 //!   [`Transcript::error`]; read with [`Transcript::get`];
-//! - turns: `submit(text, images, now)`, `apply(update, now, &mut blob) ->
-//!   Effect`, `end_turn(End, now)`, `working()` (the live plan's `in_progress`
-//!   entry);
+//! - turns: `submit_user(user)`, `apply(update, now, &mut blob) -> Effect`,
+//!   `end_turn(End, now)`, `working()` (the live plan's `in_progress` entry);
 //! - session state the updates carry is in the public [`Transcript::session`]
 //!   ([`Session`]: commands, mode, config options, usage, rate limit, title);
 //!   `apply`'s [`Effect`] names what changed (`Effect::Title` → OSC 2);
@@ -49,10 +48,10 @@
 //!   (`ext::steps`; no card of their own);
 //! - fork points: `fork_point(index)` names the turn's last assistant message
 //!   (`messageId`, text fingerprint, occurrence) for `session/fork`;
-//! - steering: `steer(text, images, now)` splits the live turn at a user card;
-//!   the part before stays a segment whose calls still update, `end_turn`
-//!   settles every segment and the footer sits on the last; `retract` takes
-//!   back the whole submission (its prompt, steers and segments);
+//! - steering: `steer_user(user)` splits the live turn at a user card; the part
+//!   before stays a segment whose calls still update, `end_turn` settles every
+//!   segment and the footer sits on the last; `retract` takes back the whole
+//!   submission (its prompt, steers and segments);
 //! - reveal: `reveal_folds(id)` names the folds to open so call `id` shows;
 //! - `notice` and `compaction_update` / `compaction_summary_chunk` become
 //!   [`Block::Notice`] / [`Block::Compaction`] blocks (a compaction's fold key
@@ -201,23 +200,91 @@ pub struct Session {
 	pub limits:   Limits,
 }
 
+/// The account's usage limits the dock shows: the plan's 5-hour and weekly
+/// windows, and one other limit close to its cap.
 #[derive(Clone, Debug, Default)]
 pub struct Limits {
 	pub five_hour: Option<RateLimit>,
 	pub seven_day: Option<RateLimit>,
-	/// The most recent other warning, e.g. a model-specific cap.
+	/// The other limit near or at its cap, e.g. a model-specific cap.
 	pub other:     Option<RateLimit>,
 }
 
 impl Limits {
-	fn update(&mut self, limit: RateLimit) {
+	/// A legacy `_claude/rateLimit` event. An update without a utilization
+	/// keeps the shown one while the window hasn't reset.
+	fn update(&mut self, mut limit: RateLimit) {
 		let slot = match limit.window.as_deref() {
 			Some("five_hour") => &mut self.five_hour,
 			Some("seven_day") => &mut self.seven_day,
 			_ => &mut self.other,
 		};
+		if limit.utilization.is_none()
+			&& limit.resets_at.is_some()
+			&& let Some(old) = slot
+			&& old.window == limit.window
+			&& old.resets_at == limit.resets_at
+		{
+			limit.utilization = old.utilization;
+		}
 		*slot = Some(limit);
 	}
+
+	/// Limits from the agent's quota snapshot (`quota/status`,
+	/// `quota/status_update`).
+	///
+	/// The plan's 5-hour and weekly windows come from the `plan` pool, else
+	/// the pool with a `PT5H` meter, in display order: the plan lists only
+	/// the windows it has readings for, so after its 5-hour window resets it
+	/// can hold its week alone. A `P7D` meter of another pool is a model's
+	/// weekly limit, never the plan's week. The other limit is the first
+	/// remaining meter [`near_limit`].
+	pub fn from_quota(status: &ext::QuotaStatus) -> Self {
+		let mut limits = Self::default();
+		let plan = status
+			.pools
+			.iter()
+			.position(|pool| pool.id.as_deref() == Some("plan"))
+			.or_else(|| {
+				status.pools.iter().position(|pool| {
+					pool
+						.meters
+						.iter()
+						.any(|m| m.window.as_deref() == Some("PT5H"))
+				})
+			});
+		for (index, pool) in status.pools.iter().enumerate() {
+			let plan = plan == Some(index);
+			for meter in &pool.meters {
+				let limit = quota_limit(pool, meter);
+				if plan && meter.window.as_deref() == Some("PT5H") && limits.five_hour.is_none() {
+					limits.five_hour = Some(limit);
+				} else if plan && meter.window.as_deref() == Some("P7D") && limits.seven_day.is_none() {
+					limits.seven_day = Some(limit);
+				} else if limits.other.is_none() && near_limit(&limit) {
+					limits.other = Some(limit);
+				}
+			}
+		}
+		limits
+	}
+}
+
+/// A quota meter as a rate limit. A meter without a status is under its
+/// limit; it is named after its pool (`Opus weekly`), else its own label.
+fn quota_limit(pool: &ext::QuotaPool, meter: &ext::QuotaMeter) -> RateLimit {
+	RateLimit {
+		status:      meter.status.unwrap_or(ext::LimitStatus::Allowed),
+		window:      pool.label.clone().or_else(|| meter.label.clone()),
+		utilization: meter.used_percent.map(|percent| percent / 100.0),
+		resets_at:   meter.resets_at,
+	}
+}
+
+/// Whether `limit` is worth a warning: near its cap (`allowed_warning`, or
+/// at least 80% used) or over it.
+pub fn near_limit(limit: &RateLimit) -> bool {
+	limit.status != ext::LimitStatus::Allowed || limit.utilization.is_some_and(|u| u >= 0.8)
 }
 
 /// One subagent of the roster ([`Transcript::subagents`]).
@@ -551,6 +618,22 @@ impl Transcript {
 		self.reset(0);
 	}
 
+	/// Sets the entries aside for a `session/load` that replays the
+	/// conversation from empty, leaving this as [`Transcript::clear`] would;
+	/// [`Transcript::put_back`] restores them should the load fail.
+	pub fn set_aside(&mut self) -> Self {
+		let replay = Self { next: self.next, session: self.session.clone(), ..Self::default() };
+		std::mem::replace(self, replay)
+	}
+
+	/// Puts back the entries [`Transcript::set_aside`] took, dropping what
+	/// replayed since. Entry ids keep counting, so none comes back reused.
+	pub fn put_back(&mut self, kept: Self) {
+		let next = self.next;
+		*self = kept;
+		self.next = next;
+	}
+
 	fn reset(&mut self, keep: usize) {
 		self.items.truncate(keep);
 		self.rewind_prefix = self.items.len();
@@ -631,15 +714,15 @@ impl Transcript {
 			})
 	}
 
-	/// The user sent `text` with `images` images: pushes their entry and a
-	/// live turn.
-	pub fn submit(&mut self, text: impl Into<String>, images: usize, now: u64) {
+	/// Pushes the user's entry and starts a live turn.
+	pub fn submit_user(&mut self, user: User) {
+		let now = user.at;
 		// A live agent-initiated turn is over once the user speaks.
 		self.end_agent_turn(now);
 		if self.live.is_some() {
 			self.end_turn(End::Interrupted, now);
 		}
-		self.submission = Some(self.push(Entry::User(User::new(text.into(), images, now))));
+		self.submission = Some(self.push(Entry::User(user)));
 		self.cost_at_start = self.session_cost();
 		let index = self.push(Entry::Turn(Box::new(Turn::new(TurnStatus::Live, now))));
 		self.live = Some(index);
@@ -683,14 +766,15 @@ impl Transcript {
 		}
 	}
 
-	/// Steered text with `images` images joined the live turn: a user card
+	/// A steer joined the live turn: a user card
 	/// at this point, later output after it. The live turn splits there: the
 	/// part before becomes a segment whose calls keep taking their updates,
 	/// the part after is the live turn (started when the turn did, so its
 	/// footer covers the whole turn). With no live turn it is only the user
 	/// card.
-	pub fn steer(&mut self, text: impl Into<String>, images: usize, now: u64) {
-		let user = Entry::User(User::new(text.into(), images, now));
+	pub fn steer_user(&mut self, user: User) {
+		let now = user.at;
+		let user = Entry::User(user);
 		let Some(index) = self.live else {
 			self.push(user);
 			return;
@@ -747,7 +831,7 @@ impl Transcript {
 	}
 
 	/// Takes back a prompt the agent refused before answering (it wants a
-	/// sign-in): everything from the user entry `submit` pushed to the live
+	/// sign-in): everything from the user entry `submit_user` pushed to the live
 	/// turn goes (steers and segments too), as if the prompt was never sent.
 	pub fn retract(&mut self) {
 		let Some(index) = self.live.take() else {
@@ -1043,7 +1127,7 @@ impl Transcript {
 				let cost = u
 					.cost
 					.map(|c| Cost { amount: c.amount, currency: c.currency });
-				if let Some(limit) = RateLimit::from_meta(u.meta.as_ref()) {
+				for limit in RateLimit::from_meta(u.meta.as_ref()) {
 					self.session.limits.update(limit);
 				}
 				if let (Some(index), Some(cost)) = (self.live, cost.as_ref()) {
@@ -1406,6 +1490,7 @@ impl Transcript {
 					tracing::warn!(mime = image.mime_type, "replayed image isn't base64");
 				}
 			},
+			acp::ContentBlock::Audio(audio) => attachment = Some(Attachment::of_audio(&audio)),
 			acp::ContentBlock::ResourceLink(link) => attachment = Some(Attachment::of_link(&link)),
 			acp::ContentBlock::Resource(res) => attachment = Attachment::of_resource(&res.resource),
 			_ => return,
@@ -1743,14 +1828,19 @@ fn plan_file(uri: &str) -> Option<String> {
 }
 
 /// The absolute path a local `file://` URI names (`%XX` escapes decoded).
-fn local_path(uri: &str) -> Option<String> {
+pub fn local_path(uri: &str) -> Option<String> {
 	let rest = uri.strip_prefix("file://")?;
 	let rest = rest.strip_prefix("localhost").unwrap_or(rest);
 	let path = rest.split(['?', '#']).next().unwrap_or(rest);
 	if !path.starts_with('/') {
 		return None;
 	}
-	Some(stencil_encoding::percent::decode_str(path)?.into_owned())
+	let path = stencil_encoding::percent::decode_str(path)?;
+	#[cfg(windows)]
+	if path.as_bytes().get(2..4) == Some(b":/") {
+		return Some(path[1..].to_owned());
+	}
+	Some(path.into_owned())
 }
 
 /// The assistant messages of `turns` (turn entries, steer segments

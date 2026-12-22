@@ -1,0 +1,16 @@
+# GitHub block: a repository's Actions runs: every workflow's, the
+# keyboard selection, one workflow's and a narrow pane, where the
+# workflows sidebar folds into a menu.
+ready
+github fixtures "goldens/fixtures/github"
+github open "https://github.com/stencil-hq/tern/actions"
+github wait
+shot github-runs
+key Down
+key Down
+shot github-runs-keys
+github go "https://github.com/stencil-hq/tern/actions/workflows/ci.yml?query=branch%3Amain+is%3Afailure"
+github wait
+shot github-runs-filtered
+size 760 700
+shot github-runs-narrow

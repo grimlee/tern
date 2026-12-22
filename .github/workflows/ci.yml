@@ -1,14 +1,16 @@
 name: CI
 
 # The gate every commit passes before Tern ships it: `just ci` (justfile) on
-# CI's runners. Runs on each push to main and each pull request, and is
+# trusted runners. Runs on each push to main (PRs use pr.yml), and is
 # called by .github/workflows/tern.yml, whose publishing jobs (`publish`,
 # `testflight`) wait for it, so a release tag never ships a commit whose
 # formatting, lints or tests fail. Installed Terns update themselves to each
 # published build, so a broken one would reach every user.
 #
-# - `fmt`: `just fmt-check` on its own runner, so a formatting slip fails
-#   in a minute instead of after `linux` restores its build cache.
+# - `fmt`: `just fmt-check` and `bun run lint` (oxlint, oxfmt and the
+#   tools/css design linters) on their own runner, so a formatting or
+#   stylesheet slip fails in a minute instead of after `linux` restores its
+#   build cache.
 # - `linux`: `just clippy` and `just test` (nextest's `ci`
 #   profile, then the doctests) on a vmon-xlarge runner (16 vCPU, 32 GiB:
 #   the release's gate waits on this job, the slowest) of the stencil-ci
@@ -18,21 +20,20 @@ name: CI
 #   stencil-ci vmon runner, against the macOS SDK and with the clang
 #   package-tern.sh's macOS legs build with. Checking links nothing, so
 #   the lints need no Mac.
-# - `macos-test`: `just test` on Blacksmith's macOS host, the platform Tern
-#   is written on and the only one with Metal. Pushes to main and the
-#   tag runs tern.yml calls this from (a `push` there too) run it; pull
-#   requests skip it, as macOS minutes cost several times Linux's. A
-#   macOS-only test failure surfaces on main, and a release tag still
-#   waits for it.
+# - `macos-test-build`, `macos-test`: `just test`'s workspace tests on macOS,
+#   the platform Tern is written on and the only one with Metal.
+#   stencil-ci cross-builds them into a nextest archive as package-tern.sh
+#   links Tern, and GitHub's macOS runner only runs it: building there takes
+#   a 6 GB target/ cache, and GitHub keeps 10 GB for the whole repository.
+#   The archive holds no doctests and no proc macros' tests (built for the
+#   build host); those run in `linux`.
 # - `windows`: `just check-windows`'s clippy for x86_64-pc-windows-msvc,
 #   through the cargo-xwin and MSVC sysroot stencil-ci bakes in.
 # - `windows-test`: renderer and FXC tests on Direct3D 11's software
 #   rasterizer (WARP), on main pushes and release tags.
 #
-# `linux` and `macos-test` link with mold: the compilers run the `ld` in
-# $COMPILER_PATH ahead of the system's. On Linux that is the mold package's
-# (stencil-ci bakes it in); on macOS mold's Mach-O linker, which no mold
-# release has yet, built once per pinned commit and cached. Unlike linker
+# `linux` links with mold (stencil-ci bakes its package in): the compilers
+# run the `ld` in $COMPILER_PATH ahead of the system's. Unlike linker
 # rustflags, $COMPILER_PATH leaves the cached target/ fresh.
 #
 # Tests that draw open a device with `Gpu::new()`, which without an adapter
@@ -55,20 +56,10 @@ name: CI
 on:
    push:
       branches: [main]
-   pull_request:
    workflow_call:
 
 permissions:
    contents: read
-
-# A pull request's newer push cancels its running check. Every push to main
-# runs at once, beside any earlier one: a release tag gates on its commit's
-# run (tern.yml's `main-ci`), which must not queue behind the previous
-# push's. Called from tern.yml the group carries its name, apart from main's
-# own runs.
-concurrency:
-   group: ci-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'push' && format('-{0}', github.sha) || '' }}
-   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
    run:
@@ -83,33 +74,49 @@ env:
    NEXTEST_PROFILE: ci
 
 jobs:
+   # workflow_call inherits the caller's event. Never dispatch a PR caller
+   # (or a fork's own pushes) to the private runner fleet.
    fmt:
       name: Formatting
+      if: &trusted >-
+         github.repository == 'stencil-hq/tern' &&
+         (github.event_name == 'workflow_dispatch' ||
+         (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))))
       runs-on: vmon-large/from=stencil-ci
       steps:
          # Over stencil-ci's pre-built checkout, whose toolchain has rustfmt.
-         - uses: actions/checkout@v4
+         - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
            with:
+              persist-credentials: false
               clean: false
 
          - name: Install Rust
            run: rustup toolchain install
 
          - name: Install just
-           uses: taiki-e/install-action@v2
+           uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2
            with:
+              fallback: none
               tool: just
 
          - name: Check formatting
            run: just fmt-check
 
+         # stencil-ci ships bun.
+         - name: Lint the stylesheets and the TypeScript SDK
+           run: |
+              bun install --frozen-lockfile
+              bun run lint
+
    linux:
       name: Linux (clippy, tests)
+      if: *trusted
       runs-on: vmon-xlarge/from=stencil-ci
       steps:
          # Over stencil-ci's pre-built checkout, keeping its target/.
-         - uses: actions/checkout@v4
+         - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
            with:
+              persist-credentials: false
               clean: false
 
          # The crates' test fixtures and the Chrome captures svg-gfx's tests
@@ -122,8 +129,9 @@ jobs:
            run: rustup toolchain install
 
          - name: Install just and cargo-nextest
-           uses: taiki-e/install-action@v2
+           uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2
            with:
+              fallback: none
               tool: just,cargo-nextest
 
          # The software renderers drawing tests open (see above), a font for
@@ -144,7 +152,7 @@ jobs:
 
          - name: Restore the build cache
            id: cache
-           uses: actions/cache/restore@v4
+           uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
            with:
               path: |
                  target
@@ -193,7 +201,7 @@ jobs:
 
          - name: Save the build cache
            if: ${{ !cancelled() && steps.record.outcome == 'success' && hashFiles('target/.rustc_info.json') != '' }}
-           uses: actions/cache/save@v4
+           uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
            with:
               path: |
                  target
@@ -204,10 +212,12 @@ jobs:
 
    macos-clippy:
       name: macOS (clippy)
+      if: *trusted
       runs-on: vmon-large/from=stencil-ci
       steps:
-         - uses: actions/checkout@v4
+         - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
            with:
+              persist-credentials: false
               clean: false
 
          # The test fixtures clippy's test targets embed, as the linux job.
@@ -218,13 +228,14 @@ jobs:
            run: rustup toolchain install
 
          - name: Install just
-           uses: taiki-e/install-action@v2
+           uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2
            with:
+              fallback: none
               tool: just
 
          - name: Restore the build cache
            id: cache
-           uses: actions/cache/restore@v4
+           uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
            with:
               path: |
                  target
@@ -251,7 +262,7 @@ jobs:
 
          - name: Save the build cache
            if: steps.record.outcome == 'success' && hashFiles('target/.rustc_info.json') != ''
-           uses: actions/cache/save@v4
+           uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
            with:
               path: |
                  target
@@ -260,61 +271,33 @@ jobs:
                  ~/.cargo/git/db
               key: ci-macos-clippy-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-   macos-test:
-      name: macOS (tests)
-      # Not for pull requests: see the header.
-      if: github.event_name != 'pull_request'
-      runs-on: blacksmith-12vcpu-macos-26
-      env:
-         # The mold commit ld64.mold is built from.
-         MOLD_REV: 331ac663668dc0b1f4949403854613b9b1913025
+   macos-test-build:
+      name: macOS (build tests)
+      if: *trusted
+      # rustc needs the memory, as in `linux`.
+      runs-on: vmon-xlarge/from=stencil-ci
       steps:
-         - uses: useblacksmith/checkout@v1
+         - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+           with:
+              persist-credentials: false
+              clean: false
 
-         # The test fixtures the tests read, as the linux job.
+         # The test fixtures the tests embed, as the linux job.
          - name: Fetch assets
            run: python3 tools/assets/assets.py fetch lib app tools/oracle/native
-
-         # jq for `just test`'s doctest step.
-         - name: Install jq
-           run: command -v jq >/dev/null || brew install jq
 
          - name: Install Rust
            run: rustup toolchain install
 
-         - name: Restore mold
-           id: mold
-           uses: actions/cache@v4
-           with:
-              path: ~/.mold
-              key: mold-${{ env.MOLD_REV }}-${{ runner.os }}-${{ runner.arch }}
-
-         # mold acts as ld64 only under an ld64.* name, so the `ld` clang
-         # finds in $COMPILER_PATH is a script that execs ld64.mold.
-         - name: Build mold
-           if: steps.mold.outputs.cache-hit != 'true'
-           run: |
-              cargo install --locked --root ~/.mold --git https://github.com/rui314/mold --rev "$MOLD_REV" \
-                 --no-default-features --features macho-arm64 mold
-              ln -sf mold ~/.mold/bin/ld64.mold
-              mkdir -p ~/.mold/compiler-path
-              cat > ~/.mold/compiler-path/ld <<'EOF'
-              #!/bin/sh
-              exec "${0%/*}/../bin/ld64.mold" "$@"
-              EOF
-              chmod +x ~/.mold/compiler-path/ld
-
-         - name: Use mold
-           run: echo "COMPILER_PATH=$HOME/.mold/compiler-path" >> "$GITHUB_ENV"
-
          - name: Install just and cargo-nextest
-           uses: taiki-e/install-action@v2
+           uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2
            with:
+              fallback: none
               tool: just,cargo-nextest
 
          - name: Restore the build cache
            id: cache
-           uses: actions/cache/restore@v4
+           uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
            with:
               path: |
                  target
@@ -330,23 +313,32 @@ jobs:
            if: steps.cache.outputs.cache-matched-key != ''
            run: tools/build/cache-mtimes.py apply
 
-         - name: Test
-           id: test
+         # Tests find their fixtures through the CARGO_MANIFEST_DIR compiled
+         # into them, so they build at the path `macos-test` checks out to.
+         - name: Build the tests
            run: |
-              just test || {
-                 status=$?
-                 echo "status=$status" >>"$GITHUB_OUTPUT"
-                 exit "$status"
-              }
+              workspace=/Users/runner/work/tern/tern
+              sudo mkdir -p "$workspace"
+              sudo mount --bind "$GITHUB_WORKSPACE" "$workspace"
+              cd "$workspace"
+              just archive-macos-tests "$RUNNER_TEMP/macos-tests.tar.zst"
+
+         - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+           with:
+              name: macos-tests
+              path: ${{ runner.temp }}/macos-tests.tar.zst
+              if-no-files-found: error
+              retention-days: 1
+              compression-level: 0
 
          - name: Record the cache's source tree
            id: record
-           if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (success() || steps.test.outputs.status == '100') }}
+           if: github.ref == 'refs/heads/main'
            run: tools/build/cache-mtimes.py record
 
          - name: Save the build cache
-           if: ${{ !cancelled() && steps.record.outcome == 'success' && hashFiles('target/.rustc_info.json') != '' }}
-           uses: actions/cache/save@v4
+           if: steps.record.outcome == 'success' && hashFiles('target/.rustc_info.json') != ''
+           uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
            with:
               path: |
                  target
@@ -355,27 +347,61 @@ jobs:
                  ~/.cargo/git/db
               key: ci-macos-test-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
+   macos-test:
+      name: macOS (tests)
+      if: *trusted
+      needs: macos-test-build
+      runs-on: macos-26
+      steps:
+         - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+           with:
+              persist-credentials: false
+
+         # The test fixtures the tests read, as the linux job.
+         - name: Fetch assets
+           run: python3 tools/assets/assets.py fetch lib app tools/oracle/native
+
+         - name: Install cargo-nextest
+           uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2
+           with:
+              fallback: none
+              tool: cargo-nextest
+
+         - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+           with:
+              name: macos-tests
+              path: ${{ runner.temp }}
+
+         # Run directly, not through cargo, which would install the toolchain.
+         - name: Test
+           run: cargo-nextest nextest run --archive-file "$RUNNER_TEMP/macos-tests.tar.zst"
+
    windows-test:
       name: Windows (D3D11 WARP tests)
-      if: github.event_name != 'pull_request'
+      if: *trusted
       runs-on: windows-latest
       steps:
-         - uses: actions/checkout@v4
+         - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+           with:
+              persist-credentials: false
 
          - name: Install Rust
            run: rustup toolchain install
 
-         - uses: Swatinem/rust-cache@v2
+         - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
            with:
               save-if: ${{ github.ref == 'refs/heads/main' }}
 
-         - uses: astral-sh/setup-uv@v6
+         - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
            with:
+              version: latest-known
               python-version: "3.13"
+              enable-cache: false
 
          - name: Install just and cargo-nextest
-           uses: taiki-e/install-action@v2
+           uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2
            with:
+              fallback: none
               tool: just,cargo-nextest
 
          - name: Test
@@ -383,10 +409,12 @@ jobs:
 
    windows:
       name: Windows (clippy)
+      if: *trusted
       runs-on: vmon-large/from=stencil-ci
       steps:
-         - uses: actions/checkout@v4
+         - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
            with:
+              persist-credentials: false
               clean: false
 
          # The test fixtures clippy's test targets embed, as the linux job.
@@ -403,7 +431,7 @@ jobs:
 
          - name: Restore the build cache
            id: cache
-           uses: actions/cache/restore@v4
+           uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
            with:
               path: |
                  target
@@ -439,7 +467,7 @@ jobs:
 
          - name: Save the build cache
            if: steps.record.outcome == 'success' && hashFiles('target/.rustc_info.json') != ''
-           uses: actions/cache/save@v4
+           uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
            with:
               path: |
                  target

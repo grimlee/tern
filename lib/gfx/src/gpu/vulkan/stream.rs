@@ -215,7 +215,7 @@ impl Stream {
 			.enumerate()
 			.min_by_key(|(_, serial)| **serial)
 			.unwrap_or((0, &0));
-		self.core.wait_for(serial);
+		self.core.wait_for(serial)?;
 		if self.core.lost() {
 			return Err(Core::gone("stream write"));
 		}

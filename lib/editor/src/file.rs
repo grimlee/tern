@@ -143,6 +143,9 @@ pub struct Prefs {
 	pub ime:               bool,
 	/// Vim modal editing in the code view.
 	pub vim_mode:          bool,
+	/// Automatic math delimiter conversion while typing in the Markdown
+	/// editor.
+	pub math_input:        stencil_markdown::edit::rules::MathInput,
 }
 
 impl Default for Prefs {
@@ -164,6 +167,7 @@ impl Default for Prefs {
 			cursor:            CursorStyle::PLAIN,
 			ime:               true,
 			vim_mode:          false,
+			math_input:        stencil_markdown::edit::rules::MathInput::default(),
 		}
 	}
 }

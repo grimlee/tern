@@ -38,7 +38,7 @@ window half with two windows open hears each window event once per window.
 | `title` | `(ev, cx)` | `{pane: number, title: string}` |
 | `pane_exited` | `(ev, cx)` | `{pane: number, status: number}` |
 | `process_exit` | `(ev, cx)` | See [`unload` and `process_exit`](#unload-and-process_exit) |
-| `widget_action` | `(ev, cx)` | `{widget: string, row: string, act: string, window: string?}`; see [`widget_action`](#widget_action) |
+| `widget_action` | `(ev, cx)` | `{widget: string, row: string, act: string, value: number?, window: string?}`; see [`widget_action`](#widget_action) |
 | `message` | `(ev, cx) -> any` | `{data: any, window: string?}` with `ev:reply(value)`: a message from the plugin's window half (`cx.hosts:send`); see [Messages from the window half](api-host.md#messages-from-the-window-half) |
 | `unload` | `(cx)` | None |
 | `spawn` | `(spec) -> spec?` | See [The spawn filter](#the-spawn-filter) |
@@ -310,11 +310,13 @@ ends that happened meanwhile (at most 64 per plugin). The payload:
 | `agent_state` | `(ev, cx)` | `{pane: number, old: string?, new: string}` |
 | `agent_finished` | `(ev, cx)` | `{pane: number, result: "done" \| "failed" \| "exited" \| "closed"}` |
 | `float_moved` | `(ev, cx)` | `{pane: number, tab: number, over: number, corner: string?, stashed: string?, docked: string?}` |
+| `split_resized` | `(ev, cx)` | `{tab: number, split: number, ratio: number}` |
+| `zoom_changed` | `(ev, cx)` | `{tab: number, zoomed: boolean}` |
 | `session_ended` | `(ev, cx)` | `{session: number, name: string, shown: boolean}` |
 | `budget` | `(ev, cx)` | `{hook: string, state: "paused" \| "resumed", ms: number?, paused_ms: number?}` |
-| `canvas_action` | `(ev, cx) -> boolean?` | `CanvasAction`: `{pane, owner, act, node, value?, mods?, text?, title?, about?}` |
+| `canvas_action` | `(ev, cx) -> boolean?` | `CanvasAction`: `{pane, owner, act, node, item?, value?, mods?, text?, title?, about?}` |
 | `canvas_resized` | `(ev, cx)` | `CanvasResized`: `{pane, owner, node, sizes}` |
-| `widget_action` | `(ev, cx) -> boolean?` | `{widget: string, row: string, act: string}`; see [`widget_action`](#widget_action) |
+| `widget_action` | `(ev, cx) -> boolean?` | `{widget: string, row: string, act: string, value: number?}`; see [`widget_action`](#widget_action) |
 | `annotation` | `(ev, cx) -> boolean?` | `{pane: number, id: string, act: "click" \| "enter" \| "leave"}`; see [`annotation`](#annotation) |
 | `notification_action` | `(ev, cx)` | `{id: string, pane: number?}`; see [`notification_action`](#notification_action) |
 | `editor_hover` | `(ev, cx)` | `EditorHover`: `{pane, host, path, uri, language?, revision, byte, word, position, range}` with `ev:read()` and `ev:reply(markdown)`; see [`editor_hover`](#editor_hover) |
@@ -434,6 +436,39 @@ resizing one with its grips.
 | `stashed` | `"left"` or `"right"` when it slid off that edge (it keeps `corner` to come back to); else `nil` |
 | `docked` | `"left"`, `"right"`, `"up"` or `"down"` when it docked into the tree on that side of `over` and no longer floats; else `nil` |
 
+### `split_resized`
+
+The user moved a split: dragged or double-clicked a tab divider, used a
+resize chord, Grow block, Shrink block, Size block, or Even out splits. It
+fires once the gesture ends (a drag on release), one event per split whose
+share changed, nested splits that gave way included; a drag that ends where
+it started fires nothing. `cx.layout:set_ratio`, `cx.layout:even`,
+`cx.layout:resize` and arranging calls don't fire it, so a plugin that lays
+out tabs can tell the user's hand from its own moves. It tells gestures and
+commands apart from direct `cx.layout` writes, not people from plugins: a
+plugin that runs Even out splits through `cx:command` hears it like a user
+gesture.
+
+| Field | Meaning |
+| --- | --- |
+| `tab` | The tab |
+| `split` | The split's `id`, as [`cx.session:layout`](api-window.md) gives it |
+| `ratio` | Its first side's share now, as `cx.session:layout` gives it |
+
+### `zoom_changed`
+
+A tab's focused block began or stopped filling the tab, whatever did it:
+the Zoom command, its chord or a double click on a block's header, a
+restored layout, or a block closing or moving that ended the zoom. It fires
+only when the zoom actually changed. Closing a zoomed tab in this window
+fires `tab_closed`, not `zoom_changed` (tabs dropped when another window
+takes over may fire neither).
+
+| Field | Meaning |
+| --- | --- |
+| `tab` | The tab |
+| `zoomed` | `true` when its focused block fills it now |
+
 ### `session_ended`
 
 A session of this window went away: closed in this window (Close session,
@@ -475,15 +510,15 @@ Host-half pauses are not delivered here; `tern plugin list` shows them.
 
 ### `canvas_action`
 
-A click on a node with a custom `actions` name in a canvas this plugin owns
-([Canvas cx](api-window.md#canvas-cx)), in the clicking window only. Only the
+A custom click or a drag release in a canvas this plugin owns
+([Canvas cx](api-window.md#canvas-cx)), in the window where it happened. Only the
 owner's handlers run, in registration order, and the first truthy return
-consumes the click; with none, the window toasts `Nothing handles “<act>”
+consumes the action; with none, the window toasts `Nothing handles “<act>”
 here`. `cx.session:event(pane, {ev = "action", id = node, act = name})`
 delivers the same action without a pointer, after the calling handler
-returns; `id` is the node's id as a click reports it, and `text`, `title`
-and `about` are read from the canvas as the call left it, updates made just
-before included. Toggle, selection and Tern's own actions (`copy`, `open`,
+returns; `id` is the action node's id, and `text`, `title` and `about` are
+read from the canvas as the call left it, updates made just before included.
+Toggle, selection and Tern's own actions (`copy`, `open`,
 `zoom`) never arrive, except a `toggle`, `open` or `zoom` with nothing to
 collapse, open or zoom, which arrives as a custom action.
 
@@ -491,10 +526,12 @@ collapse, open or zoom, which arrives as a custom action.
 | --- | --- |
 | `pane` | The canvas pane |
 | `owner` | The plugin id that opened it |
-| `act`, `value` | The action name up to its first `=`, and the rest |
-| `node` | The clicked node's id |
+| `act` | The action name |
+| `node` | The action node's id: the container on reorder, or the target on drop |
+| `item` | The item id when present, including the moved child's id on reorder or drop |
+| `value` | The suffix after `=` for a click that supplies one; the new 0-based index on reorder, or `"before"` / `"after"` on drop |
 | `mods` | Modifiers held, when any |
-| `text` | The clicked node's text |
+| `text` | The action node's text |
 | `title`, `about` | The canvas's title and purpose |
 
 ### `canvas_resized`
@@ -515,7 +552,8 @@ and the split keeps them when the canvas is recreated.
 
 ### `widget_action`
 
-A click on a button of a row of one of this plugin's widget cards
+A click on a button of a row of one of this plugin's widget cards, or the
+value a row's slider was let go at
 ([`tern.chrome.widget`](api-window.md#widget-cards)), in either half. It
 reaches the half that offers the widget: the window half in the clicking
 window when it offers the widget, else the host half on the host whose view
@@ -530,11 +568,13 @@ every handler runs; its `cx` effects go to the clicking window, and
 | --- | --- |
 | `widget` | The widget's id within the plugin |
 | `row` | The row's `id` |
-| `act` | The button's `id` |
+| `act` | The button's `id`; `"change"` for the row's slider |
+| `value` | The step the row's slider ended on; `nil` for a button |
 | `window` | Host half: the clicking window's key, when known |
 
 A window attached to a host whose Tern predates widget actions shows the
-buttons of that host's widgets disabled.
+buttons of that host's widgets disabled, and one whose Tern predates card
+sliders their sliders.
 
 ### `annotation`
 

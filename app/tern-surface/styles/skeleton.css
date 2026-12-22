@@ -219,7 +219,6 @@
 	}
 }
 
-
 /* Still while hidden or hibernated. */
 @scope (.sf-region, .sf-skeleton) {
 	:is(.sf-paused, .sf-hibernated) .sf-skeleton {

@@ -30,73 +30,73 @@
 
 /* ---------- badge */
 @scope (.tn-ib-badge) {
-:scope {
-	position: relative;
-	&.has {
-		color: var(--t2);
+	:scope {
+		position: relative;
+		&.has {
+			color: var(--t2);
+		}
+		&.on,
+		#tabbar &.on {
+			color: var(--accent-ink);
+			background: var(--accent-tint);
+		}
+		/* it swings from its top as a banner lands in it (inbox.rs land) */
+		> .ico {
+			transform-origin: 50% 10%;
+		}
 	}
-	&.on,
-	#tabbar &.on {
-		color: var(--accent-ink);
-		background: var(--accent-tint);
-	}
-	/* it swings from its top as a banner lands in it (inbox.rs land) */
-	> .ico {
-		transform-origin: 50% 10%;
-	}
-}
-/* the count pip: kept while the count changes, so its digits roll inside it.
+	/* the count pip: kept while the count changes, so its digits roll inside it.
    `:scope` keeps it ahead of the popover skin (`overlays.css` `@scope (.pop) :scope`) on a `.pop` pip */
-:scope .tn-ib-pip {
-	position: absolute;
-	top: 1px;
-	right: -1px;
-	min-width: 15px;
-	height: 15px;
-	padding: 0 4px;
-	border-radius: 999px;
-	background: var(--accent-fill);
-	color: #fff;
-	pointer-events: none;
-	font: 550 10px/15px var(--sans);
-	text-align: center;
-	font-variant-numeric: tabular-nums;
-	overflow: hidden;
-	-stencil-text-effect: numeric;
-	-stencil-text-offset: 0 7px;
-	-stencil-text-blur: 1.5px;
-	-stencil-text-duration: 260ms;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
-	html[data-theme='dark'] & {
-		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+	:scope .tn-ib-pip {
+		position: absolute;
+		top: 1px;
+		right: -1px;
+		min-width: 15px;
+		height: 15px;
+		padding: 0 4px;
+		border-radius: 999px;
+		background: var(--accent-fill);
+		color: #fff;
+		pointer-events: none;
+		font: 550 10px/15px var(--sans);
+		text-align: center;
+		font-variant-numeric: tabular-nums;
+		overflow: hidden;
+		-stencil-text-effect: numeric;
+		-stencil-text-offset: 0 7px;
+		-stencil-text-blur: 1.5px;
+		-stencil-text-duration: 260ms;
+		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+		html[data-theme='dark'] & {
+			box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+		}
+		&.pop:not(.closing) {
+			animation: tnIbPip 0.45s var(--out);
+		}
+		&[hidden] {
+			display: none;
+		}
 	}
-	&.pop {
-		animation: tnIbPip 0.45s var(--out);
+	@keyframes tnIbPip {
+		from {
+			opacity: 0;
+			transform: scale(0.4);
+		}
 	}
-	&[hidden] {
+	#tabbar .tn-ib-badge {
+		flex: none;
+		margin-left: 2px;
+	}
+	/* rail's column draws the badge as a labeled row (layouts.css .tb-row):
+   the count follows the label instead of riding the bell */
+	html.lay-rail.tabs-h #tabbar .tn-ib-pip {
+		position: static;
+	}
+	/* the vertical tab column's foot keeps a second badge, which only studio
+   shows, in place of the bar's (studio.css) */
+	#sidebar .tn-ib-foot {
 		display: none;
 	}
-}
-@keyframes tnIbPip {
-	from {
-		opacity: 0;
-		transform: scale(0.4);
-	}
-}
-#tabbar .tn-ib-badge {
-	flex: none;
-	margin-left: 2px;
-}
-/* rail's column draws the badge as a labeled row (layouts.css .tb-row):
-   the count follows the label instead of riding the bell */
-html.lay-rail.tabs-h #tabbar .tn-ib-pip {
-	position: static;
-}
-/* the vertical tab column's foot keeps a second badge, which only studio
-   shows, in place of the bar's (studio.css) */
-#sidebar .tn-ib-foot {
-	display: none;
-}
 }
 
 /* ---------- column: one blurred sheet from under the bar to the window's
@@ -111,915 +111,910 @@ html.lay-rail.tabs-h #tabbar .tn-ib-pip {
    motion::leave: .closing for --leave); it never fades, its blur being its
    platters' backdrop. */
 @scope (.tn-ib) {
-:scope {
-	container-type: inline-size;
-	container-name: inbox;
-	position: fixed;
-	top: calc(var(--tn-bar, 38px) / var(--tn-zoom, 1) + 8px);
-	right: 8px;
-	bottom: 8px;
-	width: calc(var(--plat-w) + 24px);
-	max-width: calc(100vw / var(--tn-zoom, 1) - 16px);
-	display: flex;
-	flex-direction: column;
-	overflow: hidden;
-	border-radius: 22px;
-	background-color: rgb(from var(--bg-6) r g b/30%);
-	backdrop-filter: blur(20px);
-	box-shadow: 0 8px 24px -8px light-dark(rgb(0 0 0/10%), rgb(0 0 0/50%));
-	-stencil-rim: none;
-	zoom: var(--tn-zoom, 1);
-	&:not(.closing) {
-		animation: tnIbOpen 560ms spring(420ms, 0.12) backwards;
+	:scope {
+		container-type: inline-size;
+		container-name: inbox;
+		position: fixed;
+		top: calc(var(--tn-bar, 38px) / var(--tn-zoom, 1) + 8px);
+		right: 8px;
+		bottom: 8px;
+		width: calc(var(--plat-w) + 24px);
+		max-width: calc(100vw / var(--tn-zoom, 1) - 16px);
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+		border-radius: 22px;
+		background-color: rgb(from var(--bg-6) r g b/30%);
+		backdrop-filter: blur(20px);
+		box-shadow: 0 8px 24px -8px light-dark(rgb(0 0 0/10%), rgb(0 0 0/50%));
+		-stencil-rim: none;
+		zoom: var(--tn-zoom, 1);
+		&:not(.closing) {
+			animation: tnIbOpen 560ms spring(420ms, 0.12) backwards;
+		}
+		&.kit-popover.closing {
+			animation: tnIbClose var(--leave) var(--ease) both;
+		}
 	}
-	&.kit-popover.closing {
-		animation: tnIbClose var(--leave) var(--ease) both;
+	/* past the edge by the sheet's shadow, so none of it shows at either end */
+	@keyframes tnIbOpen {
+		from {
+			translate: calc(100% + 40px) 0;
+		}
 	}
-}
-/* past the edge by the sheet's shadow, so none of it shows at either end */
-@keyframes tnIbOpen {
-	from {
-		translate: calc(100% + 40px) 0;
+	@keyframes tnIbClose {
+		to {
+			translate: calc(100% + 40px) 0;
+		}
 	}
-}
-@keyframes tnIbClose {
-	to {
-		translate: calc(100% + 40px) 0;
-	}
-}
-/* the dock layout stands the sheet on the dock as one ink body, rising out
+	/* the dock layout stands the sheet on the dock as one ink body, rising out
    of the bell (inbox.rs place, dock.css), its sections rising with it */
-html.lay-dock .tn-ib {
-	--ib-lag: 0 6px;
-}
-
-.tn-ib-list {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	overflow: auto;
-	scrollbar-width: none;
-	display: flex;
-	flex-direction: column;
-	padding: 10px 12px 12px;
-	outline: none;
-	/* the selected row is the focus indicator */
-	&:focus,
-	&:focus-visible {
-		outline: none;
-		box-shadow: none;
+	html.lay-dock .tn-ib {
+		--ib-lag: 0 6px;
 	}
-}
 
-/* ---------- sections: a title row standing on the sheet (its note or its
+	.tn-ib-list {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		overflow: auto;
+		scrollbar-width: none;
+		display: flex;
+		flex-direction: column;
+		padding: 10px 12px 12px;
+		outline: none;
+		/* the selected row is the focus indicator */
+		&:focus,
+		&:focus-visible {
+			outline: none;
+			box-shadow: none;
+		}
+	}
+
+	/* ---------- sections: a title row standing on the sheet (its note or its
    round button right), then the rows. Each sets off 30ms after the one
    above it as the column comes in, on the same spring. */
-.tn-ib-sec,
-.tn-ib-none {
-	flex: none;
-	animation: tnIbSec 560ms spring(420ms, 0.12) backwards;
-	animation-delay: calc(var(--i, 0) * 30ms);
-	&[hidden] {
-		display: none;
-	}
-}
-.tn-ib-sec {
-	padding-bottom: 16px;
-	&.working {
-		--i: 1;
-	}
-	&.history {
-		--i: 2;
-	}
-	&.schedule {
-		--i: 3;
-		margin-top: auto;
-		padding-bottom: 0;
-	}
-}
-.tn-ib-none {
-	--i: 1;
-}
-@keyframes tnIbSec {
-	from {
-		translate: var(--ib-lag);
-	}
-}
-/* one row centered on the title's capitals */
-.tn-ib-sh {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 32px;
-	padding: 0 2px 0 6px;
-	.tn-ib-st {
-		flex: 0 1 auto;
-		min-width: 0;
-		font-size: 15px;
-		font-weight: 600;
-		letter-spacing: -0.01em;
-		color: var(--t1);
-		text-box: trim-both cap alphabetic;
-	}
-	.tn-ib-sn {
+	.tn-ib-sec,
+	.tn-ib-none {
 		flex: none;
-		margin-left: auto;
-		font-size: 11px;
-		color: var(--t1);
-		text-box: trim-both cap alphabetic;
-	}
-	/* Show less, after the note while the working rows show unfolded
-	   (inbox.rs); it fades in a beat after the rows set off */
-	.tn-ib-less {
-		margin-left: 0;
-		animation: tnIbHead 0.24s var(--out) 0.12s backwards;
+		animation: tnIbSec 560ms spring(420ms, 0.12) backwards;
+		animation-delay: calc(var(--i, 0) * 30ms);
 		&[hidden] {
 			display: none;
 		}
 	}
-}
-/* the pills and round buttons standing on the sheet, each its own small
-   platter: Show less, clear the history, clear a group, Notification
-   settings, close. A press tints at once and dips; both let go slowly. */
-.tn-ib-clr,
-.tn-ib-gx,
-.tn-ib-close,
-.tn-ib-less,
-.tn-ib-set {
-	flex: none;
-	height: 24px;
-	border-radius: 12px;
-	background-color: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	box-shadow: var(--plat-shadow-pill);
-	color: var(--t1);
-	font-size: 12px;
-	font-weight: 500;
-	transition:
-		background-color 0.15s var(--ease),
-		scale 0.3s var(--out);
-	&:hover {
-		background-color: var(--fill-2);
-		transition:
-			background-color 0s,
-			scale 0.3s var(--out);
-	}
-	&:active {
-		background-color: var(--fill-3);
-		scale: 0.97;
-		transition: scale 0.1s var(--out);
-	}
-}
-.tn-ib-clr,
-.tn-ib-gx,
-.tn-ib-close {
-	width: 24px;
-	display: grid;
-	place-items: center;
-	color: var(--t2);
-	.ico {
-		width: 12px;
-		height: 12px;
-	}
-}
-/* their labels are the buttons' own text nodes: a flex line on a 1em line
-   box puts the cap height on the pill's middle */
-.tn-ib-less,
-.tn-ib-set {
-	padding: 0 10px;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	line-height: 1;
-}
-.tn-ib-clr,
-.tn-ib-less {
-	margin-left: auto;
-}
-.tn-ib-needs:empty {
-	display: none;
-}
-
-/* ---------- Working: one small platter per pane, a progress bar under what
-   it says it does; two or more fold into a stack (below) until unfolded */
-.tn-ib-work {
-	position: relative;
-	isolation: isolate;
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	perspective: 900px;
-	/* a row's face comes back as it unfolds */
-	> .tn-ib-wr > * {
-		transition: opacity 220ms var(--ease);
-	}
-}
-.tn-ib-wr {
-	position: relative;
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	padding: 12px 14px;
-	border-radius: var(--plat-r);
-	background-color: var(--pop-fill);
-	backdrop-filter: glass(frosted, var(--glass-tint));
-	box-shadow: var(--plat-shadow);
-	color: var(--t1);
-	/* it stands, leans and travels on its bottom edge, as a card does */
-	transform-origin: 50% 100%;
-	/* its depth cross-fades; a press tints at once (a row is wider than
-	   anything that dips) and lets go slowly, as the selection does */
-	transition:
-		opacity 220ms var(--ease),
-		background-image 0.3s var(--out);
-	&:active {
-		background-image: linear-gradient(var(--fill-2), var(--fill-2));
-		transition:
-			opacity 220ms var(--ease),
-			background-image 0s;
-	}
-	@media (prefers-contrast: more) {
-		background-color: var(--bg-6);
-		backdrop-filter: none;
-		box-shadow:
-			0 0 0 1px var(--t2),
-			var(--plat-shadow);
-	}
-}
-.tn-ib-wic {
-	position: relative;
-	flex: none;
-	width: 22px;
-	height: 22px;
-	.tn-dk {
-		--dk: 26px;
-		position: absolute;
-		left: -2px;
-		top: -2px;
-	}
-}
-.tn-ib-wtx {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-}
-.tn-ib-wl {
-	display: flex;
-	align-items: baseline;
-	gap: 6px;
-	min-width: 0;
-	font-size: 13px;
-}
-/* one line each, cut at the sides only: the descenders hang under the
-   line. The name takes the line unless a step stands beside it. */
-.tn-ib-wn {
-	flex: 0 1 auto;
-	min-width: 0;
-	overflow-x: clip;
-	overflow-y: visible;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-weight: 600;
-	color: var(--t1);
-}
-.tn-ib-wl:has(> .tn-ib-ws) > .tn-ib-wn {
-	flex: none;
-	max-width: 45%;
-}
-.tn-ib-ws {
-	flex: 1;
-	min-width: 0;
-	overflow-x: clip;
-	overflow-y: visible;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	color: var(--t2);
-}
-.tn-ib-wp {
-	flex: none;
-	margin-left: auto;
-	font-size: 11px;
-	color: var(--t2);
-	font-variant-numeric: tabular-nums;
-	&:empty {
-		display: none;
-	}
-}
-.tn-ib-bar {
-	position: relative;
-	height: 4px;
-	border-radius: 2px;
-	overflow: hidden;
-	background: var(--fill-2);
-}
-/* the fill spans the track and shows up to --v (0 to 1, inbox.rs) through a
-   clip, so a new value eases in on a smooth spring without laying the row
-   out. Indeterminate, a soft light crosses the track every 2.4s instead,
-   standing still while the window is inactive. */
-.tn-ib-fill {
-	position: absolute;
-	inset: 0;
-	border-radius: 2px;
-	background-color: var(--accent);
-	clip-path: inset(0 calc((1 - var(--v, 0)) * 100%) 0 0 round 2px);
-	transition: clip-path 500ms spring(500ms, 0);
-	.tn-ib-wr.ind & {
-		clip-path: none;
-		transition: none;
-		background-color: transparent;
-		background-image: linear-gradient(
-			90deg,
-			transparent,
-			var(--accent) 50%,
-			transparent
-		);
-		background-repeat: no-repeat;
-		background-size: 42% 100%;
-		animation: tnIbRun 2.4s linear infinite;
-	}
-	html.inactive .tn-ib-wr.ind & {
-		animation-play-state: paused;
-	}
-	/* no travel: the light stands in the middle and breathes */
-	@media (prefers-reduced-motion: reduce) {
-		.tn-ib-wr.ind & {
-			background-position: 50% 0;
-			animation: tnIbPulse 1.2s var(--ease) infinite alternate;
+	.tn-ib-sec {
+		padding-bottom: 16px;
+		&.working {
+			--i: 1;
+		}
+		&.history {
+			--i: 2;
+		}
+		&.schedule {
+			--i: 3;
+			margin-top: auto;
+			padding-bottom: 0;
 		}
 	}
-}
-/* a 42% light from just off the track's left end to just off its right */
-@keyframes tnIbRun {
-	from {
-		background-position: -73% 0;
+	.tn-ib-none {
+		--i: 1;
 	}
-	to {
-		background-position: 173% 0;
-	}
-}
-@keyframes tnIbPulse {
-	from {
-		opacity: 0.35;
-	}
-}
-
-/* ---------- cards: the platter the needs-you cards are, showing what their
-   banner showed (the app icon wearing the alert's badge, banners.css
-   .tn-bn-ic); × overhangs the top-left corner while the pointer or the
-   selection is on the card */
-.tn-ib-chats,
-.tn-ib-hist {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-}
-.tn-ib-chats:not(:empty) {
-	margin-bottom: 8px;
-}
-.tn-ib-card {
-	position: relative;
-	display: flex;
-	align-items: flex-start;
-	gap: 12px;
-	box-sizing: border-box;
-	padding: 13px 14px;
-	border-radius: var(--plat-r);
-	background-color: var(--pop-fill);
-	backdrop-filter: glass(frosted, var(--glass-tint));
-	box-shadow: var(--plat-shadow);
-	color: var(--t1);
-	/* it stands, leans and travels on its bottom edge: the edge a folded
-	   stack shows of it (inbox.rs glide) */
-	transform-origin: 50% 100%;
-	/* its depth cross-fades; a press and the selection let go slowly */
-	transition:
-		opacity 220ms var(--ease),
-		background-image 0.3s var(--out);
-	/* a press tints at once: a card is wider than anything that dips */
-	&:active {
-		background-image: linear-gradient(var(--fill-2), var(--fill-2));
-		transition:
-			opacity 220ms var(--ease),
-			background-image 0s;
-	}
-	@media (prefers-contrast: more) {
-		background-color: var(--bg-6);
-		backdrop-filter: none;
-		box-shadow:
-			0 0 0 1px var(--t2),
-			var(--plat-shadow);
-	}
-}
-/* the selection, while the keys move it (the pointer's hover is its own
-   feedback): the needs-you cards' shade (needs.css), shading at once and
-   letting go slowly */
-.tn-ib-list.kb :is(.tn-ib-card, .tn-ib-wr)[aria-selected='true'] {
-	background-image: linear-gradient(var(--fill-2), var(--fill-2));
-	transition:
-		opacity 220ms var(--ease),
-		background-image 0s;
-}
-/* a row on its way out (inbox.rs depart): lifted out of the flow where it
-   stood, so the rows after it close the gap while it goes */
-.tn-ib-list > .gone {
-	position: absolute;
-	z-index: 0;
-	margin: 0;
-	pointer-events: none;
-	--ib-slide: 0px;
-	--ib-duration: 160ms;
-	&.swept {
-		--ib-slide: 44px;
-		--ib-duration: 220ms;
-	}
-	&.tn-ib-leave,
-	.tn-ib-leave {
-		animation: tnIbLeave var(--ib-duration) var(--ease) var(--ib-delay, 0ms) both;
-	}
-}
-@keyframes tnIbLeave {
-	from {
-		translate: 0 0;
-		opacity: var(--ib-alpha, 1);
-	}
-	to {
-		translate: var(--ib-slide) 0;
-		opacity: 0;
-	}
-}
-/* the icon's slot is a flex box, so the icon in it keeps its size and the
-   text starts after it */
-.tn-ib-icw {
-	position: relative;
-	flex: none;
-	display: flex;
-	margin-top: 2px;
-}
-/* a folded stack's count stands where the alert's badge was */
-.tn-ib-cnt {
-	position: absolute;
-	right: -4px;
-	bottom: -4px;
-	z-index: 3;
-	min-width: 16px;
-	height: 16px;
-	box-sizing: border-box;
-	padding: 0 4px;
-	border-radius: 8px;
-	align-content: center;
-	text-align: center;
-	font: 700 10px var(--sans);
-	font-variant-numeric: tabular-nums;
-	color: var(--bg-6);
-	background: var(--t2);
-	&[hidden] {
-		display: none;
-	}
-}
-.tn-ib-card.counted .tn-bn-k {
-	display: none;
-}
-.tn-ib-tx {
-	flex: 1;
-	min-width: 0;
-}
-.tn-ib-hd {
-	display: flex;
-	align-items: baseline;
-	gap: 6px;
-	min-width: 0;
-	line-height: 17px;
-}
-/* one line each, cut at the sides only: the descenders hang under the
-   line */
-.tn-ib-t {
-	flex: 0 1 auto;
-	min-width: 0;
-	overflow-x: clip;
-	overflow-y: visible;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 13px;
-	font-weight: 600;
-	letter-spacing: -0.01em;
-	color: var(--t1);
-}
-.tn-ib-s {
-	flex: none;
-	max-width: 40%;
-	overflow-x: clip;
-	overflow-y: visible;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 12px;
-	color: var(--t2);
-	&:empty {
-		display: none;
-	}
-}
-.tn-ib-meta {
-	flex: none;
-	margin-left: auto;
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	font: 11px var(--sans);
-	color: var(--t2);
-	font-variant-numeric: tabular-nums;
-}
-.tn-ib-pk {
-	display: inline-flex;
-	align-items: center;
-	gap: 3px;
-	padding: 1px 6px 1px 4px;
-	border-radius: 4px;
-	background: var(--fill-2);
-	color: var(--t2);
-	font: 500 10px var(--sans);
-	.ico {
-		width: 10px;
-		height: 10px;
-	}
-}
-.tn-ib-b {
-	display: -webkit-box;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	overflow: hidden;
-	overflow-wrap: anywhere;
-	font-size: 13px;
-	line-height: 17px;
-	color: var(--t2);
-	/* a machine line in parts (inbox.rs machine_line) keeps to one line:
-	   its longest part (the command, a path) gives way, the facts beside
-	   it (`exit 1`, `1m 24s`) stay whole; cut at the sides only */
-	&:has(> span) {
-		display: flex;
-		overflow-x: clip;
-		overflow-y: visible;
-		white-space: pre;
-		> span {
-			flex: none;
-		}
-		> .give {
-			flex: 0 1 auto;
-			min-width: 0;
-			overflow-x: clip;
-			overflow-y: visible;
-			text-overflow: ellipsis;
+	@keyframes tnIbSec {
+		from {
+			translate: var(--ib-lag);
 		}
 	}
-}
-/* × materializes as the hand or the selection arrives, a round platter of
-   its own, and eases away after it */
-.tn-ib-x {
-	position: absolute;
-	left: -6px;
-	top: -6px;
-	z-index: 4;
-	width: 22px;
-	height: 22px;
-	display: grid;
-	place-items: center;
-	border-radius: 50%;
-	background-color: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	box-shadow: var(--plat-shadow-pill);
-	color: var(--t2);
-	opacity: 0;
-	scale: 0.9;
-	pointer-events: none;
-	transition:
-		opacity 0.14s var(--ease),
-		scale 0.14s var(--ease),
-		background-color 0.15s var(--ease),
-		color 0.15s var(--ease);
-	.ico {
-		width: 11px;
-		height: 11px;
-	}
-	.tn-ib-card:hover &,
-	.tn-ib-list.kb .tn-ib-card[aria-selected='true'] & {
-		opacity: 1;
-		scale: 1;
-		pointer-events: auto;
-		transition:
-			opacity 0.14s var(--out),
-			scale 0.14s var(--out),
-			background-color 0.15s var(--ease),
-			color 0.15s var(--ease);
-	}
-	.tn-ib-card &:hover {
-		color: var(--t1);
-		background-color: var(--fill-2);
-		transition:
-			opacity 0.14s var(--out),
-			scale 0.3s var(--out),
-			background-color 0s,
-			color 0s;
-	}
-	.tn-ib-card &:active {
-		background-color: var(--fill-3);
-		scale: 0.97;
-		transition: scale 0.1s var(--out);
-	}
-}
-
-/* ---------- the chatty tab's prompt: Keep or Mute this tab, side by side
-   under a hairline; its buttons take the presses, not the card */
-.tn-ib-chat:active {
-	background-image: none;
-}
-.tn-ib-acts {
-	display: flex;
-	gap: 8px;
-	margin-top: 10px;
-}
-.tn-ib-act {
-	flex: 1;
-	height: 24px;
-	border-radius: 12px;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	line-height: 1;
-	font-size: 12px;
-	font-weight: 500;
-	color: var(--t1);
-	background-color: var(--fill-2);
-	transition:
-		background-color 0.15s var(--ease),
-		scale 0.3s var(--out);
-	&:hover {
-		background-color: var(--fill-3);
-		transition:
-			background-color 0s,
-			scale 0.3s var(--out);
-	}
-	&:active {
-		scale: 0.97;
-		transition: scale 0.1s var(--out);
-	}
-}
-
-/* ---------- history stacks, folded as the working rows (below): unfolded, a
-   header (title, Show less, ×) over every card */
-.tn-ib-grp {
-	position: relative;
-	/* one row centered on the title's capitals. Unfolding, its parts fade
-	   in a beat after the cards set off; folding, it leaves the flow at
-	   once and fades where it stood (kit motion::leave) */
-	.tn-ib-gh {
-		--leave: 120ms;
+	/* one row centered on the title's capitals */
+	.tn-ib-sh {
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		padding: 0 2px 8px 6px;
-		&[hidden] {
-			display: none;
+		height: 32px;
+		padding: 0 2px 0 6px;
+		.tn-ib-st {
+			flex: 0 1 auto;
+			min-width: 0;
+			font-size: 15px;
+			font-weight: 600;
+			letter-spacing: -0.01em;
+			color: var(--t1);
+			text-box: trim-both cap alphabetic;
 		}
-		&:not(.closing) > * {
+		.tn-ib-sn {
+			flex: none;
+			margin-left: auto;
+			font-size: 11px;
+			color: var(--t1);
+			text-box: trim-both cap alphabetic;
+		}
+		/* Show less, after the note while the working rows show unfolded
+	   (inbox.rs); it fades in a beat after the rows set off */
+		.tn-ib-less {
+			margin-left: 0;
 			animation: tnIbHead 0.24s var(--out) 0.12s backwards;
-		}
-		&.closing {
-			position: absolute;
-			top: 0;
-			left: 0;
-			right: 0;
-			pointer-events: none;
+			&[hidden] {
+				display: none;
+			}
 		}
 	}
-	.tn-ib-cards {
+	/* the pills and round buttons standing on the sheet, each its own small
+   platter: Show less, clear the history, clear a group, Notification
+   settings, close. A press tints at once and dips; both let go slowly. */
+	.tn-ib-clr,
+	.tn-ib-gx,
+	.tn-ib-close,
+	.tn-ib-less,
+	.tn-ib-set {
+		flex: none;
+		height: 24px;
+		border-radius: 12px;
+		background-color: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--plat-shadow-pill);
+		color: var(--t1);
+		font-size: 12px;
+		font-weight: 500;
+		transition:
+			background-color 0.15s var(--ease),
+			scale 0.3s var(--out);
+		&:hover {
+			background-color: var(--fill-2);
+			transition:
+				background-color 0s,
+				scale 0.3s var(--out);
+		}
+		&:active {
+			background-color: var(--fill-3);
+			scale: 0.97;
+			transition: scale 0.1s var(--out);
+		}
+	}
+	.tn-ib-clr,
+	.tn-ib-gx,
+	.tn-ib-close {
+		width: 24px;
+		display: grid;
+		place-items: center;
+		color: var(--t2);
+		.ico {
+			width: 12px;
+			height: 12px;
+		}
+	}
+	/* their labels are the buttons' own text nodes: a flex line on a 1em line
+   box puts the cap height on the pill's middle */
+	.tn-ib-less,
+	.tn-ib-set {
+		padding: 0 10px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		line-height: 1;
+	}
+	.tn-ib-clr,
+	.tn-ib-less {
+		margin-left: auto;
+	}
+	.tn-ib-needs:empty {
+		display: none;
+	}
+
+	/* ---------- Working: one small platter per pane, a progress bar under what
+   it says it does; two or more fold into a stack (below) until unfolded */
+	.tn-ib-work {
 		position: relative;
 		isolation: isolate;
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
 		perspective: 900px;
+		/* a row's face comes back as it unfolds */
+		> .tn-ib-wr > * {
+			transition: opacity 220ms var(--ease);
+		}
 	}
-	/* a card's face comes back as it unfolds */
-	.tn-ib-card > :not(.tn-ib-x) {
-		transition: opacity 220ms var(--ease);
+	.tn-ib-wr {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 12px 14px;
+		border-radius: var(--plat-r);
+		background-color: var(--pop-fill);
+		backdrop-filter: glass(frosted, var(--glass-tint));
+		box-shadow: var(--plat-shadow);
+		color: var(--t1);
+		/* it stands, leans and travels on its bottom edge, as a card does */
+		transform-origin: 50% 100%;
+		/* its depth cross-fades; a press tints at once (a row is wider than
+	   anything that dips) and lets go slowly, as the selection does */
+		transition:
+			opacity 220ms var(--ease),
+			background-image 0.3s var(--out);
+		&:active {
+			background-image: linear-gradient(var(--fill-2), var(--fill-2));
+			transition:
+				opacity 220ms var(--ease),
+				background-image 0s;
+		}
+		@media (prefers-contrast: more) {
+			background-color: var(--bg-6);
+			backdrop-filter: none;
+			box-shadow:
+				0 0 0 1px var(--t2),
+				var(--plat-shadow);
+		}
 	}
-}
-/* ---------- a folded stack (a history group's cards, the working rows), as
+	.tn-ib-wic {
+		position: relative;
+		flex: none;
+		width: 22px;
+		height: 22px;
+		.tn-dk {
+			--dk: 26px;
+			position: absolute;
+			left: -2px;
+			top: -2px;
+		}
+	}
+	.tn-ib-wtx {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.tn-ib-wl {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+		min-width: 0;
+		font-size: 13px;
+	}
+	/* one line each, cut at the sides only: the descenders hang under the
+   line. The name takes the line unless a step stands beside it. */
+	.tn-ib-wn {
+		flex: 0 1 auto;
+		min-width: 0;
+		overflow-x: clip;
+		overflow-y: visible;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-weight: 600;
+		color: var(--t1);
+	}
+	.tn-ib-wl:has(> .tn-ib-ws) > .tn-ib-wn {
+		flex: none;
+		max-width: 45%;
+	}
+	.tn-ib-ws {
+		flex: 1;
+		min-width: 0;
+		overflow-x: clip;
+		overflow-y: visible;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--t2);
+	}
+	.tn-ib-wp {
+		flex: none;
+		margin-left: auto;
+		font-size: 11px;
+		color: var(--t2);
+		font-variant-numeric: tabular-nums;
+		&:empty {
+			display: none;
+		}
+	}
+	.tn-ib-bar {
+		position: relative;
+		height: 4px;
+		border-radius: 2px;
+		overflow: hidden;
+		background: var(--fill-2);
+	}
+	/* the fill spans the track and shows up to --v (0 to 1, inbox.rs) through a
+   clip, so a new value eases in on a smooth spring without laying the row
+   out. Indeterminate, a soft light crosses the track every 2.4s instead,
+   standing still while the window is inactive. */
+	.tn-ib-fill {
+		position: absolute;
+		inset: 0;
+		border-radius: 2px;
+		background-color: var(--accent);
+		clip-path: inset(0 calc((1 - var(--v, 0)) * 100%) 0 0 round 2px);
+		transition: clip-path 500ms spring(500ms, 0);
+		.tn-ib-wr.ind & {
+			clip-path: none;
+			transition: none;
+			background-color: transparent;
+			background-image: linear-gradient(90deg, transparent, var(--accent) 50%, transparent);
+			background-repeat: no-repeat;
+			background-size: 42% 100%;
+			animation: tnIbRun 2.4s linear infinite;
+		}
+		html.inactive .tn-ib-wr.ind & {
+			animation-play-state: paused;
+		}
+		/* no travel: the light stands in the middle and breathes */
+		@media (prefers-reduced-motion: reduce) {
+			.tn-ib-wr.ind & {
+				background-position: 50% 0;
+				animation: tnIbPulse 1.2s var(--ease) infinite alternate;
+			}
+		}
+	}
+	/* a 42% light from just off the track's left end to just off its right */
+	@keyframes tnIbRun {
+		from {
+			background-position: -73% 0;
+		}
+		to {
+			background-position: 173% 0;
+		}
+	}
+	@keyframes tnIbPulse {
+		from {
+			opacity: 0.35;
+		}
+	}
+
+	/* ---------- cards: the platter the needs-you cards are, showing what their
+   banner showed (the app icon wearing the alert's badge, banners.css
+   .tn-bn-ic); × overhangs the top-left corner while the pointer or the
+   selection is on the card */
+	.tn-ib-chats,
+	.tn-ib-hist {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.tn-ib-chats:not(:empty) {
+		margin-bottom: 8px;
+	}
+	.tn-ib-card {
+		position: relative;
+		display: flex;
+		align-items: flex-start;
+		gap: 12px;
+		box-sizing: border-box;
+		padding: 13px 14px;
+		border-radius: var(--plat-r);
+		background-color: var(--pop-fill);
+		backdrop-filter: glass(frosted, var(--glass-tint));
+		box-shadow: var(--plat-shadow);
+		color: var(--t1);
+		/* it stands, leans and travels on its bottom edge: the edge a folded
+	   stack shows of it (inbox.rs glide) */
+		transform-origin: 50% 100%;
+		/* its depth cross-fades; a press and the selection let go slowly */
+		transition:
+			opacity 220ms var(--ease),
+			background-image 0.3s var(--out);
+		/* a press tints at once: a card is wider than anything that dips */
+		&:active {
+			background-image: linear-gradient(var(--fill-2), var(--fill-2));
+			transition:
+				opacity 220ms var(--ease),
+				background-image 0s;
+		}
+		@media (prefers-contrast: more) {
+			background-color: var(--bg-6);
+			backdrop-filter: none;
+			box-shadow:
+				0 0 0 1px var(--t2),
+				var(--plat-shadow);
+		}
+	}
+	/* the selection, while the keys move it (the pointer's hover is its own
+   feedback): the needs-you cards' shade (needs.css), shading at once and
+   letting go slowly */
+	.tn-ib-list.kb :is(.tn-ib-card, .tn-ib-wr)[aria-selected='true'] {
+		background-image: linear-gradient(var(--fill-2), var(--fill-2));
+		transition:
+			opacity 220ms var(--ease),
+			background-image 0s;
+	}
+	/* a row on its way out (inbox.rs depart): lifted out of the flow where it
+   stood, so the rows after it close the gap while it goes */
+	.tn-ib-list > .gone {
+		position: absolute;
+		z-index: 0;
+		margin: 0;
+		pointer-events: none;
+		--ib-slide: 0px;
+		--ib-duration: 160ms;
+		&.swept {
+			--ib-slide: 44px;
+			--ib-duration: 220ms;
+		}
+		&.tn-ib-leave,
+		.tn-ib-leave {
+			animation: tnIbLeave var(--ib-duration) var(--ease) var(--ib-delay, 0ms) both;
+		}
+	}
+	@keyframes tnIbLeave {
+		from {
+			translate: 0 0;
+			opacity: var(--ib-alpha, 1);
+		}
+		to {
+			translate: var(--ib-slide) 0;
+			opacity: 0;
+		}
+	}
+	/* the icon's slot is a flex box, so the icon in it keeps its size and the
+   text starts after it */
+	.tn-ib-icw {
+		position: relative;
+		flex: none;
+		display: flex;
+		margin-top: 2px;
+	}
+	/* a folded stack's count stands where the alert's badge was */
+	.tn-ib-cnt {
+		position: absolute;
+		right: -4px;
+		bottom: -4px;
+		z-index: 3;
+		min-width: 16px;
+		height: 16px;
+		box-sizing: border-box;
+		padding: 0 4px;
+		border-radius: 8px;
+		align-content: center;
+		text-align: center;
+		font: 700 10px var(--sans);
+		font-variant-numeric: tabular-nums;
+		color: var(--bg-6);
+		background: var(--t2);
+		&[hidden] {
+			display: none;
+		}
+	}
+	.tn-ib-card.counted .tn-bn-k {
+		display: none;
+	}
+	.tn-ib-tx {
+		flex: 1;
+		min-width: 0;
+	}
+	.tn-ib-hd {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+		min-width: 0;
+		line-height: 17px;
+	}
+	/* one line each, cut at the sides only: the descenders hang under the
+   line */
+	.tn-ib-t {
+		flex: 0 1 auto;
+		min-width: 0;
+		overflow-x: clip;
+		overflow-y: visible;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 13px;
+		font-weight: 600;
+		letter-spacing: -0.01em;
+		color: var(--t1);
+	}
+	.tn-ib-s {
+		flex: none;
+		max-width: 40%;
+		overflow-x: clip;
+		overflow-y: visible;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 12px;
+		color: var(--t2);
+		&:empty {
+			display: none;
+		}
+	}
+	.tn-ib-meta {
+		flex: none;
+		margin-left: auto;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font: 11px var(--sans);
+		color: var(--t2);
+		font-variant-numeric: tabular-nums;
+	}
+	.tn-ib-pk {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		padding: 1px 6px 1px 4px;
+		border-radius: 4px;
+		background: var(--fill-2);
+		color: var(--t2);
+		font: 500 10px var(--sans);
+		.ico {
+			width: 10px;
+			height: 10px;
+		}
+	}
+	.tn-ib-b {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+		font-size: 13px;
+		line-height: 17px;
+		color: var(--t2);
+		/* a machine line in parts (inbox.rs machine_line) keeps to one line:
+	   its longest part (the command, a path) gives way, the facts beside
+	   it (`exit 1`, `1m 24s`) stay whole; cut at the sides only */
+		&:has(> span) {
+			display: flex;
+			overflow-x: clip;
+			overflow-y: visible;
+			white-space: pre;
+			> span {
+				flex: none;
+			}
+			> .give {
+				flex: 0 1 auto;
+				min-width: 0;
+				overflow-x: clip;
+				overflow-y: visible;
+				text-overflow: ellipsis;
+			}
+		}
+	}
+	/* × materializes as the hand or the selection arrives, a round platter of
+   its own, and eases away after it */
+	.tn-ib-x {
+		position: absolute;
+		left: -6px;
+		top: -6px;
+		z-index: 4;
+		width: 22px;
+		height: 22px;
+		display: grid;
+		place-items: center;
+		border-radius: 50%;
+		background-color: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--plat-shadow-pill);
+		color: var(--t2);
+		opacity: 0;
+		scale: 0.9;
+		pointer-events: none;
+		transition:
+			opacity 0.14s var(--ease),
+			scale 0.14s var(--ease),
+			background-color 0.15s var(--ease),
+			color 0.15s var(--ease);
+		.ico {
+			width: 11px;
+			height: 11px;
+		}
+		.tn-ib-card:hover &,
+		.tn-ib-list.kb .tn-ib-card[aria-selected='true'] & {
+			opacity: 1;
+			scale: 1;
+			pointer-events: auto;
+			transition:
+				opacity 0.14s var(--out),
+				scale 0.14s var(--out),
+				background-color 0.15s var(--ease),
+				color 0.15s var(--ease);
+		}
+		.tn-ib-card &:hover {
+			color: var(--t1);
+			background-color: var(--fill-2);
+			transition:
+				opacity 0.14s var(--out),
+				scale 0.3s var(--out),
+				background-color 0s,
+				color 0s;
+		}
+		.tn-ib-card &:active {
+			background-color: var(--fill-3);
+			scale: 0.97;
+			transition: scale 0.1s var(--out);
+		}
+	}
+
+	/* ---------- the chatty tab's prompt: Keep or Mute this tab, side by side
+   under a hairline; its buttons take the presses, not the card */
+	.tn-ib-chat:active {
+		background-image: none;
+	}
+	.tn-ib-acts {
+		display: flex;
+		gap: 8px;
+		margin-top: 10px;
+	}
+	.tn-ib-act {
+		flex: 1;
+		height: 24px;
+		border-radius: 12px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		line-height: 1;
+		font-size: 12px;
+		font-weight: 500;
+		color: var(--t1);
+		background-color: var(--fill-2);
+		transition:
+			background-color 0.15s var(--ease),
+			scale 0.3s var(--out);
+		&:hover {
+			background-color: var(--fill-3);
+			transition:
+				background-color 0s,
+				scale 0.3s var(--out);
+		}
+		&:active {
+			scale: 0.97;
+			transition: scale 0.1s var(--out);
+		}
+	}
+
+	/* ---------- history stacks, folded as the working rows (below): unfolded, a
+   header (title, Show less, ×) over every card */
+	.tn-ib-grp {
+		position: relative;
+		/* one row centered on the title's capitals. Unfolding, its parts fade
+	   in a beat after the cards set off; folding, it leaves the flow at
+	   once and fades where it stood (kit motion::leave) */
+		.tn-ib-gh {
+			--leave: 120ms;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			padding: 0 2px 8px 6px;
+			&[hidden] {
+				display: none;
+			}
+			&:not(.closing) > * {
+				animation: tnIbHead 0.24s var(--out) 0.12s backwards;
+			}
+			&.closing {
+				position: absolute;
+				top: 0;
+				left: 0;
+				right: 0;
+				pointer-events: none;
+			}
+		}
+		.tn-ib-cards {
+			position: relative;
+			isolation: isolate;
+			display: flex;
+			flex-direction: column;
+			gap: 8px;
+			perspective: 900px;
+		}
+		/* a card's face comes back as it unfolds */
+		.tn-ib-card > :not(.tn-ib-x) {
+			transition: opacity 220ms var(--ease);
+		}
+	}
+	/* ---------- a folded stack (a history group's cards, the working rows), as
    the needs-you stacks (needs.css, the same numbers): the rows behind the
    front one take its box and show as its edges, the same platter each level
    8px lower, 5% narrower, dimmer and a hair tilted back, their faces out;
    past two edges they wait unseen under the second. inbox.rs carries the
    rows between folded and unfolded. */
-.tn-ib-grp.folded .tn-ib-cards,
-.tn-ib-work.folded {
-	gap: 0;
-	padding-bottom: calc(var(--edges, 0) * 8px);
-	> * {
-		z-index: 3;
-		&.e1,
-		&.e2,
-		&.far {
-			position: absolute;
-			left: 0;
-			right: 0;
-			top: 0;
-			bottom: calc(var(--edges, 0) * 8px);
-			> * {
+	.tn-ib-grp.folded .tn-ib-cards,
+	.tn-ib-work.folded {
+		gap: 0;
+		padding-bottom: calc(var(--edges, 0) * 8px);
+		> * {
+			z-index: 3;
+			&.e1,
+			&.e2,
+			&.far {
+				position: absolute;
+				left: 0;
+				right: 0;
+				top: 0;
+				bottom: calc(var(--edges, 0) * 8px);
+				> * {
+					opacity: 0;
+					pointer-events: none;
+				}
+			}
+			&.e1 {
+				z-index: 2;
+				opacity: 0.84;
+				transform: translateY(8px) scale(0.95) rotateX(2deg);
+			}
+			&.e2,
+			&.far {
+				z-index: 1;
+				opacity: 0.62;
+				transform: translateY(16px) scale(0.9025) rotateX(4deg);
+			}
+			&.far {
 				opacity: 0;
 				pointer-events: none;
 			}
 		}
-		&.e1 {
-			z-index: 2;
-			opacity: 0.84;
-			transform: translateY(8px) scale(0.95) rotateX(2deg);
-		}
-		&.e2,
-		&.far {
-			z-index: 1;
-			opacity: 0.62;
-			transform: translateY(16px) scale(0.9025) rotateX(4deg);
-		}
-		&.far {
+	}
+	@keyframes tnIbHead {
+		from {
 			opacity: 0;
-			pointer-events: none;
+			translate: 0 4px;
 		}
 	}
-}
-@keyframes tnIbHead {
-	from {
-		opacity: 0;
-		translate: 0 4px;
-	}
-}
-.tn-ib-gt {
-	flex: 0 1 auto;
-	min-width: 0;
-	overflow-x: clip;
-	overflow-y: visible;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 15px;
-	font-weight: 600;
-	color: var(--t1);
-	text-box: trim-both cap alphabetic;
-}
-.tn-ib-gs {
-	flex: none;
-	font-size: 12px;
-	color: var(--t1);
-	text-box: trim-both cap alphabetic;
-	&:empty {
-		display: none;
-	}
-}
-
-/* ---------- empty: nothing needs you, nothing works, no history: one
-   platter saying so */
-.tn-ib-empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 4px;
-	padding: 30px 24px 28px;
-	border-radius: var(--plat-r);
-	background-color: var(--pop-fill);
-	backdrop-filter: glass(frosted, var(--glass-tint));
-	box-shadow: var(--plat-shadow);
-	text-align: center;
-}
-.tn-ib-empty::part(icon) {
-	width: 42px;
-	height: 42px;
-	margin-bottom: 8px;
-	border-radius: 50%;
-	display: grid;
-	place-items: center;
-	color: var(--ok);
-	background: var(--fill-2);
-}
-.tn-ib-empty::part(title) {
-	font-size: 14px;
-	font-weight: 500;
-	color: var(--t1);
-}
-.tn-ib-empty::part(body) {
-	max-width: 280px;
-	font-size: 13px;
-	line-height: 1.45;
-	color: var(--t2);
-	text-wrap: balance;
-}
-
-/* ---------- Carly's agenda: one platter with a clock rail and times in
-   reading order. Its rows share the list's keyboard selection. */
-.tn-ib-agenda {
-	padding: 6px;
-	border-radius: var(--plat-r);
-	background-color: var(--pop-fill);
-	backdrop-filter: glass(frosted, var(--glass-tint));
-	box-shadow: var(--plat-shadow);
-	@media (prefers-contrast: more) {
-		background-color: var(--bg-6);
-		backdrop-filter: none;
-	}
-}
-.tn-ib-plan {
-	position: relative;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-height: 48px;
-	padding: 6px 10px;
-	border-radius: 12px;
-	transition: background-color 150ms var(--ease);
-	&:hover,
-	.tn-ib-list.kb &[aria-selected='true'] {
-		background-color: var(--fill-2);
-		transition: none;
-	}
-	&:active {
-		background-color: var(--fill-3);
-	}
-	/* Connect the clock centers, leaving a gap for each glyph. */
-	&:not(:first-child)::before,
-	&:not(:last-child)::after {
-		content: '';
-		position: absolute;
-		left: 19.5px;
-		width: 1px;
-		background-color: var(--fill-3);
-		pointer-events: none;
-	}
-	&::before {
-		top: 0;
-		bottom: calc(50% + 10px);
-	}
-	&::after {
-		top: calc(50% + 10px);
-		bottom: 0;
-	}
-	.tn-ib-t {
-		line-height: 18px;
-	}
-	.tn-ib-plan-note,
-	.tn-ib-plan-time {
-		color: var(--t2);
-		font-size: 12px;
-		line-height: 16px;
+	.tn-ib-gt {
+		flex: 0 1 auto;
+		min-width: 0;
 		overflow-x: clip;
 		overflow-y: visible;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+		font-size: 15px;
+		font-weight: 600;
+		color: var(--t1);
+		text-box: trim-both cap alphabetic;
 	}
-	.tn-ib-plan-time {
-		max-width: 40%;
-		font-variant-numeric: tabular-nums;
-	}
-	.tn-ib-tick,
-	.tn-ib-plan-chev {
+	.tn-ib-gs {
 		flex: none;
+		font-size: 12px;
+		color: var(--t1);
+		text-box: trim-both cap alphabetic;
+		&:empty {
+			display: none;
+		}
+	}
+
+	/* ---------- empty: nothing needs you, nothing works, no history: one
+   platter saying so */
+	.tn-ib-empty {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 4px;
+		padding: 30px 24px 28px;
+		border-radius: var(--plat-r);
+		background-color: var(--pop-fill);
+		backdrop-filter: glass(frosted, var(--glass-tint));
+		box-shadow: var(--plat-shadow);
+		text-align: center;
+	}
+	.tn-ib-empty::part(icon) {
+		width: 42px;
+		height: 42px;
+		margin-bottom: 8px;
+		border-radius: 50%;
 		display: grid;
 		place-items: center;
+		color: var(--ok);
+		background: var(--fill-2);
+	}
+	.tn-ib-empty::part(title) {
+		font-size: 14px;
+		font-weight: 500;
+		color: var(--t1);
+	}
+	.tn-ib-empty::part(body) {
+		max-width: 280px;
+		font-size: 13px;
+		line-height: 1.45;
 		color: var(--t2);
+		text-wrap: balance;
 	}
-	.tn-ib-tick {
-		width: 20px;
-		height: 20px;
-	}
-	.tn-ib-plan-chev .ico {
-		width: 12px;
-		height: 12px;
-	}
-	&.next .tn-ib-tick {
-		color: var(--accent-ink);
-	}
-	&.running .tn-ib-tick {
-		color: var(--live-ink);
-	}
-	&.failed .tn-ib-tick {
-		color: var(--bad);
-	}
-}
 
-/* ---------- footer: Notification settings and close, two pills centered
+	/* ---------- Carly's agenda: one platter with a clock rail and times in
+   reading order. Its rows share the list's keyboard selection. */
+	.tn-ib-agenda {
+		padding: 6px;
+		border-radius: var(--plat-r);
+		background-color: var(--pop-fill);
+		backdrop-filter: glass(frosted, var(--glass-tint));
+		box-shadow: var(--plat-shadow);
+		@media (prefers-contrast: more) {
+			background-color: var(--bg-6);
+			backdrop-filter: none;
+		}
+	}
+	.tn-ib-plan {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 48px;
+		padding: 6px 10px;
+		border-radius: 12px;
+		transition: background-color 150ms var(--ease);
+		&:hover,
+		.tn-ib-list.kb &[aria-selected='true'] {
+			background-color: var(--fill-2);
+			transition: none;
+		}
+		&:active {
+			background-color: var(--fill-3);
+		}
+		/* Connect the clock centers, leaving a gap for each glyph. */
+		&:not(:first-child)::before,
+		&:not(:last-child)::after {
+			content: '';
+			position: absolute;
+			left: 19.5px;
+			width: 1px;
+			background-color: var(--fill-3);
+			pointer-events: none;
+		}
+		&::before {
+			top: 0;
+			bottom: calc(50% + 10px);
+		}
+		&::after {
+			top: calc(50% + 10px);
+			bottom: 0;
+		}
+		.tn-ib-t {
+			line-height: 18px;
+		}
+		.tn-ib-plan-note,
+		.tn-ib-plan-time {
+			color: var(--t2);
+			font-size: 12px;
+			line-height: 16px;
+			overflow-x: clip;
+			overflow-y: visible;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		.tn-ib-plan-time {
+			max-width: 40%;
+			font-variant-numeric: tabular-nums;
+		}
+		.tn-ib-tick,
+		.tn-ib-plan-chev {
+			flex: none;
+			display: grid;
+			place-items: center;
+			color: var(--t2);
+		}
+		.tn-ib-tick {
+			width: 20px;
+			height: 20px;
+		}
+		.tn-ib-plan-chev .ico {
+			width: 12px;
+			height: 12px;
+		}
+		&.next .tn-ib-tick {
+			color: var(--accent-ink);
+		}
+		&.running .tn-ib-tick {
+			color: var(--live-ink);
+		}
+		&.failed .tn-ib-tick {
+			color: var(--bad);
+		}
+	}
+
+	/* ---------- footer: Notification settings and close, two pills centered
    under the platters at the column's foot */
-.tn-ib-ft {
-	flex: none;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 8px;
-	height: 44px;
-	padding: 0 12px;
-}
-@container inbox (width < 360px) {
-	.tn-ib-list {
-		padding: 8px 10px 10px;
+	.tn-ib-ft {
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		height: 44px;
+		padding: 0 12px;
 	}
-	.tn-ib-wr {
-		padding: 10px 12px;
-		gap: 10px;
+	@container inbox (width < 360px) {
+		.tn-ib-list {
+			padding: 8px 10px 10px;
+		}
+		.tn-ib-wr {
+			padding: 10px 12px;
+			gap: 10px;
+		}
 	}
-}
 }

@@ -1,435 +1,435 @@
 /* Application (dt-app), Accessibility (dt-ax) and Audits (dt-au) panels, and the JSON viewer (dt-json) */
 @scope (.dt) {
-:scope {
-	/* disclosure triangle shared by the trees in this sheet */
-	.dt-ax-row .dt-tw {
-		position: relative;
-		flex: none;
-		width: 12px;
-		height: var(--dt-row);
-		&.kids::before {
-			content: '';
-			position: absolute;
-			left: 3px;
-			top: 7px;
-			border-left: 4px solid var(--t3);
-			border-top: 3.5px solid transparent;
-			border-bottom: 3.5px solid transparent;
-			transition: transform 0.12s var(--ease);
-		}
-		&.kids.open::before {
-			transform: rotate(90deg);
-		}
-	}
-
-	/* Application */
-	.dt-app {
-		display: flex;
-		flex: 1 1 0;
-		min-height: 0;
-		.dt-app-nav {
-			display: flex;
-			flex: none;
-			flex-direction: column;
-			gap: 1px;
-			width: 180px;
-			padding: 6px;
-			background: var(--bg-5);
-			box-shadow: inset -1px 0 0 var(--l1);
-		}
-		.dt-app-row {
-			height: 24px;
-			padding: 0 8px;
-			border: 0;
-			border-radius: 6px;
-			background: transparent;
-			color: var(--t2);
-			font: 500 12px/16px var(--sans);
-			text-align: left;
-			&:hover {
-				background: var(--fill-2);
-				color: var(--t1);
-			}
-			&.on {
-				background: var(--dt-sel-bg);
-				color: var(--accent-ink);
-			}
-		}
-		.dt-app-main {
-			display: flex;
-			flex: 1 1 0;
-			flex-direction: column;
-			min-width: 0;
-		}
-		.dt-app-title {
-			padding-left: 4px;
-			color: var(--t1);
-			font-weight: 550;
-		}
-		.dt-app-body {
+	:scope {
+		/* disclosure triangle shared by the trees in this sheet */
+		.dt-ax-row .dt-tw {
 			position: relative;
-			flex: 1 1 0;
-			min-height: 0;
-		}
-		.dt-app-sec {
-			position: absolute;
-			inset: 0;
-			display: none;
-			flex-direction: column;
-			overflow: auto;
-			scrollbar-width: thin;
-			&.on {
-				display: flex;
-			}
-		}
-		.dt-app-web {
-			display: flex;
-			flex-direction: column;
-			flex: 1 1 auto;
-		}
-		.dt-app-wv {
-			display: flex;
-			flex-direction: column;
-			gap: 2px;
-			padding: 8px 10px;
-			box-shadow: inset 0 -1px 0 var(--l1);
-		}
-		.dt-app-wv-head {
-			display: flex;
-			align-items: center;
-			gap: 6px;
-		}
-		.dt-app-wv-title {
-			color: var(--t1);
-			font-weight: 550;
-		}
-		.dt-app-wv-url {
-			color: var(--dt-str);
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-		.dt-app-wv-meta {
-			display: flex;
-			gap: 10px;
-			color: var(--t3);
-			button {
-				padding: 0;
-				border: 0;
-				background: transparent;
-				font: inherit;
-			}
-		}
-		.dt-chip {
-			padding: 0 6px;
-			/* controls-lint: allow data chip */
-			border-radius: 999px;
-			background: var(--fill-2);
-			color: var(--t2);
-			font: 500 11px/16px var(--sans);
-		}
-	}
-
-	/* Accessibility panel */
-	.dt-ax {
-		display: flex;
-		flex: 1 1 0;
-		flex-direction: column;
-		min-height: 0;
-		.dt-ax-title {
-			padding-left: 4px;
-			font-weight: 550;
-		}
-		.dt-ax-count {
-			color: var(--t3);
-			font: 400 11px/16px var(--sans);
-			font-variant-numeric: tabular-nums;
-		}
-		.dt-ax-tree {
-			position: relative;
-			flex: 1 1 0;
-			min-height: 0;
-			overflow: auto;
-			scrollbar-width: thin;
-			outline: none;
-		}
-	}
-	.dt-ax-row {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		padding: 0 8px 0 4px;
-		height: var(--dt-row);
-		white-space: nowrap;
-		cursor: default;
-		&:hover {
-			background: var(--dt-hover);
-		}
-		&.sel {
-			background: var(--dt-sel-bg);
-		}
-	}
-	.dt-ax-row,
-	.dt-ax-pane {
-		.dt-ax-role {
 			flex: none;
-			color: var(--dt-tag);
-		}
-		.dt-ax-name {
-			min-width: 0;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			color: var(--dt-str);
-			&::before,
-			&::after {
-				content: '"';
-			}
-			&.none::before,
-			&.none::after {
-				content: none;
-			}
-		}
-		.dt-ax-states {
-			flex: none;
-			color: var(--t3);
-		}
-	}
-
-	/* Elements sidebar: Accessibility pane */
-	.dt-ax-pane {
-		display: flex;
-		flex: 1 1 0;
-		flex-direction: column;
-		overflow: auto;
-		scrollbar-width: thin;
-		.dt-ax-sec {
-			padding: 6px 0 8px;
-			box-shadow: inset 0 -1px 0 var(--l1);
-			h4 {
-				margin: 0;
-				padding: 2px 10px 4px;
-				color: var(--t2);
-				font: 550 12px/16px var(--sans);
-			}
-		}
-		.dt-ax-crumb {
-			display: flex;
-			align-items: center;
-			gap: 6px;
+			width: 12px;
 			height: var(--dt-row);
-			padding-right: 10px;
-			white-space: nowrap;
-			button {
-				padding: 0;
+			&.kids::before {
+				content: '';
+				position: absolute;
+				left: 3px;
+				top: 7px;
+				border-left: 4px solid var(--t3);
+				border-top: 3.5px solid transparent;
+				border-bottom: 3.5px solid transparent;
+				transition: transform 0.12s var(--ease);
+			}
+			&.kids.open::before {
+				transform: rotate(90deg);
+			}
+		}
+
+		/* Application */
+		.dt-app {
+			display: flex;
+			flex: 1 1 0;
+			min-height: 0;
+			.dt-app-nav {
+				display: flex;
+				flex: none;
+				flex-direction: column;
+				gap: 1px;
+				width: 180px;
+				padding: 6px;
+				background: var(--bg-5);
+				box-shadow: inset -1px 0 0 var(--l1);
+			}
+			.dt-app-row {
+				height: 24px;
+				padding: 0 8px;
 				border: 0;
+				border-radius: 6px;
 				background: transparent;
-				font: inherit;
-				color: var(--dt-tag);
+				color: var(--t2);
+				font: 500 12px/16px var(--sans);
+				text-align: left;
+				&:hover {
+					background: var(--fill-2);
+					color: var(--t1);
+				}
+				&.on {
+					background: var(--dt-sel-bg);
+					color: var(--accent-ink);
+				}
 			}
-			&.cur {
-				background: var(--dt-sel-bg);
-			}
-		}
-		.dt-ax-note {
-			padding: 4px 10px;
-			color: var(--t3);
-			line-height: 16px;
-		}
-		.dt-ax-props {
-			display: grid;
-			grid-template-columns: max-content 1fr;
-			column-gap: 12px;
-			margin: 0;
-			padding: 0 10px;
-			dt {
-				color: var(--t3);
-				line-height: var(--dt-row);
-			}
-			dd {
-				margin: 0;
+			.dt-app-main {
+				display: flex;
+				flex: 1 1 0;
+				flex-direction: column;
 				min-width: 0;
+			}
+			.dt-app-title {
+				padding-left: 4px;
+				color: var(--t1);
+				font-weight: 550;
+			}
+			.dt-app-body {
+				position: relative;
+				flex: 1 1 0;
+				min-height: 0;
+			}
+			.dt-app-sec {
+				position: absolute;
+				inset: 0;
+				display: none;
+				flex-direction: column;
+				overflow: auto;
+				scrollbar-width: thin;
+				&.on {
+					display: flex;
+				}
+			}
+			.dt-app-web {
+				display: flex;
+				flex-direction: column;
+				flex: 1 1 auto;
+			}
+			.dt-app-wv {
+				display: flex;
+				flex-direction: column;
+				gap: 2px;
+				padding: 8px 10px;
+				box-shadow: inset 0 -1px 0 var(--l1);
+			}
+			.dt-app-wv-head {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+			}
+			.dt-app-wv-title {
+				color: var(--t1);
+				font-weight: 550;
+			}
+			.dt-app-wv-url {
+				color: var(--dt-str);
 				overflow: hidden;
 				text-overflow: ellipsis;
 				white-space: nowrap;
-				&.dim {
-					color: var(--t4);
+			}
+			.dt-app-wv-meta {
+				display: flex;
+				gap: 10px;
+				color: var(--t3);
+				button {
+					padding: 0;
+					border: 0;
+					background: transparent;
+					font: inherit;
 				}
 			}
+			.dt-chip {
+				padding: 0 6px;
+				/* controls-lint: allow data chip */
+				border-radius: 999px;
+				background: var(--fill-2);
+				color: var(--t2);
+				font: 500 11px/16px var(--sans);
+			}
 		}
-	}
 
-	/* Audits */
-	.dt-au {
-		display: flex;
-		flex: 1 1 0;
-		flex-direction: column;
-		min-height: 0;
-		.dt-au-run {
-			display: inline-flex;
-			align-items: center;
-			gap: 6px;
-			height: 22px;
-			padding: 0 10px 0 8px;
-			border: 0;
-			border-radius: 6px;
-			background: var(--accent-fill);
-			color: white;
-			font: 500 12px/16px var(--sans);
-			.ico {
-				width: 12px;
-				height: 12px;
-			}
-			&:hover {
-				background: var(--accent-fill-hover);
-			}
-		}
-		.dt-au-status {
-			margin-left: 6px;
-			color: var(--t3);
-			font: 400 11px/16px var(--sans);
-			font-variant-numeric: tabular-nums;
-		}
-		.dt-au-body {
+		/* Accessibility panel */
+		.dt-ax {
 			display: flex;
 			flex: 1 1 0;
 			flex-direction: column;
 			min-height: 0;
+			.dt-ax-title {
+				padding-left: 4px;
+				font-weight: 550;
+			}
+			.dt-ax-count {
+				color: var(--t3);
+				font: 400 11px/16px var(--sans);
+				font-variant-numeric: tabular-nums;
+			}
+			.dt-ax-tree {
+				position: relative;
+				flex: 1 1 0;
+				min-height: 0;
+				overflow: auto;
+				scrollbar-width: thin;
+				outline: none;
+			}
+		}
+		.dt-ax-row {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			padding: 0 8px 0 4px;
+			height: var(--dt-row);
+			white-space: nowrap;
+			cursor: default;
+			&:hover {
+				background: var(--dt-hover);
+			}
+			&.sel {
+				background: var(--dt-sel-bg);
+			}
+		}
+		.dt-ax-row,
+		.dt-ax-pane {
+			.dt-ax-role {
+				flex: none;
+				color: var(--dt-tag);
+			}
+			.dt-ax-name {
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				color: var(--dt-str);
+				&::before,
+				&::after {
+					content: '"';
+				}
+				&.none::before,
+				&.none::after {
+					content: none;
+				}
+			}
+			.dt-ax-states {
+				flex: none;
+				color: var(--t3);
+			}
+		}
+
+		/* Elements sidebar: Accessibility pane */
+		.dt-ax-pane {
+			display: flex;
+			flex: 1 1 0;
+			flex-direction: column;
 			overflow: auto;
 			scrollbar-width: thin;
+			.dt-ax-sec {
+				padding: 6px 0 8px;
+				box-shadow: inset 0 -1px 0 var(--l1);
+				h4 {
+					margin: 0;
+					padding: 2px 10px 4px;
+					color: var(--t2);
+					font: 550 12px/16px var(--sans);
+				}
+			}
+			.dt-ax-crumb {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				height: var(--dt-row);
+				padding-right: 10px;
+				white-space: nowrap;
+				button {
+					padding: 0;
+					border: 0;
+					background: transparent;
+					font: inherit;
+					color: var(--dt-tag);
+				}
+				&.cur {
+					background: var(--dt-sel-bg);
+				}
+			}
+			.dt-ax-note {
+				padding: 4px 10px;
+				color: var(--t3);
+				line-height: 16px;
+			}
+			.dt-ax-props {
+				display: grid;
+				grid-template-columns: max-content 1fr;
+				column-gap: 12px;
+				margin: 0;
+				padding: 0 10px;
+				dt {
+					color: var(--t3);
+					line-height: var(--dt-row);
+				}
+				dd {
+					margin: 0;
+					min-width: 0;
+					overflow: hidden;
+					text-overflow: ellipsis;
+					white-space: nowrap;
+					&.dim {
+						color: var(--t4);
+					}
+				}
+			}
 		}
-		.dt-au-gauges {
+
+		/* Audits */
+		.dt-au {
 			display: flex;
-			flex: none;
-			justify-content: center;
-			gap: 40px;
-			padding: 20px 16px 16px;
-			box-shadow: inset 0 -1px 0 var(--l1);
-		}
-		.dt-au-gauge {
-			display: flex;
+			flex: 1 1 0;
 			flex-direction: column;
-			align-items: center;
-			gap: 8px;
-			--g: var(--bad);
-			&.ok {
-				--g: var(--warn);
+			min-height: 0;
+			.dt-au-run {
+				display: inline-flex;
+				align-items: center;
+				gap: 6px;
+				height: 22px;
+				padding: 0 10px 0 8px;
+				border: 0;
+				border-radius: 6px;
+				background: var(--accent-fill);
+				color: white;
+				font: 500 12px/16px var(--sans);
+				.ico {
+					width: 12px;
+					height: 12px;
+				}
+				&:hover {
+					background: var(--accent-fill-hover);
+				}
 			}
-			&.good {
-				--g: var(--ok);
+			.dt-au-status {
+				margin-left: 6px;
+				color: var(--t3);
+				font: 400 11px/16px var(--sans);
+				font-variant-numeric: tabular-nums;
 			}
-		}
-		.dt-au-score {
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			width: 56px;
-			height: 56px;
-			border: 4px solid var(--g);
-			border-radius: 999px;
-			background: rgb(from var(--g) r g b/10%);
-			box-sizing: border-box;
-			color: var(--g);
-			font: 550 18px/20px var(--sans);
-			font-variant-numeric: tabular-nums;
-		}
-		.dt-au-name {
-			color: var(--t2);
-			font: 500 12px/16px var(--sans);
-		}
-		.dt-au-cat {
-			flex: none;
-			padding: 10px 0 6px;
-			box-shadow: inset 0 -1px 0 var(--l1);
-		}
-		.dt-au-head {
-			display: flex;
-			align-items: baseline;
-			gap: 8px;
-			margin: 0;
-			padding: 0 12px 6px;
-			font: 550 13px/18px var(--sans);
-		}
-		.dt-au-dot,
-		.dt-au-mark {
-			flex: none;
-			align-self: center;
-			width: 8px;
-			height: 8px;
-			border-radius: 999px;
-			background: var(--bad);
-			&.ok {
-				background: var(--warn);
+			.dt-au-body {
+				display: flex;
+				flex: 1 1 0;
+				flex-direction: column;
+				min-height: 0;
+				overflow: auto;
+				scrollbar-width: thin;
 			}
-			&.good {
-				background: var(--ok);
+			.dt-au-gauges {
+				display: flex;
+				flex: none;
+				justify-content: center;
+				gap: 40px;
+				padding: 20px 16px 16px;
+				box-shadow: inset 0 -1px 0 var(--l1);
 			}
-		}
-		.dt-au-num {
-			color: var(--t2);
-			font: 500 12px/16px var(--sans);
-			font-variant-numeric: tabular-nums;
-		}
-		.dt-au-meta {
-			color: var(--t3);
-			font: 400 12px/16px var(--sans);
-		}
-		.dt-au-pass {
-			padding: 0 12px 4px 28px;
-			color: var(--t3);
-		}
-		.dt-au-issue {
-			padding: 4px 12px 6px 12px;
-		}
-		.dt-au-line {
-			display: flex;
-			align-items: center;
-			gap: 8px;
-			height: 20px;
-		}
-		.dt-au-text {
-			color: var(--t1);
-			font-weight: 500;
-		}
-		.dt-au-count {
-			padding: 0 6px;
-			border-radius: 999px;
-			background: var(--fill-2);
-			color: var(--t2);
-			font: 500 11px/16px var(--sans);
-			font-variant-numeric: tabular-nums;
-		}
-		.dt-au-hint {
-			padding: 0 0 2px 16px;
-			color: var(--t3);
-			line-height: 16px;
-		}
-		.dt-au-links {
-			margin: 0;
-			padding: 0 0 0 16px;
-			list-style: none;
-			li {
+			.dt-au-gauge {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 8px;
+				--g: var(--bad);
+				&.ok {
+					--g: var(--warn);
+				}
+				&.good {
+					--g: var(--ok);
+				}
+			}
+			.dt-au-score {
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				width: 56px;
+				height: 56px;
+				border: 4px solid var(--g);
+				border-radius: 999px;
+				background: rgb(from var(--g) r g b/10%);
+				box-sizing: border-box;
+				color: var(--g);
+				font: 550 18px/20px var(--sans);
+				font-variant-numeric: tabular-nums;
+			}
+			.dt-au-name {
+				color: var(--t2);
+				font: 500 12px/16px var(--sans);
+			}
+			.dt-au-cat {
+				flex: none;
+				padding: 10px 0 6px;
+				box-shadow: inset 0 -1px 0 var(--l1);
+			}
+			.dt-au-head {
+				display: flex;
+				align-items: baseline;
+				gap: 8px;
+				margin: 0;
+				padding: 0 12px 6px;
+				font: 550 13px/18px var(--sans);
+			}
+			.dt-au-dot,
+			.dt-au-mark {
+				flex: none;
+				align-self: center;
+				width: 8px;
+				height: 8px;
+				border-radius: 999px;
+				background: var(--bad);
+				&.ok {
+					background: var(--warn);
+				}
+				&.good {
+					background: var(--ok);
+				}
+			}
+			.dt-au-num {
+				color: var(--t2);
+				font: 500 12px/16px var(--sans);
+				font-variant-numeric: tabular-nums;
+			}
+			.dt-au-meta {
+				color: var(--t3);
+				font: 400 12px/16px var(--sans);
+			}
+			.dt-au-pass {
+				padding: 0 12px 4px 28px;
+				color: var(--t3);
+			}
+			.dt-au-issue {
+				padding: 4px 12px 6px 12px;
+			}
+			.dt-au-line {
 				display: flex;
 				align-items: center;
 				gap: 8px;
-				height: var(--dt-row);
-				white-space: nowrap;
+				height: 20px;
 			}
-			button {
-				padding: 0;
-				border: 0;
-				background: transparent;
-				font: inherit;
+			.dt-au-text {
+				color: var(--t1);
+				font-weight: 500;
 			}
-		}
-		.dt-au-detail {
-			color: var(--t3);
-		}
-		.dt-au-sel {
-			color: var(--dt-tag);
-		}
-		.dt-au-more {
-			color: var(--t3);
+			.dt-au-count {
+				padding: 0 6px;
+				border-radius: 999px;
+				background: var(--fill-2);
+				color: var(--t2);
+				font: 500 11px/16px var(--sans);
+				font-variant-numeric: tabular-nums;
+			}
+			.dt-au-hint {
+				padding: 0 0 2px 16px;
+				color: var(--t3);
+				line-height: 16px;
+			}
+			.dt-au-links {
+				margin: 0;
+				padding: 0 0 0 16px;
+				list-style: none;
+				li {
+					display: flex;
+					align-items: center;
+					gap: 8px;
+					height: var(--dt-row);
+					white-space: nowrap;
+				}
+				button {
+					padding: 0;
+					border: 0;
+					background: transparent;
+					font: inherit;
+				}
+			}
+			.dt-au-detail {
+				color: var(--t3);
+			}
+			.dt-au-sel {
+				color: var(--dt-tag);
+			}
+			.dt-au-more {
+				color: var(--t3);
+			}
 		}
 	}
-}
 }

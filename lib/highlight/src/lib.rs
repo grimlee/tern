@@ -20,7 +20,9 @@
 //!   [`Job`] parses them and each element's text is swapped for `span.tk-*`
 //!   runs as its line lands. Views with plain code blocks use this.
 //! - [`Fill`] retains those spans across code-block edits and remounts, so
-//!   streaming Markdown keeps its colors between background batches.
+//!   streaming Markdown keeps its colors between background batches. An
+//!   [`Excerpt`] of one breaks off between hunks and may draw a line in several
+//!   elements (a diff's changed words, its two layouts).
 //! - A [`Job`] highlights streams of lines asynchronously for views that manage
 //!   their own rows (the git block's diff surface); a [`Job::resumable`] one
 //!   saves [`Checkpoints`] so a text that keeps changing is lexed again from
@@ -64,7 +66,7 @@ use self::syntax::Grammars;
 pub use self::web_tracker::Tracker;
 pub use self::{
 	comments::{Comments, comments},
-	fill::{Fill, fill, settle, settle_trackers},
+	fill::{Excerpt, Fill, Part, fill, settle, settle_trackers},
 	job::{Checkpoint, Checkpoints, Job},
 	syntax::{HighlightStream, Lang, language, lookup},
 	tags::{Tags, tags},

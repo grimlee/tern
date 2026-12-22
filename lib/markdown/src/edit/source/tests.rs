@@ -746,6 +746,20 @@ fn figure_fences_are_code_blocks_with_their_info() {
 }
 
 #[test]
+fn svg_end_tags_do_not_close_editor_fences() {
+	for (body, closer) in
+		[("<svg></svg>\n\nMore text", ""), ("<svg></svg>\n<!--\n```rust\n-->", "\n```")]
+	{
+		let text = format!("```svg\n{body}{closer}");
+		let doc = parse(&text).doc;
+		assert_eq!(doc.child_count(), 1);
+		assert_eq!(doc.child(0).kind(), NodeType::CodeBlock);
+		assert_eq!(doc.child(0).text_content(), body);
+		kept(&text);
+	}
+}
+
+#[test]
 fn tables() {
 	same(
 		"| a | b | c |\n| --- | :---: | ---: |\n| 1 | **2** | `x\\|y` |\n| p\\|q |  | 3 |",

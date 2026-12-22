@@ -13,7 +13,7 @@
 
 use std::{
 	cell::Cell,
-	ffi::{CStr, c_char, c_int, c_uint, c_void},
+	ffi::{CStr, CString, c_char, c_int, c_uint, c_void},
 	path::{Path, PathBuf},
 	rc::Rc,
 };
@@ -72,8 +72,11 @@ api! {
 		fn webkit_web_view_execute_editing_command(*mut c_void, *const c_char);
 		fn webkit_web_view_execute_editing_command_with_argument(*mut c_void, *const c_char, *const c_char);
 		fn webkit_web_view_get_settings(*mut c_void) -> *mut c_void;
+		fn webkit_web_view_set_is_muted(*mut c_void, c_int);
 		fn webkit_settings_set_user_agent(*mut c_void, *const c_char);
 		fn webkit_settings_set_enable_developer_extras(*mut c_void, c_int);
+		fn webkit_settings_get_default_charset(*mut c_void) -> *const c_char;
+		fn webkit_settings_set_default_charset(*mut c_void, *const c_char);
 		fn webkit_script_dialog_get_dialog_type(*mut c_void) -> c_uint;
 		fn webkit_script_dialog_get_message(*mut c_void) -> *const c_char;
 		fn webkit_script_dialog_prompt_get_default_text(*mut c_void) -> *const c_char;
@@ -330,6 +333,8 @@ pub type HeaderEach = unsafe extern "C" fn(*const c_char, *const c_char, *mut c_
 const LOAD_COMMITTED: c_uint = 2;
 /// `WEBKIT_LOAD_FINISHED`.
 const LOAD_FINISHED: c_uint = 3;
+/// `WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION`.
+const NAVIGATION_ACTION: c_uint = 0;
 /// `WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION`.
 const NEW_WINDOW_ACTION: c_uint = 1;
 /// `WEBKIT_POLICY_DECISION_TYPE_RESPONSE`.
@@ -476,6 +481,9 @@ struct Hooks {
 	painting: Option<Rc<Cell<bool>>>,
 	/// A driver decides the page's navigation responses ([`View::drive`]).
 	driven:   Cell<bool>,
+	/// The encoding pages naming none read in, as the view started:
+	/// [`read_unnamed_as_utf8`] restores it after a local file.
+	charset:  CString,
 }
 
 /// One `WebKitWebView` (a reference the wrapper owns) and the handlers
@@ -514,6 +522,14 @@ impl View {
 		gdk_event: bool,
 		painting: Option<Rc<Cell<bool>>>,
 	) -> Self {
+		// SAFETY: a live view owns its settings, whose charset is a C string.
+		let charset = unsafe {
+			CStr::from_ptr((api.webkit_settings_get_default_charset)((api
+				.webkit_web_view_get_settings)(
+				raw
+			)))
+		}
+		.to_owned();
 		let hooks = Box::into_raw(Box::new(Hooks {
 			api,
 			glib,
@@ -521,6 +537,7 @@ impl View {
 			report,
 			painting,
 			driven: Cell::new(false),
+			charset,
 		}));
 		let data = hooks.cast::<c_void>();
 		// SAFETY: a live view; each handler matches its signal's signature
@@ -570,6 +587,13 @@ impl View {
 	/// The `WebKitWebView`.
 	pub const fn raw(&self) -> *mut c_void {
 		self.raw
+	}
+
+	/// Mute the whole page, including cross-origin frames.
+	#[cfg(not(windows))]
+	pub fn set_muted(&self, muted: bool) {
+		// SAFETY: `raw` is this live WebKit view.
+		unsafe { (self.api.webkit_web_view_set_is_muted)(self.raw, i32::from(muted)) };
 	}
 
 	/// Leaves the page's navigation responses to its driver
@@ -1040,9 +1064,11 @@ unsafe extern "C" fn on_context_menu_gdk(
 	unsafe { on_context_menu(view, menu, hit, data) }
 }
 
-/// `decide-policy`: a new-window request is reported and ignored; a
-/// navigation response the engine cannot show is saved ([`saves`]) unless
-/// the page is driven ([`View::drive`]).
+/// `decide-policy`: a navigation sets the encoding its page reads in when it
+/// names none ([`read_unnamed_as_utf8`]) and goes on to WebKit's default; a
+/// new-window request is reported and ignored; a navigation response the
+/// engine cannot show is saved ([`saves`]) unless the page is driven
+/// ([`View::drive`]).
 unsafe extern "C" fn on_decide_policy(
 	_view: *mut c_void,
 	decision: *mut c_void,
@@ -1052,6 +1078,11 @@ unsafe extern "C" fn on_decide_policy(
 	// SAFETY: GObject passes the data.
 	let hooks = unsafe { &*data.cast::<Hooks>() };
 	match kind {
+		NAVIGATION_ACTION => {
+			// SAFETY: GObject passes a navigation decision for this kind.
+			unsafe { read_unnamed_as_utf8(hooks, decision) };
+			0
+		},
 		// SAFETY: GObject passes a navigation decision for this kind.
 		NEW_WINDOW_ACTION => unsafe { new_window(hooks, decision) },
 		// SAFETY: GObject passes a response decision for this kind.
@@ -1083,6 +1114,59 @@ unsafe fn save_unshown(api: &Api, decision: *mut c_void) -> c_int {
 	1
 }
 
+/// The address navigation `decision` goes to; null when it has none.
+///
+/// # Safety
+/// `decision` is a live navigation policy decision; the address lives as
+/// long as it does.
+unsafe fn navigation_uri(api: &Api, decision: *mut c_void) -> *const c_char {
+	// SAFETY: per the caller.
+	unsafe {
+		let action = (api.webkit_navigation_policy_decision_get_navigation_action)(decision);
+		let request = if action.is_null() {
+			std::ptr::null_mut()
+		} else {
+			(api.webkit_navigation_action_get_request)(action)
+		};
+		if request.is_null() {
+			std::ptr::null()
+		} else {
+			(api.webkit_uri_request_get_uri)(request)
+		}
+	}
+}
+
+/// Before navigation `decision` loads its page, has the page read in UTF-8
+/// when it names no encoding (no BOM, `<meta charset>` or Content-Type
+/// charset) and is a local file, which carries no Content-Type; else in the
+/// view's default ([`Hooks::charset`]). In that default (windows-1252 under
+/// Western locales) an HTML file saved as UTF-8 shows `·` as `Â·`. The
+/// setting reaches the web process loading the page before the page does.
+///
+/// # Safety
+/// `decision` is a live navigation policy decision of `hooks`' view.
+unsafe fn read_unnamed_as_utf8(hooks: &Hooks, decision: *mut c_void) {
+	let api = hooks.api;
+	// SAFETY: per the caller; a non-null address is a C string.
+	let local = unsafe {
+		let uri = navigation_uri(api, decision);
+		!uri.is_null() && CStr::from_ptr(uri).to_bytes().starts_with(b"file:")
+	};
+	let charset = if local {
+		c"utf-8"
+	} else {
+		hooks.charset.as_c_str()
+	};
+	// SAFETY: a live view owns its settings; the setter copies the name and
+	// does nothing when it is the current one.
+	unsafe {
+		(api.webkit_settings_set_default_charset)(
+			(api.webkit_web_view_get_settings)(hooks.view),
+			charset.as_ptr(),
+		);
+	}
+}
+
 /// A new-window request `decision`: reported and ignored (handled).
 ///
 /// # Safety
@@ -1091,17 +1175,7 @@ unsafe fn new_window(hooks: &Hooks, decision: *mut c_void) -> c_int {
 	// SAFETY: per the caller.
 	unsafe {
 		let api = hooks.api;
-		let action = (api.webkit_navigation_policy_decision_get_navigation_action)(decision);
-		let request = if action.is_null() {
-			std::ptr::null_mut()
-		} else {
-			(api.webkit_navigation_action_get_request)(action)
-		};
-		let uri = if request.is_null() {
-			None
-		} else {
-			glib::text((api.webkit_uri_request_get_uri)(request))
-		};
+		let uri = glib::text(navigation_uri(api, decision));
 		(api.webkit_policy_decision_ignore)(decision);
 		tracing::debug!(has_uri = uri.is_some(), "new window request ignored");
 		if let Some(uri) = uri {

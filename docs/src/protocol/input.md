@@ -336,11 +336,13 @@ node take a child dragged from another `drag` container:
 A mouse or pen press on a child that moves past a few pixels lifts it; on a
 touch screen a long press lifts it at once, with a medium haptic, and opens
 no menu (neither `actions.hold` nor the host's). Tern draws the drag: the
-child follows the pointer where it was grabbed, a slot of its size opens
-where it would land among its siblings (before the first one past the
-pointer, row by row when they run across), and over a `drop` node outside
-the container the slot closes and the node marks the side the child would
-go. The program hears nothing until the release, which sends one event:
+child follows the pointer where it was grabbed, above everything else (a
+scrolling or clipping ancestor, such as a `max.h` list, never cuts it off),
+a slot of its size opens where it would land among its siblings (before
+the first one past the pointer, row by row when they run across), and over
+a `drop` node outside the container the slot closes and the node marks the
+side the child would go. The program hears nothing until the release, which
+sends one event:
 
 | Release | Event |
 | --- | --- |

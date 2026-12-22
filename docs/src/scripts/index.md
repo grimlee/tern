@@ -22,7 +22,7 @@ shot split-status
 
 | Command | Does |
 | --- | --- |
-| `tern shot [SCENARIO...] [--out DIR] [--size WxH[@S]] [--scale S] [--theme light\|dark\|both] [--flat]` | Runs scenarios offscreen and writes a PNG plus its layout JSON for every `shot` command, into `DIR/<scenario>/` (default `target/shots/tern`). `SCENARIO` is a `.txt` file, a directory of them or the name of a Tern golden. |
+| `tern shot [SCENARIO...] [--out DIR] [--size WxH[@S]] [--scale S] [--theme light\|dark\|both] [--flat] [--prelude FILE]` | Runs scenarios offscreen and writes a PNG plus its layout JSON for every `shot` command, into `DIR/<scenario>/` (default `target/shots/tern`). `SCENARIO` is a `.txt` file, a directory of them or the name of a Tern golden. `--prelude FILE` plays the scenario in `FILE` at the start of each one. |
 | `tern serve [--control EP] [--out DIR]` | A headless window on a control endpoint, until `quit`. |
 | `tern --control EP [ARGS]` | An ordinary window that also listens on a control endpoint. |
 | `tern ctl [--control EP] COMMAND...` | Sends one command to `serve` or a window and prints its JSON reply. In a Tern pane, without `--control`: to the window showing the pane. |
@@ -92,7 +92,7 @@ they drive.
 | Control | `dump`, `tree`, `pick`, `state`, `stats`, `layers`, `a11y`, `menus`, `system`, `css`, `perf`, `trace`, `resize`, `quit`, `webcall`, `webreports` | [Control Commands](control.md) |
 | Terminal and panes | `ready`, `git-read`, `link-read`, `run`, `expect`, `expect-gone`, `expect-cursor`, `finished`, `exited`, `completing`, `split`, `close`, `zoom`, `equalize`, `focus`, `resize`, `tab`, `rename`, `palette`, `find`, `context`, `font`, `ui-font-size`, `font-family`, `font-weight`, `adjust-cell-height`, `adjust-cell-width`, `font-thicken`, `padding`, `ui-font`, `code-font`, `program-icon`, `decorations`, `layout`, `theme`, `themes`, `scroll`, `copy`, `alert`, `inbox`, `peek`, `power-off`, `feed`, `surface-play`, `plugins` | [Terminal and Panes](terminal.md) |
 | Tabs and navigation | `tabs`, `filter`, `widgets`, `pane-headers`, `style`, `interface-style`, `picker`, `goto`, `insert-path`, `running`, `drag-pane`, `move-pane`, `tidy`, `previous-tab`, `cross-session-click` | [Tabs and Navigation](navigation.md) |
-| Sessions and blocks | `session`, `sessions`, `block`, `agent-command`, `new-blocks`, `confirm-close` | [Sessions and Blocks](sessions.md) |
+| Sessions and blocks | `session`, `sessions`, `block`, `agent-command`, `new-blocks`, `confirm-close`, `agents` | [Sessions and Blocks](sessions.md) |
 | Remote hosts | `remote` | [Remote Hosts](remote.md) |
 | Preferences | `prefs` | [Preferences](prefs.md) |
 | Browser blocks | `browser` | [Browser Blocks](browser.md) |

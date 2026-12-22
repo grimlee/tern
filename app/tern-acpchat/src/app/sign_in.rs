@@ -76,15 +76,26 @@ impl App {
 		self.overlays.open(sheet);
 	}
 
-	/// Signed in: the refused request or prompt goes again.
+	/// A steer was refused with `err` for want of a sign-in: the turn keeps
+	/// it as it is, the sign-in sheet opens once the turn settles, and
+	/// queued prompts wait until signed in. The steer isn't sent again.
+	pub(super) fn owe_sign_in(&mut self, err: RpcError) {
+		self.sign_in.owed = true;
+		self.sign_in.offer = Some(err);
+	}
+
+	/// Signed in: the refused request or prompt goes again, then the queue.
 	pub(super) fn signed_in(&mut self, ui: &mut Ui) {
 		self.sign_in.signed_out = false;
+		self.sign_in.owed = false;
+		self.sign_in.offer = None;
 		if let Some(request) = self.sign_in.retry.take() {
 			self.send(request);
 		}
 		if let Some(text) = self.sign_in.resend.take() {
 			self.submit(ui, &text, Delivery::Interrupt);
 		}
+		self.drain_queue(ui);
 	}
 
 	/// Runs a terminal sign-in with the pane: TSP closes, the program runs

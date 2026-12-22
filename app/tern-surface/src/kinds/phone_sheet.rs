@@ -232,14 +232,6 @@ impl Strip {
 			ev.stop();
 			ui.remove_class(root, "ph-all");
 		});
-		// The keys stay in the prompt: a press anywhere on the strip (a row,
-		// its fill arrow, All commands, Done, a scroll) leaves the keyboard
-		// up, so a command picked to take arguments is typed on at once.
-		cx.on(root, EventKind::PointerDown, move |_st: &mut State, ui, ev: &mut Event| {
-			if ui.has_class(root, "ph-strip") {
-				ev.keep_focus();
-			}
-		});
 		Self { head, count, all, total }
 	}
 

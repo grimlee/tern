@@ -516,6 +516,8 @@ pub struct WebViewLook {
 	pub clip:        Option<Rect>,
 	/// Opacity, `0..=1`.
 	pub alpha:       f64,
+	/// A page kept live out of sight for automation; macOS and Linux mute it.
+	pub offstage:    bool,
 	/// The page takes clicks and pointer moves; else they reach the app's
 	/// view under it.
 	pub interactive: bool,
@@ -555,6 +557,7 @@ impl Default for WebViewLook {
 			page_zoom:   1.0,
 			clip:        None,
 			alpha:       1.0,
+			offstage:    false,
 			interactive: true,
 			wheel:       true,
 			scrollbars:  true,

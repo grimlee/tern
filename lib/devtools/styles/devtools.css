@@ -10,265 +10,265 @@ body {
 }
 
 @scope (.dt) {
-:scope {
-	--dt-row: 20px;
-	--dt-code: 11.5px;
-	--dt-tag: light-dark(#881280, #5db0d7);
-	--dt-attr: light-dark(#994500, #9bbbdc);
-	--dt-value: light-dark(#1a1aa6, #f29766);
-	--dt-prop: light-dark(#c80000, #5db0d7);
-	--dt-num: light-dark(#1c00cf, #9980ff);
-	--dt-str: light-dark(#c41a16, #f28b54);
-	--dt-sel-bg: var(--row-cur);
-	--dt-sel-bar: var(--accent);
-	--dt-hover: var(--fill-2);
-	display: flex;
-	flex-direction: column;
-	height: 100vh;
-	overflow: hidden;
-
-	/* toolbar */
-	.dt-bar {
+	:scope {
+		--dt-row: 20px;
+		--dt-code: 11.5px;
+		--dt-tag: light-dark(#881280, #5db0d7);
+		--dt-attr: light-dark(#994500, #9bbbdc);
+		--dt-value: light-dark(#1a1aa6, #f29766);
+		--dt-prop: light-dark(#c80000, #5db0d7);
+		--dt-num: light-dark(#1c00cf, #9980ff);
+		--dt-str: light-dark(#c41a16, #f28b54);
+		--dt-sel-bg: var(--row-cur);
+		--dt-sel-bar: var(--accent);
+		--dt-hover: var(--fill-2);
 		display: flex;
-		flex: none;
-		align-items: center;
-		gap: 2px;
-		height: 32px;
-		padding: 0 6px 0 calc(6px + var(--tl-inset, 0px));
-		background: var(--bg-5);
-		box-shadow: inset 0 -1px 0 var(--l1);
-		-webkit-app-region: drag;
-		> * {
-			-webkit-app-region: no-drag;
-		}
-	}
-	.dt-tool {
-		display: inline-flex;
-		flex: none;
-		align-items: center;
-		justify-content: center;
-		width: 26px;
-		height: 24px;
-		padding: 0;
-		border: 0;
-		border-radius: 6px;
-		background: transparent;
-		color: var(--t3);
-		transition:
-			background 0.15s var(--ease),
-			color 0.15s var(--ease);
-		.ico {
-			width: 15px;
-			height: 15px;
-		}
-		&:hover {
-			background: var(--fill-2);
-			color: var(--t1);
-			transition: none;
-		}
-		&.on {
-			background: var(--accent-tint);
-			color: var(--accent-ink);
-		}
-		&.sm {
-			width: 22px;
-			height: 20px;
-			.ico {
-				width: 13px;
-				height: 13px;
-			}
-		}
-	}
-	.dt-sep {
-		flex: none;
-		width: 1px;
-		height: 16px;
-		margin: 0 6px;
-		background: var(--l2);
-	}
-	.dt-fill {
-		flex: 1 1 0;
-		min-width: 8px;
-	}
-	.dt-tabs-host {
-		display: flex;
-		align-self: stretch;
-		min-width: 0;
-	}
-	.dt-tabs {
-		display: flex;
-		align-self: stretch;
-		min-width: 0;
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-	.dt-tab,
-	.dt-subtab {
-		position: relative;
-		flex: none;
-		padding: 0 10px;
-		border: 0;
-		background: transparent;
-		color: var(--t2);
-		font: 500 12px/16px var(--sans);
-		white-space: nowrap;
-		&:hover {
-			background: var(--fill-2);
-			color: var(--t1);
-		}
-		&.on {
-			color: var(--t1);
-			&::after {
-				content: '';
-				position: absolute;
-				left: 6px;
-				right: 6px;
-				bottom: 0;
-				height: 2px;
-				/* controls-lint: allow tab underline indicator */
-				border-radius: 2px 2px 0 0;
-				background: var(--accent);
-			}
-		}
-	}
-	.dt-subtab {
-		padding: 0 8px;
-		font-size: 12px;
-	}
-	.dt-issues {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		margin-right: 4px;
-	}
-
-	/* device toolbar strip */
-	.dt-device {
-		display: none;
-		flex: none;
-		box-shadow: inset 0 -1px 0 var(--l1);
-	}
-	&.device .dt-device {
-		display: flex;
-	}
-
-	/* panels and drawer */
-	.dt-main {
-		display: flex;
-		flex: 1 1 0;
-		min-height: 0;
-	}
-	.dt-panels {
-		position: relative;
-		flex: 1 1 0;
-		min-height: 0;
-	}
-	.dt-panel {
-		position: absolute;
-		inset: 0;
-		display: none;
 		flex-direction: column;
-		&.on {
+		height: 100vh;
+		overflow: hidden;
+
+		/* toolbar */
+		.dt-bar {
+			display: flex;
+			flex: none;
+			align-items: center;
+			gap: 2px;
+			height: 32px;
+			padding: 0 6px 0 calc(6px + var(--tl-inset, 0px));
+			background: var(--bg-5);
+			box-shadow: inset 0 -1px 0 var(--l1);
+			-webkit-app-region: drag;
+			> * {
+				-webkit-app-region: no-drag;
+			}
+		}
+		.dt-tool {
+			display: inline-flex;
+			flex: none;
+			align-items: center;
+			justify-content: center;
+			width: 26px;
+			height: 24px;
+			padding: 0;
+			border: 0;
+			border-radius: 6px;
+			background: transparent;
+			color: var(--t3);
+			transition:
+				background 0.15s var(--ease),
+				color 0.15s var(--ease);
+			.ico {
+				width: 15px;
+				height: 15px;
+			}
+			&:hover {
+				background: var(--fill-2);
+				color: var(--t1);
+				transition: none;
+			}
+			&.on {
+				background: var(--accent-tint);
+				color: var(--accent-ink);
+			}
+			&.sm {
+				width: 22px;
+				height: 20px;
+				.ico {
+					width: 13px;
+					height: 13px;
+				}
+			}
+		}
+		.dt-sep {
+			flex: none;
+			width: 1px;
+			height: 16px;
+			margin: 0 6px;
+			background: var(--l2);
+		}
+		.dt-fill {
+			flex: 1 1 0;
+			min-width: 8px;
+		}
+		.dt-tabs-host {
+			display: flex;
+			align-self: stretch;
+			min-width: 0;
+		}
+		.dt-tabs {
+			display: flex;
+			align-self: stretch;
+			min-width: 0;
+			overflow-x: auto;
+			scrollbar-width: none;
+		}
+		.dt-tab,
+		.dt-subtab {
+			position: relative;
+			flex: none;
+			padding: 0 10px;
+			border: 0;
+			background: transparent;
+			color: var(--t2);
+			font: 500 12px/16px var(--sans);
+			white-space: nowrap;
+			&:hover {
+				background: var(--fill-2);
+				color: var(--t1);
+			}
+			&.on {
+				color: var(--t1);
+				&::after {
+					content: '';
+					position: absolute;
+					left: 6px;
+					right: 6px;
+					bottom: 0;
+					height: 2px;
+					/* controls-lint: allow tab underline indicator */
+					border-radius: 2px 2px 0 0;
+					background: var(--accent);
+				}
+			}
+		}
+		.dt-subtab {
+			padding: 0 8px;
+			font-size: 12px;
+		}
+		.dt-issues {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			margin-right: 4px;
+		}
+
+		/* device toolbar strip */
+		.dt-device {
+			display: none;
+			flex: none;
+			box-shadow: inset 0 -1px 0 var(--l1);
+		}
+		&.device .dt-device {
 			display: flex;
 		}
-	}
-	.dt-el-main {
-		display: flex;
-		flex: 1 1 0;
-		flex-direction: column;
-		min-height: 0;
-	}
-	.dt-side,
-	.dt-drawer {
-		display: flex;
-		flex: 1 1 0;
-		flex-direction: column;
-		min-width: 0;
-		min-height: 0;
-		background: var(--bg-3);
-	}
-	.dt-subtabs {
-		display: flex;
-		flex: none;
-		align-items: stretch;
-		height: 28px;
-		padding: 0 4px;
-		overflow-x: auto;
-		scrollbar-width: none;
-		background: var(--bg-5);
-		box-shadow: inset 0 -1px 0 var(--l1);
-		.dt-tool {
-			align-self: center;
-		}
-	}
-	.dt-side-body,
-	.dt-drawer-body {
-		position: relative;
-		flex: 1 1 0;
-		min-height: 0;
-	}
-	.dt-side-pane,
-	.dt-drawer-pane {
-		position: absolute;
-		inset: 0;
-		display: none;
-		flex-direction: column;
-		overflow: hidden;
-	}
-	&[data-side='styles'] .dt-side-pane[data-side='styles'],
-	&[data-side='computed'] .dt-side-pane[data-side='computed'],
-	&[data-side='layout'] .dt-side-pane[data-side='layout'],
-	&[data-side='listeners'] .dt-side-pane[data-side='listeners'],
-	&[data-side='properties'] .dt-side-pane[data-side='properties'],
-	&[data-side='accessibility'] .dt-side-pane[data-side='accessibility'],
-	&[data-drawer='console'] .dt-drawer-pane[data-drawer='console'],
-	&[data-drawer='animations'] .dt-drawer-pane[data-drawer='animations'],
-	&[data-drawer='rendering'] .dt-drawer-pane[data-drawer='rendering'],
-	&[data-drawer='changes'] .dt-drawer-pane[data-drawer='changes'] {
-		display: flex;
-	}
 
-	/* shared vocabulary for panels */
-	.dt-empty {
-		display: flex;
-		flex: 1 1 0;
-		align-items: center;
-		justify-content: center;
-		padding: 24px;
-		color: var(--t3);
-		text-align: center;
-	}
-	.dt-toolbar {
-		display: flex;
-		flex: none;
-		align-items: center;
-		gap: 4px;
-		height: 28px;
-		padding: 0 6px;
-		box-shadow: inset 0 -1px 0 var(--l1);
-	}
-	.dt-code {
-		font: 400 var(--dt-code) / var(--dt-row) var(--mono);
-		font-variant-numeric: tabular-nums;
-		user-select: text;
-	}
-	.dt-link {
-		color: var(--t3);
-		text-decoration: none;
-		cursor: pointer;
-		&:hover {
-			color: var(--accent-ink);
-			text-decoration: underline;
+		/* panels and drawer */
+		.dt-main {
+			display: flex;
+			flex: 1 1 0;
+			min-height: 0;
+		}
+		.dt-panels {
+			position: relative;
+			flex: 1 1 0;
+			min-height: 0;
+		}
+		.dt-panel {
+			position: absolute;
+			inset: 0;
+			display: none;
+			flex-direction: column;
+			&.on {
+				display: flex;
+			}
+		}
+		.dt-el-main {
+			display: flex;
+			flex: 1 1 0;
+			flex-direction: column;
+			min-height: 0;
+		}
+		.dt-side,
+		.dt-drawer {
+			display: flex;
+			flex: 1 1 0;
+			flex-direction: column;
+			min-width: 0;
+			min-height: 0;
+			background: var(--bg-3);
+		}
+		.dt-subtabs {
+			display: flex;
+			flex: none;
+			align-items: stretch;
+			height: 28px;
+			padding: 0 4px;
+			overflow-x: auto;
+			scrollbar-width: none;
+			background: var(--bg-5);
+			box-shadow: inset 0 -1px 0 var(--l1);
+			.dt-tool {
+				align-self: center;
+			}
+		}
+		.dt-side-body,
+		.dt-drawer-body {
+			position: relative;
+			flex: 1 1 0;
+			min-height: 0;
+		}
+		.dt-side-pane,
+		.dt-drawer-pane {
+			position: absolute;
+			inset: 0;
+			display: none;
+			flex-direction: column;
+			overflow: hidden;
+		}
+		&[data-side='styles'] .dt-side-pane[data-side='styles'],
+		&[data-side='computed'] .dt-side-pane[data-side='computed'],
+		&[data-side='layout'] .dt-side-pane[data-side='layout'],
+		&[data-side='listeners'] .dt-side-pane[data-side='listeners'],
+		&[data-side='properties'] .dt-side-pane[data-side='properties'],
+		&[data-side='accessibility'] .dt-side-pane[data-side='accessibility'],
+		&[data-drawer='console'] .dt-drawer-pane[data-drawer='console'],
+		&[data-drawer='animations'] .dt-drawer-pane[data-drawer='animations'],
+		&[data-drawer='rendering'] .dt-drawer-pane[data-drawer='rendering'],
+		&[data-drawer='changes'] .dt-drawer-pane[data-drawer='changes'] {
+			display: flex;
+		}
+
+		/* shared vocabulary for panels */
+		.dt-empty {
+			display: flex;
+			flex: 1 1 0;
+			align-items: center;
+			justify-content: center;
+			padding: 24px;
+			color: var(--t3);
+			text-align: center;
+		}
+		.dt-toolbar {
+			display: flex;
+			flex: none;
+			align-items: center;
+			gap: 4px;
+			height: 28px;
+			padding: 0 6px;
+			box-shadow: inset 0 -1px 0 var(--l1);
+		}
+		.dt-code {
+			font: 400 var(--dt-code) / var(--dt-row) var(--mono);
+			font-variant-numeric: tabular-nums;
+			user-select: text;
+		}
+		.dt-link {
+			color: var(--t3);
+			text-decoration: none;
+			cursor: pointer;
+			&:hover {
+				color: var(--accent-ink);
+				text-decoration: underline;
+			}
+		}
+		.dt-tag {
+			color: var(--dt-tag);
+		}
+		.dt-attr {
+			color: var(--dt-attr);
+		}
+		.dt-value {
+			color: var(--dt-value);
 		}
 	}
-	.dt-tag {
-		color: var(--dt-tag);
-	}
-	.dt-attr {
-		color: var(--dt-attr);
-	}
-	.dt-value {
-		color: var(--dt-value);
-	}
-}
 }

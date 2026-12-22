@@ -1,0 +1,17 @@
+# GitHub block: a repository's issues: open ones, closed ones, a search
+# and a narrow pane.
+ready
+github fixtures "goldens/fixtures/github"
+github open "https://github.com/stencil-hq/tern/issues"
+github wait
+shot github-issues
+github go "https://github.com/stencil-hq/tern/issues?q=is%3Aissue+is%3Aclosed"
+github wait
+shot github-issues-closed
+github go "https://github.com/stencil-hq/tern/issues?q=is%3Aissue+is%3Aopen+author%3Amira+handshake"
+github wait
+shot github-issues-search
+github go "https://github.com/stencil-hq/tern/issues"
+github wait
+size 760 700
+shot github-issues-narrow

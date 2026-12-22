@@ -3,130 +3,130 @@
 /* ---------- Connect from mobile (`view/pair/sheet.rs`) */
 @scope (#pairdlg) {
 	:scope {
-	position: fixed;
-	z-index: 97;
-	padding: 14vh 16px 24px;
-}
-.mdl.tn-pq-dialog {
-	max-width: 440px;
-	zoom: var(--tn-zoom, 1);
-	.mdl-body {
-		padding: 0;
+		position: fixed;
+		z-index: 97;
+		padding: 14vh 16px 24px;
 	}
-	.mdl-foot {
-		display: none;
-	}
-}
-.tn-pq {
-	/* The code sits on white in both themes: phone cameras read no inverted
-	   QR codes. The padding is its quiet zone (over four modules). */
-	.tn-pq-card {
-		position: relative;
-		align-self: center;
-		width: 248px;
-		height: 248px;
-		box-sizing: border-box;
-		margin: 4px 0 2px;
-		padding: 20px;
-		border-radius: 16px;
-		background: #fff;
-		box-shadow:
-			0 0 0 1px var(--l2),
-			0 8px 24px -8px light-dark(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.7));
-	}
-	.tn-pq-qr {
-		width: 100%;
-		height: 100%;
-		transition: opacity 0.2s var(--ease);
-		&[hidden] {
+	.mdl.tn-pq-dialog {
+		max-width: 440px;
+		zoom: var(--tn-zoom, 1);
+		.mdl-body {
+			padding: 0;
+		}
+		.mdl-foot {
 			display: none;
 		}
 	}
-	.tn-pq-busy,
-	.tn-pq-gone,
-	.tn-pq-done {
-		position: absolute;
-		inset: 0;
-		display: none;
-		place-items: center;
-		align-content: center;
-		gap: 10px;
-		font-size: 13px;
-		font-weight: 500;
-		/* Ink for the white card, whatever the theme. */
-		color: #55555c;
-	}
-	.tn-pq-card.busy .tn-pq-busy {
-		display: grid;
-	}
-	.tn-pq-card.expired {
-		.tn-pq-qr {
-			opacity: 0.1;
+	.tn-pq {
+		/* The code sits on white in both themes: phone cameras read no inverted
+	   QR codes. The padding is its quiet zone (over four modules). */
+		.tn-pq-card {
+			position: relative;
+			align-self: center;
+			width: 248px;
+			height: 248px;
+			box-sizing: border-box;
+			margin: 4px 0 2px;
+			padding: 20px;
+			border-radius: 16px;
+			background: #fff;
+			box-shadow:
+				0 0 0 1px var(--l2),
+				0 8px 24px -8px light-dark(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.7));
 		}
-		.tn-pq-gone {
+		.tn-pq-qr {
+			width: 100%;
+			height: 100%;
+			transition: opacity 0.2s var(--ease);
+			&[hidden] {
+				display: none;
+			}
+		}
+		.tn-pq-busy,
+		.tn-pq-gone,
+		.tn-pq-done {
+			position: absolute;
+			inset: 0;
+			display: none;
+			place-items: center;
+			align-content: center;
+			gap: 10px;
+			font-size: 13px;
+			font-weight: 500;
+			/* Ink for the white card, whatever the theme. */
+			color: #55555c;
+		}
+		.tn-pq-card.busy .tn-pq-busy {
+			display: grid;
+		}
+		.tn-pq-card.expired {
+			.tn-pq-qr {
+				opacity: 0.1;
+			}
+			.tn-pq-gone {
+				display: grid;
+				color: #1d1d21;
+			}
+		}
+		.tn-pq-card.done .tn-pq-done {
 			display: grid;
 			color: #1d1d21;
+			font-size: 14px;
+			font-weight: 550;
+			animation: tnPqIn 0.35s var(--out);
 		}
-	}
-	.tn-pq-card.done .tn-pq-done {
-		display: grid;
-		color: #1d1d21;
-		font-size: 14px;
-		font-weight: 550;
-		animation: tnPqIn 0.35s var(--out);
-	}
-	.tn-pq-ok {
-		width: 44px;
-		height: 44px;
-		border-radius: 999px;
-		display: grid;
-		place-items: center;
-		color: #fff;
-		background: var(--ok-fill);
-		animation: tnPqPop 0.45s var(--out);
-		.ico {
-			width: 22px;
-			height: 22px;
-			stroke-width: 2;
+		.tn-pq-ok {
+			width: 44px;
+			height: 44px;
+			border-radius: 999px;
+			display: grid;
+			place-items: center;
+			color: #fff;
+			background: var(--ok-fill);
+			animation: tnPqPop 0.45s var(--out);
+			.ico {
+				width: 22px;
+				height: 22px;
+				stroke-width: 2;
+			}
 		}
-	}
-	.tn-pq-meta {
-		display: flex;
-		align-items: baseline;
-		gap: 8px;
-		padding: 0 2px;
-		font-size: 12.5px;
-	}
-	.tn-pq-host {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		min-width: 0;
-		color: var(--t2);
-		font-weight: 500;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		.ico {
-			width: 14px;
-			height: 14px;
-			flex: none;
+		.tn-pq-meta {
+			display: flex;
+			align-items: baseline;
+			gap: 8px;
+			padding: 0 2px;
+			font-size: 12.5px;
+		}
+		.tn-pq-host {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			min-width: 0;
+			color: var(--t2);
+			font-weight: 500;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			.ico {
+				width: 14px;
+				height: 14px;
+				flex: none;
+				color: var(--t3);
+			}
+		}
+		.tn-pq-left {
+			font: 12px var(--sans);
+			font-variant-numeric: tabular-nums;
+			color: var(--t3);
+			white-space: nowrap;
+			&.gone {
+				color: var(--warn-ink);
+			}
+		}
+		.tn-pq-note {
+			font-size: 12px;
 			color: var(--t3);
 		}
-	}
-	.tn-pq-left {
-		font: 12px var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--t3);
-		white-space: nowrap;
-		&.gone {
-			color: var(--warn-ink);
-		}
-	}
-	.tn-pq-note {
-		font-size: 12px;
-		color: var(--t3);
-	}
 	}
 }
 @keyframes tnPqIn {

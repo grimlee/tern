@@ -931,6 +931,7 @@ mod tests {
 				split_diffs:       false,
 				tab_width:         crate::view::TAB_WIDTH,
 				fold_work:         false,
+				fold_finished:     false,
 				expand_thoughts:   false,
 				thought_lines:     1,
 				wrap_code:         false,

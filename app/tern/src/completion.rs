@@ -40,6 +40,8 @@ struct Cmd {
 	/// Its flags; a verb also takes its command's (the window's own, on
 	/// [`ROOT`], stay there).
 	flags:    &'static [Flag],
+	/// Its flags that do not carry over to verbs.
+	local:    &'static [Flag],
 	/// Its words, in order.
 	args:     &'static [Arg],
 	/// What every word after `args` is (`None`: there are none).
@@ -114,6 +116,7 @@ const fn cmd(name: &'static str, about: &'static str) -> Cmd {
 		name,
 		about,
 		flags: &[],
+		local: &[],
 		args: &[],
 		rest: None,
 		verbs: &[],
@@ -292,6 +295,16 @@ const COMMANDS: &[Cmd] = &[
 	},
 	Cmd {
 		flags: SCRIPT,
+		args: &[Arg::Block],
+		..cmd("park", "take a block out of its tab, its program running")
+	},
+	Cmd {
+		flags: &[JSON, WINDOW, flag("--no-focus", "leave the tab the window shows")],
+		args: &[Arg::Block, Arg::Session],
+		..cmd("unpark", "bring a parked block back in a tab of its own")
+	},
+	Cmd {
+		flags: SCRIPT,
 		args: &[Arg::Target, Arg::Text],
 		verbs: &[Cmd { args: &[Arg::Session, Arg::Text], ..cmd("session", "a session") }, Cmd {
 			args: &[Arg::Block, Arg::Text],
@@ -399,6 +412,23 @@ const COMMANDS: &[Cmd] = &[
 	},
 	Cmd { flags: SCRIPT, args: &[Arg::Block], ..cmd("process", "a block's processes") },
 	Cmd {
+		flags: SCRIPT,
+		local: &[flag("--all-windows", "the agents of every window")],
+		verbs: &[
+			Cmd {
+				flags: &[valued("--last", "how many messages", Arg::Text)],
+				args: &[Arg::Block],
+				..cmd("transcript", "the last messages of an agent's conversation")
+			},
+			Cmd {
+				flags: &[TIMEOUT],
+				args: &[Arg::Block],
+				..cmd("wait", "wait until an agent is idle and print its last message")
+			},
+		],
+		..cmd("agents", "a window's agents and their state")
+	},
+	Cmd {
 		flags: &[JSON, WINDOW, valued("--filter", "only these kinds, joined by commas", Arg::Events)],
 		..cmd("events", "the daemon's events as JSON lines")
 	},
@@ -437,6 +467,12 @@ const COMMANDS: &[Cmd] = &[
 			Cmd { args: &[Arg::Dir], ..cmd("link", "use a plugin where it is") },
 			Cmd { args: &[Arg::Plugin], ..cmd("unlink", "stop using a linked plugin") },
 			Cmd { args: &[Arg::Dir], ..cmd("types", "write DIR/tern.d.luau for luau-lsp") },
+			Cmd {
+				flags: &[valued("--out", "write the shots here", Arg::Dir)],
+				args: &[Arg::Dir],
+				rest: Some(Arg::Path),
+				..cmd("test", "run a package's scenarios headless")
+			},
 		],
 		..cmd("plugin", "manage plugins")
 	},
@@ -641,6 +677,8 @@ const REMOTE: &[Cmd] = &[
 				Arg::Words(&[("none", "no relay: direct connections only")]),
 			),
 			valued("--relay-ca", "trust this certificate for the relay", Arg::Path),
+			flag("--no-stun", "ask no public STUN server for its address"),
+			flag("--no-portmap", "ask the router for no port mapping"),
 		],
 		..cmd("serve", "the network service in front of session daemons")
 	},
@@ -794,7 +832,12 @@ fn want(words: &[String]) -> (Want, Option<&str>) {
 fn flags(chain: &[&'static Cmd]) -> Vec<&'static Flag> {
 	match chain {
 		[] => ROOT.flags.iter().collect(),
-		chain => chain.iter().flat_map(|cmd| cmd.flags).collect(),
+		[parents @ .., cmd] => parents
+			.iter()
+			.chain(std::iter::once(cmd))
+			.flat_map(|cmd| cmd.flags)
+			.chain(cmd.local)
+			.collect(),
 	}
 }
 
@@ -1016,6 +1059,10 @@ fn blocks(answer: &mut Answer, tree: &Tree) {
 				answer.add(Group::Blocks, block.id.to_string(), about);
 			}
 		}
+		for block in &session.parked {
+			let about = format!("{} ({} › parked)", block.label(), session.name);
+			answer.add(Group::Blocks, block.id.to_string(), about);
+		}
 	}
 	for block in &tree.detached {
 		answer.add(Group::Blocks, block.id.to_string(), block.label());
@@ -1100,6 +1147,7 @@ mod tests {
 		for (name, syntax) in crate::daemon::cli::SYNTAX {
 			let cmd = find(COMMANDS, name);
 			let mut all: Vec<&Flag> = cmd.flags.iter().collect();
+			all.extend(cmd.local);
 			all.extend(cmd.verbs.iter().flat_map(|verb| verb.flags));
 			for (at, _) in syntax.match_indices("--") {
 				let named: String = syntax[at..]
@@ -1164,6 +1212,20 @@ mod tests {
 			panic!("not flags")
 		};
 		assert!(flags.iter().all(|f| f.name != "--dir"), "not a command's");
+	}
+
+	#[test]
+	fn agents_all_windows_is_only_offered_for_listing() {
+		let candidates = |line| {
+			answer(at(line), "--", None)
+				.items
+				.into_iter()
+				.map(|item| item.word)
+				.collect::<Vec<_>>()
+		};
+		assert_eq!(candidates("agents --"), ["--json", "--window", "--all-windows"]);
+		assert_eq!(candidates("agents transcript 7 --"), ["--json", "--window", "--last"]);
+		assert_eq!(candidates("agents wait 7 --"), ["--json", "--window", "--timeout"]);
 	}
 
 	#[test]

@@ -2,16 +2,20 @@
 //! Native only ([`crate::IN_PROCESS`]).
 
 use std::{
+	cmp::Reverse,
 	collections::VecDeque,
 	mem::Discriminant,
-	path::PathBuf,
+	path::{Path, PathBuf},
 	sync::{
 		Arc,
 		atomic::{AtomicU64, Ordering},
 	},
+	time::{Duration, Instant, SystemTime},
 };
 
 use parking_lot::{Condvar, Mutex};
+use stencil_files::watch::RepoWatch;
+use stencil_hash::{HashMap, HashSet};
 use stencil_thread::{Builder, Qos};
 
 use super::{Engine, Event, Job, Peeked};
@@ -33,6 +37,8 @@ type Inbox = Arc<Mutex<VecDeque<(u64, Event)>>>;
 struct Pending {
 	/// Queued jobs with their tickets, oldest first.
 	jobs:   VecDeque<(u64, Job)>,
+	/// One status read per dirty root, behind interactive work.
+	linked: VecDeque<PathBuf>,
 	/// The [`Worker`] was dropped: the thread exits.
 	closed: bool,
 }
@@ -75,9 +81,7 @@ impl Pending {
 	}
 }
 
-/// The ticket of a refresh the worker queues itself, once an ovnfs
-/// checkout's change count landed different ([`ovnfs::Checkouts::background`]):
-/// no view submitted it, so none waits on its events.
+/// The worker's own refreshes and linked counts have no waiting view.
 const OWN_TICKET: u64 = 0;
 
 /// How [`Pending::pop`] orders a job.
@@ -100,6 +104,7 @@ const fn lane(job: &Job) -> Lane {
 		| Job::Diff(_)
 		| Job::Peek(_)
 		| Job::File(_)
+		| Job::WholeSides(_)
 		| Job::FileHistory { .. }
 		| Job::HeadMessage
 		| Job::Blob { .. } => Lane::Read,
@@ -115,7 +120,7 @@ const fn lane(job: &Job) -> Lane {
 
 /// The kind of a job only its newest queued instance matters for.
 fn superseding(job: &Job) -> Option<Discriminant<Job>> {
-	matches!(job, Job::Diff(_) | Job::Detail { .. } | Job::File(_))
+	matches!(job, Job::Diff(_) | Job::Detail { .. } | Job::File(_) | Job::WholeSides(_))
 		.then(|| std::mem::discriminant(job))
 }
 
@@ -160,6 +165,8 @@ impl Worker {
 			cache: cache_dir.map(cache::Writer::new),
 			limit: limit.max(1),
 			refs_sig: None,
+			linked: HashMap::default(),
+			scanned: Instant::now(),
 			// A count that lands different reads the repository again.
 			checkouts: ovnfs::Checkouts::background(move || {
 				if let Some(queue) = own.upgrade() {
@@ -170,14 +177,11 @@ impl Worker {
 			inbox: Arc::clone(&inbox),
 			wake,
 		};
-		let jobs = Arc::clone(&queue);
 		Builder::new("git-worker", Qos::User)
 			.spawn(move || {
 				let _exit = ExitLog;
 				tracing::debug!(root = %runner.repo.root.display(), "git worker started");
-				while let Some((ticket, job)) = next_job(&jobs) {
-					runner.run(ticket, job);
-				}
+				runner.serve();
 			})
 			.expect("spawn the git-worker thread");
 		Self { queue, inbox, next: AtomicU64::new(0) }
@@ -240,6 +244,7 @@ const fn kind(job: &Job) -> &'static str {
 		Job::Diff(_) => "diff",
 		Job::Peek(_) => "peek",
 		Job::File(_) => "file",
+		Job::WholeSides(_) => "whole_sides",
 		Job::FileHistory { .. } => "file_history",
 		Job::Patch { .. } => "patch",
 		Job::HeadMessage => "head_message",
@@ -258,18 +263,36 @@ impl Drop for Worker {
 	}
 }
 
-/// Blocks for the next job; `None` once the worker is dropped.
-fn next_job(queue: &Queue) -> Option<(u64, Job)> {
-	let mut pending = queue.pending.lock();
-	loop {
-		if pending.closed {
-			return None;
-		}
-		if let Some(next) = pending.pop() {
-			return Some(next);
-		}
-		queue.ready.wait(&mut pending);
-	}
+/// The most linked worktrees watched and recounted every 30 s. A watch
+/// holds a thread (on Linux an inotify instance too) and a count runs
+/// `git status`, so a repository with hundreds of them (one per agent task)
+/// would keep the machine busy; the rest are counted on a full read only.
+pub const WATCHED_WORKTREES: usize = 16;
+
+/// Last known count and its directory watch, kept across history reads.
+#[derive(Default)]
+struct Linked {
+	changes: usize,
+	/// Among the [`WATCHED_WORKTREES`] most recently active ([`activity`]).
+	watched: bool,
+	watch:   Option<RepoWatch>,
+}
+
+/// When the linked worktree at `root` last saw git activity: the newer of
+/// its admin directory's `index` and `HEAD` (staging, commits, checkouts,
+/// a shell prompt's `git status`). Counts here take no index lock, so they
+/// move neither.
+fn activity(root: &Path) -> Option<SystemTime> {
+	let gitfile = std::fs::read_to_string(root.join(".git")).ok()?;
+	let admin = root.join(gitfile.lines().next()?.strip_prefix("gitdir: ")?);
+	["index", "HEAD"]
+		.into_iter()
+		.filter_map(|name| {
+			std::fs::metadata(admin.join(name))
+				.and_then(|m| m.modified())
+				.ok()
+		})
+		.max()
 }
 
 /// Only an open without a cache needs an intermediate graph.
@@ -290,6 +313,11 @@ struct Runner {
 	limit:     usize,
 	/// The refs digest of the last real snapshot.
 	refs_sig:  Option<u64>,
+	/// The counted linked worktrees of the last complete snapshot.
+	linked:    HashMap<PathBuf, Linked>,
+	/// Last sweep of the watched ones, for missed events and indexes
+	/// outside their roots.
+	scanned:   Instant,
 	/// The repository's ovnfs checkouts as the last real snapshot read them.
 	checkouts: ovnfs::Checkouts,
 	/// Events for the UI.
@@ -299,6 +327,97 @@ struct Runner {
 }
 
 impl Runner {
+	/// Count one tree at a time, yielding to new jobs between trees.
+	fn serve(&mut self) {
+		loop {
+			let mut pending = self.queue.pending.lock();
+			if pending.closed {
+				return;
+			}
+			if let Some((ticket, job)) = pending.pop() {
+				drop(pending);
+				self.run(ticket, job);
+			} else if let Some(path) = pending.linked.pop_front() {
+				drop(pending);
+				self.count(path);
+			} else {
+				self.queue.ready.wait(&mut pending);
+			}
+		}
+	}
+
+	fn count(&mut self, path: PathBuf) {
+		let Some(tree) = self.linked.get_mut(&path) else {
+			return;
+		};
+		if tree.watched && tree.watch.is_none() {
+			let queue = Arc::downgrade(&self.queue);
+			let root = path.clone();
+			// Attach before reading: edits during status request one more pass.
+			// The watch matches the OS's real paths; the listed root may not be
+			// one.
+			tree.watch = std::fs::canonicalize(&path)
+				.and_then(|real| {
+					RepoWatch::worktree(&real, Duration::from_millis(150), move || {
+						if let Some(queue) = queue.upgrade() {
+							let mut pending = queue.pending.lock();
+							if !pending.linked.contains(&root) {
+								pending.linked.push_back(root.clone());
+								queue.ready.notify_one();
+							}
+						}
+					})
+				})
+				.ok();
+		}
+		let changes = read::changes_in(&self.repo, &path);
+		if changes != tree.changes {
+			tree.changes = changes;
+			self.emit(OWN_TICKET, Event::Worktree { path, changes });
+		}
+	}
+
+	/// Watches the [`WATCHED_WORKTREES`] most recently active linked
+	/// worktrees and drops the others' watches.
+	fn rank(&mut self) {
+		if self.linked.len() <= WATCHED_WORKTREES {
+			for tree in self.linked.values_mut() {
+				tree.watched = true;
+			}
+			return;
+		}
+		let mut order: Vec<(Option<SystemTime>, &PathBuf)> = self
+			.linked
+			.keys()
+			.map(|path| (activity(path), path))
+			.collect();
+		order.sort_unstable_by_key(|&(time, _)| Reverse(time));
+		let watched: HashSet<PathBuf> = order
+			.into_iter()
+			.take(WATCHED_WORKTREES)
+			.map(|(_, path)| path.clone())
+			.collect();
+		for (path, tree) in &mut self.linked {
+			tree.watched = watched.contains(path);
+			if !tree.watched {
+				tree.watch = None;
+			}
+		}
+	}
+
+	/// Queues a count of the watched linked worktrees, then (`all`) the rest.
+	fn sweep(&mut self, all: bool) {
+		self.scanned = Instant::now();
+		let mut pending = self.queue.pending.lock();
+		pending.linked.clear();
+		let watched = self.linked.iter().filter(|(_, tree)| tree.watched);
+		pending.linked.extend(watched.map(|(path, _)| path.clone()));
+		if all {
+			let rest = self.linked.iter().filter(|(_, tree)| !tree.watched);
+			pending.linked.extend(rest.map(|(path, _)| path.clone()));
+		}
+	}
+
 	/// Runs one job.
 	fn run(&mut self, ticket: u64, job: Job) {
 		let _span = tracing::debug_span!("git_job", kind = kind(&job), ticket).entered();
@@ -352,6 +471,9 @@ impl Runner {
 			Job::File(request) => diff::whole(repo, &request)
 				.map(|doc| Event::File(Box::new(doc)))
 				.map_err(|error| ("file", error)),
+			Job::WholeSides(request) => diff::whole_sides(repo, &request)
+				.map(|doc| Event::WholeSides(Box::new(doc)))
+				.map_err(|error| ("whole sides", error)),
 			Job::FileHistory { path } => read::file_history(repo, &path, FILE_HISTORY_LIMIT)
 				.map(|commits| Event::FileHistory { path, commits })
 				.map_err(|error| ("file history", error)),
@@ -390,20 +512,30 @@ impl Runner {
 	/// Only the complete read advances the refresh signature and disk cache.
 	fn snapshot(&mut self, ticket: u64, paint: Paint) {
 		let graph = read::graph_in(&self.repo, self.limit, &mut self.checkouts);
-		let result = graph.and_then(|read| {
+		let result = graph.and_then(|mut read| {
 			if matches!(paint, Paint::HistoryFirst) && !read.snapshot.commits.is_empty() {
 				let preview = cache::trimmed(&read.snapshot);
 				self.emit(ticket, Event::Snapshot(Box::new(preview)));
 			}
-			read.finish()
+			let count = std::mem::take(&mut read.count);
+			read.finish().map(|snapshot| (snapshot, count))
 		});
-		let snapshot = match result {
+		let (mut snapshot, count) = match result {
 			Ok(snapshot) => snapshot,
 			Err(error) => {
 				let error = error.to_string();
 				return self.emit(ticket, Event::Failed { what: "snapshot".into(), error });
 			},
 		};
+		let mut old = std::mem::take(&mut self.linked);
+		for i in count {
+			let tree = &mut snapshot.worktrees[i];
+			let linked = old.remove(&tree.path).unwrap_or_default();
+			tree.changes = linked.changes;
+			self.linked.insert(tree.path.clone(), linked);
+		}
+		self.rank();
+		self.sweep(true);
 		self.refs_sig = Some(snapshot.refs_sig);
 		if let Some(cache) = &self.cache {
 			cache.store(&snapshot);
@@ -416,6 +548,13 @@ impl Runner {
 	fn refresh(&mut self, ticket: u64) {
 		match read::refs_signature(&self.repo) {
 			Ok(sig) if self.refs_sig == Some(sig) && !self.checkouts.moved(&self.repo) => {
+				if !self.linked.is_empty()
+					&& self.scanned.elapsed() >= Duration::from_secs(30)
+					&& self.queue.pending.lock().linked.is_empty()
+				{
+					self.rank();
+					self.sweep(false);
+				}
 				let event = match read::status(&self.repo) {
 					Ok((working, operation)) => Event::Status { working, operation },
 					Err(error) => Event::Failed { what: "status".into(), error: error.to_string() },

@@ -1087,11 +1087,26 @@ impl Screen {
 
 	/// [`Screen::cursor_cell`] in a viewport scrolled back `offset` lines.
 	fn cursor_cell_at(&self, offset: usize) -> Option<(u16, u16)> {
+		let (row, col) = self.cursor_cell_range();
+		let row = usize::try_from(row).ok()? + offset;
+		(row < self.rows).then_some((row as u16, col))
+	}
+
+	/// The cursor's (row, column) on the live grid (never clipped by
+	/// scrollback offset).
+	#[must_use]
+	pub fn cursor_cell_range(&self) -> (i64, u16) {
 		let (row, col) = self
 			.predicted_cursor()
 			.unwrap_or((self.cursor.row, self.cursor.col));
-		let row = row + offset;
-		(row < self.rows).then_some((row as u16, col as u16))
+		(row as i64, col as u16)
+	}
+
+	/// The cursor's range (row, column) on the live grid, or `None` when
+	/// hidden.
+	#[must_use]
+	pub fn cursor_range(&self) -> Option<(i64, u16)> {
+		self.modes.show_cursor.then(|| self.cursor_cell_range())
 	}
 
 	/// Whether the cursor sits in the last column with its character
@@ -1162,26 +1177,49 @@ impl Screen {
 	/// are omitted, and narrow and wide characters never share a run.
 	#[must_use]
 	pub fn runs(&self, row: u16) -> Vec<Run> {
-		let row = usize::from(row);
-		self.visible_line(row).map_or_default(|line| {
+		self.runs_at_range(self.range_row(usize::from(row)))
+	}
+
+	/// Range-row counterpart of [`Screen::runs`].
+	#[must_use]
+	pub fn runs_at_range(&self, row: i64) -> Vec<Run> {
+		if self.alt_screen() && row < 0 {
+			return Vec::new();
+		}
+		self.line_at_range(row).map_or_default(|line| {
 			Self::line_runs(
 				line,
 				self.selection.range(),
 				self.scroll.marker.as_ref(),
-				self.abs_row(row),
+				self.abs_of_range(row),
 			)
 		})
+	}
+
+	/// Absolute line number of range row `row` (0 is the live grid's top row,
+	/// negative values index scrollback).
+	#[must_use]
+	pub const fn abs_row_at_range(&self, row: i64) -> u64 {
+		self.abs_of_range(row)
 	}
 
 	/// Per-row content stamp for visible `row`: stable while that row's
 	/// rendered runs remain unchanged even as other rows stream new output.
 	#[must_use]
 	pub fn row_stamp(&self, row: u16) -> u64 {
-		let r = usize::from(row);
-		let Some(line) = self.visible_line(r) else {
+		self.row_stamp_at_range(self.range_row(usize::from(row)))
+	}
+
+	/// Range-row counterpart of [`Screen::row_stamp`].
+	#[must_use]
+	pub fn row_stamp_at_range(&self, row: i64) -> u64 {
+		if self.alt_screen() && row < 0 {
+			return 0;
+		}
+		let Some(line) = self.line_at_range(row) else {
 			return 0;
 		};
-		let abs = self.abs_row(r);
+		let abs = self.abs_of_range(row);
 		let selection = self.selection.range();
 		let sel_span = selection.and_then(|s| s.span(abs, line.cells().len()));
 		let has_marker = self.scroll.marker.is_some();

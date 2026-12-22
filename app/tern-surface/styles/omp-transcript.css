@@ -2485,10 +2485,11 @@
 		/* the frame of the top card's picture, as tall as the picture's ratio makes it between these */
 		--swipe-picture-min-h: 140px;
 		--swipe-picture-max-h: 340px;
-		--swipe-shadow:
-			0 0 0 1px light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 8%)),
-			0 14px 32px -12px light-dark(rgb(0 0 0 / 26%), rgb(0 0 0 / 60%)),
+		--swipe-drop:
+			0 14px 32px -10px light-dark(rgb(0 0 0 / 26%), rgb(0 0 0 / 60%)),
 			0 2px 6px light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 30%));
+		--swipe-shadow:
+			0 0 0 1px light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 8%)), var(--swipe-drop);
 	}
 	.sf-col[data-role='omp.swipe.deck'] {
 		display: grid;
@@ -2784,7 +2785,7 @@
 		flex: none;
 		gap: 4px;
 		padding: 14px 20px 18px;
-		box-shadow: 0 -1px 0 light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 6%));
+		box-shadow: inset 0 1px 0 var(--l1);
 		> [data-role='omp.ask.text'] {
 			font: 13.5px/1.45 var(--sans);
 			color: var(--t2);
@@ -2902,7 +2903,7 @@
 			radial-gradient(90% 70% at 50% 0%, var(--accent-tint-strong), transparent 72%), var(--bg-4);
 		box-shadow:
 			0 0 0 1px var(--accent-border),
-			0 14px 32px -12px var(--accent-ring);
+			var(--swipe-drop);
 		animation: omp-swipe-done 0.5s var(--out) backwards;
 		&::before {
 			content: '✓';
@@ -2913,7 +2914,9 @@
 			margin-bottom: 6px;
 			border-radius: 50%;
 			background: linear-gradient(140deg, var(--accent-fill-hover), var(--accent-fill));
-			box-shadow: 0 6px 16px -4px var(--accent-ring);
+			box-shadow:
+				0 1px 2px rgb(0 0 0 / 12%),
+				0 6px 16px -4px light-dark(rgb(0 0 0 / 18%), rgb(0 0 0 / 50%));
 			color: #fff;
 			font: 700 26px/1 var(--sans);
 		}
@@ -2989,7 +2992,7 @@
 			/* controls-lint: allow desktop icon-only circle (swipe ✓/✗) */
 			box-shadow:
 				inset 0 0 0 1.5px rgb(from var(--tc, var(--t3)) r g b / 30%),
-				0 6px 16px -6px light-dark(rgb(0 0 0 / 24%), rgb(0 0 0 / 60%)),
+				0 6px 16px -5px light-dark(rgb(0 0 0 / 24%), rgb(0 0 0 / 60%)),
 				0 1px 2px light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 30%));
 			font: 600 25px/1 var(--sans);
 			&:hover {

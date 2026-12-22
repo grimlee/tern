@@ -18,6 +18,77 @@ const DEADLINE: Duration = Duration::from_secs(60);
 /// The file the fake reads a line of, in the session's directory.
 const NOTES: &str = "notes.txt";
 
+/// A shell startup step like Prezto's: changing terminal settings must not
+/// stop an agent or a host command. Finding any controlling tty is a failure.
+const PANE_TTY_PROBE: &str = "if (: </dev/tty) 2>/dev/null; then stty -ixon </dev/tty; exit 1; fi";
+
+#[cfg(unix)]
+#[test]
+fn prompt_turn_in_a_pane_pty() {
+	use std::{
+		fs::File,
+		os::{
+			fd::{FromRawFd as _, OwnedFd},
+			unix::process::CommandExt as _,
+		},
+		ptr,
+	};
+
+	if std::env::var_os("ACP_TEST_PANE_PTY").is_some() {
+		File::open("/dev/tty").expect("the client has a controlling terminal");
+		prompt_turn();
+		return;
+	}
+
+	let (mut master, mut slave) = (-1, -1);
+	// SAFETY: both out-pointers are valid; no name, attributes or size are
+	// requested.
+	let opened = unsafe {
+		libc::openpty(
+			&raw mut master,
+			&raw mut slave,
+			ptr::null_mut(),
+			ptr::null_mut(),
+			ptr::null_mut(),
+		)
+	};
+	assert_eq!(opened, 0, "openpty: {}", io::Error::last_os_error());
+	// SAFETY: both descriptors were opened by openpty and are uniquely owned.
+	let (master, slave) = unsafe { (OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave)) };
+	for fd in [&master, &slave] {
+		stencil_os::fd::set_on_exec(fd, stencil_os::fd::OnExec::Close).unwrap();
+	}
+
+	let mut client = Command::new(std::env::current_exe().unwrap());
+	client
+		.args(["--exact", "prompt_turn_in_a_pane_pty"])
+		.env("ACP_TEST_PANE_PTY", "1")
+		.stdin(slave);
+	stencil_os::process::in_new_session(&mut client);
+	// SAFETY: stdin has been set up as the open slave fd; ioctl only makes it
+	// the controlling tty of the child session. The hook neither allocates nor
+	// locks.
+	unsafe {
+		client.pre_exec(|| {
+			#[cfg(any(target_os = "linux", target_os = "android"))]
+			let controlling = libc::ioctl(libc::STDIN_FILENO, libc::TIOCSCTTY, 0);
+			#[cfg(not(any(target_os = "linux", target_os = "android")))]
+			let controlling = libc::ioctl(libc::STDIN_FILENO, libc::c_ulong::from(libc::TIOCSCTTY), 0);
+			if controlling == -1 {
+				return Err(io::Error::last_os_error());
+			}
+			Ok(())
+		});
+	}
+	let output = client.output().expect("run the client under a pane PTY");
+	assert!(
+		output.status.success(),
+		"client in a pane PTY:\n{}{}",
+		String::from_utf8_lossy(&output.stdout),
+		String::from_utf8_lossy(&output.stderr),
+	);
+}
+
 /// The fake agent; returns at once unless this binary runs as one.
 #[test]
 fn fake_agent_main() {
@@ -39,8 +110,13 @@ fn prompt_turn() {
 	let (woke, wakes) = flume::unbounded();
 	let wake = stencil_thread::Wake::Channel(woke);
 	let client = Client::spawn(command, dir.path().to_path_buf(), wake).expect("spawn");
+	let timeout = if std::env::var_os("ACP_TEST_PANE_PTY").is_some() {
+		Duration::from_secs(3)
+	} else {
+		DEADLINE
+	};
 	let mut driver =
-		Driver { client, wakes, deadline: Instant::now() + DEADLINE, events: VecDeque::new() };
+		Driver { client, wakes, deadline: Instant::now() + timeout, events: VecDeque::new() };
 
 	let names = &acp::AGENT_METHOD_NAMES;
 	let init = driver.client.request(
@@ -180,6 +256,16 @@ impl Fake {
 
 	/// Plays the script until the turn ends.
 	fn run(mut self) {
+		let probe_pane_tty = std::env::var_os("ACP_TEST_PANE_PTY").is_some();
+		if probe_pane_tty {
+			assert!(
+				Command::new("sh")
+					.args(["-c", PANE_TTY_PROBE])
+					.status()
+					.unwrap()
+					.success()
+			);
+		}
 		let init = self.receive("initialize");
 		self.send(&json!({"jsonrpc": "2.0", "id": init["id"], "result": {
 			"protocolVersion": 1,
@@ -202,8 +288,12 @@ impl Fake {
 			"fs/read_text_file",
 			&json!({"sessionId": "s1", "path": path, "line": 2, "limit": 1}),
 		);
-		let created = self
-			.call("terminal/create", &json!({"sessionId": "s1", "command": "echo", "args": ["hi"]}));
+		let command = if probe_pane_tty {
+			json!({"sessionId": "s1", "command": format!("{PANE_TTY_PROBE}; echo hi")})
+		} else {
+			json!({"sessionId": "s1", "command": "echo", "args": ["hi"]})
+		};
+		let created = self.call("terminal/create", &command);
 		let terminal = json!({"sessionId": "s1", "terminalId": created["terminalId"]});
 		let exit = self.call("terminal/wait_for_exit", &terminal);
 		let output = self.call("terminal/output", &terminal);

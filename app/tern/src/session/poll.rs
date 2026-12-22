@@ -69,7 +69,9 @@ impl Session {
 		let mut primary = None;
 		enum AlertChange {
 			New(u64, Alert, Option<String>),
-			Refresh(u64, Alert, String),
+			StatusWait(u64, Option<String>),
+			RefreshStatus(u64, Alert, String),
+			ResolveStatusWait(u64),
 		}
 		let mut alerts = Vec::new();
 		let held = self.held_hosts();
@@ -286,9 +288,19 @@ impl Session {
 						});
 						if !entered {
 							if let Some(alert) = AttentionState::of(state).alert().filter(|_| !seen) {
-								alerts.push(AlertChange::Refresh(pane.id, alert, msg.unwrap_or_default()));
+								alerts.push(AlertChange::RefreshStatus(
+									pane.id,
+									alert,
+									msg.unwrap_or_default(),
+								));
 							}
 							continue;
+						}
+						// `record` is the effective status after this event, so
+						// clearing a child that reveals another blocker keeps the
+						// wait.
+						if state != Some(State::Blocked) {
+							alerts.push(AlertChange::ResolveStatusWait(pane.id));
 						}
 						pane.signals.since = state.map(|_| stencil_time::clock::now());
 						pane.signals.failure_seen = false;
@@ -325,9 +337,10 @@ impl Session {
 						{
 							turn_ends.push((pane.id, end));
 						}
-						let alert = AttentionState::of(state).alert();
-						if let Some(alert) = alert.filter(|_| !seen) {
-							alerts.push(AlertChange::New(pane.id, alert, msg));
+						match AttentionState::of(state).alert().filter(|_| !seen) {
+							Some(Alert::Waiting) => alerts.push(AlertChange::StatusWait(pane.id, msg)),
+							Some(alert) => alerts.push(AlertChange::New(pane.id, alert, msg)),
+							None => {},
 						}
 					},
 					// Only Linux has a primary selection.
@@ -426,6 +439,7 @@ impl Session {
 				pane.commands.running = None;
 				pane.title.clear();
 				pane.signals.progress = None;
+				alerts.push(AlertChange::ResolveStatusWait(pane.id));
 				exits.push((pane.id, status));
 				changed = true;
 			} else {
@@ -512,7 +526,11 @@ impl Session {
 						.unwrap_or_default();
 					self.record(id, alert, detail);
 				},
-				AlertChange::Refresh(id, alert, detail) => self.inbox.refresh(id, alert, detail),
+				AlertChange::StatusWait(id, detail) => self.record_status_wait(id, detail),
+				AlertChange::RefreshStatus(id, alert, detail) => {
+					self.inbox.refresh_status(id, alert, detail);
+				},
+				AlertChange::ResolveStatusWait(id) => self.resolve_status_wait(id),
 			}
 		}
 		if clipboard.is_some() {

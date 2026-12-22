@@ -419,6 +419,18 @@ impl LspClient {
 			return Err(LspError::Canceled);
 		}
 		let (id, rx) = self.send_request(method, params)?;
+		self.wait_response(id, rx, timeout, stop)
+	}
+
+	/// Waits for a request already queued by [`Self::send_request`], canceling
+	/// it on timeout or when its owner drops the stop sender.
+	pub fn wait_response<T: DeserializeOwned>(
+		&self,
+		id: i64,
+		rx: Receiver<Result<Value, LspError>>,
+		timeout: Duration,
+		stop: Option<&Receiver<()>>,
+	) -> Result<T, LspError> {
 		let result = if let Some(stop) = stop {
 			flume::Selector::new()
 				.recv(&rx, |r| r.unwrap_or(Err(LspError::Closed)))

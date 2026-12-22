@@ -209,10 +209,15 @@ p.actions = { menu = {
 -- { ev = "action", id = "main.0.1", act = "follow", checked = false }
 ```
 
-`hold` lists what a long press on a touch screen offers, in the same entry
-shapes as `menu`. A phone's hold menu lifts the held node over the blurred
-view and lists the entries as rows: icon, label, and `detail` dim at the
-row's end; separators and headers are skipped there. Choosing a row runs its
+`hold` lists what a long press on a phone offers, in the same entry shapes
+as `menu`. It applies only to nodes inside the [`main` region](../protocol/surfaces.md#regions),
+not to nodes in `layer` overlays or in `dock`. A long press on a
+[picker](../elements/lists.md#picker) row never uses `actions.hold`, even one
+set on the picker itself.
+
+The hold menu lifts the held node over the blurred view and lists the entries
+as rows: icon, label, and `detail` dim at the row's end; separators and headers
+are skipped there. Choosing a row runs its
 `id` as a click does (`{ev = "action", id, act, value?}`, without `mods`). A
 desktop ignores `hold`: its right-click keeps `menu`, or the host's own menu
 when there is none. A chat turn, say, might offer

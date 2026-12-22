@@ -20,7 +20,7 @@ use flume::Receiver;
 use serde::Serialize;
 use serde_json::Value;
 use stencil_acp::{
-	Client, acp,
+	Client, RpcError, acp,
 	ext::{self, legacy},
 	launch, traffic,
 };
@@ -43,7 +43,7 @@ use crate::{
 	},
 	paste::Paste,
 	sessions::Index,
-	transcript::Transcript,
+	transcript::{Limits, Transcript},
 	view::{self, Main, dock::Queued},
 };
 
@@ -274,6 +274,8 @@ struct Agent {
 	version:  String,
 	/// What images the agent takes per prompt.
 	images:   ext::ImageLimits,
+	/// The connection's quota capability and latest snapshot.
+	quota:    Quota,
 	/// The install thread's reports.
 	install:  Option<Receiver<Installing>>,
 	/// The setup card's entry.
@@ -282,6 +284,18 @@ struct Agent {
 	last_run: Option<LastRun>,
 	/// The running agent's traffic the open log viewer was last fed up to.
 	log_view: Option<LogView>,
+}
+
+/// The connection's quota capability and the limits from its latest snapshot.
+#[derive(Default)]
+struct Quota {
+	/// Whether `initialize` advertised `agentCapabilities.quota`.
+	supported: bool,
+	/// The limits from the latest `quota/status` or `quota/status_update`.
+	/// While present, they replace the transcript's legacy `_claude/rateLimit`
+	/// limits in the dock. They belong to the connection, so replaying or
+	/// restoring a session's transcript never changes them.
+	limits:    Option<Limits>,
 }
 
 /// Signing in: the ways the agent offers, what a sign-in would send again,
@@ -295,8 +309,14 @@ struct SignIn {
 	auth:       Vec<auth::Entry>,
 	/// A request refused for want of a sign-in.
 	retry:      Option<Request>,
-	/// A prompt refused for want of a sign-in.
+	/// The turn's own prompt refused for want of a sign-in.
 	resend:     Option<String>,
+	/// A steer was refused for want of a sign-in: queued prompts wait until
+	/// signed in, or until a prompt sent later goes through.
+	owed:       bool,
+	/// That refusal, which the sign-in sheet opens with once the turn
+	/// settles.
+	offer:      Option<RpcError>,
 	/// The user dismissed the sign-in sheet.
 	signed_out: bool,
 	/// A terminal sign-in to run with the pane.
@@ -317,6 +337,8 @@ struct SessionState {
 	/// The folder and directories the chat moves to once the session being
 	/// loaded opens.
 	moving:   Option<(acp::SessionId, Place)>,
+	/// The chat a `session/load` set aside, back should the load fail.
+	kept:     Option<Transcript>,
 	/// Which sessions the sessions picker lists.
 	scope:    overlay::Scope,
 	/// Tern's session index, for an agent that loads sessions but can't list
@@ -343,11 +365,9 @@ struct Prompts {
 	/// steer to be answered, each with its own images; the follow-ups last
 	/// ([`prompts::enqueue`]).
 	queue:    Vec<Queued>,
-	/// The steer sent into the running turn, not answered yet. One at a
-	/// time: while it is out everything else queues behind it.
+	/// The `_session/steering` sent into the running turn, not answered yet.
+	/// One at a time: while it is out everything else queues behind it.
 	steering: Option<Steer>,
-	/// The last prompt sent.
-	sent:     Option<String>,
 }
 
 /// The program status (OSC 7501): what was last reported and what it
@@ -478,6 +498,7 @@ impl App {
 				observer: None,
 				opening:  None,
 				moving:   None,
+				kept:     None,
 				scope:    overlay::Scope::Here,
 				index:    None,
 				modes:    None,
@@ -509,6 +530,17 @@ impl App {
 	/// The agent's name.
 	fn name(&self) -> &str {
 		&self.launch.agent.name
+	}
+
+	/// The limits the dock shows: the connection's quota snapshot, else the
+	/// transcript's legacy `_claude/rateLimit` limits.
+	pub(super) fn limits(&self) -> &Limits {
+		self
+			.agent
+			.quota
+			.limits
+			.as_ref()
+			.unwrap_or(&self.transcript.session.limits)
 	}
 
 	/// What wakes the loop from another thread.

@@ -232,7 +232,9 @@
 		overflow-y: auto;
 		overscroll-behavior-y: contain;
 		scrollbar-width: none;
-		padding-bottom: max(16px, calc(var(--tn-home) * 0.6));
+		--ps-body-pad: max(16px, calc(var(--tn-home) * 0.6));
+		padding-bottom: var(--ps-body-pad);
+		scroll-padding: 12px 0 var(--ps-body-pad);
 		touch-action: pan-y;
 		animation: psContentIn 0.25s var(--out) 40ms backwards;
 	}
@@ -241,7 +243,10 @@
 		touch-action: none;
 	}
 	.ps-sheet.has-foot .ps-body {
-		padding-bottom: calc(var(--ps-foot-pad) + 74px);
+		/* Start with one primary action. The sheet measures the actual foot:
+		   reserve that room both at the end of the page and on field reveal. */
+		--ps-foot-height: calc(var(--ps-foot-pad) + 62px);
+		--ps-body-pad: calc(var(--ps-foot-height) + 12px);
 	}
 	.ps-page[hidden] {
 		display: none;
@@ -613,45 +618,45 @@
 			}
 		}
 	}
-@keyframes psContentIn {
-	from {
-		opacity: 0;
+	@keyframes psContentIn {
+		from {
+			opacity: 0;
+		}
 	}
-}
-@keyframes psToastUp {
-	from {
-		opacity: 0;
-		transform: translate(-50%, 14px);
+	@keyframes psToastUp {
+		from {
+			opacity: 0;
+			transform: translate(-50%, 14px);
+		}
 	}
-}
-/* Carly docked in a sheet's foot (attention.rs): the foot's own padding
+	/* Carly docked in a sheet's foot (attention.rs): the foot's own padding
    insets her pill; the floating bar's island margin would inset it twice */
-html.tn-phone .ps-foot #carly.tn-carly .cy-pill {
-	margin: 0;
-	.cy-editor .fld-area::part(input) {
-		text-overflow: ellipsis;
+	html.tn-phone .ps-foot #carly.tn-carly .cy-pill {
+		margin: 0;
+		.cy-editor .fld-area::part(input) {
+			text-overflow: ellipsis;
+		}
 	}
-}
-/* a task-manager block's quit sheet (view/procs `confirm_quit`): the
+	/* a task-manager block's quit sheet (view/procs `confirm_quit`): the
    consequence over its Quit and Force Quit rows */
-html.tn-phone .pr-quit .pr-qmsg {
-	margin: 4px 28px 16px;
-	font: 400 var(--tp-text, 15px) / 21px var(--sans);
-	color: var(--t2);
-	text-align: center;
-	text-wrap: pretty;
-}
-@container phone-sheet (width < 360px) {
-	.ps-head {
-		padding: 0 8px 8px;
-		column-gap: 6px;
+	html.tn-phone .pr-quit .pr-qmsg {
+		margin: 4px 28px 16px;
+		font: 400 var(--tp-text, 15px) / 21px var(--sans);
+		color: var(--t2);
+		text-align: center;
+		text-wrap: pretty;
 	}
-	.ps-row {
-		gap: 10px;
-		padding: 0 18px 0 20px;
+	@container phone-sheet (width < 360px) {
+		.ps-head {
+			padding: 0 8px 8px;
+			column-gap: 6px;
+		}
+		.ps-row {
+			gap: 10px;
+			padding: 0 18px 0 20px;
+		}
+		.ps-val {
+			max-width: 38%;
+		}
 	}
-	.ps-val {
-		max-width: 38%;
-	}
-}
 }

@@ -9,158 +9,158 @@
 
 @scope (html.tn-phone) {
 	:scope {
-	/* a pane pill's status: settled, or live while it runs a command */
-	.pe-dot {
-		flex: none;
-		width: 7px;
-		height: 7px;
-		border-radius: 999px;
-		background: var(--ok);
-		&.live {
-			background: var(--live);
-			box-shadow: 0 0 0 3px var(--live-border);
+		/* a pane pill's status: settled, or live while it runs a command */
+		.pe-dot {
+			flex: none;
+			width: 7px;
+			height: 7px;
+			border-radius: 999px;
+			background: var(--ok);
+			&.live {
+				background: var(--live);
+				box-shadow: 0 0 0 3px var(--live-border);
+			}
 		}
-	}
 
-	/* ---------- the sheet's header: the pane's icon and name, Switch, Done */
-	.pe-sheet .ps-lead .tn-face {
-		width: 22px;
-		height: 22px;
-	}
-	/* the panes over the frame, for two or more: one joined track, the
+		/* ---------- the sheet's header: the pane's icon and name, Switch, Done */
+		.pe-sheet .ps-lead .tn-face {
+			width: 22px;
+			height: 22px;
+		}
+		/* the panes over the frame, for two or more: one joined track, the
 	   shown pane a flat plate */
-	.pe-tabs {
-		flex: none;
-		display: flex;
-		margin-bottom: 10px;
-		padding: 2px;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--fill-2);
-		overflow-x: auto;
-		scrollbar-width: none;
-		&[hidden] {
-			display: none;
-		}
-	}
-	.pe-tab {
-		flex: none;
-		display: inline-flex;
-		align-items: center;
-		gap: 7px;
-		max-width: 160px;
-		height: 36px;
-		padding: 0 14px 0 12px;
-		border-radius: 6px;
-		font: 500 14px/18px var(--sans);
-		color: var(--t2);
-		&.on {
-			background-color: var(--fill-3);
-			color: var(--t1);
-		}
-	}
-	.pe-ic {
-		flex: none;
-		display: flex;
-		.tn-face {
-			width: 15px;
-			height: 15px;
-		}
-	}
-	.pe-tn {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.pe-switch {
-		flex: none;
-		display: inline-flex;
-		align-items: center;
-		gap: 3px;
-		height: 44px;
-		margin-right: -6px;
-		padding: 0 8px 0 10px;
-		border-radius: var(--ctl-r-touch);
-		font: 400 15px/20px var(--sans);
-		color: var(--t2);
-		.ico {
-			width: 14px;
-			height: 14px;
-		}
-	}
-
-	/* ---------- the frame: the peeked pane, live, over the sheet's body;
-	   at Medium the page fits what shows above the foot, at Large the body */
-	.pe-sheet {
-		.ps-body {
+		.pe-tabs {
+			flex: none;
 			display: flex;
-			flex-direction: column;
+			margin-bottom: 10px;
+			padding: 2px;
+			border-radius: var(--ctl-r-touch);
+			background-color: var(--fill-2);
+			overflow-x: auto;
+			scrollbar-width: none;
+			&[hidden] {
+				display: none;
+			}
 		}
-		&.has-foot .ps-body {
-			padding-bottom: calc(var(--ps-foot-pad) + 66px);
+		.pe-tab {
+			flex: none;
+			display: inline-flex;
+			align-items: center;
+			gap: 7px;
+			max-width: 160px;
+			height: 36px;
+			padding: 0 14px 0 12px;
+			border-radius: 6px;
+			font: 500 14px/18px var(--sans);
+			color: var(--t2);
+			&.on {
+				background-color: var(--fill-3);
+				color: var(--t1);
+			}
 		}
-		.ps-page {
+		.pe-ic {
+			flex: none;
+			display: flex;
+			.tn-face {
+				width: 15px;
+				height: 15px;
+			}
+		}
+		.pe-tn {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		.pe-switch {
+			flex: none;
+			display: inline-flex;
+			align-items: center;
+			gap: 3px;
+			height: 44px;
+			margin-right: -6px;
+			padding: 0 8px 0 10px;
+			border-radius: var(--ctl-r-touch);
+			font: 400 15px/20px var(--sans);
+			color: var(--t2);
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+		}
+
+		/* ---------- the frame: the peeked pane, live, over the sheet's body;
+	   at Medium the page fits what shows above the foot, at Large the body */
+		.pe-sheet {
+			.ps-body {
+				display: flex;
+				flex-direction: column;
+			}
+			&.has-foot .ps-body {
+				padding-bottom: calc(var(--ps-foot-pad) + 66px);
+			}
+			.ps-page {
+				flex: 1;
+				min-height: 0;
+				display: flex;
+				flex-direction: column;
+				padding: 0 12px;
+			}
+			&.ps-mid .ps-page {
+				flex: none;
+				height: calc(max(55vh, 300px) - 134px - max(12px, var(--tn-home) * 0.5));
+			}
+		}
+		.pe-frame {
+			position: relative;
 			flex: 1;
 			min-height: 0;
-			display: flex;
-			flex-direction: column;
-			padding: 0 12px;
-		}
-		&.ps-mid .ps-page {
-			flex: none;
-			height: calc(max(55vh, 300px) - 134px - max(12px, var(--tn-home) * 0.5));
-		}
-	}
-	.pe-frame {
-		position: relative;
-		flex: 1;
-		min-height: 0;
-		overflow: hidden;
-		border-radius: 16px;
-		background: var(--bg-3);
-		box-shadow: inset 0 0 0 1px var(--l1);
-		user-select: text;
-		> .tn-pane.pe-peeked {
-			border-radius: inherit;
-			.tn-body {
-				padding-bottom: 0;
-			}
-			.tn-veil {
-				opacity: 0;
+			overflow: hidden;
+			border-radius: 16px;
+			background: var(--bg-3);
+			box-shadow: inset 0 0 0 1px var(--l1);
+			user-select: text;
+			> .tn-pane.pe-peeked {
+				border-radius: inherit;
+				.tn-body {
+					padding-bottom: 0;
+				}
+				.tn-veil {
+					opacity: 0;
+				}
 			}
 		}
-	}
 
-	/* ---------- the foot: Copy last output, Quote in omp */
-	.pe-sheet .ps-foot {
-		gap: 10px;
-	}
-	.pe-act {
-		flex: 1;
-		min-width: 0;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 8px;
-		height: var(--tp-ctl);
-		padding: 0 12px;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--fill-2);
-		font: 500 15px/20px var(--sans);
-		color: var(--t1);
-		white-space: nowrap;
-		.ico {
-			flex: none;
-			width: 16px;
-			height: 16px;
-			color: var(--t3);
+		/* ---------- the foot: Copy last output, Quote in omp */
+		.pe-sheet .ps-foot {
+			gap: 10px;
 		}
-		&.pe-quote {
-			color: var(--accent-ink);
+		.pe-act {
+			flex: 1;
+			min-width: 0;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			gap: 8px;
+			height: var(--tp-ctl);
+			padding: 0 12px;
+			border-radius: var(--ctl-r-touch);
+			background-color: var(--fill-2);
+			font: 500 15px/20px var(--sans);
+			color: var(--t1);
+			white-space: nowrap;
 			.ico {
-				color: currentColor;
+				flex: none;
+				width: 16px;
+				height: 16px;
+				color: var(--t3);
+			}
+			&.pe-quote {
+				color: var(--accent-ink);
+				.ico {
+					color: currentColor;
+				}
 			}
 		}
-	}
 	}
 }

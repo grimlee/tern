@@ -1109,6 +1109,8 @@ impl<M> Picker<M> {
 		size(PickerSize) = "size";
 		/// The row template.
 		layout(PickerLayout) = "layout";
+		/// Phone row behavior. Check the `picker-tap` feature before relying on it.
+		tap(PickerTap) = "tap";
 		/// Where the preview sits.
 		preview(PickerPreview) = "preview";
 		/// The heading.
@@ -1353,11 +1355,15 @@ impl<M> Chart<M> {
 		/// `bars`/`spark`: one bar per entry; `line`/`area`: one point per
 		/// entry; `donut`: one segment per entry.
 		series(Vec<Point>) = "series";
-		/// `line`/`area`: several series, one line each.
+		/// `bars`/`line`/`area`: several series sharing x positions by index.
 		multi_series(Vec<Series>) = "series";
-		/// `line`/`area`: the x labels by point index.
+		/// `bars`: stack the series instead of grouping them side by side.
+		stacked(bool) = "stacked";
+		/// `bars`/`line`/`area`: a log₁₀ value axis. Non-positive values are gaps.
+		y_log(bool) = "yLog";
+		/// `bars`/`line`/`area`: the x labels by point index.
 		labels(Vec<String>) = "labels";
-		/// `line`/`area`/`donut`: written with every value printed: a currency
+		/// `bars`/`line`/`area`/`donut`: written with every value printed: a currency
 		/// symbol (`$`, `€`, `£`, `¥`) leads it, `%`, `×` and `°` attach after it,
 		/// words follow a space.
 		unit(String) = "unit";
@@ -1369,7 +1375,7 @@ impl<M> Chart<M> {
 		/// `donut`: a quiet line under the ring.
 		caption(Text) = "caption";
 		/// `bars`/`spark`/`line`/`area`: the value domain's low end (default
-		/// 0); values are clamped into it.
+		/// 0 on a linear scale); values are clamped into it.
 		min(f64) = "min";
 		/// `bars`/`spark`/`line`/`area`: the value domain's high end
 		/// (default the largest series or mark value).
@@ -1458,6 +1464,8 @@ impl<M> Editor<M> {
 		mode(String) = "mode";
 		/// The text is code in this language.
 		lang(String) = "lang";
+		/// Set false to use `decor` colors without native syntax highlighting (default true).
+		highlight(bool) = "highlight";
 		/// Not editable.
 		readonly(bool) = "readonly";
 		/// Accepts an atomic `send`.
@@ -1466,6 +1474,16 @@ impl<M> Editor<M> {
 		typeahead(bool) = "typeahead";
 		/// Cap the height at this many lines.
 		max_lines(u32) = "maxLines";
+		/// Clip long lines instead of soft-wrapping them (default false).
+		nowrap(bool) = "nowrap";
+		/// Zero-based line at the top; takes precedence over cursor following.
+		topline(u32) = "topline";
+		/// Follow caret movement when `topline` is absent (default true); false preserves scroll.
+		follow_cursor(bool) = "followCursor";
+		/// One entry per logical line, in a shared gutter; not part of the text or its offsets.
+		gutter(Vec<Text>) = "gutter";
+		/// One entry per logical line, at its end; not part of the text or its offsets.
+		virt(Vec<Text>) = "virt";
 		/// The look (`field` frames it as a prompt input).
 		variant(InputVariant) = "variant";
 		/// Buttons attached inside the ring, in order.
@@ -3085,6 +3103,45 @@ mod tests {
 		assert_eq!(
 			wire(text::<()>("a").drop("move-fact")),
 			json!({"k": "text", "p": {"text": "a", "drop": "move-fact"}})
+		);
+	}
+
+	#[test]
+	fn editor_viewport_props_serialize() {
+		let source = "let café = \"🦆\";\nprint(café)\n";
+		assert_eq!(
+			wire(
+				editor::<()>()
+					.text(source)
+					.cursor(4usize)
+					.highlight(false)
+					.nowrap(true)
+					.topline(0u32)
+					.follow_cursor(false)
+					.gutter(vec!["1 │ ".into(), span("2 │ ").style("accent").into(), "".into()])
+					.virt(vec!["".into(), span(" : number").style("muted").into(), "end".into()])
+			)["p"],
+			json!({
+				"text": source, "cursor": 4, "highlight": false, "nowrap": true,
+				"topline": 0, "followCursor": false,
+				"gutter": ["1 │ ", [{"t": "2 │ ", "s": "accent"}], ""],
+				"virt": ["", [{"t": " : number", "s": "muted"}], "end"]
+			})
+		);
+	}
+
+	#[test]
+	fn editor_viewport_props_are_optional_and_can_clear_line_annotations() {
+		assert_eq!(wire(editor::<()>())["p"], json!({}));
+		assert_eq!(
+			wire(
+				editor::<()>()
+					.gutter(vec!["1 │ ".into()])
+					.virt(vec![" : number".into()])
+					.gutter(vec![])
+					.virt(vec![])
+			)["p"],
+			json!({"gutter": [], "virt": []})
 		);
 	}
 

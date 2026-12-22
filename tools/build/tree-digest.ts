@@ -26,6 +26,7 @@
  *
  * ```sh
  * bun tools/build/tree-digest.ts ARCHIVE...   # prints `<digest>  <archive>` per archive
+ * bun tools/build/tree-digest.ts --output FILE ARCHIVE   # writes just the digest for upload.sh
  * ```
  */
 import { createHash } from 'node:crypto';
@@ -319,9 +320,13 @@ export async function archiveDigest(path: string): Promise<string> {
 
 if (import.meta.main) {
    const paths = process.argv.slice(2);
-   if (paths.length === 0) {
-      console.error('usage: tree-digest.ts ARCHIVE...');
+   if (paths.length === 0 || (paths[0] === '--output' && paths.length !== 3)) {
+      console.error('usage: tree-digest.ts ARCHIVE... | --output FILE ARCHIVE');
       process.exit(2);
    }
-   for (const path of paths) console.log(`${await archiveDigest(path)}  ${path}`);
+   if (paths[0] === '--output') {
+      await Bun.write(paths[1]!, await archiveDigest(paths[2]!));
+   } else {
+      for (const path of paths) console.log(`${await archiveDigest(path)}  ${path}`);
+   }
 }

@@ -17,7 +17,7 @@ impl GlyphSource for Blocks {
 			left:   0,
 			top:    4,
 			data:   vec![255; 16],
-			color:  false,
+			format: GlyphFormat::Mask,
 		})
 	}
 }

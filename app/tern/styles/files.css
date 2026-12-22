@@ -32,972 +32,972 @@
 }
 
 @scope (.ft) {
-:scope {
-	container-type: inline-size;
-	container-name: files-tree;
-	position: absolute;
-	z-index: 31;
-	top: 0;
-	bottom: 0;
-	right: 100%;
-	width: var(--ft-w, 256px);
-	display: none;
-	flex-direction: column;
-	min-height: 0;
-	background: var(--bg-3);
-	box-shadow: inset -1px 0 0 var(--l2);
-	color: var(--t2);
-	&.on {
-		display: flex;
+	:scope {
+		container-type: inline-size;
+		container-name: files-tree;
+		position: absolute;
+		z-index: 31;
+		top: 0;
+		bottom: 0;
+		right: 100%;
+		width: var(--ft-w, 256px);
+		display: none;
+		flex-direction: column;
+		min-height: 0;
+		background: var(--bg-3);
+		box-shadow: inset -1px 0 0 var(--l2);
+		color: var(--t2);
+		&.on {
+			display: flex;
+		}
 	}
-}
-/* the content follows the font size (view/zoom.rs); the pane's width (--ft-w, the stage's margin) and its grip stay window px */
-.ft-head,
-.ft-filter,
-.ft-main,
-.ft-foot {
-	zoom: var(--tn-zoom, 1);
-}
-.ft {
-	html.tn-themed & {
-		background: var(--fill-1);
+	/* the content follows the font size (view/zoom.rs); the pane's width (--ft-w, the stage's margin) and its grip stay window px */
+	.ft-head,
+	.ft-filter,
+	.ft-main,
+	.ft-foot {
+		zoom: var(--tn-zoom, 1);
 	}
-	html.glass & {
-		background: var(--fill-1);
-	}
-	/* islands and tiles, where every pane is a card: no card of its own. The pane lies on the window's glass beside the
+	.ft {
+		html.tn-themed & {
+			background: var(--fill-1);
+		}
+		html.glass & {
+			background: var(--fill-1);
+		}
+		/* islands and tiles, where every pane is a card: no card of its own. The pane lies on the window's glass beside the
 	   cards, as the tab bar does above them, from their top to their foot (--tn-card-in, their inset): no rules, space
 	   parts its header, tabs and rows; the filter is a soft field; the names a step heavier, to hold on the glass */
-	html.dense-islands &,
-	html.lay-tiles & {
-		top: var(--tn-card-in);
-		bottom: var(--tn-card-in);
-		background: none;
-		box-shadow: none;
-		.ft-head,
-		.ft-foot {
+		html.dense-islands &,
+		html.lay-tiles & {
+			top: var(--tn-card-in);
+			bottom: var(--tn-card-in);
+			background: none;
 			box-shadow: none;
-		}
-		.ft-filter {
-			height: 28px;
-			margin: 2px 6px 4px;
-			padding: 0 10px;
-			border-radius: var(--row-r);
-			background: var(--fill-2);
-			box-shadow: none;
-			&:focus-within {
-				box-shadow: inset 0 0 0 1px var(--accent-ring);
+			.ft-head,
+			.ft-foot {
+				box-shadow: none;
+			}
+			.ft-filter {
+				height: 28px;
+				margin: 2px 6px 4px;
+				padding: 0 10px;
+				border-radius: var(--row-r);
+				background: var(--fill-2);
+				box-shadow: none;
+				&:focus-within {
+					box-shadow: inset 0 0 0 1px var(--accent-ring);
+				}
+			}
+			.ft-row .lbl {
+				font-weight: 500;
 			}
 		}
-		.ft-row .lbl {
-			font-weight: 500;
-		}
-	}
-	/* narrow windows: the pane floats over the stage instead of pushing it, on the popovers' glass with their
+		/* narrow windows: the pane floats over the stage instead of pushing it, on the popovers' glass with their
 	   shadow ladder turned to its open side */
-	html.ft-over & {
-		right: auto;
-		left: 0;
-		z-index: 40;
-		background: var(--pop-fill);
-		backdrop-filter: var(--pop-filter);
-		box-shadow:
-			0 0 0 0.5px var(--pop-edge),
-			1px 0 2px light-dark(rgb(0 0 0/7%), rgb(0 0 0/40%)),
-			12px 0 28px -9px light-dark(rgb(0 0 0/20%), rgb(0 0 0/55%));
-	}
-	/* with the widget bar along the window's foot, the pane is the window's own column down to that foot and the bar
+		html.ft-over & {
+			right: auto;
+			left: 0;
+			z-index: 40;
+			background: var(--pop-fill);
+			backdrop-filter: var(--pop-filter);
+			box-shadow:
+				0 0 0 0.5px var(--pop-edge),
+				1px 0 2px light-dark(rgb(0 0 0/7%), rgb(0 0 0/40%)),
+				12px 0 28px -9px light-dark(rgb(0 0 0/20%), rgb(0 0 0/55%));
+		}
+		/* with the widget bar along the window's foot, the pane is the window's own column down to that foot and the bar
 	   starts where the stage does (#widgetbar below): the pane reaches past the cards' feet by the bar's strip (its row,
 	   lift and gutter: layouts.css), and its rows dissolve before the edge, scrolling clear of it at their end */
-	html.tn-widgets:is(.dense-islands, .lay-tiles):not(.lay-dock, .ft-over) & {
-		bottom: calc(
-			var(--tn-card-in) - 26px * var(--tn-zoom, 1) - var(--tn-wg-lift) - var(--tn-inset)
-		);
-		.ft-body {
-			padding-bottom: 28px;
-			scroll-padding-bottom: 28px;
-			mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
-			&.scrolled {
-				mask-image: linear-gradient(
-					transparent,
-					#000 12px,
-					#000 calc(100% - 28px),
-					transparent
-				);
-			}
-			&.pathed {
-				mask-image: linear-gradient(
-					transparent 24px,
-					#000 36px,
-					#000 calc(100% - 28px),
-					transparent
-				);
+		html.tn-widgets:is(.dense-islands, .lay-tiles):not(.lay-dock, .ft-over) & {
+			bottom: calc(
+				var(--tn-card-in) - 26px * var(--tn-zoom, 1) - var(--tn-wg-lift) - var(--tn-inset)
+			);
+			.ft-body {
+				padding-bottom: 28px;
+				scroll-padding-bottom: 28px;
+				mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+				&.scrolled {
+					mask-image: linear-gradient(
+						transparent,
+						#000 12px,
+						#000 calc(100% - 28px),
+						transparent
+					);
+				}
+				&.pathed {
+					mask-image: linear-gradient(
+						transparent 24px,
+						#000 36px,
+						#000 calc(100% - 28px),
+						transparent
+					);
+				}
 			}
 		}
-	}
-	/* …a card among the cards */
-	html.ft-over:is(.dense-islands, .lay-tiles) & {
-		border-radius: var(--tn-card-r);
-		overflow: hidden;
-	}
-	/* show/hide: the pane rides the stage's edge on its spring as the stage's panes give way or grow back (a transform
+		/* …a card among the cards */
+		html.ft-over:is(.dense-islands, .lay-tiles) & {
+			border-radius: var(--tn-card-r);
+			overflow: hidden;
+		}
+		/* show/hide: the pane rides the stage's edge on its spring as the stage's panes give way or grow back (a transform
 	   from Rust: view/files/mod.rs sync_width, stage.rs resize_from). Sliding in, its parts arrive one after another
 	   (.enter: the header, the tabs and filter, the rows, the foot; the rows' fragment root, .ft-main, takes no opacity
 	   of its own); sliding out, it fades as it goes (.leave, [inert], so hits pass through it), and one turning around
 	   comes back from that fade */
-	transition: opacity 0.2s var(--ease);
-	&.enter {
-		> :is(.ft-head, .ft-filter, .ft-foot),
-		> .ft-main > * {
-			animation: ft-arrive 0.22s var(--out) both;
+		transition: opacity 0.2s var(--ease);
+		&.enter {
+			> :is(.ft-head, .ft-filter, .ft-foot),
+			> .ft-main > * {
+				animation: ft-arrive 0.22s var(--out) both;
+			}
+			> .ft-filter {
+				animation-delay: 0.03s;
+			}
+			> .ft-main > * {
+				animation-delay: 0.06s;
+			}
+			> .ft-foot {
+				animation-delay: 0.1s;
+			}
 		}
-		> .ft-filter {
-			animation-delay: 0.03s;
+		&.leave {
+			display: flex;
+			opacity: 0;
+			transition: opacity 0.14s var(--ease);
 		}
-		> .ft-main > * {
-			animation-delay: 0.06s;
-		}
-		> .ft-foot {
-			animation-delay: 0.1s;
-		}
-	}
-	&.leave {
-		display: flex;
-		opacity: 0;
-		transition: opacity 0.14s var(--ease);
-	}
-	/* away with a tab that slid out on Tiles' carousel while another slide runs (view/stage.rs `Slide`): back in its
+		/* away with a tab that slid out on Tiles' carousel while another slide runs (view/stage.rs `Slide`): back in its
 	   room, unseen, until the carousel settles and it slides in again */
-	&.away {
-		opacity: 0;
-		transition: none;
+		&.away {
+			opacity: 0;
+			transition: none;
+		}
 	}
-}
 }
 @scope (.ft) {
-@keyframes ft-arrive {
-	from {
-		opacity: 0;
+	@keyframes ft-arrive {
+		from {
+			opacity: 0;
+		}
 	}
-}
 
-/* ---------- header: title (glyph · root · host) · tools (shown on hover, so keyboard use keeps the whole name) */
-/* the tools overlay the header's right end (.ft-tools): at rest the title keeps all but the Hide button's room (and a
+	/* ---------- header: title (glyph · root · host) · tools (shown on hover, so keyboard use keeps the whole name) */
+	/* the tools overlay the header's right end (.ft-tools): at rest the title keeps all but the Hide button's room (and a
    pressed pin's, .pinned); on hover the rest fade in beside it with opacity alone. The header's padding gives them
    their room and a long name gives way in its middle, keeping its tail (.mid: span.h ends in the ellipsis, span.t
    stays whole; view/files/mod.rs name_tail). The sums are of the tools' own sizes: a button and the gap after it
    (--ft-hs) and the overlay's inset from the header's end (--ft-he; the title's from its start is --ft-hx);
    --ft-kept counts the buttons shown at rest (Hide, and a pressed pin), --ft-rv those that fade in beside them (pin
    and More; More alone in a narrow pane) and --ft-pb the plugins' (.ft-plugins) */
-.ft-head {
-	container-type: inline-size;
-	container-name: files-head;
-	position: relative;
-	height: 32px;
-	flex: none;
-	display: flex;
-	align-items: center;
-	padding: 0 calc(var(--ft-he) + var(--ft-kept) * var(--ft-hs)) 0 var(--ft-hx);
-	box-shadow: inset 0 -1px 0 var(--l1);
-	min-width: 0;
-	/* the title ends a gap before the first tool: the room comes at once and goes only when the tools have faded
-	   (.15s), so the two never overlap */
-	transition: padding-right 0s 0.15s;
-	.ft:hover &,
-	&:focus-within,
-	&:has(.ft-hb[aria-expanded='true']) {
-		padding-right: calc(
-			var(--ft-he) + (var(--ft-kept) + var(--ft-rv) + var(--ft-pb, 0)) * var(--ft-hs)
-		);
-		transition: padding-right 0s;
-	}
-	&.pinned {
-		--ft-kept: 2;
-		--ft-rv: 1;
-	}
-}
-.ft-gl {
-	display: flex;
-	flex: none;
-	color: var(--t3);
-	.ico,
-	svg {
-		width: var(--ft-ic);
-		height: var(--ft-ic);
-	}
-}
-.ft-name {
-	font-size: 13px;
-	font-weight: 550;
-	color: var(--t1);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	min-width: 0;
-	flex: 0 1 auto;
-	transition: opacity 0.18s var(--ease);
-	/* no root: "No folder" says so, quietly */
-	&.none {
-		font-weight: 400;
-		color: var(--t3);
-	}
-	&.mid {
+	.ft-head {
+		container-type: inline-size;
+		container-name: files-head;
+		position: relative;
+		height: 32px;
+		flex: none;
 		display: flex;
-		.h,
-		.t {
-			white-space: pre;
+		align-items: center;
+		padding: 0 calc(var(--ft-he) + var(--ft-kept) * var(--ft-hs)) 0 var(--ft-hx);
+		box-shadow: inset 0 -1px 0 var(--l1);
+		min-width: 0;
+		/* the title ends a gap before the first tool: the room comes at once and goes only when the tools have faded
+	   (.15s), so the two never overlap */
+		transition: padding-right 0s 0.15s;
+		.ft:hover &,
+		&:focus-within,
+		&:has(.ft-hb[aria-expanded='true']) {
+			padding-right: calc(
+				var(--ft-he) + (var(--ft-kept) + var(--ft-rv) + var(--ft-pb, 0)) * var(--ft-hs)
+			);
+			transition: padding-right 0s;
 		}
-		.h {
-			flex: 0 1 auto;
-			min-width: 0;
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-		.t {
-			flex: none;
+		&.pinned {
+			--ft-kept: 2;
+			--ft-rv: 1;
 		}
 	}
-}
-/* a short title squeezes the chip first, down to a few letters (the tab bar names the host too, and `title` holds
-   all of it), then the name: its shrink factor dwarfs the name's */
-.ft-host {
-	display: none;
-	flex: 0 100 auto;
-	min-width: 44px;
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-	height: 18px;
-	padding: 0 7px;
-	border-radius: 999px;
-	font: 11px/18px var(--sans);
-	color: var(--t2);
-	background: var(--accent-tint);
-	box-shadow: inset 0 0 0 1px var(--accent-border);
-	&.on {
-		display: inline-block;
-	}
-	&.off {
+	.ft-gl {
+		display: flex;
+		flex: none;
 		color: var(--t3);
-		background: var(--fill-2);
-		box-shadow: inset 0 0 0 1px var(--l2);
-	}
-}
-/* the title, as wide as what it holds: in a git checkout the views' door (view/files/switch.rs), a chevron after
-   the name and a plate on hover; outside one a label ([disabled], no aria-haspopup) */
-.ft-title {
-	flex: 0 1 auto;
-	min-width: 0;
-	height: var(--ft-hb);
-	display: flex;
-	align-items: center;
-	gap: var(--ft-gap);
-	/* the chevron's drawing brings the 3px more the end needs to match the start (--ft-nx counts the 6px) */
-	padding: 0 3px 0 6px;
-	border-radius: 6px;
-	transition: background 0.15s var(--ease);
-	&[aria-haspopup] {
-		&:hover {
-			background: var(--fill-2);
-			transition: background 0s;
+		.ico,
+		svg {
+			width: var(--ft-ic);
+			height: var(--ft-ic);
 		}
-		.ft-tc {
+	}
+	.ft-name {
+		font-size: 13px;
+		font-weight: 550;
+		color: var(--t1);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		min-width: 0;
+		flex: 0 1 auto;
+		transition: opacity 0.18s var(--ease);
+		/* no root: "No folder" says so, quietly */
+		&.none {
+			font-weight: 400;
+			color: var(--t3);
+		}
+		&.mid {
+			display: flex;
+			.h,
+			.t {
+				white-space: pre;
+			}
+			.h {
+				flex: 0 1 auto;
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+			.t {
+				flex: none;
+			}
+		}
+	}
+	/* a short title squeezes the chip first, down to a few letters (the tab bar names the host too, and `title` holds
+   all of it), then the name: its shrink factor dwarfs the name's */
+	.ft-host {
+		display: none;
+		flex: 0 100 auto;
+		min-width: 44px;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		height: 18px;
+		padding: 0 7px;
+		border-radius: 999px;
+		font: 11px/18px var(--sans);
+		color: var(--t2);
+		background: var(--accent-tint);
+		box-shadow: inset 0 0 0 1px var(--accent-border);
+		&.on {
+			display: inline-block;
+		}
+		&.off {
+			color: var(--t3);
+			background: var(--fill-2);
+			box-shadow: inset 0 0 0 1px var(--l2);
+		}
+	}
+	/* the title, as wide as what it holds: in a git checkout the views' door (view/files/switch.rs), a chevron after
+   the name and a plate on hover; outside one a label ([disabled], no aria-haspopup) */
+	.ft-title {
+		flex: 0 1 auto;
+		min-width: 0;
+		height: var(--ft-hb);
+		display: flex;
+		align-items: center;
+		gap: var(--ft-gap);
+		/* the chevron's drawing brings the 3px more the end needs to match the start (--ft-nx counts the 6px) */
+		padding: 0 3px 0 6px;
+		border-radius: 6px;
+		transition: background 0.15s var(--ease);
+		&[aria-haspopup] {
+			&:hover {
+				background: var(--fill-2);
+				transition: background 0s;
+			}
+			.ft-tc {
+				display: flex;
+			}
+		}
+	}
+	/* the chevron sits as close to the name as the glyph does: its drawing leaves 3px of air either side */
+	.ft-tc {
+		display: none;
+		flex: none;
+		margin-left: -3px;
+		color: var(--t3);
+		.ico {
+			width: 12px;
+			height: 12px;
+		}
+	}
+	.ft-tools {
+		position: absolute;
+		z-index: 1;
+		top: 0;
+		bottom: 0;
+		right: var(--ft-he);
+		display: flex;
+		align-items: center;
+		gap: var(--ft-hg);
+		padding-left: var(--ft-hl);
+	}
+	/* a hidden tool is also scaled to nothing (no hits over the name), once its fade out ends: by `scale`, so the
+   press keeps the button's own transform (the kit's .icon-btn). These rules set the whole transition list, so
+   they carry the kit's recipe too: the plate there at once, gone over .15s, the press let go over .3s */
+	.ft-hb {
+		width: var(--ft-hb);
+		height: var(--ft-hb);
+		flex: none;
+		color: var(--t3);
+		opacity: 0;
+		scale: 0;
+		transition:
+			opacity 0.15s var(--ease),
+			scale 0s 0.15s,
+			background 0.15s var(--ease),
+			color 0.15s var(--ease),
+			transform 0.3s var(--out);
+	}
+	/* a tool's open menu keeps the header as it was (its menu hangs from it, menus.rs show) */
+	.ft:hover .ft-rv,
+	.ft-head:has(.ft-hb[aria-expanded='true']) .ft-rv,
+	.ft-hb.on,
+	.ft-hb:focus-visible,
+	.ft-hb.ft-hide {
+		opacity: 1;
+		scale: 1;
+		transition:
+			opacity 0.15s var(--ease),
+			scale 0s,
+			background 0.15s var(--ease),
+			color 0.15s var(--ease),
+			transform 0.3s var(--out);
+	}
+	.ft .ft-hb {
+		&:hover {
+			transition:
+				opacity 0.15s var(--ease),
+				scale 0s,
+				background 0s,
+				color 0s,
+				transform 0.3s var(--out);
+		}
+		&:active {
+			transition:
+				opacity 0.15s var(--ease),
+				scale 0s,
+				transform 0.1s var(--out);
+		}
+		/* holds the pressed fill while its menu is open, as the kit's .sel-btn does */
+		&[aria-expanded='true'] {
+			color: var(--t1);
+			background: var(--fill-3);
+		}
+	}
+	.ft-hb {
+		&.on {
+			color: var(--accent-ink);
+			background: var(--accent-tint);
+		}
+		/* a pressed pin stays shown at rest, beside Hide (in the room .pinned keeps) */
+		&.on {
+			order: 1;
+		}
+	}
+	.ft-hide {
+		order: 2;
+	}
+	/* the plugins' buttons (tern.files.button), before More; they stay on every tab and in a narrow pane (More doesn't
+   hold them) */
+	.ft-plugins {
+		display: none;
+		flex: none;
+		align-items: center;
+		gap: var(--ft-hg);
+		&.on {
 			display: flex;
 		}
 	}
-}
-/* the chevron sits as close to the name as the glyph does: its drawing leaves 3px of air either side */
-.ft-tc {
-	display: none;
-	flex: none;
-	margin-left: -3px;
-	color: var(--t3);
-	.ico {
-		width: 12px;
-		height: 12px;
-	}
-}
-.ft-tools {
-	position: absolute;
-	z-index: 1;
-	top: 0;
-	bottom: 0;
-	right: var(--ft-he);
-	display: flex;
-	align-items: center;
-	gap: var(--ft-hg);
-	padding-left: var(--ft-hl);
-}
-/* a hidden tool is also scaled to nothing (no hits over the name), once its fade out ends: by `scale`, so the
-   press keeps the button's own transform (the kit's .icon-btn). These rules set the whole transition list, so
-   they carry the kit's recipe too: the plate there at once, gone over .15s, the press let go over .3s */
-.ft-hb {
-	width: var(--ft-hb);
-	height: var(--ft-hb);
-	flex: none;
-	color: var(--t3);
-	opacity: 0;
-	scale: 0;
-	transition:
-		opacity 0.15s var(--ease),
-		scale 0s 0.15s,
-		background 0.15s var(--ease),
-		color 0.15s var(--ease),
-		transform 0.3s var(--out);
-}
-/* a tool's open menu keeps the header as it was (its menu hangs from it, menus.rs show) */
-.ft:hover .ft-rv,
-.ft-head:has(.ft-hb[aria-expanded='true']) .ft-rv,
-.ft-hb.on,
-.ft-hb:focus-visible,
-.ft-hb.ft-hide {
-	opacity: 1;
-	scale: 1;
-	transition:
-		opacity 0.15s var(--ease),
-		scale 0s,
-		background 0.15s var(--ease),
-		color 0.15s var(--ease),
-		transform 0.3s var(--out);
-}
-.ft .ft-hb {
-	&:hover {
-		transition:
-			opacity 0.15s var(--ease),
-			scale 0s,
-			background 0s,
-			color 0s,
-			transform 0.3s var(--out);
-	}
-	&:active {
-		transition:
-			opacity 0.15s var(--ease),
-			scale 0s,
-			transform 0.1s var(--out);
-	}
-	/* holds the pressed fill while its menu is open, as the kit's .sel-btn does */
-	&[aria-expanded='true'] {
-		color: var(--t1);
-		background: var(--fill-3);
-	}
-}
-.ft-hb {
-	&.on {
-		color: var(--accent-ink);
-		background: var(--accent-tint);
-	}
-	/* a pressed pin stays shown at rest, beside Hide (in the room .pinned keeps) */
-	&.on {
-		order: 1;
-	}
-}
-.ft-hide {
-	order: 2;
-}
-/* the plugins' buttons (tern.files.button), before More; they stay on every tab and in a narrow pane (More doesn't
-   hold them) */
-.ft-plugins {
-	display: none;
-	flex: none;
-	align-items: center;
-	gap: var(--ft-hg);
-	&.on {
-		display: flex;
-	}
-}
-/* A narrow pane keeps only More and Hide (and a pressed pin); More holds the rest. */
-@container files-tree (width < 182px) {
-	.ft-head {
-		--ft-rv: 1;
-	}
-}
-@container files-head (width < 182px) {
-	.ft-opt {
-		display: none;
-		&.on {
-			display: grid;
+	/* A narrow pane keeps only More and Hide (and a pressed pin); More holds the rest. */
+	@container files-tree (width < 182px) {
+		.ft-head {
+			--ft-rv: 1;
 		}
 	}
-}
-.ft {
-	&.collapsing > :not(.ft-grip) {
-		opacity: 0.4;
-		transition: opacity 0.12s var(--ease);
+	@container files-head (width < 182px) {
+		.ft-opt {
+			display: none;
+			&.on {
+				display: grid;
+			}
+		}
 	}
-	&.offline .ft-body {
-		opacity: 0.72;
+	.ft {
+		&.collapsing > :not(.ft-grip) {
+			opacity: 0.4;
+			transition: opacity 0.12s var(--ease);
+		}
+		&.offline .ft-body {
+			opacity: 0.72;
+		}
 	}
-}
 
-/* ---------- views: Files · Changes · Branches & tags (view/files/switch.rs), offered only in a git checkout (.on). They
+	/* ---------- views: Files · Changes · Branches & tags (view/files/switch.rs), offered only in a git checkout (.on). They
    drop out of the header's title as one body with it (.open on both): the title takes the body's face and squares its
    foot, and the column hangs from it, left-aligned, its corner under the title square and a concave shoulder joining
    the two where either is wider (-stencil-bridge). The column unrolls downward as its rows arrive one after another; it
    folds back faster, the rows together. A git tab's body (.ft-tab, styled by git-inspector.css and the Refs tab's
    sheet) lies over the tree, which stays laid out but hidden (rows and scroll survive the switch); the tree's header
    tools and filter are the Files tab's */
-.ft .ft-title.open {
-	background: var(--bg-6);
-	border-radius: 6px 6px 0 0;
-	-stencil-bridge: bridge(--ft-views bottom 6px 2px);
-}
-.ft-views {
-	position: absolute;
-	z-index: 20;
-	top: calc(50% + var(--ft-hb) / 2);
-	left: var(--ft-he);
-	display: none;
-	flex-direction: column;
-	gap: 1px;
-	min-width: 176px;
-	padding: 4px;
-	border-radius: 0 7px 7px 7px;
-	background: var(--bg-6);
-	box-shadow:
-		0 12px 28px -12px rgb(0 0 0/45%),
-		0 3px 8px -4px rgb(0 0 0/25%);
-	-stencil-bridge-name: --ft-views;
-	opacity: 0;
-	clip-path: inset(0 -32px 100% -32px);
-	transition:
-		opacity 0.12s var(--ease),
-		clip-path 0.14s var(--ease);
-	&.on {
-		display: flex;
+	.ft .ft-title.open {
+		background: var(--bg-6);
+		border-radius: 6px 6px 0 0;
+		-stencil-bridge: bridge(--ft-views bottom 6px 2px);
 	}
-	&.open {
-		opacity: 1;
-		clip-path: inset(0 -32px -48px -32px);
-		transition:
-			opacity 0.16s var(--ease),
-			clip-path 0.3s var(--out);
-	}
-	.ft-view {
-		display: flex;
-		align-items: center;
-		gap: 9px;
-		height: 28px;
-		padding: 0 10px 0 8px;
-		border: none;
-		border-radius: 4px;
-		background-color: transparent;
-		font: 13px var(--sans);
-		color: var(--t2);
-		white-space: nowrap;
-		cursor: default;
+	.ft-views {
+		position: absolute;
+		z-index: 20;
+		top: calc(50% + var(--ft-hb) / 2);
+		left: var(--ft-he);
+		display: none;
+		flex-direction: column;
+		gap: 1px;
+		min-width: 176px;
+		padding: 4px;
+		border-radius: 0 7px 7px 7px;
+		background: var(--bg-6);
+		box-shadow:
+			0 12px 28px -9px rgb(0 0 0/45%),
+			0 3px 8px -2px rgb(0 0 0/25%);
+		-stencil-bridge-name: --ft-views;
 		opacity: 0;
-		transform: translateY(-4px);
+		clip-path: inset(0 -32px 100% -32px);
 		transition:
-			opacity 0.1s var(--ease),
-			transform 0.14s var(--ease),
-			background-color 0.15s var(--ease),
-			color 0.15s var(--ease);
-		.ico {
-			flex: none;
-			width: 14px;
-			height: 14px;
-			color: var(--t3);
-		}
-		&:hover,
-		&:focus-visible {
-			outline: none;
-			color: var(--t1);
-			background-color: var(--fill-3);
-		}
+			opacity 0.12s var(--ease),
+			clip-path 0.14s var(--ease);
 		&.on {
-			color: var(--t1);
-			background-color: var(--accent-tint);
+			display: flex;
+		}
+		&.open {
+			opacity: 1;
+			clip-path: inset(0 -32px -48px -32px);
+			transition:
+				opacity 0.16s var(--ease),
+				clip-path 0.3s var(--out);
+		}
+		.ft-view {
+			display: flex;
+			align-items: center;
+			gap: 9px;
+			height: 28px;
+			padding: 0 10px 0 8px;
+			border: none;
+			border-radius: 4px;
+			background-color: transparent;
+			font: 13px var(--sans);
+			color: var(--t2);
+			white-space: nowrap;
+			cursor: default;
+			opacity: 0;
+			transform: translateY(-4px);
+			transition:
+				opacity 0.1s var(--ease),
+				transform 0.14s var(--ease),
+				background-color 0.15s var(--ease),
+				color 0.15s var(--ease);
 			.ico {
-				color: var(--accent-ink);
+				flex: none;
+				width: 14px;
+				height: 14px;
+				color: var(--t3);
+			}
+			&:hover,
+			&:focus-visible {
+				outline: none;
+				color: var(--t1);
+				background-color: var(--fill-3);
+			}
+			&.on {
+				color: var(--t1);
+				background-color: var(--accent-tint);
+				.ico {
+					color: var(--accent-ink);
+				}
+			}
+		}
+		&.open .ft-view {
+			opacity: 1;
+			transform: none;
+			transition:
+				opacity 0.2s var(--ease) calc(40ms + var(--i) * 24ms),
+				transform 0.3s var(--out) calc(40ms + var(--i) * 24ms),
+				background-color 0.15s var(--ease),
+				color 0.15s var(--ease);
+			&:hover,
+			&:focus-visible {
+				transition:
+					opacity 0.2s var(--ease),
+					transform 0.3s var(--out),
+					background-color 0s,
+					color 0s;
 			}
 		}
 	}
-	&.open .ft-view {
-		opacity: 1;
-		transform: none;
-		transition:
-			opacity 0.2s var(--ease) calc(40ms + var(--i) * 24ms),
-			transform 0.3s var(--out) calc(40ms + var(--i) * 24ms),
-			background-color 0.15s var(--ease),
-			color 0.15s var(--ease);
-		&:hover,
-		&:focus-visible {
-			transition:
-				opacity 0.2s var(--ease),
-				transform 0.3s var(--out),
-				background-color 0s,
-				color 0s;
-		}
-	}
-}
-/* a git tab's body takes the keys (Focus Changes, Focus Branches & Tags) and shows no ring for it: the theme's outer
+	/* a git tab's body takes the keys (Focus Changes, Focus Branches & Tags) and shows no ring for it: the theme's outer
    ring would box the whole pane */
-.ft-tab {
-	position: absolute;
-	z-index: 7;
-	top: 0;
-	right: 0;
-	bottom: 0;
-	left: 0;
-	display: none;
-	flex-direction: column;
-	min-height: 0;
-	outline: none;
-	&:focus-visible {
-		box-shadow: none;
-	}
-	.ft.t-changes &.changes,
-	.ft.t-refs &.refs {
-		display: flex;
-	}
-}
-/* opacity as well: rows set their twisties visible, which visibility alone would let through */
-.ft {
-	&.t-changes .ft-body,
-	&.t-changes .ft-path,
-	&.t-changes .ft-ta,
-	&.t-changes .ft-state,
-	&.t-refs .ft-body,
-	&.t-refs .ft-path,
-	&.t-refs .ft-ta,
-	&.t-refs .ft-state {
-		visibility: hidden;
-		opacity: 0;
-		pointer-events: none;
-	}
-	&.t-changes .ft-filter,
-	&.t-refs .ft-filter,
-	&.t-changes .ft-rv:not(.ft-plugin),
-	&.t-refs .ft-rv:not(.ft-plugin) {
-		display: none;
-	}
-	/* …so the name keeps the room those tools would have taken on hover */
-	&.t-changes .ft-head,
-	&.t-refs .ft-head {
-		--ft-rv: 0;
-	}
-}
-
-/* ---------- footer: the selection's count or "Not live" under the tree (hidden when neither applies) */
-.ft-foot {
-	height: 28px;
-	flex: none;
-	display: none;
-	align-items: center;
-	gap: 8px;
-	padding: 0 12px;
-	box-shadow: inset 0 1px 0 var(--l1);
-	min-width: 0;
-	&.on {
-		display: flex;
-	}
-	.ft-meta {
-		flex: none;
-		white-space: nowrap;
-		font-variant-numeric: tabular-nums;
-		color: var(--t3);
-	}
-}
-
-/* ---------- filter (kit TreePane's look) */
-.ft-filter {
-	height: 32px;
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 0 12px 0 13px;
-	color: var(--t4);
-	box-shadow: inset 0 -1px 0 var(--l1);
-	/* focus is the field's hairline in the accent, no glow: there at once, let go over .15s */
-	transition: box-shadow 0.15s var(--ease);
-	&:focus-within {
-		box-shadow: inset 0 -1px 0 var(--accent-ring);
-		transition: box-shadow 0s;
-	}
-	&[hidden] {
-		display: none;
-	}
-	svg {
-		width: 13px;
-		height: 13px;
-		flex: none;
-	}
-	input {
-		all: unset;
-		flex: 1;
-		min-width: 0;
-		font-size: 13px;
-		color: var(--t1);
-		cursor: text;
-		&::placeholder {
-			color: var(--t4);
-		}
-	}
-}
-.ft-count {
-	flex: none;
-	font: 11px var(--sans);
-	color: var(--t4);
-	font-variant-numeric: tabular-nums;
-}
-
-/* ---------- body: the pool's scroller, the sticky ancestors over it, the type-ahead chip and state cards */
-.ft-main {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-}
-.ft-body {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	overflow-y: auto;
-	overflow-x: hidden;
-	outline: none;
-	padding-bottom: 6px;
-}
-/* the selection's label color changes at once (macOS source lists), only the background fades: a color transition
-   would restyle the label on every frame of it; the indent is the chevron's margin (rows.rs), not kit's `--d` padding.
-   The hover tint is there at once and leaves over .15s; a press tints deeper (a row never scales) */
-.ft-row {
-	cursor: default;
-	gap: var(--ft-gap);
-	transition: background-color 0.15s var(--ease);
-	&:hover {
-		transition: background-color 0s;
-	}
-	/* the keyboard's ring is the row's ::after (below), not the theme's outer ring, which the scroller would clip
-	   to two lines */
-	&:focus-visible {
-		outline: none;
-		box-shadow: none;
-	}
-	/* every part of a row declares a display blockification keeps (flex items are blocks anyway): showing a spare slot
-     (kit's [hidden] off) then restyles the row alone, not each part */
-	.tw {
-		display: block;
-		visibility: visible;
-		width: var(--ft-tw);
-	}
-	&.leaf .tw {
-		visibility: hidden;
-	}
-}
-/* a definite box an icon theme's background-image fills (its data-* attributes name the entry: rows.rs) */
-.ft-ic {
-	position: relative;
-	display: flex;
-	flex: none;
-	width: var(--ft-ic);
-	height: var(--ft-ic);
-	color: var(--t3);
-	background-repeat: no-repeat;
-	background-position: center;
-	background-size: contain;
-	svg {
-		width: var(--ft-ic);
-		height: var(--ft-ic);
-	}
-	.ft-row.link &::after {
-		content: '';
+	.ft-tab {
 		position: absolute;
-		right: -2px;
-		bottom: -2px;
-		width: 6px;
-		height: 6px;
-		border-radius: 2px;
-		background: var(--bg-3);
-		box-shadow: inset 0 0 0 1.4px var(--t3);
-	}
-}
-/* the label fills the row's height (its line centered as align-items would): a definite cross size spares the flex
-   layout measuring it before laying it out, so a new name lays out the row, the label and its text once */
-.ft-row .lbl {
-	display: block;
-	color: inherit;
-	height: 100%;
-	line-height: var(--tree-row-h);
-	.sep {
-		padding: 0 3px;
-		color: var(--t4);
-	}
-	.seg:hover {
-		color: var(--t1);
-		text-decoration: underline;
-		text-decoration-color: var(--l3);
-	}
-	/* a filter hit: the accent ink and a weight step, which reads where the light theme's ink alone was lost */
-	mark {
-		background: none;
-		color: var(--accent-ink);
-		font-weight: 550;
-	}
-	/* a file's name cut short in the middle (rows.rs ext_at): the stem gives way and ends in the ellipsis, the
-	   extension keeps its width (any shrink would cut it too), up to 60% of the label: a longer one is cut as well */
-	&.split {
-		display: flex;
-		.stem,
-		.ext {
-			min-width: 0;
-			overflow: hidden;
-			text-overflow: ellipsis;
+		z-index: 7;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		left: 0;
+		display: none;
+		flex-direction: column;
+		min-height: 0;
+		outline: none;
+		&:focus-visible {
+			box-shadow: none;
 		}
-		.stem {
-			flex: 0 1 auto;
-		}
-		.ext {
-			flex: none;
-			max-width: 60%;
+		.ft.t-changes &.changes,
+		.ft.t-refs &.refs {
+			display: flex;
 		}
 	}
-}
-.ft-meta,
-.ft-row .ft-meta {
-	font: 11px var(--sans);
-	color: var(--t3);
-}
-.ft-row {
-	.ft-meta {
-		display: block;
+	/* opacity as well: rows set their twisties visible, which visibility alone would let through */
+	.ft {
+		&.t-changes .ft-body,
+		&.t-changes .ft-path,
+		&.t-changes .ft-ta,
+		&.t-changes .ft-state,
+		&.t-refs .ft-body,
+		&.t-refs .ft-path,
+		&.t-refs .ft-ta,
+		&.t-refs .ft-state {
+			visibility: hidden;
+			opacity: 0;
+			pointer-events: none;
+		}
+		&.t-changes .ft-filter,
+		&.t-refs .ft-filter,
+		&.t-changes .ft-rv:not(.ft-plugin),
+		&.t-refs .ft-rv:not(.ft-plugin) {
+			display: none;
+		}
+		/* …so the name keeps the room those tools would have taken on hover */
+		&.t-changes .ft-head,
+		&.t-refs .ft-head {
+			--ft-rv: 0;
+		}
+	}
+
+	/* ---------- footer: the selection's count or "Not live" under the tree (hidden when neither applies) */
+	.ft-foot {
+		height: 28px;
 		flex: none;
-		margin-left: 4px;
+		display: none;
+		align-items: center;
+		gap: 8px;
+		padding: 0 12px;
+		box-shadow: inset 0 1px 0 var(--l1);
+		min-width: 0;
+		&.on {
+			display: flex;
+		}
+		.ft-meta {
+			flex: none;
+			white-space: nowrap;
+			font-variant-numeric: tabular-nums;
+			color: var(--t3);
+		}
 	}
-	&.failed .ft-meta {
-		color: var(--bad-ink);
-	}
-}
-.ft-here {
-	display: none;
-	flex: none;
-	color: var(--t3);
-	svg {
-		width: 12px;
-		height: 12px;
-	}
-	.ft-row.here & {
+
+	/* ---------- filter (kit TreePane's look) */
+	.ft-filter {
+		height: 32px;
+		flex: none;
 		display: flex;
-	}
-	.ft-row.here-in & {
-		display: flex;
-		width: 5px;
-		height: 5px;
-		border-radius: 50%;
-		background: var(--t4);
-	}
-}
-.ft-row.here-in .ft-here svg {
-	display: none;
-}
-/* the git mark keeps one column, the row's last (a 6px dot and its margins): the open file's dot stands before
-   it, never between it and the edge */
-.ft-st {
-	display: block;
-	flex: none;
-	order: 2;
-	width: 6px;
-	height: 6px;
-	margin: 0 1px;
-	border-radius: 50%;
-}
-.ft-dot {
-	display: none;
-	flex: none;
-	order: 1;
-	width: 5px;
-	height: 5px;
-	border-radius: 50%;
-	color: var(--t3);
-	background: currentColor;
-	.ft-row.opened & {
-		display: block;
-	}
-	.ft-row.dirty & {
-		color: var(--t1);
-	}
-}
-/* git: every row carries a 6px dot (folders in the strongest descendant tone); files also tint the label */
-.ft-row {
-	/* --st paints dots; text takes the -ink variant (≥4.5:1) */
-	&.s-mod {
-		--st: var(--warn);
-		--st-ink: var(--warn-ink);
-	}
-	&.s-stg {
-		--st: var(--ok);
-		--st-ink: var(--ok-ink);
-	}
-	&.s-new {
-		--st: var(--t3);
-		--st-ink: var(--t3);
-	}
-	&.s-bad {
-		--st: var(--bad);
-		--st-ink: var(--bad-ink);
-	}
-	&.leaf.s-mod .lbl,
-	&.leaf.s-stg .lbl,
-	&.leaf.s-bad .lbl {
-		color: var(--st-ink);
-	}
-	.ft-st {
-		background: var(--st, transparent);
-	}
-	/* ignored and cut */
-	&.ign {
+		align-items: center;
+		gap: 8px;
+		padding: 0 12px 0 13px;
 		color: var(--t4);
-		.ft-ic {
-			opacity: 0.6;
-			> .ico {
+		box-shadow: inset 0 -1px 0 var(--l1);
+		/* focus is the field's hairline in the accent, no glow: there at once, let go over .15s */
+		transition: box-shadow 0.15s var(--ease);
+		&:focus-within {
+			box-shadow: inset 0 -1px 0 var(--accent-ring);
+			transition: box-shadow 0s;
+		}
+		&[hidden] {
+			display: none;
+		}
+		svg {
+			width: 13px;
+			height: 13px;
+			flex: none;
+		}
+		input {
+			all: unset;
+			flex: 1;
+			min-width: 0;
+			font-size: 13px;
+			color: var(--t1);
+			cursor: text;
+			&::placeholder {
 				color: var(--t4);
 			}
 		}
 	}
-	&.cut {
-		opacity: 0.5;
+	.ft-count {
+		flex: none;
+		font: 11px var(--sans);
+		color: var(--t4);
+		font-variant-numeric: tabular-nums;
 	}
-	&.denied .ft-ic::after {
-		content: '';
-		position: absolute;
-		right: -3px;
-		bottom: -2px;
-		width: 6px;
-		height: 5px;
-		border-radius: 1.5px;
-		background: var(--t3);
+
+	/* ---------- body: the pool's scroller, the sticky ancestors over it, the type-ahead chip and state cards */
+	.ft-main {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
 	}
-	/* loading: the chevron pulses (after 100 ms, so fast listings never flash) */
-	&.loading .tw {
-		animation: ft-pulse 1.2s 0.1s var(--ease) infinite;
+	.ft-body {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overflow-x: hidden;
+		outline: none;
+		padding-bottom: 6px;
 	}
-}
-@keyframes ft-pulse {
-	0%,
-	100% {
-		opacity: 1;
+	/* the selection's label color changes at once (macOS source lists), only the background fades: a color transition
+   would restyle the label on every frame of it; the indent is the chevron's margin (rows.rs), not kit's `--d` padding.
+   The hover tint is there at once and leaves over .15s; a press tints deeper (a row never scales) */
+	.ft-row {
+		cursor: default;
+		gap: var(--ft-gap);
+		transition: background-color 0.15s var(--ease);
+		&:hover {
+			transition: background-color 0s;
+		}
+		/* the keyboard's ring is the row's ::after (below), not the theme's outer ring, which the scroller would clip
+	   to two lines */
+		&:focus-visible {
+			outline: none;
+			box-shadow: none;
+		}
+		/* every part of a row declares a display blockification keeps (flex items are blocks anyway): showing a spare slot
+     (kit's [hidden] off) then restyles the row alone, not each part */
+		.tw {
+			display: block;
+			visibility: visible;
+			width: var(--ft-tw);
+		}
+		&.leaf .tw {
+			visibility: hidden;
+		}
 	}
-	50% {
-		opacity: 0.5;
+	/* a definite box an icon theme's background-image fills (its data-* attributes name the entry: rows.rs) */
+	.ft-ic {
+		position: relative;
+		display: flex;
+		flex: none;
+		width: var(--ft-ic);
+		height: var(--ft-ic);
+		color: var(--t3);
+		background-repeat: no-repeat;
+		background-position: center;
+		background-size: contain;
+		svg {
+			width: var(--ft-ic);
+			height: var(--ft-ic);
+		}
+		.ft-row.link &::after {
+			content: '';
+			position: absolute;
+			right: -2px;
+			bottom: -2px;
+			width: 6px;
+			height: 6px;
+			border-radius: 2px;
+			background: var(--bg-3);
+			box-shadow: inset 0 0 0 1.4px var(--t3);
+		}
 	}
-}
-/* the editor block's file; filter: dim non-matching ancestors */
-.ft-row {
-	&.cur .lbl {
-		color: var(--t1);
-		font-weight: 550;
+	/* the label fills the row's height (its line centered as align-items would): a definite cross size spares the flex
+   layout measuring it before laying it out, so a new name lays out the row, the label and its text once */
+	.ft-row .lbl {
+		display: block;
+		color: inherit;
+		height: 100%;
+		line-height: var(--tree-row-h);
+		.sep {
+			padding: 0 3px;
+			color: var(--t4);
+		}
+		.seg:hover {
+			color: var(--t1);
+			text-decoration: underline;
+			text-decoration-color: var(--l3);
+		}
+		/* a filter hit: the accent ink and a weight step, which reads where the light theme's ink alone was lost */
+		mark {
+			background: none;
+			color: var(--accent-ink);
+			font-weight: 550;
+		}
+		/* a file's name cut short in the middle (rows.rs ext_at): the stem gives way and ends in the ellipsis, the
+	   extension keeps its width (any shrink would cut it too), up to 60% of the label: a longer one is cut as well */
+		&.split {
+			display: flex;
+			.stem,
+			.ext {
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+			.stem {
+				flex: 0 1 auto;
+			}
+			.ext {
+				flex: none;
+				max-width: 60%;
+			}
+		}
 	}
-	&.dim .lbl {
+	.ft-meta,
+	.ft-row .ft-meta {
+		font: 11px var(--sans);
 		color: var(--t3);
 	}
-	/* selection: the neutral plate, a step stronger while the tree has focus (macOS source lists). A selection change restyles the
-     row, its label (inherits the row's color) and its icon, nothing else: every other part of the row sets its own
-     color, and no other rule tests .on (the engine restyles only what a changed class can reach). */
-	.ft &.on {
-		color: var(--t1);
-		&::before {
-			background-color: var(--fill-3);
-			background-image: none;
+	.ft-row {
+		.ft-meta {
+			display: block;
+			flex: none;
+			margin-left: 4px;
 		}
-		&:active::before {
-			background-color: var(--fill-4);
+		&.failed .ft-meta {
+			color: var(--bad-ink);
 		}
 	}
-}
-/* selection, the one house recipe: the row's rounded plate on its own layer (::before, under its content,
+	.ft-here {
+		display: none;
+		flex: none;
+		color: var(--t3);
+		svg {
+			width: 12px;
+			height: 12px;
+		}
+		.ft-row.here & {
+			display: flex;
+		}
+		.ft-row.here-in & {
+			display: flex;
+			width: 5px;
+			height: 5px;
+			border-radius: 50%;
+			background: var(--t4);
+		}
+	}
+	.ft-row.here-in .ft-here svg {
+		display: none;
+	}
+	/* the git mark keeps one column, the row's last (a 6px dot and its margins): the open file's dot stands before
+   it, never between it and the edge */
+	.ft-st {
+		display: block;
+		flex: none;
+		order: 2;
+		width: 6px;
+		height: 6px;
+		margin: 0 1px;
+		border-radius: 50%;
+	}
+	.ft-dot {
+		display: none;
+		flex: none;
+		order: 1;
+		width: 5px;
+		height: 5px;
+		border-radius: 50%;
+		color: var(--t3);
+		background: currentColor;
+		.ft-row.opened & {
+			display: block;
+		}
+		.ft-row.dirty & {
+			color: var(--t1);
+		}
+	}
+	/* git: every row carries a 6px dot (folders in the strongest descendant tone); files also tint the label */
+	.ft-row {
+		/* --st paints dots; text takes the -ink variant (≥4.5:1) */
+		&.s-mod {
+			--st: var(--warn);
+			--st-ink: var(--warn-ink);
+		}
+		&.s-stg {
+			--st: var(--ok);
+			--st-ink: var(--ok-ink);
+		}
+		&.s-new {
+			--st: var(--t3);
+			--st-ink: var(--t3);
+		}
+		&.s-bad {
+			--st: var(--bad);
+			--st-ink: var(--bad-ink);
+		}
+		&.leaf.s-mod .lbl,
+		&.leaf.s-stg .lbl,
+		&.leaf.s-bad .lbl {
+			color: var(--st-ink);
+		}
+		.ft-st {
+			background: var(--st, transparent);
+		}
+		/* ignored and cut */
+		&.ign {
+			color: var(--t4);
+			.ft-ic {
+				opacity: 0.6;
+				> .ico {
+					color: var(--t4);
+				}
+			}
+		}
+		&.cut {
+			opacity: 0.5;
+		}
+		&.denied .ft-ic::after {
+			content: '';
+			position: absolute;
+			right: -3px;
+			bottom: -2px;
+			width: 6px;
+			height: 5px;
+			border-radius: 1.5px;
+			background: var(--t3);
+		}
+		/* loading: the chevron pulses (after 100 ms, so fast listings never flash) */
+		&.loading .tw {
+			animation: ft-pulse 1.2s 0.1s var(--ease) infinite;
+		}
+	}
+	@keyframes ft-pulse {
+		0%,
+		100% {
+			opacity: 1;
+		}
+		50% {
+			opacity: 0.5;
+		}
+	}
+	/* the editor block's file; filter: dim non-matching ancestors */
+	.ft-row {
+		&.cur .lbl {
+			color: var(--t1);
+			font-weight: 550;
+		}
+		&.dim .lbl {
+			color: var(--t3);
+		}
+		/* selection: the neutral plate, a step stronger while the tree has focus (macOS source lists). A selection change restyles the
+     row, its label (inherits the row's color) and its icon, nothing else: every other part of the row sets its own
+     color, and no other rule tests .on (the engine restyles only what a changed class can reach). */
+		.ft &.on {
+			color: var(--t1);
+			&::before {
+				background-color: var(--fill-3);
+				background-image: none;
+			}
+			&:active::before {
+				background-color: var(--fill-4);
+			}
+		}
+	}
+	/* selection, the one house recipe: the row's rounded plate on its own layer (::before, under its content,
    which no transition touches, so the row a key moves the selection off shows none of it on the next frame).
    --row-cur while the tree holds focus, --fill-3 otherwise; never accent, no edge bar. Hover is the same plate in --fill-2; the
    keyboard's ring is the plate's own edge, never a second rect */
-.ft .ft-row {
-	/* the kit's padding reads its --d, which these rows leave unset (their chevron's margin indents them), so
+	.ft .ft-row {
+		/* the kit's padding reads its --d, which these rows leave unset (their chevron's margin indents them), so
 	   both edges are set here; the guides stand under the chevrons, as the kit's do */
-	padding: 0 8px 0 var(--ft-pad);
-	background-position: calc(var(--ft-pad) + var(--ft-tw) / 2) 0;
-	&:hover {
-		background-color: transparent;
-	}
-	&::before {
-		content: '';
-		position: absolute;
-		inset: 1px 0;
-		z-index: -1;
-		pointer-events: none;
-		border-radius: var(--row-r);
-		background: transparent;
-	}
-	&:hover::before {
-		background: var(--fill-2);
-	}
-	&.on::before {
-		background-color: var(--fill-3);
-		background-image: none;
-	}
-	&.on:active::before {
-		background-color: var(--fill-4);
-	}
-	/* a contiguous selection is one plate: rows joined to a selected neighbour lose that edge's
+		padding: 0 8px 0 var(--ft-pad);
+		background-position: calc(var(--ft-pad) + var(--ft-tw) / 2) 0;
+		&:hover {
+			background-color: transparent;
+		}
+		&::before {
+			content: '';
+			position: absolute;
+			inset: 1px 0;
+			z-index: -1;
+			pointer-events: none;
+			border-radius: var(--row-r);
+			background: transparent;
+		}
+		&:hover::before {
+			background: var(--fill-2);
+		}
+		&.on::before {
+			background-color: var(--fill-3);
+			background-image: none;
+		}
+		&.on:active::before {
+			background-color: var(--fill-4);
+		}
+		/* a contiguous selection is one plate: rows joined to a selected neighbour lose that edge's
 	   inset and radius (rows.rs on-up / on-down) */
-	&.on-up::before {
-		top: 0;
-		border-top-left-radius: 0;
-		border-top-right-radius: 0;
+		&.on-up::before {
+			top: 0;
+			border-top-left-radius: 0;
+			border-top-right-radius: 0;
+		}
+		&.on-down::before {
+			bottom: 0;
+			border-bottom-left-radius: 0;
+			border-bottom-right-radius: 0;
+		}
+		&:focus-visible::before {
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+		}
+		/* a fold from the keyboard just shows: the chevron turns at once, as its rows arrive (mod.rs sync_rows) */
+		&:focus-visible .tw {
+			transition: none;
+		}
+		&.on .ft-ic > .ico {
+			color: var(--t2);
+		}
 	}
-	&.on-down::before {
-		bottom: 0;
-		border-bottom-left-radius: 0;
-		border-bottom-right-radius: 0;
+	.ft.focus .ft-row.on {
+		&::before {
+			background-color: var(--row-cur);
+		}
+		.ft-ic > .ico {
+			color: var(--accent);
+		}
+		&:active::before {
+			background-color: color-mix(in oklab, var(--row-cur), var(--t1) 6%);
+		}
 	}
-	&:focus-visible::before {
+	/* drop targets: the row tints and wears a ring drawn inside it, as the keyboard's (clear of the pane's edges); the
+   whole tree taking the drop tints faintly inside its hairline */
+	.ft-row.drop {
+		background-color: var(--accent-tint);
+		box-shadow: none;
+		color: var(--t1);
+		&::after {
+			content: '';
+			position: absolute;
+			inset: 2px 4px;
+			border-radius: 5px;
+			pointer-events: none;
+			box-shadow: 0 0 0 1px var(--accent-ring);
+		}
+	}
+	.ft-body.drop {
+		background-color: var(--accent-tint);
 		box-shadow: inset 0 0 0 1px var(--accent-ring);
 	}
-	/* a fold from the keyboard just shows: the chevron turns at once, as its rows arrive (mod.rs sync_rows) */
-	&:focus-visible .tw {
-		transition: none;
+	/* a drop between siblings (Sort by Manual): a line along the row's top or bottom edge where the dragged rows land */
+	.ft-row.ins-above {
+		box-shadow: inset 0 2px 0 var(--accent-ring);
 	}
-	&.on .ft-ic > .ico {
-		color: var(--t2);
+	.ft-row.ins-below {
+		box-shadow: inset 0 -2px 0 var(--accent-ring);
 	}
-}
-.ft.focus .ft-row.on {
-	&::before {
-		background-color: var(--row-cur);
-	}
-	.ft-ic > .ico {
-		color: var(--accent);
-	}
-	&:active::before {
-		background-color: color-mix(in oklab, var(--row-cur), var(--t1) 6%);
-	}
-}
-/* drop targets: the row tints and wears a ring drawn inside it, as the keyboard's (clear of the pane's edges); the
-   whole tree taking the drop tints faintly inside its hairline */
-.ft-row.drop {
-	background-color: var(--accent-tint);
-	box-shadow: none;
-	color: var(--t1);
-	&::after {
-		content: '';
-		position: absolute;
-		inset: 2px 4px;
-		border-radius: 5px;
-		pointer-events: none;
-		box-shadow: 0 0 0 1px var(--accent-ring);
-	}
-}
-.ft-body.drop {
-	background-color: var(--accent-tint);
-	box-shadow: inset 0 0 0 1px var(--accent-ring);
-}
-/* a drop between siblings (Sort by Manual): a line along the row's top or bottom edge where the dragged rows land */
-.ft-row.ins-above {
-	box-shadow: inset 0 2px 0 var(--accent-ring);
-}
-.ft-row.ins-below {
-	box-shadow: inset 0 -2px 0 var(--accent-ring);
-}
 
-/* the path line (rows.rs path): the folders the scrolled rows sit in, one row tall over the body's top, right under
+	/* the path line (rows.rs path): the folders the scrolled rows sit in, one row tall over the body's top, right under
    the header and starting where its name does (--ft-nx; the first name's text, past its plate's 4px), so it reads as
    inside the root; outermost first, each a crumb (its separator and its name). The outer folders give way first,
    down to a floor as wide as the ellipsis on its plate (and the separator before it but for the .first), which names
@@ -1009,1645 +1009,1647 @@
    below and out the top scrolling down (.rise, .rise-out), the other way up (.sink, .sink-out), resolving from a
    blur; one leaving lies out of the flow where it stood (Rust sets its left and width) until it is gone. The rows
    fade out under the line (.pathed) and, with no line, at the body's top once it scrolls (.scrolled) */
-.ft-path {
-	position: absolute;
-	z-index: 3;
-	top: 0;
-	left: 0;
-	right: 0;
-	height: 24px;
-	display: none;
-	align-items: center;
-	gap: 1px;
-	padding: 0 8px 0 calc(var(--ft-nx) - 4px);
-	font-size: 12px;
-	color: var(--t3);
-	white-space: nowrap;
-	cursor: default;
-	&:has(> .ft-crumb) {
-		display: flex;
-	}
-	.ft-crumb {
-		display: flex;
+	.ft-path {
+		position: absolute;
+		z-index: 3;
+		top: 0;
+		left: 0;
+		right: 0;
+		height: 24px;
+		display: none;
 		align-items: center;
 		gap: 1px;
-		flex: 0 1000000 auto;
-		min-width: 26px;
-		&.first {
-			min-width: 20px;
+		padding: 0 8px 0 calc(var(--ft-nx) - 4px);
+		font-size: 12px;
+		color: var(--t3);
+		white-space: nowrap;
+		cursor: default;
+		&:has(> .ft-crumb) {
+			display: flex;
 		}
-		&.last {
-			flex: 0 1 auto;
-			min-width: 0;
-			.ft-seg {
-				color: var(--t2);
+		.ft-crumb {
+			display: flex;
+			align-items: center;
+			gap: 1px;
+			flex: 0 1000000 auto;
+			min-width: 26px;
+			&.first {
+				min-width: 20px;
+			}
+			&.last {
+				flex: 0 1 auto;
+				min-width: 0;
+				.ft-seg {
+					color: var(--t2);
+				}
+			}
+			&.rise {
+				animation: ft-crumb-rise 0.2s var(--out) backwards;
+			}
+			&.sink {
+				animation: ft-crumb-sink 0.2s var(--out) backwards;
+			}
+			&.rise-out,
+			&.sink-out {
+				position: absolute;
+				top: 2px;
+				pointer-events: none;
+			}
+			&.rise-out {
+				animation: ft-crumb-rise-out 0.14s var(--ease) forwards;
+			}
+			&.sink-out {
+				animation: ft-crumb-sink-out 0.14s var(--ease) forwards;
 			}
 		}
-		&.rise {
-			animation: ft-crumb-rise 0.2s var(--out) backwards;
+		.ft-sep {
+			flex: none;
+			color: var(--t4);
 		}
-		&.sink {
-			animation: ft-crumb-sink 0.2s var(--out) backwards;
-		}
-		&.rise-out,
-		&.sink-out {
-			position: absolute;
-			top: 2px;
-			pointer-events: none;
-		}
-		&.rise-out {
-			animation: ft-crumb-rise-out 0.14s var(--ease) forwards;
-		}
-		&.sink-out {
-			animation: ft-crumb-sink-out 0.14s var(--ease) forwards;
-		}
-	}
-	.ft-sep {
-		flex: none;
-		color: var(--t4);
-	}
-	.ft-seg {
-		flex: 0 1 auto;
-		min-width: 0;
-		height: 20px;
-		line-height: 20px;
-		padding: 0 4px;
-		border-radius: 5px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		transition:
-			background-color 0.15s var(--ease),
-			color 0.15s var(--ease);
-		&:hover {
-			background-color: var(--fill-2);
-			color: var(--t1);
+		.ft-seg {
+			flex: 0 1 auto;
+			min-width: 0;
+			height: 20px;
+			line-height: 20px;
+			padding: 0 4px;
+			border-radius: 5px;
+			overflow: hidden;
+			text-overflow: ellipsis;
 			transition:
-				background-color 0s,
-				color 0s;
+				background-color 0.15s var(--ease),
+				color 0.15s var(--ease);
+			&:hover {
+				background-color: var(--fill-2);
+				color: var(--t1);
+				transition:
+					background-color 0s,
+					color 0s;
+			}
+			&.on {
+				background-color: var(--fill-3);
+				color: var(--t1);
+			}
+			.ft.focus &.on {
+				background-color: var(--row-cur);
+			}
+		}
+	}
+	@keyframes ft-crumb-rise {
+		from {
+			opacity: 0;
+			transform: translateY(6px);
+			filter: blur(2px);
+		}
+	}
+	@keyframes ft-crumb-sink {
+		from {
+			opacity: 0;
+			transform: translateY(-6px);
+			filter: blur(2px);
+		}
+	}
+	@keyframes ft-crumb-rise-out {
+		to {
+			opacity: 0;
+			transform: translateY(-6px);
+			filter: blur(2px);
+		}
+	}
+	@keyframes ft-crumb-sink-out {
+		to {
+			opacity: 0;
+			transform: translateY(6px);
+			filter: blur(2px);
+		}
+	}
+	.ft-body {
+		&.scrolled {
+			mask-image: linear-gradient(transparent, #000 12px);
+		}
+		&.pathed {
+			mask-image: linear-gradient(transparent 24px, #000 36px);
+		}
+	}
+
+	/* type-ahead chip */
+	.ft-ta {
+		position: absolute;
+		z-index: 4;
+		top: 6px;
+		right: 8px;
+		display: none;
+		height: 22px;
+		padding: 0 8px;
+		border-radius: 7px;
+		font: 12px/22px var(--sans);
+		color: var(--t1);
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--pop-shadow);
+		/* the floating pane is glass already: the chip goes solid on it */
+		html.ft-over & {
+			background: var(--bg-6);
+			backdrop-filter: none;
 		}
 		&.on {
-			background-color: var(--fill-3);
-			color: var(--t1);
+			display: block;
+			animation: ft-ta 0.16s var(--out) both;
 		}
-		.ft.focus &.on {
-			background-color: var(--row-cur);
+		&.miss {
+			color: var(--bad-ink);
+			box-shadow:
+				0 0 0 1px var(--bad-ring),
+				var(--pop-shadow);
 		}
 	}
-}
-@keyframes ft-crumb-rise {
-	from {
-		opacity: 0;
-		transform: translateY(6px);
-		filter: blur(2px);
+	@keyframes ft-ta {
+		from {
+			opacity: 0;
+			transform: translateY(-2px);
+		}
 	}
-}
-@keyframes ft-crumb-sink {
-	from {
-		opacity: 0;
-		transform: translateY(-6px);
-		filter: blur(2px);
-	}
-}
-@keyframes ft-crumb-rise-out {
-	to {
-		opacity: 0;
-		transform: translateY(-6px);
-		filter: blur(2px);
-	}
-}
-@keyframes ft-crumb-sink-out {
-	to {
-		opacity: 0;
-		transform: translateY(6px);
-		filter: blur(2px);
-	}
-}
-.ft-body {
-	&.scrolled {
-		mask-image: linear-gradient(transparent, #000 12px);
-	}
-	&.pathed {
-		mask-image: linear-gradient(transparent 24px, #000 36px);
-	}
-}
 
-/* type-ahead chip */
-.ft-ta {
-	position: absolute;
-	z-index: 4;
-	top: 6px;
-	right: 8px;
-	display: none;
-	height: 22px;
-	padding: 0 8px;
-	border-radius: 7px;
-	font: 12px/22px var(--sans);
-	color: var(--t1);
-	background: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	box-shadow: var(--pop-shadow);
-	/* the floating pane is glass already: the chip goes solid on it */
-	html.ft-over & {
-		background: var(--bg-6);
-		backdrop-filter: none;
-	}
-	&.on {
-		display: block;
-		animation: ft-ta 0.16s var(--out) both;
-	}
-	&.miss {
-		color: var(--bad-ink);
-		box-shadow:
-			0 0 0 1px var(--bad-ring),
-			var(--pop-shadow);
-	}
-}
-@keyframes ft-ta {
-	from {
-		opacity: 0;
-		transform: translateY(-2px);
-	}
-}
-
-/* state cards: loading skeleton (after 120 ms), empty, nothing to follow, no match; a folder it can't show slides the
+	/* state cards: loading skeleton (after 120 ms), empty, nothing to follow, no match; a folder it can't show slides the
    pane away instead (view/files/mod.rs) */
-.ft-state {
-	position: absolute;
-	top: 0;
-	right: 0;
-	bottom: 0;
-	left: 0;
-	display: none;
-	flex-direction: column;
-	pointer-events: none;
-	&.on {
-		display: flex;
+	.ft-state {
+		position: absolute;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		left: 0;
+		display: none;
+		flex-direction: column;
+		pointer-events: none;
+		&.on {
+			display: flex;
+		}
+		button {
+			pointer-events: auto;
+		}
 	}
-	button {
-		pointer-events: auto;
-	}
-}
-.ft-skel {
-	height: 24px;
-	display: flex;
-	align-items: center;
-	gap: var(--ft-gap);
-	/* past a row's inset and its chevron */
-	padding: 0 10px 0 calc(var(--ft-in) + var(--ft-tw) + var(--ft-gap));
-	opacity: 0;
-	animation: ft-appear 0.2s 0.12s var(--ease) forwards;
-	.sk-ic {
-		width: var(--ft-ic);
-		height: var(--ft-ic);
-		border-radius: 4px;
-		background: var(--fill-3);
-	}
-	.sk-l {
-		height: 9px;
-		border-radius: 5px;
-		width: var(--w, 50%);
-		background: linear-gradient(90deg, var(--l2), var(--l3), var(--l2));
-		background-size: 200% 100%;
-		animation: ft-shimmer 1.6s linear infinite;
-	}
-}
-@keyframes ft-appear {
-	to {
-		opacity: 1;
-	}
-}
-@keyframes ft-shimmer {
-	from {
-		background-position: 100% 0;
-	}
-	to {
-		background-position: -100% 0;
-	}
-}
-.ft-calm {
-	margin: auto;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 12px;
-	padding: 24px;
-	text-align: center;
-}
-.ft-calm-t {
-	font-size: 13px;
-	color: var(--t3);
-}
-.ft-nomatch {
-	padding: 12px 14px;
-	font-size: 13px;
-	line-height: 16px;
-	color: var(--t3);
-	em {
-		font-style: normal;
-		color: var(--t1);
-	}
-	/* what to do about it: the key that clears the filter, as a keycap */
-	.ft-nomatch-h {
+	.ft-skel {
+		height: 24px;
 		display: flex;
 		align-items: center;
-		gap: 6px;
-		margin-top: 8px;
-		font-size: 12px;
-		.kbd {
-			height: 18px;
-			min-width: 18px;
-			font-size: 11px;
+		gap: var(--ft-gap);
+		/* past a row's inset and its chevron */
+		padding: 0 10px 0 calc(var(--ft-in) + var(--ft-tw) + var(--ft-gap));
+		opacity: 0;
+		animation: ft-appear 0.2s 0.12s var(--ease) forwards;
+		.sk-ic {
+			width: var(--ft-ic);
+			height: var(--ft-ic);
+			border-radius: 4px;
+			background: var(--fill-3);
+		}
+		.sk-l {
+			height: 9px;
+			border-radius: 5px;
+			width: var(--w, 50%);
+			background: linear-gradient(90deg, var(--l2), var(--l3), var(--l2));
+			background-size: 200% 100%;
+			animation: ft-shimmer 1.6s linear infinite;
 		}
 	}
-}
-
-/* the resize edge */
-.ft-grip {
-	position: absolute;
-	z-index: 6;
-	top: 0;
-	bottom: 0;
-	right: -4px;
-	width: 7px;
-	cursor: col-resize;
-	transition: background 0.15s var(--ease);
-	&:hover,
-	&.dragging {
-		transition: background 0s;
-		background: linear-gradient(
-			90deg,
-			transparent 3px,
-			var(--accent-ring) 3px 4px,
-			transparent 4px
-		);
+	@keyframes ft-appear {
+		to {
+			opacity: 1;
+		}
 	}
-	html.ft-over & {
-		display: none;
+	@keyframes ft-shimmer {
+		from {
+			background-position: 100% 0;
+		}
+		to {
+			background-position: -100% 0;
+		}
 	}
-}
+	.ft-calm {
+		margin: auto;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 12px;
+		padding: 24px;
+		text-align: center;
+	}
+	.ft-calm-t {
+		font-size: 13px;
+		color: var(--t3);
+	}
+	.ft-nomatch {
+		padding: 12px 14px;
+		font-size: 13px;
+		line-height: 16px;
+		color: var(--t3);
+		em {
+			font-style: normal;
+			color: var(--t1);
+		}
+		/* what to do about it: the key that clears the filter, as a keycap */
+		.ft-nomatch-h {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			margin-top: 8px;
+			font-size: 12px;
+			.kbd {
+				height: 18px;
+				min-width: 18px;
+				font-size: 11px;
+			}
+		}
+	}
 
-/* the inline rename field and the phantom new entry (view/files/ops.rs) */
-/* over the row's label at its depth (--d, 14px a level): where the label starts, less the field's padding; its
+	/* the resize edge */
+	.ft-grip {
+		position: absolute;
+		z-index: 6;
+		top: 0;
+		bottom: 0;
+		right: -4px;
+		width: 7px;
+		cursor: col-resize;
+		transition: background 0.15s var(--ease);
+		&:hover,
+		&.dragging {
+			transition: background 0s;
+			background: linear-gradient(
+				90deg,
+				transparent 3px,
+				var(--accent-ring) 3px 4px,
+				transparent 4px
+			);
+		}
+		html.ft-over & {
+			display: none;
+		}
+	}
+
+	/* the inline rename field and the phantom new entry (view/files/ops.rs) */
+	/* over the row's label at its depth (--d, 14px a level): where the label starts, less the field's padding; its
    message hangs from the same edge */
-.ft-rename,
-.ft-rename-msg {
-	--ft-rn-pad: 6px;
-	left: calc(var(--ft-lbl) - var(--ft-rn-pad) + var(--d, 0) * 14px);
-}
-.ft-rename {
-	position: absolute;
-	z-index: 5;
-	right: 8px;
-	height: 24px;
-	margin-top: 0;
-	padding: 0 var(--ft-rn-pad);
-	border-radius: 6px;
-	font-size: 13px;
-	color: var(--t1);
-	background: var(--bg-3);
-	box-shadow:
-		0 0 0 1px var(--accent),
-		0 0 0 4px var(--accent-border);
-	outline: none;
-	/* the new entry's field starts at the row's inset and types where a label would */
-	&.phantom {
-		left: calc(var(--ft-in) + var(--d, 0) * 14px);
-		padding-left: calc(var(--ft-lbl) - var(--ft-in));
-		background-color: var(--bg-3);
-		background-image: none;
+	.ft-rename,
+	.ft-rename-msg {
+		--ft-rn-pad: 6px;
+		left: calc(var(--ft-lbl) - var(--ft-rn-pad) + var(--d, 0) * 14px);
 	}
-}
-.ft-rename-msg {
-	position: absolute;
-	z-index: 6;
-	right: 8px;
-	margin-top: 2px;
-	padding: 3px 7px;
-	border-radius: 6px;
-	font-size: 12px;
-	color: var(--bad-ink);
-	background: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	box-shadow:
-		0 0 0 1px var(--bad-border),
-		var(--pop-shadow);
-	html.ft-over & {
-		background: var(--bg-6);
-		backdrop-filter: none;
+	.ft-rename {
+		position: absolute;
+		z-index: 5;
+		right: 8px;
+		height: 24px;
+		margin-top: 0;
+		padding: 0 var(--ft-rn-pad);
+		border-radius: 6px;
+		font-size: 13px;
+		color: var(--t1);
+		background: var(--bg-3);
+		box-shadow:
+			0 0 0 1px var(--accent),
+			0 0 0 4px var(--accent-border);
+		outline: none;
+		/* the new entry's field starts at the row's inset and types where a label would */
+		&.phantom {
+			left: calc(var(--ft-in) + var(--d, 0) * 14px);
+			padding-left: calc(var(--ft-lbl) - var(--ft-in));
+			background-color: var(--bg-3);
+			background-image: none;
+		}
 	}
-	&[hidden] {
-		display: none;
+	.ft-rename-msg {
+		position: absolute;
+		z-index: 6;
+		right: 8px;
+		margin-top: 2px;
+		padding: 3px 7px;
+		border-radius: 6px;
+		font-size: 12px;
+		color: var(--bad-ink);
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow:
+			0 0 0 1px var(--bad-border),
+			var(--pop-shadow);
+		html.ft-over & {
+			background: var(--bg-6);
+			backdrop-filter: none;
+		}
+		&[hidden] {
+			display: none;
+		}
 	}
-}
 
-/* studio: the pane gets a studio head aligned with the pane heads */
-html.lay-studio {
-	.ft {
-		--ft-hx: 10px;
+	/* studio: the pane gets a studio head aligned with the pane heads */
+	html.lay-studio {
+		.ft {
+			--ft-hx: 10px;
+		}
+		.ft-head {
+			height: 30px;
+		}
+		/* vertical tabs: level with the titlebar row (--tn-bar, window px, over the head's zoom), as .tn-head (studio.css) */
+		&.tabs-v .ft-head {
+			height: calc(var(--tn-bar) / var(--tn-zoom, 1));
+		}
 	}
-	.ft-head {
-		height: 30px;
-	}
-	/* vertical tabs: level with the titlebar row (--tn-bar, window px, over the head's zoom), as .tn-head (studio.css) */
-	&.tabs-v .ft-head {
-		height: calc(var(--tn-bar) / var(--tn-zoom, 1));
-	}
-}
 }
 
 /* Files commands in the strip and its vertical rail. */
 @scope (#tabbar) {
-.tn-files-t[aria-pressed='true'] {
-	color: var(--accent-ink);
-	background: var(--accent-tint);
-}
-/* the pane's views in the title bar over it (view/files/band.rs), where the band is (files-layout.css): a small
-   segmented control of glyphs on a soft track, the view shown a lifted card, as the Changes list/tree toggle. The
-   pane hidden, it fades out; out of room, it fades and leaves the band to the header's title */
-.tb-fv,
-.tb-fv-at {
-	display: none;
-}
-.tb-fv {
-	gap: 2px;
-	height: 22px;
-	padding: 2px;
-	border-radius: 7px;
-	background: var(--fill-2);
-	&.out {
-		opacity: 0;
-		pointer-events: none;
-	}
-	.fv-b {
-		width: 26px;
-		display: grid;
-		place-items: center;
-		border: none;
-		border-radius: 5px;
-		background-color: transparent;
-		color: var(--t3);
-		transition:
-			color 0.15s var(--ease),
-			background-color 0.15s var(--ease);
-		.ico {
-			width: 13px;
-			height: 13px;
-		}
-		&:hover {
-			color: var(--t1);
-			transition:
-				color 0s,
-				background-color 0s;
-		}
-		&:active {
-			background-color: var(--fill-2);
-			transition: none;
-		}
-		&:focus-visible {
-			outline: none;
-			box-shadow: inset 0 0 0 1px var(--accent-ring);
-		}
-		&.on {
-			color: var(--t1);
-			background-color: var(--sel-bg);
-			box-shadow: var(--sel-shadow);
-		}
-	}
-}
-.tb-files {
-	display: none;
-}
-html.lay-rail .tb-tools .tn-files-t {
-	display: none;
-}
-html.lay-studio .tb-files {
-	display: inline-flex;
-	order: -1;
-	flex: none;
-	width: 28px;
-	height: 28px;
-	margin-right: 2px;
-	padding: 0;
-	justify-content: center;
-	border-radius: 8px;
-	color: var(--t3);
-	.ico {
-		width: 15px;
-		height: 15px;
-	}
-	&:hover {
-		color: var(--t1);
-	}
-	&[aria-pressed='true'] {
+	.tn-files-t[aria-pressed='true'] {
 		color: var(--accent-ink);
 		background: var(--accent-tint);
 	}
-}
+	/* the pane's views in the title bar over it (view/files/band.rs), where the band is (files-layout.css): a small
+   segmented control of glyphs on a soft track, the view shown a lifted card, as the Changes list/tree toggle. The
+   pane hidden, it fades out; out of room, it fades and leaves the band to the header's title */
+	.tb-fv,
+	.tb-fv-at {
+		display: none;
+	}
+	.tb-fv {
+		gap: 2px;
+		height: 22px;
+		padding: 2px;
+		border-radius: 7px;
+		background: var(--fill-2);
+		&.out {
+			opacity: 0;
+			pointer-events: none;
+		}
+		.fv-b {
+			width: 26px;
+			display: grid;
+			place-items: center;
+			border: none;
+			border-radius: 5px;
+			background-color: transparent;
+			color: var(--t3);
+			transition:
+				color 0.15s var(--ease),
+				background-color 0.15s var(--ease);
+			.ico {
+				width: 13px;
+				height: 13px;
+			}
+			&:hover {
+				color: var(--t1);
+				transition:
+					color 0s,
+					background-color 0s;
+			}
+			&:active {
+				background-color: var(--fill-2);
+				transition: none;
+			}
+			&:focus-visible {
+				outline: none;
+				box-shadow: inset 0 0 0 1px var(--accent-ring);
+			}
+			&.on {
+				color: var(--t1);
+				background-color: var(--sel-bg);
+				box-shadow: var(--sel-shadow);
+			}
+		}
+	}
+	.tb-files {
+		display: none;
+	}
+	html.lay-rail .tb-tools .tn-files-t {
+		display: none;
+	}
+	html.lay-studio .tb-files {
+		display: inline-flex;
+		order: -1;
+		flex: none;
+		width: 28px;
+		height: 28px;
+		margin-right: 2px;
+		padding: 0;
+		justify-content: center;
+		border-radius: 8px;
+		color: var(--t3);
+		.ico {
+			width: 15px;
+			height: 15px;
+		}
+		&:hover {
+			color: var(--t1);
+		}
+		&[aria-pressed='true'] {
+			color: var(--accent-ink);
+			background: var(--accent-tint);
+		}
+	}
 }
 
 @scope (html.tn-phone) {
-/* ---------- Files on the phone (view/files/phone): a page over the focused
+	/* ---------- Files on the phone (view/files/phone): a page over the focused
    pane, one folder at a time (#tn-files.fb, in #panel). It covers the shell's
    top bar with its own: a labelled Back, the folder's name opening the view
    menu, ⋯ for the folder; then where it is (a host chip and path at the root,
    crumbs deeper), the git strip (the branch pill, All | Changed), 56px rows,
    and the thumb zone floating over the foot in the composer pill's glass. */
-html.tn-phone .fb {
-	position: absolute;
-	z-index: 30;
-	inset: 0;
-	display: flex;
-	flex-direction: column;
-	min-height: 0;
-	overflow: hidden;
-	/* the page runs up under the status bar (#panel at top 0, files-layout.css):
-	   its bar stays below it, where Back can be tapped */
-	padding-top: var(--tn-top, 0px);
-	background: var(--bg-2);
-	color: var(--t1);
-	&[hidden] {
-		display: none;
-	}
-	/* the foot fades under the thumb zone */
-	&::after {
-		content: '';
+	html.tn-phone .fb {
 		position: absolute;
-		z-index: 4;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		height: calc(var(--tn-home) * 0.5 + 96px);
-		background: linear-gradient(rgb(from var(--bg-2) r g b / 0%), var(--bg-2) 70%);
-		pointer-events: none;
-	}
-
-	/* ---------- the nav bar: labelled Back · title (its menu) · ⋯ */
-	.fb-nav {
-		flex: none;
-		display: grid;
-		grid-template-columns: 1fr auto 1fr;
-		align-items: center;
-		height: 52px;
-		padding: 0 6px;
-	}
-	.fb-lead {
-		justify-self: start;
+		z-index: 30;
+		inset: 0;
 		display: flex;
-		min-width: 0;
-	}
-	.fb-trail {
-		justify-self: end;
-		display: flex;
-		align-items: center;
-	}
-	/* the phone's one Back (phone.css .ph-back): accent ink, regular weight;
-	   a name that doesn't fit wraps onto a second line the button clips,
-	   leaving the glyph alone */
-	.fb-back {
-		-stencil-hold: var(--tp-hold);
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0 1px;
-		height: 44px;
-		min-width: 44px;
-		max-width: 132px;
-		overflow: hidden;
-		padding: 0 10px 0 4px;
-		border-radius: var(--ctl-r-touch);
-		color: var(--accent-ink);
-		font: 400 var(--tp-title) / var(--tp-title-lh) var(--sans);
-		letter-spacing: -0.02em;
-		-stencil-vibrancy: none;
-		.ico {
-			flex: none;
-			width: 22px;
-			height: 100%;
-		}
-		&[hidden] {
-			display: none;
-		}
-	}
-	.fb-to {
-		height: 100%;
-		align-content: center;
-		white-space: nowrap;
-	}
-	.fb-tb {
-		height: 44px;
-		padding: 0 12px;
-		border-radius: 22px;
-		color: var(--t1);
-		font: 500 17px/1 var(--sans);
-		&.pri {
-			color: var(--accent-ink);
-			font-weight: 600;
-		}
-		&.off {
-			opacity: 0.38;
-		}
-		&[hidden] {
-			display: none;
-		}
-	}
-	.fb-title {
-		display: flex;
-		align-items: center;
-		gap: 5px;
-		height: 44px;
-		max-width: 180px;
-		padding: 0 10px;
-		border-radius: 22px;
-		color: var(--t1);
-		font: 600 17px/1 var(--sans);
-		letter-spacing: -0.014em;
-		&.static {
-			pointer-events: none;
-		}
-	}
-	.fb-tt {
-		min-width: 0;
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-	.fb-tc {
-		display: flex;
-		color: var(--t3);
-		.ico {
-			width: 14px;
-			height: 14px;
-			stroke-width: 2.2;
-		}
-		&[hidden] {
-			display: none;
-		}
-	}
-	.fb-ib {
-		display: grid;
-		place-items: center;
-		width: 44px;
-		height: 44px;
-		border-radius: 22px;
-		color: var(--t2);
-		.ico {
-			width: 22px;
-			height: 22px;
-		}
-		&[hidden] {
-			display: none;
-		}
-	}
-
-	/* ---------- where: a host chip and the path, or crumbs that pop */
-	.fb-loc {
-		flex: none;
-		display: flex;
-		align-items: center;
-		height: 40px;
-		padding: 0 16px;
-		overflow: hidden;
-		white-space: nowrap;
-		font: 400 13px/1 var(--sans);
-		color: var(--t3);
-		&.long {
-			justify-content: flex-end;
-			padding-left: 4px;
-			mask-image: linear-gradient(90deg, transparent 0, #000 36px);
-		}
-	}
-	.fb-host {
-		flex: none;
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		height: 22px;
-		margin-right: 8px;
-		padding: 0 8px;
-		border-radius: 11px;
-		background: var(--live-tint);
-		box-shadow: inset 0 0 0 1px var(--live-border);
-		color: var(--live-ink);
-		font: 500 12px/1 var(--sans);
-		&::before {
-			content: '';
-			width: 6px;
-			height: 6px;
-			border-radius: 3px;
-			background: var(--ok);
-		}
-	}
-	.fb-path {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		.dim {
-			color: var(--t3);
-		}
-		.leaf {
-			color: var(--t1);
-		}
-	}
-	.fb-crumbs,
-	.fb-c-part {
-		display: flex;
-		align-items: center;
-		flex: none;
-	}
-	.fb-c {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 32px;
-		height: 40px;
-		padding: 0 3px;
-		border-radius: 8px;
-		color: var(--t3);
-		font: inherit;
-		&.cur {
-			color: var(--t1);
-			pointer-events: none;
-		}
-	}
-	.fb-sep {
-		padding: 0 2px;
-		color: var(--t4);
-	}
-
-	/* ---------- the git strip: the branch pill, All | Changed */
-	.fb-strip {
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		height: 52px;
-		padding: 0 16px;
-		box-shadow: inset 0 -1px 0 var(--l1);
-		&[hidden] {
-			display: none;
-		}
-	}
-	.fb-bpill {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		min-width: 0;
-		height: 32px;
-		padding: 0 10px;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--fill-2);
-		color: var(--t1);
-		font: 500 14px/1 var(--sans);
-		white-space: nowrap;
-		> .ico {
-			width: 16px;
-			height: 16px;
-			color: var(--ok-ink);
-		}
-	}
-	.fb-br {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.fb-ab {
-		color: var(--accent-ink);
-		font-size: 13px;
-		&[hidden] {
-			display: none;
-		}
-	}
-	.fb-bc {
-		display: flex;
-		color: var(--t4);
-		.ico {
-			width: 12px;
-			height: 12px;
-		}
-	}
-	.seg.fb-seg {
-		flex: none;
-		margin-right: 0;
-		margin-left: auto;
-		height: 32px;
-		border-radius: var(--ctl-r-touch);
-		&::part(segment) {
-			padding: 0 13px;
-			font: 500 14px/1 var(--sans);
-		}
-	}
-
-	/* ---------- search scopes */
-	/* one joined track; the chosen scope a flat plate on it */
-	.fb-chips {
-		flex: none;
-		display: flex;
-		margin: 6px 16px 8px;
-		padding: 2px;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--fill-2);
-		overflow-x: auto;
-		&[hidden] {
-			display: none;
-		}
-	}
-	.fb-chip {
-		flex: 1 0 auto;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		height: 30px;
-		padding: 0 12px;
-		border-radius: 6px;
-		color: var(--t2);
-		font: 500 13px/1 var(--sans);
-		white-space: nowrap;
-		&.on {
-			background-color: var(--fill-3);
-			color: var(--t1);
-		}
-	}
-
-	/* ---------- the list */
-	.fb-body {
-		position: relative;
-		flex: 1;
+		flex-direction: column;
 		min-height: 0;
-		overflow-y: auto;
-		padding-bottom: calc(var(--tn-home) * 0.5 + 96px);
-		&.fb-in {
-			animation: fbPushIn 0.45s var(--out);
-		}
-		&.fb-fade {
-			animation: fbFade 0.2s var(--ease);
-		}
-	}
-	.fb-loc.fb-in {
-		animation: fbPushIn 0.45s var(--out);
-	}
-	.fb-list[hidden],
-	.fb-rows[hidden] {
-		display: none;
-	}
-	.fb-row {
-		-stencil-hold: var(--tp-hold-wide);
-		/* the row's inset, its icon and the gap after it: the separator and a rename's message start at the name */
-		--fb-in: 16px;
-		--fb-ic: 28px;
-		--fb-gap: 12px;
-		--fb-tx: calc(var(--fb-in) + var(--fb-ic) + var(--fb-gap));
-		position: relative;
-		height: 56px;
 		overflow: hidden;
-		touch-action: pan-y;
-		outline: none;
+		/* the page runs up under the status bar (#panel at top 0, files-layout.css):
+	   its bar stays below it, where Back can be tapped */
+		padding-top: var(--tn-top, 0px);
+		background: var(--bg-2);
+		color: var(--t1);
+		&[hidden] {
+			display: none;
+		}
+		/* the foot fades under the thumb zone */
 		&::after {
 			content: '';
 			position: absolute;
-			left: var(--fb-tx);
-			right: 0;
-			bottom: 0;
-			height: 1px;
-			background: var(--l1);
-		}
-		&:focus-visible {
-			box-shadow: inset 0 0 0 2px var(--accent-ring);
-		}
-		&.on {
-			background-color: var(--row-cur);
-		}
-		&.pk {
-			background-color: var(--accent-tint);
-		}
-		&.ig {
-			opacity: 0.42;
-		}
-		&.fb-flash {
-			animation: fbFlash 0.6s var(--ease);
-		}
-		&.fb-fold {
-			opacity: 0;
-			transform: scaleY(0.6);
-			transition:
-				opacity 0.25s var(--ease),
-				transform 0.25s var(--out);
-		}
-		&.renaming {
-			z-index: 2;
-			overflow: visible;
-		}
-	}
-	.fb-slide {
-		position: absolute;
-		inset: 0;
-		display: flex;
-		align-items: center;
-		gap: var(--fb-gap);
-		padding: 0 14px 0 var(--fb-in);
-		&.settle {
-			transition: transform 0.45s spring(500ms, 0.15);
-		}
-	}
-	.fb-row.armed .fb-slide {
-		background: var(--bg-2);
-	}
-	.fb-ck {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 24px;
-		height: 24px;
-		border-radius: 12px;
-		box-shadow: inset 0 0 0 1.5px var(--t4);
-		color: #fff;
-		animation: fbCheckIn 0.3s var(--out);
-		.ico {
-			width: 14px;
-			height: 14px;
-			stroke-width: 2.4;
-		}
-	}
-	.fb-row.pk .fb-ck {
-		background: var(--accent-fill);
-		box-shadow: none;
-	}
-	.fb-ic {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: var(--fb-ic);
-		height: var(--fb-ic);
-		color: var(--t3);
-		.ico,
-		svg {
-			width: 24px;
-			height: 24px;
-		}
-	}
-	.fb-tx {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-	.fb-n {
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-		color: var(--t1);
-		font: 400 16px/20px var(--sans);
-		letter-spacing: -0.005em;
-		.ext {
-			opacity: 0.62;
-		}
-		.dim {
-			color: var(--t3);
-		}
-		mark {
-			border-radius: 3px;
-			background: var(--accent-tint-strong);
-			color: var(--accent-ink);
-		}
-	}
-	.fb-row.m .fb-n {
-		color: var(--warn-ink);
-	}
-	.fb-row.a .fb-n {
-		color: var(--ok-ink);
-	}
-	.fb-row.c .fb-n {
-		color: var(--bad-ink);
-	}
-	.fb-row.cur .fb-n {
-		font-weight: 600;
-	}
-	.fb-sb {
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-		color: var(--t3);
-		font: 400 12px/15px var(--sans);
-		.a {
-			color: var(--ok-ink);
-		}
-		.d {
-			color: var(--bad-ink);
-		}
-		.w {
-			color: var(--warn-ink);
-		}
-		.dd {
-			color: var(--t3);
-		}
-	}
-	.fb-tr {
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
-	.fb-st {
-		--tc: var(--warn);
-		display: grid;
-		place-items: center;
-		width: 22px;
-		height: 22px;
-		border-radius: 6px;
-		background: rgb(from var(--tc) r g b / 10%);
-		box-shadow: inset 0 0 0 1px rgb(from var(--tc) r g b / 24%);
-		color: var(--tc);
-		font: 600 12px/1 var(--sans);
-		&.a {
-			--tc: var(--ok);
-		}
-		&.u {
-			--tc: var(--t3);
-		}
-		&.c,
-		&.d {
-			--tc: var(--bad);
-		}
-	}
-	.fb-roll {
-		color: var(--warn-ink);
-		font: 500 12px/1 var(--sans);
-	}
-	.fb-chev {
-		display: flex;
-		color: var(--t4);
-		.ico {
-			width: 16px;
-			height: 16px;
-			stroke-width: 2;
-		}
-	}
-	.fb-check {
-		display: flex;
-		color: var(--ok-ink);
-		animation: fbCheckIn 0.48s var(--out);
-	}
-	.fb-abn {
-		color: var(--accent-ink);
-		font: 400 13px/1 var(--sans);
-	}
-	.fb-kbd {
-		padding: 3px 6px;
-		border-radius: 6px;
-		box-shadow: inset 0 0 0 1px var(--l2);
-		color: var(--t3);
-		font: 400 11px/1 var(--sans);
-	}
-
-	/* the actions a swipe uncovers; past the full-swipe point the outer one
-	   stretches to fill */
-	.fb-acts {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		display: flex;
-		&.lead {
+			z-index: 4;
 			left: 0;
-		}
-		&.trail {
 			right: 0;
-		}
-	}
-	.fb-act {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 4px;
-		width: 88px;
-		height: 100%;
-		color: #fff;
-		font: 500 12px/1 var(--sans);
-		.ico {
-			width: 20px;
-			height: 20px;
-		}
-	}
-	.fb-act-i {
-		display: flex;
-	}
-	/* past the full-swipe point the outer action's tone fills the whole uncovered strip: a
-	   full-width fill behind its label, clipped to the swipe (`--fb-dx`) times `--v` (gesture.rs: 1
-	   while full, else 0), so nothing re-lays out; the clip springs, the label rides to the strip's
-	   middle on a transform */
-	.fb-act.outer {
-		position: relative;
-		z-index: 1;
-		&::before {
-			content: '';
-			position: absolute;
-			top: 0;
 			bottom: 0;
-			width: 100vw;
-			z-index: -1;
-			background: inherit;
+			height: calc(var(--tn-home) * 0.5 + 96px);
+			background: linear-gradient(rgb(from var(--bg-2) r g b / 0%), var(--bg-2) 70%);
 			pointer-events: none;
-			transition: clip-path 0.4s spring(400ms, 0);
 		}
-		> * {
-			transition: transform 0.4s spring(400ms, 0);
-		}
-	}
-	.fb-acts.lead .fb-act.outer {
-		&::before {
-			left: 0;
-			clip-path: inset(0 calc(100% - var(--fb-dx, 0px) * var(--v, 0)) 0 0);
-		}
-		> * {
-			transform: translateX(calc(max(0px, var(--fb-dx, 0px) - 88px) * var(--v, 0) / 2));
-		}
-	}
-	.fb-acts.trail .fb-act.outer {
-		&::before {
-			right: 0;
-			clip-path: inset(0 0 0 calc(100% - var(--fb-dx, 0px) * var(--v, 0)));
-		}
-		> * {
-			transform: translateX(calc(max(0px, var(--fb-dx, 0px) - 88px) * var(--v, 0) / -2));
-		}
-	}
-	.sw-neu {
-		background-color: light-dark(var(--t3), var(--t4));
-	}
-	.sw-bad {
-		background-color: var(--bad-fill);
-	}
-	.sw-acc {
-		background-color: var(--accent-fill);
-	}
-	.sw-ok {
-		background-color: var(--ok-fill);
-	}
 
-	/* sections: Changed's states, the Branches page */
-	.fb-sect {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		min-height: 44px;
-		padding: 8px 16px 0;
-		color: var(--t3);
-		font: 500 13px/16px var(--sans);
-	}
-	.fb-sect-n {
-		color: var(--t4);
-		font: 400 12px/1 var(--sans);
-		font-variant-numeric: tabular-nums;
-	}
-	.fb-sect-a {
-		height: 44px;
-		margin-left: auto;
-		padding: 0 4px;
-		color: var(--accent-ink);
-		font: 500 14px/1 var(--sans);
-	}
-	.fb-hint {
-		margin: 0;
-		padding: 14px 16px;
-		color: var(--t3);
-		font: 400 13px/18px var(--sans);
-	}
-	.fb-calm {
-		padding: 56px 16px;
-		text-align: center;
-		color: var(--t3);
-		font: 400 15px/20px var(--sans);
-	}
-	.fb-tags {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 8px;
-		padding: 0 16px 4px;
-	}
-	.fb-tag {
-		display: flex;
-		align-items: center;
-		height: 44px;
-		border-radius: 18px;
-		outline: none;
-	}
-	.fb-tag-c {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		height: 36px;
-		padding: 0 12px;
-		border-radius: 18px;
-		box-shadow: inset 0 0 0 1px var(--l2);
-		color: var(--t2);
-		font: 400 14px/1 var(--sans);
-		font-variant-numeric: tabular-nums;
-		.ico {
-			width: 14px;
-			height: 14px;
-		}
-	}
-	.fb-tag.new .fb-tag-c {
-		background: var(--warn-tint);
-		box-shadow: inset 0 0 0 1px var(--warn-border);
-		color: var(--warn-ink);
-	}
-
-	/* ---------- rename in the row: the field at row height, a taken name said
-	   under it */
-	.fb-rn {
-		height: 40px;
-		padding: 0 10px;
-		border-radius: 10px;
-		background: var(--fill-2);
-		box-shadow: inset 0 0 0 1.5px var(--accent);
-		color: var(--t1);
-		font: 400 16px/20px var(--sans);
-		&.bad {
-			box-shadow: inset 0 0 0 1.5px var(--bad);
-		}
-	}
-	.fb-rn-msg {
-		position: absolute;
-		z-index: 3;
-		top: 100%;
-		left: var(--fb-tx);
-		right: 16px;
-		padding: 6px 0;
-		background: var(--bg-2);
-		color: var(--bad-ink);
-		font: 400 13px/16px var(--sans);
-		animation: fbFade 0.2s var(--ease);
-		code {
-			font: 400 12px/1 var(--sans);
-		}
-		&[hidden] {
-			display: none;
-		}
-	}
-
-	/* ---------- the thumb zone: the search pill and +, in the composer
-	   pill's glass, or the select bar, the commit pill, the field */
-	.fb-bar {
-		position: absolute;
-		z-index: 5;
-		/* the house floating foot bar's place (phone.css --ph-bar-*); its pills wear the bar's glass */
-		left: var(--ph-bar-inset);
-		right: var(--ph-bar-inset);
-		bottom: var(--ph-bar-inset);
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		&[hidden] {
-			display: none;
-		}
-	}
-	.fb-spill,
-	.fb-fab,
-	.fb-selbar {
-		background-color: var(--pop-fill);
-		backdrop-filter: var(--pop-filter);
-		box-shadow: var(--ph-bar-shadow);
-		/* small glass flips with its backdrop both ways (phone.css --ph-bar-*) */
-		-stencil-backdrop-sense: auto;
-		--t1: var(--glass-t1);
-		--t2: var(--glass-t2);
-		--t3: var(--glass-t3);
-		--t4: var(--glass-t4);
-		--l1: var(--glass-l1);
-		--l2: var(--glass-l2);
-		/* vibrant words and symbols: the search well's resting prompt secondary, its field
-		   primary; the filled primary pill and a destructive action keep their own colors */
-		-stencil-vibrancy: primary;
-		&:-stencil-backdrop-dark {
-			color-scheme: dark;
-		}
-		&:-stencil-backdrop-light:where([data-theme='dark'] *) {
-			color-scheme: light;
-		}
-	}
-	.fb-spill {
-		-stencil-vibrancy: secondary;
-		.fb-sin {
-			-stencil-vibrancy: primary;
-		}
-	}
-	.fb-fab.pri,
-	.fb-sa.bad {
-		-stencil-vibrancy: none;
-	}
-	/* the search: a well (recipe 5) over the bar's frosted backdrop */
-	.fb-spill {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		height: 44px;
-		padding: 0 14px;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--bg-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-		color: var(--t3);
-		font: 400 16px/1 var(--sans);
-		&:focus-within {
-			box-shadow: inset 0 0 0 1px var(--accent-ring);
-		}
-		> .ico {
+		/* ---------- the nav bar: labelled Back · title (its menu) · ⋯ */
+		.fb-nav {
 			flex: none;
-			width: 18px;
-			height: 18px;
+			display: grid;
+			grid-template-columns: 1fr auto 1fr;
+			align-items: center;
+			height: 52px;
+			padding: 0 6px;
 		}
-	}
-	.fb-sq {
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-	.fb-sin {
-		flex: 1;
-		min-width: 0;
-		height: 44px;
-		border: none;
-		background: transparent;
-		color: var(--t1);
-		font: 400 16px/1 var(--sans);
-		outline: none;
-	}
-	.fb-fab {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 50px;
-		height: var(--ph-bar-h);
-		border-radius: var(--ph-bar-r);
-		color: var(--t1);
-		.ico {
-			width: 22px;
-			height: 22px;
-			stroke-width: 1.9;
+		.fb-lead {
+			justify-self: start;
+			display: flex;
+			min-width: 0;
 		}
-		&.pri {
-			width: auto;
-			padding: 0 20px;
-			background-color: var(--tp-primary-bg);
-			backdrop-filter: none;
-			color: #fff;
-			font: 600 16px/1 var(--sans);
-			&.tp-btn:active {
-				transform: scale(0.95);
+		.fb-trail {
+			justify-self: end;
+			display: flex;
+			align-items: center;
+		}
+		/* the phone's one Back (phone.css .ph-back): accent ink, regular weight;
+	   a name that doesn't fit wraps onto a second line the button clips,
+	   leaving the glyph alone */
+		.fb-back {
+			-stencil-hold: var(--tp-hold);
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 0 1px;
+			height: 44px;
+			min-width: 44px;
+			max-width: 132px;
+			overflow: hidden;
+			padding: 0 10px 0 4px;
+			border-radius: var(--ctl-r-touch);
+			color: var(--accent-ink);
+			font: 400 var(--tp-title) / var(--tp-title-lh) var(--sans);
+			letter-spacing: -0.02em;
+			-stencil-vibrancy: none;
+			.ico {
+				flex: none;
+				width: 22px;
+				height: 100%;
+			}
+			&[hidden] {
+				display: none;
 			}
 		}
-		&.off {
-			opacity: 0.5;
+		.fb-to {
+			height: 100%;
+			align-content: center;
+			white-space: nowrap;
 		}
-	}
-	.fb-cancel {
-		flex: none;
-		height: 50px;
-		padding: 0 8px;
-		color: var(--t1);
-		font: 400 17px/1 var(--sans);
-	}
-	.fb-selbar {
-		flex: 1;
-		display: flex;
-		justify-content: space-around;
-		height: var(--ph-bar-h);
-		padding: 0 6px;
-		border-radius: var(--ph-bar-r);
-	}
-	.fb-sa {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 4px;
-		width: 62px;
-		height: 60px;
-		border-radius: 18px;
-		color: var(--t1);
-		font: 500 11px/1 var(--sans);
-		.ico {
-			width: 20px;
-			height: 20px;
-		}
-		&.bad {
-			color: var(--bad-ink);
-		}
-		&[disabled] {
-			opacity: 0.38;
-		}
-	}
-	.fb-sa-i {
-		display: flex;
-	}
-}
-
-/* ---------- the lift: the long-pressed row's preview over the dimmed,
-   blurred page, and its whole menu staggered in under it */
-html.tn-phone {
-	.fb-lift {
-		position: fixed;
-		z-index: 80;
-		inset: 0;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 12px;
-		padding: 64px 16px 16px;
-		&.leave {
-			opacity: 0;
-			transition: opacity 0.2s var(--ease);
-		}
-	}
-	.fb-lift-scrim {
-		position: absolute;
-		inset: 0;
-		background: rgb(0 0 0 / 34%);
-		backdrop-filter: blur(10px);
-		animation: fbFade 0.3s var(--out);
-	}
-	.fb-lift.reduce .fb-lift-scrim {
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
-		background: rgb(0 0 0 / 50%);
-	}
-	.fb-lift-pv {
-		position: relative;
-		flex: none;
-		width: 100%;
-		height: 220px;
-		border-radius: 18px;
-		animation: fbLift 0.5s spring(500ms, 0.3);
-		&[hidden] {
-			display: none;
-		}
-		&.dir {
-			display: flex;
-			flex-direction: column;
-			overflow: hidden;
-			background: var(--bg-3);
-			box-shadow:
-				0 0 0 1px var(--l2),
-				0 24px 60px rgb(0 0 0 / 60%);
-		}
-	}
-	.fb-pv-h {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		height: 48px;
-		padding: 0 14px;
-		box-shadow: inset 0 -1px 0 var(--l1);
-		color: var(--t2);
-		b {
+		.fb-tb {
+			height: 44px;
+			padding: 0 12px;
+			border-radius: 22px;
 			color: var(--t1);
-			font: 500 15px/1 var(--sans);
+			font: 500 17px/1 var(--sans);
+			&.pri {
+				color: var(--accent-ink);
+				font-weight: 600;
+			}
+			&.off {
+				opacity: 0.38;
+			}
+			&[hidden] {
+				display: none;
+			}
 		}
-	}
-	.fb-pv-l {
-		padding: 8px 14px;
-		color: var(--t2);
-		font: 400 13px/22px var(--sans);
-	}
-	.fb-pv-r.dir {
-		color: var(--t1);
-	}
-	.pop.tn-ql.fb-peek {
-		z-index: 85;
-		border-radius: 18px;
-		.tn-ql-notch {
-			display: none;
+		.fb-title {
+			display: flex;
+			align-items: center;
+			gap: 5px;
+			height: 44px;
+			max-width: 180px;
+			padding: 0 10px;
+			border-radius: 22px;
+			color: var(--t1);
+			font: 600 17px/1 var(--sans);
+			letter-spacing: -0.014em;
+			&.static {
+				pointer-events: none;
+			}
 		}
-	}
-	.fb-menu {
-		position: relative;
-		width: min(100%, 280px);
-		overflow: hidden;
-		border-radius: 16px;
-		background-color: var(--modal-fill);
-		backdrop-filter: var(--modal-filter);
-		box-shadow: var(--modal-shadow);
-	}
-	.fb-mi {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		width: 100%;
-		height: 44px;
-		padding: 0 16px;
-		box-shadow: inset 0 -1px 0 var(--l1);
-		color: var(--t1);
-		font: 400 16px/1 var(--sans);
-		text-align: left;
-		animation: fbMenuIn 0.3s var(--out) both;
-		animation-delay: calc(var(--i) * 30ms);
-		&.bad,
-		&.bad .ico {
-			color: var(--bad-ink);
+		.fb-tt {
+			min-width: 0;
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
 		}
-	}
-	.fb-mi-i {
-		display: flex;
-		color: var(--t2);
-		.ico {
-			width: 18px;
-			height: 18px;
+		.fb-tc {
+			display: flex;
+			color: var(--t3);
+			.ico {
+				width: 14px;
+				height: 14px;
+				stroke-width: 2.2;
+			}
+			&[hidden] {
+				display: none;
+			}
 		}
-	}
-	.fb-mi.gap {
-		margin-top: 8px;
-		box-shadow: 0 -8px 0 rgb(0 0 0 / 22%), inset 0 -1px 0 var(--l1);
-	}
+		.fb-ib {
+			display: grid;
+			place-items: center;
+			width: 44px;
+			height: 44px;
+			border-radius: 22px;
+			color: var(--t2);
+			.ico {
+				width: 22px;
+				height: 22px;
+			}
+			&[hidden] {
+				display: none;
+			}
+		}
 
-	/* ---------- sheets: the move picker, New, the confirms */
-	.fb-pk-crumbs {
+		/* ---------- where: a host chip and the path, or crumbs that pop */
+		.fb-loc {
+			flex: none;
+			display: flex;
+			align-items: center;
+			height: 40px;
+			padding: 0 16px;
+			overflow: hidden;
+			white-space: nowrap;
+			font: 400 13px/1 var(--sans);
+			color: var(--t3);
+			&.long {
+				justify-content: flex-end;
+				padding-left: 4px;
+				mask-image: linear-gradient(90deg, transparent 0, #000 36px);
+			}
+		}
+		.fb-host {
+			flex: none;
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			height: 22px;
+			margin-right: 8px;
+			padding: 0 8px;
+			border-radius: 11px;
+			background: var(--live-tint);
+			box-shadow: inset 0 0 0 1px var(--live-border);
+			color: var(--live-ink);
+			font: 500 12px/1 var(--sans);
+			&::before {
+				content: '';
+				width: 6px;
+				height: 6px;
+				border-radius: 3px;
+				background: var(--ok);
+			}
+		}
+		.fb-path {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			.dim {
+				color: var(--t3);
+			}
+			.leaf {
+				color: var(--t1);
+			}
+		}
+		.fb-crumbs,
 		.fb-c-part {
 			display: flex;
 			align-items: center;
+			flex: none;
 		}
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		padding: 0 14px 6px;
-		color: var(--t3);
-		font: 400 13px/1 var(--sans);
 		.fb-c {
 			display: flex;
 			align-items: center;
-			height: 36px;
+			justify-content: center;
+			min-width: 32px;
+			height: 40px;
 			padding: 0 3px;
+			border-radius: 8px;
 			color: var(--t3);
 			font: inherit;
 			&.cur {
 				color: var(--t1);
+				pointer-events: none;
 			}
 		}
 		.fb-sep {
+			padding: 0 2px;
 			color: var(--t4);
 		}
-	}
-	.fb-pk-row {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		width: 100%;
-		height: 54px;
-		padding: 0 16px;
-		box-shadow: inset 0 -1px 0 var(--l1);
-		color: var(--t1);
-		font: 400 16px/1 var(--sans);
-		text-align: left;
-		.fb-ic {
-			display: grid;
-			place-items: center;
-			width: 28px;
-			color: var(--t3);
+
+		/* ---------- the git strip: the branch pill, All | Changed */
+		.fb-strip {
+			flex: none;
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			height: 52px;
+			padding: 0 16px;
+			box-shadow: inset 0 -1px 0 var(--l1);
+			&[hidden] {
+				display: none;
+			}
 		}
-		&.src {
-			opacity: 0.4;
+		.fb-bpill {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			min-width: 0;
+			height: 32px;
+			padding: 0 10px;
+			border-radius: var(--ctl-r-touch);
+			background-color: var(--fill-2);
+			color: var(--t1);
+			font: 500 14px/1 var(--sans);
+			white-space: nowrap;
+			> .ico {
+				width: 16px;
+				height: 16px;
+				color: var(--ok-ink);
+			}
 		}
-	}
-	.fb-pk-n {
-		flex: 1;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.fb-pk-s {
-		color: var(--t4);
-		font: 400 12px/1 var(--sans);
-	}
-	.fb-pk-new {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		width: 100%;
-		height: 52px;
-		padding: 0 16px;
-		color: var(--t1);
-		font: 400 16px/1 var(--sans);
-	}
-	.fb-pk-in {
-		margin-left: auto;
-		color: var(--t4);
-		font: 400 12px/1 var(--sans);
-	}
-	.seg.fb-new-seg {
-		width: calc(100% - 32px);
-		height: 36px;
-		margin: 4px 16px 12px;
-		border-radius: var(--ctl-r-touch);
-		grid-auto-columns: minmax(max-content, 1fr);
-		&::part(segment) {
-			font: 500 15px/1 var(--sans);
+		.fb-br {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
 		}
-	}
-	:is(.fb-pick, .fb-new) .ps-primary {
-		text-align: center;
-	}
-	.fb-new-f {
-		display: block;
-		width: calc(100% - 32px);
-		height: 52px;
-		margin: 0 16px;
-		padding: 0 14px;
-		border: none;
-		border-radius: 14px;
-		background: var(--fill-2);
-		box-shadow: inset 0 0 0 1.5px var(--accent);
-		color: var(--t1);
-		font: 400 17px/1 var(--sans);
-		outline: none;
-		&.bad {
-			box-shadow: inset 0 0 0 1.5px var(--bad);
+		.fb-ab {
+			color: var(--accent-ink);
+			font-size: 13px;
+			&[hidden] {
+				display: none;
+			}
 		}
-	}
-	.fb-new-msg {
-		padding: 8px 20px 0;
-		color: var(--bad-ink);
-		font: 400 13px/16px var(--sans);
-		code {
-			font: 400 12px/1 var(--sans);
+		.fb-bc {
+			display: flex;
+			color: var(--t4);
+			.ico {
+				width: 12px;
+				height: 12px;
+			}
 		}
-		&[hidden] {
+		.seg.fb-seg {
+			flex: none;
+			margin-right: 0;
+			margin-left: auto;
+			height: 32px;
+			border-radius: var(--ctl-r-touch);
+			&::part(segment) {
+				padding: 0 13px;
+				font: 500 14px/1 var(--sans);
+			}
+		}
+
+		/* ---------- search scopes */
+		/* one joined track; the chosen scope a flat plate on it */
+		.fb-chips {
+			flex: none;
+			display: flex;
+			margin: 6px 16px 8px;
+			padding: 2px;
+			border-radius: var(--ctl-r-touch);
+			background-color: var(--fill-2);
+			overflow-x: auto;
+			&[hidden] {
+				display: none;
+			}
+		}
+		.fb-chip {
+			flex: 1 0 auto;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			height: 30px;
+			padding: 0 12px;
+			border-radius: 6px;
+			color: var(--t2);
+			font: 500 13px/1 var(--sans);
+			white-space: nowrap;
+			&.on {
+				background-color: var(--fill-3);
+				color: var(--t1);
+			}
+		}
+
+		/* ---------- the list */
+		.fb-body {
+			position: relative;
+			flex: 1;
+			min-height: 0;
+			overflow-y: auto;
+			padding-bottom: calc(var(--tn-home) * 0.5 + 96px);
+			&.fb-in {
+				animation: fbPushIn 0.45s var(--out);
+			}
+			&.fb-fade {
+				animation: fbFade 0.2s var(--ease);
+			}
+		}
+		.fb-loc.fb-in {
+			animation: fbPushIn 0.45s var(--out);
+		}
+		.fb-list[hidden],
+		.fb-rows[hidden] {
 			display: none;
 		}
-	}
-	.fb-new-dest {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		width: calc(100% - 32px);
-		height: 44px;
-		margin: 12px 16px 4px;
-		padding: 0 12px;
-		border-radius: 12px;
-		background-color: var(--fill-2);
-		color: var(--t3);
-		font: 400 13px/1 var(--sans);
-		> .ico {
-			width: 16px;
-			height: 16px;
+		.fb-row {
+			-stencil-hold: var(--tp-hold-wide);
+			/* the row's inset, its icon and the gap after it: the separator and a rename's message start at the name */
+			--fb-in: 16px;
+			--fb-ic: 28px;
+			--fb-gap: 12px;
+			--fb-tx: calc(var(--fb-in) + var(--fb-ic) + var(--fb-gap));
+			position: relative;
+			height: 56px;
+			overflow: hidden;
+			touch-action: pan-y;
+			outline: none;
+			&::after {
+				content: '';
+				position: absolute;
+				left: var(--fb-tx);
+				right: 0;
+				bottom: 0;
+				height: 1px;
+				background: var(--l1);
+			}
+			&:focus-visible {
+				box-shadow: inset 0 0 0 2px var(--accent-ring);
+			}
+			&.on {
+				background-color: var(--row-cur);
+			}
+			&.pk {
+				background-color: var(--accent-tint);
+			}
+			&.ig {
+				opacity: 0.42;
+			}
+			&.fb-flash {
+				animation: fbFlash 0.6s var(--ease);
+			}
+			&.fb-fold {
+				opacity: 0;
+				transform: scaleY(0.6);
+				transition:
+					opacity 0.25s var(--ease),
+					transform 0.25s var(--out);
+			}
+			&.renaming {
+				z-index: 2;
+				overflow: visible;
+			}
+		}
+		.fb-slide {
+			position: absolute;
+			inset: 0;
+			display: flex;
+			align-items: center;
+			gap: var(--fb-gap);
+			padding: 0 14px 0 var(--fb-in);
+			&.settle {
+				transition: transform 0.45s spring(500ms, 0.15);
+			}
+		}
+		.fb-row.armed .fb-slide {
+			background: var(--bg-2);
+		}
+		.fb-ck {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 24px;
+			height: 24px;
+			border-radius: 12px;
+			box-shadow: inset 0 0 0 1.5px var(--t4);
+			color: #fff;
+			animation: fbCheckIn 0.3s var(--out);
+			.ico {
+				width: 14px;
+				height: 14px;
+				stroke-width: 2.4;
+			}
+		}
+		.fb-row.pk .fb-ck {
+			background: var(--accent-fill);
+			box-shadow: none;
+		}
+		.fb-ic {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: var(--fb-ic);
+			height: var(--fb-ic);
+			color: var(--t3);
+			.ico,
+			svg {
+				width: 24px;
+				height: 24px;
+			}
+		}
+		.fb-tx {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+			gap: 2px;
+		}
+		.fb-n {
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			color: var(--t1);
+			font: 400 16px/20px var(--sans);
+			letter-spacing: -0.005em;
+			.ext {
+				opacity: 0.62;
+			}
+			.dim {
+				color: var(--t3);
+			}
+			mark {
+				border-radius: 3px;
+				background: var(--accent-tint-strong);
+				color: var(--accent-ink);
+			}
+		}
+		.fb-row.m .fb-n {
+			color: var(--warn-ink);
+		}
+		.fb-row.a .fb-n {
+			color: var(--ok-ink);
+		}
+		.fb-row.c .fb-n {
+			color: var(--bad-ink);
+		}
+		.fb-row.cur .fb-n {
+			font-weight: 600;
+		}
+		.fb-sb {
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			color: var(--t3);
+			font: 400 12px/15px var(--sans);
+			.a {
+				color: var(--ok-ink);
+			}
+			.d {
+				color: var(--bad-ink);
+			}
+			.w {
+				color: var(--warn-ink);
+			}
+			.dd {
+				color: var(--t3);
+			}
+		}
+		.fb-tr {
+			flex: none;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+		}
+		.fb-st {
+			--tc: var(--warn);
+			display: grid;
+			place-items: center;
+			width: 22px;
+			height: 22px;
+			border-radius: 6px;
+			background: rgb(from var(--tc) r g b / 10%);
+			box-shadow: inset 0 0 0 1px rgb(from var(--tc) r g b / 24%);
+			color: var(--tc);
+			font: 600 12px/1 var(--sans);
+			&.a {
+				--tc: var(--ok);
+			}
+			&.u {
+				--tc: var(--t3);
+			}
+			&.c,
+			&.d {
+				--tc: var(--bad);
+			}
+		}
+		.fb-roll {
+			color: var(--warn-ink);
+			font: 500 12px/1 var(--sans);
 		}
 		.fb-chev {
+			display: flex;
+			color: var(--t4);
+			.ico {
+				width: 16px;
+				height: 16px;
+				stroke-width: 2;
+			}
+		}
+		.fb-check {
+			display: flex;
+			color: var(--ok-ink);
+			animation: fbCheckIn 0.48s var(--out);
+		}
+		.fb-abn {
+			color: var(--accent-ink);
+			font: 400 13px/1 var(--sans);
+		}
+		.fb-kbd {
+			padding: 3px 6px;
+			border-radius: 6px;
+			box-shadow: inset 0 0 0 1px var(--l2);
+			color: var(--t3);
+			font: 400 11px/1 var(--sans);
+		}
+
+		/* the actions a swipe uncovers; past the full-swipe point the outer one
+	   stretches to fill */
+		.fb-acts {
+			position: absolute;
+			top: 0;
+			bottom: 0;
+			display: flex;
+			&.lead {
+				left: 0;
+			}
+			&.trail {
+				right: 0;
+			}
+		}
+		.fb-act {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			gap: 4px;
+			width: 88px;
+			height: 100%;
+			color: #fff;
+			font: 500 12px/1 var(--sans);
+			.ico {
+				width: 20px;
+				height: 20px;
+			}
+		}
+		.fb-act-i {
+			display: flex;
+		}
+		/* past the full-swipe point the outer action's tone fills the whole uncovered strip: a
+	   full-width fill behind its label, clipped to the swipe (`--fb-dx`) times `--v` (gesture.rs: 1
+	   while full, else 0), so nothing re-lays out; the clip springs, the label rides to the strip's
+	   middle on a transform */
+		.fb-act.outer {
+			position: relative;
+			z-index: 1;
+			&::before {
+				content: '';
+				position: absolute;
+				top: 0;
+				bottom: 0;
+				width: 100vw;
+				z-index: -1;
+				background: inherit;
+				pointer-events: none;
+				transition: clip-path 0.4s spring(400ms, 0);
+			}
+			> * {
+				transition: transform 0.4s spring(400ms, 0);
+			}
+		}
+		.fb-acts.lead .fb-act.outer {
+			&::before {
+				left: 0;
+				clip-path: inset(0 calc(100% - var(--fb-dx, 0px) * var(--v, 0)) 0 0);
+			}
+			> * {
+				transform: translateX(calc(max(0px, var(--fb-dx, 0px) - 88px) * var(--v, 0) / 2));
+			}
+		}
+		.fb-acts.trail .fb-act.outer {
+			&::before {
+				right: 0;
+				clip-path: inset(0 0 0 calc(100% - var(--fb-dx, 0px) * var(--v, 0)));
+			}
+			> * {
+				transform: translateX(calc(max(0px, var(--fb-dx, 0px) - 88px) * var(--v, 0) / -2));
+			}
+		}
+		.sw-neu {
+			background-color: light-dark(var(--t3), var(--t4));
+		}
+		.sw-bad {
+			background-color: var(--bad-fill);
+		}
+		.sw-acc {
+			background-color: var(--accent-fill);
+		}
+		.sw-ok {
+			background-color: var(--ok-fill);
+		}
+
+		/* sections: Changed's states, the Branches page */
+		.fb-sect {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			min-height: 44px;
+			padding: 8px 16px 0;
+			color: var(--t3);
+			font: 500 13px/16px var(--sans);
+		}
+		.fb-sect-n {
+			color: var(--t4);
+			font: 400 12px/1 var(--sans);
+			font-variant-numeric: tabular-nums;
+		}
+		.fb-sect-a {
+			height: 44px;
 			margin-left: auto;
+			padding: 0 4px;
+			color: var(--accent-ink);
+			font: 500 14px/1 var(--sans);
+		}
+		.fb-hint {
+			margin: 0;
+			padding: 14px 16px;
+			color: var(--t3);
+			font: 400 13px/18px var(--sans);
+		}
+		.fb-calm {
+			padding: 56px 16px;
+			text-align: center;
+			color: var(--t3);
+			font: 400 15px/20px var(--sans);
+		}
+		.fb-tags {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 4px 8px;
+			padding: 0 16px 4px;
+		}
+		.fb-tag {
+			display: flex;
+			align-items: center;
+			height: 44px;
+			border-radius: 18px;
+			outline: none;
+		}
+		.fb-tag-c {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			height: 36px;
+			padding: 0 12px;
+			border-radius: 18px;
+			box-shadow: inset 0 0 0 1px var(--l2);
+			color: var(--t2);
+			font: 400 14px/1 var(--sans);
+			font-variant-numeric: tabular-nums;
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+		}
+		.fb-tag.new .fb-tag-c {
+			background: var(--warn-tint);
+			box-shadow: inset 0 0 0 1px var(--warn-border);
+			color: var(--warn-ink);
+		}
+
+		/* ---------- rename in the row: the field at row height, a taken name said
+	   under it */
+		.fb-rn {
+			height: 40px;
+			padding: 0 10px;
+			border-radius: 10px;
+			background: var(--fill-2);
+			box-shadow: inset 0 0 0 1.5px var(--accent);
+			color: var(--t1);
+			font: 400 16px/20px var(--sans);
+			&.bad {
+				box-shadow: inset 0 0 0 1.5px var(--bad);
+			}
+		}
+		.fb-rn-msg {
+			position: absolute;
+			z-index: 3;
+			top: 100%;
+			left: var(--fb-tx);
+			right: 16px;
+			padding: 6px 0;
+			background: var(--bg-2);
+			color: var(--bad-ink);
+			font: 400 13px/16px var(--sans);
+			animation: fbFade 0.2s var(--ease);
+			code {
+				font: 400 12px/1 var(--sans);
+			}
+			&[hidden] {
+				display: none;
+			}
+		}
+
+		/* ---------- the thumb zone: the search pill and +, in the composer
+	   pill's glass, or the select bar, the commit pill, the field */
+		.fb-bar {
+			position: absolute;
+			z-index: 5;
+			/* the house floating foot bar's place (phone.css --ph-bar-*); its pills wear the bar's glass */
+			left: var(--ph-bar-inset);
+			right: var(--ph-bar-inset);
+			bottom: var(--ph-bar-inset);
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			&[hidden] {
+				display: none;
+			}
+		}
+		.fb-spill,
+		.fb-fab,
+		.fb-selbar {
+			background-color: var(--pop-fill);
+			backdrop-filter: var(--pop-filter);
+			box-shadow: var(--ph-bar-shadow);
+			/* small glass flips with its backdrop both ways (phone.css --ph-bar-*) */
+			-stencil-backdrop-sense: auto;
+			--t1: var(--glass-t1);
+			--t2: var(--glass-t2);
+			--t3: var(--glass-t3);
+			--t4: var(--glass-t4);
+			--l1: var(--glass-l1);
+			--l2: var(--glass-l2);
+			/* vibrant words and symbols: the search well's resting prompt secondary, its field
+		   primary; the filled primary pill and a destructive action keep their own colors */
+			-stencil-vibrancy: primary;
+			&:-stencil-backdrop-dark {
+				color-scheme: dark;
+			}
+			&:-stencil-backdrop-light:where([data-theme='dark'] *) {
+				color-scheme: light;
+			}
+		}
+		.fb-spill {
+			-stencil-vibrancy: secondary;
+			.fb-sin {
+				-stencil-vibrancy: primary;
+			}
+		}
+		.fb-fab.pri,
+		.fb-sa.bad {
+			-stencil-vibrancy: none;
+		}
+		/* the search: a well (recipe 5) over the bar's frosted backdrop */
+		.fb-spill {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			height: 44px;
+			padding: 0 14px;
+			border-radius: var(--ctl-r-touch);
+			background-color: var(--bg-1);
+			box-shadow: inset 0 0 0 1px var(--l1);
+			color: var(--t3);
+			font: 400 16px/1 var(--sans);
+			&:focus-within {
+				box-shadow: inset 0 0 0 1px var(--accent-ring);
+			}
+			> .ico {
+				flex: none;
+				width: 18px;
+				height: 18px;
+			}
+		}
+		.fb-sq {
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+		.fb-sin {
+			flex: 1;
+			min-width: 0;
+			height: 44px;
+			border: none;
+			background: transparent;
+			color: var(--t1);
+			font: 400 16px/1 var(--sans);
+			outline: none;
+		}
+		.fb-fab {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 50px;
+			height: var(--ph-bar-h);
+			border-radius: var(--ph-bar-r);
+			color: var(--t1);
+			.ico {
+				width: 22px;
+				height: 22px;
+				stroke-width: 1.9;
+			}
+			&.pri {
+				width: auto;
+				padding: 0 20px;
+				background-color: var(--tp-primary-bg);
+				backdrop-filter: none;
+				color: #fff;
+				font: 600 16px/1 var(--sans);
+				&.tp-btn:active {
+					transform: scale(0.95);
+				}
+			}
+			&.off {
+				opacity: 0.5;
+			}
+		}
+		.fb-cancel {
+			flex: none;
+			height: 50px;
+			padding: 0 8px;
+			color: var(--t1);
+			font: 400 17px/1 var(--sans);
+		}
+		.fb-selbar {
+			flex: 1;
+			display: flex;
+			justify-content: space-around;
+			height: var(--ph-bar-h);
+			padding: 0 6px;
+			border-radius: var(--ph-bar-r);
+		}
+		.fb-sa {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			gap: 4px;
+			width: 62px;
+			height: 60px;
+			border-radius: 18px;
+			color: var(--t1);
+			font: 500 11px/1 var(--sans);
+			.ico {
+				width: 20px;
+				height: 20px;
+			}
+			&.bad {
+				color: var(--bad-ink);
+			}
+			&[disabled] {
+				opacity: 0.38;
+			}
+		}
+		.fb-sa-i {
+			display: flex;
 		}
 	}
-	.fb-new-p {
-		min-width: 0;
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-		.leaf {
+
+	/* ---------- the lift: the long-pressed row's preview over the dimmed,
+   blurred page, and its whole menu staggered in under it */
+	html.tn-phone {
+		.fb-lift {
+			position: fixed;
+			z-index: 80;
+			inset: 0;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			gap: 12px;
+			padding: 64px 16px 16px;
+			&.leave {
+				opacity: 0;
+				transition: opacity 0.2s var(--ease);
+			}
+		}
+		.fb-lift-scrim {
+			position: absolute;
+			inset: 0;
+			background: rgb(0 0 0 / 34%);
+			backdrop-filter: blur(10px);
+			animation: fbFade 0.3s var(--out);
+		}
+		.fb-lift.reduce .fb-lift-scrim {
+			-webkit-backdrop-filter: none;
+			backdrop-filter: none;
+			background: rgb(0 0 0 / 50%);
+		}
+		.fb-lift-pv {
+			position: relative;
+			flex: none;
+			width: 100%;
+			height: 220px;
+			border-radius: 18px;
+			animation: fbLift 0.5s spring(500ms, 0.3);
+			&[hidden] {
+				display: none;
+			}
+			&.dir {
+				display: flex;
+				flex-direction: column;
+				overflow: hidden;
+				background: var(--bg-3);
+				box-shadow:
+					0 0 0 1px var(--l2),
+					0 24px 60px rgb(0 0 0 / 60%);
+			}
+		}
+		.fb-pv-h {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			height: 48px;
+			padding: 0 14px;
+			box-shadow: inset 0 -1px 0 var(--l1);
+			color: var(--t2);
+			b {
+				color: var(--t1);
+				font: 500 15px/1 var(--sans);
+			}
+		}
+		.fb-pv-l {
+			padding: 8px 14px;
+			color: var(--t2);
+			font: 400 13px/22px var(--sans);
+		}
+		.fb-pv-r.dir {
 			color: var(--t1);
 		}
-	}
-	.ps-primary.off {
-		opacity: 0.4;
-	}
-	.fb-cf-body {
-		margin: 0;
-		padding: 2px 20px 14px;
-		color: var(--t2);
-		font: 400 14px/19px var(--sans);
-		text-align: center;
-	}
-}
+		.pop.tn-ql.fb-peek {
+			z-index: 85;
+			border-radius: 18px;
+			.tn-ql-notch {
+				display: none;
+			}
+		}
+		.fb-menu {
+			position: relative;
+			width: min(100%, 280px);
+			overflow: hidden;
+			border-radius: 16px;
+			background-color: var(--modal-fill);
+			backdrop-filter: var(--modal-filter);
+			box-shadow: var(--modal-shadow);
+		}
+		.fb-mi {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			width: 100%;
+			height: 44px;
+			padding: 0 16px;
+			box-shadow: inset 0 -1px 0 var(--l1);
+			color: var(--t1);
+			font: 400 16px/1 var(--sans);
+			text-align: left;
+			animation: fbMenuIn 0.3s var(--out) both;
+			animation-delay: calc(var(--i) * 30ms);
+			&.bad,
+			&.bad .ico {
+				color: var(--bad-ink);
+			}
+		}
+		.fb-mi-i {
+			display: flex;
+			color: var(--t2);
+			.ico {
+				width: 18px;
+				height: 18px;
+			}
+		}
+		.fb-mi.gap {
+			margin-top: 8px;
+			box-shadow:
+				0 -8px 0 rgb(0 0 0 / 22%),
+				inset 0 -1px 0 var(--l1);
+		}
 
-@keyframes fbPushIn {
-	from {
-		opacity: 0;
-		transform: translateX(30%);
+		/* ---------- sheets: the move picker, New, the confirms */
+		.fb-pk-crumbs {
+			.fb-c-part {
+				display: flex;
+				align-items: center;
+			}
+			display: flex;
+			align-items: center;
+			flex-wrap: wrap;
+			padding: 0 14px 6px;
+			color: var(--t3);
+			font: 400 13px/1 var(--sans);
+			.fb-c {
+				display: flex;
+				align-items: center;
+				height: 36px;
+				padding: 0 3px;
+				color: var(--t3);
+				font: inherit;
+				&.cur {
+					color: var(--t1);
+				}
+			}
+			.fb-sep {
+				color: var(--t4);
+			}
+		}
+		.fb-pk-row {
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			width: 100%;
+			height: 54px;
+			padding: 0 16px;
+			box-shadow: inset 0 -1px 0 var(--l1);
+			color: var(--t1);
+			font: 400 16px/1 var(--sans);
+			text-align: left;
+			.fb-ic {
+				display: grid;
+				place-items: center;
+				width: 28px;
+				color: var(--t3);
+			}
+			&.src {
+				opacity: 0.4;
+			}
+		}
+		.fb-pk-n {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		.fb-pk-s {
+			color: var(--t4);
+			font: 400 12px/1 var(--sans);
+		}
+		.fb-pk-new {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			width: 100%;
+			height: 52px;
+			padding: 0 16px;
+			color: var(--t1);
+			font: 400 16px/1 var(--sans);
+		}
+		.fb-pk-in {
+			margin-left: auto;
+			color: var(--t4);
+			font: 400 12px/1 var(--sans);
+		}
+		.seg.fb-new-seg {
+			width: calc(100% - 32px);
+			height: 36px;
+			margin: 4px 16px 12px;
+			border-radius: var(--ctl-r-touch);
+			grid-auto-columns: minmax(max-content, 1fr);
+			&::part(segment) {
+				font: 500 15px/1 var(--sans);
+			}
+		}
+		:is(.fb-pick, .fb-new) .ps-primary {
+			text-align: center;
+		}
+		.fb-new-f {
+			display: block;
+			width: calc(100% - 32px);
+			height: 52px;
+			margin: 0 16px;
+			padding: 0 14px;
+			border: none;
+			border-radius: 14px;
+			background: var(--fill-2);
+			box-shadow: inset 0 0 0 1.5px var(--accent);
+			color: var(--t1);
+			font: 400 17px/1 var(--sans);
+			outline: none;
+			&.bad {
+				box-shadow: inset 0 0 0 1.5px var(--bad);
+			}
+		}
+		.fb-new-msg {
+			padding: 8px 20px 0;
+			color: var(--bad-ink);
+			font: 400 13px/16px var(--sans);
+			code {
+				font: 400 12px/1 var(--sans);
+			}
+			&[hidden] {
+				display: none;
+			}
+		}
+		.fb-new-dest {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			width: calc(100% - 32px);
+			height: 44px;
+			margin: 12px 16px 4px;
+			padding: 0 12px;
+			border-radius: 12px;
+			background-color: var(--fill-2);
+			color: var(--t3);
+			font: 400 13px/1 var(--sans);
+			> .ico {
+				width: 16px;
+				height: 16px;
+			}
+			.fb-chev {
+				margin-left: auto;
+			}
+		}
+		.fb-new-p {
+			min-width: 0;
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			.leaf {
+				color: var(--t1);
+			}
+		}
+		.ps-primary.off {
+			opacity: 0.4;
+		}
+		.fb-cf-body {
+			margin: 0;
+			padding: 2px 20px 14px;
+			color: var(--t2);
+			font: 400 14px/19px var(--sans);
+			text-align: center;
+		}
 	}
-}
-@keyframes fbFade {
-	from {
-		opacity: 0;
+
+	@keyframes fbPushIn {
+		from {
+			opacity: 0;
+			transform: translateX(30%);
+		}
 	}
-}
-@keyframes fbFlash {
-	from {
-		background-color: var(--accent-tint);
+	@keyframes fbFade {
+		from {
+			opacity: 0;
+		}
 	}
-}
-@keyframes fbLift {
-	from {
-		opacity: 0;
-		transform: scale(0.96);
+	@keyframes fbFlash {
+		from {
+			background-color: var(--accent-tint);
+		}
 	}
-}
-@keyframes fbMenuIn {
-	from {
-		opacity: 0;
-		transform: translateY(6px);
+	@keyframes fbLift {
+		from {
+			opacity: 0;
+			transform: scale(0.96);
+		}
 	}
-}
-@keyframes fbCheckIn {
-	from {
-		opacity: 0;
-		transform: scale(0.6);
+	@keyframes fbMenuIn {
+		from {
+			opacity: 0;
+			transform: translateY(6px);
+		}
 	}
-}
+	@keyframes fbCheckIn {
+		from {
+			opacity: 0;
+			transform: scale(0.6);
+		}
+	}
 }

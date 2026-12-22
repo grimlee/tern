@@ -18,14 +18,15 @@ prompt that the native view would hide.
 ## Install
 
 ```sh
-tern plugin install github.com/stencil-hq/tern-sdk/plugins/examples/terraform
+tern plugin install github.com/stencil-hq/tern/sdk/plugins/examples/terraform
 ```
 
 or, to load a clone in place and reload on every save:
 
 ```sh
-git clone https://github.com/stencil-hq/tern-sdk
-tern plugin link tern-sdk/plugins/examples/terraform
+git clone --depth 1 --filter=blob:none --sparse https://github.com/stencil-hq/tern
+git -C tern sparse-checkout set sdk
+tern plugin link tern/sdk/plugins/examples/terraform
 ```
 
 Command lenses must be on (the `command_lenses` setting, on by default), and

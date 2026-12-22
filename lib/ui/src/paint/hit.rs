@@ -145,7 +145,7 @@ pub fn hits(doc: &Document, x: f32, y: f32) -> Hits {
 }
 
 /// The pointer target under a passive edge strip. Modal restrictions are the
-/// same as for the original hit; only the strip's own box is skipped.
+/// same as for the original hit; skip the strip and its generated boxes.
 pub(crate) fn hit_below(doc: &Document, x: f32, y: f32, strip: NodeId) -> Option<NodeId> {
 	let plan = plan(doc);
 	let target = with_scratch(|scratch| {
@@ -623,10 +623,12 @@ impl<'a> Probe<'a> {
 	/// pointer stops at it or at a span of its inline content. A box only
 	/// the wheel stops at is noted.
 	fn test(&mut self, node: NodeId, geo: u32) -> Option<Hits> {
-		if self.skip == Some(node) {
+		let (doc, plan) = (self.doc, self.plan);
+		if let Some(skip) = self.skip
+			&& (skip == node || (doc.node(node).pseudo.is_some() && doc.parent(node) == Some(skip)))
+		{
 			return None;
 		}
-		let (doc, plan) = (self.doc, self.plan);
 		let geo = plan.geos[geo as usize];
 		let p = self.local(geo.space)?;
 		if !self.clipped_in(geo.clip) {

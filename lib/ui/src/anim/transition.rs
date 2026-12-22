@@ -155,81 +155,83 @@ pub fn update(
 		}
 		effect
 	};
-	// Completed transitions no longer count as running.
-	anim.effects.retain(|e| {
-		let keep =
-			!matches!(e.kind, Kind::Transition { .. }) || e.local(sample(e)) < e.timing.end_time();
-		if !keep {
-			motion.ended(node, e);
-		}
-		keep
-	});
-
 	let mut seen = Seen([0; Property::LONGHAND_CAPACITY / 64]);
 
-	// Running transitions: keep, retarget, reverse or cancel.
-	let mut i = 0;
-	while i < anim.effects.len() {
-		let effect = &anim.effects[i];
-		let Kind::Transition { property, ref end, ref reversing_start, shortening } = effect.kind
-		else {
-			i += 1;
-			continue;
-		};
-		seen.insert(property);
-		let after = new.get(property);
-		let Some((duration, delay, easing)) = settings.matching(property) else {
-			let gone = anim.effects.remove(i);
-			motion.canceled(node, &gone);
-			continue;
-		};
-		if end == after {
-			i += 1;
-			continue;
-		}
-		let sampled = sample(effect);
-		let current = effect
-			.current_value(sampled)
-			.unwrap_or_else(|| old.get(property).clone());
-		if current == *after
-			|| (reduced && travel(property))
-			|| !transitionable(property, &current, after)
-			|| duration.max(0.0) + delay <= 0.0
-		{
-			let gone = anim.effects.remove(i);
-			motion.canceled(node, &gone);
-			continue;
-		}
-		let replacement = reduce(if reversing_start == after {
-			let output = effect.progress(sampled).unwrap_or(0.0);
-			let factor = (output * shortening + (1.0 - shortening))
-				.abs()
-				.clamp(0.0, 1.0);
-			Effect::transition(
-				next_id(counter),
-				now,
-				property,
-				current,
-				after.clone(),
-				end.clone(),
-				factor,
-				(duration, delay, easing),
-			)
-		} else {
-			Effect::transition(
-				next_id(counter),
-				now,
-				property,
-				current.clone(),
-				after.clone(),
-				current,
-				1.0,
-				(duration, delay, easing),
-			)
+	if let Some(effects) = anim.held_effects() {
+		// Completed transitions no longer count as running.
+		effects.retain(|e| {
+			let keep =
+				!matches!(e.kind, Kind::Transition { .. }) || e.local(sample(e)) < e.timing.end_time();
+			if !keep {
+				motion.ended(node, e);
+			}
+			keep
 		});
-		let replaced = std::mem::replace(&mut anim.effects[i], replacement);
-		motion.canceled(node, &replaced);
-		i += 1;
+
+		// Running transitions: keep, retarget, reverse or cancel.
+		let mut i = 0;
+		while i < effects.len() {
+			let effect = &effects[i];
+			let Kind::Transition { property, ref end, ref reversing_start, shortening } = effect.kind
+			else {
+				i += 1;
+				continue;
+			};
+			seen.insert(property);
+			let after = new.get(property);
+			let Some((duration, delay, easing)) = settings.matching(property) else {
+				let gone = effects.remove(i);
+				motion.canceled(node, &gone);
+				continue;
+			};
+			if end == after {
+				i += 1;
+				continue;
+			}
+			let sampled = sample(effect);
+			let current = effect
+				.current_value(sampled)
+				.unwrap_or_else(|| old.get(property).clone());
+			if current == *after
+				|| (reduced && travel(property))
+				|| !transitionable(property, &current, after)
+				|| duration.max(0.0) + delay <= 0.0
+			{
+				let gone = effects.remove(i);
+				motion.canceled(node, &gone);
+				continue;
+			}
+			let replacement = reduce(if reversing_start == after {
+				let output = effect.progress(sampled).unwrap_or(0.0);
+				let factor = (output * shortening + (1.0 - shortening))
+					.abs()
+					.clamp(0.0, 1.0);
+				Effect::transition(
+					next_id(counter),
+					now,
+					property,
+					current,
+					after.clone(),
+					end.clone(),
+					factor,
+					(duration, delay, easing),
+				)
+			} else {
+				Effect::transition(
+					next_id(counter),
+					now,
+					property,
+					current.clone(),
+					after.clone(),
+					current,
+					1.0,
+					(duration, delay, easing),
+				)
+			});
+			let replaced = std::mem::replace(&mut effects[i], replacement);
+			motion.canceled(node, &replaced);
+			i += 1;
+		}
 	}
 
 	// Changed covered properties without a running transition. Store effects
@@ -252,7 +254,7 @@ pub fn update(
 		{
 			return;
 		}
-		anim.effects.push(reduce(Effect::transition(
+		anim.play_mut().effects.push(reduce(Effect::transition(
 			next_id(counter),
 			now,
 			p,

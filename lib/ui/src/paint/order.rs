@@ -1480,6 +1480,13 @@ impl Plan {
 		}
 	}
 
+	/// After a large subtree was destroyed, even a repack would retain the
+	/// old buffers and per-node maps. A node can own four geometry entries
+	/// ([`Slots`]); allow a doubling of capacity and ordinary list churn.
+	pub(super) const fn oversized(&self, nodes: usize) -> bool {
+		self.geos.capacity() / 8 > nodes + GARBAGE_SLACK
+	}
+
 	/// Whether the arenas hold more entries no node uses than a walk in
 	/// place should leave ([`GARBAGE_SLACK`]).
 	const fn littered(&self) -> bool {
@@ -2022,6 +2029,9 @@ impl Plan {
 					.map(|r| r.slots.local),
 				_ => None,
 			};
+			// A leaf still needs its new geometry, but with no steps
+			// reading it there is nothing to schedule if it changed.
+			let output = output.filter(|&geo| self.dependencies.geos[geo as usize] != NONE);
 			let old_geo = output.map(|geo| self.geos[geo as usize]);
 			let space = match step {
 				Step::Transform { outcome: Outcome::Space(space), .. } => Some(space),

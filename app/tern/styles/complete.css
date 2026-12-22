@@ -14,134 +14,134 @@
 
 @scope (#cmp) {
 	:scope {
-	position: fixed;
-	z-index: 94;
-	zoom: var(--tn-zoom, 1);
-	display: flex;
-	flex-direction: column;
-	min-width: 240px;
-	max-width: min(620px, calc(100vw - 16px));
-	border-radius: var(--r-card);
-	overflow: hidden;
-	/* the menus' material and shadow step (themes.css). Typing opens it and
+		position: fixed;
+		z-index: 94;
+		zoom: var(--tn-zoom, 1);
+		display: flex;
+		flex-direction: column;
+		min-width: 240px;
+		max-width: min(620px, calc(100vw - 16px));
+		border-radius: var(--r-card);
+		overflow: hidden;
+		/* the menus' material and shadow step (themes.css). Typing opens it and
 	   moves it, so it is there on the frame of the key: no arrival */
-	background: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	box-shadow: var(--pop-shadow);
-	-stencil-backdrop-sense: auto;
-	&:-stencil-backdrop-busy {
-		box-shadow: var(--pop-shadow-busy);
-	}
-	&[hidden] {
-		display: none;
-	}
-}
-
-.tn-cmp-q {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	height: 30px;
-	padding: 0 10px;
-	border-bottom: 1px solid var(--l1);
-	font: 13px var(--mono);
-	.ico {
-		flex: none;
-		width: 13px;
-		height: 13px;
-		color: var(--t4);
-	}
-}
-.tn-cmp-pre {
-	flex: none;
-	color: var(--t3);
-	white-space: pre;
-}
-.tn-cmp-q input {
-	flex: 1;
-	min-width: 24px;
-	height: 100%;
-	padding: 0;
-	background: none;
-	border: 0;
-	font: inherit;
-	color: var(--t1);
-}
-.tn-cmp-n {
-	flex: none;
-	margin-left: auto;
-	font: 11px var(--sans);
-	color: var(--t3);
-	font-variant-numeric: tabular-nums;
-	/* the filter's changes roll the count */
-	-stencil-text-effect: numeric;
-	-stencil-text-offset: 0 7px;
-	-stencil-text-blur: 2px;
-	-stencil-text-duration: 200ms;
-}
-
-/* The shared list is composed inside the shell's persistent filter card. */
-	:scope .tn-cmp-completion {
-	position: static;
-	zoom: 1;
-	flex: 1;
-	min-height: 0;
-	width: auto;
-	max-width: none;
-	border-radius: 0;
-	background: transparent;
-	backdrop-filter: none;
-	box-shadow: none;
-	animation: none;
-	.cmpl-list {
-		flex: 1;
-		min-height: 0;
-		max-height: 320px;
-	}
-	/* the shell's words are what goes on the command line */
-	.cmpl-w {
-		font-family: var(--mono);
-	}
-	.ck-sub {
-		font: 12px var(--sans);
-		color: var(--t3);
-	}
-	/* a row's lead is a bare glyph, not a carded tile */
-	.cmpl-ic {
-		height: 16px;
-		background: none;
-		box-shadow: none;
-		border-radius: 0;
-	}
-	/* the current row is the house plate, no leading bar */
-	[aria-selected='true'] {
-		background: var(--row-cur);
-		&::before {
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--pop-shadow);
+		-stencil-backdrop-sense: auto;
+		&:-stencil-backdrop-busy {
+			box-shadow: var(--pop-shadow-busy);
+		}
+		&[hidden] {
 			display: none;
 		}
 	}
-	mark {
-		background: none;
-		color: var(--accent-ink);
-		font-weight: inherit;
+
+	.tn-cmp-q {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		height: 30px;
+		padding: 0 10px;
+		border-bottom: 1px solid var(--l1);
+		font: 13px var(--mono);
+		.ico {
+			flex: none;
+			width: 13px;
+			height: 13px;
+			color: var(--t4);
+		}
 	}
-}
-.tn-cmp-empty {
-	padding: 6px 8px 4px;
-	font-size: 12px;
-	color: var(--t4);
-}
+	.tn-cmp-pre {
+		flex: none;
+		color: var(--t3);
+		white-space: pre;
+	}
+	.tn-cmp-q input {
+		flex: 1;
+		min-width: 24px;
+		height: 100%;
+		padding: 0;
+		background: none;
+		border: 0;
+		font: inherit;
+		color: var(--t1);
+	}
+	.tn-cmp-n {
+		flex: none;
+		margin-left: auto;
+		font: 11px var(--sans);
+		color: var(--t3);
+		font-variant-numeric: tabular-nums;
+		/* the filter's changes roll the count */
+		-stencil-text-effect: numeric;
+		-stencil-text-offset: 0 7px;
+		-stencil-text-blur: 2px;
+		-stencil-text-duration: 200ms;
+	}
 
-/* The phone sheet's parts; the desktop popover has none of them. */
-.tn-cmp-grab,
-.tn-cmp-title,
-.tn-cmp-dot,
-.tn-cmp-done {
-	display: none;
-}
+	/* The shared list is composed inside the shell's persistent filter card. */
+	:scope .tn-cmp-completion {
+		position: static;
+		zoom: 1;
+		flex: 1;
+		min-height: 0;
+		width: auto;
+		max-width: none;
+		border-radius: 0;
+		background: transparent;
+		backdrop-filter: none;
+		box-shadow: none;
+		animation: none;
+		.cmpl-list {
+			flex: 1;
+			min-height: 0;
+			max-height: 320px;
+		}
+		/* the shell's words are what goes on the command line */
+		.cmpl-w {
+			font-family: var(--mono);
+		}
+		.ck-sub {
+			font: 12px var(--sans);
+			color: var(--t3);
+		}
+		/* a row's lead is a bare glyph, not a carded tile */
+		.cmpl-ic {
+			height: 16px;
+			background: none;
+			box-shadow: none;
+			border-radius: 0;
+		}
+		/* the current row is the house plate, no leading bar */
+		[aria-selected='true'] {
+			background: var(--row-cur);
+			&::before {
+				display: none;
+			}
+		}
+		mark {
+			background: none;
+			color: var(--accent-ink);
+			font-weight: inherit;
+		}
+	}
+	.tn-cmp-empty {
+		padding: 6px 8px 4px;
+		font-size: 12px;
+		color: var(--t4);
+	}
 
-/* ---------- the phone (complete.rs dock): a sheet docked on the key row
+	/* The phone sheet's parts; the desktop popover has none of them. */
+	.tn-cmp-grab,
+	.tn-cmp-title,
+	.tn-cmp-dot,
+	.tn-cmp-done {
+		display: none;
+	}
+
+	/* ---------- the phone (complete.rs dock): a sheet docked on the key row
    (over the home indicator without one), full width under the command
    line, at most four and a half rows tall (complete.rs SHEET_HEAD,
    SHEET_ROWS). A grabber, `Complete fe · 8` (the word in accent mono, the
@@ -156,139 +156,139 @@
 @scope (html.tn-phone) {
 	:scope {
 		#cmp {
-		left: 0;
-		right: 0;
-		top: auto;
-		zoom: 1;
-		min-width: 0;
-		max-width: none;
-		border-radius: 22px 22px 0 0;
-		box-shadow:
-			0 0 0 0.5px var(--pop-edge),
-			0 -12px 36px -12px light-dark(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.5));
-		animation: cmpRise 0.5s spring(500ms, 0);
-		transform-origin: 50% 100%;
-		&.out {
-			animation: cmpSink 0.25s var(--ease) forwards;
-			pointer-events: none;
-		}
-	}
-	.tn-cmp-grab {
-		display: block;
-		flex: none;
-		width: 36px;
-		height: 5px;
-		margin: 6px auto 0;
-		border-radius: 3px;
-		background: var(--fill-4);
-	}
-	.tn-cmp-q {
-		height: 51px;
-		gap: 6px;
-		padding: 0 8px 0 20px;
-		border-bottom: 0;
-		font: 15px var(--mono);
-		.ico {
-			display: none;
-		}
-		input {
-			flex: none;
-			min-width: 0;
-			color: var(--accent-ink);
-		}
-	}
-	.tn-cmp-title {
-		display: inline;
-		flex: none;
-		margin-right: 2px;
-		font: 600 17px var(--sans);
-		color: var(--t1);
-	}
-	.tn-cmp-pre {
-		color: var(--accent-ink);
-	}
-	.tn-cmp-n {
-		margin-left: 2px;
-		font: 13px var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--t3);
-	}
-	.tn-cmp-dot {
-		display: inline;
-		margin-right: 6px;
-	}
-	.tn-cmp-done {
-		display: flex;
-		flex: none;
-		align-items: center;
-		height: var(--tp-ctl);
-		margin-left: auto;
-		padding: 0 12px;
-		border-radius: var(--ctl-r-touch);
-		font: 600 17px var(--sans);
-		color: var(--accent-ink);
-	}
-	#cmp .tn-cmp-completion {
-		.cmpl-list {
-			max-height: none;
-			padding: 0 8px 8px;
-		}
-		.cmpl-group {
-			padding: 10px 12px 6px;
-			font: 500 var(--tp-meta) var(--sans);
-			color: var(--t3);
-		}
-		.cmpl-row {
-			height: var(--tp-row);
-			gap: 12px;
-			padding: 0 12px;
-			border-radius: 14px;
-			color: var(--t1);
-			&[aria-selected='true'] {
-				background-color: var(--row-cur);
-				&::before {
-					display: none;
-				}
-			}
-		}
-		.cmpl-ic {
-			width: 30px;
-			height: 30px;
-			border-radius: 9px;
-			box-shadow: inset 0 0 0 1px var(--l2);
-			.ico {
-				width: 16px;
-				height: 16px;
-			}
-		}
-		.cmpl-w {
-			flex: 0 1 auto;
+			left: 0;
+			right: 0;
+			top: auto;
+			zoom: 1;
 			min-width: 0;
 			max-width: none;
-			font: var(--tp-text) var(--mono);
+			border-radius: 22px 22px 0 0;
+			box-shadow:
+				0 0 0 0.5px var(--pop-edge),
+				0 -12px 36px -12px light-dark(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.5));
+			animation: cmpRise 0.5s spring(500ms, 0);
+			transform-origin: 50% 100%;
+			&.out {
+				animation: cmpSink 0.25s var(--ease) forwards;
+				pointer-events: none;
+			}
 		}
-		.ck-sub {
+		.tn-cmp-grab {
+			display: block;
 			flex: none;
-			max-width: 40%;
-			margin-left: auto;
-			padding-left: 12px;
-			font: var(--tp-meta) var(--sans);
-			color: var(--t3);
+			width: 36px;
+			height: 5px;
+			margin: 6px auto 0;
+			border-radius: 3px;
+			background: var(--fill-4);
 		}
-		mark {
-			background: none;
+		.tn-cmp-q {
+			height: 51px;
+			gap: 6px;
+			padding: 0 8px 0 20px;
+			border-bottom: 0;
+			font: 15px var(--mono);
+			.ico {
+				display: none;
+			}
+			input {
+				flex: none;
+				min-width: 0;
+				color: var(--accent-ink);
+			}
+		}
+		.tn-cmp-title {
+			display: inline;
+			flex: none;
+			margin-right: 2px;
+			font: 600 17px var(--sans);
+			color: var(--t1);
+		}
+		.tn-cmp-pre {
 			color: var(--accent-ink);
 		}
-		.tn-cmp-empty,
-		.cmpl-more {
-			padding: 10px 12px;
-			font-size: var(--tp-meta);
+		.tn-cmp-n {
+			margin-left: 2px;
+			font: 13px var(--sans);
+			font-variant-numeric: tabular-nums;
+			color: var(--t3);
 		}
-	}
-	#cmp.rise :is(.cmpl-row, .cmpl-group) {
-		animation: cmpRow 0.32s var(--out) backwards;
-		animation-delay: calc(var(--cmp-g, 0) * 20ms);
-	}
+		.tn-cmp-dot {
+			display: inline;
+			margin-right: 6px;
+		}
+		.tn-cmp-done {
+			display: flex;
+			flex: none;
+			align-items: center;
+			height: var(--tp-ctl);
+			margin-left: auto;
+			padding: 0 12px;
+			border-radius: var(--ctl-r-touch);
+			font: 600 17px var(--sans);
+			color: var(--accent-ink);
+		}
+		#cmp .tn-cmp-completion {
+			.cmpl-list {
+				max-height: none;
+				padding: 0 8px 8px;
+			}
+			.cmpl-group {
+				padding: 10px 12px 6px;
+				font: 500 var(--tp-meta) var(--sans);
+				color: var(--t3);
+			}
+			.cmpl-row {
+				height: var(--tp-row);
+				gap: 12px;
+				padding: 0 12px;
+				border-radius: 14px;
+				color: var(--t1);
+				&[aria-selected='true'] {
+					background-color: var(--row-cur);
+					&::before {
+						display: none;
+					}
+				}
+			}
+			.cmpl-ic {
+				width: 30px;
+				height: 30px;
+				border-radius: 9px;
+				box-shadow: inset 0 0 0 1px var(--l2);
+				.ico {
+					width: 16px;
+					height: 16px;
+				}
+			}
+			.cmpl-w {
+				flex: 0 1 auto;
+				min-width: 0;
+				max-width: none;
+				font: var(--tp-text) var(--mono);
+			}
+			.ck-sub {
+				flex: none;
+				max-width: 40%;
+				margin-left: auto;
+				padding-left: 12px;
+				font: var(--tp-meta) var(--sans);
+				color: var(--t3);
+			}
+			mark {
+				background: none;
+				color: var(--accent-ink);
+			}
+			.tn-cmp-empty,
+			.cmpl-more {
+				padding: 10px 12px;
+				font-size: var(--tp-meta);
+			}
+		}
+		#cmp.rise :is(.cmpl-row, .cmpl-group) {
+			animation: cmpRow 0.32s var(--out) backwards;
+			animation-delay: calc(var(--cmp-g, 0) * 20ms);
+		}
 	}
 }
 @keyframes cmpRise {

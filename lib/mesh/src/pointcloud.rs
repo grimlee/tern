@@ -21,7 +21,7 @@ use stencil_math::{DVec3, Vec3};
 
 use crate::{
 	Error, Input,
-	mesh::{Mesh, Part, Primitive, Stats, unit},
+	mesh::{Mesh, Part, Primitive, Stats, byte16, unit},
 };
 
 /// Upper bound on points loaded from a single untrusted file to prevent OOM.
@@ -1216,7 +1216,7 @@ impl PcdAccum {
 				if sep_float {
 					(v.clamp(0.0, 1.0) * 255.0).round() as u8
 				} else if v > 255.0 {
-					(v.clamp(0.0, 65_535.0) / 257.0).round() as u8
+					byte16(v)
 				} else {
 					v.clamp(0.0, 255.0).round() as u8
 				}

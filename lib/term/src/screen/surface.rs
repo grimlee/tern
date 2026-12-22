@@ -64,7 +64,7 @@ const CREDITS: u64 = 2;
 /// Features the `hello` reply lists ([`Screen::surface_features`] leaves
 /// `tray` out while [`SurfaceEnv::no_tray`], and what the views cannot draw
 /// or report, [`Screen::set_surface_blind`]).
-const FEATURES: [&str; 18] = [
+const FEATURES: [&str; 20] = [
 	"blobs",
 	"settle",
 	"adopt",
@@ -83,6 +83,8 @@ const FEATURES: [&str; 18] = [
 	"inline",
 	"hold",
 	"hibernate",
+	"links",
+	"picker-tap",
 ];
 /// Chunk size of snapshot replay messages.
 const SNAPSHOT_CHUNK: usize = 60_000;
@@ -272,6 +274,8 @@ impl Screen {
 				"jobs" => !blind.jobs,
 				"inline" => !blind.inline,
 				"hold" => !blind.hold,
+				"links" => !blind.links,
+				"picker-tap" => !blind.picker_tap,
 				_ => true,
 			})
 			.collect();
@@ -1124,6 +1128,15 @@ impl Screen {
 		}
 		let mut surface = Surface::new(key, id, mode, buffer);
 		surface.closed = mode == SurfaceMode::Block;
+		if mode == SurfaceMode::Block
+			&& restored.is_some()
+			&& let Some(span) = message
+				.param("span")
+				.and_then(|s| s.parse::<usize>().ok())
+				.filter(|&n| n >= 1)
+		{
+			surface.covered_rows = span;
+		}
 		surface.title = opening.title;
 		surface.role = opening.role;
 		surface.font = opening.font;
@@ -1561,7 +1574,7 @@ impl Screen {
 
 	/// Whether the cursor starts a row that [`holds_nothing`], with no wrap
 	/// pending onto it.
-	fn cursor_at_blank_row(&self) -> bool {
+	pub(super) fn cursor_at_blank_row(&self) -> bool {
 		self.cursor.col == 0
 			&& !self.cursor.wrap_pending
 			&& holds_nothing(&self.grid[self.cursor.row])
@@ -1980,7 +1993,12 @@ impl Screen {
 			} else {
 				""
 			};
-			let params = format!("key={};buf={buf}{seeded}{hibernated}", surface.key.get());
+			let span = if surface.mode == SurfaceMode::Block && surface.covered_rows > 1 {
+				format!(";span={}", surface.covered_rows)
+			} else {
+				String::new()
+			};
+			let params = format!("key={};buf={buf}{seeded}{hibernated}{span}", surface.key.get());
 			out.extend_from_slice(&wire::encode_with("o", &params, &Value::Object(open)));
 			if detached {
 				continue;
@@ -2082,6 +2100,115 @@ impl Screen {
 			}
 		}
 		self.lens_restored(resume);
+	}
+
+	/// Absolute line number of `key`'s anchor row in the main grid or
+	/// scrollback, if still anchored.
+	pub(super) fn surface_anchor_abs(&self, key: SurfaceId) -> Option<u64> {
+		let grid = self.scroll.main_stash.as_ref().unwrap_or(&self.grid);
+		if let Some(row) = grid.iter().position(|line| line.surface == Some(key)) {
+			return Some(self.scroll.pushed + row as u64);
+		}
+		self
+			.tsp
+			.anchors
+			.iter()
+			.rfind(|(_, k)| *k == key)
+			.map(|&(abs, _)| abs)
+	}
+
+	/// Ascending non-overlapping `[start, end)` absolute line intervals of
+	/// trailing grid/scrollback rows hidden behind multi-row lens blocks.
+	pub(super) fn covered_block_ranges(&self) -> Vec<(u64, u64)> {
+		if !self
+			.tsp
+			.surfaces
+			.list
+			.iter()
+			.any(|s| s.mode == SurfaceMode::Block && s.covered_rows > 1)
+		{
+			return Vec::new();
+		}
+		let mut blocks: Vec<(u64, usize)> = self
+			.tsp
+			.surfaces
+			.list
+			.iter()
+			.filter(|s| s.mode == SurfaceMode::Block)
+			.filter_map(|s| {
+				self
+					.surface_anchor_abs(s.key)
+					.map(|anchor| (anchor, s.covered_rows))
+			})
+			.collect();
+		blocks.sort_unstable_by_key(|&(anchor, _)| anchor);
+		let mut ranges = Vec::new();
+		for (i, &(anchor, covered)) in blocks.iter().enumerate() {
+			if covered <= 1 {
+				continue;
+			}
+			let start = anchor.saturating_add(1);
+			let mut end = anchor.saturating_add(covered as u64);
+			if let Some(&(next_anchor, _)) = blocks.get(i + 1) {
+				end = end.min(next_anchor);
+			}
+			if end > start {
+				ranges.push((start, end));
+			}
+		}
+		ranges
+	}
+
+	/// Ascending non-overlapping `[start, end)` range-row intervals of
+	/// trailing rows hidden behind multi-row lens blocks on the main buffer.
+	pub(super) fn covered_range_rows(&self) -> Vec<(i64, i64)> {
+		if self.alt_screen() {
+			return Vec::new();
+		}
+		let pushed = self.scroll.pushed;
+		self
+			.covered_block_ranges()
+			.into_iter()
+			.filter_map(|(start, end)| {
+				let s = start.wrapping_sub(pushed).cast_signed();
+				let e = end.wrapping_sub(pushed).cast_signed();
+				(e > s).then_some((s, e))
+			})
+			.collect()
+	}
+
+	/// Shrinks any multi-row lens block anchored before grid row `from` so an
+	/// erase starting at `from` does not leave erased rows hidden under it.
+	pub(super) fn clip_covered_blocks_at(&mut self, from: usize) {
+		if self.alt_screen()
+			|| !self
+				.tsp
+				.surfaces
+				.list
+				.iter()
+				.any(|s| s.mode == SurfaceMode::Block && s.covered_rows > 1)
+		{
+			return;
+		}
+		let limit = self.scroll.pushed + from as u64;
+		let updates: Vec<(SurfaceId, usize)> = self
+			.tsp
+			.surfaces
+			.list
+			.iter()
+			.filter(|s| s.mode == SurfaceMode::Block && s.covered_rows > 1)
+			.filter_map(|s| {
+				let anchor = self.surface_anchor_abs(s.key)?;
+				let end = anchor.saturating_add(s.covered_rows as u64);
+				(anchor < limit && end > limit)
+					.then(|| (s.key, usize::try_from(limit - anchor).unwrap_or(1).max(1)))
+			})
+			.collect();
+		for (key, rows) in updates {
+			if let Some(surface) = self.tsp.surfaces.get_mut(key) {
+				surface.covered_rows = rows;
+			}
+		}
 	}
 }
 

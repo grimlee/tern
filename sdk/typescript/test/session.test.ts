@@ -745,6 +745,23 @@ describe('close', () => {
 });
 
 describe('blobs and recording', () => {
+   test('a failed blob query leaves earlier and later replies in order', async () => {
+      const { term, session } = await connected();
+      const first = session.blobs(['aa']);
+      const write = term.output.write;
+      term.output.write = () => {
+         throw new Error('write failed');
+      };
+      expect(() => session.blobs(['bb'])).toThrow('write failed');
+      term.output.write = write;
+      const last = session.blobs(['cc']);
+      term.input.type(tsp('r', { r: 'blobs', have: ['aa'] }));
+      term.input.type(tsp('r', { r: 'blobs', have: ['cc'] }));
+      await session.close();
+      expect(await first).toEqual(['aa']);
+      expect(await last).toEqual(['cc']);
+   });
+
    test('a blob is sent once per session; blobs asks what Tern holds', async () => {
       const dir = mkdtempSync(join(tmpdir(), 'tern-sdk-'));
       const record = join(dir, 'rec.jsonl');

@@ -168,6 +168,18 @@ pub struct SearchSnapshot {
 	history_len: usize,
 	/// Pages in oldest-first order covering history and the active grid.
 	pages:       Vec<SnapshotPage>,
+	/// Range-row `[start, end)` intervals hidden behind multi-row lens blocks.
+	hidden:      Vec<(i64, i64)>,
+}
+
+/// Whether range row `row` falls inside any sorted half-open `[start, end)`
+/// hidden interval.
+fn range_in_hidden(hidden: &[(i64, i64)], row: i64) -> bool {
+	if hidden.is_empty() {
+		return false;
+	}
+	let i = hidden.partition_point(|r| r.1 <= row);
+	hidden.get(i).is_some_and(|r| row >= r.0 && row < r.1)
 }
 
 impl SearchSnapshot {
@@ -194,14 +206,18 @@ impl SearchSnapshot {
 					for line in lines.iter().skip(*skip) {
 						let row = i as i64 - self.history_len as i64;
 						i += 1;
-						collect_line_hits(line, row, &marker, &mut scratch, &mut out);
+						if line.surface.is_none() && !range_in_hidden(&self.hidden, row) {
+							collect_line_hits(line, row, &marker, &mut scratch, &mut out);
+						}
 					}
 				},
 				SnapshotPage::Lines(lines) => {
 					for line in lines {
 						let row = i as i64 - self.history_len as i64;
 						i += 1;
-						collect_line_hits(line, row, &marker, &mut scratch, &mut out);
+						if line.surface.is_none() && !range_in_hidden(&self.hidden, row) {
+							collect_line_hits(line, row, &marker, &mut scratch, &mut out);
+						}
 					}
 				},
 			}
@@ -251,7 +267,7 @@ impl Screen {
 			len
 		};
 		pages.push(SnapshotPage::Lines(self.grid.iter().cloned().collect()));
-		SearchSnapshot { history_len, pages }
+		SearchSnapshot { history_len, pages, hidden: self.covered_range_rows() }
 	}
 
 	/// How many matches the marker finds in the active screen's lines: the
@@ -263,9 +279,21 @@ impl Screen {
 		let Some(marker) = &self.scroll.marker else {
 			return 0;
 		};
+		let hidden = self.covered_range_rows();
+		let history = if self.alt_screen() {
+			0
+		} else {
+			self.history_len()
+		};
 		let mut count = 0;
 		let mut scratch = LineScratch::default();
+		let mut i = 0usize;
 		let mut visit = |line: &Line| {
+			let row = i as i64 - history as i64;
+			i += 1;
+			if line.surface.is_some() || range_in_hidden(&hidden, row) {
+				return;
+			}
 			line_text_into(line, &mut scratch.text, &mut scratch.columns);
 			if scratch.text.is_empty() {
 				return;
@@ -297,6 +325,7 @@ impl Screen {
 		let Some(marker) = &self.scroll.marker else {
 			return Vec::new();
 		};
+		let hidden = self.covered_range_rows();
 		let history = if self.alt_screen() {
 			0
 		} else {
@@ -308,7 +337,9 @@ impl Screen {
 		let mut visit = |line: &Line| {
 			let row = i as i64 - history as i64;
 			i += 1;
-			collect_line_hits(line, row, marker, &mut scratch, &mut out);
+			if line.surface.is_none() && !range_in_hidden(&hidden, row) {
+				collect_line_hits(line, row, marker, &mut scratch, &mut out);
+			}
 		};
 		if history > 0 {
 			if let Some(deferred) = &self.scroll.deferred_history {

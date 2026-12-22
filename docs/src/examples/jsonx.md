@@ -24,15 +24,16 @@ file-backed block and for `tern.route.open`.
 ## Install
 
 ```sh
-tern plugin install github.com/stencil-hq/tern-sdk/plugins/examples/jsonx
+tern plugin install github.com/stencil-hq/tern/sdk/plugins/examples/jsonx
 ```
 
 While you change it, clone the SDK and link the folder instead, so Tern
 reloads it on every save:
 
 ```sh
-git clone https://github.com/stencil-hq/tern-sdk
-tern plugin link tern-sdk/plugins/examples/jsonx
+git clone --depth 1 --filter=blob:none --sparse https://github.com/stencil-hq/tern
+git -C tern sparse-checkout set sdk
+tern plugin link tern/sdk/plugins/examples/jsonx
 ```
 
 Open a `.json` file from the Files pane or the palette, or choose

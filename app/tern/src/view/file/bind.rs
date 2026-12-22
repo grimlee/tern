@@ -11,6 +11,7 @@ pub(in crate::view) fn text_prefs(files: &FileSettings) -> stencil_editor::Prefs
 		line_height: f32::from(files.line_height) / 100.0,
 		line_numbers: files.line_numbers,
 		font_ligatures: files.font_ligatures,
+		math_input: files.math_input(),
 		..stencil_editor::Prefs::default()
 	}
 }

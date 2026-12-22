@@ -122,14 +122,14 @@ impl GitTrack {
 }
 
 impl GitTrackState {
-	/// Notes read `job` in flight under `ticket`; a newer diff, detail or
-	/// file read replaces the older one (the engine drops it unanswered),
-	/// and a newer refresh the older ones (the engine answers only the
-	/// newest of those queued together, and the newest reads what an
-	/// older one would).
+	/// Notes read `job` in flight under `ticket`; a newer diff, detail,
+	/// file or whole-sides read replaces the older one (the engine drops it
+	/// unanswered), and a newer refresh the older ones (the engine answers
+	/// only the newest of those queued together, and the newest reads what
+	/// an older one would).
 	fn read(&mut self, ticket: u64, job: &Job) {
 		match job {
-			Job::Diff(_) | Job::Detail { .. } | Job::File(_) | Job::Refresh => {
+			Job::Diff(_) | Job::Detail { .. } | Job::File(_) | Job::WholeSides(_) | Job::Refresh => {
 				let kind = std::mem::discriminant(job);
 				self
 					.reads

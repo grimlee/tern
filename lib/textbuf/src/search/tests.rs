@@ -220,6 +220,49 @@ fn find_next_steps_and_wraps_both_ways() {
 	}
 }
 
+/// The last regex match ending at or before `at`, reading one line at a time
+/// from `at`'s line up to `lo`'s.
+fn naive_regex_before(
+	s: &str,
+	re: &Regex,
+	word: bool,
+	lo: usize,
+	at: usize,
+) -> Option<Range<usize>> {
+	naive_lines(s)
+		.iter()
+		.rev()
+		.filter(|&&(start, end, term)| start <= at && end + term >= lo)
+		.find_map(|&(start, end, _)| naive_regex(s, re, word, start.max(lo)..end.min(at)).pop())
+}
+
+#[test]
+fn regex_find_previous_equals_a_naive_line_scan() {
+	// The last pattern never matches: the scan walks up to the range's start
+	// and wraps.
+	let patterns = [r"[a-c]+x", r"\b[a-z]{3}\b", "^a", "b$", "(é|中)+", r"\s+", "😀.", "\u{1}\u{2}"];
+	let mut rng = Rng::new(64);
+	for _ in 0..10 {
+		let s = rng.text_below(4_000);
+		let rope = Rope::from(s.as_str());
+		for p in patterns {
+			let re = Regex::new(p).unwrap();
+			for word in [false, true] {
+				let within = rng.one_in(3).then(|| rng.range(&s));
+				let limit = within.clone().unwrap_or(0..s.len());
+				let q = Query { pattern: p.into(), case: true, word, regex: true, within };
+				let m = Matcher::new(&q).unwrap();
+				for _ in 0..8 {
+					let from = rng.boundary(&s);
+					let expected = naive_regex_before(&s, &re, word, limit.start, from.min(limit.end))
+						.or_else(|| naive_regex_before(&s, &re, word, limit.start, limit.end));
+					assert_eq!(m.find_next(&rope, from, true), expected, "{q:?} from {from}");
+				}
+			}
+		}
+	}
+}
+
 #[test]
 fn replacement_expands_groups_and_shares_literal_text() {
 	let rope = Rope::from("mail ann@home and bob@work\nann@x");

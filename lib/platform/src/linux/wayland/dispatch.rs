@@ -481,6 +481,11 @@ impl Dispatch<XdgToplevel, u64> for State {
 					toplevel.toplevel_configure(width, height, &states);
 				}
 			},
+			xdg_toplevel::Event::ConfigureBounds { width, height } => {
+				if let Some(toplevel) = win.wayland() {
+					toplevel.configure_bounds(width, height);
+				}
+			},
 			xdg_toplevel::Event::Close => win.request_close(),
 			_ => {},
 		}

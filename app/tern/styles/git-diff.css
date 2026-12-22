@@ -10,1798 +10,1639 @@
 @layer defaults;
 
 @scope (.gb-surface) {
-:scope .kd-head,
-:scope .kd-cols,
-:scope .kd-find,
-:scope .kd-hist,
-:scope .kd-foot,
-:scope .kd-state > .kd-card,
-:scope .kd-skel,
-:scope .kd-mlab,
-:scope .kd-mcard,
-:scope .kd-mmeta {
-	zoom: var(--tn-zoom, 1);
-}
+	:scope .kd-head,
+	:scope .kd-cols,
+	:scope .kd-find,
+	:scope .kd-hist,
+	:scope .kd-foot,
+	:scope .kd-state > .kd-card,
+	:scope .kd-skel,
+	:scope .kd-mlab,
+	:scope .kd-mcard,
+	:scope .kd-mmeta {
+		zoom: var(--tn-zoom, 1);
+	}
 
-.gb-surface {
-	.kd {
-		position: relative;
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-		background: var(--bg-3);
+	.gb-surface {
+		.kd {
+			position: relative;
+			flex: 1;
+			min-height: 0;
+			display: flex;
+			flex-direction: column;
+			background: var(--bg-3);
+		}
+		.kd.enter {
+			animation: kdIn 0.42s var(--out);
+		}
 	}
-	.kd-w {
-		display: contents;
+	@keyframes kdIn {
+		from {
+			opacity: 0;
+			transform: scale(0.985);
+		}
 	}
-	.kd.enter {
-		animation: kdIn 0.42s var(--out);
-	}
-}
-@keyframes kdIn {
-	from {
-		opacity: 0;
-		transform: scale(0.985);
-	}
-}
 
-/* ---------- head */
-.gb-surface {
-	.kd-head {
-		display: flex;
-		flex-direction: column;
-		flex: none;
-		box-shadow: inset 0 -1px 0 var(--l1);
-		position: relative;
-		z-index: 3;
-	}
-	.kd-h1 {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		height: 34px;
-		padding: 0 6px 0 12px;
-		min-width: 0;
-	}
-	.kd-h2 {
-		display: flex;
-		align-items: center;
-		/* one row while it fits; in a narrow block the layout and change controls take a second
+	/* ---------- head */
+	.gb-surface {
+		.kd-head {
+			display: flex;
+			flex-direction: column;
+			flex: none;
+			box-shadow: inset 0 -1px 0 var(--l1);
+			position: relative;
+			z-index: 3;
+		}
+		.kd-h1 {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			height: 34px;
+			padding: 0 6px 0 12px;
+			min-width: 0;
+		}
+		.kd-h2 {
+			display: flex;
+			align-items: center;
+			/* one row while it fits; in a narrow block the layout and change controls take a second
 		   line at the trailing edge instead of sliding under the sheet beside the surface */
-		flex-wrap: wrap;
-		gap: 4px 6px;
-		min-height: 30px;
-		padding: 0 6px 6px 12px;
-		min-width: 0;
-		/* the trailing group aligns itself (margin-left: auto) */
-		> .spacer {
-			display: none;
+			flex-wrap: wrap;
+			gap: 4px 6px;
+			min-height: 30px;
+			padding: 0 6px 6px 12px;
+			min-width: 0;
+			/* the trailing group aligns itself (margin-left: auto) */
+			> .spacer {
+				display: none;
+			}
 		}
-	}
-	.kd-id {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		min-width: 0;
-		flex: 0 1 auto;
-		overflow: hidden;
-	}
-	.kd-fic {
-		width: 22px;
-		height: 22px;
-		border-radius: 6px;
-		display: grid;
-		place-items: center;
-		flex: none;
-		color: var(--t2);
-		background: var(--fill-2);
-		.ico {
-			width: 13px;
-			height: 13px;
-		}
-	}
-	.kd-path {
-		min-width: 0;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		font-size: 13px;
-		.dir {
-			color: var(--t3);
-		}
-		.nm {
-			color: var(--t1);
-			font-weight: 550;
-		}
-	}
-	.kd-from {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		font: 11px var(--sans);
-		color: var(--t3);
-		white-space: nowrap;
-		min-width: 0;
-		overflow: hidden;
-		.old {
+		.kd-id {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			min-width: 0;
+			flex: 0 1 auto;
 			overflow: hidden;
-			text-overflow: ellipsis;
-			text-decoration: line-through;
-			text-decoration-color: var(--t4);
 		}
-		.ico {
-			width: 11px;
-			height: 11px;
-			color: var(--t4);
-		}
-	}
-	.kd-stat {
-		display: inline-flex;
-		gap: 6px;
-		font: 500 11px/1 var(--sans);
-		font-variant-numeric: tabular-nums;
-		padding: 3px 6px;
-		border-radius: 5px;
-		background: var(--fill-2);
-		flex: none;
-		&.none {
-			display: none;
-		}
-		.a,
-		.d {
-			display: block;
-		}
-		.a {
-			color: var(--ok-ink);
-			font-weight: 500;
-		}
-		.d {
-			color: var(--bad-ink);
-			font-weight: 500;
-		}
-	}
-}
-
-/* The header's controls are one family at the compact tier (24px, radius 4): outlined groups for
-   the exclusive choices (view and side: git.css; layout: here), quiet toggles whose on-state is
-   the accent tint (whitespace, wrap), the kit's small buttons and bare
-   icons. */
-.gb-surface {
-	.kd-tools {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		flex: none;
-	}
-	.kd-sides.locked button {
-		pointer-events: none;
-		&:not(.on) {
-			opacity: 0.4;
-		}
-	}
-	.kd-grp {
-		display: flex;
-		align-items: center;
-		flex: none;
-		margin-left: auto;
-		.icon-btn {
-			width: 24px;
-			height: 24px;
-			border-radius: 7px;
-			color: var(--t3);
+		.kd-fic {
+			width: 22px;
+			height: 22px;
+			border-radius: 6px;
+			display: grid;
+			place-items: center;
+			flex: none;
+			color: var(--t2);
+			background: var(--fill-2);
 			.ico {
 				width: 13px;
 				height: 13px;
 			}
-			&[disabled] {
-				opacity: 0.35;
-				pointer-events: none;
-			}
 		}
-		/* unified | split: the two halves of one outlined group (the kit's .seg.mode-seg.sm), a hairline
-		   around and between them, the chosen half on a flat plate */
-		.icon-btn:is(.kd-lay-u, .kd-lay-s) {
-			width: 26px;
-			color: var(--t3);
-			&:hover {
-				color: var(--t2);
+		.kd-path {
+			min-width: 0;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			font-size: 13px;
+			.dir {
+				color: var(--t3);
 			}
-			&:active {
-				background: var(--fill-2);
-				transform: none;
-			}
-			&.on {
+			.nm {
 				color: var(--t1);
-				background: var(--fill-2);
-				background-clip: content-box;
+				font-weight: 550;
 			}
 		}
-		.icon-btn.kd-lay-u {
-			border-radius: var(--ctl-r-sm) 0 0 var(--ctl-r-sm);
-			padding: 1px 0 1px 1px;
-			box-shadow:
-				inset 1px 0 0 var(--l2),
-				inset 0 1px 0 var(--l2),
-				inset 0 -1px 0 var(--l2);
-		}
-		.icon-btn.kd-lay-s {
-			border-radius: 0 var(--ctl-r-sm) var(--ctl-r-sm) 0;
-			padding: 1px 1px 1px 0;
-			box-shadow: inset 0 0 0 1px var(--l2);
-			margin-left: -1px;
-		}
-		.icon-btn:is(.kd-lay-u, .kd-lay-s):focus-visible {
-			z-index: 1;
-			box-shadow: inset 0 0 0 1px var(--accent-ring);
-		}
-		/* its groups (layout, changes, find) part by air, as the block's toolbar does */
-		.kd-sep {
-			width: 6px;
-			height: 0;
-			margin: 0;
-			background: none;
-		}
-	}
-	.kd-hn {
-		min-width: 28px;
-		text-align: center;
-		font: 500 11px/1 var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--t2);
-	}
-	.kd-sep {
-		display: block;
-		width: 1px;
-		height: 14px;
-		margin: 0 3px;
-		background: var(--l2);
-		flex: none;
-	}
-	.kd-acts {
-		display: flex;
-		align-items: center;
-		gap: 2px;
-		flex: none;
-		margin-left: 2px;
-		.btn {
-			margin-right: 4px;
-			&[disabled] {
-				opacity: 0.5;
-				pointer-events: none;
-			}
-		}
-		.icon-btn {
-			width: 24px;
-			height: 24px;
-			border-radius: 7px;
-			color: var(--t3);
-			.ico {
-				width: 14px;
-				height: 14px;
-			}
-		}
-	}
-}
-
-/* ---------- find (floating glass) */
-.gb-surface .kd-find {
-	position: absolute;
-	top: 32px;
-	right: 10px;
-	z-index: 6;
-	align-items: center;
-	gap: 3px;
-	width: 340px;
-	height: 34px;
-	padding: 0 4px 0 10px;
-	border-radius: 10px;
-	color: var(--t3);
-}
-.gb-surface .kd-find {
-	.kd-find-row {
-		gap: 3px;
-		width: 100%;
-	}
-	.kd-find-toggle,
-	.kd-find-replace {
-		display: none;
-	}
-	.kd-q {
-		all: unset;
-		flex: 1;
-		min-width: 0;
-		margin-left: 4px;
-		font-size: 13px;
-		color: var(--t1);
-		cursor: text;
-		&::placeholder {
-			color: var(--t4);
-		}
-	}
-	.kd-n {
-		font: 500 11px/1 var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--t3);
-		white-space: nowrap;
-		margin-right: 4px;
-	}
-	&.miss .kd-n {
-		color: var(--bad-ink);
-		font-family: var(--sans);
-	}
-	.icon-btn {
-		width: 24px;
-		height: 24px;
-		border-radius: 6px;
-		.ico {
-			width: 13px;
-			height: 13px;
-		}
-	}
-}
-
-/* ---------- body */
-.gb-surface {
-	/* whole-file comments (diff/body.rs file_notes): under the header, one
-	   hairline-divided band each, scrolling past a third of the surface */
-	.kd-file-notes {
-		flex: none;
-		max-height: 30%;
-		overflow-y: auto;
-		scrollbar-width: thin;
-	}
-	.kd-file-note {
-		display: flex;
-		flex-direction: column;
-		gap: calc(4px * var(--tn-zoom, 1));
-		padding: calc(6px * var(--tn-zoom, 1)) calc(12px * var(--tn-zoom, 1));
-		box-shadow: inset 0 -1px 0 var(--l1);
-	}
-	.kd-file-text {
-		font: 400 calc(13px * var(--tn-zoom, 1)) / 1.45 var(--sans);
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-		color: var(--t1);
-		user-select: text;
-	}
-	.kd-body {
-		position: relative;
-		flex: 1;
-		min-height: 0;
-		display: flex;
-	}
-	.kd-view {
-		position: relative;
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-	}
-	.kd-cols {
-		display: flex;
-		height: 26px;
-		flex: none;
-		font-size: 11px;
-		color: var(--t3);
-		box-shadow: inset 0 -1px 0 var(--l1);
-	}
-	.kd-col {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		align-items: center;
-		gap: 7px;
-		padding: 0 12px;
-		white-space: nowrap;
-		overflow: hidden;
-		.lb {
-			font-weight: 500;
-			color: var(--t2);
-		}
-		.pm {
-			font: 600 12px/1 var(--sans);
-			font-variant-numeric: tabular-nums;
-		}
-		&.o .pm {
-			color: var(--bad-ink);
-		}
-		&.n .pm {
-			color: var(--ok-ink);
-		}
-		&.o {
-			box-shadow: inset -1px 0 0 var(--l1);
-		}
-		.ct {
+		.kd-from {
+			display: inline-flex;
+			align-items: center;
+			gap: 4px;
 			font: 11px var(--sans);
-			font-variant-numeric: tabular-nums;
 			color: var(--t3);
-			.chg {
-				color: var(--ok-ink);
+			white-space: nowrap;
+			min-width: 0;
+			overflow: hidden;
+			.old {
+				overflow: hidden;
+				text-overflow: ellipsis;
+				text-decoration: line-through;
+				text-decoration-color: var(--t4);
 			}
-		}
-		&.u {
 			.ico {
 				width: 11px;
 				height: 11px;
 				color: var(--t4);
 			}
-			.lb.o {
-				color: var(--t3);
-			}
 		}
-	}
-	/* the minimap (.kd-mini) is the rows' scrollbar: none of their own */
-	.kd-scroll {
-		position: relative;
-		flex: 1;
-		min-height: 0;
-		overflow-x: hidden;
-		overflow-y: auto;
-		scrollbar-width: none;
-		font: var(--kd-fs, 12px)/var(--kd-rh, 20px) var(--mono);
-		color: var(--t1);
-		letter-spacing: 0;
-		user-select: text;
-	}
-	.kd-space {
-		position: relative;
-		width: 100%;
-	}
-	.kd-state {
-		display: none;
-	}
-	.kd-scroll:focus-visible {
-		box-shadow: inset 0 0 0 1px var(--accent-ring);
-	}
-	.kd-view {
-		&.st {
-			.kd-scroll,
-			.kd-cols {
-				display: none;
-			}
-			.kd-state {
-				display: flex;
-				flex: 1;
-				min-height: 0;
-				align-items: center;
-				justify-content: center;
-				position: relative;
-			}
-		}
-		/* The whole file: the read-only file view in place of the rows, on the
-       surface's own material; the surface's header is its toolbar. */
-		> .ed {
-			display: none;
-		}
-		&.whole {
-			> .ed {
-				display: flex;
-				background: none;
-				color: var(--t1);
-				--tv-font: var(--mono);
-			}
-			> .ed.kd-off,
-			.kd-scroll {
-				display: none;
-			}
-		}
-		.ed-bar {
-			display: none;
-		}
-		.ed-prog {
-			top: 0;
-		}
-	}
-}
-
-/* ---------- rows */
-.gb-surface {
-	.kd-r {
-		position: relative;
-		height: var(--kd-rh, 20px);
-		display: flex;
-		white-space: pre;
-		overflow: hidden;
-	}
-	.kd-g {
-		display: block;
-		width: var(--kd-gw, 44px);
-		flex: none;
-		padding-right: calc(10px * var(--tn-zoom, 1));
-		text-align: right;
-		color: var(--t4);
-		/* a step under the code, in whole pixels (0.92em computed fractions) */
-		font-size: calc(var(--kd-fs, 13px) - 1px);
-		user-select: none;
-		font-variant-numeric: tabular-nums;
-	}
-	.kd-pm {
-		display: block;
-		width: calc(20px * var(--tn-zoom, 1));
-		flex: none;
-		text-align: center;
-		color: var(--t4);
-		user-select: none;
-	}
-	.kd-c {
-		display: block;
-		flex: 1;
-		min-width: 0;
-		overflow: hidden;
-		padding-right: calc(14px * var(--tn-zoom, 1));
-	}
-	.kd-t {
-		display: inline-block;
-		white-space: pre;
-	}
-	/* a line's number, sign and code thicken with the terminal's Thicken text;
-	   hunk heads and fold rows are chrome. Rows keep their own metrics
-	   (--kd-fs), so no cell width */
-	.kd-r :is(.kd-g, .kd-pm, .kd-c) {
-		-stencil-font-thicken: var(--tv-thicken, none);
-	}
-}
-
-.gb-surface {
-	/* the rows wear the status tints; the gutter and the word marks lay a tier over the row's */
-	.kd-r.add,
-	.kd-h.add {
-		background: var(--ok-tint);
-	}
-	.kd-r.add .kd-g,
-	.kd-h.add .kd-g {
-		background: var(--ok-tint);
-		color: var(--ok-ink);
-	}
-	.kd-r.add .kd-pm,
-	.kd-h.add .kd-pm {
-		color: var(--ok-ink);
-	}
-	.kd-r.del,
-	.kd-h.del {
-		background: var(--bad-tint);
-	}
-	.kd-r.del .kd-g,
-	.kd-h.del .kd-g {
-		background: var(--bad-tint);
-		color: var(--bad-ink);
-	}
-	.kd-r.del .kd-pm,
-	.kd-h.del .kd-pm {
-		color: var(--bad-ink);
-	}
-	.kd-r.add .mk,
-	.kd-h.add .mk {
-		background: var(--ok-tint-strong);
-		border-radius: 3px;
-	}
-	.kd-r.del .mk,
-	.kd-h.del .mk {
-		background: var(--bad-tint-strong);
-		border-radius: 3px;
-	}
-}
-
-/* split halves; the missing side is hatched */
-.gb-surface {
-	.kd-r.sp {
-		display: flex;
-	}
-	.kd-h {
-		flex: 1 1 50%;
-		min-width: 0;
-		display: flex;
-		overflow: hidden;
-		&.o {
-			box-shadow: inset -1px 0 0 var(--l1);
-		}
-		&.none {
-			background: repeating-linear-gradient(
-				135deg,
-				var(--l2) 0px,
-				var(--l2) 1px,
-				transparent 1px,
-				transparent 7px
-			);
-		}
-	}
-}
-
-/* hunk headers */
-.gb-surface {
-	.kd-r.hk {
-		align-items: center;
-		gap: calc(10px * var(--tn-zoom, 1));
-		padding: 0 calc(10px * var(--tn-zoom, 1)) 0 calc(12px * var(--tn-zoom, 1));
-		font-size: calc(var(--kd-fs, 13px) - 1px);
-		color: var(--t3);
-		background: var(--accent-tint);
-		box-shadow:
-			inset 0 1px 0 var(--l1),
-			inset 0 -1px 0 var(--l1);
-		.kd-hh,
-		.kd-hx {
-			display: block;
+		.kd-stat {
+			display: inline-flex;
+			gap: 6px;
+			font: 500 11px/1 var(--sans);
+			font-variant-numeric: tabular-nums;
+			padding: 3px 6px;
+			border-radius: 5px;
+			background: var(--fill-2);
 			flex: none;
-		}
-		.spacer {
-			display: block;
-		}
-		.kd-hh {
-			color: var(--accent-ink);
-		}
-		.kd-hx {
-			flex: 0 1 auto;
-			color: var(--t2);
-			overflow: hidden;
-			text-overflow: ellipsis;
-			min-width: 0;
-		}
-		&.cur {
-			background: var(--row-cur);
-			box-shadow:
-				inset 0 1px 0 var(--l1),
-				inset 0 -1px 0 var(--l1);
-		}
-	}
-	.kd-hacts {
-		display: flex;
-		align-items: center;
-		gap: calc(6px * var(--tn-zoom, 1));
-		flex: none;
-	}
-	.kd-hb {
-		height: calc(var(--kd-rh, 20px) - 4px * var(--tn-zoom, 1));
-		padding: 0 calc(8px * var(--tn-zoom, 1));
-		border-radius: calc(5px * var(--tn-zoom, 1));
-		font: 500 11px/1 var(--sans);
-		font-size: calc(11px * var(--tn-zoom, 1));
-		color: var(--accent-ink);
-		background: var(--accent-tint);
-		transition:
-			background-color 0.15s var(--ease),
-			transform 0.3s var(--out);
-		&:hover {
-			background: var(--accent-tint-strong);
-			transition:
-				background-color 0s,
-				transform 0.3s var(--out);
-		}
-		&:active {
-			transform: scale(0.97);
-			transition: transform 0.1s var(--out);
-		}
-		&:focus-visible {
-			box-shadow: inset 0 0 0 1px var(--accent-ring);
-		}
-		&.un {
-			color: var(--t1);
-			background: var(--fill-2);
-			&:hover {
-				background: var(--fill-3);
+			&.none {
+				display: none;
+			}
+			.a,
+			.d {
+				display: block;
+			}
+			.a {
+				color: var(--ok-ink);
+				font-weight: 500;
+			}
+			.d {
+				color: var(--bad-ink);
+				font-weight: 500;
 			}
 		}
 	}
-}
 
-/* gap rows: unchanged lines folded away around the hunks; the expand
-   buttons sit in the gutters, the count where the code starts */
-.gb-surface {
-	.kd-r.gp {
-		align-items: center;
-		font-size: calc(var(--kd-fs, 13px) - 1px);
-		color: var(--t3);
-		background: var(--fill-1);
-		transition: background-color 0.15s var(--ease);
-		&:hover {
-			background: var(--fill-2);
-			transition: background-color 0s;
-		}
-		.kd-gx {
+	/* The header's controls are one family at the compact tier (24px, radius 4): outlined groups for
+   the exclusive choices (view and side: git.css; layout: here), quiet toggles whose on-state is
+   the accent tint (whitespace, wrap), the kit's small buttons and bare
+   icons. */
+	.gb-surface {
+		.kd-tools {
 			display: flex;
 			align-items: center;
-			justify-content: center;
-			gap: calc(2px * var(--tn-zoom, 1));
+			gap: 6px;
 			flex: none;
-			width: calc(var(--kd-gw, 44px) * 2 + 20px * var(--tn-zoom, 1));
 		}
-		.kd-gl {
-			display: block;
-			min-width: 0;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			font-variant-numeric: tabular-nums;
-		}
-	}
-	.kd-view.split .kd-r.gp .kd-gx {
-		width: calc(var(--kd-gw, 44px) + 20px * var(--tn-zoom, 1));
-	}
-	.kd-xb {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		flex: none;
-		width: calc(24px * var(--tn-zoom, 1));
-		height: calc(var(--kd-rh, 20px) - 2px * var(--tn-zoom, 1));
-		border-radius: calc(5px * var(--tn-zoom, 1));
-		color: var(--t3);
-		transition:
-			background-color 0.15s var(--ease),
-			color 0.15s var(--ease),
-			transform 0.3s var(--out);
-		.ico {
-			width: calc(12px * var(--tn-zoom, 1));
-			height: calc(12px * var(--tn-zoom, 1));
-		}
-		&:hover {
-			color: var(--accent-ink);
-			background: var(--accent-tint);
-			transition:
-				background-color 0s,
-				color 0s,
-				transform 0.3s var(--out);
-		}
-		&:active {
-			transform: scale(0.97);
-			transition: transform 0.1s var(--out);
-		}
-		&:focus-visible {
-			color: var(--accent-ink);
-			box-shadow: inset 0 0 0 1px var(--accent-ring);
-		}
-	}
-}
-
-/* whole file */
-.gb-surface {
-	.kd-fm {
-		display: block;
-		width: 3px;
-		flex: none;
-		margin-right: calc(12px * var(--tn-zoom, 1));
-	}
-	.kd-r.fl {
-		&.chg {
-			.kd-fm {
-				background: var(--ok);
-			}
-			.kd-g {
-				color: var(--ok-ink);
-			}
-		}
-		&.chg {
-			background: var(--ok-tint);
-		}
-	}
-}
-
-/* line picking (staging in working-tree diffs, selection in any) */
-.gb-surface {
-	.kd.wip .kd-r.pickable {
-		.kd-g:hover {
-			color: var(--accent-ink);
-			background: var(--accent-tint);
-		}
-	}
-	.kd-r.pk {
-		&,
-		.kd-h {
-			background: var(--row-cur);
-		}
-		.kd-g {
-			color: var(--t1);
-			background: var(--row-cur);
-		}
-	}
-}
-
-/* a review's line cursor (diff/body.rs .kc): a ring around the row, the line number lit */
-.gb-surface {
-	.kd-r.kc {
-		&::after {
-			content: '';
-			position: absolute;
-			inset: 0;
-			z-index: 1;
+		.kd-sides.locked button {
 			pointer-events: none;
-			background: var(--row-cur);
-			box-shadow: var(--row-focus);
+			&:not(.on) {
+				opacity: 0.4;
+			}
 		}
-		.kd-g {
-			color: var(--t1);
+		.kd-grp {
+			display: flex;
+			align-items: center;
+			flex: none;
+			margin-left: auto;
+			.icon-btn {
+				width: 24px;
+				height: 24px;
+				border-radius: 7px;
+				color: var(--t3);
+				.ico {
+					width: 13px;
+					height: 13px;
+				}
+				&[disabled] {
+					opacity: 0.35;
+					pointer-events: none;
+				}
+			}
+			/* unified | split: the two halves of one outlined group (the kit's .seg.mode-seg.sm), a hairline
+		   around and between them, the chosen half on a flat plate */
+			.icon-btn:is(.kd-lay-u, .kd-lay-s) {
+				width: 26px;
+				color: var(--t3);
+				&:hover {
+					color: var(--t2);
+				}
+				&:active {
+					background: var(--fill-2);
+					transform: none;
+				}
+				&.on {
+					color: var(--t1);
+					background: var(--fill-2);
+					background-clip: content-box;
+				}
+			}
+			.icon-btn.kd-lay-u {
+				border-radius: var(--ctl-r-sm) 0 0 var(--ctl-r-sm);
+				padding: 1px 0 1px 1px;
+				box-shadow:
+					inset 1px 0 0 var(--l2),
+					inset 0 1px 0 var(--l2),
+					inset 0 -1px 0 var(--l2);
+			}
+			.icon-btn.kd-lay-s {
+				border-radius: 0 var(--ctl-r-sm) var(--ctl-r-sm) 0;
+				padding: 1px 1px 1px 0;
+				box-shadow: inset 0 0 0 1px var(--l2);
+				margin-left: -1px;
+			}
+			.icon-btn:is(.kd-lay-u, .kd-lay-s):focus-visible {
+				z-index: 1;
+				box-shadow: inset 0 0 0 1px var(--accent-ring);
+			}
+			/* its groups (layout, changes, find) part by air, as the block's toolbar does */
+			.kd-sep {
+				width: 6px;
+				height: 0;
+				margin: 0;
+				background: none;
+			}
 		}
-	}
-}
-/* there the cursor shows where the keys go: the rows' focus ring stays off */
-.gb.review .gb-surface .kd-scroll:focus-visible {
-	box-shadow: none;
-}
-
-/* find hits */
-.gb-surface {
-	.kd-t .fh {
-		background: var(--warn-tint-strong);
-		border-radius: 2px;
-		box-shadow: 0 0 0 1px var(--warn-border);
-	}
-	.kd-r.cur .kd-t .fh {
-		background: var(--warn);
-		color: #000;
-		box-shadow: 0 0 0 1px var(--warn-ring);
-	}
-}
-
-/* ---------- states */
-.gb-surface .kd-card {
-	width: 340px;
-	max-width: calc(100% - 40px);
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 7px;
-	padding: 24px 22px 20px;
-	border-radius: 14px;
-	text-align: center;
-	background: var(--bg-4);
-	box-shadow:
-		inset 0 0 0 1px var(--l2),
-		0 1px 2px rgb(0 0 0/4%),
-		0 16px 40px -12px rgb(0 0 0/27%);
-	animation: kdCard 0.4s var(--out);
-	[data-theme='dark'] & {
-		box-shadow:
-			inset 0 0 0 1px var(--l2),
-			inset 0 1px 0 rgb(255 255 255/5%);
-	}
-}
-@keyframes kdCard {
-	from {
-		opacity: 0;
-		transform: translateY(8px);
-	}
-}
-.gb-surface {
-	.kd-card-ic {
-		width: 38px;
-		height: 38px;
-		border-radius: 50%;
-		display: grid;
-		place-items: center;
-		margin-bottom: 5px;
-		color: var(--t2);
-		background: var(--fill-2);
-		box-shadow: 0 0 0 6px var(--l1);
-		.ico {
-			width: 17px;
-			height: 17px;
+		.kd-hn {
+			min-width: 28px;
+			text-align: center;
+			font: 500 11px/1 var(--sans);
+			font-variant-numeric: tabular-nums;
+			color: var(--t2);
 		}
-	}
-	.kd-card-t {
-		font-size: 14px;
-		font-weight: 550;
-		color: var(--t1);
-	}
-	.kd-card-s {
-		font-size: 12px;
-		line-height: 1.5;
-		color: var(--t3);
-	}
-	.kd-card {
-		.btn {
-			margin-top: 8px;
-		}
-		&.err .kd-card-ic {
-			color: var(--bad-ink);
-			background: var(--bad-tint);
-			box-shadow: 0 0 0 6px var(--bad-border);
-		}
-	}
-	.kd-card-m {
-		margin: 4px 0 0;
-		max-width: 100%;
-		max-height: 160px;
-		overflow: auto;
-		white-space: pre-wrap;
-		text-align: left;
-		font: 11px/1.5 var(--sans);
-		color: var(--t2);
-		padding: 8px 10px;
-		border-radius: 8px;
-		background: var(--bg-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-		user-select: text;
-	}
-	.kd-skel {
-		position: absolute;
-		inset: 0;
-		padding: 10px 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0;
-		overflow: hidden;
-	}
-	.kd-sk-r {
-		display: flex;
-		align-items: center;
-		gap: 16px;
-		height: 20px;
-		padding: 0 12px;
-		animation: kdPulse 1.4s var(--ease) infinite;
-		.g {
-			width: 28px;
-			height: 8px;
-			border-radius: 4px;
-			background: var(--fill-2);
+		.kd-sep {
+			display: block;
+			width: 1px;
+			height: 14px;
+			margin: 0 3px;
+			background: var(--l2);
 			flex: none;
 		}
-		.b {
-			height: 8px;
-			border-radius: 4px;
-			background: var(--fill-3);
+		.kd-acts {
+			display: flex;
+			align-items: center;
+			gap: 2px;
+			flex: none;
+			margin-left: 2px;
+			.btn {
+				margin-right: 4px;
+				&[disabled] {
+					opacity: 0.5;
+					pointer-events: none;
+				}
+			}
+			.icon-btn {
+				width: 24px;
+				height: 24px;
+				border-radius: 7px;
+				color: var(--t3);
+				.ico {
+					width: 14px;
+					height: 14px;
+				}
+			}
 		}
 	}
-}
-@keyframes kdPulse {
-	0%,
-	100% {
-		opacity: 1;
-	}
-	50% {
-		opacity: 0.45;
-	}
-}
 
-/* ---------- minimap: the rows' rail (minimap.rs, stencil_kit::rail), painted over its
-   track: the viewport as a window with edges, the change bands, the current hunk's stripe
-   and the find hits */
-.gb-surface {
-	.kd-mini {
-		width: 12px;
-		flex: none;
-		margin: 4px 3px 4px 2px;
-		border-radius: 4px;
-		background: light-dark(var(--fill-2), var(--fill-1));
-		-stencil-rail-thumb: light-dark(rgb(24 26 44 / 6%), rgb(255 255 255 / 6%));
-		-stencil-rail-edge: light-dark(rgb(24 26 44 / 16%), rgb(255 255 255 / 16%));
-		transition:
-			-stencil-rail-thumb 0.2s var(--ease),
-			-stencil-rail-edge 0.2s var(--ease);
-		/* the window deepens under the pointer at once and eases back */
-		&:hover,
-		&.drag {
-			-stencil-rail-thumb: light-dark(rgb(24 26 44 / 10%), rgb(255 255 255 / 10%));
-			-stencil-rail-edge: light-dark(rgb(24 26 44 / 28%), rgb(255 255 255 / 28%));
-			transition: none;
-		}
-		&.at-mark {
-			cursor: pointer;
-		}
-	}
-	.kd-body.nomini .kd-mini {
-		display: none;
-	}
-}
-
-/* ---------- history list (the row stride is --kd-hrow: diff/history.rs ROW_H) */
-.gb-surface {
-	.kd-hist {
-		display: none;
-		width: 270px;
-		flex: none;
-		flex-direction: column;
-		min-height: 0;
-		box-shadow: inset -1px 0 0 var(--l1);
-		background: var(--bg-2);
-	}
-	.kd-body.hist .kd-hist {
-		display: flex;
-		animation: kdHist 0.35s var(--out);
-	}
-}
-@keyframes kdHist {
-	from {
-		opacity: 0;
-		transform: translateX(-8px);
-	}
-}
-.gb-surface {
-	.kd-hist-h {
-		height: 26px;
-		flex: none;
-		display: flex;
+	/* ---------- find (floating glass) */
+	.gb-surface .kd-find {
+		position: absolute;
+		top: 32px;
+		right: 10px;
+		z-index: 6;
 		align-items: center;
-		padding: 0 12px;
-		font: 500 11px/1 var(--sans);
-		letter-spacing: 0.01em;
+		gap: 3px;
+		width: 340px;
+		height: 34px;
+		padding: 0 4px 0 10px;
+		border-radius: 10px;
 		color: var(--t3);
-		box-shadow:
-			inset 0 -1px 0 var(--l1),
-			inset -1px 0 0 var(--l1);
 	}
-	.kd-hscr {
-		position: relative;
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		overflow-x: hidden;
-	}
-	.kd-hlist {
-		position: relative;
-		width: 100%;
-		padding: 4px 0;
-	}
-	.kd-hs {
-		height: var(--kd-hrow);
-		padding: 2px 6px;
-	}
-	.kd-hr {
-		width: 100%;
-		height: 44px;
-		display: flex;
-		align-items: center;
-		gap: 9px;
-		padding: 0 8px;
-		border-radius: 8px;
-		text-align: left;
-		/* a row: the tint lands on the pointer's frame and eases off, a press tints deeper (its
-		   slot is the image layer) and lets go slowly; the chosen commit is the neutral
-		   current-row plate on a layer of its own (so it changes on
-		   the frame), the ring is the keyboard's */
-		position: relative;
-		z-index: 0;
-		background-image: linear-gradient(transparent, transparent);
-		transition:
-			background-color 0.15s var(--ease),
-			background-image 0.3s var(--out);
-		&:hover {
-			background-color: var(--fill-2);
-			transition:
-				background-color 0s,
-				background-image 0.3s var(--out);
+	.gb-surface .kd-find {
+		.kd-find-row {
+			gap: 3px;
+			width: 100%;
 		}
-		&:active {
-			background-image: linear-gradient(var(--l1), var(--l1));
-			transition:
-				background-color 0s,
-				background-image 0s;
+		.kd-find-toggle,
+		.kd-find-replace {
+			display: none;
 		}
-		&.on::before {
-			content: '';
-			position: absolute;
-			inset: 0;
-			z-index: -1;
-			border-radius: inherit;
-			background-color: var(--row-cur);
-		}
-	}
-	.kd-hr-av {
-		flex: none;
-		display: flex;
-	}
-	.kd-hr-t {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		.s {
+		.kd-q {
+			all: unset;
+			flex: 1;
+			min-width: 0;
+			margin-left: 4px;
 			font-size: 13px;
 			color: var(--t1);
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-	}
-	.kd-hr.on .kd-hr-t .s {
-		font-weight: 500;
-	}
-	.kd-hr-t .m {
-		font-size: 11px;
-		color: var(--t3);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		.dot {
-			margin: 0 5px;
-			color: var(--t4);
-		}
-	}
-	.kd-hr-sha {
-		flex: none;
-		font: 11px var(--sans);
-		color: var(--t3);
-		align-self: flex-start;
-		margin-top: 8px;
-	}
-	.kd-hr {
-		&.on .kd-hr-sha {
-			color: var(--accent-ink);
-		}
-		&.sk {
-			height: 44px;
-			margin: 2px 6px;
-			width: auto;
-			animation: kdPulse 1.4s var(--ease) infinite;
-			.av {
-				width: 16px;
-				height: 16px;
-				border-radius: 50%;
-				background: var(--fill-3);
-				flex: none;
-			}
-			.l {
-				flex: 1;
-				display: flex;
-				flex-direction: column;
-				gap: 6px;
-			}
-			.l span {
-				height: 8px;
-				border-radius: 4px;
-				background: var(--fill-3);
-			}
-			.l span:last-child {
-				width: 40%;
-				background: var(--fill-2);
+			cursor: text;
+			&::placeholder {
+				color: var(--t4);
 			}
 		}
-	}
-}
-
-/* ---------- picked-lines bar */
-.gb-surface {
-	.kd-foot {
-		position: absolute;
-		left: 0;
-		right: 0;
-		bottom: 14px;
-		z-index: 8;
-		display: flex;
-		justify-content: center;
-		pointer-events: none;
-	}
-	.kd-bar {
-		pointer-events: auto;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		height: 38px;
-		padding: 0 5px 0 12px;
-		border-radius: 11px;
-		white-space: nowrap;
-		background: var(--pop-fill);
-		backdrop-filter: var(--pop-filter);
-		box-shadow: var(--pop-shadow);
-		animation: kdBar 0.38s var(--out);
-		&.again {
-			animation: none;
-		}
-	}
-}
-@keyframes kdBar {
-	from {
-		opacity: 0;
-		transform: translateY(12px) scale(0.98);
-	}
-}
-.gb-surface {
-	.kd-bar-n {
-		font-size: 12px;
-		color: var(--t3);
-		b {
-			font: 600 12px var(--sans);
+		.kd-n {
+			font: 500 11px/1 var(--sans);
 			font-variant-numeric: tabular-nums;
-			color: var(--t1);
-			margin-right: 2px;
+			color: var(--t3);
+			white-space: nowrap;
+			margin-right: 4px;
 		}
-	}
-	.kd-bar-acts {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-	}
-	.kd-bar {
-		.btn.sm {
-			height: 26px;
-			padding: 0 9px;
-			gap: 5px;
-			border-radius: var(--ctl-r);
-			font-size: 12px;
-			.ico {
-				width: 12px;
-				height: 12px;
-			}
+		&.miss .kd-n {
+			color: var(--bad-ink);
+			font-family: var(--sans);
 		}
 		.icon-btn {
-			width: 26px;
-			height: 26px;
-			border-radius: 7px;
+			width: 24px;
+			height: 24px;
+			border-radius: 6px;
 			.ico {
 				width: 13px;
 				height: 13px;
 			}
 		}
 	}
-	/* Whitespace and wrap: compact glyph toggles, the find bar's (bare at rest, an accent plate and
-	   glyph when on); the change kind (media / binary / LFS) */
-	.kd-chip {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 24px;
-		height: 24px;
-		padding: 0 5px;
-		border-radius: var(--ctl-r-sm);
-		font: 700 9px/1 var(--sans);
-		color: var(--t3);
-		.ico {
-			width: 14px;
-			height: 14px;
+
+	/* ---------- body */
+	.gb-surface {
+		/* whole-file comments (diff/body.rs file_notes): under the header, one
+	   hairline-divided band each, scrolling past a third of the surface */
+		.kd-file-notes {
+			flex: none;
+			max-height: 30%;
+			overflow-y: auto;
+			scrollbar-width: thin;
 		}
-		transition:
-			background-color 0.15s var(--ease),
-			color 0.15s var(--ease),
-			transform 0.3s var(--out);
-		&:hover {
+		.kd-file-note {
+			display: flex;
+			flex-direction: column;
+			gap: calc(4px * var(--tn-zoom, 1));
+			padding: calc(6px * var(--tn-zoom, 1)) calc(12px * var(--tn-zoom, 1));
+			box-shadow: inset 0 -1px 0 var(--l1);
+		}
+		.kd-file-text {
+			font: 400 calc(13px * var(--tn-zoom, 1)) / 1.45 var(--sans);
+			white-space: pre-wrap;
+			overflow-wrap: anywhere;
 			color: var(--t1);
-			background-color: var(--fill-2);
-			transition:
-				background-color 0s,
-				color 0s,
-				transform 0.3s var(--out);
+			user-select: text;
 		}
-		&:active {
-			transform: scale(0.97);
-			transition: transform 0.1s var(--out);
+		.kd-body {
+			position: relative;
+			flex: 1;
+			min-height: 0;
+			display: flex;
 		}
-		&.on {
-			color: var(--accent-ink);
-			background-color: var(--accent-tint-strong);
-			&:hover {
-				background-color: var(--accent-tint-strong);
-			}
-		}
-		/* "+": whitespace also ignores formatting */
-		b {
-			align-self: flex-start;
-			margin-top: 4px;
-		}
-	}
-	/* the toggles sit closer to each other than to the track before them */
-	.kd-chip + .kd-chip {
-		margin-left: -2px;
-	}
-	.kd-kind {
-		font: 550 11px/1 var(--sans);
-		letter-spacing: 0.02em;
-		color: var(--t2);
-	}
-	/* Hunk discard button, wrapped continuation rows */
-	.kd-hb.bad {
-		color: var(--bad-ink);
-		background: var(--bad-tint);
-		&:hover {
-			background: var(--bad-tint);
-		}
-	}
-	.kd-r.wc .kd-g,
-	.kd-r.wc .kd-pm {
-		color: transparent;
-	}
-	/* a wrapped line's continuation hangs under its indent (body.rs span: --kd-hang cells, the code
-	   view's word wrap) */
-	.kd-r.wc .kd-c {
-		padding-left: calc(var(--kd-hang, 0) * 1ch);
-	}
-	/* Media: old / new previews and cards */
-	.kd-media {
-		position: absolute;
-		top: 10px;
-		left: 10px;
-		right: 10px;
-		bottom: 10px;
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 10px;
-		animation: kdCard 0.4s var(--out);
-	}
-	.kd-mcol {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-		min-height: 0;
-		border-radius: 10px;
-		background: var(--bg-4);
-		box-shadow:
-			inset 0 0 0 1px var(--l2),
-			0 1px 2px rgb(0 0 0/4%);
-	}
-}
-[data-theme='dark'] .gb-surface .kd-mcol,
-[data-theme='dark'] .gb-surface .kd-media.swipe {
-	box-shadow:
-		inset 0 0 0 1px var(--l2),
-		inset 0 1px 0 rgb(255 255 255/5%);
-}
-.gb-surface {
-	.kd-mlab {
-		display: flex;
-		align-items: center;
-		gap: 7px;
-		height: 30px;
-		padding: 0 10px;
-		flex: none;
-		font-size: 12px;
-		font-weight: 550;
-		color: var(--t2);
-		box-shadow: inset 0 -1px 0 var(--l1);
-		.pm {
-			font: 600 12px/1 var(--sans);
-			font-variant-numeric: tabular-nums;
-		}
-		.lb {
+		.kd-view {
+			position: relative;
 			flex: 1;
 			min-width: 0;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
+			display: flex;
+			flex-direction: column;
 		}
-	}
-	.kd-mtools {
-		display: flex;
-		align-items: center;
-		margin-right: -7px;
-		font-weight: 400;
-		.ed-zoom {
-			height: 22px;
-			min-width: 54px;
-			font-size: 11px;
-		}
-		.icon-btn {
-			width: 22px;
-			height: 22px;
-			border-radius: 6px;
-		}
-	}
-	.kd-mcol {
-		&.o .pm {
-			color: var(--bad-ink);
-		}
-		&.n .pm {
-			color: var(--ok-ink);
-		}
-	}
-	.kd-mbox {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		margin: 8px;
-		border-radius: 8px;
-		&.img {
-			position: relative;
-			align-items: stretch;
-			overflow: hidden;
-			background: var(--bg-1);
-			box-shadow: inset 0 0 0 1px var(--l1);
-			.ed-img-stage:focus-visible {
-				border-radius: 8px;
-			}
-		}
-		&.none {
-			opacity: 0.75;
-		}
-	}
-	/* a picture changed on both sides, one over the other under the
-	   before/after slider (diff/media.rs): the labels and facts keep their
-	   halves, the pictures share the stage and the new one shows right of
-	   the divider */
-	.kd-media > .kd-swipe {
-		display: none;
-	}
-	.kd-media.swipe {
-		grid-template-rows: auto minmax(0, 1fr) auto;
-		gap: 0;
-		border-radius: 10px;
-		background: var(--bg-4);
-		box-shadow:
-			inset 0 0 0 1px var(--l2),
-			0 1px 2px rgb(0 0 0/4%);
-		> .kd-mcol {
-			display: contents;
-		}
-		.kd-mlab {
-			grid-row: 1;
-			min-width: 0;
-		}
-		.kd-mbox {
-			grid-row: 2;
-			grid-column: 1 / -1;
-		}
-		.kd-mmeta {
-			grid-row: 3;
-		}
-		.kd-mcol.o .kd-mlab,
-		.kd-mcol.o .kd-mmeta {
-			grid-column: 1;
-		}
-		.kd-mcol.n .kd-mlab,
-		.kd-mcol.n .kd-mmeta {
-			grid-column: 2;
-		}
-		.kd-mcol.n .kd-mlab {
-			box-shadow:
-				inset 0 -1px 0 var(--l1),
-				inset 1px 0 0 var(--l1);
-		}
-		.kd-mcol.n .kd-mbox {
-			clip-path: inset(0 0 0 calc(var(--kd-cut, 0.5) * 100%));
-		}
-		> .kd-swipe {
-			display: block;
-			position: relative;
-			grid-row: 2;
-			grid-column: 1 / -1;
-			margin: 8px;
-			pointer-events: none;
-		}
-	}
-	/* the divider: a light line down the stage with a clear glass knob */
-	.kd-swipe-h {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		left: calc(var(--kd-cut, 0.5) * 100%);
-		width: 24px;
-		margin-left: -12px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		pointer-events: auto;
-		cursor: ew-resize;
-		outline: none;
-		&::before {
-			content: '';
-			position: absolute;
-			top: 0;
-			bottom: 0;
-			left: 11px;
-			width: 2px;
-			color-scheme: dark;
-			background: var(--glass-t1);
-			box-shadow:
-				0 0 0 0.5px rgb(0 0 0 / 20%),
-				0 0 6px rgb(0 0 0 / 30%);
-		}
-		.kd-swipe-k {
-			position: relative;
-			display: grid;
-			place-items: center;
-			width: 28px;
-			height: 28px;
-			border-radius: 50%;
-			corner-shape: round;
-			zoom: var(--tn-zoom, 1);
-			/* a control over the picture: clear glass, its glyph bold and bright */
-			color: #fff;
-			color-scheme: dark;
-			background: rgb(0 0 0 / 35%);
-			backdrop-filter: glass(clear);
-			box-shadow: var(--pop-shadow);
-			transition:
-				background 0.15s var(--ease),
-				scale 0.5s spring(500ms, 0.15);
-			.ico {
-				width: 14px;
-				height: 14px;
-			}
-		}
-		&:hover .kd-swipe-k {
-			background: rgb(0 0 0 / 45%);
-			transition-duration: 0s, 0.5s;
-		}
-		&.held .kd-swipe-k {
-			scale: 1.1;
-		}
-		&:focus-visible .kd-swipe-k {
-			box-shadow:
-				var(--pop-shadow),
-				0 0 0 2px var(--accent-ring);
-		}
-	}
-	.kd-mcard {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 6px;
-		max-width: 260px;
-		padding: 16px;
-		text-align: center;
-		.t {
-			font-size: 13px;
-			font-weight: 550;
-			color: var(--t1);
-		}
-		.s {
-			font-size: 12px;
-			line-height: 1.5;
-			color: var(--t3);
-		}
-		&.warn .kd-card-ic {
-			color: var(--warn-ink);
-			background: var(--warn-tint);
-			box-shadow: 0 0 0 6px var(--warn-border);
-		}
-		&.lfs .kd-card-ic {
-			color: var(--accent-ink);
-			background: var(--accent-tint);
-			box-shadow: 0 0 0 6px var(--accent-border);
-		}
-		.btn {
-			margin-top: 6px;
-		}
-	}
-	.kd-mmeta {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 6px;
-		min-height: 14px;
-		padding: 0 10px 9px;
-		font-size: 11px;
-		color: var(--t3);
-		.sep {
-			color: var(--t4);
-		}
-	}
-	.kd-px {
-		display: none;
-		margin-left: auto;
-		color: var(--t2);
-		font-variant-numeric: tabular-nums;
-		white-space: pre;
-		user-select: text;
-		&.on {
-			display: inline;
-		}
-	}
-}
-
-/* ---------- a review's comments (diff/comments.rs): a comment button over a
-   line's sign on hover, the lines being commented on lit, comments as a card
-   across rows under their lines (.nt: .top its header, .end its last row),
-   and the composer floating over the rows' foot */
-.gb-surface {
-	.kd-ca {
-		position: absolute;
-		top: 1px;
-		left: calc(var(--kd-gw, 44px) * 2);
-		z-index: 2;
-		width: calc(20px * var(--tn-zoom, 1));
-		height: calc(var(--kd-rh, 20px) - 2px);
-		display: none;
-		align-items: center;
-		justify-content: center;
-		border-radius: calc(5px * var(--tn-zoom, 1));
-		color: var(--accent-ink);
-		background: var(--accent-tint);
-		user-select: none;
-		.ico {
-			width: calc(11px * var(--tn-zoom, 1));
-			height: calc(11px * var(--tn-zoom, 1));
-			stroke-width: 2.4;
-		}
-		&:hover {
-			color: #fff;
-			background: var(--accent-fill);
-		}
-	}
-	.kd-h {
-		position: relative;
-		.kd-ca {
-			left: var(--kd-gw, 44px);
-		}
-	}
-	.kd-r:hover > .kd-ca,
-	.kd-h:hover > .kd-ca {
-		display: flex;
-	}
-	.kd-r.cm {
-		&,
-		.kd-h {
-			background: var(--accent-tint);
-		}
-		&::before {
-			content: '';
-			position: absolute;
-			left: 0;
-			top: 0;
-			bottom: 0;
-			width: 3px;
-			z-index: 1;
-			background: var(--accent);
-		}
-		.kd-g {
-			color: var(--accent-ink);
-		}
-	}
-	.kd-r.nt {
-		user-select: text;
-		.kd-nl {
-			display: block;
+		.kd-cols {
+			display: flex;
+			height: 26px;
 			flex: none;
-			width: calc(var(--kd-gw, 44px) * 2 + 20px * var(--tn-zoom, 1));
+			font-size: 11px;
+			color: var(--t3);
+			box-shadow: inset 0 -1px 0 var(--l1);
 		}
-		.kd-nc {
+		.kd-col {
 			flex: 1;
 			min-width: 0;
 			display: flex;
 			align-items: center;
-			margin-right: calc(14px * var(--tn-zoom, 1));
-			padding: 0 calc(12px * var(--tn-zoom, 1));
-			background: var(--bg-4);
-			/* one card over its rows: each draws its sides of the hairline */
-			box-shadow:
-				inset 1px 0 0 var(--l2),
-				inset -1px 0 0 var(--l2);
+			gap: 7px;
+			padding: 0 12px;
+			white-space: nowrap;
+			overflow: hidden;
+			.lb {
+				font-weight: 500;
+				color: var(--t2);
+			}
+			.pm {
+				font: 600 12px/1 var(--sans);
+				font-variant-numeric: tabular-nums;
+			}
+			&.o .pm {
+				color: var(--bad-ink);
+			}
+			&.n .pm {
+				color: var(--ok-ink);
+			}
+			&.o {
+				box-shadow: inset -1px 0 0 var(--l1);
+			}
+			.ct {
+				font: 11px var(--sans);
+				font-variant-numeric: tabular-nums;
+				color: var(--t3);
+				.chg {
+					color: var(--ok-ink);
+				}
+			}
+			&.u {
+				.ico {
+					width: 11px;
+					height: 11px;
+					color: var(--t4);
+				}
+				.lb.o {
+					color: var(--t3);
+				}
+			}
 		}
-		&.top .kd-nc {
-			border-radius: calc(8px * var(--tn-zoom, 1)) calc(8px * var(--tn-zoom, 1)) 0 0;
-			box-shadow:
-				inset 1px 0 0 var(--l2),
-				inset -1px 0 0 var(--l2),
-				inset 0 1px 0 var(--l2);
-		}
-		&.end .kd-nc {
-			border-radius: 0 0 calc(8px * var(--tn-zoom, 1)) calc(8px * var(--tn-zoom, 1));
-			box-shadow:
-				inset 1px 0 0 var(--l2),
-				inset -1px 0 0 var(--l2),
-				inset 0 -1px 0 var(--l2);
-		}
-		&.top.end .kd-nc {
-			border-radius: calc(8px * var(--tn-zoom, 1));
-			box-shadow: inset 0 0 0 1px var(--l2);
-		}
-	}
-	.kd-view.split .kd-r.nt .kd-nl {
-		width: calc(var(--kd-gw, 44px) + 20px * var(--tn-zoom, 1));
-	}
-	.kd-nt {
-		display: block;
-		min-width: 0;
-		white-space: pre;
-		overflow: hidden;
-		color: var(--t1);
-	}
-	.kd-nh {
-		display: flex;
-		align-items: center;
-		gap: calc(7px * var(--tn-zoom, 1));
-		flex: 1;
-		min-width: 0;
-		font: 500 calc(12px * var(--tn-zoom, 1)) / 1 var(--sans);
-		color: var(--t2);
-		user-select: none;
-	}
-	.kd-ni {
-		width: calc(12px * var(--tn-zoom, 1));
-		height: calc(12px * var(--tn-zoom, 1));
-		flex: none;
-		color: var(--accent-ink);
-	}
-	.kd-nw {
-		color: var(--t1);
-		font-variant-numeric: tabular-nums;
-	}
-	.kd-nd {
-		color: var(--t4);
-		font-weight: 400;
-	}
-	.kd-no {
-		padding: calc(2px * var(--tn-zoom, 1)) calc(5px * var(--tn-zoom, 1));
-		border-radius: calc(4px * var(--tn-zoom, 1));
-		font-size: calc(11px * var(--tn-zoom, 1));
-		color: var(--warn-ink);
-		background: var(--warn-tint);
-	}
-	.kd-nb {
-		--kd-nb-size: calc(var(--kd-rh, 20px) - 4px * var(--tn-zoom, 1));
-		flex: none;
-		width: var(--kd-nb-size);
-		height: var(--kd-nb-size);
-		margin-left: auto;
-		border-radius: calc(5px * var(--tn-zoom, 1));
-		color: var(--t3);
-		> .ico {
-			width: calc(12px * var(--tn-zoom, 1));
-			height: calc(12px * var(--tn-zoom, 1));
-		}
-		&:hover {
+		/* the minimap (.kd-mini) is the rows' scrollbar: none of their own */
+		.kd-scroll {
+			position: relative;
+			flex: 1;
+			min-height: 0;
+			overflow-x: hidden;
+			overflow-y: auto;
+			scrollbar-width: none;
+			font: var(--kd-fs, 12px)/var(--kd-rh, 20px) var(--mono);
 			color: var(--t1);
+			letter-spacing: 0;
+			user-select: text;
 		}
-	}
-}
-
-/* the composer, in place of the picked-lines bar */
-.gb-surface .kd-cmt {
-	zoom: var(--tn-zoom, 1);
-}
-.gb-surface {
-	.kd-cmt {
-		position: absolute;
-		left: 0;
-		right: 0;
-		bottom: 14px;
-		z-index: 9;
-		display: flex;
-		justify-content: center;
-		padding: 0 16px;
-		pointer-events: none;
-	}
-	.kd-cbox {
-		pointer-events: auto;
-		width: min(560px, 100%);
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		padding: 10px;
-		border-radius: 12px;
-		background: var(--pop-fill);
-		backdrop-filter: var(--pop-filter);
-		box-shadow: var(--pop-shadow);
-		animation: kdBar 0.38s var(--out);
-		.fld.fld-area {
+		.kd-space {
+			position: relative;
 			width: 100%;
 		}
+		.kd-state {
+			display: none;
+		}
+		.kd-scroll:focus-visible {
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+		}
+		.kd-view {
+			&.st {
+				.kd-scroll,
+				.kd-cols {
+					display: none;
+				}
+				.kd-state {
+					display: flex;
+					flex: 1;
+					min-height: 0;
+					align-items: center;
+					justify-content: center;
+					position: relative;
+				}
+			}
+			/* The whole file: the read-only file view in place of the rows, on the
+       surface's own material; the surface's header is its toolbar. */
+			> .ed {
+				display: none;
+			}
+			&.whole {
+				> .ed {
+					display: flex;
+					background: none;
+					color: var(--t1);
+					--tv-font: var(--mono);
+				}
+				> .ed.kd-off,
+				.kd-scroll {
+					display: none;
+				}
+			}
+			.ed-bar {
+				display: none;
+			}
+			.ed-prog {
+				top: 0;
+			}
+		}
 	}
-	.kd-ch {
+
+	/* line picking (staging in working-tree diffs, selection in any) */
+	.gb-surface {
+		.kd.wip .kd-r.pickable {
+			.kd-g:hover {
+				color: var(--accent-ink);
+				background: var(--accent-tint);
+			}
+		}
+		.kd-r.pk {
+			&,
+			.kd-h {
+				background: var(--row-cur);
+			}
+			.kd-g {
+				color: var(--t1);
+				background: var(--row-cur);
+			}
+		}
+	}
+
+	/* a review's line cursor (diff/body.rs .kc): a ring around the row, the line number lit */
+	.gb-surface {
+		.kd-r.kc {
+			&::after {
+				content: '';
+				position: absolute;
+				inset: 0;
+				z-index: 1;
+				pointer-events: none;
+				background: var(--row-cur);
+				box-shadow: var(--row-focus);
+			}
+			.kd-g {
+				color: var(--t1);
+			}
+		}
+	}
+	/* there the cursor shows where the keys go: the rows' focus ring stays off */
+	.gb.review .gb-surface .kd-scroll:focus-visible {
+		box-shadow: none;
+	}
+
+	/* find hits */
+	.gb-surface {
+		.kd-t .fh {
+			background: var(--warn-tint-strong);
+			border-radius: 2px;
+			box-shadow: 0 0 0 1px var(--warn-border);
+		}
+		.kd-r.cur .kd-t .fh {
+			background: var(--warn);
+			color: #000;
+			box-shadow: 0 0 0 1px var(--warn-ring);
+		}
+	}
+
+	/* ---------- states */
+	.gb-surface .kd-card {
+		width: 340px;
+		max-width: calc(100% - 40px);
 		display: flex;
+		flex-direction: column;
 		align-items: center;
 		gap: 7px;
-		padding: 0 2px;
-		font-size: 12px;
-		.ico {
-			width: 13px;
-			height: 13px;
+		padding: 24px 22px 20px;
+		border-radius: 14px;
+		text-align: center;
+		background: var(--bg-4);
+		box-shadow:
+			inset 0 0 0 1px var(--l2),
+			0 1px 2px rgb(0 0 0/4%),
+			0 16px 40px -12px rgb(0 0 0/27%);
+		animation: kdCard 0.4s var(--out);
+		[data-theme='dark'] & {
+			box-shadow:
+				inset 0 0 0 1px var(--l2),
+				inset 0 1px 0 rgb(255 255 255/5%);
+		}
+	}
+	@keyframes kdCard {
+		from {
+			opacity: 0;
+			transform: translateY(8px);
+		}
+	}
+	.gb-surface {
+		.kd-card-ic {
+			width: 38px;
+			height: 38px;
+			border-radius: 50%;
+			display: grid;
+			place-items: center;
+			margin-bottom: 5px;
+			color: var(--t2);
+			background: var(--fill-2);
+			box-shadow: 0 0 0 6px var(--l1);
+			.ico {
+				width: 17px;
+				height: 17px;
+			}
+		}
+		.kd-card-t {
+			font-size: 14px;
+			font-weight: 550;
+			color: var(--t1);
+		}
+		.kd-card-s {
+			font-size: 12px;
+			line-height: 1.5;
+			color: var(--t3);
+		}
+		.kd-card {
+			.btn {
+				margin-top: 8px;
+			}
+			&.err .kd-card-ic {
+				color: var(--bad-ink);
+				background: var(--bad-tint);
+				box-shadow: 0 0 0 6px var(--bad-border);
+			}
+		}
+		.kd-card-m {
+			margin: 4px 0 0;
+			max-width: 100%;
+			max-height: 160px;
+			overflow: auto;
+			white-space: pre-wrap;
+			text-align: left;
+			font: 11px/1.5 var(--sans);
+			color: var(--t2);
+			padding: 8px 10px;
+			border-radius: 8px;
+			background: var(--bg-1);
+			box-shadow: inset 0 0 0 1px var(--l1);
+			user-select: text;
+		}
+		.kd-skel {
+			position: absolute;
+			inset: 0;
+			padding: 10px 0;
+			display: flex;
+			flex-direction: column;
+			gap: 0;
+			overflow: hidden;
+		}
+		.kd-sk-r {
+			display: flex;
+			align-items: center;
+			gap: 16px;
+			height: 20px;
+			padding: 0 12px;
+			animation: kdPulse 1.4s var(--ease) infinite;
+			.g {
+				width: 28px;
+				height: 8px;
+				border-radius: 4px;
+				background: var(--fill-2);
+				flex: none;
+			}
+			.b {
+				height: 8px;
+				border-radius: 4px;
+				background: var(--fill-3);
+			}
+		}
+	}
+	@keyframes kdPulse {
+		0%,
+		100% {
+			opacity: 1;
+		}
+		50% {
+			opacity: 0.45;
+		}
+	}
+
+	/* ---------- minimap: the rows' rail (minimap.rs, stencil_kit::rail), painted over its
+   track: the viewport as a window with edges, the change bands, the current hunk's stripe
+   and the find hits */
+	.gb-surface {
+		.kd-mini {
+			width: 12px;
+			flex: none;
+			margin: 4px 3px 4px 2px;
+			border-radius: 4px;
+			background: light-dark(var(--fill-2), var(--fill-1));
+			-stencil-rail-thumb: light-dark(rgb(24 26 44 / 6%), rgb(255 255 255 / 6%));
+			-stencil-rail-edge: light-dark(rgb(24 26 44 / 16%), rgb(255 255 255 / 16%));
+			transition:
+				-stencil-rail-thumb 0.2s var(--ease),
+				-stencil-rail-edge 0.2s var(--ease);
+			/* the window deepens under the pointer at once and eases back */
+			&:hover,
+			&.drag {
+				-stencil-rail-thumb: light-dark(rgb(24 26 44 / 10%), rgb(255 255 255 / 10%));
+				-stencil-rail-edge: light-dark(rgb(24 26 44 / 28%), rgb(255 255 255 / 28%));
+				transition: none;
+			}
+			&.at-mark {
+				cursor: pointer;
+			}
+		}
+		.kd-body.nomini .kd-mini {
+			display: none;
+		}
+	}
+
+	/* ---------- history list (the row stride is --kd-hrow: diff/history.rs ROW_H) */
+	.gb-surface {
+		.kd-hist {
+			display: none;
+			width: 270px;
+			flex: none;
+			flex-direction: column;
+			min-height: 0;
+			box-shadow: inset -1px 0 0 var(--l1);
+			background: var(--bg-2);
+		}
+		.kd-body.hist .kd-hist {
+			display: flex;
+			animation: kdHist 0.35s var(--out);
+		}
+	}
+	@keyframes kdHist {
+		from {
+			opacity: 0;
+			transform: translateX(-8px);
+		}
+	}
+	.gb-surface {
+		.kd-hist-h {
+			height: 26px;
+			flex: none;
+			display: flex;
+			align-items: center;
+			padding: 0 12px;
+			font: 500 11px/1 var(--sans);
+			letter-spacing: 0.01em;
+			color: var(--t3);
+			box-shadow:
+				inset 0 -1px 0 var(--l1),
+				inset -1px 0 0 var(--l1);
+		}
+		.kd-hscr {
+			position: relative;
+			flex: 1;
+			min-height: 0;
+			overflow-y: auto;
+			overflow-x: hidden;
+		}
+		.kd-hlist {
+			position: relative;
+			width: 100%;
+			padding: 4px 0;
+		}
+		.kd-hs {
+			height: var(--kd-hrow);
+			padding: 2px 6px;
+		}
+		.kd-hr {
+			width: 100%;
+			height: 44px;
+			display: flex;
+			align-items: center;
+			gap: 9px;
+			padding: 0 8px;
+			border-radius: 8px;
+			text-align: left;
+			/* a row: the tint lands on the pointer's frame and eases off, a press tints deeper (its
+		   slot is the image layer) and lets go slowly; the chosen commit is the neutral
+		   current-row plate on a layer of its own (so it changes on
+		   the frame), the ring is the keyboard's */
+			position: relative;
+			z-index: 0;
+			background-image: linear-gradient(transparent, transparent);
+			transition:
+				background-color 0.15s var(--ease),
+				background-image 0.3s var(--out);
+			&:hover {
+				background-color: var(--fill-2);
+				transition:
+					background-color 0s,
+					background-image 0.3s var(--out);
+			}
+			&:active {
+				background-image: linear-gradient(var(--l1), var(--l1));
+				transition:
+					background-color 0s,
+					background-image 0s;
+			}
+			&.on::before {
+				content: '';
+				position: absolute;
+				inset: 0;
+				z-index: -1;
+				border-radius: inherit;
+				background-color: var(--row-cur);
+			}
+		}
+		.kd-hr-av {
+			flex: none;
+			display: flex;
+		}
+		.kd-hr-t {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+			gap: 2px;
+			.s {
+				font-size: 13px;
+				color: var(--t1);
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+		}
+		.kd-hr.on .kd-hr-t .s {
+			font-weight: 500;
+		}
+		.kd-hr-t .m {
+			font-size: 11px;
+			color: var(--t3);
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			.dot {
+				margin: 0 5px;
+				color: var(--t4);
+			}
+		}
+		.kd-hr-sha {
+			flex: none;
+			font: 11px var(--sans);
+			color: var(--t3);
+			align-self: flex-start;
+			margin-top: 8px;
+		}
+		.kd-hr {
+			&.on .kd-hr-sha {
+				color: var(--accent-ink);
+			}
+			&.sk {
+				height: 44px;
+				margin: 2px 6px;
+				width: auto;
+				animation: kdPulse 1.4s var(--ease) infinite;
+				.av {
+					width: 16px;
+					height: 16px;
+					border-radius: 50%;
+					background: var(--fill-3);
+					flex: none;
+				}
+				.l {
+					flex: 1;
+					display: flex;
+					flex-direction: column;
+					gap: 6px;
+				}
+				.l span {
+					height: 8px;
+					border-radius: 4px;
+					background: var(--fill-3);
+				}
+				.l span:last-child {
+					width: 40%;
+					background: var(--fill-2);
+				}
+			}
+		}
+	}
+
+	/* ---------- picked-lines bar */
+	.gb-surface {
+		.kd-foot {
+			position: absolute;
+			left: 0;
+			right: 0;
+			bottom: 14px;
+			z-index: 8;
+			display: flex;
+			justify-content: center;
+			pointer-events: none;
+		}
+		.kd-bar {
+			pointer-events: auto;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			height: 38px;
+			padding: 0 5px 0 12px;
+			border-radius: 11px;
+			white-space: nowrap;
+			background: var(--pop-fill);
+			backdrop-filter: var(--pop-filter);
+			box-shadow: var(--pop-shadow);
+			animation: kdBar 0.38s var(--out);
+			&.again {
+				animation: none;
+			}
+		}
+	}
+	@keyframes kdBar {
+		from {
+			opacity: 0;
+			transform: translateY(12px) scale(0.98);
+		}
+	}
+	.gb-surface {
+		.kd-bar-n {
+			font-size: 12px;
+			color: var(--t3);
+			b {
+				font: 600 12px var(--sans);
+				font-variant-numeric: tabular-nums;
+				color: var(--t1);
+				margin-right: 2px;
+			}
+		}
+		.kd-bar-acts {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+		}
+		.kd-bar {
+			.btn.sm {
+				height: 26px;
+				padding: 0 9px;
+				gap: 5px;
+				border-radius: var(--ctl-r);
+				font-size: 12px;
+				.ico {
+					width: 12px;
+					height: 12px;
+				}
+			}
+			.icon-btn {
+				width: 26px;
+				height: 26px;
+				border-radius: 7px;
+				.ico {
+					width: 13px;
+					height: 13px;
+				}
+			}
+		}
+		/* Whitespace and wrap: compact glyph toggles, the find bar's (bare at rest, an accent plate and
+	   glyph when on); the change kind (media / binary / LFS) */
+		.kd-chip {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			min-width: 24px;
+			height: 24px;
+			padding: 0 5px;
+			border-radius: var(--ctl-r-sm);
+			font: 700 9px/1 var(--sans);
+			color: var(--t3);
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+			transition:
+				background-color 0.15s var(--ease),
+				color 0.15s var(--ease),
+				transform 0.3s var(--out);
+			&:hover {
+				color: var(--t1);
+				background-color: var(--fill-2);
+				transition:
+					background-color 0s,
+					color 0s,
+					transform 0.3s var(--out);
+			}
+			&:active {
+				transform: scale(0.97);
+				transition: transform 0.1s var(--out);
+			}
+			&.on {
+				color: var(--accent-ink);
+				background-color: var(--accent-tint-strong);
+				&:hover {
+					background-color: var(--accent-tint-strong);
+				}
+			}
+			/* "+": whitespace also ignores formatting */
+			b {
+				align-self: flex-start;
+				margin-top: 4px;
+			}
+		}
+		/* the toggles sit closer to each other than to the track before them */
+		.kd-chip + .kd-chip {
+			margin-left: -2px;
+		}
+		.kd-kind {
+			font: 550 11px/1 var(--sans);
+			letter-spacing: 0.02em;
+			color: var(--t2);
+		}
+		/* Media: old / new previews and cards */
+		.kd-media {
+			position: absolute;
+			top: 10px;
+			left: 10px;
+			right: 10px;
+			bottom: 10px;
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 10px;
+			animation: kdCard 0.4s var(--out);
+		}
+		.kd-mcol {
+			display: flex;
+			flex-direction: column;
+			min-width: 0;
+			min-height: 0;
+			border-radius: 10px;
+			background: var(--bg-4);
+			box-shadow:
+				inset 0 0 0 1px var(--l2),
+				0 1px 2px rgb(0 0 0/4%);
+		}
+	}
+	[data-theme='dark'] .gb-surface .kd-mcol,
+	[data-theme='dark'] .gb-surface .kd-media.swipe {
+		box-shadow:
+			inset 0 0 0 1px var(--l2),
+			inset 0 1px 0 rgb(255 255 255/5%);
+	}
+	.gb-surface {
+		.kd-mlab {
+			display: flex;
+			align-items: center;
+			gap: 7px;
+			height: 30px;
+			padding: 0 10px;
+			flex: none;
+			font-size: 12px;
+			font-weight: 550;
+			color: var(--t2);
+			box-shadow: inset 0 -1px 0 var(--l1);
+			.pm {
+				font: 600 12px/1 var(--sans);
+				font-variant-numeric: tabular-nums;
+			}
+			.lb {
+				flex: 1;
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+		}
+		.kd-mtools {
+			display: flex;
+			align-items: center;
+			margin-right: -7px;
+			font-weight: 400;
+			.ed-zoom {
+				height: 22px;
+				min-width: 54px;
+				font-size: 11px;
+			}
+			.icon-btn {
+				width: 22px;
+				height: 22px;
+				border-radius: 6px;
+			}
+		}
+		.kd-mcol {
+			&.o .pm {
+				color: var(--bad-ink);
+			}
+			&.n .pm {
+				color: var(--ok-ink);
+			}
+		}
+		.kd-mbox {
+			flex: 1;
+			min-height: 0;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			margin: 8px;
+			border-radius: 8px;
+			&.img {
+				position: relative;
+				align-items: stretch;
+				overflow: hidden;
+				background: var(--bg-1);
+				box-shadow: inset 0 0 0 1px var(--l1);
+				.ed-img-stage:focus-visible {
+					border-radius: 8px;
+				}
+			}
+			&.none {
+				opacity: 0.75;
+			}
+		}
+		/* a picture changed on both sides, one over the other under the
+	   before/after slider (diff/media.rs): the labels and facts keep their
+	   halves, the pictures share the stage and the new one shows right of
+	   the divider */
+		.kd-media > .kd-swipe {
+			display: none;
+		}
+		.kd-media.swipe {
+			grid-template-rows: auto minmax(0, 1fr) auto;
+			gap: 0;
+			border-radius: 10px;
+			background: var(--bg-4);
+			box-shadow:
+				inset 0 0 0 1px var(--l2),
+				0 1px 2px rgb(0 0 0/4%);
+			> .kd-mcol {
+				display: contents;
+			}
+			.kd-mlab {
+				grid-row: 1;
+				min-width: 0;
+			}
+			.kd-mbox {
+				grid-row: 2;
+				grid-column: 1 / -1;
+			}
+			.kd-mmeta {
+				grid-row: 3;
+			}
+			.kd-mcol.o .kd-mlab,
+			.kd-mcol.o .kd-mmeta {
+				grid-column: 1;
+			}
+			.kd-mcol.n .kd-mlab,
+			.kd-mcol.n .kd-mmeta {
+				grid-column: 2;
+			}
+			.kd-mcol.n .kd-mlab {
+				box-shadow:
+					inset 0 -1px 0 var(--l1),
+					inset 1px 0 0 var(--l1);
+			}
+			.kd-mcol.n .kd-mbox {
+				clip-path: inset(0 0 0 calc(var(--kd-cut, 0.5) * 100%));
+			}
+			> .kd-swipe {
+				display: block;
+				position: relative;
+				grid-row: 2;
+				grid-column: 1 / -1;
+				margin: 8px;
+				pointer-events: none;
+			}
+		}
+		/* the divider: a light line down the stage with a clear glass knob */
+		.kd-swipe-h {
+			position: absolute;
+			top: 0;
+			bottom: 0;
+			left: calc(var(--kd-cut, 0.5) * 100%);
+			width: 24px;
+			margin-left: -12px;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			pointer-events: auto;
+			cursor: ew-resize;
+			outline: none;
+			&::before {
+				content: '';
+				position: absolute;
+				top: 0;
+				bottom: 0;
+				left: 11px;
+				width: 2px;
+				color-scheme: dark;
+				background: var(--glass-t1);
+				box-shadow:
+					0 0 0 0.5px rgb(0 0 0 / 20%),
+					0 0 6px rgb(0 0 0 / 30%);
+			}
+			.kd-swipe-k {
+				position: relative;
+				display: grid;
+				place-items: center;
+				width: 28px;
+				height: 28px;
+				border-radius: 50%;
+				corner-shape: round;
+				zoom: var(--tn-zoom, 1);
+				/* a control over the picture: clear glass, its glyph bold and bright */
+				color: #fff;
+				color-scheme: dark;
+				background: rgb(0 0 0 / 35%);
+				backdrop-filter: glass(clear);
+				box-shadow: var(--pop-shadow);
+				transition:
+					background 0.15s var(--ease),
+					scale 0.5s spring(500ms, 0.15);
+				.ico {
+					width: 14px;
+					height: 14px;
+				}
+			}
+			&:hover .kd-swipe-k {
+				background: rgb(0 0 0 / 45%);
+				transition-duration: 0s, 0.5s;
+			}
+			&.held .kd-swipe-k {
+				scale: 1.1;
+			}
+			&:focus-visible .kd-swipe-k {
+				box-shadow:
+					var(--pop-shadow),
+					0 0 0 2px var(--accent-ring);
+			}
+		}
+		.kd-mcard {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			gap: 6px;
+			max-width: 260px;
+			padding: 16px;
+			text-align: center;
+			.t {
+				font-size: 13px;
+				font-weight: 550;
+				color: var(--t1);
+			}
+			.s {
+				font-size: 12px;
+				line-height: 1.5;
+				color: var(--t3);
+			}
+			&.warn .kd-card-ic {
+				color: var(--warn-ink);
+				background: var(--warn-tint);
+				box-shadow: 0 0 0 6px var(--warn-border);
+			}
+			&.lfs .kd-card-ic {
+				color: var(--accent-ink);
+				background: var(--accent-tint);
+				box-shadow: 0 0 0 6px var(--accent-border);
+			}
+			.btn {
+				margin-top: 6px;
+			}
+		}
+		.kd-mmeta {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 6px;
+			min-height: 14px;
+			padding: 0 10px 9px;
+			font-size: 11px;
+			color: var(--t3);
+			.sep {
+				color: var(--t4);
+			}
+		}
+		.kd-px {
+			display: none;
+			margin-left: auto;
+			color: var(--t2);
+			font-variant-numeric: tabular-nums;
+			white-space: pre;
+			user-select: text;
+			&.on {
+				display: inline;
+			}
+		}
+	}
+
+	/* ---------- a review's comments (diff/comments.rs): a comment button over a
+   line's sign on hover, the lines being commented on lit, comments as a card
+   across rows under their lines (.nt: .top its header, .end its last row),
+   and the composer floating over the rows' foot */
+	.gb-surface {
+		.kd-r.cm {
+			&,
+			.kd-h {
+				background: var(--accent-tint);
+			}
+			&::before {
+				content: '';
+				position: absolute;
+				left: 0;
+				top: 0;
+				bottom: 0;
+				width: 3px;
+				z-index: 1;
+				background: var(--accent);
+			}
+			.kd-g {
+				color: var(--accent-ink);
+			}
+		}
+		.kd-r.nt {
+			user-select: text;
+			.kd-nl {
+				display: block;
+				flex: none;
+				width: calc(var(--kd-gw, 44px) * 2 + 20px * var(--tn-zoom, 1));
+			}
+			.kd-nc {
+				flex: 1;
+				min-width: 0;
+				display: flex;
+				align-items: center;
+				margin-right: calc(14px * var(--tn-zoom, 1));
+				padding: 0 calc(12px * var(--tn-zoom, 1));
+				background: var(--bg-4);
+				/* one card over its rows: each draws its sides of the hairline */
+				box-shadow:
+					inset 1px 0 0 var(--l2),
+					inset -1px 0 0 var(--l2);
+			}
+			&.top .kd-nc {
+				border-radius: calc(8px * var(--tn-zoom, 1)) calc(8px * var(--tn-zoom, 1)) 0 0;
+				box-shadow:
+					inset 1px 0 0 var(--l2),
+					inset -1px 0 0 var(--l2),
+					inset 0 1px 0 var(--l2);
+			}
+			&.end .kd-nc {
+				border-radius: 0 0 calc(8px * var(--tn-zoom, 1)) calc(8px * var(--tn-zoom, 1));
+				box-shadow:
+					inset 1px 0 0 var(--l2),
+					inset -1px 0 0 var(--l2),
+					inset 0 -1px 0 var(--l2);
+			}
+			&.top.end .kd-nc {
+				border-radius: calc(8px * var(--tn-zoom, 1));
+				box-shadow: inset 0 0 0 1px var(--l2);
+			}
+		}
+		.kd-view.split .kd-r.nt .kd-nl {
+			width: calc(var(--kd-gw, 44px) + 20px * var(--tn-zoom, 1));
+		}
+		.kd-nt {
+			display: block;
+			min-width: 0;
+			white-space: pre;
+			overflow: hidden;
+			color: var(--t1);
+		}
+		.kd-nh {
+			display: flex;
+			align-items: center;
+			gap: calc(7px * var(--tn-zoom, 1));
+			flex: 1;
+			min-width: 0;
+			font: 500 calc(12px * var(--tn-zoom, 1)) / 1 var(--sans);
+			color: var(--t2);
+			user-select: none;
+		}
+		.kd-ni {
+			width: calc(12px * var(--tn-zoom, 1));
+			height: calc(12px * var(--tn-zoom, 1));
 			flex: none;
 			color: var(--accent-ink);
 		}
-	}
-	.kd-cl {
-		font-weight: 500;
-		color: var(--t1);
-		font-variant-numeric: tabular-nums;
-	}
-	.kd-cf {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-family: var(--sans);
-		font-size: 11px;
-		color: var(--t3);
-	}
-	.kd-cr {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		.grow {
-			flex: 1;
+		.kd-nw {
+			color: var(--t1);
+			font-variant-numeric: tabular-nums;
 		}
-		.btn.sm {
-			height: 26px;
-			padding: 0 10px;
-			border-radius: var(--ctl-r);
+		.kd-nd {
+			color: var(--t4);
+			font-weight: 400;
+		}
+		.kd-no {
+			padding: calc(2px * var(--tn-zoom, 1)) calc(5px * var(--tn-zoom, 1));
+			border-radius: calc(4px * var(--tn-zoom, 1));
+			font-size: calc(11px * var(--tn-zoom, 1));
+			color: var(--warn-ink);
+			background: var(--warn-tint);
+		}
+		.kd-nb {
+			--kd-nb-size: calc(var(--kd-rh, 20px) - 4px * var(--tn-zoom, 1));
+			flex: none;
+			width: var(--kd-nb-size);
+			height: var(--kd-nb-size);
+			margin-left: auto;
+			border-radius: calc(5px * var(--tn-zoom, 1));
+			color: var(--t3);
+			> .ico {
+				width: calc(12px * var(--tn-zoom, 1));
+				height: calc(12px * var(--tn-zoom, 1));
+			}
+			&:hover {
+				color: var(--t1);
+			}
+		}
+	}
+
+	/* the composer, in place of the picked-lines bar */
+	.gb-surface .kd-cmt {
+		zoom: var(--tn-zoom, 1);
+	}
+	.gb-surface {
+		.kd-cmt {
+			position: absolute;
+			left: 0;
+			right: 0;
+			bottom: 14px;
+			z-index: 9;
+			display: flex;
+			justify-content: center;
+			padding: 0 16px;
+			pointer-events: none;
+		}
+		.kd-cbox {
+			pointer-events: auto;
+			width: min(560px, 100%);
+			display: flex;
+			flex-direction: column;
+			gap: 8px;
+			padding: 10px;
+			border-radius: 12px;
+			background: var(--pop-fill);
+			backdrop-filter: var(--pop-filter);
+			box-shadow: var(--pop-shadow);
+			animation: kdBar 0.38s var(--out);
+			.fld.fld-area {
+				width: 100%;
+			}
+		}
+		.kd-ch {
+			display: flex;
+			align-items: center;
+			gap: 7px;
+			padding: 0 2px;
 			font-size: 12px;
+			.ico {
+				width: 13px;
+				height: 13px;
+				flex: none;
+				color: var(--accent-ink);
+			}
+		}
+		.kd-cl {
+			font-weight: 500;
+			color: var(--t1);
+			font-variant-numeric: tabular-nums;
+		}
+		.kd-cf {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font-family: var(--sans);
+			font-size: 11px;
+			color: var(--t3);
+		}
+		.kd-cr {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			.grow {
+				flex: 1;
+			}
+			.btn.sm {
+				height: 26px;
+				padding: 0 10px;
+				border-radius: var(--ctl-r);
+				font-size: 12px;
+			}
+		}
+		.kd-ck {
+			padding-left: 2px;
+			font-size: 11px;
+			color: var(--t4);
 		}
 	}
-	.kd-ck {
-		padding-left: 2px;
-		font-size: 11px;
-		color: var(--t4);
+
+	/* ---------- rendered Markdown (diff/rendered/): both sides drawn as documents in place of
+   the rows (.kd.rd), in the rows' status tints. Unified, GitHub's rendered prose diff: one
+   reading column holding both versions, removed words, lines and blocks struck where they stood
+   and added ones tinted, a bar in the gutter beside each changed top-level block; side by side a
+   row per top-level block with the missing side hatched like a split row's, an edited block's
+   two versions tinted with their changed words or lines a tier stronger. --kd-mdz follows the
+   diff text size. */
+	.gb-surface {
+		.kd-rd {
+			display: none;
+		}
+		.kd.rd {
+			.kd-scroll,
+			.kd-mini,
+			.kp-hpin {
+				display: none;
+			}
+			.kd-view:not(.st) > .kd-rd {
+				display: block;
+				flex: 1;
+				min-height: 0;
+				overflow-y: auto;
+				overflow-x: hidden;
+				scrollbar-width: thin;
+				outline: none;
+				user-select: text;
+				font: 14px/1.6 var(--sans);
+				letter-spacing: -0.003em;
+				color: var(--t1);
+			}
+		}
+		.kd-rd-col {
+			zoom: var(--kd-mdz, 1);
+			max-width: 832px;
+			margin: 0 auto;
+			padding: 24px 40px 160px;
+			> .md > :first-child {
+				margin-top: 0;
+			}
+		}
+		.kd-rd-grid {
+			zoom: var(--kd-mdz, 1);
+			display: flex;
+			flex-direction: column;
+			padding-bottom: 160px;
+		}
+		.kd-rd-row {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			> .md {
+				min-width: 0;
+				padding: 6px 28px;
+				> :first-child {
+					margin-top: 0;
+				}
+				> :last-child {
+					margin-bottom: 0;
+				}
+			}
+			> .kd-rd-o {
+				box-shadow: inset -1px 0 0 var(--l1);
+			}
+			> .kd-rd-none {
+				background: repeating-linear-gradient(
+					135deg,
+					var(--l2) 0px,
+					var(--l2) 1px,
+					transparent 1px,
+					transparent 7px
+				);
+			}
+			&:first-child > .md {
+				padding-top: 24px;
+			}
+		}
+		/* a marked block's tint reaches a little past its text at the sides, as a row's does past its
+	   line; never up or down, where an edited block's old and new version meet */
+		.kd-rd {
+			/* cards (code, tables) are tinted as they stand, edge to edge; a list item's bullet stays
+		   put, its contents wearing the tint */
+			:is(.rd-ins, .rd-del):not(li),
+			li:is(.rd-ins, .rd-del) > * {
+				border-radius: 4px;
+				padding-inline: 6px;
+				margin-inline: -6px;
+			}
+			:is(.code, .tbl):is(.rd-ins, .rd-del) {
+				padding-inline: 0;
+				margin-inline: 0;
+			}
+			.rd-ins:not(li) {
+				background: var(--ok-tint);
+			}
+			.rd-del:not(li) {
+				background: var(--bad-tint);
+			}
+			/* a number sits on the item's first line: that line holds still too */
+			ol > li:is(.rd-ins, .rd-del) > * {
+				padding-inline-start: 0;
+				margin-inline-start: 0;
+			}
+			li.rd-ins > * {
+				background: var(--ok-tint);
+			}
+			li.rd-del > * {
+				background: var(--bad-tint);
+			}
+			.rd-w,
+			.rd-x {
+				border-radius: 3px;
+			}
+		}
+		/* a table row's cells may wear a column's ground: they take the mark themselves */
+		.kd-rd-grid {
+			.rd-ins :is(.rd-w, .rd-l, .rd-l > td) {
+				background: var(--ok-tint-strong);
+			}
+			.rd-del :is(.rd-w, .rd-l, .rd-l > td) {
+				background: var(--bad-tint-strong);
+			}
+		}
+		.kd-rd-col {
+			/* every line, row or word marked here was added, every struck one removed: lines and rows
+		   in the rows' tint, words a tier stronger, as the rows mark theirs */
+			:is(.rd-l, .rd-l > td) {
+				background: var(--ok-tint);
+			}
+			.rd-w {
+				background: var(--ok-tint-strong);
+			}
+			:is(span.rd-x, tr.rd-x > td) {
+				background: var(--bad-tint);
+			}
+			del.rd-x {
+				background: var(--bad-tint-strong);
+			}
+			/* struck on the text itself (a decoration stops at a nested block); a code card's head
+		   (its language, Copy) stays as it is */
+			.rd-x,
+			tr.rd-x > td,
+			li.rd-del > *,
+			:is(p, h1, h2, h3, h4).rd-del,
+			.rd-del :is(p, h1, h2, h3, h4, td, th, pre, .li-t) {
+				text-decoration: line-through;
+				text-decoration-color: var(--bad-ink);
+			}
+			/* the bar: straight, in the gutter beside the block, whatever its tint reaches; a card
+		   (code, table) clips what strays outside it, so its box (.rd-bar) wears it */
+			> .md > :is(.rd-ins, .rd-del, .rd-mod):not(.code, .tbl),
+			> .md > .rd-bar {
+				position: relative;
+				&::before {
+					content: '';
+					position: absolute;
+					top: 0;
+					bottom: 0;
+					left: calc(var(--rd-reach, 0px) - 20px);
+					width: 3px;
+					background: var(--rd-bar);
+				}
+			}
+			> .md > :is(.rd-ins, .rd-del):not(.code, .tbl) {
+				--rd-reach: 6px;
+			}
+			> .md > :is(.rd-ins, .rd-bar-ins) {
+				--rd-bar: var(--ok);
+			}
+			> .md > :is(.rd-del, .rd-bar-del) {
+				--rd-bar: var(--bad);
+			}
+			> .md > :is(.rd-mod, .rd-bar-mod) {
+				--rd-bar: var(--warn);
+			}
+		}
 	}
-}
 }

@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 use stencil_math::Vec2;
 use stencil_ui::{InputEvent, Key, Modifiers, NodeId};
-use tern_surface::{Chat, Output, tray};
+use tern_surface::{Chat, Output, tray, view::MenuItem};
 
 use crate::support::Pane;
 
@@ -233,6 +233,44 @@ fn focus_moves_into_the_row_on_a_new_focus_never_on_the_first() {
 	bump(&mut p, 4);
 	assert_eq!(p.app.ui.focused(), Some(s));
 	assert!(p.view.tray_focused(&p.app.ui));
+}
+
+fn set_tray(p: &mut Pane, enabled: bool) {
+	let mut env = p.screen.surface_env();
+	env.no_tray = !enabled;
+	p.screen.set_surface_env(env);
+	p.sync();
+}
+
+#[test]
+fn turning_the_tray_off_returns_the_keyboard_without_a_program_frame() {
+	let mut p = four();
+	let editor = p.app.ui.focused();
+	bump(&mut p, 1);
+	assert!(p.view.tray_focused(&p.app.ui));
+	set_tray(&mut p, false);
+	assert_eq!(p.app.ui.focused(), editor);
+	assert!(!p.view.enter_tray(&mut p.app.ui));
+	// Another viewer may still have the tray on and ask for focus.
+	bump(&mut p, 2);
+	assert_eq!(p.app.ui.focused(), editor);
+	let tray = p.el("tray").expect("retained tray");
+	assert_eq!(p.app.ui.rect(tray).raw().h, 0.0);
+	set_tray(&mut p, true);
+	assert!(p.app.ui.rect(tray).raw().h > 0.0);
+	assert_eq!(p.app.ui.focused(), editor);
+	assert!(p.view.enter_tray(&mut p.app.ui));
+}
+
+#[test]
+fn turning_the_tray_off_also_removes_its_dots_from_the_status_row() {
+	let mut p = quiet("idle");
+	assert_eq!(dots(&p), ["done"]);
+	set_tray(&mut p, false);
+	assert!(dots(&p).is_empty());
+	assert!(!p.app.ui.has_class(p.el("act").unwrap(), "sf-tray-dotted"));
+	set_tray(&mut p, true);
+	assert_eq!(dots(&p), ["done"]);
 }
 
 #[test]
@@ -1066,8 +1104,8 @@ fn moving_onto_a_card_without_a_look_closes_the_open_one() {
 }
 
 /// Holds (a secondary press on) `el` and returns the menu it opened: the
-/// node it is for and its rows' actions.
-fn hold(p: &mut Pane, el: NodeId) -> Option<(String, Vec<String>)> {
+/// node it is for and its rows.
+fn hold_items(p: &mut Pane, el: NodeId) -> Option<(String, Vec<MenuItem>)> {
 	let r = p.app.ui.rect(el).raw();
 	p.app.ui.handle_input(InputEvent::PointerDown {
 		x:       r.center().x,
@@ -1079,21 +1117,54 @@ fn hold(p: &mut Pane, el: NodeId) -> Option<(String, Vec<String>)> {
 	});
 	p.sync();
 	p.view.take().into_iter().find_map(|o| match o {
-		Output::Menu { node, items, .. } => Some((node, items.into_iter().map(|i| i.act).collect())),
+		Output::Menu { node, items, .. } => Some((node, items)),
 		_ => None,
 	})
 }
 
+fn hold(p: &mut Pane, el: NodeId) -> Option<(String, Vec<String>)> {
+	let (node, items) = hold_items(p, el)?;
+	Some((node, menu_acts(items)))
+}
+
+fn menu_acts(items: Vec<MenuItem>) -> Vec<String> {
+	items
+		.into_iter()
+		.flat_map(|item| {
+			if item.actions.is_empty() {
+				vec![item.act]
+			} else {
+				item.actions.into_iter().map(|action| action.act).collect()
+			}
+		})
+		.collect()
+}
+
+/// The held action of a toolbar's first button (Stop's Kill).
+fn held_act(items: &[MenuItem]) -> String {
+	items[0].actions[0]
+		.hold
+		.as_ref()
+		.expect("Stop holds Kill")
+		.act
+		.clone()
+}
+
 #[test]
 fn a_read_only_tray_opens_live_and_finished_chats_without_offering_control() {
-	let mut p =
-		pane_with(json!({"role": "omp.tray", "readonly": true}), &[("a", "running"), ("b", "done")]);
+	let mut p = pane_with(json!({"role": "omp.tray", "readonly": true, "batch": true}), &[
+		("a", "running"),
+		("b", "done"),
+	]);
+	p.frame(json!([["set", "a", {"switchModel": true}]]));
+	p.sync();
 	for id in ["a", "b"] {
 		no_look(&mut p, id);
 		let el = p.el(id).expect("agent");
-		let (_, acts) = hold(&mut p, el).expect("agent menu");
-		assert_eq!(acts, [format!("tray.open={id}")]);
-		assert_eq!(click(&mut p, id), [act("tray.open", id)]);
+		assert!(hold(&mut p, el).is_none(), "nothing to control, and a click opens it");
+		p.click_with(el, Modifiers { primary: true, ..Modifiers::default() });
+		p.sync();
+		assert_eq!(events(&mut p), [act("tray.open", id)]);
 	}
 	let tape = p.app.ui.query_all(".sf-tray-tape").expect("selector")[0];
 	assert_eq!(p.app.ui.rect(tape).raw().w, 0.0);
@@ -1103,21 +1174,163 @@ fn a_read_only_tray_opens_live_and_finished_chats_without_offering_control() {
 }
 
 #[test]
-fn a_cards_menu_opens_stops_kills_and_dismisses() {
+fn a_live_agents_menu_is_stop_that_holds_kill() {
 	let mut p = pane(&[("a", "running"), ("b", "done"), ("done", "done")]);
 	no_look(&mut p, "b");
 	let a = p.el("a").expect("card a");
-	let (node, acts) = hold(&mut p, a).expect("a live card's menu");
+	let (node, items) = hold_items(&mut p, a).expect("a live card's menu");
 	assert_eq!(node, "tray", "the tray's actions");
-	assert_eq!(acts, ["tray.open=a", "agent.steer=a", "tray.stop=a", "tray.kill=a"]);
-	let b = p.el("b").expect("card b");
-	let (_, acts) = hold(&mut p, b).expect("a settled card's menu, look or not");
-	assert_eq!(acts, ["tray.open=b", "tray.kill=b", "tray.dismiss=b"]);
-	let done = p.el("done").expect("the done card");
-	assert!(hold(&mut p, done).is_none(), "the done card's look lists its agents");
+	assert_eq!(items.len(), 1, "one row of icons, nothing labeled");
+	assert_eq!(menu_acts(items.clone()), ["tray.stop=a"]);
+	assert!(items[0].actions[0].danger);
+	// A held Stop kills at once: the hold was the confirmation.
+	p.view.menu_chosen("tray", None, &held_act(&items));
+	p.sync();
+	assert_eq!(events(&mut p), [act("tray.kill", "a")]);
+	assert!(kill_guard(&p).is_none());
 	p.view.menu_chosen("tray", None, "tray.stop=a");
 	p.sync();
 	assert_eq!(events(&mut p), [act("tray.stop", "a")]);
+	let b = p.el("b").expect("card b");
+	let (_, acts) = hold(&mut p, b).expect("a settled card's menu, look or not");
+	assert_eq!(acts, ["tray.kill=b", "tray.dismiss=b"]);
+	let done = p.el("done").expect("the done card");
+	assert!(hold(&mut p, done).is_none(), "the done card's look lists its agents");
+}
+
+#[test]
+fn single_card_model_menu_passes_the_ref_even_without_batch_capability() {
+	let mut p = four();
+	p.frame(json!([["set", "c", {"switchModel": true}]]));
+	p.sync();
+	let c = p.el("c").unwrap();
+	let (_, acts) = hold(&mut p, c).expect("agent menu");
+	assert_eq!(acts, ["tray.stop=c", "tray.model=c"]);
+	p.view.menu_chosen("tray", None, "tray.model=c");
+	p.sync();
+	assert_eq!(events(&mut p), [act("tray.model", "c")]);
+}
+
+fn batch_tray(cards: &[(&str, &str)]) -> Pane {
+	let mut p = Pane::new();
+	p.chat = Chat::Console;
+	p.app.ui.set_viewport(1600.0, 900.0, 1.0);
+	let mut p = mount(p, json!({"role": "omp.tray", "batch": true}), cards);
+	wide_tray(&mut p);
+	p
+}
+
+fn wide_tray(p: &mut Pane) {
+	let tray = p.el("tray").unwrap();
+	p.app.ui.set_style(tray, "width:1400px;max-width:none");
+	p.sync();
+}
+
+fn modified_click(p: &mut Pane, id: &str, mods: Modifiers) {
+	p.click_with(p.el(id).unwrap(), mods);
+	p.sync();
+	assert!(events(p).is_empty(), "selection must not peek or open a card");
+}
+
+#[track_caller]
+fn grouped(p: &Pane, cards: &[&str]) {
+	let actual: Vec<_> = p
+		.app
+		.ui
+		.query_all(".sf-tray-card.grouped[aria-selected='true']")
+		.expect("selector");
+	let expected: Vec<_> = cards.iter().map(|id| p.el(id).unwrap()).collect();
+	assert_eq!(actual, expected);
+}
+
+#[test]
+fn batch_selection_toggles_and_keeps_a_stable_agent_only_range() {
+	let mut p = batch_tray(&[
+		("a", "running"),
+		("job", "running"),
+		("done", "done"),
+		("b", "running"),
+		("c", "running"),
+		("d", "running"),
+	]);
+	p.frame(json!([["set", "job", {"item": "job"}]]));
+	p.sync();
+	let command = Modifiers { primary: true, ..Modifiers::default() };
+	let control = Modifiers { secondary: true, ..Modifiers::default() };
+	let shift = Modifiers { shift: true, ..Modifiers::default() };
+
+	modified_click(&mut p, "a", command);
+	grouped(&p, &["a"]);
+	modified_click(&mut p, "d", shift);
+	grouped(&p, &["a", "b", "c", "d"]);
+	modified_click(&mut p, "b", shift);
+	grouped(&p, &["a", "b"]);
+	modified_click(&mut p, "c", control);
+	grouped(&p, &["a", "b", "c"]);
+	modified_click(&mut p, "c", command);
+	grouped(&p, &["a", "b"]);
+
+	let d = p.el("d").unwrap();
+	let (_, acts) = hold(&mut p, d).expect("single card menu");
+	assert_eq!(acts, ["tray.stop=d"]);
+	grouped(&p, &[]);
+
+	assert_eq!(click(&mut p, "a"), [act("tray.peek", "a")]);
+	peek(&mut p, "a");
+	wide_tray(&mut p);
+	modified_click(&mut p, "c", shift);
+	grouped(&p, &["a", "b", "c"]);
+	assert!(key(&mut p, Key::Escape).is_empty());
+	grouped(&p, &[]);
+	assert_eq!(key(&mut p, Key::Escape), [act("tray.peek", "")]);
+	modified_click(&mut p, "c", command);
+	assert_eq!(click(&mut p, "b"), [act("tray.peek", "b")]);
+	grouped(&p, &[]);
+}
+
+#[test]
+fn batch_toolbar_acts_on_the_same_live_selection_and_holds_kill() {
+	let mut p = batch_tray(&[("a", "running"), ("b", "queued"), ("c", "done")]);
+	p.frame(json!([
+		["set", "a", {"switchModel": true}],
+		["set", "b", {"switchModel": true}],
+		["set", "c", {"switchModel": true}],
+	]));
+	p.sync();
+	modified_click(&mut p, "a", Modifiers { primary: true, ..Modifiers::default() });
+	modified_click(&mut p, "c", Modifiers { shift: true, ..Modifiers::default() });
+	grouped(&p, &["a", "b"]);
+	let b = p.el("b").unwrap();
+	let (_, items) = hold_items(&mut p, b).expect("menu for the live selection");
+	assert_eq!(items.len(), 1);
+	assert_eq!(
+		items[0]
+			.actions
+			.iter()
+			.map(|a| (a.act.as_str(), a.icon.as_deref()))
+			.collect::<Vec<_>>(),
+		[
+			(r#"tray.batch.stop=["a","b"]"#, Some("stop")),
+			(r#"tray.batch.model=["a","b"]"#, Some("asterisk")),
+		],
+	);
+	p.view.menu_chosen("tray", None, &held_act(&items));
+	p.sync();
+	assert_eq!(events(&mut p), [act("tray.batch.kill", r#"["a","b"]"#)]);
+	assert!(kill_guard(&p).is_none(), "a held Stop needs no second press");
+	// A newly running agent cannot join a range already picked. Losing
+	// model support hides the action, rather than silently targeting a subset.
+	p.frame(json!([
+		["set", "c", {"status": "running"}],
+		["set", "b", {"switchModel": false}],
+	]));
+	p.sync();
+	p.view.menu_chosen("tray", None, &items[0].actions[0].act);
+	p.sync();
+	assert_eq!(events(&mut p), [act("tray.batch.stop", r#"["a","b"]"#)]);
+	grouped(&p, &["a", "b"]);
+	let (_, acts) = hold(&mut p, b).unwrap();
+	assert!(!acts.iter().any(|a| a.starts_with("tray.batch.model=")));
 }
 
 /// An agent card `id` named `name` as omp sends one with progress: its
@@ -1794,7 +2007,7 @@ fn a_failed_cards_button_retries_it_and_its_menu_kills_or_dismisses() {
 	);
 	let y = p.el("y").expect("card y");
 	let (_, acts) = hold(&mut p, y).expect("its menu");
-	assert_eq!(acts, ["tray.open=y", "tray.kill=y", "tray.dismiss=y"]);
+	assert_eq!(acts, ["tray.kill=y", "tray.dismiss=y"]);
 }
 
 #[test]

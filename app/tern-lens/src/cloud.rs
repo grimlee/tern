@@ -898,9 +898,8 @@ fn block(lines: &[&str]) -> Vec<Node> {
 /// `kubectl get -o json`: the JSON tree; a `List` also as a
 /// name/kind/namespace/status table.
 fn k8s_json(lines: &[OutputLine], _status: Option<i32>, _ctx: &Ctx) -> Option<Node> {
-	let text = joined(lines);
-	let doc: Value = serde_json::from_str(&text).ok()?;
-	let tree = parse::json_tree(&text)?;
+	let doc: Value = serde_json::from_str(&joined(lines)).ok()?;
+	let tree = parse::json_tree_from_docs(std::slice::from_ref(&doc))?;
 	let Some(items) = doc.get("items").and_then(Value::as_array) else {
 		return Some(tree);
 	};
@@ -2211,9 +2210,8 @@ fn list(v: &Value) -> Option<&Vec<Value>> {
 /// `aws`/`gcloud`/`az` JSON: the tree; a list of objects as a table of its
 /// first six scalar fields with the tree collapsed below.
 fn cloud_json(lines: &[OutputLine], _status: Option<i32>, _ctx: &Ctx) -> Option<Node> {
-	let text = joined(lines);
-	let doc: Value = serde_json::from_str(&text).ok()?;
-	let tree = parse::json_tree(&text)?;
+	let doc: Value = serde_json::from_str(&joined(lines)).ok()?;
+	let tree = parse::json_tree_from_docs(std::slice::from_ref(&doc))?;
 	let Some((label, items)) = object_list(&doc) else {
 		return Some(tree);
 	};

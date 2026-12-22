@@ -95,6 +95,7 @@ file_types! {
 	AsciiDoc: Text, "AsciiDoc Document", text, ["adoc", "asciidoc"], [mime::TEXT_ASCIIDOC], [];
 	MediaWiki: Text, "MediaWiki Document", text, ["mediawiki", "wiki"], ["text/x-wiki"], [];
 	Tex: Text, "TeX Document", text, ["tex"], ["application/x-tex"], [];
+	Typst: Text, "Typst Document", text, ["typ"], [], [];
 	Man: Text, "Manual Page", text, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "1p", "3p", "3pm", "man", "mdoc"], ["application/x-troff-man", "text/troff"], [];
 
 	Gzip: Archive, "Compressed Archive", binary, ["gz", "gzip"], [mime::APPLICATION_GZIP], [];
@@ -121,7 +122,7 @@ file_types! {
 	Tmux: Config, "tmux Configuration", text, ["tmux"], [], [];
 	Xslt: Code, "XSL Stylesheet", text, ["xsl", "xslt"], ["application/xslt+xml"], [];
 	C: Code, "C Source", text, ["c", "h"], ["text/x-c"], [];
-	Cpp: Code, "C++ Source", text, ["cpp", "cc", "cxx", "hpp", "hh", "hxx", "c++", "ino"], ["text/x-c++"], [];
+	Cpp: Code, "C++ Source", text, ["cpp", "cc", "cxx", "hpp", "hh", "hxx", "c++", "ino", "cppm", "ixx", "mxx", "ccm", "cxxm"], ["text/x-c++"], [];
 	ObjectiveC: Code, "Objective-C Source", text, ["m"], ["text/x-objc"], [];
 	ObjectiveCpp: Code, "Objective-C++ Source", text, ["mm"], ["text/x-objc++"], [];
 	Swift: Code, "Swift Source", text, ["swift"], ["text/x-swift"], [];

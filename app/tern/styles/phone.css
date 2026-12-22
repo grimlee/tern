@@ -24,1360 +24,1359 @@
 
 @scope (html.tn-phone) {
 	:scope {
-	/* ---------- the top bar */
-	#tn-ph-top {
-		position: absolute;
-		z-index: 30;
-		top: 0;
-		left: 0;
-		right: 0;
-		height: var(--ph-top);
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		padding: var(--tn-top, 0px) 4px 0 6px;
-		/* the pane's own surface (never darker than it), with iOS's
-		   scroll-edge effect: a soft band under the bar fades in as content
-		   scrolls under it (the scroller names --ph-edge below) */
-		background: var(--bg-3);
-		&::after {
-			content: '';
+		/* ---------- the top bar */
+		#tn-ph-top {
 			position: absolute;
+			z-index: 30;
+			top: 0;
 			left: 0;
 			right: 0;
-			top: 100%;
-			height: 16px;
-			pointer-events: none;
-			background: linear-gradient(light-dark(rgb(0 0 0/6%), rgb(0 0 0/35%)), transparent);
-			opacity: 0;
-			animation: phEdge linear both;
-			animation-timeline: --ph-edge;
-			animation-range: 0px 24px;
-		}
-	}
-	#tn-ph-win {
-		timeline-scope: --ph-edge;
-	}
-	/* the menu button wears the active tab's Deck icon (the glyph while
-	   there is no tab) */
-	.ph-menu {
-		flex: none;
-		width: 44px;
-		height: 44px;
-		margin-right: 0;
-		border-radius: 999px;
-		color: var(--t1);
-		background: var(--fill-2);
-		transition: transform 0.3s var(--out);
-		.ico {
-			width: 18px;
-			height: 18px;
-		}
-		/* a grid, not a line: no strut lifts the deck off center */
-		.ph-dk {
-			display: grid;
-			place-items: center;
-		}
-		.tn-dk {
-			--dk: 26px;
-		}
-		&[hidden] {
-			display: none;
-		}
-		&.decked {
-			background: none;
-			> .ico {
-				display: none;
+			height: var(--ph-top);
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			padding: var(--tn-top, 0px) 4px 0 6px;
+			/* the pane's own surface (never darker than it), with iOS's
+		   scroll-edge effect: a soft band under the bar fades in as content
+		   scrolls under it (the scroller names --ph-edge below) */
+			background: var(--bg-3);
+			&::after {
+				content: '';
+				position: absolute;
+				left: 0;
+				right: 0;
+				top: 100%;
+				height: 16px;
+				pointer-events: none;
+				background: linear-gradient(light-dark(rgb(0 0 0/6%), rgb(0 0 0/35%)), transparent);
+				opacity: 0;
+				animation: phEdge linear both;
+				animation-timeline: --ph-edge;
+				animation-range: 0px 24px;
 			}
 		}
-		&:active {
-			transform: scale(0.94);
-			transition: none;
+		#tn-ph-win {
+			timeline-scope: --ph-edge;
 		}
-	}
-	/* New (hold: Carly) and the bell (hold: Attention) */
-	:is(.ph-add, .tn-ib-badge) {
-		-stencil-hold: var(--tp-hold);
-	}
-	/* Back, in the menu button's place in a child page (phone_nav.rs): the
+		/* the menu button wears the active tab's Deck icon (the glyph while
+	   there is no tab) */
+		.ph-menu {
+			flex: none;
+			width: 44px;
+			height: 44px;
+			margin-right: 0;
+			border-radius: 999px;
+			color: var(--t1);
+			background: var(--fill-2);
+			transition: transform 0.3s var(--out);
+			.ico {
+				width: 18px;
+				height: 18px;
+			}
+			/* a grid, not a line: no strut lifts the deck off center */
+			.ph-dk {
+				display: grid;
+				place-items: center;
+			}
+			.tn-dk {
+				--dk: 26px;
+			}
+			&[hidden] {
+				display: none;
+			}
+			&.decked {
+				background: none;
+				> .ico {
+					display: none;
+				}
+			}
+			&:active {
+				transform: scale(0.94);
+				transition: none;
+			}
+		}
+		/* New (hold: Carly) and the bell (hold: Attention) */
+		:is(.ph-add, .tn-ib-badge) {
+			-stencil-hold: var(--tp-hold);
+		}
+		/* Back, in the menu button's place in a child page (phone_nav.rs): the
 	   level above, named; a hold lists every level and the drawer */
-	/* at most under a third of the bar, so the title keeps its room. The
+		/* at most under a third of the bar, so the title keeps its room. The
 	   one phone Back (the sheet's, Files' and Settings' match it): accent
 	   ink, regular weight; a name that doesn't fit wraps onto a second line
 	   the button clips, leaving the glyph alone */
-	.ph-back {
-		-stencil-hold: var(--tp-hold);
-		flex: none;
-		display: inline-flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0 1px;
-		max-width: 30%;
-		height: 44px;
-		overflow: hidden;
-		margin-right: 2px;
-		padding: 0 12px 0 4px;
-		border-radius: var(--ctl-r-touch);
-		font: 400 var(--tp-title)/var(--tp-title-lh) var(--sans);
-		letter-spacing: -0.02em;
-		color: var(--accent-ink);
-		transition:
-			background 0.3s var(--ease),
-			transform 0.3s var(--out);
-		/* each part the bar's height, so the glyph stays centered alone */
-		.ico {
+		.ph-back {
+			-stencil-hold: var(--tp-hold);
 			flex: none;
-			width: 22px;
-			height: 100%;
-		}
-		&:active {
-			background: var(--fill-2);
-			transform: scale(0.97);
-			transition: none;
-		}
-		&[hidden] {
-			display: none;
-		}
-	}
-	.ph-to {
-		height: 100%;
-		align-content: center;
-		white-space: nowrap;
-	}
-	/* the Deck and Back trade places by rising into it (snappy) */
-	:is(.ph-menu, .ph-back).ph-in {
-		animation: phNavIn 0.7s spring(500ms, 0.15) backwards;
-	}
-	#tn-ph-pop {
-		display: flex;
-		position: fixed;
-		/* under the pane, over the window card's fill */
-		z-index: -1;
-		top: calc(50% - 18px);
-		left: 12px;
-		max-width: 50%;
-		height: 36px;
-		align-items: center;
-		gap: 1px;
-		padding: 0 14px 0 6px;
-		border-radius: 999px;
-		font: 500 15px/20px var(--sans);
-		color: var(--t2);
-		background: var(--fill-2);
-		opacity: 0;
-		pointer-events: none;
-		transition:
-			color 0.2s var(--ease),
-			background 0.2s var(--ease);
-		.ico {
-			flex: none;
-			width: 20px;
-			height: 20px;
-		}
-		&.ready {
+			display: inline-flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 0 1px;
+			max-width: 30%;
+			height: 44px;
+			overflow: hidden;
+			margin-right: 2px;
+			padding: 0 12px 0 4px;
+			border-radius: var(--ctl-r-touch);
+			font: 400 var(--tp-title)/var(--tp-title-lh) var(--sans);
+			letter-spacing: -0.02em;
 			color: var(--accent-ink);
-			background: var(--accent-tint);
+			transition:
+				background 0.3s var(--ease),
+				transform 0.3s var(--out);
+			/* each part the bar's height, so the glyph stays centered alone */
+			.ico {
+				flex: none;
+				width: 22px;
+				height: 100%;
+			}
+			&:active {
+				background: var(--fill-2);
+				transform: scale(0.97);
+				transition: none;
+			}
+			&[hidden] {
+				display: none;
+			}
 		}
-	}
-	.ph-pop-l {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	/* the title and where the pane is, two lines that stay (a press opens
+		.ph-to {
+			height: 100%;
+			align-content: center;
+			white-space: nowrap;
+		}
+		/* the Deck and Back trade places by rising into it (snappy) */
+		:is(.ph-menu, .ph-back).ph-in {
+			animation: phNavIn 0.7s spring(500ms, 0.15) backwards;
+		}
+		#tn-ph-pop {
+			display: flex;
+			position: fixed;
+			/* under the pane, over the window card's fill */
+			z-index: -1;
+			top: calc(50% - 18px);
+			left: 12px;
+			max-width: 50%;
+			height: 36px;
+			align-items: center;
+			gap: 1px;
+			padding: 0 14px 0 6px;
+			border-radius: 999px;
+			font: 500 15px/20px var(--sans);
+			color: var(--t2);
+			background: var(--fill-2);
+			opacity: 0;
+			pointer-events: none;
+			transition:
+				color 0.2s var(--ease),
+				background 0.2s var(--ease);
+			.ico {
+				flex: none;
+				width: 20px;
+				height: 20px;
+			}
+			&.ready {
+				color: var(--accent-ink);
+				background: var(--accent-tint);
+			}
+		}
+		.ph-pop-l {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		/* the title and where the pane is, two lines that stay (a press opens
 	   the switcher) */
-	/* the title takes the room the bar has left (before the place line and
+		/* the title takes the room the bar has left (before the place line and
 	   the pane count): at least ~12 characters beside Back and the bell, ⋯
 	   and + on a 390pt screen */
-	.ph-head {
-		-stencil-hold: var(--tp-hold-wide);
-		flex: 1 1 auto;
-		min-width: 120px;
-		min-height: 44px;
-		display: flex;
-		flex-direction: column;
-		justify-content: center;
-		align-items: flex-start;
-		gap: 1px;
-		padding: 3px 8px;
-		border-radius: 12px;
-		text-align: left;
-	}
-	.ph-count {
-		flex: none;
-		height: 18px;
-		padding: 0 6px;
-		border-radius: 6px;
-		font: 500 var(--tp-meta)/18px var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--t3);
-		&[hidden] {
-			display: none;
+		.ph-head {
+			-stencil-hold: var(--tp-hold-wide);
+			flex: 1 1 auto;
+			min-width: 120px;
+			min-height: 44px;
+			display: flex;
+			flex-direction: column;
+			justify-content: center;
+			align-items: flex-start;
+			gap: 1px;
+			padding: 3px 8px;
+			border-radius: 12px;
+			text-align: left;
 		}
-	}
-	/* the pane count and chevron follow the title; short of room they wrap
-	   onto a line out of sight, never laid over it */
-	.ph-t {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0 4px;
-		max-width: 100%;
-		height: var(--tp-title-lh);
-		overflow: hidden;
-		font: 550 var(--tp-title)/var(--tp-title-lh) var(--sans);
-		letter-spacing: -0.02em;
-		color: var(--t1);
-		> .ico {
+		.ph-count {
 			flex: none;
-			width: 11px;
-			height: 11px;
+			height: 18px;
+			padding: 0 6px;
+			border-radius: 6px;
+			font: 500 var(--tp-meta)/18px var(--sans);
+			font-variant-numeric: tabular-nums;
 			color: var(--t3);
+			&[hidden] {
+				display: none;
+			}
 		}
-	}
-	.ph-nm {
-		flex: 0 1 auto;
-		min-width: 0;
-		max-width: 100%;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.ph-sub {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		max-width: 100%;
-		min-width: 0;
-		overflow: hidden;
-		font: var(--tp-meta)/16px var(--sans);
-		color: var(--t3);
-		white-space: nowrap;
-	}
-	.ph-place {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		.dim {
-			color: var(--t4);
+		/* the pane count and chevron follow the title; short of room they wrap
+	   onto a line out of sight, never laid over it */
+		.ph-t {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 0 4px;
+			max-width: 100%;
+			height: var(--tp-title-lh);
+			overflow: hidden;
+			font: 550 var(--tp-title)/var(--tp-title-lh) var(--sans);
+			letter-spacing: -0.02em;
+			color: var(--t1);
+			> .ico {
+				flex: none;
+				width: 11px;
+				height: 11px;
+				color: var(--t3);
+			}
 		}
-		.leaf {
+		.ph-nm {
+			flex: 0 1 auto;
+			min-width: 0;
+			max-width: 100%;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		.ph-sub {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			max-width: 100%;
+			min-width: 0;
+			overflow: hidden;
+			font: var(--tp-meta)/16px var(--sans);
+			color: var(--t3);
+			white-space: nowrap;
+		}
+		.ph-place {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			.dim {
+				color: var(--t4);
+			}
+			.leaf {
+				color: var(--t2);
+			}
+			&[hidden] {
+				display: none;
+			}
+		}
+		.ph-run {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			min-width: 0;
 			color: var(--t2);
+			&[hidden] {
+				display: none;
+			}
 		}
-		&[hidden] {
-			display: none;
+		.ph-say {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
 		}
-	}
-	.ph-run {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		min-width: 0;
-		color: var(--t2);
-		&[hidden] {
-			display: none;
+		.ph-sp {
+			flex: 1;
 		}
-	}
-	.ph-say {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.ph-sp {
-		flex: 1;
-	}
-	.ph-page-tools {
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 2px;
-		&:empty {
-			display: none;
+		.ph-page-tools {
+			flex: none;
+			display: flex;
+			align-items: center;
+			gap: 2px;
+			&:empty {
+				display: none;
+			}
 		}
-	}
-	.ph-tools {
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 0;
-	}
-	.ph-tools .icon-btn {
-		width: 44px;
-		height: 44px;
-		border-radius: var(--ctl-r-touch);
-		color: var(--t2);
-		.ico {
-			width: 19px;
-			height: 19px;
+		.ph-tools {
+			flex: none;
+			display: flex;
+			align-items: center;
+			gap: 0;
 		}
-		&:active {
-			background: var(--fill-2);
+		.ph-tools .icon-btn {
+			width: 44px;
+			height: 44px;
+			border-radius: var(--ctl-r-touch);
+			color: var(--t2);
+			.ico {
+				width: 19px;
+				height: 19px;
+			}
+			&:active {
+				background: var(--fill-2);
+			}
 		}
-	}
-	.ph-tools .tn-ib-pip {
-		top: 4px;
-		right: 3px;
-	}
+		.ph-tools .tn-ib-pip {
+			top: 4px;
+			right: 3px;
+		}
 
-	/* ---------- the window and the drawer: the drawer lies under the
+		/* ---------- the window and the drawer: the drawer lies under the
 	   window's card, which slides off it, shrinking and rounding as it goes
 	   (X's navigation; phone.rs SHRINK, ROUND). The card anchors the panel,
 	   top bar and scrim so they move with it. Pressing the scrim slides it
 	   back. */
-	#tn-ph-win {
-		display: block;
-		position: fixed;
-		z-index: 10;
-		inset: 0;
-		overflow: hidden;
-		background: var(--bg-3);
-		transform-origin: 0 50%;
-		/* Transform-only transition keeps the window card on the compositor
+		#tn-ph-win {
+			display: block;
+			position: fixed;
+			z-index: 10;
+			inset: 0;
+			overflow: hidden;
+			background: var(--bg-3);
+			transform-origin: 0 50%;
+			/* Transform-only transition keeps the window card on the compositor
 		   value-slot fast path while opening/closing the drawer instead of
 		   re-recording its fragment and re-rasterizing its blur shadow every
 		   frame (which stalled mobile GPUs like Adreno 618 to ~10–15 fps). */
-		will-change: transform;
-		transition: transform 0.42s var(--out);
-	}
-	#tn-ph-scrim {
-		position: absolute;
-		z-index: 35;
-		inset: 0;
-		background: var(--modal-dim);
-		opacity: 0;
-		pointer-events: none;
-		touch-action: none;
-		transition: opacity 0.3s var(--ease);
-	}
-	#tn-ph-edge {
-		display: block;
-		position: fixed;
-		z-index: 35;
-		left: 0;
-		top: var(--ph-top);
-		bottom: 0;
-		/* wide enough for a thumb's swipe in from the edge to land on, short
+			will-change: transform;
+			transition: transform 0.42s var(--out);
+		}
+		#tn-ph-scrim {
+			position: absolute;
+			z-index: 35;
+			inset: 0;
+			background: var(--modal-dim);
+			opacity: 0;
+			pointer-events: none;
+			touch-action: none;
+			transition: opacity 0.3s var(--ease);
+		}
+		#tn-ph-edge {
+			display: block;
+			position: fixed;
+			z-index: 35;
+			left: 0;
+			top: var(--ph-top);
+			bottom: 0;
+			/* wide enough for a thumb's swipe in from the edge to land on, short
 		   of a chat composer's text (its 8px margin and 16px padding) */
-		width: 20px;
-		touch-action: none;
-		/* while a chat's composer stands open over the keyboard it runs to the edge, + at its
+			width: 20px;
+			touch-action: none;
+			/* while a chat's composer stands open over the keyboard it runs to the edge, + at its
 		   start: a finger there is the composer's (phone.rs `edge_yields`) */
-		&.ph-composing {
-			display: none;
-		}
-	}
-	#tn-drawer {
-		display: flex;
-		position: fixed;
-		z-index: 5;
-		top: 0;
-		bottom: 0;
-		left: 0;
-		width: var(--ph-dw);
-		flex-direction: column;
-		overflow: hidden;
-		background: var(--bg-2);
-		/* its rows' words: Callout (16/21), a step under the body's 17, as
-		   a list this narrow sets them so a tab's title has the room */
-		--dw-text: 16px;
-		--dw-text-lh: 21px;
-		/* a third of the way in, it follows the window out (phone.rs DEPTH) */
-		transform: translateX(calc(var(--ph-dw) * -0.3));
-		padding-top: var(--tn-top, 0px);
-		touch-action: pan-y;
-		outline: none;
-		will-change: transform;
-		transition: transform 0.42s var(--out);
-		/* out of sight and out of reach once the window covered it again
-		   (phone.rs); it keeps its box, so opening slides it from there */
-		&[hidden] {
-			visibility: hidden;
-		}
-	}
-	#tn-drawer.tn-dw {
-		transform: none;
-	}
-	#tn-ph-edge.tn-dw {
-		display: none;
-	}
-	#tn-ph-scrim.tn-dw {
-		opacity: 1;
-		pointer-events: auto;
-	}
-	#tn-ph-win.tn-dw {
-		transform: translateX(var(--ph-dw)) scale(0.9);
-		border-radius: 36px;
-		box-shadow:
-			0 0 0 0.5px var(--pop-edge),
-			-18px 0 48px -10px rgba(0, 0, 0, 0.55);
-	}
-	/* a finger moves them (inline, phone.rs): no easing behind it */
-	:is(#tn-drawer, #tn-ph-scrim, #tn-ph-win).ph-drag {
-		transition: none;
-	}
-
-	/* no session chrome over the welcome (no host yet): no top bar, no
-	   drawer edge; the welcome takes the whole window */
-	#tn-ph-win.ph-hello {
-		#tn-ph-top {
-			display: none;
-		}
-		#panel {
-			top: var(--tn-top, 0px);
-		}
-	}
-	#tn-ph-edge.ph-hello {
-		display: none;
-	}
-
-	/* ---------- the drawer (Home): one header line (the host card, which
-	   opens Hosts; the search, which takes the line over as a field; the
-	   cards toggle); then the tabs that need you, the sessions and their
-	   tabs, and the destinations */
-	.dw-me {
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 2px;
-		min-height: 56px;
-		padding: 6px 6px 6px 6px;
-		box-shadow: inset 0 -1px 0 var(--l1);
-		&.searching {
-			padding: 6px 8px;
-			> :is(.dw-card, .dw-retry-at, .dw-search, .dw-look) {
+			&.ph-composing {
 				display: none;
 			}
 		}
-	}
-	.dw-card {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-height: 44px;
-		padding: 4px 6px 4px 6px;
-		border-radius: 14px;
-		text-align: left;
-	}
-	.dw-av {
-		flex: none;
-		width: 34px;
-		height: 34px;
-		border-radius: 999px;
-		display: grid;
-		place-items: center;
-		font: 550 15px/1 var(--sans);
-		color: #fff;
-		box-shadow:
-			inset 0 0 0 1px rgba(255, 255, 255, 0.16),
-			0 4px 12px -4px rgba(0, 0, 0, 0.35);
-		&.has-img {
-			color: transparent;
-		}
-	}
-	.dw-id {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 1px;
-	}
-	/* the host's name, its chevron saying the card opens Hosts */
-	.dw-hn {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		min-width: 0;
-		> .ico {
-			flex: none;
-			width: 11px;
-			height: 11px;
-			color: var(--t3);
-		}
-	}
-	.dw-host {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font: 550 16px/20px var(--sans);
-		letter-spacing: -0.018em;
-		color: var(--t1);
-	}
-	.dw-handle {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		min-width: 0;
-		max-width: 100%;
-		font: 12px/16px var(--sans);
-		color: var(--t3);
-		&:empty {
-			display: none;
-		}
-	}
-	.dw-user {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.dw-link {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		flex: none;
-		&::before {
-			content: '';
-			width: 7px;
-			height: 7px;
-			border-radius: 999px;
-			background: var(--t4);
-		}
-		&[data-tone='ok']::before {
-			background: var(--ok);
-		}
-		&[data-tone='wait']::before {
-			background: var(--warn-mark, var(--warn));
-		}
-		&[data-tone='bad'] {
-			color: var(--bad-ink);
-			&::before {
-				background: var(--bad);
+		#tn-drawer {
+			display: flex;
+			position: fixed;
+			z-index: 5;
+			top: 0;
+			bottom: 0;
+			left: 0;
+			width: var(--ph-dw);
+			flex-direction: column;
+			overflow: hidden;
+			background: var(--bg-2);
+			/* its rows' words: Callout (16/21), a step under the body's 17, as
+		   a list this narrow sets them so a tab's title has the room */
+			--dw-text: 16px;
+			--dw-text-lh: 21px;
+			/* a third of the way in, it follows the window out (phone.rs DEPTH) */
+			transform: translateX(calc(var(--ph-dw) * -0.3));
+			padding-top: var(--tn-top, 0px);
+			touch-action: pan-y;
+			outline: none;
+			will-change: transform;
+			transition: transform 0.42s var(--out);
+			/* out of sight and out of reach once the window covered it again
+		   (phone.rs); it keeps its box, so opening slides it from there */
+			&[hidden] {
+				visibility: hidden;
 			}
 		}
-	}
-	.dw-retry-at:empty {
-		display: none;
-	}
-	.dw-retry {
-		flex: none;
-		display: inline-flex;
-		align-items: center;
-		height: 44px;
-		padding: 0 12px;
-		font-size: 15px;
-		font-weight: 550;
-		color: var(--accent-ink);
-		-stencil-vibrancy: none;
-	}
-	/* the search (the palette's shape here) and the cards toggle */
-	.dw-search,
-	.dw-look {
-		flex: none;
-		width: 40px;
-		height: 44px;
-		border-radius: var(--ctl-r-touch);
-		color: var(--t2);
-		.ico {
-			width: 19px;
-			height: 19px;
+		#tn-drawer.tn-dw {
+			transform: none;
 		}
-	}
-	.dw-look.on {
-		color: var(--accent-ink);
-		background-color: var(--accent-tint);
-	}
-	/* the field the search turns the line into */
-	.dw-q {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		height: 44px;
-		padding: 0 4px 0 14px;
-		border-radius: var(--ctl-r-touch);
-		background: var(--bg-1);
-		box-shadow: inset 0 0 0 1px var(--accent-ring);
-		animation: phNavIn 0.4s spring(500ms, 0) backwards;
-		> .ico {
-			flex: none;
-			width: 17px;
-			height: 17px;
-			color: var(--t3);
-		}
-	}
-	.dw-qi {
-		flex: 1;
-		min-width: 0;
-		height: 40px;
-		border: 0;
-		outline: none;
-		font: 15px var(--sans);
-		color: var(--t1);
-		background: none;
-	}
-	.dw-qx {
-		flex: none;
-		height: 40px;
-		padding: 0 12px;
-		font-size: 15px;
-		color: var(--accent-ink);
-		-stencil-vibrancy: none;
-	}
-
-	/* the tabs that need you, the sessions and destinations: thumb-sized rows */
-	.dw-nav {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-		/* Keep the session heading in view when revealing its first tab. */
-		--dw-heading: 44px;
-		scroll-padding-top: var(--dw-heading);
-		/* the list runs under the home indicator, its end scrolling clear */
-		padding: 8px 0 calc(var(--tn-home) + 12px);
-		overflow-y: auto;
-		scrollbar-width: none;
-		&[hidden] {
+		#tn-ph-edge.tn-dw {
 			display: none;
 		}
-	}
-
-	/* every session on the host, the current one first: its head, then its
-	   tabs */
-	.dw-spaces {
-		display: flex;
-		flex-direction: column;
-	}
-	.dw-space {
-		display: flex;
-		flex-direction: column;
-		padding-bottom: 6px;
-		&.folded .dw-sn .dw-chev {
-			transform: rotate(-90deg);
+		#tn-ph-scrim.tn-dw {
+			opacity: 1;
+			pointer-events: auto;
 		}
-	}
-	.dw-sh {
-		display: flex;
-		align-items: center;
-		height: var(--dw-heading);
-		padding: 0 6px 0 0;
-	}
-	.dw-sn {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		height: 100%;
-		padding: 0 0 0 20px;
-		text-align: left;
-		font-size: 14px;
-		font-weight: 550;
-		color: var(--t3);
-		.lbl {
+		#tn-ph-win.tn-dw {
+			transform: translateX(var(--ph-dw)) scale(0.9);
+			border-radius: 36px;
+			box-shadow:
+				0 0 0 0.5px var(--pop-edge),
+				-18px 0 48px -10px rgba(0, 0, 0, 0.55);
+		}
+		/* a finger moves them (inline, phone.rs): no easing behind it */
+		:is(#tn-drawer, #tn-ph-scrim, #tn-ph-win).ph-drag {
+			transition: none;
+		}
+
+		/* no session chrome over the welcome (no host yet): no top bar, no
+	   drawer edge; the welcome takes the whole window */
+		#tn-ph-win.ph-hello {
+			#tn-ph-top {
+				display: none;
+			}
+			#panel {
+				top: var(--tn-top, 0px);
+			}
+		}
+		#tn-ph-edge.ph-hello {
+			display: none;
+		}
+
+		/* ---------- the drawer (Home): one header line (the host card, which
+	   opens Hosts; the search, which takes the line over as a field; the
+	   cards toggle); then the tabs that need you, the sessions and their
+	   tabs, and the destinations */
+		.dw-me {
+			flex: none;
+			display: flex;
+			align-items: center;
+			gap: 2px;
+			min-height: 56px;
+			padding: 6px 6px 6px 6px;
+			box-shadow: inset 0 -1px 0 var(--l1);
+			&.searching {
+				padding: 6px 8px;
+				> :is(.dw-card, .dw-retry-at, .dw-search, .dw-look) {
+					display: none;
+				}
+			}
+		}
+		.dw-card {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			min-height: 44px;
+			padding: 4px 6px 4px 6px;
+			border-radius: 14px;
+			text-align: left;
+		}
+		.dw-av {
+			flex: none;
+			width: 34px;
+			height: 34px;
+			border-radius: 999px;
+			display: grid;
+			place-items: center;
+			font: 550 15px/1 var(--sans);
+			color: #fff;
+			box-shadow:
+				inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+				0 4px 12px -4px rgba(0, 0, 0, 0.35);
+			&.has-img {
+				color: transparent;
+			}
+		}
+		.dw-id {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+			gap: 1px;
+		}
+		/* the host's name, its chevron saying the card opens Hosts */
+		.dw-hn {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			min-width: 0;
+			> .ico {
+				flex: none;
+				width: 11px;
+				height: 11px;
+				color: var(--t3);
+			}
+		}
+		.dw-host {
 			min-width: 0;
 			overflow: hidden;
 			text-overflow: ellipsis;
 			white-space: nowrap;
+			font: 550 16px/20px var(--sans);
+			letter-spacing: -0.018em;
+			color: var(--t1);
 		}
-		.meta {
-			font: 12px var(--sans);
-			color: var(--t4);
-			font-variant-numeric: tabular-nums;
+		.dw-handle {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			min-width: 0;
+			max-width: 100%;
+			font: 12px/16px var(--sans);
+			color: var(--t3);
+			&:empty {
+				display: none;
+			}
 		}
-		.dw-chev {
+		.dw-user {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		.dw-link {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			flex: none;
+			&::before {
+				content: '';
+				width: 7px;
+				height: 7px;
+				border-radius: 999px;
+				background: var(--t4);
+			}
+			&[data-tone='ok']::before {
+				background: var(--ok);
+			}
+			&[data-tone='wait']::before {
+				background: var(--warn-mark, var(--warn));
+			}
+			&[data-tone='bad'] {
+				color: var(--bad-ink);
+				&::before {
+					background: var(--bad);
+				}
+			}
+		}
+		.dw-retry-at:empty {
+			display: none;
+		}
+		.dw-retry {
+			flex: none;
+			display: inline-flex;
+			align-items: center;
+			height: 44px;
+			padding: 0 12px;
+			font-size: 15px;
+			font-weight: 550;
+			color: var(--accent-ink);
+			-stencil-vibrancy: none;
+		}
+		/* the search (the palette's shape here) and the cards toggle */
+		.dw-search,
+		.dw-look {
+			flex: none;
+			width: 40px;
+			height: 44px;
+			border-radius: var(--ctl-r-touch);
+			color: var(--t2);
+			.ico {
+				width: 19px;
+				height: 19px;
+			}
+		}
+		.dw-look.on {
+			color: var(--accent-ink);
+			background-color: var(--accent-tint);
+		}
+		/* the field the search turns the line into */
+		.dw-q {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			height: 44px;
+			padding: 0 4px 0 14px;
+			border-radius: var(--ctl-r-touch);
+			background: var(--bg-1);
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+			animation: phNavIn 0.4s spring(500ms, 0) backwards;
+			> .ico {
+				flex: none;
+				width: 17px;
+				height: 17px;
+				color: var(--t3);
+			}
+		}
+		.dw-qi {
+			flex: 1;
+			min-width: 0;
+			height: 40px;
+			border: 0;
+			outline: none;
+			font: 15px var(--sans);
+			color: var(--t1);
+			background: none;
+		}
+		.dw-qx {
+			flex: none;
+			height: 40px;
+			padding: 0 12px;
+			font-size: 15px;
+			color: var(--accent-ink);
+			-stencil-vibrancy: none;
+		}
+
+		/* the tabs that need you, the sessions and destinations: thumb-sized rows */
+		.dw-nav {
+			flex: 1;
+			min-height: 0;
+			display: flex;
+			flex-direction: column;
+			/* Keep the session heading in view when revealing its first tab. */
+			--dw-heading: 44px;
+			scroll-padding-top: var(--dw-heading);
+			/* the list runs under the home indicator, its end scrolling clear */
+			padding: 8px 0 calc(var(--tn-home) + 12px);
+			overflow-y: auto;
+			scrollbar-width: none;
+			&[hidden] {
+				display: none;
+			}
+		}
+
+		/* every session on the host, the current one first: its head, then its
+	   tabs */
+		.dw-spaces {
+			display: flex;
+			flex-direction: column;
+		}
+		.dw-space {
+			display: flex;
+			flex-direction: column;
+			padding-bottom: 6px;
+			&.folded .dw-sn .dw-chev {
+				transform: rotate(-90deg);
+			}
+		}
+		.dw-sh {
+			display: flex;
+			align-items: center;
+			height: var(--dw-heading);
+			padding: 0 6px 0 0;
+		}
+		.dw-sn {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			height: 100%;
+			padding: 0 0 0 20px;
+			text-align: left;
+			font-size: 14px;
+			font-weight: 550;
+			color: var(--t3);
+			.lbl {
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+			.meta {
+				font: 12px var(--sans);
+				color: var(--t4);
+				font-variant-numeric: tabular-nums;
+			}
+			.dw-chev {
+				display: inline-flex;
+				color: var(--t4);
+				transition: transform 0.3s spring(500ms, 0.15);
+				.ico {
+					width: 12px;
+					height: 12px;
+					stroke-width: 1.45;
+				}
+			}
+		}
+		.dw-lock {
 			display: inline-flex;
 			color: var(--t4);
-			transition: transform 0.3s spring(500ms, 0.15);
 			.ico {
 				width: 12px;
 				height: 12px;
-				stroke-width: 1.45;
 			}
 		}
-	}
-	.dw-lock {
-		display: inline-flex;
-		color: var(--t4);
-		.ico {
-			width: 12px;
-			height: 12px;
+		.dw-space.on .dw-sn {
+			color: var(--t1);
 		}
-	}
-	.dw-space.on .dw-sn {
-		color: var(--t1);
-	}
-	.dw-sadd,
-	.dw-smore {
-		flex: none;
-		width: 44px;
-		height: 44px;
-		border-radius: var(--ctl-r-touch);
-		color: var(--t3);
-		.ico {
-			width: 17px;
-			height: 17px;
+		.dw-sadd,
+		.dw-smore {
+			flex: none;
+			width: 44px;
+			height: 44px;
+			border-radius: var(--ctl-r-touch);
+			color: var(--t3);
+			.ico {
+				width: 17px;
+				height: 17px;
+			}
 		}
-	}
-	/* a tab's leading edge, its icon's box and the room to its words: the empty line and a split tab's
+		/* a tab's leading edge, its icon's box and the room to its words: the empty line and a split tab's
 	   panes start under the words */
-	.dw-tabs {
-		--dw-lead: 20px;
-		--dw-dk: 28px;
-		--dw-gap: 14px;
-		display: flex;
-		flex-direction: column;
-	}
-	/* the tabs that need you, leading the list over the sessions */
-	.dw-top {
-		padding-bottom: 6px;
-	}
-	.dw-none {
-		padding: 4px 20px 8px calc(var(--dw-lead) + var(--dw-dk) + var(--dw-gap));
-		font-size: 14px;
-		color: var(--t4);
-	}
-	/* a tab: its Deck icon (its panes' app icons, wearing their states),
+		.dw-tabs {
+			--dw-lead: 20px;
+			--dw-dk: 28px;
+			--dw-gap: 14px;
+			display: flex;
+			flex-direction: column;
+		}
+		/* the tabs that need you, leading the list over the sessions */
+		.dw-top {
+			padding-bottom: 6px;
+		}
+		.dw-none {
+			padding: 4px 20px 8px calc(var(--dw-lead) + var(--dw-dk) + var(--dw-gap));
+			font-size: 14px;
+			color: var(--t4);
+		}
+		/* a tab: its Deck icon (its panes' app icons, wearing their states),
 	   title, what it runs or where it is, its status chip; the active one
 	   lifted onto a card inset from the drawer's edges */
-	.dw-tab {
-		-stencil-hold: var(--tp-hold-wide);
-		position: relative;
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: var(--dw-gap);
-		width: 100%;
-		min-height: 56px;
-		padding: 6px 14px 6px var(--dw-lead);
-		text-align: left;
-		background-color: var(--bg-2);
-		.tn-dk {
-			--dk: var(--dw-dk);
-		}
-		&:focus-visible {
-			outline: none;
-			box-shadow: inset 0 0 0 2px var(--accent-ring);
-		}
-		/* a tab that needs you sits on the plain row: its tone is its icon's and chip's */
-		/* the card under the row's content, over its opaque ground */
-		&.on::before {
-			content: '';
-			position: absolute;
-			inset: 2px 8px;
-			z-index: -1;
-			border-radius: var(--ctl-r-touch);
-			background: var(--sel-bg);
-			box-shadow: var(--sel-shadow);
-		}
-		&.on .dw-tt {
-			font-weight: 550;
-		}
-	}
-	.dw-dk {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: var(--dw-dk);
-	}
-	.dw-tx {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-	.dw-tt {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-size: var(--dw-text);
-		line-height: var(--dw-text-lh);
-		font-weight: 400;
-		letter-spacing: -0.02em;
-		color: var(--t1);
-	}
-	.dw-sub {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font: var(--tp-meta)/var(--tp-meta-lh) var(--sans);
-		color: var(--t3);
-		&:empty {
-			display: none;
-		}
-		&.run {
-			color: var(--t2);
-		}
-	}
-	/* a tab's status (attention): what needs you in it; on a card, else that
-	   it runs (a row says how long instead, .dw-time) */
-	.dw-mark {
-		flex: none;
-		height: 22px;
-		padding: 0 8px;
-		border-radius: 999px;
-		font: 500 12px var(--sans);
-		align-content: center;
-		text-box: trim-both cap alphabetic;
-		white-space: nowrap;
-		--tc: var(--t3);
-		color: var(--tc);
-		background: rgb(from var(--tc) r g b / 10%);
-		box-shadow: inset 0 0 0 1px rgb(from var(--tc) r g b / 28%);
-	}
-	/* how long a running row's work has run (phone.rs clock): bare tabular
-	   figures in --live, the color of running, where a chip would sit */
-	.dw-time {
-		flex: none;
-		font: 500 13px var(--sans);
-		text-box: trim-both cap alphabetic;
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
-		color: var(--live-ink);
-	}
-	/* a status's color (--tc): on its chip, and on the row or card of a tab
-	   leading the list */
-	:is(.dw-mark, .dw-tab, .dw-pane, .dw-tcard) {
-		&[data-tone='bad'] {
-			--tc: var(--bad);
-		}
-		&[data-tone='warn'] {
-			--tc: var(--warn);
-		}
-		&[data-tone='pen'] {
-			--tc: var(--ink-pen);
-		}
-		&[data-tone='live'] {
-			--tc: var(--live);
-		}
-		&[data-tone='ok'] {
-			--tc: var(--ok);
-		}
-	}
-	/* a split tab's other panes, on a tree guide down from just past the
-	   tab's icon: a branch into each pane (├), ending at the last (└); a
-	   pane's own chip on it. The one with focus marked (a named tab lists
-	   them all) */
-	.dw-pane {
-		--dw-guide: calc(var(--dw-lead) + var(--dw-dk) + 6px);
-		position: relative;
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		width: 100%;
-		height: 40px;
-		padding: 0 14px 0 calc(var(--dw-lead) + var(--dw-dk) + var(--dw-gap) + 6px);
-		text-align: left;
-		/* opaque: its swipe's actions lie under it */
-		background-color: var(--bg-2);
-		&::before,
-		&::after {
-			content: '';
-			position: absolute;
-			left: var(--dw-guide);
-			background: var(--fill-4);
-		}
-		&::before {
-			top: 0;
-			bottom: 0;
-			width: 1px;
-		}
-		&.last::before {
-			bottom: 50%;
-		}
-		/* under a tab leading the list, tinted with it */
-		&.need {
-			background-color: color-mix(in srgb, var(--bg-2), var(--tc) 10%);
-		}
-		/* the branch, across to the tab's words */
-		&::after {
-			top: 50%;
-			width: calc(var(--dw-gap) - 6px);
-			height: 1px;
-		}
-		.dw-dk {
-			width: 18px;
-		}
-		.tn-dk {
-			--dk: 18px;
-		}
-		.dw-tt {
-			flex: 1;
-			font-size: 14px;
-			font-weight: 400;
-			color: var(--t2);
-		}
-		&.on .dw-tt {
-			color: var(--t1);
-			font-weight: 550;
-		}
-	}
-	/* the tabs as cards: two up, each its last picture with its chip over
-	   it, its icon, title and (split) pane count under it */
-	.dw-cards .dw-tabs {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 10px;
-		padding: 2px 12px 8px;
-		.dw-none {
-			grid-column: 1 / -1;
-			padding: 4px 8px 8px;
-		}
-	}
-	.dw-tcard {
-		-stencil-hold: var(--tp-hold-wide);
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-		overflow: hidden;
-		border-radius: 16px;
-		text-align: left;
-		background-color: var(--fill-2);
-		/* the ring, over the picture: the card's own inset shadow would lie
-		   under it */
-		&::after {
-			content: '';
-			position: absolute;
-			inset: 0;
-			border-radius: inherit;
-			pointer-events: none;
-			box-shadow: inset 0 0 0 1px var(--l1);
-		}
-		&.need {
-			background-color: rgb(from var(--tc) r g b / 10%);
-			&::after {
-				box-shadow: inset 0 0 0 1.5px rgb(from var(--tc) r g b / 55%);
-			}
-		}
-		&.on {
-			box-shadow: 0 0 0 3px var(--accent-border);
-			&::after {
-				box-shadow: inset 0 0 0 2px var(--accent);
-			}
-		}
-	}
-	.dw-shot {
-		position: relative;
-		display: grid;
-		place-items: center;
-		height: 96px;
-		background: var(--bg-3);
-		box-shadow: inset 0 -1px 0 var(--l1);
-		&:not(.blank) .dw-big {
-			display: none;
-		}
-		.dw-mark {
-			position: absolute;
-			top: 6px;
-			right: 6px;
-			height: 20px;
-			padding: 0 7px;
-			font-size: 11px;
-			/* its tint on the drawer's face, over the picture */
-			background: color-mix(in oklab, var(--tc) 10%, var(--bg-3));
-		}
-	}
-	.dw-big .tn-dk {
-		--dk: 40px;
-	}
-	/* a split tab's pane count, at the caption's end */
-	.dw-np {
-		flex: none;
-		font: 500 12px/16px var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--t3);
-	}
-	.dw-cap {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		min-height: 48px;
-		padding: 6px 10px;
-		.dw-dk {
-			width: 22px;
-		}
-		.tn-dk {
-			--dk: 22px;
-		}
-		.dw-tt {
-			font-size: 14px;
-		}
-		.dw-sub {
-			font-size: 11px;
-			line-height: 14px;
-		}
-	}
-	.dw-row {
-		position: relative;
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 16px;
-		min-height: 48px;
-		padding: 0 20px;
-		font-size: var(--dw-text);
-		line-height: var(--dw-text-lh);
-		font-weight: 400;
-		letter-spacing: -0.02em;
-		color: var(--t1);
-		text-align: left;
-		/* in a tab's icon box, so every row's text lines up */
-		> .ico {
+		.dw-tab {
+			-stencil-hold: var(--tp-hold-wide);
+			position: relative;
 			flex: none;
-			width: 28px;
-			height: 21px;
-			color: var(--t2);
+			display: flex;
+			align-items: center;
+			gap: var(--dw-gap);
+			width: 100%;
+			min-height: 56px;
+			padding: 6px 14px 6px var(--dw-lead);
+			text-align: left;
+			background-color: var(--bg-2);
+			.tn-dk {
+				--dk: var(--dw-dk);
+			}
+			&:focus-visible {
+				outline: none;
+				box-shadow: inset 0 0 0 2px var(--accent-ring);
+			}
+			/* a tab that needs you sits on the plain row: its tone is its icon's and chip's */
+			/* the card under the row's content, over its opaque ground */
+			&.on::before {
+				content: '';
+				position: absolute;
+				inset: 2px 8px;
+				z-index: -1;
+				border-radius: var(--ctl-r-touch);
+				background: var(--sel-bg);
+				box-shadow: var(--sel-shadow);
+			}
+			&.on .dw-tt {
+				font-weight: 550;
+			}
 		}
-		.lbl {
+		.dw-dk {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: var(--dw-dk);
+		}
+		.dw-tx {
 			flex: 1;
 			min-width: 0;
+			display: flex;
+			flex-direction: column;
+			gap: 2px;
+		}
+		.dw-tt {
 			overflow: hidden;
 			text-overflow: ellipsis;
 			white-space: nowrap;
+			font-size: var(--dw-text);
+			line-height: var(--dw-text-lh);
+			font-weight: 400;
+			letter-spacing: -0.02em;
+			color: var(--t1);
 		}
-		.dw-tx .lbl {
-			flex: none;
-		}
-		/* the Files row's place: cut in the middle, the folder kept */
-		&.dw-files .dw-sub {
-			-stencil-ellipsis-at: path;
-		}
-		.meta {
-			flex: none;
-			font: 13px var(--sans);
+		.dw-sub {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font: var(--tp-meta)/var(--tp-meta-lh) var(--sans);
 			color: var(--t3);
+			&:empty {
+				display: none;
+			}
+			&.run {
+				color: var(--t2);
+			}
+		}
+		/* a tab's status (attention): what needs you in it; on a card, else that
+	   it runs (a row says how long instead, .dw-time) */
+		.dw-mark {
+			flex: none;
+			height: 22px;
+			padding: 0 8px;
+			border-radius: 999px;
+			font: 500 12px var(--sans);
+			align-content: center;
+			text-box: trim-both cap alphabetic;
+			white-space: nowrap;
+			--tc: var(--t3);
+			color: var(--tc);
+			background: rgb(from var(--tc) r g b / 10%);
+			box-shadow: inset 0 0 0 1px rgb(from var(--tc) r g b / 28%);
+		}
+		/* how long a running row's work has run (phone.rs clock): bare tabular
+	   figures in --live, the color of running, where a chip would sit */
+		.dw-time {
+			flex: none;
+			font: 500 13px var(--sans);
+			text-box: trim-both cap alphabetic;
 			font-variant-numeric: tabular-nums;
+			white-space: nowrap;
+			color: var(--live-ink);
 		}
-		&:focus-visible {
-			outline: none;
-			box-shadow: inset 0 0 0 2px var(--accent-ring);
+		/* a status's color (--tc): on its chip, and on the row or card of a tab
+	   leading the list */
+		:is(.dw-mark, .dw-tab, .dw-pane, .dw-tcard) {
+			&[data-tone='bad'] {
+				--tc: var(--bad);
+			}
+			&[data-tone='warn'] {
+				--tc: var(--warn);
+			}
+			&[data-tone='pen'] {
+				--tc: var(--ink-pen);
+			}
+			&[data-tone='live'] {
+				--tc: var(--live);
+			}
+			&[data-tone='ok'] {
+				--tc: var(--ok);
+			}
 		}
-	}
-	.dw-files {
-		padding-top: 6px;
-		padding-bottom: 6px;
-	}
-	.dw-new {
-		color: var(--t2);
-		> .ico {
+		/* a split tab's other panes, on a tree guide down from just past the
+	   tab's icon: a branch into each pane (├), ending at the last (└); a
+	   pane's own chip on it. The one with focus marked (a named tab lists
+	   them all) */
+		.dw-pane {
+			--dw-guide: calc(var(--dw-lead) + var(--dw-dk) + 6px);
+			position: relative;
+			flex: none;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			width: 100%;
+			height: 40px;
+			padding: 0 14px 0 calc(var(--dw-lead) + var(--dw-dk) + var(--dw-gap) + 6px);
+			text-align: left;
+			/* opaque: its swipe's actions lie under it */
+			background-color: var(--bg-2);
+			&::before,
+			&::after {
+				content: '';
+				position: absolute;
+				left: var(--dw-guide);
+				background: var(--fill-4);
+			}
+			&::before {
+				top: 0;
+				bottom: 0;
+				width: 1px;
+			}
+			&.last::before {
+				bottom: 50%;
+			}
+			/* under a tab leading the list, tinted with it */
+			&.need {
+				background-color: color-mix(in srgb, var(--bg-2), var(--tc) 10%);
+			}
+			/* the branch, across to the tab's words */
+			&::after {
+				top: 50%;
+				width: calc(var(--dw-gap) - 6px);
+				height: 1px;
+			}
+			.dw-dk {
+				width: 18px;
+			}
+			.tn-dk {
+				--dk: 18px;
+			}
+			.dw-tt {
+				flex: 1;
+				font-size: 14px;
+				font-weight: 400;
+				color: var(--t2);
+			}
+			&.on .dw-tt {
+				color: var(--t1);
+				font-weight: 550;
+			}
+		}
+		/* the tabs as cards: two up, each its last picture with its chip over
+	   it, its icon, title and (split) pane count under it */
+		.dw-cards .dw-tabs {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 10px;
+			padding: 2px 12px 8px;
+			.dw-none {
+				grid-column: 1 / -1;
+				padding: 4px 8px 8px;
+			}
+		}
+		.dw-tcard {
+			-stencil-hold: var(--tp-hold-wide);
+			position: relative;
+			display: flex;
+			flex-direction: column;
+			min-width: 0;
+			overflow: hidden;
+			border-radius: 16px;
+			text-align: left;
+			background-color: var(--fill-2);
+			/* the ring, over the picture: the card's own inset shadow would lie
+		   under it */
+			&::after {
+				content: '';
+				position: absolute;
+				inset: 0;
+				border-radius: inherit;
+				pointer-events: none;
+				box-shadow: inset 0 0 0 1px var(--l1);
+			}
+			&.need {
+				background-color: rgb(from var(--tc) r g b / 10%);
+				&::after {
+					box-shadow: inset 0 0 0 1.5px rgb(from var(--tc) r g b / 55%);
+				}
+			}
+			&.on {
+				box-shadow: 0 0 0 3px var(--accent-border);
+				&::after {
+					box-shadow: inset 0 0 0 2px var(--accent);
+				}
+			}
+		}
+		.dw-shot {
+			position: relative;
+			display: grid;
+			place-items: center;
+			height: 96px;
+			background: var(--bg-3);
+			box-shadow: inset 0 -1px 0 var(--l1);
+			&:not(.blank) .dw-big {
+				display: none;
+			}
+			.dw-mark {
+				position: absolute;
+				top: 6px;
+				right: 6px;
+				height: 20px;
+				padding: 0 7px;
+				font-size: 11px;
+				/* its tint on the drawer's face, over the picture */
+				background: color-mix(in oklab, var(--tc) 10%, var(--bg-3));
+			}
+		}
+		.dw-big .tn-dk {
+			--dk: 40px;
+		}
+		/* a split tab's pane count, at the caption's end */
+		.dw-np {
+			flex: none;
+			font: 500 12px/16px var(--sans);
+			font-variant-numeric: tabular-nums;
 			color: var(--t3);
 		}
-	}
-	.dw-row[hidden] {
-		display: none;
-	}
-	.dw-sep {
-		flex: none;
-		height: 1px;
-		margin: 8px 20px;
-		background: var(--l1);
-	}
-
-	/* ---------- the search's results, in the list's place */
-	.dw-results {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		scrollbar-width: none;
-		padding: 8px 0 calc(var(--tn-home) + 12px);
-		&[hidden] {
+		.dw-cap {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			min-height: 48px;
+			padding: 6px 10px;
+			.dw-dk {
+				width: 22px;
+			}
+			.tn-dk {
+				--dk: 22px;
+			}
+			.dw-tt {
+				font-size: 14px;
+			}
+			.dw-sub {
+				font-size: 11px;
+				line-height: 14px;
+			}
+		}
+		.dw-row {
+			position: relative;
+			flex: none;
+			display: flex;
+			align-items: center;
+			gap: 16px;
+			min-height: 48px;
+			padding: 0 20px;
+			font-size: var(--dw-text);
+			line-height: var(--dw-text-lh);
+			font-weight: 400;
+			letter-spacing: -0.02em;
+			color: var(--t1);
+			text-align: left;
+			/* in a tab's icon box, so every row's text lines up */
+			> .ico {
+				flex: none;
+				width: 28px;
+				height: 21px;
+				color: var(--t2);
+			}
+			.lbl {
+				flex: 1;
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+			.dw-tx .lbl {
+				flex: none;
+			}
+			/* the Files row's place: cut in the middle, the folder kept */
+			&.dw-files .dw-sub {
+				-stencil-ellipsis-at: path;
+			}
+			.meta {
+				flex: none;
+				font: 13px var(--sans);
+				color: var(--t3);
+				font-variant-numeric: tabular-nums;
+			}
+			&:focus-visible {
+				outline: none;
+				box-shadow: inset 0 0 0 2px var(--accent-ring);
+			}
+		}
+		.dw-files {
+			padding-top: 6px;
+			padding-bottom: 6px;
+		}
+		.dw-new {
+			color: var(--t2);
+			> .ico {
+				color: var(--t3);
+			}
+		}
+		.dw-row[hidden] {
 			display: none;
 		}
-	}
-	/* one joined track: the chosen scope a flat plate */
-	.dw-scopes {
-		display: flex;
-		margin: 2px 12px 8px;
-		padding: 2px;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--fill-2);
-	}
-	.dw-scope {
-		flex: 1;
-		height: 32px;
-		padding: 0 12px;
-		border-radius: 6px;
-		font-size: 14px;
-		color: var(--t2);
-		&.on {
-			color: var(--t1);
-			background-color: var(--fill-3);
+		.dw-sep {
+			flex: none;
+			height: 1px;
+			margin: 8px 20px;
+			background: var(--l1);
 		}
-	}
-	.dw-rg {
-		margin: 10px 20px 4px;
-		font: 500 13px/16px var(--sans);
-		color: var(--t3);
-	}
-	.dw-hit {
-		position: relative;
-		display: flex;
-		align-items: center;
-		gap: 14px;
-		width: 100%;
-		min-height: 52px;
-		padding: 6px 16px 6px 20px;
-		text-align: left;
-		&.top {
-			background-color: var(--row-cur);
-		}
-		mark {
-			color: var(--accent-ink);
-			background: none;
-			font-weight: 550;
-		}
-	}
-	.dw-hi {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 32px;
-		height: 32px;
-		border-radius: 9px;
-		color: var(--t2);
-		background: var(--fill-2);
-		.ico {
-			width: 16px;
-			height: 16px;
-		}
-	}
-	.dw-rnone {
-		margin: 24px 24px;
-		font-size: 14px;
-		line-height: 20px;
-		color: var(--t3);
-		text-align: center;
-	}
 
-	/* ---------- a row swiped aside on its actions (phone_swipe.rs) */
-	.ph-sw {
-		position: relative;
-		overflow: hidden;
-		touch-action: pan-y;
-	}
-	.ph-sw-acts {
-		position: absolute;
-		top: 0;
-		right: 0;
-		bottom: 0;
-		display: flex;
-	}
-	/* at rest the actions aren't there at all: a row's ground lets them through where the page is
+		/* ---------- the search's results, in the list's place */
+		.dw-results {
+			flex: 1;
+			min-height: 0;
+			overflow-y: auto;
+			scrollbar-width: none;
+			padding: 8px 0 calc(var(--tn-home) + 12px);
+			&[hidden] {
+				display: none;
+			}
+		}
+		/* one joined track: the chosen scope a flat plate */
+		.dw-scopes {
+			display: flex;
+			margin: 2px 12px 8px;
+			padding: 2px;
+			border-radius: var(--ctl-r-touch);
+			background-color: var(--fill-2);
+		}
+		.dw-scope {
+			flex: 1;
+			height: 32px;
+			padding: 0 12px;
+			border-radius: 6px;
+			font-size: 14px;
+			color: var(--t2);
+			&.on {
+				color: var(--t1);
+				background-color: var(--fill-3);
+			}
+		}
+		.dw-rg {
+			margin: 10px 20px 4px;
+			font: 500 13px/16px var(--sans);
+			color: var(--t3);
+		}
+		.dw-hit {
+			position: relative;
+			display: flex;
+			align-items: center;
+			gap: 14px;
+			width: 100%;
+			min-height: 52px;
+			padding: 6px 16px 6px 20px;
+			text-align: left;
+			&.top {
+				background-color: var(--row-cur);
+			}
+			mark {
+				color: var(--accent-ink);
+				background: none;
+				font-weight: 550;
+			}
+		}
+		.dw-hi {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 32px;
+			height: 32px;
+			border-radius: 9px;
+			color: var(--t2);
+			background: var(--fill-2);
+			.ico {
+				width: 16px;
+				height: 16px;
+			}
+		}
+		.dw-rnone {
+			margin: 24px 24px;
+			font-size: 14px;
+			line-height: 20px;
+			color: var(--t3);
+			text-align: center;
+		}
+
+		/* ---------- a row swiped aside on its actions (phone_swipe.rs) */
+		.ph-sw {
+			position: relative;
+			overflow: hidden;
+			touch-action: pan-y;
+		}
+		.ph-sw-acts {
+			position: absolute;
+			top: 0;
+			right: 0;
+			bottom: 0;
+			display: flex;
+		}
+		/* at rest the actions aren't there at all: a row's ground lets them through where the page is
 	   translucent (a glass window's) */
-	.ph-sw:not(.ph-sw-open, :has(> .ph-sw-drag)) > .ph-sw-acts {
-		visibility: hidden;
-	}
-	.ph-sw-act {
-		display: grid;
-		place-items: center;
-		min-width: 76px;
-		padding: 0 14px;
-		font-size: 15px;
-		font-weight: 550;
-		color: #fff;
-		background: var(--t4);
-		&[data-tone='park'] {
-			background: light-dark(var(--t3), var(--bg-6));
+		.ph-sw:not(.ph-sw-open, :has(> .ph-sw-drag)) > .ph-sw-acts {
+			visibility: hidden;
 		}
-		&[data-tone='close'] {
-			background: var(--bad-fill);
+		.ph-sw-act {
+			display: grid;
+			place-items: center;
+			min-width: 76px;
+			padding: 0 14px;
+			font-size: 15px;
+			font-weight: 550;
+			color: #fff;
+			background: var(--t4);
+			&[data-tone='park'] {
+				background: light-dark(var(--t3), var(--bg-6));
+			}
+			&[data-tone='close'] {
+				background: var(--bad-fill);
+			}
 		}
-	}
-	.ph-sw-full .ph-sw-act:last-child {
-		min-width: 100%;
-		justify-items: end;
-	}
-	.ph-sw-row {
-		position: relative;
-		z-index: 1;
-		transition: transform 0.5s spring(500ms, 0.15);
-		&.ph-sw-drag {
-			transition: none;
+		.ph-sw-full .ph-sw-act:last-child {
+			min-width: 100%;
+			justify-items: end;
 		}
-	}
-
+		.ph-sw-row {
+			position: relative;
+			z-index: 1;
+			transition: transform 0.5s spring(500ms, 0.15);
+			&.ph-sw-drag {
+				transition: none;
+			}
+		}
 	}
 }
 /* ---------- connect your computer (phone.rs .tn-hello): over a session this
    device can't run, on any width */
 @scope (.tn-hello) {
 	:scope {
-	position: absolute;
-	inset: 0;
-	/* over the panes and their cards (stage.css), under the settings sheet */
-	z-index: 25;
-	display: grid;
-	place-items: center;
-	padding: 24px;
-	background: var(--bg-2);
-	&[hidden] {
-		display: none;
-	}
-	.hl-card {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 10px;
-		width: 100%;
-		max-width: 360px;
-		text-align: center;
-		animation: phHello 0.45s var(--out);
+		position: absolute;
+		inset: 0;
+		/* over the panes and their cards (stage.css), under the settings sheet */
+		z-index: 25;
+		display: grid;
+		place-items: center;
+		padding: 24px;
+		background: var(--bg-2);
 		&[hidden] {
 			display: none;
 		}
-	}
-	/* a host on its way: the mark in a soft pulsing ring, after a beat (a quick connection never flashes it) */
-	.hl-wait {
-		animation: phHello 0.45s var(--out) 0.25s both;
-		.hl-lead {
-			margin: 0;
-		}
-	}
-	/* Hosts and Settings at the top: a wide window's corners, the phone's
-	   bar (html.tn-phone) */
-	.hl-nav {
-		position: absolute;
-		top: 8px;
-		left: 8px;
-		right: 8px;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-	}
-	.hl-hosts {
-		display: inline-flex;
-		align-items: center;
-		gap: 2px;
-		height: 44px;
-		padding: 0 12px 0 4px;
-		border-radius: var(--ctl-r-touch);
-		font: 500 16px/20px var(--sans);
-		color: var(--accent-ink);
-		.ico {
-			width: 22px;
-			height: 22px;
-		}
-	}
-	.hl-gear {
-		width: 44px;
-		height: 44px;
-		border-radius: var(--ctl-r-touch);
-		color: var(--t2);
-		.ico {
-			width: 20px;
-			height: 20px;
-		}
-	}
-	.hl-ring {
-		position: relative;
-		display: grid;
-		place-items: center;
-		margin-bottom: 6px;
-		.hl-mark {
-			margin: 0;
-		}
-		&::before,
-		&::after {
-			content: '';
-			position: absolute;
-			inset: -10px;
-			border-radius: 28px;
-			box-shadow: inset 0 0 0 1px var(--accent-ring);
-			pointer-events: none;
-			animation: phRing 2.8s var(--ease) infinite;
-		}
-		&::after {
-			animation-delay: 0.35s;
-		}
-	}
-	.hl-mark {
-		display: grid;
-		place-items: center;
-		width: 64px;
-		height: 64px;
-		margin-bottom: 6px;
-		border-radius: 18px;
-		color: #fff;
-		background: var(--accent-fill);
-		box-shadow:
-			inset 0 1px 0 rgba(255, 255, 255, 0.25),
-			0 10px 30px -10px light-dark(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.5));
-		.ico {
-			width: 32px;
-			height: 32px;
-		}
-	}
-	.hl-t {
-		margin: 0;
-		font-size: 24px;
-		line-height: 30px;
-		font-weight: 550;
-		letter-spacing: -0.028em;
-		color: var(--t1);
-		text-wrap: balance;
-	}
-	.hl-lead {
-		margin: 0 0 6px;
-		font-size: 15px;
-		line-height: 22px;
-		color: var(--t3);
-		text-wrap: balance;
-	}
-	.hl-steps {
-		align-self: stretch;
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		margin: 6px 0 14px;
-		padding: 16px;
-		list-style: none;
-		border-radius: 16px;
-		text-align: left;
-		font-size: 15px;
-		line-height: 21px;
-		color: var(--t2);
-		background: var(--fill-2);
-		li {
+		.hl-card {
 			display: flex;
-			align-items: flex-start;
-			gap: 12px;
-			> .hl-step {
-				flex: 1;
-				min-width: 0;
+			flex-direction: column;
+			align-items: center;
+			gap: 10px;
+			width: 100%;
+			max-width: 360px;
+			text-align: center;
+			animation: phHello 0.45s var(--out);
+			&[hidden] {
+				display: none;
 			}
 		}
-		b {
+		/* a host on its way: the mark in a soft pulsing ring, after a beat (a quick connection never flashes it) */
+		.hl-wait {
+			animation: phHello 0.45s var(--out) 0.25s both;
+			.hl-lead {
+				margin: 0;
+			}
+		}
+		/* Hosts and Settings at the top: a wide window's corners, the phone's
+	   bar (html.tn-phone) */
+		.hl-nav {
+			position: absolute;
+			top: 8px;
+			left: 8px;
+			right: 8px;
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+		}
+		.hl-hosts {
+			display: inline-flex;
+			align-items: center;
+			gap: 2px;
+			height: 44px;
+			padding: 0 12px 0 4px;
+			border-radius: var(--ctl-r-touch);
+			font: 500 16px/20px var(--sans);
+			color: var(--accent-ink);
+			.ico {
+				width: 22px;
+				height: 22px;
+			}
+		}
+		.hl-gear {
+			width: 44px;
+			height: 44px;
+			border-radius: var(--ctl-r-touch);
+			color: var(--t2);
+			.ico {
+				width: 20px;
+				height: 20px;
+			}
+		}
+		.hl-ring {
+			position: relative;
+			display: grid;
+			place-items: center;
+			margin-bottom: 6px;
+			.hl-mark {
+				margin: 0;
+			}
+			&::before,
+			&::after {
+				content: '';
+				position: absolute;
+				inset: -10px;
+				border-radius: 28px;
+				box-shadow: inset 0 0 0 1px var(--accent-ring);
+				pointer-events: none;
+				animation: phRing 2.8s var(--ease) infinite;
+			}
+			&::after {
+				animation-delay: 0.35s;
+			}
+		}
+		.hl-mark {
+			display: grid;
+			place-items: center;
+			width: 64px;
+			height: 64px;
+			margin-bottom: 6px;
+			border-radius: 18px;
+			color: #fff;
+			background: var(--accent-fill);
+			box-shadow:
+				inset 0 1px 0 rgba(255, 255, 255, 0.25),
+				0 10px 30px -10px light-dark(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.5));
+			.ico {
+				width: 32px;
+				height: 32px;
+			}
+		}
+		.hl-t {
+			margin: 0;
+			font-size: 24px;
+			line-height: 30px;
 			font-weight: 550;
+			letter-spacing: -0.028em;
 			color: var(--t1);
+			text-wrap: balance;
 		}
-	}
-	.hl-n {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 24px;
-		height: 24px;
-		margin-top: -1px;
-		border-radius: 999px;
-		font: 550 13px/1 var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--accent-ink);
-		background: var(--accent-tint);
-	}
-	.hl-add {
-		gap: 8px;
-		height: 44px;
-		padding: 0 18px;
-		border-radius: var(--ctl-r-touch);
-		font-size: 15px;
-		.ico {
-			width: 17px;
-			height: 17px;
+		.hl-lead {
+			margin: 0 0 6px;
+			font-size: 15px;
+			line-height: 22px;
+			color: var(--t3);
+			text-wrap: balance;
 		}
-		&[hidden] {
-			display: none;
+		.hl-steps {
+			align-self: stretch;
+			display: flex;
+			flex-direction: column;
+			gap: 12px;
+			margin: 6px 0 14px;
+			padding: 16px;
+			list-style: none;
+			border-radius: 16px;
+			text-align: left;
+			font-size: 15px;
+			line-height: 21px;
+			color: var(--t2);
+			background: var(--fill-2);
+			li {
+				display: flex;
+				align-items: flex-start;
+				gap: 12px;
+				> .hl-step {
+					flex: 1;
+					min-width: 0;
+				}
+			}
+			b {
+				font-weight: 550;
+				color: var(--t1);
+			}
 		}
-		& + .hl-add {
-			margin-top: 10px;
+		.hl-n {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 24px;
+			height: 24px;
+			margin-top: -1px;
+			border-radius: 999px;
+			font: 550 13px/1 var(--sans);
+			font-variant-numeric: tabular-nums;
+			color: var(--accent-ink);
+			background: var(--accent-tint);
 		}
-	}
+		.hl-add {
+			gap: 8px;
+			height: 44px;
+			padding: 0 18px;
+			border-radius: var(--ctl-r-touch);
+			font-size: 15px;
+			.ico {
+				width: 17px;
+				height: 17px;
+			}
+			&[hidden] {
+				display: none;
+			}
+			& + .hl-add {
+				margin-top: 10px;
+			}
+		}
 	}
 }
 @keyframes phHello {
@@ -1409,570 +1408,570 @@
    phone_new.rs, phone_switch.rs) and the welcome laid out for a thumb */
 @scope (html.tn-phone) {
 	:scope {
-	/* connect your computer: Hosts and Settings at the top, the mark and
+		/* connect your computer: Hosts and Settings at the top, the mark and
 	   the steps in the middle, the one white primary in thumb reach */
-	.tn-hello:not([hidden]) {
-		display: flex;
-		flex-direction: column;
-		align-items: stretch;
-		justify-content: flex-start;
-		padding: 0 0 calc(var(--tn-home) + 16px);
-		.hl-card:not(.hl-wait) {
-			flex: 1;
-			max-width: none;
-			padding: 0 24px;
-			justify-content: center;
-		}
-		.hl-wait {
-			flex: 1;
-			align-self: center;
-			justify-content: center;
-		}
-		.hl-card:not(.hl-wait) .hl-ring {
-			margin-top: auto;
-			&::before,
-			&::after {
-				inset: -14px;
-				border-radius: 32px;
-				box-shadow: none;
-				background: var(--accent-tint);
-				animation: none;
-			}
-			&::after {
-				inset: -28px;
-				border-radius: 44px;
-				background: var(--accent-tint);
-			}
-			.hl-mark {
-				position: relative;
-				z-index: 1;
-				width: 76px;
-				height: 76px;
-				border-radius: 22px;
-			}
-		}
-		.hl-t {
-			margin-top: 30px;
-			font-size: 28px;
-			line-height: 34px;
-		}
-		.hl-steps {
-			margin: 18px 0 0;
-			padding: 18px;
-			border-radius: 18px;
-		}
-		.hl-acts {
-			align-self: stretch;
+		.tn-hello:not([hidden]) {
 			display: flex;
 			flex-direction: column;
-			align-items: center;
-			gap: 6px;
-			margin-top: auto;
-			padding-top: 24px;
-		}
-		.hl-scan {
-			align-self: stretch;
-			height: 54px;
-			font-size: 17px;
-			font-weight: 550;
-			border-radius: var(--ctl-r-touch);
-			color: #fff;
-			background: var(--accent-fill);
-			.ico {
-				width: 19px;
-				height: 19px;
+			align-items: stretch;
+			justify-content: flex-start;
+			padding: 0 0 calc(var(--tn-home) + 16px);
+			.hl-card:not(.hl-wait) {
+				flex: 1;
+				max-width: none;
+				padding: 0 24px;
+				justify-content: center;
 			}
-		}
-		.hl-addr {
-			height: 44px;
-			color: var(--t1);
-			background: none;
-			box-shadow: none;
-			& + .hl-add {
+			.hl-wait {
+				flex: 1;
+				align-self: center;
+				justify-content: center;
+			}
+			.hl-card:not(.hl-wait) .hl-ring {
+				margin-top: auto;
+				&::before,
+				&::after {
+					inset: -14px;
+					border-radius: 32px;
+					box-shadow: none;
+					background: var(--accent-tint);
+					animation: none;
+				}
+				&::after {
+					inset: -28px;
+					border-radius: 44px;
+					background: var(--accent-tint);
+				}
+				.hl-mark {
+					position: relative;
+					z-index: 1;
+					width: 76px;
+					height: 76px;
+					border-radius: 22px;
+				}
+			}
+			.hl-t {
+				margin-top: 30px;
+				font-size: 28px;
+				line-height: 34px;
+			}
+			.hl-steps {
+				margin: 18px 0 0;
+				padding: 18px;
+				border-radius: 18px;
+			}
+			.hl-acts {
+				align-self: stretch;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 6px;
+				margin-top: auto;
+				padding-top: 24px;
+			}
+			.hl-scan {
+				align-self: stretch;
+				height: 54px;
+				font-size: 17px;
+				font-weight: 550;
+				border-radius: var(--ctl-r-touch);
+				color: #fff;
+				background: var(--accent-fill);
+				.ico {
+					width: 19px;
+					height: 19px;
+				}
+			}
+			.hl-addr {
+				height: 44px;
+				color: var(--t1);
+				background: none;
+				box-shadow: none;
+				& + .hl-add {
+					margin-top: 0;
+				}
+			}
+			.hl-scan + .hl-addr {
 				margin-top: 0;
 			}
 		}
-		.hl-scan + .hl-addr {
-			margin-top: 0;
+		.hl-nav {
+			position: static;
+			/* the bar's own height: the window already starts under the status bar */
+			height: calc(var(--ph-top) - var(--tn-top, 0px));
+			padding: 0 6px;
 		}
-	}
-	.hl-nav {
-		position: static;
-		/* the bar's own height: the window already starts under the status bar */
-		height: calc(var(--ph-top) - var(--tn-top, 0px));
-		padding: 0 6px;
-	}
 
-	/* ---------- Hosts, the root page: over the whole window */
-	#tn-ph-hosts {
-		position: fixed;
-		inset: 0;
-		z-index: 80;
-		display: flex;
-		flex-direction: column;
-		padding-top: var(--tn-top, 0px);
-		background: var(--bg-2);
-		outline: none;
-		&[hidden] {
-			display: none;
+		/* ---------- Hosts, the root page: over the whole window */
+		#tn-ph-hosts {
+			position: fixed;
+			inset: 0;
+			z-index: 80;
+			display: flex;
+			flex-direction: column;
+			padding-top: var(--tn-top, 0px);
+			background: var(--bg-2);
+			outline: none;
+			&[hidden] {
+				display: none;
+			}
+			&.on {
+				animation: phSheetIn 0.38s var(--out);
+			}
 		}
-		&.on {
-			animation: phSheetIn 0.38s var(--out);
+		.hp-top {
+			flex: none;
+			display: flex;
+			justify-content: flex-end;
+			align-items: center;
+			height: calc(var(--ph-top) - var(--tn-top, 0px));
+			padding: 0 6px;
 		}
-	}
-	.hp-top {
-		flex: none;
-		display: flex;
-		justify-content: flex-end;
-		align-items: center;
-		height: calc(var(--ph-top) - var(--tn-top, 0px));
-		padding: 0 6px;
-	}
-	.hp-gear {
-		width: 44px;
-		height: 44px;
-		border-radius: var(--ctl-r-touch);
-		color: var(--t2);
-		.ico {
-			width: 20px;
-			height: 20px;
+		.hp-gear {
+			width: 44px;
+			height: 44px;
+			border-radius: var(--ctl-r-touch);
+			color: var(--t2);
+			.ico {
+				width: 20px;
+				height: 20px;
+			}
 		}
-	}
-	.hp-body {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		scrollbar-width: none;
-		padding-bottom: calc(var(--tn-home) + 24px);
-		.ps-section {
-			margin: 22px 28px 8px;
-			font: 500 13px/16px var(--sans);
-			color: var(--t3);
-			&:empty {
+		.hp-body {
+			flex: 1;
+			min-height: 0;
+			overflow-y: auto;
+			scrollbar-width: none;
+			padding-bottom: calc(var(--tn-home) + 24px);
+			.ps-section {
+				margin: 22px 28px 8px;
+				font: 500 13px/16px var(--sans);
+				color: var(--t3);
+				&:empty {
+					display: none;
+				}
+			}
+		}
+		.hp-t {
+			margin: 4px 24px 0;
+			font: 600 34px/40px var(--sans);
+			letter-spacing: -0.03em;
+			color: var(--t1);
+		}
+		.hp-group {
+			margin: 0 12px;
+			overflow: hidden;
+			border-radius: 18px;
+			background: var(--fill-2);
+			box-shadow: inset 0 0 0 1px var(--l1);
+			> .ps-row + .ps-row::before,
+			> .ph-sw + .ph-sw::before {
+				content: '';
+				position: absolute;
+				z-index: 2;
+				top: 0;
+				left: 64px;
+				right: 0;
+				height: 1px;
+				background: var(--l1);
+			}
+			> .ps-row[hidden] {
 				display: none;
 			}
 		}
-	}
-	.hp-t {
-		margin: 4px 24px 0;
-		font: 600 34px/40px var(--sans);
-		letter-spacing: -0.03em;
-		color: var(--t1);
-	}
-	.hp-group {
-		margin: 0 12px;
-		overflow: hidden;
-		border-radius: 18px;
-		background: var(--fill-2);
-		box-shadow: inset 0 0 0 1px var(--l1);
-		> .ps-row + .ps-row::before,
-		> .ph-sw + .ph-sw::before {
-			content: '';
+		.hp-add > .ico {
+			width: 20px;
+			height: 20px;
+			color: var(--t2);
+		}
+		.hp-host {
+			display: flex;
+			align-items: center;
+			gap: 14px;
+			width: 100%;
+			min-height: 84px;
+			padding: 10px 14px 10px 16px;
+			text-align: left;
+			background-color: color-mix(in srgb, var(--bg-2), var(--t1) 4%);
+		}
+		.hp-av {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 48px;
+			height: 48px;
+			border-radius: 999px;
+			font: 550 19px/1 var(--sans);
+			color: #fff;
+			box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+		}
+		.hp-tx {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+			gap: 2px;
+		}
+		.hp-nm {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			min-width: 0;
+		}
+		.hp-name {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font: 550 17px/22px var(--sans);
+			letter-spacing: -0.016em;
+			color: var(--t1);
+		}
+		.hp-cur {
+			flex: none;
+			height: 20px;
+			padding: 0 8px;
+			border-radius: 999px;
+			font: 500 12px/20px var(--sans);
+			color: var(--accent-ink);
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+			&[hidden] {
+				display: none;
+			}
+		}
+		.hp-line {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font: 13px/17px var(--sans);
+			color: var(--t3);
+		}
+		.hp-st {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			font-size: 14px;
+			line-height: 19px;
+			--tc: var(--t3);
+			color: var(--tc);
+			&::before {
+				content: '';
+				width: 8px;
+				height: 8px;
+				border-radius: 999px;
+				background: var(--tc);
+			}
+			&[data-tone='ok'] {
+				--tc: var(--ok);
+			}
+			&[data-tone='wait'] {
+				--tc: var(--warn);
+			}
+			&[data-tone='bad'] {
+				--tc: var(--bad);
+			}
+		}
+		.hp-chev {
+			flex: none;
+			display: flex;
+			color: var(--t4);
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+		}
+
+		/* ---------- Watch: one pane in a small card over the other pages; the
+	   card is its own handle, landing in a corner on a bouncy spring or
+	   tucked into a slim tab at an edge */
+		#tn-ph-watch {
 			position: absolute;
-			z-index: 2;
+			z-index: 32;
+			left: 0;
 			top: 0;
-			left: 64px;
-			right: 0;
-			height: 1px;
-			background: var(--l1);
+			width: 164px;
+			height: 104px;
+			display: flex;
+			flex-direction: column;
+			overflow: hidden;
+			border-radius: 16px;
+			background: var(--pop-fill);
+			backdrop-filter: var(--pop-filter);
+			box-shadow:
+				0 0 0 0.5px var(--pop-edge),
+				0 18px 50px -12px rgba(0, 0, 0, 0.5);
+			touch-action: none;
+			transition:
+				transform 0.5s spring(500ms, 0.3),
+				opacity 0.2s var(--ease);
+			&[hidden] {
+				display: none;
+			}
+			&.pwt-drag {
+				transition: none;
+				box-shadow:
+					0 0 0 1px var(--l3),
+					0 26px 60px -12px rgba(0, 0, 0, 0.6);
+			}
+			&.pwt-in {
+				animation: phWatchIn 0.45s spring(500ms, 0.15);
+			}
+			&.pwt-tucked {
+				opacity: 0.85;
+				.pwt-shot,
+				.pwt-name,
+				.pwt-live {
+					visibility: hidden;
+				}
+			}
 		}
-		> .ps-row[hidden] {
-			display: none;
+		.pwt-head {
+			flex: none;
+			display: flex;
+			align-items: center;
+			gap: 7px;
+			height: 30px;
+			padding: 0 10px;
+			box-shadow: inset 0 -1px 0 var(--l1);
+			.tn-dk {
+				--dk: 16px;
+			}
 		}
-	}
-	.hp-add > .ico {
-		width: 20px;
-		height: 20px;
-		color: var(--t2);
-	}
-	.hp-host {
-		display: flex;
-		align-items: center;
-		gap: 14px;
-		width: 100%;
-		min-height: 84px;
-		padding: 10px 14px 10px 16px;
-		text-align: left;
-		background-color: color-mix(in srgb, var(--bg-2), var(--t1) 4%);
-	}
-	.hp-av {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 48px;
-		height: 48px;
-		border-radius: 999px;
-		font: 550 19px/1 var(--sans);
-		color: #fff;
-		box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
-	}
-	.hp-tx {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-	.hp-nm {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		min-width: 0;
-	}
-	.hp-name {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font: 550 17px/22px var(--sans);
-		letter-spacing: -0.016em;
-		color: var(--t1);
-	}
-	.hp-cur {
-		flex: none;
-		height: 20px;
-		padding: 0 8px;
-		border-radius: 999px;
-		font: 500 12px/20px var(--sans);
-		color: var(--accent-ink);
-		box-shadow: inset 0 0 0 1px var(--accent-ring);
-		&[hidden] {
-			display: none;
+		.pwt-name {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font: 550 13px/16px var(--sans);
+			color: var(--t1);
 		}
-	}
-	.hp-line {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font: 13px/17px var(--sans);
-		color: var(--t3);
-	}
-	.hp-st {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		font-size: 14px;
-		line-height: 19px;
-		--tc: var(--t3);
-		color: var(--tc);
-		&::before {
-			content: '';
+		.pwt-live {
+			flex: none;
+			width: 7px;
+			height: 7px;
+			border-radius: 999px;
+			background: var(--live);
+			box-shadow: 0 0 0 3px var(--live-border);
+			&[hidden] {
+				display: none;
+			}
+		}
+		/* the pane's picture: its grid's mirror at the pane's size, scaled and
+	   moved by phone_watch.rs so its latest line sits at the foot */
+		.pwt-shot {
+			position: relative;
+			flex: 1;
+			min-height: 0;
+			overflow: hidden;
+			background: var(--bg-3);
+			&.blank {
+				display: grid;
+				place-items: center;
+				background: var(--bg-3);
+				.pwt-pic {
+					display: none;
+				}
+			}
+			&:not(.blank) .pwt-big {
+				display: none;
+			}
+		}
+		.pwt-pic {
+			position: absolute;
+			left: 0;
+			top: 0;
+			transform-origin: 0 0;
+		}
+		.pwt-big .tn-dk {
+			--dk: 34px;
+		}
+
+		/* ---------- New: where it starts and lands, then the tiles */
+		.pn-new .ps-tiles {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			.ps-tile {
+				height: 96px;
+				align-items: flex-start;
+				padding: 10px 12px;
+				> .ico {
+					width: 30px;
+					height: 30px;
+					margin-bottom: 4px;
+					color: var(--t1);
+				}
+			}
+			.ps-tl {
+				font-size: 15px;
+				line-height: 19px;
+			}
+		}
+		.pn-bar {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			margin: 6px var(--ps-card-in) 4px;
+		}
+		.pn-dir {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			height: 44px;
+			padding: 0 12px;
+			border-radius: var(--ctl-r-touch);
+			color: var(--t1);
+			background-color: var(--bg-1);
+			box-shadow: inset 0 0 0 1px var(--l1);
+			> .ico {
+				flex: none;
+				width: 16px;
+				height: 16px;
+				color: var(--accent-ink);
+			}
+			> .ico.pn-chev {
+				width: 10px;
+				height: 10px;
+				color: var(--t3);
+			}
+		}
+		.pn-dl {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font: 13px/18px var(--sans);
+		}
+		/* where it opens: one small flat square, its glyph the choice (a tap
+	   flips New tab and In tab; the tooltip names both) */
+		.pn-place {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 32px;
+			height: 32px;
+			border-radius: var(--ctl-r-touch);
+			color: var(--t1);
+			background-color: var(--fill-2);
+			> .ico {
+				width: 18px;
+				height: 18px;
+			}
+		}
+
+		/* ---------- the switcher: this tab's panes, the session's other tabs,
+	   Parked for later */
+		.pw-head {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			margin: 0 12px 0 0;
+			.ps-section {
+				margin-bottom: 6px;
+			}
+		}
+		.pw-add {
+			display: inline-flex;
+			align-items: center;
+			gap: 4px;
+			height: 44px;
+			padding: 0 10px;
+			margin-top: 8px;
+			border-radius: var(--ctl-r-touch);
+			font-size: 15px;
+			font-weight: 500;
+			color: var(--accent-ink);
+			.ico {
+				width: 15px;
+				height: 15px;
+			}
+		}
+		.pw-row {
+			gap: 12px;
+			&.on {
+				background-color: var(--row-cur);
+			}
+		}
+		.pw-dk {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 32px;
+			.tn-dk {
+				--dk: 30px;
+			}
+		}
+		.pw-tx {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+			gap: 1px;
+		}
+		.pw-tt {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font-weight: 500;
+		}
+		.pw-sub {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font: 12px/16px var(--sans);
+			color: var(--t3);
+			&[hidden] {
+				display: none;
+			}
+		}
+		.pw-live {
+			flex: none;
 			width: 8px;
 			height: 8px;
 			border-radius: 999px;
-			background: var(--tc);
-		}
-		&[data-tone='ok'] {
-			--tc: var(--ok);
-		}
-		&[data-tone='wait'] {
-			--tc: var(--warn);
-		}
-		&[data-tone='bad'] {
-			--tc: var(--bad);
-		}
-	}
-	.hp-chev {
-		flex: none;
-		display: flex;
-		color: var(--t4);
-		.ico {
-			width: 14px;
-			height: 14px;
-		}
-	}
-
-	/* ---------- Watch: one pane in a small card over the other pages; the
-	   card is its own handle, landing in a corner on a bouncy spring or
-	   tucked into a slim tab at an edge */
-	#tn-ph-watch {
-		position: absolute;
-		z-index: 32;
-		left: 0;
-		top: 0;
-		width: 164px;
-		height: 104px;
-		display: flex;
-		flex-direction: column;
-		overflow: hidden;
-		border-radius: 16px;
-		background: var(--pop-fill);
-		backdrop-filter: var(--pop-filter);
-		box-shadow:
-			0 0 0 0.5px var(--pop-edge),
-			0 18px 50px -12px rgba(0, 0, 0, 0.5);
-		touch-action: none;
-		transition:
-			transform 0.5s spring(500ms, 0.3),
-			opacity 0.2s var(--ease);
-		&[hidden] {
-			display: none;
-		}
-		&.pwt-drag {
-			transition: none;
-			box-shadow:
-				0 0 0 1px var(--l3),
-				0 26px 60px -12px rgba(0, 0, 0, 0.6);
-		}
-		&.pwt-in {
-			animation: phWatchIn 0.45s spring(500ms, 0.15);
-		}
-		&.pwt-tucked {
-			opacity: 0.85;
-			.pwt-shot,
-			.pwt-name,
-			.pwt-live {
-				visibility: hidden;
-			}
-		}
-	}
-	.pwt-head {
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 7px;
-		height: 30px;
-		padding: 0 10px;
-		box-shadow: inset 0 -1px 0 var(--l1);
-		.tn-dk {
-			--dk: 16px;
-		}
-	}
-	.pwt-name {
-		flex: 1;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font: 550 13px/16px var(--sans);
-		color: var(--t1);
-	}
-	.pwt-live {
-		flex: none;
-		width: 7px;
-		height: 7px;
-		border-radius: 999px;
-		background: var(--live);
-		box-shadow: 0 0 0 3px var(--live-border);
-		&[hidden] {
-			display: none;
-		}
-	}
-	/* the pane's picture: its grid's mirror at the pane's size, scaled and
-	   moved by phone_watch.rs so its latest line sits at the foot */
-	.pwt-shot {
-		position: relative;
-		flex: 1;
-		min-height: 0;
-		overflow: hidden;
-		background: var(--bg-3);
-		&.blank {
-			display: grid;
-			place-items: center;
-			background: var(--bg-3);
-			.pwt-pic {
+			background: var(--ok);
+			&[hidden] {
 				display: none;
 			}
 		}
-		&:not(.blank) .pwt-big {
-			display: none;
-		}
-	}
-	.pwt-pic {
-		position: absolute;
-		left: 0;
-		top: 0;
-		transform-origin: 0 0;
-	}
-	.pwt-big .tn-dk {
-		--dk: 34px;
-	}
-
-	/* ---------- New: where it starts and lands, then the tiles */
-	.pn-new .ps-tiles {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		.ps-tile {
-			height: 96px;
-			align-items: flex-start;
-			padding: 10px 12px;
-			> .ico {
-				width: 30px;
-				height: 30px;
-				margin-bottom: 4px;
-				color: var(--t1);
+		.pw-check {
+			flex: none;
+			display: flex;
+			color: var(--accent-ink);
+			.ico {
+				width: 18px;
+				height: 18px;
+			}
+			&[hidden] {
+				display: none;
 			}
 		}
-		.ps-tl {
-			font-size: 15px;
-			line-height: 19px;
-		}
-	}
-	.pn-bar {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		margin: 6px var(--ps-card-in) 4px;
-	}
-	.pn-dir {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		height: 44px;
-		padding: 0 12px;
-		border-radius: var(--ctl-r-touch);
-		color: var(--t1);
-		background-color: var(--bg-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-		> .ico {
+		.pw-deal {
 			flex: none;
-			width: 16px;
-			height: 16px;
+			height: 32px;
+			padding: 0 12px;
+			border-radius: var(--ctl-r-touch);
+			font-size: 14px;
+			font-weight: 550;
 			color: var(--accent-ink);
+			background-color: var(--accent-tint);
+			-stencil-vibrancy: none;
+			&.pw-in {
+				color: var(--t1);
+				background-color: var(--fill-2);
+			}
 		}
-		> .ico.pn-chev {
-			width: 10px;
-			height: 10px;
+		.pw-parked {
+			gap: 8px;
+			padding-right: 10px;
+		}
+		.pw-none {
+			margin: 16px 28px;
+			font-size: 15px;
+			line-height: 21px;
 			color: var(--t3);
 		}
-	}
-	.pn-dl {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font: 13px/18px var(--sans);
-	}
-	/* where it opens: one small flat square, its glyph the choice (a tap
-	   flips New tab and In tab; the tooltip names both) */
-	.pn-place {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 32px;
-		height: 32px;
-		border-radius: var(--ctl-r-touch);
-		color: var(--t1);
-		background-color: var(--fill-2);
-		> .ico {
-			width: 18px;
-			height: 18px;
-		}
-	}
-
-	/* ---------- the switcher: this tab's panes, the session's other tabs,
-	   Parked for later */
-	.pw-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin: 0 12px 0 0;
-		.ps-section {
-			margin-bottom: 6px;
-		}
-	}
-	.pw-add {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		height: 44px;
-		padding: 0 10px;
-		margin-top: 8px;
-		border-radius: var(--ctl-r-touch);
-		font-size: 15px;
-		font-weight: 500;
-		color: var(--accent-ink);
-		.ico {
-			width: 15px;
-			height: 15px;
-		}
-	}
-	.pw-row {
-		gap: 12px;
-		&.on {
-			background-color: var(--row-cur);
-		}
-	}
-	.pw-dk {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 32px;
-		.tn-dk {
-			--dk: 30px;
-		}
-	}
-	.pw-tx {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 1px;
-	}
-	.pw-tt {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-weight: 500;
-	}
-	.pw-sub {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font: 12px/16px var(--sans);
-		color: var(--t3);
-		&[hidden] {
-			display: none;
-		}
-	}
-	.pw-live {
-		flex: none;
-		width: 8px;
-		height: 8px;
-		border-radius: 999px;
-		background: var(--ok);
-		&[hidden] {
-			display: none;
-		}
-	}
-	.pw-check {
-		flex: none;
-		display: flex;
-		color: var(--accent-ink);
-		.ico {
-			width: 18px;
-			height: 18px;
-		}
-		&[hidden] {
-			display: none;
-		}
-	}
-	.pw-deal {
-		flex: none;
-		height: 32px;
-		padding: 0 12px;
-		border-radius: var(--ctl-r-touch);
-		font-size: 14px;
-		font-weight: 550;
-		color: var(--accent-ink);
-		background-color: var(--accent-tint);
-		-stencil-vibrancy: none;
-		&.pw-in {
-			color: var(--t1);
-			background-color: var(--fill-2);
-		}
-	}
-	.pw-parked {
-		gap: 8px;
-		padding-right: 10px;
-	}
-	.pw-none {
-		margin: 16px 28px;
-		font-size: 15px;
-		line-height: 21px;
-		color: var(--t3);
-	}
 	}
 }
 @keyframes phWatchIn {

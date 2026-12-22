@@ -130,30 +130,33 @@ const WHEEL_STEP: f32 = 24.0;
 /// Borrowed by the retained row for one layout pass.
 struct Row {
 	/// Tab id.
-	tab:    u64,
+	tab:      u64,
 	/// Title.
-	title:  String,
+	title:    String,
 	/// Its color label.
-	color:  Option<TabColor>,
+	color:    Option<TabColor>,
 	/// Its resource limits (a gauge shows while it has any).
-	limits: Limits,
+	limits:   Limits,
 	/// Filter hits in the title.
-	hits:   Vec<usize>,
+	hits:     Vec<usize>,
 	/// The active tab of the current session.
-	on:     bool,
+	on:       bool,
 	/// Picked with other tabs ([`tabbar::picked`]).
-	picked: bool,
+	picked:   bool,
 	/// Its deck.
-	deck:   Deck,
+	deck:     Deck,
 	/// Its title is a name ([`tabbar::tab_name`]): its `title` heads its
 	/// blocks with it ([`tabbar::tooltip`]).
-	named:  bool,
+	named:    bool,
 	/// Its blocks' labels ([`Session::tab_labels`]): its `title`'s lines.
-	labels: Vec<String>,
+	labels:   Vec<String>,
 	/// Its place among the numbered tabs ([`Session::numbered_tabs`]: what
 	/// its shortcut and number pick); `None` for a tab they leave out
 	/// (another session's, unless the numbers run through every session).
-	nth:    Option<usize>,
+	nth:      Option<usize>,
+	/// What its focused pane's agent says it is doing, while
+	/// [`Settings::tab_activity`](crate::settings::Settings) shows it.
+	activity: Option<String>,
 }
 
 /// One host's head ([`heads`]).
@@ -440,6 +443,11 @@ fn groups(
 						named,
 						labels: s.tab_labels(tab),
 						nth: (global || current).then_some(first + nth),
+						activity: s
+							.settings
+							.tab_activity
+							.then(|| s.pane(tab.focused_leaf())?.activity().map(str::to_owned))
+							.flatten(),
 					})
 				})
 				.collect();
@@ -726,7 +734,10 @@ fn patch_row(doc: &mut Document, root: NodeId, row: &Row) {
 		on:      row.on,
 		picked:  row.picked,
 		nth:     row.nth,
-		content: tabrow::Content::Vertical { hits: &row.hits },
+		content: tabrow::Content::Vertical {
+			hits:     &row.hits,
+			activity: row.activity.as_deref().unwrap_or_default(),
+		},
 	});
 }
 
@@ -1065,7 +1076,7 @@ pub fn toggle(app: &mut Tern) {
 }
 
 #[cfg(all(test, native))]
-mod tests {
+pub(in crate::view) mod tests {
 	use std::path::PathBuf;
 
 	use super::*;
@@ -1107,6 +1118,27 @@ mod tests {
 	}
 
 	#[test]
+	fn a_long_host_name_keeps_retry_inside_the_column() {
+		let settings = Settings { tabs: TabOrientation::Vertical, ..Settings::default() };
+		let mut app = Tern::new(Session::new(settings, PathBuf::from("/tmp"), true));
+		app.ui.set_viewport(1024.0, 600.0, 1.0);
+		let host = app
+			.session
+			.stage_host("deploy@build-runner-eu-west-2.internal.example.com")
+			.expect("a host");
+		app.session
+			.set_host_state(host, HostState::Failed(String::from("timed out")));
+		app.render();
+		app.ui.update(1000.0);
+		let mut rect = |sel: &str| {
+			let nodes = app.ui.query_all(sel).expect("parses");
+			app.ui.rect(nodes[0]).raw()
+		};
+		let (head, retry) = (rect(".tn-vt-host"), rect(".tn-vt-host-retry"));
+		assert!(retry.x + retry.w <= head.x + head.w, "Retry stays inside its head");
+	}
+
+	#[test]
 	fn sessions_on_another_host_name_this_machine_first() {
 		let (mut app, host) = app();
 		app.session.set_host_state(host, HostState::Connected);
@@ -1121,6 +1153,115 @@ mod tests {
 		let remote = app.session.host(host).expect("the host").name.clone();
 		assert_eq!(shown_heads(&app), [format!("Host {local}"), format!("Host {remote}")]);
 		assert_eq!(retries(&app), 0);
+	}
+
+	/// The activity lines the side tabs show, top to bottom.
+	fn activity_lines(app: &Tern) -> Vec<String> {
+		app.ui
+			.query_all(".tn-vt .nav-row .act")
+			.expect("parses")
+			.into_iter()
+			.map(|n| app.ui.text_content(n))
+			.collect()
+	}
+
+	/// The focused pane's terminal now holds `output` as its program wrote it.
+	fn print(app: &mut Tern, output: &[u8]) {
+		let id = app.session.focus_id().expect("a pane");
+		print_to(app, id, output);
+	}
+
+	/// Pane `id`'s terminal now holds `output` as its program wrote it.
+	pub(in crate::view) fn print_to(app: &mut Tern, id: u64, output: &[u8]) {
+		let mut screen = stencil_term::Screen::new(80, 24);
+		screen.feed(output);
+		let inbox = stencil_term::Inbox::new();
+		let link = crate::session::tests::Played;
+		let pane = app.session.pane_mut(id).expect("the pane");
+		pane.term = Some(stencil_term::Terminal::remote(screen, link, &inbox));
+		app.render();
+	}
+
+	/// The tab bar's tab's second line and its label.
+	fn bar_tab(app: &Tern) -> (String, String) {
+		let [(_, tab)] = super::super::tabbar::tab_nodes(app)[..] else {
+			panic!("one tab in the bar")
+		};
+		let [sub] = app.ui.query_all_in(tab, ".sub").expect("parses")[..] else {
+			panic!("one second line")
+		};
+		let label = app
+			.ui
+			.attr(tab, "aria-label")
+			.and_then(|v| v.text().map(|t| t.into_owned()))
+			.unwrap_or_default();
+		(app.ui.text_content(sub), label)
+	}
+
+	/// With the setting on, an agent's side tab says under its name what it
+	/// reports doing while it works or waits on you (its row and its label),
+	/// and so does its Rail tab, but not a pill, which has no second line;
+	/// off, or once the agent finishes, the row keeps its one line.
+	#[test]
+	fn an_agent_tab_says_what_it_is_doing_while_it_works_when_set() {
+		let settings = Settings { tabs: TabOrientation::Vertical, ..Settings::default() };
+		let mut app = Tern::new(Session::new(settings, PathBuf::from("/tmp"), true));
+		// "Running the checkout tests"
+		let working = b"\x1b]7501;state=working:app=omp:msg=UnVubmluZyB0aGUgY2hlY2tvdXQgdGVzdHM=\x07";
+		print(&mut app, working);
+		assert!(activity_lines(&app).is_empty(), "off by default");
+
+		app.session.settings.tab_activity = true;
+		app.render();
+		assert_eq!(activity_lines(&app), ["Running the checkout tests"]);
+		let rows = app.ui.query_all(".tn-vt .nav-row.act-on").expect("parses");
+		let &[row] = rows.as_slice() else {
+			panic!("one row says it, not {}", rows.len())
+		};
+		let spoken = app
+			.ui
+			.attr(row, "aria-label")
+			.and_then(|v| v.text().map(|t| t.into_owned()));
+		assert!(
+			spoken
+				.as_deref()
+				.is_some_and(|s| s.ends_with(", Running the checkout tests")),
+			"{spoken:?}"
+		);
+
+		// "Allow edit?"
+		print(&mut app, b"\x1b]7501;state=blocked:kind=permission:app=omp:msg=QWxsb3cgZWRpdD8=\x07");
+		assert_eq!(activity_lines(&app), ["Allow edit?"]);
+
+		app.session.settings.tabs = TabOrientation::Horizontal;
+		app.session.settings.layout = Layout::Rail;
+		app.render();
+		let (sub, label) = bar_tab(&app);
+		assert_eq!(sub, "Allow edit?");
+		assert!(label.ends_with(", Allow edit?"), "{label:?}");
+		app.session.settings.layout = Layout::Float;
+		app.render();
+		let (sub, label) = bar_tab(&app);
+		assert_ne!(sub, "Allow edit?", "a pill keeps its own line");
+		assert!(!label.contains("Allow edit?"), "{label:?}");
+		app.session.settings.tabs = TabOrientation::Vertical;
+
+		// A background job's child record, reporting only its title
+		// ("Build the docs"), over a root record that says nothing.
+		print(
+			&mut app,
+			b"\x1b]7501;state=working:app=omp\x07\x1b]7501;id=jobs/1:state=working:title=QnVpbGQgdGhlIGRvY3M=\x07",
+		);
+		assert_eq!(activity_lines(&app), ["Build the docs"]);
+
+		print(&mut app, b"\x1b]7501;state=done:app=omp:msg=RG9uZQ==\x07");
+		assert!(activity_lines(&app).is_empty(), "a finished agent is not doing anything");
+		assert!(
+			app.ui
+				.query_all(".tn-vt .nav-row.act-on")
+				.expect("parses")
+				.is_empty()
+		);
 	}
 
 	/// A window with tabs down the side and twelve more sessions of four
@@ -1367,5 +1508,40 @@ mod tests {
 		app.session.settings.tabs = TabOrientation::Horizontal;
 		keys::run(&mut app, Action::Tab(1));
 		assert_eq!(app.session.nav.active, own[1]);
+	}
+
+	/// A double click on a tab's row opens its rename field.
+	#[test]
+	fn double_clicking_a_row_opens_rename_popover() {
+		use stencil_ui::{InputEvent, Modifiers, Pointer, PointerButton};
+
+		let settings = Settings { tabs: TabOrientation::Vertical, ..Settings::default() };
+		let mut app = Tern::new(Session::new(settings, PathBuf::from("/tmp"), true));
+		app.ui.set_viewport(1024.0, 600.0, 1.0);
+		app.render();
+		app.ui.update(1000.0);
+		let id = app.session.tabs[0].id;
+		let c = app
+			.ui
+			.rect(row(&app, id).expect("the tab's row"))
+			.raw()
+			.center();
+		let (pointer, mods, button) = (Pointer::MOUSE, Modifiers::default(), PointerButton::Primary);
+		for clicks in [1, 2] {
+			app.ui.handle_input(InputEvent::PointerDown {
+				x: c.x,
+				y: c.y,
+				button,
+				clicks,
+				pointer,
+				mods,
+			});
+			app.drain_deferred();
+			app.ui
+				.handle_input(InputEvent::PointerUp { x: c.x, y: c.y, button, pointer, mods });
+			app.drain_deferred();
+			app.render();
+		}
+		assert!(super::super::menus::editing(&app), "a double click opens the rename field");
 	}
 }

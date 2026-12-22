@@ -757,10 +757,16 @@ window = "window.luau"
 		icon:        None,
 		styles:      styles.to_vec(),
 	};
+	let wave = tern_surface::icons::package_key(
+		"hello",
+		"wave",
+		include_str!("../../tern-plugins/fixtures/hello/icons/wave.svg"),
+	);
+	assert!(tern_surface::icons::resolve(&wave).is_some(), "the window draws the package's icon");
 	assert_eq!(app.plugins.widgets(), [
 		WidgetDecl {
 			description: String::from("Says hello to the focused pane"),
-			icon: Some(String::from("sparkle")),
+			icon: Some(wave),
 			..decl("hello", "Hello", "greeting", "Greeting", &[Style::Bar, Style::Text])
 		},
 		decl("probe", "Probe", "trend", "Trend", &[Style::Graph, Style::Text]),

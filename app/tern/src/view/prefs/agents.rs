@@ -359,6 +359,16 @@ fn chat(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) {
 		prefs,
 		model,
 		sec,
+		&stencil_i18n::tr!("prefs.agents.fold_finished"),
+		&stencil_i18n::tr!("prefs.agents.fold_finished_detail"),
+		|s| s.surface_fold_finished,
+		|s, v| s.surface_fold_finished = v,
+	);
+	switch(
+		doc,
+		prefs,
+		model,
+		sec,
 		&stencil_i18n::tr!("prefs.agents.fold_thinking"),
 		&stencil_i18n::tr!("prefs.agents.fold_thinking_detail"),
 		|s| s.surface_fold_thinking,

@@ -330,7 +330,8 @@ pub(super) fn session_methods<'a, M: UserDataMethods<SessionCx<'a>>>(methods: &m
 			for entry in host.plugins.catalog.ready() {
 				for block in &entry.blocks {
 					out.push(lua.to_value(&json!({"kind": format!("{}.{}", entry.id, block.id),
-						"title": block.localized_title(), "icon": block.icon,
+						"title": block.localized_title(),
+						"icon": tern_surface::icons::named(&block.icon).map_or("puzzle", |i| i.name()),
 						"palette": block.palette, "fullscreen": block.fullscreen}))?)?;
 				}
 			}

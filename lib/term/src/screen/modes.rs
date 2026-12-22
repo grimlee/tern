@@ -27,11 +27,18 @@ impl Screen {
 
 	/// Whether a Windows `ConPTY` runs between the program and this screen:
 	/// it asked for win32-input-mode (?9001), as a `ConPTY` does when it
-	/// starts. It keeps a screen of its own and draws from that, at absolute
-	/// rows, so rows this screen adds or takes away put text elsewhere.
+	/// starts, or this screen hosts a local Windows pseudoconsole directly.
+	/// It keeps a screen of its own and draws from that, at absolute rows,
+	/// so rows this screen adds or takes away put text elsewhere.
 	#[must_use]
 	pub const fn behind_conpty(&self) -> bool {
 		self.modes.win32_input
+	}
+
+	/// Marks this screen as hosted behind a local Windows `ConPTY` even if the
+	/// inbox pseudoconsole fell back without emitting `?9001h`.
+	pub(crate) const fn set_behind_conpty(&mut self) {
+		self.modes.win32_input = true;
 	}
 
 	/// Whether focus changes are reported (?1004).

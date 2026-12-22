@@ -1,0 +1,11 @@
+{
+  "number": 187,
+  "title": "Review the updated fixtures",
+  "state": "OPEN",
+  "author": {"login": "ada"},
+  "baseRefName": "main",
+  "headRefName": "review-fixtures",
+  "url": "https://github.com/stencil-hq/tern/pull/187",
+  "additions": 2,
+  "changedFiles": 3
+}

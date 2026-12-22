@@ -224,6 +224,15 @@ _ksi_hints() {
 				reply=(GIT_PAGER cat)
 			fi
 			;;
+		jj)
+			while (( $#w )) && [[ $w[1] == -* ]]; do
+				[[ $w[1] == -- ]] && { shift w; break; }
+				[[ $w[1] == (-R|--repository|--at-op|--at-operation|--config|--config-file|--color) ]] &&
+					(( $#w > 1 )) && shift w
+				shift w
+			done
+			[[ ${w[1]-} == (st|status|log|diff) ]] && reply=(JJ_PAGER cat)
+			;;
 		gh) reply=(GH_PAGER cat) ;;
 		man) reply=(MANPAGER cat) ;;
 		systemctl|journalctl) reply=(SYSTEMD_PAGER cat) ;;
@@ -322,6 +331,13 @@ _ksi_resume() {
 		fi
 	fi
 	if [[ -n $resolved ]]; then
+		# p10k's instant prompt holds stdin, stdout and stderr (/dev/null and a
+		# file) until p10k expands the first prompt, after what sched holds: give
+		# them back first, its own way, and show the cursor it hides doing so.
+		if (( ${+__p9k_instant_prompt_active} && $+functions[p10k] )); then
+			p10k clear-instant-prompt
+			_ksi_emit $'\e[?25h'
+		fi
 		cmdline=${(j: :)${(@q)args}}
 		(( _ksi_marks )) && _ksi_command_start "$cmdline"
 		_ksi_hint "$cmdline"
@@ -538,7 +554,7 @@ if [[ -n ${TERN_ACP-} ]]; then
 			command "$cli" "$@"
 		fi
 	}
-	for _ksi_cli in claude codex copilot agy; do
+	for _ksi_cli in claude codex copilot agy vibe; do
 		(( $+functions[$_ksi_cli] || $+aliases[$_ksi_cli] )) ||
 			functions[$_ksi_cli]="_ksi_acp $_ksi_cli \"\$@\""
 	done

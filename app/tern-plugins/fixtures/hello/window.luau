@@ -45,7 +45,7 @@ end
 tern.command({
 	id = "say_hi",
 	title = "Say hi",
-	icon = "sparkle",
+	icon = "hello",
 	run = function(cx)
 		cx:toast("info", "Hello from a plugin", "hello.say_hi")
 	end,
@@ -223,7 +223,7 @@ end)
 tern.chrome.widget("greeting", {
 	name = "Greeting",
 	description = "Says hello to the focused pane",
-	icon = "sparkle",
+	icon = "wave",
 	styles = { "bar", "text" },
 	render = function(pane)
 		return {
@@ -255,6 +255,33 @@ tern.files.button({
 			or string.format("%d selected", #files.selection)
 		local name = root and string.match(root, "[^/]+$") or "no folder"
 		cx:toast("info", "Hello " .. name, picked)
+	end,
+})
+
+tern.git.button({
+	id = "greet",
+	title = "Hello repository",
+	icon = "sparkle",
+	run = function(git, cx)
+		cx:toast("info", "Hello " .. string.match(git.root, "[^/]+$"))
+	end,
+})
+
+tern.git.file_item({
+	id = "greet",
+	title = "Say hello to file",
+	icon = "sparkle",
+	run = function(file, cx)
+		cx:toast("info", "Hello " .. file.path)
+	end,
+})
+
+tern.git.line_item({
+	id = "greet",
+	title = "Say hello to lines",
+	icon = "sparkle",
+	run = function(lines, cx)
+		cx:toast("info", "Hello " .. lines.path, `{lines.side} {lines.from}-{lines.to}`)
 	end,
 })
 

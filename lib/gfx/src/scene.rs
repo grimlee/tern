@@ -11,6 +11,8 @@ use std::{
 };
 
 use parking_lot::Mutex;
+#[cfg(windows)]
+use stencil_color::Rgb8;
 use stencil_color::{Rgba, Rgba8};
 use stencil_hash::HashSet;
 use stencil_math::Affine2;
@@ -594,6 +596,37 @@ pub struct Shadow {
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct GlyphKey(pub u64);
 
+/// What a glyph bitmap's texels hold, and so which atlas array stores it.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub enum GlyphFormat {
+	/// A8 coverage, one byte a texel (the A8 array).
+	#[default]
+	Mask,
+	/// A color (emoji) bitmap in premultiplied RGBA (the RGBA array).
+	Color,
+	/// Subpixel (`ClearType`) coverage: the coverage of the pixel's red,
+	/// green and blue stripes, alpha unused (the RGBA array). Only the
+	/// images of the keys [`GlyphSource::subpixel`] names, which the renderer
+	/// draws where each stripe can blend on its own.
+	#[cfg(windows)]
+	Lcd,
+}
+
+impl GlyphFormat {
+	/// Whether its texels are RGBA (the RGBA array) rather than A8.
+	pub const fn rgba(self) -> bool {
+		!matches!(self, Self::Mask)
+	}
+
+	/// Whether it holds subpixel coverage (`Lcd`, Windows only).
+	pub const fn subpixel(self) -> bool {
+		cfg_select! {
+			windows => matches!(self, Self::Lcd),
+			_ => false,
+		}
+	}
+}
+
 /// A glyph bitmap in device px.
 #[derive(Clone, Debug, Default)]
 pub struct GlyphImage {
@@ -606,11 +639,11 @@ pub struct GlyphImage {
 	/// Vertical bearing: distance from the baseline up to the bitmap top, device
 	/// px.
 	pub top:    i32,
-	/// A8 coverage rows (`width` bytes each), or premultiplied RGBA when
-	/// `color`.
+	/// Texel rows as `format` says: `width` bytes each for A8 coverage,
+	/// `4 * width` for RGBA.
 	pub data:   Vec<u8>,
-	/// True for color (emoji) bitmaps in premultiplied RGBA.
-	pub color:  bool,
+	/// What the texels hold.
+	pub format: GlyphFormat,
 }
 
 /// A glyph the renderer draws on the GPU into its atlas slot instead of
@@ -666,6 +699,30 @@ pub trait GlyphSource {
 			*image = self.rasterize(*key);
 		}
 	}
+
+	/// The subpixel (`ClearType`) variant of grayscale glyph `key` for text in
+	/// `ink`: the key of a [`GlyphFormat::Lcd`] image the renderer draws
+	/// instead where each of a pixel's color stripes can blend on its own
+	/// (an opaque backing, on the display's pixel grid), keeping `key`
+	/// elsewhere. `None` (the default) draws `key` everywhere.
+	#[cfg(windows)]
+	fn subpixel(&mut self, _key: GlyphKey, _ink: Rgb8) -> Option<GlyphKey> {
+		None
+	}
+}
+
+/// A recorded glyph run as the atlas prepass places it
+/// ([`Scene::glyph_runs`]).
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct RunGlyphs<'a> {
+	/// Its placement key: its glyph keys and their count, folded.
+	pub hash:   u64,
+	/// Its glyphs.
+	pub glyphs: &'a [GlyphInstance],
+	/// Its solid ink when it draws without effects: the ink its glyphs'
+	/// subpixel variants are for (`GlyphSource::subpixel`).
+	#[cfg(windows)]
+	pub ink:    Option<Rgb8>,
 }
 
 /// A positioned glyph.
@@ -2388,9 +2445,8 @@ impl Scene {
 		self.glyph_runs[i].1
 	}
 
-	/// Each physically indexed glyph run in logical order, with its placement
-	/// key.
-	pub(crate) fn glyph_runs(&self) -> impl Iterator<Item = (u64, &[GlyphInstance])> {
+	/// Each physically indexed glyph run in logical order.
+	pub(crate) fn glyph_runs(&self) -> impl Iterator<Item = RunGlyphs<'_>> {
 		self.segments(0..self.command_count()).flat_map(|(s, r)| {
 			let runs = &s.glyph_runs;
 			let lo = if r.start == 0 {
@@ -2404,11 +2460,20 @@ impl Scene {
 				lo + runs[lo..].partition_point(|&(at, _)| at < r.end)
 			};
 			runs[lo..hi].iter().map(move |&(at, keys)| {
-				let (Cmd::Glyphs { range, .. } | Cmd::GlyphsEffects { range, .. }) = &s.cmds[at] else {
+				let cmd = &s.cmds[at];
+				let (Cmd::Glyphs { range, .. } | Cmd::GlyphsEffects { range, .. }) = cmd else {
 					unreachable!("only glyph commands are indexed")
 				};
-				let run = &s.glyphs[range.range()];
-				(fold(keys, run.len() as u64), run)
+				let glyphs = &s.glyphs[range.range()];
+				RunGlyphs {
+					hash: fold(keys, glyphs.len() as u64),
+					glyphs,
+					#[cfg(windows)]
+					ink: match cmd {
+						Cmd::Glyphs { paint: PaintRef::Solid(c), .. } => Some(c.to_rgba8().rgb()),
+						_ => None,
+					},
+				}
 			})
 		})
 	}

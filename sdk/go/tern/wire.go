@@ -164,6 +164,8 @@ const (
 	TermFeatureAnnotate = "annotate"
 	// TermFeatureWindow says a picker honors its window prop and sends range events.
 	TermFeatureWindow = "window"
+	// TermFeaturePickerTap says phone pickers honor tap: "select".
+	TermFeaturePickerTap = "picker-tap"
 	// TermFeatureInline says a screen surface opened with inline:true draws
 	// in place of the live inline surface, kept unseen until it closes.
 	TermFeatureInline = "inline"

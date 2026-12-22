@@ -408,6 +408,7 @@ pub(super) fn git_json(
 		Event::Done { op, .. } => Event::Done { op: op.clone(), result: Err(error) },
 		Event::Diff(_) | Event::DiffStream(_) => Event::Failed { what: "diff".into(), error },
 		Event::File(_) => Event::Failed { what: "file".into(), error },
+		Event::WholeSides(_) => Event::Failed { what: "whole sides".into(), error },
 		Event::Snapshot(_) => Event::Failed { what: "snapshot".into(), error },
 		Event::StageUnits(_) => {
 			Event::StageUnits(Err(String::from("Too many changes to judge at once")))

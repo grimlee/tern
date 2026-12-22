@@ -154,8 +154,8 @@ the window when either changes. Both halves read `settings.json` again at
 every load and reload (the daemon, the window, and a window's own host
 runtime when no daemon runs), so a hand edit takes effect everywhere at the
 next reload. A headless run (`tern shot`, `tern serve`) loads plugins only
-with the `plugins fixtures` scenario command, which reads the two keys from
-`settings.json` too.
+with a scenario command: `plugins load DIR` runs every package it finds, and
+`plugins fixtures` reads the two keys from `settings.json` too.
 
 ## Ids and names
 

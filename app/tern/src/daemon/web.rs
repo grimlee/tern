@@ -679,16 +679,26 @@ async fn compute<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -
 /// Reads a request head (up to [`MAX_HEAD`] bytes) and parses it.
 ///
 /// # Errors
-/// When the stream fails or ends, or it is not an HTTP/1.x request head.
+/// When the stream fails, ends, or exceeds [`HANDSHAKE`], or it is not an
+/// HTTP/1.x request head.
 async fn read_head(reader: &mut (impl AsyncBufRead + Unpin)) -> io::Result<Head> {
+	read_head_within(reader, HANDSHAKE).await
+}
+
+/// Reads and parses a request head within `timeout` total elapsed time.
+async fn read_head_within(
+	reader: &mut (impl AsyncBufRead + Unpin),
+	timeout: Duration,
+) -> io::Result<Head> {
 	let bad = |why: &str| io::Error::new(io::ErrorKind::InvalidData, why.to_owned());
+	let deadline = tokio::time::Instant::now() + timeout;
 	let mut lines = Vec::new();
 	let mut used = 0;
 	loop {
 		let mut line = Vec::new();
 		let limit = MAX_HEAD - used;
 		while line.len() < limit {
-			let available = tokio::time::timeout(HANDSHAKE, reader.fill_buf())
+			let available = tokio::time::timeout_at(deadline, reader.fill_buf())
 				.await
 				.map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
 			if available.is_empty() {
@@ -1284,6 +1294,26 @@ mod tests {
 				.await
 				.is_err()
 		);
+	}
+
+	#[tokio::test(flavor = "current_thread")]
+	async fn a_slow_request_head_times_out_within_the_handshake_budget() {
+		let (mut client, server) = tokio::io::duplex(64);
+		let writer = tokio::spawn(async move {
+			for &byte in b"GET /wire HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n" {
+				tokio::time::sleep(Duration::from_millis(20)).await;
+				if client.write_all(&[byte]).await.is_err() {
+					break;
+				}
+			}
+		});
+		let mut reader = BufReader::new(server);
+		let error = read_head_within(&mut reader, Duration::from_millis(60))
+			.await
+			.err()
+			.expect("a slow request head should time out within the handshake budget");
+		assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+		writer.abort();
 	}
 
 	#[test]

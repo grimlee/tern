@@ -635,6 +635,54 @@ pub fn html_tokens<'s>(raw: &'s str, mut emit: impl FnMut(HtmlToken, &'s str)) {
 	}
 }
 
+/// Bytes through the outer SVG and its XML epilogue. Nested viewports,
+/// quoted attributes, comments and CDATA cannot end the drawing early.
+pub fn svg_end(src: &str) -> Option<usize> {
+	let mut rest = src;
+	let mut depth = 0;
+	loop {
+		let lt = rest.find('<')?;
+		if depth == 0 && !rest[..lt].trim().is_empty() {
+			return None;
+		}
+		rest = &rest[lt..];
+		if let Some(len) = special_len(rest) {
+			rest = &rest[len..];
+			continue;
+		}
+		let (tag, tail) = rest.split_at(tag_len(rest)?);
+		rest = tail;
+		if tag_name(tag) != "svg" {
+			if depth == 0 {
+				return None;
+			}
+			continue;
+		}
+		if is_closing(tag) {
+			if depth == 0 {
+				return None;
+			}
+			depth -= 1;
+		} else if !is_self_closing(tag) {
+			depth += 1;
+		}
+		if depth == 0 {
+			loop {
+				let next = rest.trim_start();
+				if !next.starts_with("<!--") && !next.starts_with("<?") {
+					// More XML (e.g. a sibling drawing) belongs to the same
+					// fence. A trailing `<` may still become a tag as it streams.
+					if next == "<" || starts_markup(next) {
+						return None;
+					}
+					return Some(src.len() - rest.len());
+				}
+				rest = &next[special_len(next)?..];
+			}
+		}
+	}
+}
+
 /// Length of the comment, CDATA section, processing instruction or
 /// declaration at the start of `s`: to its terminator, or all of `s`.
 fn special_len(s: &str) -> Option<usize> {

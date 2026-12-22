@@ -1,7 +1,8 @@
 //! Git context menus, and the external-tool actions they offer.
 //!
 //! Menus: commit, branch, branch folder, tag, stash, file, ref drop and
-//! picked diff rows, each about a repository ([`Origin`]). Actions: copy,
+//! picked diff rows, each about a repository ([`Origin`]); a file's and the
+//! rows' end with the plugins' items (`tern.git`). Actions: copy,
 //! reveal, open in the default app and the external editor (for a
 //! repository on this machine, [`here`]), a shell block in the repository
 //! and a remote's web page where web links open. The menus are
@@ -27,7 +28,11 @@ use stencil_ui::NodeId;
 use tern_icons::Icon;
 
 use super::{Origin, dialog::Form};
-use crate::{layout::Axis, view::Tern};
+use crate::{
+	layout::Axis,
+	plugins::{self, GitInput, GitSpot},
+	view::Tern,
+};
 
 /// Opens `items` with the top-left corner at viewport (`x`, `y`), shifted
 /// to stay on screen; replaces any open menu. `None` without items (the
@@ -639,7 +644,7 @@ pub enum FileScope {
 
 /// The file menu for `path`: the working tree's stage (or unstage), stash
 /// and ignore; its history, editing and the apps here; its path; then
-/// discard and delete.
+/// discard and delete; then the plugins' items.
 pub fn file(app: &mut Tern, origin: &Origin, path: &str, scope: FileScope, x: f32, y: f32) {
 	let p = path.to_owned();
 	let wip = scope != FileScope::Committed;
@@ -742,7 +747,34 @@ pub fn file(app: &mut Tern, origin: &Origin, path: &str, scope: FileScope, x: f3
 			.danger(),
 		);
 	}
+	plugin_items(app, GitSpot::File, &mut items, || GitInput {
+		path: Some(path.to_owned()),
+		..origin.plugin_input(app)
+	});
 	open_at(app, x, y, items);
+}
+
+/// Adds the plugins' items at `spot` to a menu about `input`, after Tern's
+/// own.
+fn plugin_items(
+	app: &Tern,
+	spot: GitSpot,
+	items: &mut Vec<MenuItem>,
+	input: impl FnOnce() -> GitInput,
+) {
+	let entries = app.plugins.git_entries(spot);
+	if entries.is_empty() {
+		return;
+	}
+	let input = Rc::new(input());
+	items.push(MenuItem::separator());
+	items.extend(entries.iter().map(|b| {
+		let icon = tern_surface::icons::named(&b.icon).unwrap_or(Icon::Puzzle);
+		let (plugin, id, input) = (b.plugin.clone(), b.id.clone(), Rc::clone(&input));
+		item(&b.title, icon, move |app| {
+			plugins::git_entry(app, spot, &plugin, &id, &input);
+		})
+	}));
 }
 
 /// The file menu's Ignore for `p`: the file itself while untracked (a
@@ -1072,11 +1104,12 @@ pub fn drop_ref(
 }
 
 /// The menu for the rows picked in git block `id`'s diff: stage or
-/// unstage, copy, then discard.
+/// unstage, copy, then discard; then the plugins' items.
 pub fn rows(app: &mut Tern, id: u64, x: f32, y: f32) {
 	let Some(open) = super::repo(app, id).and_then(|r| r.open.as_ref()) else {
 		return;
 	};
+	let path = open.request.path.clone();
 	let lines = tr!("git.menus.count_plural_one_line_other_lines", count = open.rows.len());
 	let mut items = Vec::new();
 	let mut discard = None;
@@ -1114,6 +1147,14 @@ pub fn rows(app: &mut Tern, id: u64, x: f32, y: f32) {
 	}));
 	if let Some(discard) = discard {
 		items.extend([MenuItem::separator(), discard]);
+	}
+	if let (Some(origin), Some(lines)) = (Origin::block(app, id), super::diff::picked_lines(app, id))
+	{
+		plugin_items(app, GitSpot::Lines, &mut items, || GitInput {
+			path: Some(path),
+			lines: Some(lines),
+			..origin.plugin_input(app)
+		});
 	}
 	open_at(app, x, y, items);
 }
@@ -1293,9 +1334,192 @@ pub fn remote_page(url: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-	use stencil_git::model::{Branch, Snapshot, Worktree, WorktreeKind};
+	use std::{
+		path::Path,
+		process::Command,
+		time::{Duration, Instant},
+	};
 
-	use super::{FolderBranches, remote_page};
+	use stencil_git::{
+		model::{Branch, Worktree},
+		repos::Place,
+	};
+
+	use super::*;
+	use crate::{plugins::load_entry, session::Session, settings::Settings, view::git};
+
+	/// Runs `git args` in `dir`.
+	fn run_git(dir: &Path, args: &[&str]) {
+		let out = Command::new("git")
+			.args(args)
+			.current_dir(dir)
+			.output()
+			.expect("git runs");
+		assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+	}
+
+	/// Polls background results until `done` holds.
+	fn settle(app: &mut Tern, done: impl Fn(&Tern) -> bool) {
+		let start = Instant::now();
+		while !done(app) {
+			assert!(start.elapsed() < Duration::from_secs(20), "timed out waiting for the worker");
+			std::thread::sleep(Duration::from_millis(10));
+			app.poll();
+			app.render();
+		}
+	}
+
+	/// The nodes matching `selector`, in document order.
+	fn all(app: &Tern, selector: &str) -> Vec<NodeId> {
+		app.ui.query_all(selector).expect("a selector")
+	}
+
+	/// Clicks the open menu's last item, which reads `label`.
+	fn click_last(app: &mut Tern, label: &str) {
+		let last = *all(app, ".gb-menu .mi").last().expect("an open menu");
+		assert_eq!(app.ui.text_content(last), label);
+		assert!(app.ui.click(last));
+		app.drain_deferred();
+	}
+
+	/// What the plugin of the test below was last called with.
+	fn heard(app: &Tern) -> &str {
+		&app.plugins.git_entries(GitSpot::Toolbar)[0].title
+	}
+
+	/// Opens `path`'s unstaged diff in block `id` and picks every change of
+	/// it, first to last.
+	fn pick_all(app: &mut Tern, id: u64, path: &str) {
+		let request = DiffRequest {
+			path:       path.to_owned(),
+			old_path:   None,
+			scope:      Scope::Unstaged,
+			whitespace: Default::default(),
+		};
+		git::with_repo(app, id, |repo, _| repo.open_file(request, OpenMode::Diff));
+		app.render();
+		let doc = |app: &Tern| git::repo(app, id)?.open.as_ref()?.doc.clone();
+		settle(app, |app| doc(app).is_some_and(|d| d.request.path == path));
+		let doc = doc(app).expect("a diff");
+		let changed = |r: &stencil_git::model::DiffRow| {
+			r.old.is_none() || r.new.is_none() || {
+				r.old.as_ref().map(|l| &l.text) != r.new.as_ref().map(|l| &l.text)
+			}
+		};
+		let rows = 1..doc.rows.len();
+		let first = rows
+			.clone()
+			.find(|&i| changed(&doc.rows[i]))
+			.expect("a change");
+		let last = rows
+			.rev()
+			.find(|&i| changed(&doc.rows[i]))
+			.expect("a change");
+		git::with_repo(app, id, |repo, _| {
+			repo.pick_row(first, false, false);
+			repo.pick_row(last, true, false);
+		});
+		app.render();
+	}
+
+	/// A plugin's button ends the toolbar and its items end the menus of a
+	/// changed file and of picked lines. A click hands it the repository, the
+	/// file and the lines: on the new side when one is there, on the old side
+	/// when all were removed. They go with the plugin.
+	#[test]
+	fn plugin_entries_follow_terns_and_hear_what_was_clicked() {
+		let dir = tempfile::tempdir().expect("a directory");
+		let work = dir.path().join("work");
+		std::fs::create_dir(&work).expect("a folder");
+		run_git(&work, &["init", "-q", "-b", "main"]);
+		run_git(&work, &["config", "user.name", "Test"]);
+		run_git(&work, &["config", "user.email", "test@example.com"]);
+		run_git(&work, &["config", "commit.gpgsign", "false"]);
+		std::fs::write(work.join("a.txt"), "1\n2\n3\n4\n").expect("write");
+		std::fs::write(work.join("b.txt"), "1\n2\n3\n4\n").expect("write");
+		run_git(&work, &["add", "-A"]);
+		run_git(&work, &["commit", "-q", "-m", "first"]);
+		std::fs::write(work.join("a.txt"), "1\ntwo\n3\n4\nfive\n").expect("write");
+		std::fs::write(work.join("b.txt"), "1\n4\n").expect("write");
+
+		let settings = Settings { shell: String::from("/bin/sh"), ..Settings::default() };
+		let mut app = Tern::new(Session::new(settings, work.clone(), true));
+		app.session.set_wake(stencil_thread::Wake::Noop);
+		app.ui.set_viewport(1440.0, 900.0, 1.0);
+		let id = app.session.open_git(Place::local(work));
+		app.render();
+		settle(&mut app, |app| git::repo(app, id).is_some_and(|r| r.ready));
+		let own = all(&app, ".gb-tools button").len();
+		let origin = Origin::block(&app, id).expect("a repository");
+
+		let entry = r#"
+			local tern = require("tern")
+			local function hear(what)
+				return function(info, cx)
+					assert(cx ~= nil)
+					tern.git.button({ id = "say", title = table.concat({ what, tostring(info.pane), info.root,
+						tostring(info.path), tostring(info.side), tostring(info.from), tostring(info.to) }, "|"),
+						run = function() end })
+				end
+			end
+			for _, name in { "button", "file_item", "line_item" } do
+				local ok, err = pcall(tern.git[name], { id = "bad id", title = "x", run = hear("") })
+				assert(not ok and string.find(tostring(err), "tern.git." .. name .. ": bad id", 1, true))
+			end
+			tern.git.button({ id = "say", title = "Say", run = hear("button") })
+			tern.git.file_item({ id = "say", title = "File", run = hear("file") })
+			tern.git.line_item({ id = "say", title = "Lines", run = hear("lines") })
+		"#;
+		load_entry(&mut app, dir.path(), "probe", entry);
+		app.render();
+		let buttons = all(&app, ".gb-tools button");
+		assert_eq!(buttons.len(), own + 1);
+		let button = *buttons.last().expect("the plugin's button");
+		assert!(app.ui.has_class(button, "gb-plugin"));
+		assert!(app.ui.click(button));
+		app.drain_deferred();
+		let root = origin.root.root.display().to_string();
+		let pane = plugins::ops::lua_id(id);
+		assert_eq!(heard(&app), format!("button|{pane}|{root}|nil|nil|nil|nil"));
+		let shown = *all(&app, ".gb-plugin").last().expect("the button stays");
+		assert_eq!(
+			app.ui
+				.attr(shown, "title")
+				.and_then(|v| v.text())
+				.as_deref(),
+			Some(heard(&app)),
+			"what the click registered shows at once"
+		);
+
+		file(&mut app, &origin, "a.txt", FileScope::Unstaged, 200.0, 200.0);
+		click_last(&mut app, "File");
+		assert_eq!(heard(&app), format!("file|{pane}|{root}|a.txt|nil|nil|nil"));
+		let tab = Origin::repo(origin.root.clone());
+		file(&mut app, &tab, "a.txt", FileScope::Unstaged, 200.0, 200.0);
+		click_last(&mut app, "File");
+		assert_eq!(heard(&app), format!("file|nil|{root}|a.txt|nil|nil|nil"));
+
+		pick_all(&mut app, id, "a.txt");
+		rows(&mut app, id, 200.0, 200.0);
+		click_last(&mut app, "Lines");
+		assert_eq!(heard(&app), format!("lines|{pane}|{root}|a.txt|new|2|5"));
+		pick_all(&mut app, id, "b.txt");
+		rows(&mut app, id, 200.0, 200.0);
+		click_last(&mut app, "Lines");
+		assert_eq!(heard(&app), format!("lines|{pane}|{root}|b.txt|old|2|3"));
+
+		// An item clicked after its plugin went does nothing.
+		rows(&mut app, id, 200.0, 200.0);
+		let last = *all(&app, ".gb-menu .mi").last().expect("an open menu");
+		load_entry(&mut app, dir.path(), "probe", "");
+		app.ui.click(last);
+		app.drain_deferred();
+		app.render();
+		assert!(all(&app, ".gb-plugin, .gb-plugins").is_empty());
+		file(&mut app, &origin, "a.txt", FileScope::Unstaged, 200.0, 200.0);
+		let last = *all(&app, ".gb-menu .mi").last().expect("an open menu");
+		assert!(app.ui.text_content(last).starts_with("Delete"));
+	}
 
 	/// A branch tipped at a dummy commit.
 	fn branch(name: &str, remote: Option<&str>, gone: bool, current: bool) -> Branch {

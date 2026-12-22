@@ -19,6 +19,7 @@ use crate::session::Session;
 #[cfg(native)]
 pub(crate) mod mount;
 mod providers;
+pub(super) use providers::metrics;
 #[cfg(native)]
 pub(crate) use providers::{Resource, attach_from_window, attach_mount_from_window};
 
@@ -28,6 +29,14 @@ use super::block::{Factory, MountCx};
 type Instance = tern_plugins::replica::Instance;
 #[cfg(wasm)]
 type Instance = tern_plugins::replica::Tree;
+
+/// The script of a package's `bundle`. Unit tests run it without its time
+/// limit ([`tern_plugins::replica::Source::builtin`]): that one is wall time,
+/// which a machine holding the process for 50 ms uses up.
+#[cfg(native)]
+fn source(bundle: &UiBundle) -> tern_plugins::replica::Source {
+	tern_plugins::replica::Source { builtin: cfg!(test), ..bundle.into() }
+}
 
 const MOUNT_SHEET: stencil_ui::Sheet = stencil_ui::sheet!("../../styles/plugin-mount.css");
 
@@ -298,7 +307,7 @@ impl View {
 			// on the daemon's own providers; the tree here reaches none.
 			#[cfg(native)]
 			let mounted = Instance::mount_with(
-				bundle,
+				source(bundle),
 				doc,
 				self.parent,
 				model.data.clone(),

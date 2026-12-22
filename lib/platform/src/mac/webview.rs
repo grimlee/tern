@@ -407,6 +407,14 @@ define_class!(
 			self.ivars().target.page_failed(web, error);
 		}
 
+		#[unsafe(method(webView:didCommitNavigation:))]
+		fn did_commit(&self, web: &WKWebView, _navigation: Option<&WKNavigation>) {
+			// The reloads and links that follow read like this page.
+			// SAFETY: a plain property read of a live view.
+			let local = unsafe { web.URL() }.is_some_and(|url| url.isFileURL());
+			crate::webkit_encoding::read_unnamed_as_utf8(web, local);
+		}
+
 		#[unsafe(method(webView:didFinishNavigation:))]
 		fn did_finish(&self, _web: &WKWebView, _navigation: Option<&WKNavigation>) {
 			// WebKit says nothing public of a navigation's first paint: its
@@ -737,6 +745,7 @@ impl WebView {
 				.report(WebViewEvent::Failed(stencil_i18n::tr!("webview.invalid_address", url = url)));
 			return;
 		};
+		crate::webkit_encoding::read_unnamed_as_utf8(self, address.isFileURL());
 		if address.isFileURL() {
 			// WebKit loads local files only through `loadFileURL:`. Read
 			// access spans the whole file system so a local HTML page finds

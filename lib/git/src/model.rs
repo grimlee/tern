@@ -183,8 +183,8 @@ pub struct Worktree {
 	/// Its `HEAD` commit; a checkout's only once the repository has that
 	/// commit (a snapshot fetches it).
 	pub head:    Option<Oid>,
-	/// Changed paths there (its WIP row shows when non-zero); 0 when not
-	/// counted, as in a repository with many worktrees. A checkout's are
+	/// Changed paths there (its WIP row shows when non-zero); 0 until
+	/// the first count arrives. A checkout's are
 	/// among the paths it changed since it was opened, not the edits it
 	/// started with.
 	pub changes: usize,

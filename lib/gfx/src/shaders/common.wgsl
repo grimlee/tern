@@ -1,4 +1,6 @@
 // Shared declarations for the primitive and composite pipelines.
+// Loops are `while` with hand-stepped counters, not `for`: Naga writes a WGSL
+// `for` as a gated MSL loop that hangs legacy AMD Metal drivers (OCLP Macs).
 // Shaded colors are sRGB-encoded and premultiplied; gradient records can
 // interpolate in linear light and/or with straight alpha before shading.
 //
@@ -197,9 +199,11 @@ fn path_sample(record: vec4f, initial: i32, local: vec2f, stored: bool, evenodd:
 	let reference = record.zw;
 	let ray = local - reference;
 	var winding = initial;
-	for (var i = 0u; i < count; i++) {
+	var i = 0u;
+	while (i < count) {
 		let e = path_edge(list, i, stored);
 		winding += edge_crossing(e.xy - reference, e.zw - reference, ray);
+		i += 1u;
 	}
 	return path_inside(winding, evenodd);
 }
@@ -212,7 +216,8 @@ fn path_samples(first: u32, split: u32, size: f32, local: vec2f, radius: f32, st
 	let center = local + vec2f(size * 0.25);
 	let samples = select(1u, 16u, radius > 0.0);
 	var coverage = 0.0;
-	for (var i = 0u; i < samples; i++) {
+	var i = 0u;
+	while (i < samples) {
 		let offset = (vec2f(f32(i % 4u), f32(i / 4u)) * 0.5 - 0.75) * radius;
 		let point = center + offset;
 		let cell = min(vec2u(max(floor(point / cell_size), vec2f(0.0))), vec2u(split - 1u));
@@ -220,6 +225,7 @@ fn path_samples(first: u32, split: u32, size: f32, local: vec2f, radius: f32, st
 		let record = path_row(at, stored);
 		let initial = i32(path_row(at + 1u, stored).x);
 		coverage += path_sample(record, initial, point - vec2f(cell) * cell_size, stored, evenodd);
+		i += 1u;
 	}
 	return coverage / f32(samples);
 }
@@ -252,7 +258,8 @@ fn path_cov(base: u32, p: vec2f, scale: f32) -> f32 {
 	var local = p - grid.xy - vec2f(cell) * grid.z;
 	var size = grid.z;
 	let evenodd = info.y > 0.5;
-	for (var depth = 0u; depth < MAX_BIN_SPLITS; depth++) {
+	var depth = 0u;
+	while (depth < MAX_BIN_SPLITS) {
 		let split = u32(path_row(at + 1u, stored).y);
 		if split == 0u {
 			break;
@@ -270,6 +277,7 @@ fn path_cov(base: u32, p: vec2f, scale: f32) -> f32 {
 		let sub = min(vec2u(max(floor(local / size), vec2f(0.0))), vec2u(split - 1u));
 		at = first + 2u * (sub.y * split + sub.x);
 		local -= vec2f(sub) * size;
+		depth += 1u;
 	}
 	let record = path_row(at, stored);
 	let initial = i32(path_row(at + 1u, stored).x);
@@ -286,13 +294,15 @@ fn path_cov(base: u32, p: vec2f, scale: f32) -> f32 {
 	let ray = local - reference;
 	var winding = initial;
 	var distance2 = 1e30;
-	for (var i = 0u; i < count; i++) {
+	var i = 0u;
+	while (i < count) {
 		let e = path_edge(list, i, stored);
 		let delta = e.zw - e.xy;
 		let t = clamp(dot(local - e.xy, delta) / max(dot(delta, delta), 1e-30), 0.0, 1.0);
 		let d = local - (e.xy + t * delta);
 		distance2 = min(distance2, dot(d, d));
 		winding += edge_crossing(e.xy - reference, e.zw - reference, ray);
+		i += 1u;
 	}
 	if distance2 > 2.0 * radius * radius {
 		return path_inside(winding, evenodd);
@@ -303,12 +313,14 @@ fn path_cov(base: u32, p: vec2f, scale: f32) -> f32 {
 	// removed the device.
 	var coverage = 0.0;
 	let xs = (vec4f(0.0, 1.0, 2.0, 3.0) * 0.5 - 0.75) * radius;
-	for (var row = 0u; row < 4u; row += 2u) {
+	var row = 0u;
+	while (row < 4u) {
 		let y0 = (f32(row) * 0.5 - 0.75) * radius;
 		let y1 = (f32(row + 1u) * 0.5 - 0.75) * radius;
 		var w0 = vec4i(initial);
 		var w1 = vec4i(initial);
-		for (var i = 0u; i < count; i++) {
+		var i = 0u;
+		while (i < count) {
 			let e = path_edge(list, i, stored);
 			let a = e.xy - reference;
 			let b = e.zw - reference;
@@ -324,11 +336,13 @@ fn path_cov(base: u32, p: vec2f, scale: f32) -> f32 {
 				edge_crossing(a, b, local + vec2f(xs.z, y1) - reference),
 				edge_crossing(a, b, local + vec2f(xs.w, y1) - reference),
 			);
+			i += 1u;
 		}
 		coverage += path_inside(w0.x, evenodd) + path_inside(w0.y, evenodd)
 			+ path_inside(w0.z, evenodd) + path_inside(w0.w, evenodd)
 			+ path_inside(w1.x, evenodd) + path_inside(w1.y, evenodd)
 			+ path_inside(w1.z, evenodd) + path_inside(w1.w, evenodd);
+		row += 2u;
 	}
 	return coverage / 16.0;
 }
@@ -340,7 +354,8 @@ fn path_cov(base: u32, p: vec2f, scale: f32) -> f32 {
 fn clip_cov_at_scale(idx: u32, p: vec2f, scale: f32) -> f32 {
 	var cursor = idx;
 	var coverage = 1.0;
-	for (var depth = 0u; depth < MAX_CLIP_DEPTH; depth++) {
+	var depth = 0u;
+	while (depth < MAX_CLIP_DEPTH) {
 		let record = data[cursor + 3u];
 		var current: f32;
 		if RETAINED_PATHS && record.x > 1.5 {
@@ -359,6 +374,7 @@ fn clip_cov_at_scale(idx: u32, p: vec2f, scale: f32) -> f32 {
 			break;
 		}
 		cursor = parent;
+		depth += 1u;
 	}
 	return coverage;
 }
@@ -493,7 +509,8 @@ fn paint_dither(c: vec4f, fp: vec2f) -> vec4f {
 fn stop_search(base: u32, stride: u32, count: u32, t: f32, after: bool) -> u32 {
 	var lo = 1u;
 	var hi = count;
-	for (var step = 0u; step < 32u && lo < hi; step++) {
+	var step = 0u;
+	while (step < 32u && lo < hi) {
 		let mid = lo + (hi - lo) / 2u;
 		let offset = data[base + stride * mid].x;
 		if offset > t || (!after && offset == t) {
@@ -501,6 +518,7 @@ fn stop_search(base: u32, stride: u32, count: u32, t: f32, after: bool) -> u32 {
 		} else {
 			lo = mid + 1u;
 		}
+		step += 1u;
 	}
 	return lo;
 }
@@ -577,12 +595,14 @@ fn bin_list(at: u32, p: vec2f, cap: u32) -> vec2u {
 	var node = data[at + 2u + u32(cell.y) * u32(grid.w) + u32(cell.x)];
 	var lo = grid.xy + cell * grid.z;
 	var size = grid.z;
-	for (var depth = 0u; depth < MAX_PAINT_BIN_DEPTH && node.y < 0.0; depth++) {
+	var depth = 0u;
+	while (depth < MAX_PAINT_BIN_DEPTH && node.y < 0.0) {
 		size *= 0.5;
 		let right = p.x >= lo.x + size;
 		let below = p.y >= lo.y + size;
 		lo += vec2f(select(0.0, size, right), select(0.0, size, below));
 		node = data[u32(node.x) + select(0u, 1u, right) + select(0u, 2u, below)];
+		depth += 1u;
 	}
 	if !(node.y >= 0.0) {
 		return vec2u(0u);
@@ -607,8 +627,10 @@ fn mesh_paint(base: u32, p: vec2f) -> vec4f {
 	let list = bin_list(u32(header.z), local, MAX_MESH_TRIANGLES);
 	var color = vec4f(0.0);
 	var coverage_sum = 0.0;
-	for (var i = 0u; i < list.y; i++) {
+	var i = 0u;
+	while (i < list.y) {
 		let at = u32(data[list.x + i / 4u][i % 4u]);
+		i += 1u;
 		let a = data[at].xy;
 		let ab = data[at + 2u].xy - a;
 		let ac = data[at + 4u].xy - a;

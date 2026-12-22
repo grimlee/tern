@@ -4,6 +4,7 @@
 
 use std::{ops::Range, rc::Rc};
 
+use smallvec::SmallVec;
 use stencil_layout::{
 	AbsoluteAxis, AvailableSpace, Baselines, Bfc, Cache, Clear, Float, FloatContext, Floats, Layout,
 	LayoutInput, LayoutOutput, LayoutTree, Point, Rect, RequestedAxis, RunMode, Size,
@@ -171,7 +172,8 @@ pub(super) struct AnonBox {
 	/// ([`Self::invalidate`]).
 	shaped:        Option<text::Shaped>,
 	/// Paragraphs per width constraint (`f32::to_bits`, `None` = unbounded).
-	results:       Vec<(Option<u32>, Rc<text::Paragraph>)>,
+	/// A single imposed width needs no separately allocated result table.
+	results:       SmallVec<[(Option<u32>, Rc<text::Paragraph>); 1]>,
 	/// The last full layout, shared with the width cache and the published
 	/// inline layout.
 	pub paragraph: Option<Rc<text::Paragraph>>,
@@ -293,7 +295,7 @@ impl AnonBox {
 			&& let [child] = self.children.as_slice()
 			&& nodes[*child].parent == Some(self.holder)
 			&& let NodeKind::Text(value) = &nodes[*child].kind
-			&& let [_, text::InlineItem::Text { text, .. }] = self.items.as_mut_slice()
+			&& let Some(text) = label_text(&mut self.items)
 		{
 			self.cache.clear();
 			if text != value {
@@ -311,20 +313,29 @@ impl AnonBox {
 	/// settings are what they were shaped from (but for the sizes of atomic
 	/// boxes, which every measure takes afresh); else they are dropped.
 	fn build(&mut self, nodes: &Nodes, fonts: &mut text::FontSystem, direction: text::Direction) {
-		let shaped_from = (std::mem::take(&mut self.items), std::mem::take(&mut self.para));
+		let holder = &nodes[self.holder].style.computed;
+		let raise = style::text_baseline_shift(holder, fonts);
+		// The first text item supplies the root strut. A direct label uses
+		// the holder's style and can supply it itself unless its baseline
+		// shifts. Keep span 0 reserved for the holder in either case.
+		let label = raise == 0.0
+			&& matches!(self.children.as_slice(), [child]
+				if nodes[*child].parent == Some(self.holder) && nodes[*child].layout.data.kind == Kind::Text);
+		let items = std::mem::replace(&mut self.items, Vec::with_capacity(if label { 1 } else { 2 }));
+		let shaped_from = (items, std::mem::take(&mut self.para));
 		self.spans.clear();
+		self.spans.reserve_exact(2);
 		self.elements.clear();
 		self.atomics.clear();
 		self.floats.clear();
-		let holder = &nodes[self.holder].style.computed;
 		self.holder_style = Some(Rc::clone(holder));
-		// A zero-length run in the holder's style gives the root inline box's
-		// strut.
-		self.items.push(text::InlineItem::Text {
-			text:  String::new(),
-			style: style::text_style(holder),
-			span:  0,
-		});
+		if !label {
+			self.items.push(text::InlineItem::Text {
+				text:  String::new(),
+				style: style::text_style(holder),
+				span:  0,
+			});
+		}
 		self.spans.push(self.holder);
 		let mut para = style::paragraph_style(holder);
 		para.ellipsis = para.ellipsis
@@ -337,7 +348,6 @@ impl AnonBox {
 		para.trim = style::text_box_trim(holder, self.first_lines, self.last_lines);
 		self.para = para;
 		let children = std::mem::take(&mut self.children);
-		let raise = style::text_baseline_shift(holder, fonts);
 		for &c in &children {
 			self.walk(nodes, fonts, c, raise);
 		}
@@ -358,7 +368,6 @@ impl AnonBox {
 			// `results` hold.
 			self.items = items;
 		} else {
-			// Most runs hold a strut and one text: keep no room for more.
 			self.items.shrink_to_fit();
 			self.shaped = None;
 			self.results.clear();
@@ -489,10 +498,7 @@ impl AnonBox {
 		{
 			return None;
 		}
-		let [_, text::InlineItem::Text { text, .. }] = self.items.as_mut_slice() else {
-			return None;
-		};
-		value.clone_into(text);
+		value.clone_into(label_text(&mut self.items)?);
 		let shaped = text::shape(fonts, &self.items, para);
 		let paragraph = Rc::new(text::layout_shaped(fonts, &shaped, &self.items, None, para));
 		self.shaped = Some(shaped);
@@ -544,7 +550,7 @@ impl AnonBox {
 		// measures the box; a definite width's goes stale with the next one,
 		// as a box is resized: keep the newest of those alone.
 		if !intrinsic(key) {
-			self.results.retain(|&(k, _)| intrinsic(k));
+			self.results.retain(|(k, _)| intrinsic(*k));
 		}
 		if self.results.len() >= MAX_RESULTS {
 			self.results.remove(0);
@@ -582,6 +588,17 @@ impl AnonBox {
 			.items
 			.push(text::InlineItem::Edge { width, start, span });
 		self.spans.push(node);
+	}
+}
+
+/// A label's only text span, with or without a separate root strut.
+const fn label_text(items: &mut [text::InlineItem]) -> Option<&mut String> {
+	match items {
+		[text::InlineItem::Text { span: 1, text, .. }]
+		| [text::InlineItem::Text { span: 0, .. }, text::InlineItem::Text { span: 1, text, .. }] => {
+			Some(text)
+		},
+		_ => None,
 	}
 }
 
@@ -1257,17 +1274,30 @@ pub(super) struct Segment {
 	pub(super) rect: gfx::Rect,
 }
 
-/// The [`Segment`]s of `paragraph`, in line and visual order, and where each
-/// line's begin (one entry per line plus the end): one pass over the stops.
-pub(super) fn segments(paragraph: &text::Paragraph) -> (Vec<Segment>, Vec<u32>) {
-	let mut out: Vec<Segment> = Vec::new();
-	let mut lines = Vec::with_capacity(paragraph.lines.len() + 1);
-	for line in 0..paragraph.lines.len() {
-		lines.push(index(out.len()));
-		out.extend(line_segments(paragraph, line));
+impl InlineLayout {
+	/// Publishes a new paragraph over the same spans and inline elements.
+	/// Changed glyphs alone don't move boxes, but can move individual stops.
+	pub(super) fn reflow(&mut self, paragraph: Rc<text::Paragraph>, origin: gfx::Vec2) -> bool {
+		let same = self.origin == origin
+			&& same_line_geometry(&self.paragraph, &paragraph)
+			&& self
+				.lines
+				.array_windows()
+				.enumerate()
+				.all(|(line, &[start, end])| {
+					self.segments[start as usize..end as usize]
+						.iter()
+						.copied()
+						.eq(line_segments(&paragraph, line))
+				});
+		self.paragraph = paragraph;
+		self.origin = origin;
+		self.stop_bounds.set(None);
+		if !same {
+			index_fragments(self);
+		}
+		!same
 	}
-	lines.push(index(out.len()));
-	(out, lines)
 }
 
 /// The geometry of each run of one span on `line`, ignoring its individual
@@ -1300,43 +1330,36 @@ fn index(i: usize) -> u32 {
 	u32::try_from(i).expect("segment count fits u32")
 }
 
-/// Indexes the fragments of the nodes of an IFC over `spans` and inline
-/// `elements`, by node, from its `segments` (per line from `lines`), so
-/// [`span_rects`] visits only the lines a node is on.
-pub(super) fn placements(
-	segments: &[Segment],
-	lines: &[u32],
-	spans: &[NodeId],
-	elements: &[InlineElement],
-) -> Vec<Placement> {
-	let mut span_lines = smallvec::SmallVec::<[Range<u32>; 4]>::from_elem(NO_LINES, spans.len());
-	for (line, &[start, end]) in lines.array_windows().enumerate() {
-		let line = index(line);
-		for s in &segments[start as usize..end as usize] {
-			if let Some(r) = span_lines.get_mut(s.span as usize) {
-				r.start = r.start.min(line);
-				r.end = r.end.max(line + 1);
+/// Rebuilds the fragment index in its existing buffers. Until sorted, the
+/// first placements double as the span → line table for inline elements.
+pub(super) fn index_fragments(ifc: &mut InlineLayout) {
+	let InlineLayout { paragraph, spans, elements, segments, lines, placements: out, .. } = ifc;
+	out.clear();
+	for (i, &node) in spans.iter().enumerate() {
+		let i = i as u32;
+		out.push(Placement { node, spans: i..i + 1, lines: NO_LINES, element: NO_ELEMENT });
+	}
+	segments.clear();
+	lines.clear();
+	for line in 0..paragraph.lines.len() {
+		lines.push(index(segments.len()));
+		for segment in line_segments(paragraph, line) {
+			if let Some(p) = out.get_mut(segment.span as usize) {
+				p.lines.start = p.lines.start.min(index(line));
+				p.lines.end = index(line + 1);
 			}
+			segments.push(segment);
 		}
 	}
+	lines.push(index(segments.len()));
 	let unite = |a: &Range<u32>, b: &Range<u32>| a.start.min(b.start)..a.end.max(b.end);
-	let mut out = Vec::with_capacity(elements.len() + spans.len());
 	for (i, e) in elements.iter().enumerate() {
-		let lines = span_lines
+		let lines = out[..spans.len()]
 			.get(e.spans.start as usize..e.spans.end as usize)
 			.unwrap_or_default()
 			.iter()
-			.fold(NO_LINES, |a, b| unite(&a, b));
+			.fold(NO_LINES, |a, b| unite(&a, &b.lines));
 		out.push(Placement { node: e.node, spans: e.spans.clone(), lines, element: i as u32 });
-	}
-	for (i, &node) in spans.iter().enumerate() {
-		let i = i as u32;
-		out.push(Placement {
-			node,
-			spans: i..i + 1,
-			lines: span_lines[i as usize].clone(),
-			element: NO_ELEMENT,
-		});
 	}
 	// An element's entry goes before the spans of its own edges, and wins.
 	out.sort_by_key(|p| (p.node, p.element == NO_ELEMENT));
@@ -1350,7 +1373,6 @@ pub(super) fn placements(
 		}
 		true
 	});
-	out
 }
 
 /// Implements [`InlineLayout::span_rects`].

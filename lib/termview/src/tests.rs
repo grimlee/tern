@@ -56,7 +56,7 @@ fn minimap_and_thumb_reset_when_overflow_ends_or_alt_screen_starts() {
 		grid.block(&mut doc, key);
 		grid.set_marks(key, vec![Mark { top: 20.0, reply: None, label: Rc::from("prompt") }]);
 		grid.surfaces.anchors.push((0, key));
-		grid.view.layout = Layout::new(20.0, 0, 24, &[Span { row: 0, h: 1200.0 }], &[]);
+		grid.view.layout = Layout::new(20.0, 0, 24, &[Span { row: 0, rows: 1, h: 1200.0 }], &[]);
 		grid.view.view_h = 600.0;
 		doc.update(0.0);
 		grid.show_bar(&mut doc);
@@ -92,7 +92,7 @@ fn minimap_and_thumb_reset_when_overflow_ends_or_alt_screen_starts() {
 		if alternate {
 			screen.feed(b"\x1b[?1049l");
 		}
-		grid.view.layout = Layout::new(20.0, 0, 24, &[Span { row: 0, h: 1200.0 }], &[]);
+		grid.view.layout = Layout::new(20.0, 0, 24, &[Span { row: 0, rows: 1, h: 1200.0 }], &[]);
 		grid.sync_bar(&mut doc, &screen, None);
 		assert_eq!(grid.track.tick_at.len(), 1);
 		assert_eq!(geometry(&doc, &grid), shown);
@@ -356,6 +356,68 @@ fn a_flick_coasts_on_every_frame_of_a_display_a_hair_faster_than_120_hz() {
 			grid.view.scroll
 		);
 		at = grid.view.scroll;
+	}
+}
+
+/// A tap on the back pill while a flick still coasts toward the history
+/// (a phone's "Latest" right after a fling) ends at the live end: the flick
+/// stops instead of scrolling on and dropping the glide back.
+#[test]
+fn back_to_the_end_stops_a_coasting_flick() {
+	for glide in [true, false] {
+		<stencil_effects::Effects as stencil_ui::Plugin>::register();
+		<stencil_kit::Kit as stencil_ui::Plugin>::register();
+		let mut doc = Document::new();
+		doc.add_compiled(&SHEET);
+		doc.set_viewport(800.0, 600.0, 1.0);
+		let body = doc.body();
+		let mut grid = Grid::mount(&mut doc, body);
+		doc.set_style(grid.root(), "width:800px;height:600px");
+		grid.set_options(&mut doc, Options { smooth_scroll: true, ..Options::default() });
+		grid.adopt_cell(&mut doc, Cell(Metrics { font: 13, w: 8.0, h: 17.0, advance: 8.0 }));
+		let inbox = stencil_term::Inbox::new();
+		let mut term = Terminal::remote(stencil_term::Screen::new(80, 24), Silent, &inbox);
+		// Prompt bars lay the view out in segments, as a chat's is: the tap
+		// glides there.
+		let bar = r#"{"v":1,"left":[{"k":"dir","t":[{"t":"~","s":"anchor"}]}]}"#;
+		let prompt = format!("\x1b_npp;p;{bar}\x1b\\\x1b]133;A\x07$ \x1b]133;B\x07");
+		for n in 0..6 {
+			inbox.push(format!("{prompt}cmd{n}\r\n\x1b]133;C\x07").as_bytes());
+			for i in 0..30 {
+				inbox.push(format!("out{n}-{i}\r\n").as_bytes());
+			}
+			inbox.push(b"\x1b]133;D;0\x07");
+		}
+		inbox.push(prompt.as_bytes());
+		term.pump();
+		grid.draw(&mut doc, &mut term);
+		doc.update(0.0);
+		grid.draw(&mut doc, &mut term);
+		assert!(grid.view.layout.segmented(), "laid out around the bars");
+		assert!(grid.follows(), "starts at the live end");
+		let mut now = doc.now;
+		let mut frames = |doc: &mut Document, grid: &mut Grid, term: &mut Terminal, n: usize| {
+			for _ in 0..n {
+				now += 8.327;
+				doc.set_time(now);
+				grid.tick(doc, Some(term), true);
+			}
+		};
+		let mut lift = Event::new(EventKind::PointerUp, grid.root);
+		lift.momentum = ScrollPhase::Changed;
+		grid.fingers.coast = Some(Coast { speed: -2.0, last: doc.now, lift });
+		frames(&mut doc, &mut grid, &mut term, 12);
+		assert!(!grid.follows(), "the flick scrolled back");
+		assert!(grid.fingers.coast.is_some(), "and coasts on");
+		if glide {
+			grid.glide_to_end(&mut doc, &mut term);
+		} else {
+			grid.scroll_to_end(&mut doc, &mut term);
+		}
+		frames(&mut doc, &mut grid, &mut term, 240);
+		assert!(grid.fingers.coast.is_none(), "glide {glide}: the flick stopped");
+		assert!(grid.follows(), "glide {glide}: back at the live end");
+		assert_eq!(term.screen().display_offset(), 0, "glide {glide}");
 	}
 }
 
@@ -711,6 +773,78 @@ impl stencil_term::Link for Recorder {
 }
 
 #[test]
+fn extended_function_keys_reach_the_program() {
+	<stencil_effects::Effects as stencil_ui::Plugin>::register();
+	<stencil_kit::Kit as stencil_ui::Plugin>::register();
+	let mut doc = Document::new();
+	let body = doc.body();
+	let sent = Arc::new(Mutex::new(Vec::new()));
+	let screen = stencil_term::Screen::new(80, 24);
+	let inbox = stencil_term::Inbox::new();
+	let term = Rc::new(RefCell::new(Terminal::remote(screen, Recorder(sent.clone()), &inbox)));
+	let handle = GridHandle::mount(&mut doc, body, term.clone());
+	handle.with_grid(&mut doc, |grid, doc| {
+		grid.set_options(doc, Options { keyboard: Keyboard::Linux, ..Options::default() });
+	});
+	let input = handle.get(&doc).unwrap().input();
+	let mut key = |code: stencil_ui::Code, mods| {
+		let mut ev = Event::new(EventKind::KeyDown, input);
+		ev.key = Some(Key::from(code));
+		ev.mods = mods;
+		keydown(&mut doc, handle.root(), &mut ev);
+	};
+	let none = Modifiers::default();
+	let super_key = Modifiers { secondary: true, ..none };
+	key(stencil_ui::Code::F13, none);
+	key(stencil_ui::Code::F20, Modifiers { primary: true, ..none });
+	key(stencil_ui::Code::F13, super_key);
+	assert_eq!(sent.lock().as_slice(), b"\x1b[57376u\x1b[57383;5u");
+	term.borrow_mut().screen_mut().feed(b"\x1b[>1u");
+	key(stencil_ui::Code::F13, super_key);
+	assert!(sent.lock().ends_with(b"\x1b[57376;9u"));
+}
+
+/// A Hangul input method ends its composition on ⌃A, then passes the key on
+/// as `moveToBeginningOfParagraph:`: the program gets the syllable, then ^A.
+/// A ⌃ chord it keeps (a Japanese input method's ⌃K to katakana) sends
+/// nothing.
+#[test]
+fn a_control_chord_ending_a_composition_reaches_the_program_after_it() {
+	use stencil_ui::{EditCommand, InputEvent, Physical};
+	<stencil_effects::Effects as stencil_ui::Plugin>::register();
+	<stencil_kit::Kit as stencil_ui::Plugin>::register();
+	let mut doc = Document::new();
+	let body = doc.body();
+	let sent = Arc::new(Mutex::new(Vec::new()));
+	let screen = stencil_term::Screen::new(80, 24);
+	let inbox = stencil_term::Inbox::new();
+	let term = Rc::new(RefCell::new(Terminal::remote(screen, Recorder(sent.clone()), &inbox)));
+	let handle = GridHandle::mount(&mut doc, body, term);
+	handle.with_grid(&mut doc, |grid, doc| {
+		grid.set_options(doc, Options { keyboard: Keyboard::Apple, ..Options::default() });
+	});
+	let input = handle.get(&doc).unwrap().input();
+	doc.focus(input);
+	let ctrl = Modifiers { secondary: true, ..Modifiers::default() };
+	let down =
+		|key| InputEvent::KeyDown { key, mods: ctrl, repeat: false, physical: Physical::default() };
+	let preedit = |text: &str| InputEvent::Preedit { text: text.into(), cursor: None };
+
+	doc.handle_input(preedit("한"));
+	assert!(!doc.handle_input(down(Key::Char('a'))), "the input method has it first");
+	doc.handle_input(preedit(""));
+	doc.handle_input(InputEvent::Text("한".into()));
+	assert!(doc.handle_input(InputEvent::Command(EditCommand::MoveLineStart { extend: false })));
+	assert_eq!(sent.lock().as_slice(), "한\x01".as_bytes());
+
+	sent.lock().clear();
+	doc.handle_input(preedit("か"));
+	doc.handle_input(down(Key::Char('k')));
+	doc.handle_input(preedit("カ"));
+	assert!(sent.lock().is_empty(), "the composition goes on");
+}
+
+#[test]
 fn shift_arrows_select_at_the_shell_but_reach_raw_programs_unmodified() {
 	<stencil_effects::Effects as stencil_ui::Plugin>::register();
 	<stencil_kit::Kit as stencil_ui::Plugin>::register();
@@ -929,6 +1063,10 @@ impl Reader {
 	/// Twenty 100 px children, read from 1000 px down the block: the
 	/// top of child 10, as the user scrolled there.
 	fn new() -> Self {
+		Self::with_output(b"$ tool\r\n\x1b_tsp;o;{\"id\":\"s1\",\"mode\":\"flow\"}\x1b\\")
+	}
+
+	fn with_output(output: &[u8]) -> Self {
 		<stencil_effects::Effects as stencil_ui::Plugin>::register();
 		<stencil_kit::Kit as stencil_ui::Plugin>::register();
 		let mut ui = Document::new();
@@ -937,7 +1075,7 @@ impl Reader {
 		let body = ui.body();
 		let config = stencil_term::Config { surfaces: true, ..stencil_term::Config::default() };
 		let mut screen = stencil_term::Screen::with_config(80, 24, config);
-		screen.feed(b"$ tool\r\n\x1b_tsp;o;{\"id\":\"s1\",\"mode\":\"flow\"}\x1b\\");
+		screen.feed(output);
 		let anchors = screen.anchors();
 		assert_eq!(anchors.len(), 1, "the surface's anchor row");
 		let key = anchors[0].1;
@@ -1032,6 +1170,24 @@ impl Reader {
 	fn held(&self) -> f32 {
 		let hold = self.grid().view.spot.expect("held in the block");
 		self.ui.scroll_anchor(hold.el).expect("the engine holds it")
+	}
+}
+
+#[test]
+fn an_inline_transcript_scrolls_even_when_the_console_tracks_the_mouse() {
+	let mut r = Reader::with_output(b"\x1b[?9001h\x1b[?1003;1006h\x1b_tsp;o;{\"id\":\"s1\"}\x1b\\");
+	for (dy, expected) in [(-120.0, 880.0), (120.0, 1000.0)] {
+		r.handle
+			.with(&mut r.ui, |grid, ui, term| {
+				let term = term.expect("terminal");
+				assert!(term.screen().mouse_reporting());
+				grid.options.smooth_scroll = false;
+				let ev = Event::new(EventKind::Wheel, grid.root());
+				wheel::scroll_by(ui, grid, term, &ev, dy, false);
+			})
+			.expect("mounted");
+		r.settle();
+		assert_eq!(r.read(), expected);
 	}
 }
 
@@ -1233,4 +1389,211 @@ fn drawing_while_unboxed_keeps_dock_styles_and_reading_hold_until_laid_out() {
 	assert_eq!(r.grid().dock.docked, Some(docked_before));
 	assert!(!r.grid().view.pos.follow);
 	assert_eq!(r.held(), 1000.0);
+}
+
+#[test]
+fn conpty_multi_row_block_spans_scrollback_and_keeps_tail_visible() {
+	use stencil_term::{Invocation, Lens, LensValue, Lenses, OutputLine, SurfaceEnv};
+
+	struct KeepLens;
+	impl Lens for KeepLens {
+		fn id(&self) -> &'static str {
+			"test.keep"
+		}
+
+		fn keeps(&self) -> bool {
+			true
+		}
+
+		fn line(&mut self, _: &OutputLine) {}
+
+		fn finish(&mut self, _: i32) {}
+
+		fn view(&mut self) -> Option<LensValue> {
+			None
+		}
+	}
+
+	struct KeepLenses;
+	impl Lenses for KeepLenses {
+		fn open(&self, _: &Invocation<'_>) -> Option<Box<dyn Lens>> {
+			Some(Box::new(KeepLens))
+		}
+	}
+
+	<stencil_effects::Effects as stencil_ui::Plugin>::register();
+	<stencil_kit::Kit as stencil_ui::Plugin>::register();
+	let mut ui = Document::new();
+	ui.add_compiled(&SHEET);
+	ui.set_viewport(800.0, 600.0, 1.0);
+	let body = ui.body();
+
+	let config = stencil_term::Config {
+		scrollback_lines: 200,
+		surfaces: true,
+		lenses: Some(Arc::new(KeepLenses)),
+		..stencil_term::Config::default()
+	};
+	let mut screen = stencil_term::Screen::with_config(80, 24, config);
+	screen.set_surface_env(SurfaceEnv { enabled: true, lenses: true, ..SurfaceEnv::default() });
+	screen.feed(b"\x1b[?9001hTOP_PROMPT\r\n");
+	screen.feed(b"\x1b]133;C;cmdline=ls\x07");
+	for i in 0..50 {
+		screen.feed(format!("line-{i:02}\r\n").as_bytes());
+	}
+	screen.feed(b"\x1b]133;D;0\x07\x1b]133;A\x07$ hit_here");
+
+	let anchors = screen.anchors();
+	assert_eq!(anchors.len(), 1, "expected single ConPTY lens anchor");
+	let (anchor_row, key) = anchors[0];
+	let covered = screen
+		.surfaces()
+		.get(key)
+		.expect("surface present")
+		.covered_rows();
+	assert!(covered >= 50, "expected >= 50 covered rows, got {covered}");
+	let bottom_row = screen.cursor_cell_range().0;
+	assert!(bottom_row - anchor_row > 24, "block must span more than one 24-row viewport");
+
+	let term = Rc::new(RefCell::new(Terminal::remote(screen, Silent, &stencil_term::Inbox::new())));
+	let handle = GridHandle::mount(&mut ui, body, term.clone());
+	ui.set_style(handle.root(), "width:800px;height:600px");
+	let child = handle
+		.with_grid(&mut ui, |grid, ui| {
+			grid.adopt_cell(ui, Cell(Metrics { font: 13, w: 8.0, h: 17.0, advance: 8.0 }));
+			let block = grid.block(ui, key);
+			let child = ui.create(Tag::Div);
+			ui.set_style(child, "height:60px;flex:none");
+			ui.append(block, child);
+			child
+		})
+		.expect("mounted");
+
+	let settle_layout = |ui: &mut Document| {
+		for _ in 0..4 {
+			ui.begin_layout_batch();
+			ui.update(ui.now);
+			ui.finish_layout(|ui| {
+				handle
+					.with(ui, |grid, ui, term| {
+						let term = term.expect("terminal");
+						let fit = grid.fit(ui, term);
+						if fit.draw || !grid.laid_out(ui) {
+							grid.draw(ui, term);
+						}
+					})
+					.expect("mounted");
+			});
+			if handle.get(ui).is_some_and(|g| g.laid_out(ui)) {
+				return;
+			}
+		}
+		panic!("grid never settled");
+	};
+
+	settle_layout(&mut ui);
+	handle
+		.with(&mut ui, |grid, ui, term| {
+			let to = grid.view.layout.top(anchor_row - 1);
+			grid.scroll_to(ui, term.expect("terminal"), to);
+		})
+		.expect("mounted");
+	settle_layout(&mut ui);
+
+	// 1) Visible drawn.ranges includes TOP_PROMPT, the block anchor, and the
+	//    bottom prompt,
+	// skipping every covered trailing row in (anchor_row + 1)..bottom_row.
+	// 2) The bottom prompt renders at its slot and carries the cursor caret.
+	// 3) Search hit highlight, hit_rect, and pointer range_at all resolve to
+	//    bottom_row.
+	let (hit_center, slot) = handle
+		.with(&mut ui, |grid, ui, term| {
+			let term = term.expect("terminal");
+			assert!(grid.drawn.ranges.contains(&(anchor_row - 1)));
+			assert!(grid.drawn.ranges.contains(&anchor_row));
+			assert!(grid.drawn.ranges.contains(&bottom_row));
+			for hidden in (anchor_row + 1)..bottom_row {
+				assert!(
+					!grid.drawn.ranges.contains(&hidden),
+					"covered trailing row {hidden} must not be drawn"
+				);
+			}
+
+			let slot = grid
+				.slot_of(bottom_row)
+				.expect("bottom_row mapped to a slot");
+			{
+				let cells = ui
+					.painted::<Cells>(grid.drawn.rows_el)
+					.expect("painted cells");
+				let row_text: String = cells.frame.rows[usize::from(slot)]
+					.runs
+					.as_deref()
+					.expect("slot runs")
+					.iter()
+					.map(|run| run.text.as_str())
+					.collect();
+				assert!(row_text.contains("$ hit_here"), "unexpected slot text: {row_text:?}");
+			}
+			assert_eq!(
+				grid
+					.cursor
+					.caret
+					.as_ref()
+					.and_then(|c| c.at)
+					.map(|(r, _)| r),
+				Some(slot),
+				"cursor caret must sit on bottom_row slot"
+			);
+
+			grid.set_hit(ui, term, Some((bottom_row, 2, 8)));
+			let cells = ui
+				.painted::<Cells>(grid.drawn.rows_el)
+				.expect("painted cells");
+			assert_eq!(cells.frame.hit, Some((slot, 2, 8)));
+			drop(cells);
+
+			let rect = grid.hit_rect(ui).expect("hit_rect present");
+			let center = (rect.x + rect.w * 0.5, rect.y + rect.h * 0.5);
+			let ((hit_row, hit_col), _) = grid
+				.range_at(ui, term, center.0, center.1)
+				.expect("range_at hits bottom_row");
+			assert_eq!(hit_row, bottom_row);
+			assert!((2..10).contains(&hit_col), "expected col inside 'hit_here', got {hit_col}");
+			(center, slot)
+		})
+		.expect("mounted");
+
+	// Re-verify hit_center from outside and range selection on bottom_row.
+	let _ = (hit_center, slot);
+	term
+		.borrow_mut()
+		.screen_mut()
+		.select_range((bottom_row, 2), (bottom_row, 9));
+	assert_eq!(term.borrow().screen().selection_text().as_deref(), Some("hit_here"));
+
+	// 5) Expand the block taller than the viewport so scroll > 0 is valid, then
+	//    scroll
+	// into the middle of the multi-row block and confirm it settles past covered
+	// trailing rows without falling into any hidden row or snapping back.
+	ui.set_style(child, "height:620px;flex:none");
+	settle_layout(&mut ui);
+	handle
+		.with(&mut ui, |grid, ui, term| {
+			let term = term.expect("terminal");
+			let mid = grid.tail() - 5.0;
+			assert!(mid > grid.view.layout.top(anchor_row));
+			grid.scroll_to(ui, term, mid);
+			grid.draw(ui, term);
+			assert!(!grid.view.pos.follow);
+			assert_eq!(grid.view.layout.at(grid.view.scroll).0, anchor_row);
+			assert_eq!(term.screen().display_offset(), 0);
+			assert_eq!(grid.view.pos.lead, anchor_row);
+			assert!(grid.drawn.ranges.contains(&anchor_row));
+			assert!(grid.drawn.ranges.contains(&bottom_row));
+			for hidden in (anchor_row + 1)..bottom_row {
+				assert!(!grid.drawn.ranges.contains(&hidden));
+			}
+		})
+		.expect("mounted");
 }

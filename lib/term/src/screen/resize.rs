@@ -219,6 +219,8 @@ impl Screen {
 			// Width changed (or seam/block requires full rewrap): rewrap
 			// scrollback and grid together.
 			track.extend(self.elide_track(history_len));
+			let covered_base = track.len();
+			let covered = self.covered_track(history_len, &main_grid, &mut track);
 			let end = reflow::content_end(content, &track, |row| match row.checked_sub(history_len) {
 				Some(row) => main_grid.get(row),
 				None => self.scroll.history.get(row),
@@ -265,7 +267,8 @@ impl Screen {
 			self.scroll.history = history;
 			self.surface_history_rebuilt(surfaces);
 			self.bar_history_rebuilt(bars);
-			self.elide_rebuilt(&track[3..]);
+			self.elide_rebuilt(&track[3..covered_base]);
+			self.covered_rebuilt(&covered, &track[covered_base..]);
 			(main_len, grid_start, main_fitted)
 		};
 		// Rewrapped narrower, the scrollback can hold more rows than its cap.
@@ -495,5 +498,70 @@ impl Screen {
 		}
 		let row = self.prompt_row()? + below + self.scroll.offset;
 		(row < self.rows).then_some((row as u16, col as u16))
+	}
+
+	/// Tracks the start and end stream indices of multi-row lens blocks
+	/// across a full rewrap so their `covered_rows` spans follow line wraps.
+	fn covered_track(
+		&self,
+		history_len: usize,
+		main_grid: &VecDeque<Line>,
+		track: &mut Vec<(usize, usize)>,
+	) -> Vec<crate::surface::SurfaceId> {
+		if !self
+			.tsp
+			.surfaces
+			.list
+			.iter()
+			.any(|s| s.mode == crate::surface::SurfaceMode::Block && s.covered_rows > 1)
+		{
+			return Vec::new();
+		}
+		let oldest = self.scroll.pushed - history_len as u64;
+		let total = history_len + main_grid.len();
+		let mut tracked = Vec::new();
+		for surface in &self.tsp.surfaces.list {
+			if surface.mode != crate::surface::SurfaceMode::Block || surface.covered_rows <= 1 {
+				continue;
+			}
+			let start = if let Some(row) = main_grid
+				.iter()
+				.position(|l| l.surface == Some(surface.key))
+			{
+				history_len + row
+			} else if let Some(&(abs, _)) = self.tsp.anchors.iter().rfind(|(_, k)| *k == surface.key) {
+				let Some(idx) = abs
+					.checked_sub(oldest)
+					.and_then(|d| usize::try_from(d).ok())
+				else {
+					continue;
+				};
+				idx
+			} else {
+				continue;
+			};
+			if start >= total {
+				continue;
+			}
+			let end = start.saturating_add(surface.covered_rows).min(total);
+			track.push((start, 0));
+			track.push((end, 0));
+			tracked.push(surface.key);
+		}
+		tracked
+	}
+
+	/// Updates tracked multi-row lens block `covered_rows` from the rewritten
+	/// reflow positions.
+	fn covered_rebuilt(&mut self, keys: &[crate::surface::SurfaceId], points: &[(usize, usize)]) {
+		for (i, &key) in keys.iter().enumerate() {
+			let (Some(&(start, _)), Some(&(end, _))) = (points.get(i * 2), points.get(i * 2 + 1))
+			else {
+				break;
+			};
+			if let Some(surface) = self.tsp.surfaces.get_mut(key) {
+				surface.covered_rows = end.saturating_sub(start).max(1);
+			}
+		}
 	}
 }

@@ -42,7 +42,7 @@ fn filter_main(q: vec2i, pos: vec4f) -> vec4f {
 	var p = q + dir * first;
 	var left = last - first + 1;
 	var m = 0.0;
-	for (; left >= 4; left -= 4) {
+	while (left >= 4) {
 		let a = textureLoad(src, p, 0).a;
 		let b = textureLoad(src, p + dir, 0).a;
 		let c = textureLoad(src, p + dir * 2, 0).a;
@@ -53,10 +53,12 @@ fn filter_main(q: vec2i, pos: vec4f) -> vec4f {
 			break;
 		}
 		p += dir * 4;
+		left -= 4;
 	}
-	for (; m < 1.0 && left > 0; left--) {
+	while (m < 1.0 && left > 0) {
 		m = max(m, textureLoad(src, p, 0).a);
 		p += dir;
+		left -= 1;
 	}
 	if !vertical {
 		return vec4f(m);

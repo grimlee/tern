@@ -62,6 +62,7 @@ impl FileView {
 			md.with_view(ui, |ui, md| {
 				md.set_cursor(ui, prefs.cursor);
 				md.set_ime(ui, prefs.ime);
+				md.set_math_input(prefs.math_input);
 			});
 		}
 		if let Some(hex) = self.views.hex {
@@ -140,6 +141,7 @@ impl FileView {
 					if fresh && let Some(ref prefs) = prefs {
 						md.set_cursor(ui, prefs.cursor);
 						md.set_ime(ui, prefs.ime);
+						md.set_math_input(prefs.math_input);
 					}
 					if fresh {
 						md.set_touch(ui, touch_on);

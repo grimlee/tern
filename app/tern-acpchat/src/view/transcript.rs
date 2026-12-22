@@ -178,7 +178,7 @@ fn user_node(user: &User, index: usize, key: &str) -> Node<Msg> {
 				})),
 		);
 	}
-	// Images that are only counted (a live prompt's, a failed upload).
+	// Images that are only counted (a typed path's, a failed upload).
 	let counted = user.images.saturating_sub(user.blobs.len());
 	if counted > 0 {
 		card = card.child(

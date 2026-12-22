@@ -7,12 +7,42 @@ impl Grid {
 	/// The top of visible row `row` (px below the cells' origin) as last
 	/// drawn into `doc`.
 	pub(super) fn row_top(&self, doc: &Document, row: u16) -> f32 {
+		if self.drawn.ranges.is_empty() {
+			self.slot_top(doc, row)
+		} else {
+			self.range_top(doc, i64::from(row) - self.drawn.offset)
+		}
+	}
+
+	/// The top of range row `range` (px below the cells' origin) from the
+	/// last draw, falling back to the layout position when not in the drawn
+	/// slots.
+	pub(super) fn range_top(&self, doc: &Document, range: i64) -> f32 {
+		if let Some(slot) = self.slot_of(range) {
+			return self.slot_top(doc, slot);
+		}
+		px(self.view.layout.y(range) - self.view.scroll)
+	}
+
+	/// The top of drawn `frame.rows` slot `slot` (px below the cells' origin).
+	pub(super) fn slot_top(&self, doc: &Document, slot: u16) -> f32 {
 		let cells = doc.painted::<Cells>(self.drawn.rows_el);
 		let frame = cells.as_ref().map(|cells| &cells.frame);
 		let h = frame.and_then(|f| f.metrics).map_or_default(|m| m.h);
 		frame
-			.and_then(|f| f.tops.get(usize::from(row)).copied())
-			.unwrap_or_else(|| f32::from(row) * h)
+			.and_then(|f| f.tops.get(usize::from(slot)).copied())
+			.unwrap_or_else(|| f32::from(slot) * h)
+	}
+
+	/// Maps range row `range` to its index in `frame.rows` when drawn under
+	/// a layout with hidden covered rows.
+	pub(super) fn slot_of(&self, range: i64) -> Option<u16> {
+		self
+			.drawn
+			.ranges
+			.binary_search(&range)
+			.ok()
+			.and_then(|i| u16::try_from(i).ok())
 	}
 
 	/// Marks the cells and every mirror for repaint.
@@ -31,6 +61,8 @@ impl Grid {
 			cells.frame.rows.clear();
 			cells.frame.tops.clear();
 		});
+		self.drawn.ranges.clear();
+		self.drawn.offset = 0;
 		self.repaint(ui);
 		self.cursor.caret = None;
 		self.cursor.seen = None;
@@ -100,112 +132,211 @@ impl Grid {
 		// A held synchronized update draws the frame it began on.
 		let drawn = screen.shown();
 		let offset = i64::try_from(screen.display_offset()).unwrap_or(0);
-		let Some(mut cells) = ui.painted_mut::<Cells>(self.drawn.rows_el) else {
-			return;
+		self.drawn.offset = offset;
+		let has_hidden = self.view.layout.has_hidden();
+		self.drawn.ranges.clear();
+		let n = if has_hidden {
+			let (mut r, _) = self.view.layout.at(self.view.scroll);
+			let limit = self.view.scroll + self.view.view_h + f64::from(m.h);
+			while r < self.view.layout.end {
+				if self.view.layout.hidden(r) {
+					let next = self.view.layout.next_visible(r);
+					if next <= r {
+						break;
+					}
+					r = next;
+					continue;
+				}
+				if self.view.layout.top(r) >= limit {
+					break;
+				}
+				self.drawn.ranges.push(r);
+				r = match self.view.layout.block(r) {
+					Some(b) => r + b.rows,
+					None => r + 1,
+				};
+			}
+			self.drawn.ranges.len()
+		} else {
+			// A fractional first row exposes part of one more row at the bottom.
+			let extra = self.view.pixels
+				&& offset > 0
+				&& self.view.layout.top(i64::from(screen.rows()) - offset)
+					< self.view.scroll + self.view.view_h;
+			usize::from(screen.rows()) + usize::from(extra)
 		};
-		let frame = &mut cells.frame;
-		// A fractional first row exposes part of one more row at the bottom.
-		let extra = self.view.pixels
-			&& offset > 0
-			&& self.view.layout.top(i64::from(screen.rows()) - offset)
-				< self.view.scroll + self.view.view_h;
-		let n = usize::from(screen.rows()) + usize::from(extra);
 		let top_abs = drawn.abs_row(0);
 		// Rows read from an unchanged screen at the range rows they show
 		// are kept (moved along as the view scrolls), not read again; echo
 		// guesses drawn over the live screen are no part of its state.
 		let stamped = offset != 0 || !self.typing.predict.pending();
-		let mut changed = frame.rows.len() != n || frame.clip_h != Some(px(self.view.view_h));
-		if stamped {
-			changed |= frame.align(top_abs, |v| drawn.row_stamp(v));
-		}
-		frame.clip_h = Some(px(self.view.view_h));
-		frame.rows.resize_with(n, Row::default);
 		let mut tops = Vec::with_capacity(n);
 		let mut bars = Vec::new();
 		// Styled and shaped bars: (top, runs, a shaped bar's plates).
 		let mut styled = Vec::new();
-		for (i, row) in frame.rows.iter_mut().enumerate() {
-			#[expect(clippy::cast_possible_truncation, reason = "i <= screen.rows(), a u16")]
-			let v = i as u16;
-			let range = i64::from(v) - offset;
-			let top = px(self.view.layout.y(range) - self.view.scroll);
-			tops.push(top);
-			let shown = self.shows(range, top, m.h);
-			let bar = screen.prompt_bar(v);
-			let runs = || {
-				let runs = if offset == 0 {
-					self.typing.predict.overlay(v, drawn.runs(v))
-				} else {
-					drawn.runs(v)
+		let mut changed = {
+			let Some(mut cells) = ui.painted_mut::<Cells>(self.drawn.rows_el) else {
+				return;
+			};
+			let frame = &mut cells.frame;
+			let mut changed = frame.rows.len() != n || frame.clip_h != Some(px(self.view.view_h));
+			if !has_hidden && stamped {
+				changed |= frame.align(top_abs, |v| drawn.row_stamp(v));
+			}
+			frame.clip_h = Some(px(self.view.view_h));
+			frame.rows.resize_with(n, Row::default);
+			let push_bar =
+				|range: i64,
+				 bar: Option<stencil_term::RowBar>,
+				 styled: &mut Vec<(f32, Vec<stencil_term::Run>, Option<crate::shape::Plates>)>,
+				 bars: &mut Vec<(f32, stencil_term::RowBar)>| {
+					// A bar takes the gap's last row (a spaced one has a blank row
+					// above it); a collapsed one has no gap and shows only its
+					// prefix.
+					let gap = px(self.view.layout.y(range) - f64::from(m.h) - self.view.scroll);
+					if range < self.view.layout.end
+						&& if self.view.pixels {
+							gap + m.h > 0.0 && gap < px(self.view.view_h)
+						} else {
+							gap >= -0.5 && gap + m.h <= px(self.view.view_h) + 0.5
+						}
+						&& let Some(bar) = bar.filter(|bar| bar.state != BarState::Collapsed)
+					{
+						match &bar.bar.look {
+							BarLook::Styled(look) => {
+								styled.push((gap, prompt::styled_runs(look, screen.cols()), None));
+							},
+							BarLook::Shaped(look) => {
+								let past = bar.state == BarState::Past;
+								let (runs, plates) = prompt::shaped_runs(look, screen.cols(), past);
+								styled.push((gap, runs, Some(plates)));
+							},
+							BarLook::Native { .. } => bars.push((gap, bar)),
+						}
+					}
 				};
-				match &bar {
-					Some(bar) => prompt::with_prompt(bar, runs, screen.cols()),
-					None => runs,
+			if has_hidden {
+				for (&range, row) in self.drawn.ranges.iter().zip(&mut frame.rows) {
+					let top = px(self.view.layout.y(range) - self.view.scroll);
+					tops.push(top);
+					let shown = self.shows(range, top, m.h);
+					let bar = screen.prompt_bar_at_range(range);
+					let runs = || {
+						let mut runs = drawn.runs_at_range(range);
+						if offset == 0
+							&& let Ok(v) = u16::try_from(range)
+							&& v < screen.rows()
+						{
+							runs = self.typing.predict.overlay(v, runs);
+						}
+						match &bar {
+							Some(bar) => prompt::with_prompt(bar, runs, screen.cols()),
+							None => runs,
+						}
+					};
+					changed |= if !shown {
+						row.clear()
+					} else if stamped {
+						row.set_from(
+							Source {
+								stamp: drawn.row_stamp_at_range(range),
+								abs:   drawn.abs_row_at_range(range),
+							},
+							runs,
+						)
+					} else {
+						row.set(runs())
+					};
+					push_bar(range, bar, &mut styled, &mut bars);
 				}
-			};
-			changed |= if !shown {
-				row.clear()
-			} else if stamped {
-				row.set_from(Source { stamp: drawn.row_stamp(v), abs: drawn.abs_row(v) }, runs)
 			} else {
-				row.set(runs())
-			};
-			// A bar takes the gap's last row (a spaced one has a blank row above
-			// it); a collapsed one has no gap and shows only its prefix.
-			let gap = px(self.view.layout.y(range) - f64::from(m.h) - self.view.scroll);
-			if range < self.view.layout.end
-				&& if self.view.pixels {
-					gap + m.h > 0.0 && gap < px(self.view.view_h)
-				} else {
-					gap >= -0.5 && gap + m.h <= px(self.view.view_h) + 0.5
-				}
-				&& let Some(bar) = bar.filter(|bar| bar.state != BarState::Collapsed)
-			{
-				match &bar.bar.look {
-					BarLook::Styled(look) => {
-						styled.push((gap, prompt::styled_runs(look, screen.cols()), None));
-					},
-					BarLook::Shaped(look) => {
-						let past = bar.state == BarState::Past;
-						let (runs, plates) = prompt::shaped_runs(look, screen.cols(), past);
-						styled.push((gap, runs, Some(plates)));
-					},
-					BarLook::Native { .. } => bars.push((gap, bar)),
+				for (i, row) in frame.rows.iter_mut().enumerate() {
+					#[expect(clippy::cast_possible_truncation, reason = "i <= screen.rows(), a u16")]
+					let v = i as u16;
+					let range = i64::from(v) - offset;
+					let top = px(self.view.layout.y(range) - self.view.scroll);
+					tops.push(top);
+					let shown = self.shows(range, top, m.h);
+					let bar = screen.prompt_bar(v);
+					let runs = || {
+						let runs = if offset == 0 {
+							self.typing.predict.overlay(v, drawn.runs(v))
+						} else {
+							drawn.runs(v)
+						};
+						match &bar {
+							Some(bar) => prompt::with_prompt(bar, runs, screen.cols()),
+							None => runs,
+						}
+					};
+					changed |= if !shown {
+						row.clear()
+					} else if stamped {
+						row.set_from(Source { stamp: drawn.row_stamp(v), abs: drawn.abs_row(v) }, runs)
+					} else {
+						row.set(runs())
+					};
+					push_bar(range, bar, &mut styled, &mut bars);
 				}
 			}
-		}
-		// Styled and shaped bars paint as rows of their own after the grid's.
-		frame.rows.resize_with(n + styled.len(), Row::default);
-		for ((top, runs, plates), row) in styled.into_iter().zip(&mut frame.rows[n..]) {
-			changed |= match plates {
-				Some(plates) => row.set_shaped(runs, plates),
-				None => row.set(runs),
-			};
-			tops.push(top);
-		}
+			// Styled and shaped bars paint as rows of their own after the grid's.
+			frame.rows.resize_with(n + styled.len(), Row::default);
+			for ((top, runs, plates), row) in styled.into_iter().zip(&mut frame.rows[n..]) {
+				changed |= match plates {
+					Some(plates) => row.set_shaped(runs, plates),
+					None => row.set(runs),
+				};
+				tops.push(top);
+			}
+			changed
+		};
+		let Some(mut cells) = ui.painted_mut::<Cells>(self.drawn.rows_el) else {
+			return;
+		};
+		let frame = &mut cells.frame;
 		// Rows the cursor shows on: whole, in the viewport.
+		let slot_range = |r: u16| -> Option<i64> {
+			if has_hidden {
+				self.drawn.ranges.get(usize::from(r)).copied()
+			} else {
+				Some(i64::from(r) - offset)
+			}
+		};
 		let on_view = |tops: &[f32], r: u16| {
 			let top = tops.get(usize::from(r)).copied().unwrap_or(f32::MAX);
-			self.shows(i64::from(r) - offset, top, m.h)
-				&& top >= 0.0
-				&& top + m.h <= px(self.view.view_h) + 0.5
+			slot_range(r).is_some_and(|range| {
+				self.shows(range, top, m.h) && top >= 0.0 && top + m.h <= px(self.view.view_h) + 0.5
+			})
 		};
 		// Held typing and an IME composition at the terminal cursor paint
 		// over its row's cells as a row of their own, last: (row, end
 		// column, caret column).
 		let guessed = self.typing.predict.cursor().filter(|_| offset == 0);
 		let held = self.held_line();
+		let cursor_cell_slot = if has_hidden {
+			guessed
+				.map(|(r, c)| (i64::from(r), c))
+				.or_else(|| drawn.cursor_cell_range())
+				.and_then(|(r, c)| Some((self.slot_of(r)?, c)))
+		} else {
+			guessed.or_else(|| drawn.cursor_cell())
+		};
+		let cursor_slot = if has_hidden {
+			guessed
+				.map(|(r, c)| (i64::from(r), c))
+				.or_else(|| drawn.cursor_range())
+				.and_then(|(r, c)| Some((self.slot_of(r)?, c)))
+		} else {
+			guessed.or_else(|| drawn.cursor())
+		};
 		let composition = compose::marked(&held, self.typing.preedit.as_ref())
 			.filter(|_| self.editor.placement.at.is_none())
 			.and_then(|p| {
-				let (r, c) = guessed.or_else(|| drawn.cursor_cell())?;
+				let (r, c) = cursor_cell_slot?;
 				Composition::lay_out(&p, (r, c), screen.cols())
 			})
 			.filter(|c| on_view(&tops, c.row));
-		let cursor = guessed
-			.or_else(|| drawn.cursor())
-			.filter(|&(r, _)| on_view(&tops, r));
+		let cursor = cursor_slot.filter(|&(r, _)| on_view(&tops, r));
 		frame.composed = None;
 		let composed = composition.map(|c| {
 			frame.composed = Some(frame.rows.len());
@@ -253,7 +384,12 @@ impl Grid {
 			.extra_cursors()
 			.into_iter()
 			.filter_map(|c| {
-				let row = u16::try_from(i64::from(c.row) + offset).ok()?;
+				let row = if has_hidden {
+					self.slot_of(i64::from(c.row))?
+				} else {
+					let row = u16::try_from(i64::from(c.row) + offset).ok()?;
+					(usize::from(row) < n).then_some(row)?
+				};
 				let shape = match c.shape {
 					1 => self.options.cursor.shape_for(Some(CaretShape::Block), own),
 					2 => self.options.cursor.shape_for(Some(CaretShape::Bar), own),
@@ -263,7 +399,7 @@ impl Grid {
 						.shape_for(Some(CaretShape::Underline), own),
 					_ => own,
 				};
-				(usize::from(row) < n).then_some((row, c.col, shape))
+				Some((row, c.col, shape))
 			})
 			.collect::<Vec<_>>();
 		let colors = screen.extra_cursor_colors();
@@ -281,8 +417,13 @@ impl Grid {
 		self.cursor.blinks = drawn.cursor_blink() && self.options.cursor.blink;
 		// While composing the cursor sits at the IME's caret in the
 		// composition (after it, as typing would leave it).
+		let cursor_shown = if has_hidden {
+			drawn.cursor_range().is_some()
+		} else {
+			drawn.cursor().is_some()
+		};
 		let at = match composed {
-			Some((r, _, caret)) => drawn.cursor().map(|_| (r, caret)),
+			Some((r, _, caret)) => cursor_shown.then_some((r, caret)),
 			None => cursor,
 		};
 		let (ch, cols) = at
@@ -297,7 +438,7 @@ impl Grid {
 			.unwrap_or_default();
 		let field = composed
 			.map(|(r, _, caret)| (r, caret))
-			.or_else(|| guessed.or_else(|| drawn.cursor_cell()));
+			.or(cursor_cell_slot);
 		let y = at
 			.and_then(|(r, _)| frame.tops.get(usize::from(r)).copied())
 			.unwrap_or(0.0);
@@ -421,13 +562,17 @@ impl Grid {
 		self.sync_edge(ui);
 		self.sync_bar(ui, term.screen(), docked);
 		let rows = i64::from(term.screen().rows());
-		let shown = self.drawn.hit.and_then(|(r, c, n)| {
-			let row = r.checked_add(offset)?;
-			(0..rows)
-				.contains(&row)
-				.then(|| u16::try_from(row).ok())
-				.flatten()
-				.map(|row| (row, c, n))
+		let shown = self.drawn.hit.and_then(|(r, c, cols)| {
+			let slot = if self.drawn.ranges.is_empty() {
+				let row = r.checked_add(offset)?;
+				(0..rows)
+					.contains(&row)
+					.then(|| u16::try_from(row).ok())
+					.flatten()?
+			} else {
+				self.slot_of(r)?
+			};
+			Some((slot, c, cols))
 		});
 		let rehit = ui
 			.painted_mut::<Cells>(self.drawn.rows_el)
@@ -442,9 +587,11 @@ impl Grid {
 	}
 
 	/// Whether range row `range`, drawn `top` px down, shows as cells:
-	/// inside the viewport and not replaced by a surface block.
+	/// inside the viewport and not replaced by a surface block or hidden
+	/// behind one.
 	pub(super) fn shows(&self, range: i64, top: f32, row_h: f32) -> bool {
-		self.view.layout.block(range).is_none()
+		!self.view.layout.hidden(range)
+			&& self.view.layout.block(range).is_none()
 			&& range < self.view.layout.end
 			&& if self.view.pixels {
 				top < px(self.view.view_h)
@@ -507,7 +654,7 @@ impl Grid {
 			return;
 		};
 		let rect =
-			gfx::Rect::new(f32::from(col) * m.w, self.row_top(ui, row), f32::from(cols) * m.w, m.h);
+			gfx::Rect::new(f32::from(col) * m.w, self.slot_top(ui, row), f32::from(cols) * m.w, m.h);
 		let old = self.flash.pulse_rect.replace(rect);
 		if old != Some(rect) {
 			ui.set_style(
@@ -536,6 +683,22 @@ impl Grid {
 	/// auto` does; empty takes it away. The host places it again when the
 	/// view scrolls or the screen changes under it.
 	pub fn set_links(&mut self, ui: &mut Document, cells: &[(u16, u16, u16)]) {
+		let mapped = if self.drawn.ranges.is_empty() {
+			Vec::new()
+		} else {
+			cells
+				.iter()
+				.filter_map(|&(row, col, cols)| {
+					let slot = self.slot_of(i64::from(row) - self.drawn.offset)?;
+					Some((slot, col, cols))
+				})
+				.collect()
+		};
+		let cells = if self.drawn.ranges.is_empty() {
+			cells
+		} else {
+			&mapped
+		};
 		let changed = ui
 			.painted_mut::<Cells>(self.drawn.rows_el)
 			.is_some_and(|mut painted| {
@@ -555,8 +718,15 @@ impl Grid {
 	/// The viewport rectangle of the emphasized search hit while it is on
 	/// screen.
 	pub fn hit_rect(&self, ui: &Document) -> Option<gfx::Rect> {
-		let (row, col, cols) = ui.painted::<Cells>(self.drawn.rows_el)?.frame.hit?;
-		self.cell_rect(ui, row, col, cols)
+		let (slot, col, cols) = ui.painted::<Cells>(self.drawn.rows_el)?.frame.hit?;
+		let m = self.sizing.metrics?;
+		let rect = stencil_ui::PxRect::new(gfx::Rect::new(
+			f32::from(col) * m.w,
+			self.slot_top(ui, slot),
+			f32::from(cols) * m.w,
+			m.h,
+		));
+		Some(ui.map_box_rect(self.drawn.rows_el, rect).raw())
 	}
 
 	/// The last layout's viewport rectangle of `cols` cells from visible
@@ -600,7 +770,15 @@ impl Grid {
 			return false;
 		};
 		let range = i64::from(row) - i64::try_from(offset).unwrap_or(i64::MAX);
-		!ui.has_class(self.root, "covered") && self.shows(range, self.row_top(ui, row), m.h)
+		let top = if self.drawn.ranges.is_empty() {
+			self.row_top(ui, row)
+		} else {
+			let Some(slot) = self.slot_of(range) else {
+				return false;
+			};
+			self.slot_top(ui, slot)
+		};
+		!ui.has_class(self.root, "covered") && self.shows(range, top, m.h)
 	}
 
 	/// A frame's writes: moves a glide on, shows IME composition (inline in

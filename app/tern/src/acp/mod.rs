@@ -329,6 +329,7 @@ fn run_chat(
 		path,
 		fork,
 		tern_version: crate::VERSION.to_owned(),
+		exe: crate::exe().map(str::to_owned),
 		mcp_servers,
 		add_dirs,
 		show_thinking: settings.show_claude_thinking,

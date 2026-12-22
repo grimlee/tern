@@ -6,6 +6,23 @@ use crate::{
 	PreparedStroke,
 };
 
+/// Changes a glyph item's damage identity when its opaque backing changes.
+pub(super) fn lcd_hash(hash: u64, surf: &Surf, cmd: &Cmd) -> u64 {
+	cfg_select! {
+		windows => {
+			if matches!(cmd, Cmd::Glyphs { .. })
+				&& let Some(rect) = surf.lcd_opaque
+			{
+				return mix(hash, hash_of(&rect));
+			}
+		},
+		_ => {
+			let _ = (surf, cmd);
+		},
+	}
+	hash
+}
+
 impl Canvas {
 	/// Plans top-level leaf command `at` of a fragment canvas's root surface
 	/// and records its item ([`Leaves`]), or defers it when the last plan
@@ -18,6 +35,8 @@ impl Canvas {
 		at: usize,
 	) {
 		let hash = self.damage.hashes.cmd[at];
+		// The same ink can switch to or from LCD when its background changes.
+		let hash = lcd_hash(hash, surf, leaf.1);
 		let key = mix(hash, surf.clip_hash());
 		if self.leaves.on
 			&& let Some(&item) = self.leaves.prev.get(&key)
@@ -82,9 +101,51 @@ impl Canvas {
 			leaves.clips_used += 1;
 		}
 		let clips = leaves.clips_used - 1;
-		leaves
-			.deferred
-			.push(Deferred { at, key, bounds, seg, clips });
+		leaves.deferred.push(Deferred {
+			at,
+			key,
+			bounds,
+			seg,
+			clips,
+			#[cfg(windows)]
+			lcd_opaque: surf.lcd_opaque,
+		});
+	}
+
+	/// Keeps a conservative opaque interior. Source-over leaves cannot make
+	/// it translucent; layers that can replace the backdrop clear the proof.
+	#[cfg(windows)]
+	pub(super) fn track_lcd_background(&self, surf: &mut Surf, scene: &Scene, cmd: &Cmd) {
+		let Cmd::Fill { rect, radii, paint: crate::scene::PaintRef::Solid(color) } = cmd else {
+			return;
+		};
+		if surf.alpha != 1.0 || color.a() < 1.0 || rect.is_empty() {
+			return;
+		}
+		let rect = *rect + surf.offset;
+		let radii = radii.get(scene).clamped(&rect);
+		let radius = [radii.tl, radii.tr, radii.br, radii.bl]
+			.into_iter()
+			.fold(0.0_f32, |m, c| m.max(c.max_element()));
+		let pad = if radii.is_zero() && surf.pixel_aligned(rect) {
+			0.0
+		} else {
+			self.clip_pad(surf)
+		};
+		let mut opaque = rect.outset(-radius - pad).intersect(&surf.bounds);
+		for clip in &surf.clips {
+			let Some(inner) = clip.inner.filter(|r| r.lo.cmplt(r.hi).all()) else {
+				return;
+			};
+			opaque = opaque.intersect(&Rect::from_corners(inner.lo, inner.hi));
+		}
+		if !opaque.is_empty()
+			&& surf
+				.lcd_opaque
+				.is_none_or(|old| opaque.w * opaque.h > old.w * old.h)
+		{
+			surf.lcd_opaque = Some(opaque);
+		}
 	}
 
 	/// Plans leaf command `at`: one that only draws on `surf`.

@@ -33,9 +33,18 @@ fn graph_in(q: vec2i, region: vec4f) -> bool {
 	return all(q >= vec2i(region.xy)) && all(q < vec2i(region.zw));
 }
 
-fn graph_texel(t: texture_2d<f32>, q: vec2i, region: vec4f) -> vec4f {
+// One loader per binding: a texture passed as a function argument crashes the
+// shader compiler of ARM's Mali Vulkan driver (r54p3 on a Mali-G715).
+fn graph_src_texel(q: vec2i, region: vec4f) -> vec4f {
 	if graph_in(q, region) {
-		return textureLoad(t, q, 0);
+		return textureLoad(src, q, 0);
+	}
+	return vec4f(0.0);
+}
+
+fn graph_aux_texel(q: vec2i, region: vec4f) -> vec4f {
+	if graph_in(q, region) {
+		return textureLoad(aux, q, 0);
 	}
 	return vec4f(0.0);
 }
@@ -56,11 +65,11 @@ fn graph_linear() -> bool {
 
 fn graph_load_src(q: vec2i) -> vec4f {
 	let linear = graph_linear() && fp.mode != 0u && fp.mode != 7u && fp.mode != 12u && fp.mode != 14u;
-	return graph_decode(graph_texel(src, q, fp.v[1]), GRAPH_SRC_ALPHA, linear);
+	return graph_decode(graph_src_texel(q, fp.v[1]), GRAPH_SRC_ALPHA, linear);
 }
 
 fn graph_load_aux(q: vec2i) -> vec4f {
-	return graph_decode(graph_texel(aux, q, fp.v[2]), GRAPH_AUX_ALPHA, graph_linear());
+	return graph_decode(graph_aux_texel(q, fp.v[2]), GRAPH_AUX_ALPHA, graph_linear());
 }
 
 fn graph_sample_src(p: vec2f) -> vec4f {
@@ -110,20 +119,23 @@ fn graph_blur(p: vec2f) -> vec4f {
 		let dims = vec2f(textureDimensions(src));
 		let end = min(n + 1, hi[axis]);
 		var i = max(-n, lo[axis]);
-		for (; i + 1 < end; i += 2) {
+		while (i + 1 < end) {
 			let a = graph_weight(i);
 			let b = graph_weight(i + 1);
 			let w = a + b;
 			let uv = (p + dir * (f32(i) + b / max(w, 1e-20))) / dims;
 			sum += textureSampleLevel(src, lin, uv, 0.0) * w;
+			i += 2;
 		}
 		if i < end {
 			sum += textureLoad(src, q + vec2i(dir) * i, 0) * graph_weight(i);
 		}
 		return graph_decode(sum, GRAPH_SRC_ALPHA, false);
 	}
-	for (var i = -n; i <= n; i++) {
+	var i = -n;
+	while (i <= n) {
 		sum += graph_sample_src(p + step * f32(i)) * graph_weight(i);
+		i += 1;
 	}
 	return sum;
 }
@@ -156,13 +168,13 @@ fn graph_sample_shadow(p: vec2f) -> f32 {
 	let q = vec2i(floor(s));
 	let t = fract(s);
 	let bounds = fp.v[2];
-	let a = graph_texel(aux, q, bounds).a;
+	let a = graph_aux_texel(q, bounds).a;
 	if all(t == vec2f(0.0)) {
 		return a;
 	}
-	let b = graph_texel(aux, q + vec2i(1, 0), bounds).a;
-	let c = graph_texel(aux, q + vec2i(0, 1), bounds).a;
-	let d = graph_texel(aux, q + vec2i(1, 1), bounds).a;
+	let b = graph_aux_texel(q + vec2i(1, 0), bounds).a;
+	let c = graph_aux_texel(q + vec2i(0, 1), bounds).a;
+	let d = graph_aux_texel(q + vec2i(1, 1), bounds).a;
 	return mix(mix(a, b, t.x), mix(c, d, t.x), t.y);
 }
 

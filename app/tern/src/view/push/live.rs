@@ -31,9 +31,9 @@ use super::acknowledged;
 use crate::{
 	activity::{self, Shown},
 	attention::AttentionState,
-	inbox::Entry,
+	inbox::{Entry, Kind},
 	session::{
-		Alert, Pane, Session,
+		Pane, Session,
 		hosts::{HostId, host_of},
 	},
 	view::Tern,
@@ -198,7 +198,7 @@ fn notice(s: &Session, pane: u64) -> Option<&Entry> {
 	s.inbox
 		.entries()
 		.iter()
-		.find(|e| e.pane == pane && matches!(e.alert, Alert::Waiting))
+		.find(|e| e.pane == pane && e.kind() == Kind::Waiting)
 }
 
 /// What pane `pane`'s program does, read as its host's daemon reads it:

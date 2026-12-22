@@ -267,6 +267,8 @@ struct Shared {
 	lookups:    Mutex<HashMap<NodeId, usize>>,
 	/// Each peer whose key just arrived in [`Shared::keys`].
 	keyed:      broadcast::Sender<NodeId>,
+	/// Updates to the address this node is observed at by the relay.
+	observed:   watch::Sender<Option<SocketAddr>>,
 }
 
 /// A link's status as its handles report it, under one lock since a link
@@ -648,6 +650,7 @@ impl RelayLink {
 			keys: Mutex::new(Lru::new(KEYS)),
 			lookups: Mutex::default(),
 			keyed: broadcast::channel(64).0,
+			observed: watch::channel(None).0,
 		});
 		let task = tokio::spawn(run(Arc::clone(&shared)));
 		Ok(Self { shared, task: Arc::new(Task(task)) })
@@ -731,6 +734,11 @@ impl RelayLink {
 	/// The node's address as the relay saw it on the last link.
 	pub fn observed(&self) -> Option<SocketAddr> {
 		self.shared.status.lock().observed
+	}
+
+	/// Receives changes to the node's relay-observed address.
+	pub(crate) fn observed_changes(&self) -> watch::Receiver<Option<SocketAddr>> {
+		self.shared.observed.subscribe()
 	}
 
 	/// Why the last dial or link failed, while no dial has succeeded since.
@@ -1114,9 +1122,16 @@ impl Shared {
 				Frame::Gone { route } => self.gone(route),
 				Frame::Pong(n) => pong = Some(n),
 				Frame::Welcome { observed } => {
-					let mut status = self.status.lock();
-					status.observed = Some(observed);
-					status.welcomed = true;
+					{
+						let mut status = self.status.lock();
+						status.observed = Some(observed);
+						status.welcomed = true;
+					}
+					self.observed.send_if_modified(|current| {
+						let changed = *current != Some(observed);
+						*current = Some(observed);
+						changed
+					});
 				},
 				Frame::Closing { reason, retry_after } => {
 					return Err(RelayError::Closed { reason: reason.into(), retry_after });

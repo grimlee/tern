@@ -12,6 +12,8 @@
 //! `#Lstart-Lend` or `#Lstart-end`, `(line)` / `(line,col)` (`MSBuild`,
 //! `tsc`) or Python's `", line N"`. Numbers (`12:30:45`), flags (`-v`) and
 //! URLs are not paths.
+//! In terminal output, matching single or double quotes can enclose a
+//! path with spaces.
 //!
 //! What a path names is the caller's to check: a terminal asks the disk;
 //! text drawn without asking it ([`files`], [`whole`] with [`names_file`])
@@ -70,7 +72,8 @@ fn breaks(c: char) -> bool {
 		|| ('\u{E000}'..='\u{F8FF}').contains(&c)
 }
 
-/// The path under character `i` of `text` (a row), when there is one.
+/// The single token under `i`. Keep this as a fallback when the wider
+/// [`quoted`] candidate turns out to be a diagnostic rather than a file.
 pub fn at(text: &[char], i: usize) -> Option<Found> {
 	let &c = text.get(i)?;
 	if !breaks(c)
@@ -89,6 +92,43 @@ pub fn at(text: &[char], i: usize) -> Option<Found> {
 		return None;
 	}
 	link(text, token(text, p - 1)).filter(|found| found.span.contains(&i))
+}
+
+/// Quoted alternatives to [`at`], in row order. Pair delimiters from the
+/// left so an apostrophe inside double quotes cannot start another path.
+pub fn quoted(text: &[char]) -> impl Iterator<Item = Found> + '_ {
+	let mut next = 0;
+	std::iter::from_fn(move || {
+		while next < text.len() {
+			let open = next;
+			let quote = text[open];
+			next += 1;
+			if !matches!(quote, '"' | '\'') || (open > 0 && !breaks(text[open - 1])) {
+				continue;
+			}
+			let start = next;
+			let limit = text.len().min(start + MAX_PATH + 1);
+			let Some(len) = text[start..limit].iter().position(|&c| c == quote) else {
+				continue;
+			};
+			let end = start + len;
+			next = end + 1;
+			let path = &text[start..end];
+			// A plain token already has exactly the same interpretation.
+			if path.is_empty()
+				|| text[start].is_whitespace()
+				|| text[end - 1].is_whitespace()
+				|| path.iter().any(|c| c.is_control())
+				|| (!path.iter().any(|&c| breaks(c)) && trim(text, start, end) == Some((start, end)))
+			{
+				continue;
+			}
+			if let Some(found) = literal(text, start, end) {
+				return Some(found);
+			}
+		}
+		None
+	})
 }
 
 /// The path `text` is as a whole (a code span: `src/a.rs:12`), brackets and
@@ -170,6 +210,11 @@ fn token(text: &[char], i: usize) -> Range<usize> {
 /// The path token `t` of `text` holds, with its position.
 fn link(text: &[char], t: Range<usize>) -> Option<Found> {
 	let (s, e) = trim(text, t.start, t.end)?;
+	literal(text, s, e)
+}
+
+/// Quoted boundaries are literal; only unquoted tokens need trimming.
+fn literal(text: &[char], s: usize, e: usize) -> Option<Found> {
 	let w = fragment(text, s, e)
 		.or_else(|| colon_position(text, s, e))
 		.unwrap_or_else(|| {
@@ -366,7 +411,13 @@ mod tests {
 	fn find(line: &str, marker: &str) -> String {
 		let text: Vec<char> = line.chars().collect();
 		let byte = line.find(marker).expect("the marker is in the line");
-		show(&text, at(&text, line[..byte].chars().count()))
+		let i = line[..byte].chars().count();
+		show(
+			&text,
+			quoted(&text)
+				.find(|f| f.span.contains(&i))
+				.or_else(|| at(&text, i)),
+		)
 	}
 
 	/// The code span `code` as a path.
@@ -426,6 +477,59 @@ mod tests {
 		);
 		// Not a position: the path alone.
 		assert_eq!(find("call(a.rs)", "a.rs"), "a.rs | a.rs | -:-");
+	}
+
+	#[test]
+	fn quoted_paths_with_spaces_keep_their_position_across_the_whole_path() {
+		let trace = r#"  File "D:\My Project\main.py", line 12, in run"#;
+		for marker in ["D:", " Project", "main.py"] {
+			assert_eq!(find(trace, marker), r"D:\My Project\main.py | D:\My Project\main.py | 12:-");
+		}
+		assert_eq!(
+			find(r#""C:\Program Files\Git\etc\gitconfig""#, "Git"),
+			r"C:\Program Files\Git\etc\gitconfig | C:\Program Files\Git\etc\gitconfig | -:-"
+		);
+		assert_eq!(
+			find("cat '项目/a b.rs:3:9' 'next file.txt'", "b.rs"),
+			"项目/a b.rs:3:9 | 项目/a b.rs | 3:9"
+		);
+		assert_eq!(find("cat 'a b.txt' 'c d.txt'", "c d"), "c d.txt | c d.txt | -:-");
+		assert_eq!(
+			find(r#""/tmp/O'Brien Docs/a.txt""#, "a.txt"),
+			"/tmp/O'Brien Docs/a.txt | /tmp/O'Brien Docs/a.txt | -:-"
+		);
+	}
+
+	#[test]
+	fn spaces_outside_a_quoted_path_still_separate_tokens() {
+		assert_eq!(find("cat 'a.txt' 'b.txt'", " 'b"), "none");
+		assert_eq!(find("cat 'a b.txt", "b.txt"), "b.txt | b.txt | -:-");
+		assert_eq!(find("see src/a.rs and b.rs", "src"), "src/a.rs | src/a.rs | -:-");
+	}
+
+	#[test]
+	fn quoted_candidates_keep_literal_names_at_every_character() {
+		for name in ["/tmp/Mary 's Project/main.py", "/tmp/My Project/notes!", "notes!", "[a b]"] {
+			let text: Vec<_> = format!("File \"{name}\", line 12").chars().collect();
+			let range = 6..6 + name.chars().count();
+			for i in range.clone() {
+				let found = quoted(&text).find(|f| f.span.contains(&i)).unwrap();
+				assert_eq!(found.path, range);
+				assert_eq!(found.line, Some(12));
+			}
+		}
+		assert_eq!(find(r#"cat "my notes""#, "notes"), "my notes | my notes | -:-");
+	}
+
+	#[test]
+	fn quoted_diagnostics_keep_an_independent_token() {
+		let text: Vec<_> = r#"error: "cannot open ./src/main.rs""#.chars().collect();
+		let i = text.len() - 3;
+		assert_eq!(show(&text, at(&text, i)), "./src/main.rs | ./src/main.rs | -:-");
+		assert_eq!(
+			show(&text, quoted(&text).next()),
+			"cannot open ./src/main.rs | cannot open ./src/main.rs | -:-"
+		);
 	}
 
 	#[test]

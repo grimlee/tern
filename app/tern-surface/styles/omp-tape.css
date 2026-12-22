@@ -130,6 +130,7 @@
 
 	/* ---------- the head ---------- */
 	.sf-tape-head {
+		container: sf-tape-head / inline-size;
 		flex: none;
 		display: flex;
 		flex-direction: column;
@@ -183,6 +184,22 @@
 		}
 		> .sf-tape-failed {
 			color: var(--bad-ink);
+		}
+	}
+	.sf-tape-controls {
+		flex: 1 1 auto;
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 6px;
+	}
+	/* Keep the controls on their own line before Fit can squeeze the summary or Follow live. */
+	@container sf-tape-head (width < 500px) {
+		.sf-tape-sub {
+			flex-wrap: wrap;
+		}
+		.sf-tape-controls {
+			flex-basis: 100%;
 		}
 	}
 	/* the zoom: −, the time the tracks show, + */
@@ -1016,4 +1033,3 @@
 		opacity: 0.35;
 	}
 }
-

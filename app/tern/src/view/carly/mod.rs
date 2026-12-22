@@ -709,10 +709,13 @@ impl RetainedComponent for CarlyPill {
 	}
 }
 
-/// Mounts the hidden pill and card into `<body>`.
+/// Mounts the hidden pill and card into the shell's `overlay.panel` slot.
 pub fn mount(app: &mut Tern) {
 	let ui = &mut app.ui;
 	let body = ui.body();
+	let host =
+		tern_plugins::replica::slots::resolve(ui, body, tern_plugins::replica::slots::Slot::Panel)
+			.expect("shell overlay panel mount");
 	ui.set_state(body, Questions(Vec::new()));
 	ui.set_state(body, Recall::default());
 	let initial = PillProps {
@@ -721,7 +724,7 @@ pub fn mount(app: &mut Tern) {
 		mic_title: stencil_i18n::tr!("files_carly.carly_mod.talk_to_carly"),
 		..PillProps::default()
 	};
-	let root = ui.mount_component::<CarlyPill>(body, initial);
+	let root = ui.mount_component::<CarlyPill>(host, initial);
 	app.carly.root = root;
 	let state = app.carly.pill(ui);
 	let editor = state.editor.expect("pill composer");

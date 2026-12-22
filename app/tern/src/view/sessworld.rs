@@ -5,7 +5,10 @@ use stencil_i18n::tr;
 use stencil_window::grammar::Grammar;
 
 use super::{Tern, palette, world};
-use crate::settings::{BlockKind, ConfirmClose, NewBlocks};
+use crate::{
+	plugins::cx::agents,
+	settings::{BlockKind, ConfirmClose, NewBlocks},
+};
 
 /// Settle after a command (ms).
 const SETTLED_MS: f64 = 450.0;
@@ -64,13 +67,34 @@ pub enum Sess {
 	/// `ask` opens a chooser block listing the block types.
 	#[op("new-blocks {kind}")]
 	NewBlocks(NewBlocks),
+	/// Answers the window's agents as `agents`: the rows `cx.agents:list()`
+	/// gives a plugin, whatever their session.
+	///
+	/// `tern agents` asks it of a window.
+	#[op("agents list")]
+	Agents,
+	/// Answers one agent's row as `agent`.
+	/// Its `wait` facts let a control client tell old replies from new ones.
+	///
+	/// The agent is a block id as `tern ls` shows it, `@focused`, a title or
+	/// a program name. Fails when it names no agent.
+	#[op("agents get {agent}")]
+	Agent(String),
+	/// Answers the last messages of an agent's conversation as `messages`
+	/// (50 unless a count is given, at most 1000), as `cx.agents:transcript`
+	/// gives a plugin.
+	///
+	/// Fails when the agent names no agent.
+	#[op("agents transcript {agent} [{last}]")]
+	Transcript(String, Option<u16>),
 }
 
 impl Sess {
 	/// Runs the command.
 	///
 	/// # Errors
-	/// When `session switch` names no session.
+	/// When `session switch` names no session, or an `agents` command no
+	/// agent.
 	pub fn run(&self, app: &mut Tern) -> Result<Settle<Tern>, CommandError> {
 		let s = &mut app.session;
 		match self {
@@ -118,8 +142,32 @@ impl Sess {
 				.as_ref()
 				.clone_into(&mut s.settings.agent_command),
 			Self::NewBlocks(kind) => s.settings.new_blocks = *kind,
+			Self::Agents => return Ok(Settle::NONE),
+			Self::Agent(agent) | Self::Transcript(agent, _) => {
+				agents::named(app, agent).map_err(CommandError::Failed)?;
+				return Ok(Settle::NONE);
+			},
 		}
 		app.render();
 		Ok(Settle::Until { done: world::ready, then: SETTLED_MS })
+	}
+
+	/// What the command answers a control client with
+	/// ([`stencil_harness::scenario::World::answer`]): the `agents` commands
+	/// what they read, the others nothing.
+	pub fn answer(&self, app: &Tern) -> Option<serde_json::Value> {
+		match self {
+			Self::Agents => Some(serde_json::json!({ "agents": agents::rows(app) })),
+			Self::Agent(agent) => {
+				let pane = agents::named(app, agent).ok()?;
+				Some(agents::wait_row(app, pane))
+			},
+			Self::Transcript(agent, last) => {
+				let pane = agents::named(app, agent).ok()?;
+				let messages = agents::recent(pane, last.map(usize::from));
+				Some(serde_json::json!({ "messages": messages }))
+			},
+			_ => None,
+		}
 	}
 }

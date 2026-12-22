@@ -638,7 +638,8 @@ impl<A: Harness> Session<A> {
 
 	/// Makes scenario source `source` (from `file`, for errors) play at the
 	/// start of every scenario this session runs, after its leading `size`
-	/// commands: a device to emulate (`<app> audit --prelude`).
+	/// commands: a device to emulate, a plugin to load (`<app> shot
+	/// --prelude`, `<app> audit --prelude`).
 	///
 	/// # Errors
 	/// A line does not read.

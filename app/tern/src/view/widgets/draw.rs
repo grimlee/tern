@@ -19,7 +19,7 @@
 //!   `span.wg-v` with what the editor calls it.
 
 use stencil_i18n::tr;
-use stencil_icons::IconHandle;
+use stencil_icons::{AnyIcon, IconHandle};
 use stencil_kit::{DotState, StatusDot};
 use stencil_math::{DSize, DVec2};
 use stencil_ui::{
@@ -42,7 +42,7 @@ pub const SPAN: usize = 40;
 const GRAPH: DSize = DSize::new(36.0, 12.0);
 
 /// An icon a widget draws: Tern's own, or one named by a plugin or a
-/// provider (`tern_surface::icons::named`).
+/// provider (`tern_surface::icons::resolve`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Glyph {
 	/// Tern's icon.
@@ -53,10 +53,10 @@ pub enum Glyph {
 
 impl Glyph {
 	/// The icon it names, if any.
-	pub(super) fn icon(&self) -> Option<Icon> {
+	pub(super) fn icon(&self) -> Option<AnyIcon> {
 		match self {
-			Self::Icon(icon) => Some(*icon),
-			Self::Named(name) => tern_surface::icons::named(name),
+			Self::Icon(icon) => Some(icon.any()),
+			Self::Named(name) => tern_surface::icons::resolve(name),
 		}
 	}
 }
@@ -382,10 +382,10 @@ pub(super) struct FittedIcon;
 
 impl RetainedComponent for FittedIcon {
 	type Action = ();
-	type Props<'a> = Icon;
+	type Props<'a> = AnyIcon;
 	type State = ();
 
-	fn mount(doc: &mut Document, parent: NodeId, icon: Icon) -> (NodeId, ()) {
+	fn mount(doc: &mut Document, parent: NodeId, icon: AnyIcon) -> (NodeId, ()) {
 		let root = IconHandle::mount(icon, doc, parent).root;
 		doc.style(root)
 			.clear(Property::Width)
@@ -393,9 +393,9 @@ impl RetainedComponent for FittedIcon {
 		(root, ())
 	}
 
-	fn patch(doc: &mut Document, root: NodeId, _: &mut (), icon: Icon) {
+	fn patch(doc: &mut Document, root: NodeId, _: &mut (), icon: AnyIcon) {
 		let handle = IconHandle { root };
-		if handle.current(doc) != Some(icon.any()) {
+		if handle.current(doc) != Some(icon) {
 			handle.show(doc, icon);
 			doc.style(root)
 				.clear(Property::Width)
@@ -472,7 +472,7 @@ pub fn segments_into(doc: &mut Document, host: NodeId, segments: &[Segment]) {
 						}
 					}}>
 					if let Some(icon) = segment.icon.as_deref().and_then(tern_surface::icons::named) {
-						<FittedIcon props={icon}/>
+						<FittedIcon props={icon.any()}/>
 					}
 					{segment.text.as_str()}
 				</span>

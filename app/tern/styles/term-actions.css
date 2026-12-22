@@ -12,212 +12,212 @@
 
 @scope (html.tn-phone) {
 	:scope {
-	.ta-acts {
-		.ps-tiles {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
+		.ta-acts {
+			.ps-tiles {
+				grid-template-columns: repeat(3, minmax(0, 1fr));
+			}
+			.ps-group {
+				margin-top: 12px;
+			}
 		}
-		.ps-group {
-			margin-top: 12px;
+		.ta-nav {
+			display: grid;
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			gap: 8px;
+			margin: 8px 12px 0;
 		}
-	}
-	.ta-nav {
-		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: 8px;
-		margin: 8px 12px 0;
-	}
-	.ta-key {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 6px;
-		height: var(--tp-ctl, 44px);
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--fill-2);
-		font: 400 14px/18px var(--sans);
-		color: var(--t2);
-		.ta-glyph {
-			color: var(--t3);
+		.ta-key {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 6px;
+			height: var(--tp-ctl, 44px);
+			border-radius: var(--ctl-r-touch);
+			background-color: var(--fill-2);
+			font: 400 14px/18px var(--sans);
+			color: var(--t2);
+			.ta-glyph {
+				color: var(--t3);
+			}
 		}
-	}
 
-	/* ---------- History */
-	.ta-hhead {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		margin: 4px 12px 0;
-	}
-	.ta-hsearch {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		height: var(--tp-ctl, 44px);
-		padding: 0 14px;
-		border-radius: var(--ctl-r-touch);
-		background: var(--bg-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-		color: var(--t3);
-		&:focus-within {
-			box-shadow: inset 0 0 0 1px var(--accent-ring);
+		/* ---------- History */
+		.ta-hhead {
+			display: flex;
+			flex-direction: column;
+			gap: 10px;
+			margin: 4px 12px 0;
 		}
-		> .ico {
-			flex: none;
-			width: 16px;
-			height: 16px;
+		.ta-hsearch {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			height: var(--tp-ctl, 44px);
+			padding: 0 14px;
+			border-radius: var(--ctl-r-touch);
+			background: var(--bg-1);
+			box-shadow: inset 0 0 0 1px var(--l1);
+			color: var(--t3);
+			&:focus-within {
+				box-shadow: inset 0 0 0 1px var(--accent-ring);
+			}
+			> .ico {
+				flex: none;
+				width: 16px;
+				height: 16px;
+			}
 		}
-	}
-	.ta-hq {
-		flex: 1;
-		min-width: 0;
-		height: 100%;
-		border: 0;
-		background: transparent;
-		font: 400 var(--tp-text, 15px) / 20px var(--sans);
-		color: var(--t1);
-		outline: none;
-		&::placeholder {
+		.ta-hq {
+			flex: 1;
+			min-width: 0;
+			height: 100%;
+			border: 0;
+			background: transparent;
+			font: 400 var(--tp-text, 15px) / 20px var(--sans);
+			color: var(--t1);
+			outline: none;
+			&::placeholder {
+				color: var(--t3);
+			}
+		}
+		.ta-hscope {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 2px;
+			padding: 2px;
+			border-radius: var(--ctl-r-touch);
+			background: var(--fill-2);
+		}
+		.ta-hseg {
+			min-width: 0;
+			height: 32px;
+			padding: 0 12px;
+			overflow: hidden;
+			border-radius: 6px;
+			font: 500 14px/18px var(--sans);
+			color: var(--t2);
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			transition:
+				background-color 0.3s var(--out),
+				color 0.3s var(--ease);
+			&[aria-selected='true'] {
+				background-color: var(--fill-3);
+				color: var(--t1);
+			}
+		}
+		.ta-hlist {
+			margin-top: 6px;
+			padding-bottom: 12px;
+		}
+		.ta-hday {
+			margin: 14px 28px 4px;
+			font: 500 13px/16px var(--sans);
 			color: var(--t3);
 		}
-	}
-	.ta-hscope {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 2px;
-		padding: 2px;
-		border-radius: var(--ctl-r-touch);
-		background: var(--fill-2);
-	}
-	.ta-hseg {
-		min-width: 0;
-		height: 32px;
-		padding: 0 12px;
-		overflow: hidden;
-		border-radius: 6px;
-		font: 500 14px/18px var(--sans);
-		color: var(--t2);
-		white-space: nowrap;
-		text-overflow: ellipsis;
-		transition:
-			background-color 0.3s var(--out),
-			color 0.3s var(--ease);
-		&[aria-selected='true'] {
+		.ta-hempty {
+			margin: 28px 28px 0;
+			font: 14px/20px var(--sans);
+			color: var(--t3);
+			text-align: center;
+		}
+		.ta-hrow {
+			position: relative;
+			overflow: hidden;
+			margin: 0 12px;
+			border-radius: 14px;
+		}
+		/* the swipe's buttons lie under the face, at the row's end */
+		.ta-hacts {
+			position: absolute;
+			top: 0;
+			right: 0;
+			bottom: 0;
+			display: flex;
+			width: 168px;
+			> button {
+				flex: 1;
+				font: 600 15px/20px var(--sans);
+			}
+		}
+		.ta-hins {
 			background-color: var(--fill-3);
 			color: var(--t1);
 		}
-	}
-	.ta-hlist {
-		margin-top: 6px;
-		padding-bottom: 12px;
-	}
-	.ta-hday {
-		margin: 14px 28px 4px;
-		font: 500 13px/16px var(--sans);
-		color: var(--t3);
-	}
-	.ta-hempty {
-		margin: 28px 28px 0;
-		font: 14px/20px var(--sans);
-		color: var(--t3);
-		text-align: center;
-	}
-	.ta-hrow {
-		position: relative;
-		overflow: hidden;
-		margin: 0 12px;
-		border-radius: 14px;
-	}
-	/* the swipe's buttons lie under the face, at the row's end */
-	.ta-hacts {
-		position: absolute;
-		top: 0;
-		right: 0;
-		bottom: 0;
-		display: flex;
-		width: 168px;
-		> button {
+		.ta-hrun {
+			background-color: var(--accent-fill);
+			color: #fff;
+		}
+		.ta-hface {
+			position: relative;
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			width: 100%;
+			min-height: var(--tp-row-lg, 56px);
+			padding: 0 16px;
+			background-color: var(--bg-3);
+			text-align: left;
+			touch-action: pan-y;
+			transition:
+				background-image 0.3s var(--out),
+				transform spring(0.5s, 0.15);
+			&.ta-drag {
+				transition: background-image 0.3s var(--out);
+			}
+			&.ta-commit {
+				box-shadow: inset 0 0 0 1px var(--accent-ring);
+			}
+			/* the hairline between rows */
+			&::after {
+				content: '';
+				position: absolute;
+				left: 16px;
+				right: 0;
+				bottom: 0;
+				height: 1px;
+				background: var(--l1);
+			}
+		}
+		.ta-hcmd {
 			flex: 1;
-			font: 600 15px/20px var(--sans);
+			min-width: 0;
+			overflow: hidden;
+			font: 400 15px/20px var(--mono);
+			color: var(--t1);
+			white-space: nowrap;
+			text-overflow: ellipsis;
 		}
-	}
-	.ta-hins {
-		background-color: var(--fill-3);
-		color: var(--t1);
-	}
-	.ta-hrun {
-		background-color: var(--accent-fill);
-		color: #fff;
-	}
-	.ta-hface {
-		position: relative;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		width: 100%;
-		min-height: var(--tp-row-lg, 56px);
-		padding: 0 16px;
-		background-color: var(--bg-3);
-		text-align: left;
-		touch-action: pan-y;
-		transition:
-			background-image 0.3s var(--out),
-			transform spring(0.5s, 0.15);
-		&.ta-drag {
-			transition: background-image 0.3s var(--out);
+		.ta-hmark {
+			display: inline-flex;
+			flex: none;
+			align-items: center;
+			gap: 4px;
+			font: 400 13px/18px var(--sans);
+			font-variant-numeric: tabular-nums;
+			> .ico {
+				width: 14px;
+				height: 14px;
+			}
+			&.ok {
+				color: var(--ok-ink);
+			}
+			&.bad {
+				height: 22px;
+				padding: 0 8px;
+				border-radius: 999px;
+				background: var(--bad-tint);
+				box-shadow: inset 0 0 0 1px var(--bad-border);
+				color: var(--bad-ink);
+			}
 		}
-		&.ta-commit {
-			box-shadow: inset 0 0 0 1px var(--accent-ring);
+		.ta-hage {
+			flex: none;
+			min-width: 34px;
+			font: 400 13px/18px var(--sans);
+			font-variant-numeric: tabular-nums;
+			color: var(--t3);
+			text-align: right;
 		}
-		/* the hairline between rows */
-		&::after {
-			content: '';
-			position: absolute;
-			left: 16px;
-			right: 0;
-			bottom: 0;
-			height: 1px;
-			background: var(--l1);
-		}
-	}
-	.ta-hcmd {
-		flex: 1;
-		min-width: 0;
-		overflow: hidden;
-		font: 400 15px/20px var(--mono);
-		color: var(--t1);
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-	.ta-hmark {
-		display: inline-flex;
-		flex: none;
-		align-items: center;
-		gap: 4px;
-		font: 400 13px/18px var(--sans);
-		font-variant-numeric: tabular-nums;
-		> .ico {
-			width: 14px;
-			height: 14px;
-		}
-		&.ok {
-			color: var(--ok-ink);
-		}
-		&.bad {
-			height: 22px;
-			padding: 0 8px;
-			border-radius: 999px;
-			background: var(--bad-tint);
-			box-shadow: inset 0 0 0 1px var(--bad-border);
-			color: var(--bad-ink);
-		}
-	}
-	.ta-hage {
-		flex: none;
-		min-width: 34px;
-		font: 400 13px/18px var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--t3);
-		text-align: right;
-	}
 	}
 }

@@ -31,6 +31,8 @@ struct Props {
 	peer:   u32,
 	headed: bool,
 	locale: u64,
+	/// Its second line is its agent's activity, which its label speaks.
+	speaks: bool,
 }
 
 /// The last projection on this particular button, not its position in the
@@ -69,27 +71,27 @@ pub(super) fn keys(doc: &Document, root: NodeId) -> String {
 }
 
 enum Action {
-	Click(u64, Modifiers),
+	Click(u64, Modifiers, u32),
 	Activate(u64),
 	Close(u64),
 }
 
 pub(super) fn listen(doc: &mut Document, owner: NodeId) {
 	doc.on_action::<Action>(owner, |doc, action| {
-		match action {
-			&Action::Click(tab, mods) => super::defer(doc, move |app| {
+		match *action {
+			Action::Click(tab, mods, clicks) => super::defer(doc, move |app| {
 				if let Some(index) = app.session.tab_index(tab) {
-					tabbar::click(app, index, mods);
+					tabbar::click(app, index, mods, clicks);
 				}
 			}),
-			&Action::Activate(tab) => super::defer(doc, move |app| {
+			Action::Activate(tab) => super::defer(doc, move |app| {
 				if let Some(index) = app.session.tab_index(tab) {
 					app.session.select_tab(index);
 					app.render();
 					super::stage::focus_grid(app);
 				}
 			}),
-			&Action::Close(tab) => super::defer(doc, move |app| tabbar::close_tab(app, tab)),
+			Action::Close(tab) => super::defer(doc, move |app| tabbar::close_tab(app, tab)),
 		}
 		true
 	});
@@ -145,7 +147,7 @@ pub(super) fn mount(doc: &mut Document, parent: NodeId, tab: u64, list: List) ->
 	});
 	doc.on_event(root, EventKind::Click, move |doc, ev| {
 		if list == List::Bar {
-			doc.emit(root, Action::Click(tab, ev.mods));
+			doc.emit(root, Action::Click(tab, ev.mods, ev.clicks));
 		} else if doc.direct(ev.pointer) {
 			press(doc, ev, tab, list);
 		}
@@ -157,17 +159,19 @@ pub(super) fn mount(doc: &mut Document, parent: NodeId, tab: u64, list: List) ->
 
 pub(super) enum Content<'a> {
 	/// `headed`: its panes' headers name them ([`tabbar::TabRow::headed`]),
-	/// so the title shows only to the screen reader.
+	/// so the title shows only to the screen reader. `activity`: `sub` is
+	/// its agent's activity ([`tabbar::TabRow::activity`]).
 	Bar {
-		faces:  &'a [Card],
-		sub:    &'a str,
-		post:   bool,
-		peer:   u32,
-		headed: bool,
+		faces:    &'a [Card],
+		sub:      &'a str,
+		activity: bool,
+		post:     bool,
+		peer:     u32,
+		headed:   bool,
 	},
-	Vertical {
-		hits: &'a [usize],
-	},
+	/// `activity`: what the tab's agent says it is doing, a second line
+	/// under the title (empty: none; [`Settings::tab_activity`](crate::settings::Settings)).
+	Vertical { hits: &'a [usize], activity: &'a str },
 }
 
 pub(super) struct Row<'a> {
@@ -187,11 +191,13 @@ pub(super) struct Row<'a> {
 /// Updates a mounted button, returning whether its projection changed.
 pub(super) fn patch(doc: &mut Document, root: NodeId, row: Row<'_>) -> bool {
 	let (tab, nth) = (row.tab, row.nth);
-	let (bar, faces, sub, post, peer, headed, hits) = match row.content {
-		Content::Bar { faces, sub, post, peer, headed } => {
-			(true, faces, sub, post, peer, headed, &[][..])
+	let (bar, faces, sub, speaks, post, peer, headed, hits) = match row.content {
+		Content::Bar { faces, sub, activity, post, peer, headed } => {
+			(true, faces, sub, activity, post, peer, headed, &[][..])
 		},
-		Content::Vertical { hits } => (false, &[][..], "", false, 0, false, hits),
+		Content::Vertical { hits, activity } => {
+			(false, &[][..], activity, !activity.is_empty(), false, 0, false, hits)
+		},
 	};
 	let props = Props {
 		tab,
@@ -206,6 +212,7 @@ pub(super) fn patch(doc: &mut Document, root: NodeId, row: Row<'_>) -> bool {
 		peer,
 		headed,
 		locale: stencil_i18n::revision(),
+		speaks,
 	};
 	let map = keymap::current();
 	let last = doc.state_mut::<Target>(root).expect("mounted tab");
@@ -235,14 +242,20 @@ pub(super) fn patch(doc: &mut Document, root: NodeId, row: Row<'_>) -> bool {
 	} else {
 		faces
 	};
-	let spoken =
+	let mut spoken =
 		format!("{}{}{}", row.title, deck::spoken(cards), tabbar::spoken_limits(limited.as_deref()));
+	// The label replaces the row's text for a screen reader, so it carries the
+	// activity line.
+	if speaks {
+		spoken.push_str(", ");
+		spoken.push_str(sub);
+	}
 	let mut fc = None;
 	let mut cap = None;
 	ui!(patch doc, root =>
 		<button class={if bar { "tt kit-tab" } else { "nav-row" }} class:on={row.on}
 			class:picked={row.picked} class:working={row.deck.working()} class:post={post}
-			class:headed={headed}
+			class:headed={headed} class:act-on={!bar && !sub.is_empty()}
 			class:tn-pc={peer > 0} class:odd={peer % 2 == 1} data-tc={row.color.map(TabColor::key)}
 			role={bar.then_some("tab")} aria-current={(!bar && row.on).then_some("page")}
 			aria-selected={bar.then_some(if row.on { "true" } else { "false" })}
@@ -252,13 +265,18 @@ pub(super) fn patch(doc: &mut Document, root: NodeId, row: Row<'_>) -> bool {
 				<span ref={&mut fc} class="fc" aria-hidden="true"/>
 				<span class="tx"><span class="nm">{row.title}</span><span class="sub">{sub}</span></span>
 			} else {
-				<span class="lbl">
-					if hits.is_empty() {
-						{row.title}
-					} else {
-						for (start, run, hit) in runs(row.title, hits), key = start {
-							<span>if hit { <mark>{run}</mark> } else { {run} }</span>
+				<span class="vtx">
+					<span class="lbl">
+						if hits.is_empty() {
+							{row.title}
+						} else {
+							for (start, run, hit) in runs(row.title, hits), key = start {
+								<span>if hit { <mark>{run}</mark> } else { {run} }</span>
+							}
 						}
+					</span>
+					if !sub.is_empty() {
+						<span class="act">{sub}</span>
 					}
 				</span>
 			}
@@ -355,7 +373,14 @@ mod tests {
 				on: true,
 				picked: false,
 				nth: Some(0),
-				content: Content::Bar { faces, sub: "", post: false, peer: 0, headed: false },
+				content: Content::Bar {
+					faces,
+					sub: "",
+					activity: false,
+					post: false,
+					peer: 0,
+					headed: false,
+				},
 			})
 		};
 		assert!(paint(&mut doc, &deck, &faces));

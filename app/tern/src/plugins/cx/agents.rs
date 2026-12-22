@@ -149,9 +149,61 @@ fn last_reply(pane: &Pane) -> Option<&Node> {
 }
 
 fn last_message(pane: &Pane) -> Option<String> {
-	let reply = last_reply(pane)?;
+	reply_message(pane, last_reply(pane)?)
+}
+
+/// Extracts the text of a reply already found in the agent's chat.
+fn reply_message(pane: &Pane, reply: &Node) -> Option<String> {
 	let value = content(chat(pane)?.doc(), reply);
 	(!value.is_empty()).then_some(value)
+}
+
+/// Whether a prompt still needs to reach the agent or be acknowledged.
+fn submitting(pane: &Pane) -> bool {
+	pane.agent.pending || pane.agent.prompt.is_some()
+}
+
+/// Facts needed to tell whether an idle reply answered a queued prompt.
+/// The control reply borrows the node id for serialization; the CLI owns it.
+#[derive(serde::Deserialize, serde::Serialize)]
+pub(crate) struct WaitFacts<Reply> {
+	/// A prompt was queued or awaiting submission when sampled.
+	pending:       bool,
+	/// This agent answers prompts in a chat surface.
+	expects_reply: bool,
+	/// The last assistant message's node id.
+	reply:         Option<Reply>,
+}
+
+impl<Reply: AsRef<str>> WaitFacts<Reply> {
+	/// The last reply while the initial prompt was pending; the inner
+	/// `None` means the conversation had not received any reply yet.
+	pub(crate) fn baseline(&self) -> Option<Option<String>> {
+		self
+			.pending
+			.then(|| self.reply.as_ref().map(|id| id.as_ref().to_owned()))
+	}
+
+	/// Whether an idle observation can finish this wait.
+	pub(crate) fn accepts_idle(&self, baseline: &Option<Option<String>>, has_message: bool) -> bool {
+		!self.expects_reply
+			|| baseline.as_ref().is_none_or(|previous| {
+				let reply: Option<&str> = self.reply.as_ref().map(AsRef::as_ref);
+				reply != previous.as_deref() && has_message
+			})
+	}
+}
+
+/// The wait facts of `pane` and its already located last reply.
+fn wait_facts<'a>(pane: &Pane, reply: Option<&'a Node>) -> WaitFacts<&'a str> {
+	WaitFacts {
+		pending:       submitting(pane),
+		expects_reply: chat(pane).is_some()
+			|| pane.agent.command.as_deref().is_some_and(|command| {
+				crate::program::Program::of_line(command) == crate::program::Program::Omp
+			}),
+		reply:         reply.map(Node::id),
+	}
 }
 
 /// Agent `pane`'s state as `cx.agents:list()` and the `agent_state` event
@@ -167,8 +219,7 @@ pub fn state(pane: &Pane) -> &'static str {
 	if chat.is_some_and(|surface| surface.doc().has_blocking_overlay()) {
 		return "waiting_input";
 	}
-	if pane.agent.prompt.is_some()
-		|| pane.agent.pending
+	if submitting(pane)
 		|| pane.working()
 		|| (!pane.commands.reports
 			&& chat.is_none()
@@ -188,6 +239,72 @@ pub fn state(pane: &Pane) -> &'static str {
 pub fn model(pane: &Pane) -> Option<String> {
 	let doc = chat(pane)?.doc();
 	doc.chat_model().map(|node| content(doc, node))
+}
+
+/// How many messages a transcript holds unless asked otherwise.
+const TRANSCRIPT_LAST: usize = 50;
+/// The most messages a transcript holds.
+const TRANSCRIPT_MAX: usize = 1000;
+
+/// Agent `pane`'s row as `cx.agents:list()` and the `agents` world commands
+/// answer it: its pane record, with what its conversation shows.
+pub fn row(app: &Tern, pane: &Pane) -> Json {
+	row_with_message(app, pane, last_message(pane))
+}
+
+/// The agent row using a last message the caller already extracted.
+fn row_with_message(app: &Tern, pane: &Pane, message: Option<String>) -> Json {
+	let mut value = pane_info(app, pane);
+	value["pane"] = lua_id(pane.id).into();
+	if let Some(id) = value["tab"].as_u64() {
+		value["tab"] = lua_id(id).into();
+	}
+	if let Some(id) = value["session"].as_u64() {
+		value["session"] = lua_id(id).into();
+	}
+	value["command"] = json!(pane.agent.command);
+	value["model"] = model(pane).into();
+	value["state"] = state(pane).into();
+	value["delivery_error"] = json!(pane.agent.error);
+	value["last_message"] = message.into();
+	value["omp_session_file"] = json!(pane.omp_session());
+	value
+}
+
+/// The control answer to `agents get`: the row and the observation a wait
+/// needs to avoid taking an old reply for a queued prompt's answer.
+pub(crate) fn wait_row(app: &Tern, pane: &Pane) -> Json {
+	let reply = last_reply(pane);
+	let message = reply.and_then(|reply| reply_message(pane, reply));
+	json!({ "agent": row_with_message(app, pane, message), "wait": wait_facts(pane, reply) })
+}
+
+/// The [`row`] of every agent in the window, whatever its session.
+pub fn rows(app: &Tern) -> Vec<Json> {
+	agents(&app.session, AgentScope { all_sessions: true })
+		.map(|pane| row(app, pane))
+		.collect()
+}
+
+/// The agent pane `spec` names: a pane id as `tern ls` shows it,
+/// `@focused`, a title or a program name.
+///
+/// # Errors
+/// When `spec` names no pane, or one that runs no agent.
+pub fn named<'a>(app: &'a Tern, spec: &str) -> Result<&'a Pane, String> {
+	let id = resolve_spec(&app.session, spec)
+		.ok_or_else(|| stencil_i18n::tr!("cli.plugins_cx_agents.agent_not_found").into_owned())?;
+	app.session
+		.pane(id)
+		.filter(|pane| pane.is_agent())
+		.ok_or_else(|| stencil_i18n::tr!("cli.plugins_cx_agents.pane_runs_no_agent").into_owned())
+}
+
+/// The last `last` messages of agent `pane`'s conversation
+/// ([`TRANSCRIPT_LAST`] unless given, at most [`TRANSCRIPT_MAX`]), as
+/// `cx.agents:transcript` answers them.
+pub fn recent(pane: &Pane, last: Option<usize>) -> Vec<Json> {
+	transcript(pane, last.unwrap_or(TRANSCRIPT_LAST).min(TRANSCRIPT_MAX))
 }
 
 fn resolve(app: &Tern, spec: Value) -> mlua::Result<u64> {
@@ -222,20 +339,7 @@ impl UserData for AgentsCx<'_> {
 		methods.add_method("list", |lua, cx, ()| {
 			let app = borrow(&cx.app)?;
 			let list = lua.create_table()?;
-			for pane in agents(&app.session, AgentScope { all_sessions: true }) {
-				let mut value = pane_info(&app, pane);
-				value["pane"] = lua_id(pane.id).into();
-				if let Some(id) = value["tab"].as_u64() {
-					value["tab"] = lua_id(id).into();
-				}
-				if let Some(id) = value["session"].as_u64() {
-					value["session"] = lua_id(id).into();
-				}
-				value["command"] = json!(pane.agent.command);
-				value["model"] = model(pane).into();
-				value["state"] = state(pane).into();
-				value["delivery_error"] = json!(pane.agent.error);
-				value["last_message"] = last_message(pane).into();
+			for value in rows(&app) {
 				list.push(wire::from_json(lua, &value)?)?;
 			}
 			Ok(list)
@@ -281,15 +385,10 @@ impl UserData for AgentsCx<'_> {
 			let last = opts
 				.map(|opts| opts.get::<Option<usize>>("last"))
 				.transpose()?
-				.flatten()
-				.unwrap_or(50)
-				.min(1000);
+				.flatten();
 			let app = borrow(&cx.app)?;
 			let id = resolve(&app, spec)?;
-			wire::from_json(
-				lua,
-				&json!(transcript(app.session.pane(id).expect("resolved agent"), last)),
-			)
+			wire::from_json(lua, &json!(recent(app.session.pane(id).expect("resolved agent"), last)))
 		});
 		methods.add_method("ask", |_, cx, (spec, text): (Value, String)| {
 			let mut app = borrow(&cx.app)?;
@@ -299,18 +398,7 @@ impl UserData for AgentsCx<'_> {
 		methods.add_method("interrupt", |_, cx, spec: Value| {
 			let mut app = borrow(&cx.app)?;
 			let id = resolve(&app, spec)?;
-			let term = app
-				.session
-				.pane_mut(id)
-				.filter(|pane| pane.alive())
-				.and_then(|pane| pane.term.as_mut())
-				.ok_or_else(|| {
-					mlua::Error::runtime(
-						stencil_i18n::tr!("cli.plugins_cx_agents.agent_runs_no_program").into_owned(),
-					)
-				})?;
-			term.write(b"\x03");
-			Ok(())
+			ops::interrupt(&mut app, id).map_err(mlua::Error::runtime)
 		});
 		methods.add_method("stop", |_, cx, spec: Value| {
 			let mut app = borrow(&cx.app)?;
@@ -372,18 +460,11 @@ fn wait_idle(
 				stencil_i18n::tr!("cli.plugins_cx_agents.timeout_is_too_large").into_owned(),
 			)
 		})?;
-	let awaiting_submission = app
+	let baseline = app
 		.session
 		.pane(id)
-		.is_some_and(|pane| pane.agent.pending || pane.agent.prompt.is_some());
-	let previous_reply = if awaiting_submission {
-		app.session
-			.pane(id)
-			.and_then(last_reply)
-			.map(|reply| reply.id().to_owned())
-	} else {
-		None
-	};
+		.filter(|pane| submitting(pane))
+		.and_then(|pane| wait_facts(pane, last_reply(pane)).baseline());
 	crate::plugins::pending::hold(lua, app, "agent_wait", Some(deadline), move |app, _| {
 		let Some(pane) = app.session.pane(id) else {
 			return Some(Err(stencil_i18n::tr!("cli.plugins_cx_agents.agent_is_gone").into_owned()));
@@ -393,14 +474,9 @@ fn wait_idle(
 		}
 		match state(pane) {
 			"idle" => {
-				let message = last_message(pane);
-				if awaiting_submission
-					&& (chat(pane).is_some()
-						|| pane.agent.command.as_deref().is_some_and(|command| {
-							crate::program::Program::of_line(command) == crate::program::Program::Omp
-						}))
-					&& (last_reply(pane).map(Node::id) == previous_reply.as_deref() || message.is_none())
-				{
+				let reply = last_reply(pane);
+				let message = reply.and_then(|reply| reply_message(pane, reply));
+				if !wait_facts(pane, reply).accepts_idle(&baseline, message.is_some()) {
 					return None;
 				}
 				Some(Ok(json!(message)))
@@ -1015,6 +1091,43 @@ mod tests {
 	}
 
 	#[test]
+	fn agents_interrupt_stops_omp_by_its_composer_and_others_by_ctrl_c() {
+		let mut app = Tern::new(Session::new(Settings::default(), PathBuf::from("/tmp"), true));
+		let mut agent = |command: &str| {
+			app.session
+				.new_agent(PathBuf::from("/tmp"), command.to_owned(), None)
+		};
+		let (omp, dialect, plain) = (agent("omp"), agent("claude"), agent("other-agent"));
+		let omp_input = fixture(&mut app.session, omp);
+		// Another program's chat in omp's dialect: its composer may not take
+		// the action.
+		let dialect_input = fixture(&mut app.session, dialect);
+		let hello = json!({"q": "hello", "v": [1], "app": "claude", "features": ["send"]});
+		feed(&mut app.session, dialect, format!("\x1b_tsp;q;{hello}\x1b\\").as_bytes());
+		app.session
+			.pane_mut(dialect)
+			.unwrap()
+			.term
+			.as_mut()
+			.unwrap()
+			.respond(|_| {});
+		dialect_input.lock().clear();
+		let plain_input = attach(&mut app.session, plain, stencil_term::Screen::new(80, 24));
+		for id in [omp, dialect, plain] {
+			ops::interrupt(&mut app, id).expect("interrupted");
+		}
+		let stop = json!({"ev": "action", "sf": "s:1", "id": "k", "act": "interrupt"});
+		assert_eq!(*omp_input.lock(), format!("\x1b_tsp;e;{stop}\x1b\\").into_bytes());
+		assert_eq!(*dialect_input.lock(), b"\x03");
+		assert_eq!(*plain_input.lock(), b"\x03");
+
+		app.session.pane_mut(omp).unwrap().exited = Some(0);
+		omp_input.lock().clear();
+		assert!(ops::interrupt(&mut app, omp).is_err());
+		assert!(omp_input.lock().is_empty());
+	}
+
+	#[test]
 	fn agents_start_expands_home_relative_cwd_on_the_launch_host() {
 		let mut app = Tern::new(Session::new(Settings::default(), PathBuf::from("/tmp"), true));
 		let home = crate::session::home_dir();
@@ -1167,6 +1280,55 @@ mod tests {
 		assert_eq!(said(&mut session, b"\x1bc\x1b]9;4;4\x07"), "waiting_input");
 		session.pane_mut(id).expect("agent").exited = Some(0);
 		assert_eq!(said(&mut session, b""), "exited");
+	}
+
+	#[test]
+	fn agents_list_names_the_session_file_omp_reported() {
+		let mut app = Tern::new(Session::new(Settings::default(), PathBuf::from("/tmp"), true));
+		let omp = app
+			.session
+			.new_agent(PathBuf::from("/tmp"), String::from("omp"), None);
+		fixture(&mut app.session, omp);
+		let other = app
+			.session
+			.new_agent(PathBuf::from("/tmp"), String::from("neutral-agent"), None);
+		neutral_fixture(&mut app.session, other);
+		let files = |app: &mut Tern| {
+			let lua = mlua::Lua::new();
+			let file = |value: Value| match value {
+				Value::String(file) => Some(String::from(&*file.to_str().expect("path"))),
+				Value::Boolean(false) => None,
+				unlisted => panic!("omp_session_file is {unlisted:?}"),
+			};
+			super::super::scoped(&lua, app, &Caller::Plugin("test".into()), |cx| {
+				lua.globals().set("cx", cx)?;
+				lua.globals().set("omp", lua_id(omp))?;
+				lua.globals().set("other", lua_id(other))?;
+				let (omp_file, other_file): (Value, Value) = lua
+					.load(
+						"local files = {}
+						for _, agent in ipairs(cx.agents:list()) do
+							files[agent.pane] = agent.omp_session_file or false
+						end
+						return files[omp], files[other]",
+					)
+					.eval()?;
+				Ok((file(omp_file), file(other_file)))
+			})
+			.expect("list")
+		};
+		assert_eq!(files(&mut app), (None, None));
+		let (path, reported) = if cfg!(windows) {
+			(r"C:\sessions\chat.jsonl", "Qzpcc2Vzc2lvbnNcY2hhdC5qc29ubA==")
+		} else {
+			("/tmp/chat.jsonl", "L3RtcC9jaGF0Lmpzb25s")
+		};
+		feed(
+			&mut app.session,
+			omp,
+			format!("\x1b]1337;SetUserVar=omp_session_file={reported}\x07").as_bytes(),
+		);
+		assert_eq!(files(&mut app), (Some(path.to_owned()), None));
 	}
 
 	#[test]

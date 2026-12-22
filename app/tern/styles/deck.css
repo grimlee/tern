@@ -10,113 +10,113 @@
 @layer defaults;
 
 @scope (.tn-dk, .tn-face) {
-.tn-dk {
-	--dk: 18px;
-	position: relative;
-	display: inline-block;
-	flex: none;
-	width: var(--dk);
-	height: var(--dk);
-}
-.tn-dk-c {
-	position: absolute;
-	left: 13%;
-	top: 13%;
-	width: 74%;
-	height: 74%;
-	display: grid;
-	border-radius: 23%;
-	box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 16%), rgb(0 0 0 / 55%));
-	/* a session's icon (an emoji or a Nerd Fonts glyph) on a blank tile, in
-	   place of the program's */
-	.tn-dk-g {
+	.tn-dk {
+		--dk: 18px;
+		position: relative;
+		display: inline-block;
+		flex: none;
+		width: var(--dk);
+		height: var(--dk);
+	}
+	.tn-dk-c {
 		position: absolute;
-		left: 0;
-		top: 0;
-		right: 0;
-		bottom: 0;
+		left: 13%;
+		top: 13%;
+		width: 74%;
+		height: 74%;
 		display: grid;
-		place-items: center;
-		font-size: calc(var(--dk) * 0.46);
-		line-height: 1;
-		color: #000;
-		/* an icon chosen for the program (a plugin's or the program_icons
+		border-radius: 23%;
+		box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 16%), rgb(0 0 0 / 55%));
+		/* a session's icon (an emoji or a Nerd Fonts glyph) on a blank tile, in
+	   place of the program's */
+		.tn-dk-g {
+			position: absolute;
+			left: 0;
+			top: 0;
+			right: 0;
+			bottom: 0;
+			display: grid;
+			place-items: center;
+			font-size: calc(var(--dk) * 0.46);
+			line-height: 1;
+			color: #000;
+			/* an icon chosen for the program (a plugin's or the program_icons
 		   setting's) that is no app tile */
-		> svg {
-			width: 1em;
-			height: 1em;
+			> svg {
+				width: 1em;
+				height: 1em;
+			}
 		}
 	}
-}
 
-/* composition: side-by-side splits peek out to the right, stacked ones
+	/* composition: side-by-side splits peek out to the right, stacked ones
    above; back tiles recede and dim */
-.tn-dk-c {
-	.tn-dk.row.n2 & {
-		left: 3%;
-	}
-	.tn-dk.row.n3 & {
-		left: 0;
-	}
-	.tn-dk.col.n2 & {
-		top: 21%;
-	}
-	.tn-dk.col.n3 & {
-		top: 26%;
-	}
-	.tn-dk.row & {
-		transform-origin: 100% 50%;
-	}
-	.tn-dk.col & {
-		transform-origin: 50% 0;
-	}
-	.tn-dk.row & {
+	.tn-dk-c {
+		.tn-dk.row.n2 & {
+			left: 3%;
+		}
+		.tn-dk.row.n3 & {
+			left: 0;
+		}
+		.tn-dk.col.n2 & {
+			top: 21%;
+		}
+		.tn-dk.col.n3 & {
+			top: 26%;
+		}
+		.tn-dk.row & {
+			transform-origin: 100% 50%;
+		}
+		.tn-dk.col & {
+			transform-origin: 50% 0;
+		}
+		.tn-dk.row & {
+			&.d1 {
+				transform: translate(22%, 0) scale(0.86);
+			}
+			&.d2 {
+				transform: translate(40%, 0) scale(0.72);
+			}
+		}
+		.tn-dk.col & {
+			&.d1 {
+				transform: translate(0, -22%) scale(0.86);
+			}
+			&.d2 {
+				transform: translate(0, -40%) scale(0.72);
+			}
+		}
 		&.d1 {
-			transform: translate(22%, 0) scale(0.86);
+			filter: brightness(0.88);
 		}
 		&.d2 {
-			transform: translate(40%, 0) scale(0.72);
+			filter: brightness(0.76);
 		}
 	}
-	.tn-dk.col & {
-		&.d1 {
-			transform: translate(0, -22%) scale(0.86);
-		}
-		&.d2 {
-			transform: translate(0, -40%) scale(0.72);
-		}
-	}
-	&.d1 {
-		filter: brightness(0.88);
-	}
-	&.d2 {
-		filter: brightness(0.76);
-	}
-}
 
-/* ---------- a flat face (deck.rs face), outside any deck: a program's
+	/* ---------- a flat face (deck.rs face), outside any deck: a program's
    symbol filling it, or a session's icon as text (sized and centered by
    its ink, deck.rs fit_faces) drawn in the face's color as line art, as in
    a monochrome font: its dark parts filled, white out, its outline kept
    (the glyph itself drawn dark for the full ink). The face is 1em square;
    its context sets the size and the color. */
-.tn-face {
-	display: block;
-	flex: none;
-	width: 1em;
-	height: 1em;
-	&.g {
-		display: grid;
-		place-items: center;
-		line-height: 1;
-		filter: monochrome(currentColor 1 1px);
-		> span {
-			color: #000;
+	.tn-face {
+		display: block;
+		flex: none;
+		width: 1em;
+		height: 1em;
+		&.g {
+			display: grid;
+			place-items: center;
+			line-height: 1;
+			filter: monochrome(currentColor 1 1px);
+			> span {
+				color: #000;
+			}
 		}
 	}
-}
 
-/* ---------- state (deck.rs Mark): --st is the color of an icon's pane's
+	/* ---------- state (deck.rs Mark): --st is the color of an icon's pane's
    state, the most pressing one: its program working --accent, pulsing
    (below), and any other running command --accent, still (deck.rs
    Card::still: nothing about it changes while it runs, so nothing draws);
@@ -126,19 +126,19 @@
    no tab (deck.rs Card::mark): the inbox keeps it.
    A text-only tab's monochrome face takes it as its ink (layouts.css); a
    full-color tile wears it as a pip on its lower right corner. */
-:is(.tn-dk-c, .tn-face) {
-	&[data-st='working'],
-	&[data-st='bell'] {
-		--st: var(--accent);
+	:is(.tn-dk-c, .tn-face) {
+		&[data-st='working'],
+		&[data-st='bell'] {
+			--st: var(--accent);
+		}
+		&[data-st='waiting'] {
+			--st: var(--warn);
+		}
+		&[data-st='failed'] {
+			--st: var(--bad);
+		}
 	}
-	&[data-st='waiting'] {
-		--st: var(--warn);
-	}
-	&[data-st='failed'] {
-		--st: var(--bad);
-	}
-}
-/* working: a face pulses, a tile's gloss sweeps across it (its pip
+	/* working: a face pulses, a tile's gloss sweeps across it (its pip
    breathing), on the beat of the title's shimmer (tabs.css tnTabShimmer:
    same period, starting together on the tab's focused leaf): the face is
    brightest as the sweep sets off into the title and faintest as it ends.
@@ -146,220 +146,220 @@
    ahead of the face after it (--ahead, tabbar.rs), so the one beside the
    title keeps the beat. The gloss sweeps in 450 ms and holds still between
    sweeps. */
-.tn-face[data-st='working']:not([data-still]) {
-	animation: tnFaceLive 2.4s ease-in-out infinite;
-	animation-delay: calc(var(--ahead, 0) * -200ms);
-}
-@keyframes tnFaceLive {
-	0%,
-	100% {
-		opacity: 1;
+	.tn-face[data-st='working']:not([data-still]) {
+		animation: tnFaceLive 2.4s ease-in-out infinite;
+		animation-delay: calc(var(--ahead, 0) * -200ms);
 	}
-	50% {
-		opacity: 0.2;
+	@keyframes tnFaceLive {
+		0%,
+		100% {
+			opacity: 1;
+		}
+		50% {
+			opacity: 0.2;
+		}
 	}
-}
-.tn-dk-c[data-st='working']:not([data-still])::before {
-	content: '';
-	position: absolute;
-	inset: 0;
-	border-radius: inherit;
-	pointer-events: none;
-	background: linear-gradient(
-		105deg,
-		transparent 0%,
-		transparent 35%,
-		rgb(255 255 255 / 55%) 50%,
-		transparent 65%,
-		transparent 100%
-	);
-	background-size: 200% 100%;
-	background-position: 130% 0;
-	animation: tnTileGloss 2.4s linear infinite;
-}
-@keyframes tnTileGloss {
-	0% {
+	.tn-dk-c[data-st='working']:not([data-still])::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		pointer-events: none;
+		background: linear-gradient(
+			105deg,
+			transparent 0%,
+			transparent 35%,
+			rgb(255 255 255 / 55%) 50%,
+			transparent 65%,
+			transparent 100%
+		);
+		background-size: 200% 100%;
 		background-position: 130% 0;
+		animation: tnTileGloss 2.4s linear infinite;
 	}
-	18.75%,
-	100% {
-		background-position: -30% 0;
+	@keyframes tnTileGloss {
+		0% {
+			background-position: 130% 0;
+		}
+		18.75%,
+		100% {
+			background-position: -30% 0;
+		}
 	}
-}
-/* the pip is state that changes in place (deck.rs tile): every tile
+	/* the pip is state that changes in place (deck.rs tile): every tile
    carries it, unseen, so one arriving grows in over .18s, one changing its
    meaning crosses colors and one clearing fades at half that, each from
    wherever the last change left it */
-.tn-dk-c::after {
-	content: '';
-	position: absolute;
-	right: -9%;
-	bottom: -9%;
-	width: 36%;
-	height: 36%;
-	z-index: 1;
-	border-radius: 50%;
-	pointer-events: none;
-	background: var(--st, transparent);
-	box-shadow: 0 0.5px 1.5px rgb(0 0 0 / 35%);
-	opacity: 0;
-	transform: scale(0.6);
-	transition:
-		opacity 0.09s var(--ease),
-		transform 0s 0.09s,
-		background-color 0.09s var(--ease);
-}
-.tn-dk-c[data-st]::after {
-	opacity: 1;
-	transform: none;
-	transition:
-		opacity 0.18s var(--out),
-		transform 0.18s var(--out),
-		background-color 0.18s var(--ease);
-}
-.tn-dk-c[data-st='working']:not([data-still])::after {
-	animation: tnStLive 2.4s ease-in-out infinite;
-}
-@keyframes tnStLive {
-	0% {
-		opacity: 0.55;
+	.tn-dk-c::after {
+		content: '';
+		position: absolute;
+		right: -9%;
+		bottom: -9%;
+		width: 36%;
+		height: 36%;
+		z-index: 1;
+		border-radius: 50%;
+		pointer-events: none;
+		background: var(--st, transparent);
+		box-shadow: 0 0.5px 1.5px rgb(0 0 0 / 35%);
+		opacity: 0;
+		transform: scale(0.6);
+		transition:
+			opacity 0.09s var(--ease),
+			transform 0s 0.09s,
+			background-color 0.09s var(--ease);
 	}
-	50% {
+	.tn-dk-c[data-st]::after {
 		opacity: 1;
+		transform: none;
+		transition:
+			opacity 0.18s var(--out),
+			transform 0.18s var(--out),
+			background-color 0.18s var(--ease);
 	}
-	100% {
-		opacity: 0.55;
+	.tn-dk-c[data-st='working']:not([data-still])::after {
+		animation: tnStLive 2.4s ease-in-out infinite;
 	}
-}
+	@keyframes tnStLive {
+		0% {
+			opacity: 0.55;
+		}
+		50% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0.55;
+		}
+	}
 
-/* the state's shape, not only its color (tab lists, the switcher), in the
+	/* the state's shape, not only its color (tab lists, the switcher), in the
    fleet's grammar (omp-fleet.css): waiting on you a diamond, a failure a
    triangle, a bell a ring, a running command the plain dot; each also has
    its words (tooltip, rail's second line). The diamond and the triangle are
    half the pip's size: they ask for a look, not a shout */
-.tn-dk-c {
-	&[data-st='waiting']::after {
-		right: 0;
-		bottom: 0;
-		width: 18%;
-		height: 18%;
-		border-radius: 1px;
-		transform: rotate(45deg);
+	.tn-dk-c {
+		&[data-st='waiting']::after {
+			right: 0;
+			bottom: 0;
+			width: 18%;
+			height: 18%;
+			border-radius: 1px;
+			transform: rotate(45deg);
+		}
+		&[data-st='failed']::after {
+			right: 0;
+			bottom: 0;
+			width: 0;
+			height: 0;
+			border-radius: 0;
+			background: none;
+			box-shadow: none;
+			border-style: solid;
+			border-color: transparent transparent var(--st);
+			border-width: 0 2px 3.5px;
+		}
+		&[data-st='bell']::after {
+			background: transparent;
+			box-shadow:
+				inset 0 0 0 1.5px var(--st),
+				0 0.5px 1.5px rgb(0 0 0 / 25%);
+		}
 	}
-	&[data-st='failed']::after {
-		right: 0;
-		bottom: 0;
-		width: 0;
-		height: 0;
-		border-radius: 0;
-		background: none;
-		box-shadow: none;
-		border-style: solid;
-		border-color: transparent transparent var(--st);
-		border-width: 0 2px 3.5px;
-	}
-	&[data-st='bell']::after {
-		background: transparent;
-		box-shadow:
-			inset 0 0 0 1.5px var(--st),
-			0 0.5px 1.5px rgb(0 0 0 / 25%);
-	}
-}
-/* a text tab's monochrome face, and the tab card's, wears the same badge on
+	/* a text tab's monochrome face, and the tab card's, wears the same badge on
    its corner, rimmed in the page's color so it reads against the glyph (a
    working face says it in its color alone). The badge is part of the face,
    so its monochrome() draws it in the face's color too: the face takes its
    state's (layouts.css for the strip, below for the card) */
-:is(.tt, .tbc) .tn-face {
-	position: relative;
-	&[data-st]::after {
-		content: '';
-		position: absolute;
-		right: -3px;
-		bottom: -3px;
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		background: var(--st);
-		box-shadow: 0 0 0 1.5px var(--tn-bg-2, var(--bg-2));
+	:is(.tt, .tbc) .tn-face {
+		position: relative;
+		&[data-st]::after {
+			content: '';
+			position: absolute;
+			right: -3px;
+			bottom: -3px;
+			width: 7px;
+			height: 7px;
+			border-radius: 50%;
+			background: var(--st);
+			box-shadow: 0 0 0 1.5px var(--tn-bg-2, var(--bg-2));
+		}
+		&[data-st='waiting']::after {
+			right: -1.5px;
+			bottom: -1.5px;
+			width: 4px;
+			height: 4px;
+			border-radius: 0.5px;
+			transform: rotate(45deg);
+			box-shadow: 0 0 0 1px var(--tn-bg-2, var(--bg-2));
+		}
+		&[data-st='failed']::after {
+			right: -1.5px;
+			bottom: -1.5px;
+			width: 0;
+			height: 0;
+			border-radius: 0;
+			background: none;
+			box-shadow: none;
+			border-style: solid;
+			border-color: transparent transparent var(--st);
+			border-width: 0 2px 3.5px;
+		}
+		&[data-st='bell']::after {
+			background: var(--tn-bg-2, var(--bg-2));
+			box-shadow: inset 0 0 0 1.5px var(--st);
+		}
+		&[data-st='working']::after {
+			display: none;
+		}
 	}
-	&[data-st='waiting']::after {
-		right: -1.5px;
-		bottom: -1.5px;
-		width: 4px;
-		height: 4px;
-		border-radius: 0.5px;
-		transform: rotate(45deg);
-		box-shadow: 0 0 0 1px var(--tn-bg-2, var(--bg-2));
+	/* the card's faces hold still (no tnFaceLive): it shows while you read it */
+	.tbc .tn-face[data-st] {
+		color: var(--st);
+		animation: none;
 	}
-	&[data-st='failed']::after {
-		right: -1.5px;
-		bottom: -1.5px;
-		width: 0;
-		height: 0;
-		border-radius: 0;
-		background: none;
-		box-shadow: none;
-		border-style: solid;
-		border-color: transparent transparent var(--st);
-		border-width: 0 2px 3.5px;
-	}
-	&[data-st='bell']::after {
-		background: var(--tn-bg-2, var(--bg-2));
-		box-shadow: inset 0 0 0 1.5px var(--st);
-	}
-	&[data-st='working']::after {
-		display: none;
-	}
-}
-/* the card's faces hold still (no tnFaceLive): it shows while you read it */
-.tbc .tn-face[data-st] {
-	color: var(--st);
-	animation: none;
-}
 }
 /* a state in words beside its badge's shape (the session switcher):
    `.tn-st[data-st]` holds a `.tn-sh` shape and the words, in the state's ink */
 @scope (.tn-st) {
 	:scope:where([data-st]) {
-	--sh: var(--accent);
-	flex: none;
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	font: 500 11px/16px var(--sans);
-	color: var(--sh);
-	white-space: nowrap;
-	&[data-st='waiting'] {
-		--sh: var(--warn);
+		--sh: var(--accent);
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		font: 500 11px/16px var(--sans);
+		color: var(--sh);
+		white-space: nowrap;
+		&[data-st='waiting'] {
+			--sh: var(--warn);
+		}
+		&[data-st='failed'] {
+			--sh: var(--bad);
+		}
 	}
-	&[data-st='failed'] {
-		--sh: var(--bad);
+	.tn-sh {
+		display: inline-block;
+		flex: none;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--sh);
 	}
-}
-.tn-sh {
-	display: inline-block;
-	flex: none;
-	width: 8px;
-	height: 8px;
-	border-radius: 50%;
-	background: var(--sh);
-}
 	:scope[data-st='waiting'] > .tn-sh {
-	width: 7px;
-	height: 7px;
-	border-radius: 1px;
-	transform: rotate(45deg);
-}
+		width: 7px;
+		height: 7px;
+		border-radius: 1px;
+		transform: rotate(45deg);
+	}
 	:scope[data-st='failed'] > .tn-sh {
-	width: 0;
-	height: 0;
-	border-radius: 0;
-	background: none;
-	border-style: solid;
-	border-color: transparent transparent var(--sh);
-	border-width: 0 4.5px 8px;
-}
+		width: 0;
+		height: 0;
+		border-radius: 0;
+		background: none;
+		border-style: solid;
+		border-color: transparent transparent var(--sh);
+		border-width: 0 4.5px 8px;
+	}
 	:scope[data-st='bell'] > .tn-sh {
 		background: transparent;
 		box-shadow: inset 0 0 0 1.5px var(--sh);

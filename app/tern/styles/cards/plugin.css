@@ -16,7 +16,9 @@
    .wgc-plugin-chart    bars (`data-kind=bars`, 2 lines) or a spark (1 line):
                         span.b per entry (`--v` its height, 0–1, titled,
                         `data-tone`), span.mk per mark (a dashed line at
-                        `--v`) */
+                        `--v`)
+   .wgc-plugin-slider   the kit's slider (.sld): at the row's end beside its
+                        label, on a line of its own under a row's text */
 
 .wgc-plugin-row {
 	align-items: center;
@@ -115,6 +117,17 @@
 .wgc-plugin-meter,
 .wgc-plugin-chart {
 	flex: 1 0 100%;
+}
+
+/* a slider: the kit's discrete one, its value beside the track, at the
+   row's end; under a row's text it takes a line of its own, as a meter */
+.wgc-plugin-slider {
+	margin-left: auto;
+	--sld-w: 136px;
+}
+.wgc-plugin-row:has(> .wgc-plugin-v) > .wgc-plugin-slider {
+	flex: 1 0 100%;
+	justify-content: flex-end;
 }
 
 /* bars (the `chart` element's look, in the card's ink): heights relative

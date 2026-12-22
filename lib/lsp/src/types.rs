@@ -17,32 +17,35 @@ use serde_json::Value;
 #[serde(default)]
 pub struct LspConfig {
 	/// Master switch. Default: `false` (off).
-	pub enabled:        bool,
+	pub enabled:           bool,
 	/// Show inline inlay hints when LSP is enabled.
-	pub inlay_hints:    bool,
+	pub inlay_hints:       bool,
 	/// Show hover documentation popovers when LSP is enabled.
-	pub hover:          bool,
+	pub hover:             bool,
 	/// Show autocomplete popups when LSP is enabled.
-	pub completion:     bool,
+	pub completion:        bool,
 	/// Show LSP diagnostics when LSP is enabled.
-	pub diagnostics:    bool,
+	pub diagnostics:       bool,
 	/// Show signature help bar when LSP is enabled.
-	pub signature_help: bool,
+	pub signature_help:    bool,
+	/// Seconds to keep an unused server running; zero shuts it down immediately.
+	pub idle_timeout_secs: u64,
 	/// Per-language or per-server command overrides keyed by language ID
 	/// (e.g. `"rust"`, `"typescript"`, `"python"`) or server name.
-	pub servers:        BTreeMap<String, ServerOverride>,
+	pub servers:           BTreeMap<String, ServerOverride>,
 }
 
 impl Default for LspConfig {
 	fn default() -> Self {
 		Self {
-			enabled:        false,
-			inlay_hints:    true,
-			hover:          true,
-			completion:     true,
-			diagnostics:    true,
-			signature_help: true,
-			servers:        BTreeMap::new(),
+			enabled:           false,
+			inlay_hints:       true,
+			hover:             true,
+			completion:        true,
+			diagnostics:       true,
+			signature_help:    true,
+			idle_timeout_secs: 60,
+			servers:           BTreeMap::new(),
 		}
 	}
 }

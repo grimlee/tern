@@ -1,0 +1,12 @@
+# A Markdown file's change rendered (the diff header's eye, Rendered Markdown): the guide after
+# the commit, its new Lanes section tinted as added; then side by side, the old side hatched where
+# the section is missing.
+ready
+git open fixture
+zoom
+git set rendered on
+git select HEAD
+git diff "docs/guide.md"
+shot git-diff-rendered
+git set split on
+shot git-diff-rendered-split

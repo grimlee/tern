@@ -266,15 +266,12 @@ impl Canvas {
 		self.stream.held = true;
 	}
 
-	/// Lets go of frame streams once no upload came for [`STREAM_IDLE_FRAMES`]:
-	/// the next upload makes them again. Releasing even first-sized streams
-	/// keeps idle panes and hidden fragments from pinning stream ring buffers
-	/// indefinitely.
-	pub(super) fn shrink_frame_data(&mut self) {
-		if self.stream.frame_data.is_some() {
-			self.stream.frame_data = None;
-			self.stream.held = false;
-		}
+	/// Lets go of frame streams and the atlas textures they bind after
+	/// [`STREAM_IDLE_FRAMES`] or under memory pressure. The next upload
+	/// makes them again; the retained pixels stay valid.
+	pub(crate) fn shrink_frame_data(&mut self) {
+		self.stream.frame_data = None;
+		self.stream.held = false;
 	}
 
 	/// The filter bindings of the frame streams: none before the first
@@ -283,30 +280,24 @@ impl Canvas {
 		self.stream.frame_data.as_ref().map(|d| &d.filter)
 	}
 
-	/// Records every planned operation; the first pass it begins takes
-	/// `stamp` (the GPU frame timer's start timestamp). Passes into the
-	/// persistent frame are limited to this plan's damage (scissored, with a
-	/// clear of the damaged rects instead of the whole target, and told to
-	/// the GPU as the pass's area, so a tile-based one loads and stores only
-	/// the tiles under it). Returns the render passes begun and the draws
-	/// issued. Draws whose bounds miss a damage rect are not issued for it.
+	/// Records every planned operation. Passes into the persistent frame are
+	/// limited to this plan's damage (scissored, with a clear of the damaged
+	/// rects instead of the whole target, and told to the GPU as the pass's
+	/// area, so a tile-based one loads and stores only the tiles under it).
+	/// Returns the render passes begun and the draws issued. Draws whose
+	/// bounds miss a damage rect are not issued for it.
 	///
 	/// Under MSAA ([`Self::plan_msaa`]) a drawing pass draws into its
 	/// target's multisampled shadow (first filled from the target when it
 	/// loads pixels the shadow lacks) and resolves into the target.
-	pub(crate) fn encode(
-		&self,
-		env: Env<'_>,
-		commands: &mut gpu::Commands,
-		stamp: &mut Option<gpu::Stamp<'_>>,
-	) -> Recorded {
+	pub(crate) fn encode(&self, env: Env<'_>, commands: &mut gpu::Commands) -> Recorded {
 		let mut draws_issued = 0;
-		let mut passes = self.encode_shift(env, commands, stamp);
+		let mut passes = self.encode_shift(env, commands);
 		#[cfg(feature = "custom-gpu")]
 		{
 			passes += self.encode_nodes(env.sh, &self.device, commands);
 		}
-		passes += self.encode_turbulence(env.sh, commands, stamp);
+		passes += self.encode_turbulence(env.sh, commands);
 		let base = &env.sh.pipes.base;
 		let dummy = &env.sh.dummy;
 		let ops = if self.frame.drawable.is_some() {
@@ -367,7 +358,7 @@ impl Canvas {
 						Some(m) => {
 							let shadow = &self.targets.shadows[m.shadow].texture;
 							if m.unresolve {
-								self.unresolve(env, commands, raster, shadow, *target, stamp);
+								self.unresolve(env, commands, raster, shadow, *target);
 								passes += 1;
 							}
 							(shadow, Some(self.texture_of(env, *target)))
@@ -379,7 +370,6 @@ impl Canvas {
 						resolve,
 						// All a partial redraw touches.
 						area: if whole { None } else { bounds(rects) },
-						stamp: stamp.take(),
 						..PassDesc::new("stencil pass", color, load)
 					});
 					passes += 1;
@@ -441,7 +431,7 @@ impl Canvas {
 						let raster = env.sh.pipes.passes();
 						let shadow = &self.targets.shadows[m.shadow].texture;
 						if m.unresolve {
-							self.unresolve(env, commands, raster, shadow, *target, stamp);
+							self.unresolve(env, commands, raster, shadow, *target);
 							passes += 1;
 						}
 						(raster, shadow, Some(resolved))
@@ -451,7 +441,6 @@ impl Canvas {
 					let mut pass = commands.pass(&PassDesc {
 						resolve,
 						area: Some(*rect),
-						stamp: stamp.take(),
 						..PassDesc::new("stencil blend", color, Load::Load)
 					});
 					passes += 1;
@@ -476,7 +465,7 @@ impl Canvas {
 						continue;
 					}
 					debug_assert!(*target != *src && *target != *aux, "filter attachment feedback");
-					let mut pass = self.begin_cleared(env, commands, *target, Some(*extent), stamp);
+					let mut pass = self.begin_cleared(env, commands, *target, Some(*extent));
 					passes += 1;
 					match op {
 						Op::Filter { kind, .. } => {
@@ -502,7 +491,7 @@ impl Canvas {
 						debug_assert!(false, "planned compose renders into unresolved target {target:?}");
 						continue;
 					}
-					let mut pass = self.begin_cleared(env, commands, *target, Some(*extent), stamp);
+					let mut pass = self.begin_cleared(env, commands, *target, Some(*extent));
 					passes += 1;
 					let mut bound = Bound::default();
 					for slot in slots {
@@ -526,14 +515,15 @@ impl Canvas {
 						continue;
 					}
 					let mut pass = if *target == Tex::Sense && std::mem::replace(&mut sensed, true) {
-						let mut pass = commands.pass(&PassDesc {
-							stamp: stamp.take(),
-							..PassDesc::new("stencil sense", self.texture_of(env, *target), Load::Load)
-						});
+						let mut pass = commands.pass(&PassDesc::new(
+							"stencil sense",
+							self.texture_of(env, *target),
+							Load::Load,
+						));
 						pass.viewport(Rect::new(0.0, 0.0, extent[0] as f32, extent[1] as f32));
 						pass
 					} else {
-						self.begin_cleared(env, commands, *target, Some(*extent), stamp)
+						self.begin_cleared(env, commands, *target, Some(*extent))
 					};
 					passes += 1;
 					pass.pipeline(&base.filter);
@@ -551,7 +541,7 @@ impl Canvas {
 						continue;
 					}
 					debug_assert!(*target != *src && *target != *aux, "glass attachment feedback");
-					let mut pass = self.begin_cleared(env, commands, *target, Some(*extent), stamp);
+					let mut pass = self.begin_cleared(env, commands, *target, Some(*extent));
 					passes += 1;
 					pass.pipeline(env.sh.pipes.glass(&self.device));
 					pass.bind(1, self.bind_of(env, *src), &[]);
@@ -629,14 +619,8 @@ impl Canvas {
 	/// frame whole ([`Self::whole`]): clears the new frame target to
 	/// transparent (texels past the window's extent stay so, for bilinear
 	/// taps at its edge) and copies over what the old window still holds.
-	/// The clear takes the frame timer's `stamp`. Returns the render passes
-	/// begun.
-	pub(super) fn encode_shift(
-		&self,
-		env: Env<'_>,
-		commands: &mut gpu::Commands,
-		stamp: &mut Option<gpu::Stamp<'_>>,
-	) -> u32 {
+	/// Returns the render passes begun.
+	pub(super) fn encode_shift(&self, env: Env<'_>, commands: &mut gpu::Commands) -> u32 {
 		let Some(shift) = self.frame.shift else {
 			return 0;
 		};
@@ -650,7 +634,7 @@ impl Canvas {
 		if self.whole(Tex::Frame, [w, h]) {
 			return 0;
 		}
-		drop(self.begin_cleared(env, commands, Tex::Frame, None, stamp));
+		drop(self.begin_cleared(env, commands, Tex::Frame, None));
 		commands.copy(&TextureCopy {
 			src:       &old.texture,
 			src_at:    shift.src,
@@ -664,8 +648,7 @@ impl Canvas {
 	}
 
 	/// Fills the multisampled `shadow` with `target`'s pixels (every sample
-	/// of a pixel its color), for a pass that draws over them; takes the
-	/// frame timer's `stamp`.
+	/// of a pixel its color), for a pass that draws over them.
 	pub(super) fn unresolve(
 		&self,
 		env: Env<'_>,
@@ -673,12 +656,12 @@ impl Canvas {
 		raster: &Raster,
 		shadow: &gpu::Texture,
 		target: Tex,
-		stamp: &mut Option<gpu::Stamp<'_>>,
 	) {
-		let mut pass = commands.pass(&PassDesc {
-			stamp: stamp.take(),
-			..PassDesc::new("stencil unresolve", shadow, Load::Clear(PremulRgba([0.0; 4])))
-		});
+		let mut pass = commands.pass(&PassDesc::new(
+			"stencil unresolve",
+			shadow,
+			Load::Clear(PremulRgba([0.0; 4])),
+		));
 		// A pass that draws over a target's pixels was uploaded.
 		let Some(frame) = &self.stream.frame_data else {
 			debug_assert!(false, "a plan that draws was uploaded");
@@ -720,8 +703,11 @@ impl Canvas {
 				pass.scissor([r[0] + bound.origin[0], r[1] + bound.origin[1], r[2], r[3]]);
 				bound.scissor = Some(r);
 			}
-			if bound.pipe != Some(d.pipe) {
-				pass.pipeline(raster.pipeline(d.pipe));
+			// A multi-pass pipe leaves its last pass bound, so its first binds
+			// again.
+			let (first, rest) = raster.passes(d.pipe);
+			if bound.pipe != Some(d.pipe) || !rest.is_empty() {
+				pass.pipeline(first);
 				bound.pipe = Some(d.pipe);
 			}
 			if bound.tex != Some(d.tex) {
@@ -730,6 +716,11 @@ impl Canvas {
 			}
 			*issued += 1;
 			pass.draw(0..4, d.range.clone());
+			for pipeline in rest {
+				pass.pipeline(pipeline);
+				*issued += 1;
+				pass.draw(0..4, d.range.clone());
+			}
 		}
 	}
 
@@ -777,24 +768,20 @@ impl Canvas {
 		[lo[0], lo[1], hi[0].saturating_sub(lo[0]), hi[1].saturating_sub(lo[1])]
 	}
 
-	/// Begins a render pass clearing `target` to transparent; takes the frame
-	/// timer's `stamp`. For drawing, `extent` sets the top-left viewport.
+	/// Begins a render pass clearing `target` to transparent. For drawing,
+	/// `extent` sets the top-left viewport.
 	pub(super) fn begin_cleared<'p>(
 		&self,
 		env: Env<'_>,
 		commands: &'p mut gpu::Commands,
 		target: Tex,
 		extent: Option<[u32; 2]>,
-		stamp: &mut Option<gpu::Stamp<'_>>,
 	) -> gpu::Pass<'p> {
-		let mut pass = commands.pass(&PassDesc {
-			stamp: stamp.take(),
-			..PassDesc::new(
-				"stencil filter",
-				self.texture_of(env, target),
-				Load::Clear(PremulRgba([0.0; 4])),
-			)
-		});
+		let mut pass = commands.pass(&PassDesc::new(
+			"stencil filter",
+			self.texture_of(env, target),
+			Load::Clear(PremulRgba([0.0; 4])),
+		));
 		if let Some([w, h]) = extent {
 			pass.viewport(Rect::new(0.0, 0.0, w as f32, h as f32));
 		}

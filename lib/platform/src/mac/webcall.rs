@@ -222,10 +222,13 @@ define_class!(
 		#[unsafe(method(webView:decidePolicyForNavigationAction:decisionHandler:))]
 		fn decide_action(
 			&self,
-			_web: &WKWebView,
+			web: &WKWebView,
 			action: &WKNavigationAction,
 			decide: &DynBlock<dyn Fn(WKNavigationActionPolicy)>,
 		) {
+			// SAFETY: plain property reads of a live action.
+			let local = unsafe { action.request() }.URL().is_some_and(|url| url.isFileURL());
+			crate::webkit_encoding::read_unnamed_as_utf8(web, local);
 			decide.call((self.action_policy(action),));
 		}
 

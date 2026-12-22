@@ -6,7 +6,7 @@ use noq::Endpoint;
 use parking_lot::Mutex;
 use stencil_net::{
 	Conn,
-	frame::{read_frame, write_frame},
+	frame::{read_frame, read_stream_header, write_frame},
 	gate::Arriving,
 	proof,
 };
@@ -71,6 +71,15 @@ fn arguments_parse_and_authorized_keys_are_user_mode_only() {
 			.is_none()
 	);
 	assert!(parse(&args(&["--relay", "not a url"])).is_err());
+	// STUN and router port mapping are on unless turned off, each alone.
+	assert!(parsed.punch.stun_servers.is_none());
+	assert!(parsed.punch.portmap);
+	let no_stun = parse(&args(&["--no-stun"])).expect("parses").punch;
+	assert_eq!(no_stun.stun_servers, Some(Vec::new()));
+	assert!(no_stun.portmap);
+	let no_portmap = parse(&args(&["--no-portmap"])).expect("parses").punch;
+	assert!(no_portmap.stun_servers.is_none());
+	assert!(!no_portmap.portmap);
 	// The flags of the transport the relay replaced are unknown now.
 	for gone in ["--pkarr", "--no-iroh"] {
 		assert_eq!(parse(&args(&[gone, "none"])).err(), Some(format!("unknown argument {gone}")));
@@ -315,7 +324,8 @@ fn sound_goes_ahead_of_frames_and_shown_panes_go_ahead_of_the_others() {
 			|route| {
 				let (priority, rx) = watch::channel(lanes.priority(route));
 				let (frames, _) = Budget::default().channel();
-				lanes.open.insert(route, Lane { frames, priority });
+				let (_done_tx, done) = tokio::sync::oneshot::channel();
+				lanes.open.insert(route, Lane { frames, priority, done });
 				rx
 			},
 		);
@@ -422,7 +432,7 @@ async fn control_and_pane_backlogs_share_one_remote_attachment_limit() {
 async fn a_stopped_reply_lane_releases_its_backlog_for_other_streams() {
 	let mut writers = Writers::new(Budget::new(512), Codec::None, Arc::default());
 	let stopped = async { Err(io::ErrorKind::BrokenPipe.into()) };
-	let lane = writers.spawn(stopped, PANE_PRIORITY);
+	let lane = writers.spawn(stopped, PANE_PRIORITY, None);
 	let frame = Bytes::from(vec![0; 400]);
 	lane.frames.send(frame.clone()).expect("queued before stop");
 	writers
@@ -439,6 +449,7 @@ async fn a_stopped_reply_lane_releases_its_backlog_for_other_streams() {
 			std::future::pending().await
 		},
 		FRONT_PRIORITY,
+		None,
 	);
 	other
 		.frames
@@ -453,6 +464,314 @@ async fn a_stopped_reply_lane_releases_its_backlog_for_other_streams() {
 			.expect("the attachment does not leave stream opens behind")
 			.is_err()
 	);
+}
+
+#[test]
+fn lanes_close_and_retain_pane_routes_without_touching_screens() {
+	let mut lanes = Lanes::default();
+	lanes.greeted(wire::VERSION);
+	let mut insert = |route| {
+		let (priority, _) = watch::channel(lanes.priority(route));
+		let (frames, _) = Budget::default().channel();
+		let (_done_tx, done) = tokio::sync::oneshot::channel();
+		lanes.open.insert(route, Lane { frames, priority, done });
+	};
+	for route in
+		[Route::Pane(1), Route::History(1), Route::Pane(2), Route::Screen(9), Route::Audio(9)]
+	{
+		insert(route);
+	}
+	lanes.show(&[1, 2]);
+	lanes.close_pane(1);
+	assert!(!lanes.open.contains_key(&Route::Pane(1)));
+	assert!(!lanes.open.contains_key(&Route::History(1)));
+	assert!(lanes.open.contains_key(&Route::Pane(2)));
+	assert!(lanes.open.contains_key(&Route::Screen(9)));
+	assert!(lanes.open.contains_key(&Route::Audio(9)));
+	assert_eq!(lanes.priority(Route::Pane(1)), FRONT_PRIORITY, "shown preserved after close_pane");
+
+	lanes.retain_panes(&[3]);
+	assert!(!lanes.open.contains_key(&Route::Pane(2)));
+	assert!(lanes.open.contains_key(&Route::Screen(9)));
+	assert!(lanes.open.contains_key(&Route::Audio(9)));
+	assert_eq!(lanes.priority(Route::Pane(2)), FRONT_PRIORITY, "shown preserved after retain_panes");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn closing_panes_finish_remote_streams_while_connection_stays_open() {
+	const TEST_WAIT: Duration = Duration::from_secs(5);
+	let dir = tempfile::tempdir().expect("tmp");
+	let host = NodeKey::load_or_create(dir.path(), HOST_KEYS).expect("host key");
+	let bind = SocketAddr::from(([127, 0, 0, 1], 0));
+	let config = tls::server_config(&host, &profile::tls(IDLE, true)).expect("config");
+	let endpoint = Endpoint::server(config, bind).expect("bind");
+	let client = Endpoint::client(bind).expect("client");
+	let accept = async {
+		Conn::from(
+			endpoint
+				.accept()
+				.await
+				.expect("connection")
+				.await
+				.expect("handshake"),
+		)
+	};
+	let (conn, peer) = tokio::join!(
+		accept,
+		dial(&client, host.fingerprint(), endpoint.local_addr().expect("addr")),
+	);
+	let (mut req_tx, control_rx) = peer.open_bi().await.expect("control");
+	tokio::io::AsyncWriteExt::write_all(&mut req_tx, b"!")
+		.await
+		.expect("opens stream");
+	let (control_tx, mut control_recv) = conn.accept_bi().await.expect("server control");
+	tokio::io::AsyncReadExt::read_exact(&mut control_recv, &mut [0u8; 1])
+		.await
+		.expect("reads opener");
+
+	let (from_daemon, mut daemon_tx) = tokio::io::duplex(64 << 10);
+	let lanes = Arc::new(Mutex::new(Lanes::default()));
+	let writers = Writers::new(Budget::default(), Codec::Zstd, Arc::default());
+	let downstream_lanes = Arc::clone(&lanes);
+	let downstream_conn = conn.clone();
+	let downstream_task = tokio::spawn(async move {
+		downstream(&downstream_conn, control_tx, from_daemon, &downstream_lanes, writers).await
+	});
+
+	async fn write_reply(tx: &mut tokio::io::DuplexStream, reply: &Reply) {
+		let frame = reply.encode();
+		write_frame(tx, &frame).await.expect("write frame");
+	}
+	async fn accept_pane_stream(peer: &stencil_net::Conn) -> (u64, proto::Reader<noq::RecvStream>) {
+		let mut uni = tokio::time::timeout(Duration::from_secs(5), peer.accept_uni())
+			.await
+			.expect("pane uni timeout")
+			.expect("pane uni stream");
+		let id = tokio::time::timeout(Duration::from_secs(5), read_stream_header(&mut uni))
+			.await
+			.expect("stream header timeout")
+			.expect("stream header");
+		let reader = proto::Reader::new(uni, Codec::Zstd, Arc::default()).expect("zstd reader");
+		(id, reader)
+	}
+	async fn read_reply(reader: &mut proto::Reader<noq::RecvStream>) -> Reply {
+		let frame = tokio::time::timeout(Duration::from_secs(5), read_frame(reader, wire::MAX_FRAME))
+			.await
+			.expect("read_reply timeout")
+			.expect("frame");
+		Reply::decode(Bytes::from(frame)).expect("decode reply")
+	}
+
+	let output =
+		|pane| Reply::Output { pane, bytes: Bytes::from_static(b"hello"), seq: 1, credit: 0 };
+	write_reply(&mut daemon_tx, &output(7)).await;
+	write_reply(&mut daemon_tx, &output(8)).await;
+	write_reply(&mut daemon_tx, &Reply::Synced {
+		pane:       7,
+		seq:        1,
+		lines:      0,
+		replayed:   false,
+		gone:       true,
+		generation: 0,
+	})
+	.await;
+	// The window restarts the gone pane under its id: the daemon sends the
+	// window that spawned it no snapshot, only its output, which must reach it
+	// on a new stream that waits in `draining` until the old one delivered its
+	// terminal Synced + EOF.
+	write_reply(&mut daemon_tx, &Reply::Output {
+		pane:   7,
+		bytes:  Bytes::from_static(b"respawned"),
+		seq:    1,
+		credit: 0,
+	})
+	.await;
+	write_reply(&mut daemon_tx, &output(9)).await;
+	write_reply(&mut daemon_tx, &Reply::Failed {
+		pane:       9,
+		error:      String::from("gone"),
+		terminal:   true,
+		restart_id: 0,
+	})
+	.await;
+
+	let mut control_reader =
+		proto::Reader::new(control_rx, Codec::Zstd, Arc::default()).expect("ctl");
+	let mut streams = stencil_hash::HashMap::default();
+	for _ in 0..3 {
+		let (id, reader) = accept_pane_stream(&peer).await;
+		streams.insert(id, reader);
+	}
+
+	let mut r7 = streams.remove(&7).expect("pane 7 stream");
+	assert!(matches!(read_reply(&mut r7).await, Reply::Output { pane: 7, .. }));
+	assert!(matches!(read_reply(&mut r7).await, Reply::Synced { pane: 7, gone: true, .. }));
+	assert!(
+		tokio::time::timeout(TEST_WAIT, read_frame(&mut r7, wire::MAX_FRAME))
+			.await
+			.expect("pane 7 stream closes before daemon EOF")
+			.is_err()
+	);
+	drop(r7);
+
+	// The replacement stream for reused pane 7 arrives only after the old
+	// stream ended, carrying the new pane's output without overtaking Synced.
+	let (reused_id, mut r7_reused) = accept_pane_stream(&peer).await;
+	assert_eq!(reused_id, 7);
+	assert!(matches!(
+		read_reply(&mut r7_reused).await,
+		Reply::Output { pane: 7, ref bytes, .. } if bytes.as_ref() == b"respawned"
+	));
+	streams.insert(7, r7_reused);
+
+	let r9 = streams.get_mut(&9).expect("pane 9 stream");
+	assert!(matches!(read_reply(r9).await, Reply::Output { pane: 9, .. }));
+	assert!(matches!(read_reply(r9).await, Reply::Failed { pane: 9, terminal: true, .. }));
+	assert!(
+		tokio::time::timeout(TEST_WAIT, read_frame(r9, wire::MAX_FRAME))
+			.await
+			.expect("pane 9 stream closes before daemon EOF")
+			.is_err()
+	);
+
+	let r8 = streams.get_mut(&8).expect("pane 8 stream");
+	assert!(matches!(read_reply(r8).await, Reply::Output { pane: 8, .. }));
+
+	// Reply::Panes dropping panes 7 and 8 closes their streams without waiting
+	// on daemon EOF.
+	write_reply(&mut daemon_tx, &Reply::Panes { epoch: 1, panes: vec![10] }).await;
+	assert!(matches!(read_reply(&mut control_reader).await, Reply::Panes { .. }));
+	assert!(
+		tokio::time::timeout(TEST_WAIT, read_frame(r8, wire::MAX_FRAME))
+			.await
+			.expect("pane 8 stream closes after Reply::Panes")
+			.is_err()
+	);
+	let r7_reused = streams.get_mut(&7).expect("reused pane 7 stream");
+	assert!(
+		tokio::time::timeout(TEST_WAIT, read_frame(r7_reused, wire::MAX_FRAME))
+			.await
+			.expect("reused pane 7 stream closes after Reply::Panes")
+			.is_err()
+	);
+	assert!(lanes.lock().open.is_empty());
+
+	// Open pane 10 via downstream so a real Zstd writer and stream exist.
+	write_reply(&mut daemon_tx, &output(10)).await;
+	let (id10, mut r10) = accept_pane_stream(&peer).await;
+	assert_eq!(id10, 10);
+	assert!(matches!(read_reply(&mut r10).await, Reply::Output { pane: 10, .. }));
+
+	// Upstream Request::Kill drops pane 10 and ignores late queued Reply::Output
+	// for pane 10 rather than reopening a zombie lane.
+	let identity =
+		Identity { hops: vec![Hop::new("SHA256:k", Method::SshKey, "192.0.2.1", "server", "can")] };
+	let (to_daemon_proxy, mut to_daemon_host) = tokio::io::duplex(8 << 10);
+	let upstream_lanes = Arc::clone(&lanes);
+	let upstream_task = tokio::spawn(async move {
+		upstream(control_recv, None, to_daemon_proxy, identity, &upstream_lanes).await
+	});
+	let hello = Request::Hello {
+		version:  wire::VERSION,
+		identity: None,
+		kind:     wire::ClientKind::Window,
+		window:   String::new(),
+		fresh:    false,
+		every:    false,
+	}
+	.encode();
+	write_frame(&mut req_tx, &hello).await.expect("hello");
+	write_frame(&mut req_tx, &Request::Kill { pane: 10 }.encode())
+		.await
+		.expect("kill 10");
+	let _ = tokio::time::timeout(TEST_WAIT, read_frame(&mut to_daemon_host, wire::MAX_FRAME))
+		.await
+		.expect("host hello timeout")
+		.expect("host reads hello");
+	let killed = tokio::time::timeout(TEST_WAIT, read_frame(&mut to_daemon_host, wire::MAX_FRAME))
+		.await
+		.expect("host kill timeout")
+		.expect("host reads kill");
+	assert!(matches!(Request::decode(Bytes::from(killed)), Ok(Request::Kill { pane: 10 })));
+	assert!(
+		tokio::time::timeout(TEST_WAIT, read_frame(&mut r10, wire::MAX_FRAME))
+			.await
+			.expect("pane 10 stream closes after Kill")
+			.is_err()
+	);
+	assert!(!lanes.lock().open.contains_key(&Route::Pane(10)));
+
+	// Daemon emits a late queued Output for killed pane 10 ahead of pane 11.
+	write_reply(&mut daemon_tx, &output(10)).await;
+	write_reply(&mut daemon_tx, &output(11)).await;
+	let (id11, mut r11) = accept_pane_stream(&peer).await;
+	assert_eq!(id11, 11, "late output for killed pane 10 must not reopen a stream");
+	assert!(matches!(read_reply(&mut r11).await, Reply::Output { pane: 11, .. }));
+	{
+		let open = &lanes.lock().open;
+		assert!(!open.contains_key(&Route::Pane(10)), "killed pane 10 must stay closed");
+		assert!(open.contains_key(&Route::Pane(11)));
+	}
+
+	// A tmux mirror shadow pane (listed in Reply::Tmux::mirrors) keeps its
+	// single stream intact across Request::Kill because the daemon ignores it.
+	let shadow_view = wire::TmuxView {
+		session:     String::from("main"),
+		windows:     Vec::new(),
+		cols:        80,
+		rows:        24,
+		status_rows: 1,
+		status_top:  false,
+		overlays:    Vec::new(),
+		mirrors:     vec![20],
+	};
+	write_reply(&mut daemon_tx, &Reply::Tmux { pane: 11, view: Some(shadow_view) }).await;
+	assert!(matches!(read_reply(&mut r11).await, Reply::Tmux { pane: 11, .. }));
+	write_reply(&mut daemon_tx, &Reply::Output {
+		pane:   20,
+		bytes:  Bytes::from_static(b"first"),
+		seq:    1,
+		credit: 0,
+	})
+	.await;
+	let (id20, mut r20) = accept_pane_stream(&peer).await;
+	assert_eq!(id20, 20);
+	assert!(matches!(
+		read_reply(&mut r20).await,
+		Reply::Output { pane: 20, ref bytes, .. } if bytes.as_ref() == b"first"
+	));
+
+	write_frame(&mut req_tx, &Request::Kill { pane: 20 }.encode())
+		.await
+		.expect("kill 20");
+	let killed_shadow =
+		tokio::time::timeout(TEST_WAIT, read_frame(&mut to_daemon_host, wire::MAX_FRAME))
+			.await
+			.expect("host shadow kill timeout")
+			.expect("host reads shadow kill");
+	assert!(matches!(Request::decode(Bytes::from(killed_shadow)), Ok(Request::Kill { pane: 20 })));
+	tokio::task::yield_now().await;
+	write_reply(&mut daemon_tx, &Reply::Output {
+		pane:   20,
+		bytes:  Bytes::from_static(b"second"),
+		seq:    2,
+		credit: 0,
+	})
+	.await;
+	assert!(matches!(
+		read_reply(&mut r20).await,
+		Reply::Output { pane: 20, ref bytes, .. } if bytes.as_ref() == b"second"
+	));
+	assert!(lanes.lock().open.contains_key(&Route::Pane(20)));
+
+	drop(daemon_tx);
+	drop(req_tx);
+	tokio::time::timeout(TEST_WAIT, downstream_task)
+		.await
+		.expect("downstream join timeout")
+		.expect("downstream")
+		.expect("downstream ok");
+	let _ = tokio::time::timeout(TEST_WAIT, upstream_task).await;
 }
 
 #[test]

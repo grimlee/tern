@@ -389,17 +389,25 @@ always.
 | `omp.tray.card` | `col` | `item` (`agent`, `job` or `done`), `ref` (the id the events carry), `status` (`failed`, `queued`, `running`, `done`, `stopped`), `tone`, `acted` (agents: ms since the epoch of the last operation; Tern does not use it), `look` (`false` when its closer look would add nothing to its face: nothing expands for it and a click opens it), `count` (the done card: how many finished agents it stands for, which the counts per state and its dot count instead of 1), `aria` (the card's spoken label). Children: `omp.tray.head` (`omp.tray.dot`, `omp.tray.name`, `omp.tray.unread`, `omp.tray.id`, `omp.tray.time`, then an agent's `omp.tray.tools` once it has progress: a `row` of a `text` (a dim `/` and the tool count) and an `icon` named `gear`, drawn against the time), then an agent's `omp.tray.doing` and `omp.tray.meta` (`omp.tray.model`, and `omp.tray.stats` with its context share or token count when known), a job's `omp.tray.glance` row (`omp.hud.glance`, `omp.hud.spark`, `omp.tray.stage`) or `omp.tray.out`, the done card's `omp.tray.doing`; then `omp.tray.why` (a `text`: why a `failed` card failed, shown in place of its line) and `omp.tray.acts` (a `row` of `button`s whose `actions.click` is `<act>=<ref>`: `tray.retry`, `tray.thread`; it takes the model's line, its first button in the state's tint; a press the row scrolls under clicks nothing). The `omp.tray.dot` is not drawn: the shape stands in for it. |
 | `omp.tray.peek` | `col` | `ref`. The closer look at one card, sent after `tray.peek` asks for it: `omp.tray.peek.head` (dot, name, `omp.tray.peek.meta`, time, then `button`s), `omp.tray.peek.task`, an agent's `omp.tray.tail` of `omp.tray.ev` rows (`state`: `ok`, `err`, `run`), a job's widget and `omp.tray.out`, or the done card's `omp.tray.done` list: an `omp.tray.done.item` row per finished agent (`ref`, `status`: `done`, `failed` or `stopped`, which colors its dot, `actions.click` when it can be opened; children a dot, `omp.tray.name`, `omp.tray.line`, `omp.tray.meta`), then an optional `omp.tray.done.more` text. ↑/↓ and ⏎ walk and open its rows. |
 
+Set `batch:true` on `omp.tray` to enable Ctrl/⌘-click toggles and Shift-click
+ranges for running or queued agents. All group actions target the same
+picked agents. Set `switchModel:true` on an agent card that can open a
+session-only model picker; the group menu offers it only when every picked
+agent supports it. Opening a chat or dismissing a card remains a
+single-card action.
+
 What the user does arrives as actions on the `omp.tray` node
 (`{"ev":"action","id":…,"act":…,"value":…}`):
 
 | `act` | `value` | When |
 | --- | --- | --- |
 | `tray.peek` | a card's `ref`, or empty | A click on a card, Space on the selection, ←/→ while a closer look is open; empty: Esc (from anywhere while it shows), Space again, its close button, or the selection moving onto a card with `look:false` or the MAIN bar. |
-| `tray.open` | a card's `ref` | A double click, ⏎ (on the done card ⏎ asks for its closer look instead), a click on a card with `look:false` or when the pane has no room for the closer look, a click on the one-line tier, a click on a dot when there is no room for cards, or Open chat (Open for a job) in a card's menu: the agent's own view, a job's sheet. |
+| `tray.open` | a card's `ref` | A double click, ⏎ (on the done card ⏎ asks for its closer look instead), a click on a card with `look:false` or when the pane has no room for the closer look, a click on the one-line tier, or a click on a dot when there is no room for cards: the agent's own view, a job's sheet. |
 | `tray.thread` | a card's `ref` | The card's own buttons that say so (Log, Output, Result). |
-| `agent.steer` | a card's `ref` | Steer… in the menu of an agent under way. |
 | `tray.stop` | a card's `ref` | Stop turn (an agent) or Cancel (a job) in the menu of a card that is queued or runs. |
-| `tray.kill` | a card's `ref` | Kill in an agent's menu, pressed a second time within 3 s: the first press draws "Kill? Press again" over the card, which is the second press too. |
+| `tray.kill` | a card's `ref` | Stop held down in a running agent's menu; or Kill in a settled agent's menu, pressed a second time within 3 s: the first press draws "Kill? Press again" over the card, which is the second press too. |
+| `tray.model` | a card's `ref` | Switch model on an eligible agent card. |
+| `tray.batch.stop`, `tray.batch.kill`, `tray.batch.model` | a JSON array encoded as a string, containing the picked live agents' `ref`s | The same actions from a group menu. Switch model opens one picker. |
 | `tray.dismiss` | a card's `ref` | Dismiss in the menu of a card that settled. |
 | `fleet.tape` | `on` | The Tape button. |
 | `agents.open` | | A tap on the phone's chip. Nothing else in the tray opens the hub. |

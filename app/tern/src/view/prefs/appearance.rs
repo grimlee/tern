@@ -575,6 +575,16 @@ fn window_tabs(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel
 		|s| s.global_tab_numbers,
 		|s, v| s.global_tab_numbers = v,
 	);
+	switch(
+		doc,
+		prefs,
+		model,
+		sec,
+		&stencil_i18n::tr!("prefs.appearance.show_agent_activity_in_tabs"),
+		&stencil_i18n::tr!("prefs.appearance.under_a_tab_s_name_what_its_agent_says"),
+		|s| s.tab_activity,
+		|s, v| s.tab_activity = v,
+	);
 	#[cfg(any(target_os = "linux", windows))]
 	switch(
 		doc,

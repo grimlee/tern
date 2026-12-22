@@ -214,13 +214,14 @@ won't tell you:
 ## Driving a window from a script
 
 Tern's developer tooling (`tern help dev`) can run a window with a control
-endpoint and send it commands, including three for plugins:
+endpoint and send it commands, including four for plugins:
 
 | Command | Does |
 | --- | --- |
 | `plugins run <action>` | Runs an action by name, as a key bound to it would: `plugins run plugin.scratch.scratch`, `plugins run new_tab`. |
-| `plugins expect "<text>"` | Waits until a surface of the focused pane (a plugin block's view, a lens block's native view) shows the text. Headless, while the plugins wait only on their timers, it lets virtual time run until the timers fire. |
+| `plugins expect "<text>"` | Waits for text in the focused pane's main surface content, dock or native lens view. Headless, while the plugins wait only on their timers, it lets virtual time run until the timers fire. |
 | `plugins fixtures` | Replaces the plugins folder with Tern's test plugins and loads them, host halves included, under the `plugins` and `plugins_disabled` that `settings.json` saves. |
+| `plugins load <dir>` | Replaces the plugins folder with the package in a directory (or every package in a plugins folder) and loads it, host half included, with every plugin on and its data kept apart from yours. |
 
 A window started with `--control` runs your plugins as usual, so `plugins
 run` and `plugins expect` test a real package:
@@ -248,12 +249,36 @@ styling: `css` lists the installed style sheets in cascade order (look for
 visible elements a selector matches, and `state` prints the app's state as
 JSON.
 
+`plugins load` tests a package of your own without a window. Headless runs
+(`tern shot`, `tern serve`) run their panes themselves and load no plugins
+otherwise. `plugins load DIR` loads the package in `DIR`, or every package
+when `DIR` is a plugins folder; a relative path starts at the working
+directory. Every plugin it finds runs, whatever `settings.json` turns off,
+and `TERN_PLUGIN_DATA` is a directory of the run's own, so a test never reads
+or writes the data your installed plugin keeps. It fails when a package does
+not load, with the manifest's error, and in a window attached to a daemon,
+with `a daemon runs this machine's panes, with its own plugins`. A scenario
+in a counter package's directory:
+
+```text
+plugins load .
+palette "New Counter"
+key Enter
+plugins expect "Count: 0"
+type "+"
+plugins expect "Count: 1"
+shot counter
+```
+
+`tern shot counter.txt --out shots` runs it, writes its shots under `shots`
+and exits with a failure status when a step fails.
+[`tern plugin test .`](../reference/cli.md#tern-plugin-test) runs every
+scenario in the package's `tests` folder that way and loads the package
+itself, so those scenarios leave the `plugins load` line out.
+
 `plugins fixtures` is for working on Tern itself. It loads the fixtures from
-the source tree the binary was built in, and only in a process that runs its
-panes itself: headless runs (`tern shot`, `tern serve`), which load no
-plugins otherwise. In a window attached to a daemon it fails with `a daemon
-runs this machine's panes, with its own plugins`. A scenario shows the
-shape:
+the source tree the binary was built in, under the same rule: only in a
+process that runs its panes itself. A scenario shows the shape:
 
 ```text
 ready
@@ -272,10 +297,14 @@ and lens view updates, so `wait` fires a plugin's timers when virtual time
 reaches them. Each frame waits for the timers due by then to run and for what
 they render to reach the pane. `wait 2000` then `shot` shows a 1.8-second
 timer's result in every run, however long the frames take in real time.
-Handler budgets still count real time. Window halves still run their timers
-on real time. In a window, and on a daemon, host halves use real time as
-well. In the fixture's counter, `t` starts a one-second timer that adds a
-"Rang" badge:
+Handler budgets still count real time. Window halves' timers follow virtual
+time too and run once the run's time has passed them, but a frame does not
+wait for them. They also run from a poll that waits on the document's own
+clock, which `freeze-anims` stops while plugin time keeps moving: a frozen
+window half's timer can be due and still not run, however long `wait` lasts,
+until `thaw` or until something else wakes the window. In a window, and on a
+daemon, host halves use real time. In the fixture's counter, `t` starts a
+one-second timer that adds a "Rang" badge:
 
 ```text
 type "t"

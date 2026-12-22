@@ -643,7 +643,8 @@ fn shade_pbr(n: vec3<f32>, ng: vec3<f32>, v: vec3<f32>, base: vec3<f32>, t: Taps
 	let gv = max(dot(ng, v), 1e-4);
 	let below = 1.0 - coat * schlick(vec3<f32>(0.04), vec3<f32>(1.0), gv).x;
 	var light = vec3<f32>(0.0);
-	for (var i = 0u; i < 2u; i++) {
+	var i = 0u;
+	while (i < 2u) {
 		let arrival = studio_light(i);
 		let l = arrival.l;
 		let direct = arrival.direct;
@@ -665,6 +666,7 @@ fn shade_pbr(n: vec3<f32>, ng: vec3<f32>, v: vec3<f32>, base: vec3<f32>, t: Taps
 			let coat_spec = fc * ggx(gh, coat_a2) * smith(gl, gv, coat_a2) * PI;
 			light += direct * (gl * coat * coat_spec);
 		}
+		i += 1u;
 	}
 	let ab = env_brdf(nv, roughness);
 	let hemi = vec3<f32>(hemisphere(n));
@@ -818,8 +820,10 @@ fn shade(in: VertexOut, front: bool, coverage: bool) -> vec4<f32> {
 		// exponent 0 allowed), times its color, attenuation and spot factor.
 		let exponent = max(mat.params.x, 0.0);
 		var light = emissive;
-		for (var i = 0u; i < u32(u.lighting.x); i++) {
+		var i = 0u;
+		while (i < u32(u.lighting.x)) {
 			if !reaches(i) {
+				i += 1u;
 				continue;
 			}
 			let arrival = vrml_light(i, in.eye);
@@ -829,6 +833,7 @@ fn shade(in: VertexOut, front: bool, coverage: bool) -> vec4<f32> {
 			let highlight = select(pow(nh, exponent), 1.0, exponent <= 0.0);
 			let ambient = arrival.ambient * base.rgb * mat.scales.w * occlusion;
 			light += ambient + arrival.direct * (base.rgb * nl + spec_color * highlight);
+			i += 1u;
 		}
 		return finish(light, alpha, in.eye);
 	}
@@ -848,7 +853,8 @@ fn shade(in: VertexOut, front: bool, coverage: bool) -> vec4<f32> {
 	let shininess = max(mat.params.x, 1.0);
 	var diffuse = vec3<f32>(0.0);
 	var highlight = vec3<f32>(0.0);
-	for (var i = 0u; i < 2u; i++) {
+	var i = 0u;
+	while (i < 2u) {
 		let arrival = studio_light(i);
 		let nl = dot(n, arrival.l);
 		if nl > 0.0 {
@@ -856,6 +862,7 @@ fn shade(in: VertexOut, front: bool, coverage: bool) -> vec4<f32> {
 			let nh = max(dot(n, normalize(arrival.l + to_eye)), 0.0);
 			highlight += arrival.direct * pow(nh, shininess);
 		}
+		i += 1u;
 	}
 	let ambient = vec3<f32>(hemisphere(n)) * occlusion;
 	let light = base.rgb * (ambient + diffuse) + spec_color * highlight + emissive;

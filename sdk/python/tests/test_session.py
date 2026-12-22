@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from io import BytesIO
 from pathlib import Path
 
 import pytest
@@ -300,6 +301,17 @@ def test_gone_closes_the_surface(connected: Session, term: Term) -> None:
     assert term.read() == b""
 
 
+def test_kitty_repeats_but_not_releases_reach_the_session(connected: Session, term: Term) -> None:
+    term.send(b"\x1b[1;5A\x1b[1;5:2A\x1b[1;5:3A\x1b[3~\x1b[3;1:3~a\x1b[97;1:3uq")
+    assert [connected.poll(1.0) for _ in range(5)] == [
+        Key("up", ctrl=True),
+        Key("up", ctrl=True),
+        Key("delete"),
+        Key("a", "a"),
+        Key("q", "q"),
+    ]
+
+
 def test_keys_and_a_lone_escape_after_the_flush_delay(connected: Session, term: Term) -> None:
     term.send(b"a\x1b[A")
     assert [connected.poll(10.0), connected.poll(10.0)] == [Key("a", "a"), Key("up")]
@@ -345,6 +357,79 @@ def test_blobs_are_sent_once_and_queried(connected: Session, term: Term) -> None
     term.send(b'\x1b_tsp;r;{"r":"blobs","have":["' + first.encode() + b'"]}\x1b\\')
     assert connected.blobs([first, "00"]) == [first]
     assert term.messages()[0].body == {"q": "blobs", "ids": [first, "00"]}
+
+
+def test_late_blob_replies_cannot_answer_the_next_query(connected: Session, term: Term) -> None:
+    assert connected.blobs(["a"], timeout=0) == []
+    term.send(b'x\x1b_tsp;r;{"r":"blobs","have":["a"]}\x1b\\')
+    assert connected.blobs(["b"], timeout=0.05) == []
+    assert connected.poll(0) == Key("x", "x")
+    term.send(b'\x1b_tsp;r;{"r":"blobs","have":[]}\x1b\\\x1b_tsp;r;{"r":"blobs","have":["c"]}\x1b\\')
+    assert connected.blobs(["c"]) == ["c"]
+
+
+@pytest.mark.parametrize("reply_first", [False, True])
+def test_blob_query_from_a_handler_keeps_both_replies_in_order(
+    connected: Session, term: Term, reply_first: bool
+) -> None:
+    inner: list[str] = []
+
+    def clicked(_: ActionEvent) -> None:
+        term.send(b'\x1b_tsp;r;{"r":"blobs","have":["inner"]}\x1b\\')
+        inner.extend(connected.blobs(["inner"]))
+
+    connected.open().render(ui.html.button("Go", key="go", on_click=clicked))
+    click = b'\x1b_tsp;e;{"ev":"action","sf":"s1","id":"main.go","act":"click"}\x1b\\'
+    reply = b'\x1b_tsp;r;{"r":"blobs","have":["outer"]}\x1b\\'
+    term.send(reply + click if reply_first else click + reply)
+    assert connected.blobs(["outer"]) == ["outer"]
+    assert inner == ["inner"]
+
+
+@pytest.mark.parametrize("same_read", [False, True])
+def test_blob_query_finishes_before_the_next_click(connected: Session, term: Term, same_read: bool) -> None:
+    order: list[str] = []
+    second = b'\x1b_tsp;e;{"ev":"action","sf":"s1","id":"main.b","act":"click"}\x1b\\'
+
+    def first(_: ActionEvent) -> None:
+        order.append("start")
+        if not same_read:
+            term.send(second)
+        term.send(b'\x1b_tsp;r;{"r":"blobs","have":["a"]}\x1b\\')
+        order.extend(connected.blobs(["a"]))
+
+    connected.open().render(
+        [
+            ui.html.button("A", key="a", on_click=first),
+            ui.html.button("B", key="b", on_click=lambda _: order.append("b")),
+        ]
+    )
+    term.event(ev="action", sf="s1", id="main.a", act="click")
+    if same_read:
+        term.send(second)
+    connected.poll(0)
+    assert order == ["start", "a", "b"]
+
+
+def test_short_stream_writes_do_not_cost_a_blob_reply(term: Term) -> None:
+    class ShortStream(BytesIO):
+        limit = 5
+
+        def write(self, data: bytes) -> int:
+            return super().write(data[: self.limit])
+
+    output = ShortStream()
+    term.reply()
+    session = session_mod.start(term.in_r, output)
+    assert session is not None
+    with session:
+        output.limit = 0
+        with pytest.raises(BlockingIOError):
+            session.blobs(["a"], timeout=0)
+        output.limit = 5
+        term.send(b'\x1b_tsp;r;{"r":"blobs","have":["b"]}\x1b\\')
+        assert session.blobs(["b"]) == ["b"]
+        assert term.messages(output.getvalue())[-1].body == {"q": "blobs", "ids": ["b"]}
 
 
 def test_large_frames_are_chunked_at_the_negotiated_limit(term: Term) -> None:

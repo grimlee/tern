@@ -8235,6 +8235,7 @@ dependencies = [
  "stencil-math",
  "stencil-path",
  "stencil-thread",
+ "tempfile",
  "thiserror 2.0.21",
  "tiny-skia",
  "tracing",
@@ -8262,6 +8263,7 @@ dependencies = [
  "stencil-data",
  "stencil-diff",
  "stencil-encoding",
+ "stencil-files",
  "stencil-filetype",
  "stencil-hash",
  "stencil-i18n",
@@ -8332,6 +8334,7 @@ dependencies = [
  "serde_json",
  "simd-adler32",
  "stencil-cfg",
+ "stencil-filetype",
  "stencil-hash",
  "stencil-thread",
  "stencil-ui",
@@ -8396,6 +8399,7 @@ name = "stencil-icons-build"
 version = "0.1.0"
 dependencies = [
  "stencil-math",
+ "stencil-xml",
 ]
 
 [[package]]
@@ -8495,6 +8499,7 @@ dependencies = [
  "stencil-os",
  "stencil-textbuf",
  "stencil-thread",
+ "tempfile",
  "thiserror 2.0.21",
  "tracing",
 ]
@@ -8748,6 +8753,7 @@ dependencies = [
 name = "stencil-pdf"
 version = "0.1.0"
 dependencies = [
+ "encoding_rs",
  "flate2",
  "miniz_oxide 0.9.1",
  "parking_lot",
@@ -10165,7 +10171,7 @@ dependencies = [
 
 [[package]]
 name = "tern-sdk"
-version = "0.2.0"
+version = "1.0.2"
 dependencies = [
  "base64 0.23.1",
  "libc",

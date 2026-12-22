@@ -20,39 +20,39 @@
 @layer defaults;
 
 @scope (.tn-stage, .pe-frame) {
-.tn-stage {
-	container-type: inline-size;
-	container-name: stage;
-	position: absolute;
-	top: 0;
-	left: 0;
-	bottom: max(0px, calc(var(--tn-home-clear) - var(--tn-pad-y)));
-	right: 0;
-}
+	.tn-stage {
+		container-type: inline-size;
+		container-name: stage;
+		position: absolute;
+		top: 0;
+		left: 0;
+		bottom: max(0px, calc(var(--tn-home-clear) - var(--tn-pad-y)));
+		right: 0;
+	}
 
-/* ---------- panes */
-.tn-pane {
-	container-type: inline-size;
-	container-name: pane;
-	position: absolute;
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-	min-height: 0;
-	/* A selection started in a pane stays in it. */
-	user-select: contain;
-	overflow: hidden;
-	&.off {
-		display: none;
-	}
-	/* A pane of a tab out of sight laid out for its thumbnail's still
-	   (view/peek.rs), transparent until it is taken. */
-	&.off.shot {
+	/* ---------- panes */
+	.tn-pane {
+		container-type: inline-size;
+		container-name: pane;
+		position: absolute;
 		display: flex;
-		opacity: 0;
-		pointer-events: none;
-	}
-	/* A pane of a tab that just left the stage, painted once more for its
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+		/* A selection started in a pane stays in it. */
+		user-select: contain;
+		overflow: hidden;
+		&.off {
+			display: none;
+		}
+		/* A pane of a tab out of sight laid out for its thumbnail's still
+	   (view/peek.rs), transparent until it is taken. */
+		&.off.shot {
+			display: flex;
+			opacity: 0;
+			pointer-events: none;
+		}
+		/* A pane of a tab that just left the stage, painted once more for its
 	   thumbnail's still (view/thumbs.rs). Its own transform moves it out of
 	   the window, where no pointer reaches it (hit tests map through the
 	   transform), so it needs no `pointer-events: none`, which every element
@@ -66,203 +66,203 @@
 	   `retime_still`). A pane of a tab never shown since a restart warms up
 	   the same way, laid out at its place in its tab (view/stage.rs
 	   `Warming`). */
-	&.off.still,
-	&.off.pk-capture {
-		display: flex;
-		transform: translateX(-30000px);
-	}
-	&.leaving {
-		pointer-events: none;
-	}
-	/* the pane the user moved (view/stage.rs start_motion) rides over the panes it crosses, lifted, on an
+		&.off.still,
+		&.off.pk-capture {
+			display: flex;
+			transform: translateX(-30000px);
+		}
+		&.leaving {
+			pointer-events: none;
+		}
+		/* the pane the user moved (view/stage.rs start_motion) rides over the panes it crosses, lifted, on an
 	   opaque face so text never crosses text: the card (::before, where the layout draws one) and the bare
 	   header and body alike. The lift is the card's shadow where the layout draws one (style.css), else the
 	   pane's own. It lands without a fade: the motion ends at rest. The other panes in flight keep an edge
 	   with their neighbors' and their glass. */
-	&.flying {
-		z-index: 3;
-		&::before,
-		> .tn-head,
-		> .tn-body {
-			background-color: var(--bg-3);
-		}
-		html:not(.lay-tiles, .dense-islands) & {
-			box-shadow: var(--lift-shadow);
+		&.flying {
+			z-index: 3;
+			&::before,
+			> .tn-head,
+			> .tn-body {
+				background-color: var(--bg-3);
+			}
+			html:not(.lay-tiles, .dense-islands) & {
+				box-shadow: var(--lift-shadow);
+			}
 		}
 	}
-}
-/* A view's panic boundary can cover any pane body without replacing its content. */
-.tn-crash-cover {
-	position: absolute;
-	inset: 0;
-	z-index: 40;
-	display: flex;
-	flex-direction: column;
-	overflow: auto;
-}
-.tn-head {
-	position: relative;
-	display: none;
-	flex: none;
-	height: 30px;
-	align-items: center;
-	gap: 8px;
-	padding: 0 5px 0 12px;
-	font-size: 13px;
-	color: var(--t3);
-	cursor: default;
-	box-shadow: inset 0 -1px 0 var(--l1);
-	zoom: var(--tn-zoom, 1);
-	/* its own stacking context: the unfocused wash (::after) lies over its fill and under its text */
-	isolation: isolate;
-	.tn-pane.headed & {
-		display: flex;
-	}
-	/* an unfocused pane's header takes the body's wash (.tn-veil), so the pane recedes as one surface; its text is
-	   dimmed by its own tokens, never twice */
-	&::after {
-		content: '';
+	/* A view's panic boundary can cover any pane body without replacing its content. */
+	.tn-crash-cover {
 		position: absolute;
 		inset: 0;
-		z-index: -1;
-		border-radius: inherit;
-		pointer-events: none;
-		background: var(--tn-veil);
-		opacity: 0;
-		transition: opacity 0s var(--ease);
+		z-index: 40;
+		display: flex;
+		flex-direction: column;
+		overflow: auto;
 	}
-	.tn-pane.dim &::after {
-		opacity: var(--tn-dim);
-	}
-	/* by `>` steps, as every rule the stage's press reaches below: what a state on the stage
+	.tn-head {
+		position: relative;
+		display: none;
+		flex: none;
+		height: 30px;
+		align-items: center;
+		gap: 8px;
+		padding: 0 5px 0 12px;
+		font-size: 13px;
+		color: var(--t3);
+		cursor: default;
+		box-shadow: inset 0 -1px 0 var(--l1);
+		zoom: var(--tn-zoom, 1);
+		/* its own stacking context: the unfocused wash (::after) lies over its fill and under its text */
+		isolation: isolate;
+		.tn-pane.headed & {
+			display: flex;
+		}
+		/* an unfocused pane's header takes the body's wash (.tn-veil), so the pane recedes as one surface; its text is
+	   dimmed by its own tokens, never twice */
+		&::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+			z-index: -1;
+			border-radius: inherit;
+			pointer-events: none;
+			background: var(--tn-veil);
+			opacity: 0;
+			transition: opacity 0s var(--ease);
+		}
+		.tn-pane.dim &::after {
+			opacity: var(--tn-dim);
+		}
+		/* by `>` steps, as every rule the stage's press reaches below: what a state on the stage
 	   re-matches is then the panes and their chrome, three levels down at most, where a
 	   descendant step would test every element of every pane at each press and release */
-	.tn-stage:active > .tn-pane > &::after {
-		transition-duration: 0.1s;
+		.tn-stage:active > .tn-pane > &::after {
+			transition-duration: 0.1s;
+		}
+		.tn-pane.multi & {
+			cursor: grab;
+		}
 	}
-	.tn-pane.multi & {
-		cursor: grab;
-	}
-}
-html.tn-w-cwd .tn-head .tn-cwd,
-html.tn-w-git .tn-head .tn-git {
-	display: none;
-}
-.tn-pane.on .tn-head {
-	color: var(--t2);
-}
-.tn-title {
-	font-weight: 500;
-	color: var(--t2);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	min-width: 0;
-	flex: 0 1 auto;
-	.tn-pane.on & {
-		color: var(--t1);
-	}
-}
-.tn-cwd {
-	font: 12px var(--sans);
-	color: var(--t3);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	min-width: 0;
-	flex: 0 1 auto;
-}
-.tn-sp {
-	flex: 1;
-	min-width: 4px;
-}
-/* the grid's size: there while a divider is dragged (.sizing, stage.rs drag_start), the status
-   bar's size widget otherwise */
-.tn-size {
-	font: 11px var(--sans);
-	color: var(--t3);
-	flex: none;
-	font-variant-numeric: tabular-nums;
-	opacity: 0;
-	transition: opacity 0.15s var(--ease);
-	.tn-stage.sizing & {
-		opacity: 1;
-	}
-}
-:where(.tn-head) .tn-st {
-	display: inline-flex;
-	align-items: center;
-	flex: none;
-	&:empty {
+	html.tn-w-cwd .tn-head .tn-cwd,
+	html.tn-w-git .tn-head .tn-git {
 		display: none;
 	}
-}
-.tn-hb {
-	width: 24px;
-	height: 24px;
-	border-radius: 7px;
-	flex: none;
-	opacity: 0;
-	/* the kit's icon buttons (base.css) fade with what reveals them; these come with the pointer at once and
+	.tn-pane.on .tn-head {
+		color: var(--t2);
+	}
+	.tn-title {
+		font-weight: 500;
+		color: var(--t2);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		min-width: 0;
+		flex: 0 1 auto;
+		.tn-pane.on & {
+			color: var(--t1);
+		}
+	}
+	.tn-cwd {
+		font: 12px var(--sans);
+		color: var(--t3);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		min-width: 0;
+		flex: 0 1 auto;
+	}
+	.tn-sp {
+		flex: 1;
+		min-width: 4px;
+	}
+	/* the grid's size: there while a divider is dragged (.sizing, stage.rs drag_start), the status
+   bar's size widget otherwise */
+	.tn-size {
+		font: 11px var(--sans);
+		color: var(--t3);
+		flex: none;
+		font-variant-numeric: tabular-nums;
+		opacity: 0;
+		transition: opacity 0.15s var(--ease);
+		.tn-stage.sizing & {
+			opacity: 1;
+		}
+	}
+	:where(.tn-head) .tn-st {
+		display: inline-flex;
+		align-items: center;
+		flex: none;
+		&:empty {
+			display: none;
+		}
+	}
+	.tn-hb {
+		width: 24px;
+		height: 24px;
+		border-radius: 7px;
+		flex: none;
+		opacity: 0;
+		/* the kit's icon buttons (base.css) fade with what reveals them; these come with the pointer at once and
 	   leave over .15s, so the pane's hover names the transition, and the button's own states after it. The
 	   hover tint is the header's gliding plate (layouts.css) */
-	.tn-pane:hover &,
-	.tn-pane.on &,
-	&.on,
-	.tn-head:focus-within & {
-		opacity: 1;
+		.tn-pane:hover &,
+		.tn-pane.on &,
+		&.on,
+		.tn-head:focus-within & {
+			opacity: 1;
+		}
+		.tn-pane:hover & {
+			transition:
+				opacity 0s,
+				background 0.15s var(--ease),
+				color 0.15s var(--ease),
+				transform 0.3s var(--out);
+		}
+		.tn-head &:hover {
+			transition:
+				opacity 0s,
+				background 0s,
+				color 0s,
+				transform 0.3s var(--out);
+		}
+		.tn-head &:active {
+			transition: transform 0.1s var(--out);
+		}
+		.ico {
+			width: 13px;
+			height: 13px;
+		}
+		&.on {
+			color: var(--accent-ink);
+			background: var(--accent-tint);
+		}
 	}
-	.tn-pane:hover & {
-		transition:
-			opacity 0s,
-			background 0.15s var(--ease),
-			color 0.15s var(--ease),
-			transform 0.3s var(--out);
+	.tn-body {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		min-width: 0;
+		display: flex;
 	}
-	.tn-head &:hover {
-		transition:
-			opacity 0s,
-			background 0s,
-			color 0s,
-			transform 0.3s var(--out);
-	}
-	.tn-head &:active {
-		transition: transform 0.1s var(--out);
-	}
-	.ico {
-		width: 13px;
-		height: 13px;
-	}
-	&.on {
-		color: var(--accent-ink);
-		background: var(--accent-tint);
-	}
-}
-.tn-body {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	min-width: 0;
-	display: flex;
-}
 
-/* ⌘ over a path in terminal output (termlinks): the grid draws the accent underline under the path's cells
+	/* ⌘ over a path in terminal output (termlinks): the grid draws the accent underline under the path's cells
    (Grid::set_links, --tv-link, breaking around descenders); this layer only marks the state */
-.tn-link {
-	position: absolute;
-	inset: 0;
-	z-index: 4;
-	display: none;
-	pointer-events: none;
-	&.on {
-		display: block;
+	.tn-link {
+		position: absolute;
+		inset: 0;
+		z-index: 4;
+		display: none;
+		pointer-events: none;
+		&.on {
+			display: block;
+		}
 	}
-}
-.tn-body.link .tv {
-	cursor: default;
-}
+	.tn-body.link .tv {
+		cursor: default;
+	}
 
-/* unfocused panes recede (the profile's unfocused-split-opacity): a wash over the body, so the text dims and the
+	/* unfocused panes recede (the profile's unfocused-split-opacity): a wash over the body, so the text dims and the
    surface steps back with it and the focused pane reads as the lifted one even where nothing is printed. The wash
    is an opaque color at --tn-dim's opacity (Settings › Appearance › Panes › Dim unfocused panes, stage.rs), the
    share of contrast the text gives up; the default text keeps more than 4.5:1 under the default. A header takes
@@ -274,36 +274,36 @@ html.tn-w-git .tn-head .tn-git {
    (11/17 page + 6/17 (255 − card) − 90) × 3.4. At an opacity a the card goes 2.2a of its lift back toward the
    page (two thirds at 30%), never past it within the setting's 40%, so it stays a card on the page, not a well in
    it, and a theme whose terminal is its page keeps the surface and dims the text alone. */
-.tn-stage {
-	--tn-veil: light-dark(
-		color-mix(in srgb, var(--tv-bg), var(--t1) 16%),
-		rgb(
-			from
-				color-mix(
-					in srgb,
-					var(--tn-bg-2) 64.706%,
-					rgb(from var(--tv-bg) calc(255 - r) calc(255 - g) calc(255 - b))
-				)
-				calc((r - 90) * 3.4) calc((g - 90) * 3.4) calc((b - 90) * 3.4)
-		)
-	);
-}
-.tn-veil {
-	position: absolute;
-	inset: 0;
-	z-index: 5;
-	pointer-events: none;
-	background: var(--tn-veil);
-	opacity: 0;
-	transition: opacity 0s var(--ease);
-	.tn-pane.dim & {
-		opacity: var(--tn-dim);
+	.tn-stage {
+		--tn-veil: light-dark(
+			color-mix(in srgb, var(--tv-bg), var(--t1) 16%),
+			rgb(
+				from
+					color-mix(
+						in srgb,
+						var(--tn-bg-2) 64.706%,
+						rgb(from var(--tv-bg) calc(255 - r) calc(255 - g) calc(255 - b))
+					)
+					calc((r - 90) * 3.4) calc((g - 90) * 3.4) calc((b - 90) * 3.4)
+			)
+		);
 	}
-	.tn-stage:active > .tn-pane > .tn-body > & {
-		transition-duration: 0.1s;
+	.tn-veil {
+		position: absolute;
+		inset: 0;
+		z-index: 5;
+		pointer-events: none;
+		background: var(--tn-veil);
+		opacity: 0;
+		transition: opacity 0s var(--ease);
+		.tn-pane.dim & {
+			opacity: var(--tn-dim);
+		}
+		.tn-stage:active > .tn-pane > .tn-body > & {
+			transition-duration: 0.1s;
+		}
 	}
-}
-/* the focus light of a split's focused pane (its header's top, else its body's; the veil alone hardly shows over a
+	/* the focus light of a split's focused pane (its header's top, else its body's; the veil alone hardly shows over a
    task-manager block and not at all over a browser block's page) and of a focused PiP (its strip's): a crisp
    --grad line across the whole top over a soft reflection. At a rounded corner the line
    follows the curve and fades around a third of the radius (the full radius on a PiP).
@@ -317,1406 +317,1425 @@ html.tn-w-git .tn-head .tn-git {
 
    Every pane that can take focus wears it; --tn-fold and --tn-lit (the pane's state, below) show it. The
    reflection unfolds as the line lands and folds back up as focus leaves, the light hidden as the handoff ends. */
-.tn-focus {
-	display: none;
-}
-.tn-stage .tn-pane.headed.multi .tn-head > .tn-focus,
-.tn-stage .tn-pane.multi:not(.headed) .tn-body > .tn-focus,
-.tn-stage .tn-pane.pip .tn-head > .tn-focus {
-	display: block;
-	position: absolute;
-	left: 0;
-	right: 0;
-	top: 0;
-	z-index: 7;
-	/* A continuous corner needs up to 1.53 radii in its half of the box. Keep
+	.tn-focus {
+		display: none;
+	}
+	.tn-stage .tn-pane.headed.multi .tn-head > .tn-focus,
+	.tn-stage .tn-pane.multi:not(.headed) .tn-body > .tn-focus,
+	.tn-stage .tn-pane.pip .tn-head > .tn-focus {
+		display: block;
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 0;
+		z-index: 7;
+		/* A continuous corner needs up to 1.53 radii in its half of the box. Keep
 	   the full radius for the raster even when the light fades sooner. */
-	height: 100%;
-	max-height: calc(3.1 * var(--tn-focus-radius));
-	padding: 1px var(--tn-focus-r, 0px) 0 var(--tn-focus-l, 0px);
-	border-top-left-radius: inherit;
-	border-top-right-radius: inherit;
-	pointer-events: none;
-	opacity: var(--tn-lit, 0);
-	/* The host clips the outer curve once. Keep the paint and sweep masks rectangular:
+		height: 100%;
+		max-height: calc(3.1 * var(--tn-focus-radius));
+		padding: 1px var(--tn-focus-r, 0px) 0 var(--tn-focus-l, 0px);
+		border-top-left-radius: inherit;
+		border-top-right-radius: inherit;
+		pointer-events: none;
+		opacity: var(--tn-lit, 0);
+		/* The host clips the outer curve once. Keep the paint and sweep masks rectangular:
 	   repeating the rounded clip multiplies away the antialiasing at the edge. Only the
 	   content-box cutout needs the inherited radii, for the line's inner curve. */
-	&::before {
-		content: '';
-		position: absolute;
-		inset: 0;
-		background: var(--grad);
+		&::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			background: var(--grad);
+		}
+		/* gate ×3 · line · fold · bloom · area below the line's row · content box */
+		--tn-fade-depth: calc(var(--tn-focus-radius) / var(--tn-focus-fade-divisor, 3));
+		--tn-reach: calc(var(--tn-fade-depth) + 3px);
+		mask-image:
+			linear-gradient(#000 0 0), linear-gradient(#000 0 0), linear-gradient(#000 0 0),
+			linear-gradient(#000 0 0),
+			linear-gradient(#000 calc(var(--tn-fade-depth) - 3px), transparent var(--tn-reach)),
+			linear-gradient(
+				transparent 1px,
+				rgb(0 0 0/15%) 1px,
+				rgb(0 0 0/5.5%) 6px,
+				rgb(0 0 0/1.5%) 12px,
+				transparent 19px
+			),
+			linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+		mask-size:
+			100% 100%,
+			100% 100%,
+			100% 100%,
+			100% 1px,
+			auto,
+			auto,
+			auto,
+			auto;
+		mask-position:
+			0 0,
+			100% 0,
+			50% 0,
+			0 0,
+			0 var(--tn-fold, calc(-1 * var(--tn-reach))),
+			0 0,
+			0 1px,
+			0 0;
+		mask-repeat: no-repeat;
+		mask-clip: no-clip, no-clip, no-clip, no-clip, no-clip, no-clip, no-clip, content-box;
+		mask-composite: intersect, intersect, intersect, add, intersect, add, subtract, add;
+		transition: var(--tn-focus-tr);
+		animation: var(--tn-focus-a, none);
 	}
-	/* gate ×3 · line · fold · bloom · area below the line's row · content box */
-	--tn-fade-depth: calc(var(--tn-focus-radius) / var(--tn-focus-fade-divisor, 3));
-	--tn-reach: calc(var(--tn-fade-depth) + 3px);
-	mask-image:
-		linear-gradient(#000 0 0),
-		linear-gradient(#000 0 0),
-		linear-gradient(#000 0 0),
-		linear-gradient(#000 0 0),
-		linear-gradient(#000 calc(var(--tn-fade-depth) - 3px), transparent var(--tn-reach)),
-		linear-gradient(
-			transparent 1px,
-			rgb(0 0 0/15%) 1px,
-			rgb(0 0 0/5.5%) 6px,
-			rgb(0 0 0/1.5%) 12px,
-			transparent 19px
-		),
-		linear-gradient(#000 0 0),
-		linear-gradient(#000 0 0);
-	mask-size: 100% 100%, 100% 100%, 100% 100%, 100% 1px, auto, auto, auto, auto;
-	mask-position: 0 0, 100% 0, 50% 0, 0 0, 0 var(--tn-fold, calc(-1 * var(--tn-reach))), 0 0, 0 1px, 0 0;
-	mask-repeat: no-repeat;
-	mask-clip: no-clip, no-clip, no-clip, no-clip, no-clip, no-clip, no-clip, content-box;
-	mask-composite: intersect, intersect, intersect, add, intersect, add, subtract, add;
-	transition: var(--tn-focus-tr);
-	animation: var(--tn-focus-a, none);
-}
-.tn-pane {
-	--tn-focus-radius: var(--tn-card-r);
-	--tn-focus-tr: mask-position 0.26s cubic-bezier(0.5, 0, 0.75, 0), opacity 0s linear 0.24s;
-	&.multi.on,
-	&.pip-focus {
+	/* The pane's focus state sets the light's variables on the light itself (`.tn-focus` is always a grandchild of its
+   pane), not on the pane: custom properties inherit, so a change on the pane would restyle every element of its
+   contents on each focus move. */
+	.tn-pane {
+		--tn-focus-radius: var(--tn-card-r);
+	}
+	.tn-pane > * > .tn-focus {
+		--tn-focus-tr: mask-position 0.26s cubic-bezier(0.5, 0, 0.75, 0), opacity 0s linear 0.24s;
+	}
+	.tn-pane:is(.multi.on, .pip-focus) > * > .tn-focus {
 		--tn-fold: 0px;
 		--tn-lit: 1;
 		--tn-focus-tr: mask-position 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0.12s, opacity 0s;
 	}
-}
-/* focus handoff (stage.rs hand_off_focus): the light leaving (.was) drains toward the pane taking focus, line,
+	/* focus handoff (stage.rs hand_off_focus): the light leaving (.was) drains toward the pane taking focus, line,
    corner and reflection as one piece, while that pane's line fills in from the near side; go-l/go-r is the way
    focus moved sideways, go-c a move up or down (both lights from their middles). Every focus move hands it off,
    keyboard ones too: the light travelling the way focus went is what tells you where it landed, so it keeps its
    .26s (stage.rs HANDOFF_MS), and the leaving light is hidden by its end, so a quick run of moves leaves
    nothing shining behind the line. --tn-sweep-l/-r/-c close the gate anchored at the end the sweep leaves
    from (.on) or goes to (.was). */
-.tn-pane {
-	&.on.go-r,
-	&.was.go-l {
+	.tn-pane:is(.on.go-r, .was.go-l) > * > .tn-focus {
 		--tn-sweep-l: 0%;
 	}
-	&.on.go-l,
-	&.was.go-r {
+	.tn-pane:is(.on.go-l, .was.go-r) > * > .tn-focus {
 		--tn-sweep-r: 0%;
 	}
-	&.go-c {
+	.tn-pane.go-c > * > .tn-focus {
 		--tn-sweep-c: 0%;
 	}
-	&.on:is(.go-l, .go-r, .go-c) {
+	.tn-pane.on:is(.go-l, .go-r, .go-c) > * > .tn-focus {
 		--tn-focus-a: tnFocusIn 0.26s var(--out) both;
 	}
-	&.was {
+	.tn-pane.was > * > .tn-focus {
 		--tn-focus-a: tnFocusOut 0.26s cubic-bezier(0.45, 0, 0.55, 1) both;
 	}
-}
-@keyframes tnFocusIn {
-	from {
-		mask-size:
-			var(--tn-sweep-l, 100%) 100%,
-			var(--tn-sweep-r, 100%) 100%,
-			var(--tn-sweep-c, 100%) 100%,
-			100% 1px,
-			auto,
-			auto,
-			auto,
-			auto;
+	@keyframes tnFocusIn {
+		from {
+			mask-size:
+				var(--tn-sweep-l, 100%) 100%,
+				var(--tn-sweep-r, 100%) 100%,
+				var(--tn-sweep-c, 100%) 100%,
+				100% 1px,
+				auto,
+				auto,
+				auto,
+				auto;
+		}
 	}
-}
-@keyframes tnFocusOut {
-	to {
-		mask-size:
-			var(--tn-sweep-l, 100%) 100%,
-			var(--tn-sweep-r, 100%) 100%,
-			var(--tn-sweep-c, 100%) 100%,
-			100% 1px,
-			auto,
-			auto,
-			auto,
-			auto;
+	@keyframes tnFocusOut {
+		to {
+			mask-size:
+				var(--tn-sweep-l, 100%) 100%,
+				var(--tn-sweep-r, 100%) 100%,
+				var(--tn-sweep-c, 100%) 100%,
+				100% 1px,
+				auto,
+				auto,
+				auto,
+				auto;
+		}
 	}
-}
 
-/* bell: a soft --ink-pen edge flash; with Ripples at Full (`ripples`, settings.rs) a terminal also ripples out of its
+	/* bell: a soft --ink-pen edge flash; with Ripples at Full (`ripples`, settings.rs) a terminal also ripples out of its
    cursor's cell (stage.rs `ripple` writes the center as --tn-rx/--tn-ry and takes it away with the class). Files
    dropped onto a terminal ripple it once from the drop, smaller; at Subtle (`.rip-soft`, the default) half as high. */
-.tn-pane.bell .tn-body::after {
-	content: '';
-	position: absolute;
-	inset: 0;
-	z-index: 6;
-	pointer-events: none;
-	border-radius: inherit;
-	background: rgb(from var(--ink-pen) r g b/4%);
-	box-shadow: inset 0 0 0 1.5px rgb(from var(--ink-pen) r g b/55%);
-	animation: tnBell 0.5s var(--ease) forwards;
-}
-@keyframes tnBell {
-	from {
-		opacity: 1;
+	.tn-pane.bell .tn-body::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: 6;
+		pointer-events: none;
+		border-radius: inherit;
+		background: rgb(from var(--ink-pen) r g b/4%);
+		box-shadow: inset 0 0 0 1.5px rgb(from var(--ink-pen) r g b/55%);
+		animation: tnBell 0.5s var(--ease) forwards;
 	}
-	to {
-		opacity: 0;
+	@keyframes tnBell {
+		from {
+			opacity: 1;
+		}
+		to {
+			opacity: 0;
+		}
 	}
-}
-.tn-body {
-	/* the wave's amplitude eases to nothing over the run's tail (tnRip*Fade), so the class leaves an undistorted grid */
-	&.rip-bell {
-		filter: ripple(var(--tn-rx) var(--tn-ry), 0px, 22, 3.5, 620);
-		animation:
-			tnRipBell 1.1s linear,
-			tnRipBellFade 1.1s linear;
+	.tn-body {
+		/* the wave's amplitude eases to nothing over the run's tail (tnRip*Fade), so the class leaves an undistorted grid */
+		&.rip-bell {
+			filter: ripple(var(--tn-rx) var(--tn-ry), 0px, 22, 3.5, 620);
+			animation:
+				tnRipBell 1.1s linear,
+				tnRipBellFade 1.1s linear;
+		}
+		&.rip-drop {
+			--tn-ramp: 3px;
+			filter: ripple(var(--tn-rx) var(--tn-ry), 0px, 30, 5, 480);
+			animation:
+				tnRipDrop 0.7s linear,
+				tnRipDropFade 0.7s linear;
+		}
+		&.rip-soft {
+			--tn-ramp: 1.5px;
+		}
 	}
-	&.rip-drop {
-		--tn-ramp: 3px;
-		filter: ripple(var(--tn-rx) var(--tn-ry), 0px, 30, 5, 480);
-		animation:
-			tnRipDrop 0.7s linear,
-			tnRipDropFade 0.7s linear;
+	@keyframes tnRipBellFade {
+		from,
+		45% {
+			filter: ripple(var(--tn-rx) var(--tn-ry), 4px, 22, 3.5, 620);
+		}
+		to {
+			filter: ripple(var(--tn-rx) var(--tn-ry), 0px, 22, 3.5, 620);
+		}
 	}
-	&.rip-soft {
-		--tn-ramp: 1.5px;
+	@keyframes tnRipDropFade {
+		from,
+		40% {
+			filter: ripple(var(--tn-rx) var(--tn-ry), var(--tn-ramp), 30, 5, 480);
+		}
+		to {
+			filter: ripple(var(--tn-rx) var(--tn-ry), 0px, 30, 5, 480);
+		}
 	}
-}
-@keyframes tnRipBellFade {
-	from,
-	45% {
-		filter: ripple(var(--tn-rx) var(--tn-ry), 4px, 22, 3.5, 620);
+	@keyframes tnRipBell {
+		from {
+			-stencil-time: 0s;
+		}
+		to {
+			-stencil-time: 1.1s;
+		}
 	}
-	to {
-		filter: ripple(var(--tn-rx) var(--tn-ry), 0px, 22, 3.5, 620);
+	@keyframes tnRipDrop {
+		from {
+			-stencil-time: 0s;
+		}
+		to {
+			-stencil-time: 0.7s;
+		}
 	}
-}
-@keyframes tnRipDropFade {
-	from,
-	40% {
-		filter: ripple(var(--tn-rx) var(--tn-ry), var(--tn-ramp), 30, 5, 480);
-	}
-	to {
-		filter: ripple(var(--tn-rx) var(--tn-ry), 0px, 30, 5, 480);
-	}
-}
-@keyframes tnRipBell {
-	from {
-		-stencil-time: 0s;
-	}
-	to {
-		-stencil-time: 1.1s;
-	}
-}
-@keyframes tnRipDrop {
-	from {
-		-stencil-time: 0s;
-	}
-	to {
-		-stencil-time: 0.7s;
-	}
-}
 
-/* a program pane's sleep, worn drained to grey and as readable (view/asleep.rs, drain.wgsl); waking, a circle of the
+	/* a program pane's sleep, worn drained to grey and as readable (view/asleep.rs, drain.wgsl); waking, a circle of the
    pane in colour grows from the middle; the motion between is the grid's own run, from wherever the look stood */
-.tn-pane.asleep > .tn-body > .tv {
-	filter: drain(0);
-}
-.tn-pane.waking > .tn-body > .tv {
-	filter: drain(0.7);
-}
-/* three dots, in the middle once a wake has taken a moment (250ms): the card fades in then, and out at once as the
-   circle opens; each dot bobs up in turn, a sine's rhythm, while the pane wakes */
-.tn-resume {
-	position: absolute;
-	inset: 0;
-	z-index: 6;
-	display: grid;
-	place-items: center;
-	pointer-events: none;
-	opacity: 0;
-	visibility: hidden;
-	transition:
-		opacity 0.12s var(--ease),
-		visibility 0s linear 0.12s;
-	.tn-pane.waking & {
-		opacity: 1;
-		visibility: visible;
-		transition:
-			opacity 0.22s var(--out) 0.25s,
-			visibility 0s linear 0.25s;
+	.tn-pane.asleep > .tn-body > .tv {
+		filter: drain(0);
 	}
-}
-.tn-resume-card {
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	height: 36px;
-	padding: 0 16px;
-	border-radius: 18px;
-	background: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	box-shadow: var(--pop-shadow);
-	-stencil-backdrop-sense: auto;
-
-	span {
-		width: 9px;
-		height: 9px;
-		border-radius: 50%;
-		background: var(--t2);
-		opacity: 0.5;
+	.tn-pane.waking > .tn-body > .tv {
+		filter: drain(0.7);
+	}
+	/* three dots, in the middle once a wake has taken a moment (250ms): the card fades in then, and out at once as the
+   circle opens; each dot bobs up in turn, a sine's rhythm, while the pane wakes */
+	.tn-resume {
+		position: absolute;
+		inset: 0;
+		z-index: 6;
+		display: grid;
+		place-items: center;
+		pointer-events: none;
+		opacity: 0;
+		visibility: hidden;
+		transition:
+			opacity 0.12s var(--ease),
+			visibility 0s linear 0.12s;
 		.tn-pane.waking & {
-			animation: tnResumeDot 1.2s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+			opacity: 1;
+			visibility: visible;
+			transition:
+				opacity 0.22s var(--out) 0.25s,
+				visibility 0s linear 0.25s;
+		}
+	}
+	.tn-resume-card {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		height: 36px;
+		padding: 0 16px;
+		border-radius: 18px;
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--pop-shadow);
+		-stencil-backdrop-sense: auto;
 
-			&:nth-child(2) {
-				animation-delay: 0.15s;
-			}
+		span {
+			width: 9px;
+			height: 9px;
+			border-radius: 50%;
+			background: var(--t2);
+			opacity: 0.5;
+			.tn-pane.waking & {
+				animation: tnResumeDot 1.2s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 
-			&:nth-child(3) {
-				animation-delay: 0.3s;
+				&:nth-child(2) {
+					animation-delay: 0.15s;
+				}
+
+				&:nth-child(3) {
+					animation-delay: 0.3s;
+				}
 			}
 		}
 	}
-}
-@keyframes tnResumeDot {
-	0%,
-	50%,
-	100% {
-		opacity: 0.5;
-		transform: none;
-	}
+	@keyframes tnResumeDot {
+		0%,
+		50%,
+		100% {
+			opacity: 0.5;
+			transform: none;
+		}
 
-	25% {
-		opacity: 1;
-		transform: translateY(-5px);
+		25% {
+			opacity: 1;
+			transform: translateY(-5px);
+		}
 	}
-}
-/* an agent at work on Carly's prompt (session.rs `Pane::carly_working`: she prompted the turn through cx.agents and
+	/* an agent at work on Carly's prompt (session.rs `Pane::carly_working`: she prompted the turn through cx.agents and
    it reports progress; the user's own turns stay plain): light running round the body's edge, --accent
    turning into --live and back the warm way round the hue circle (oklch, increasing from the accent: through violet
    and pink from a blue or teal accent, never through green), as a crisp 1.5px ring over a wider blurred band that
    the body's rounded box clips, so the bloom only spills inward. The phase turns and holds
    while the agent rests, so it comes back where it stopped; it fades in over .45s and out over .3s, and stands
    still in an inactive window. */
-.tn-glow {
-	/* the stops (--tn-glow-stops) are the theme's: themes.css */
-	position: absolute;
-	inset: 0;
-	z-index: 6;
-	pointer-events: none;
-	border-radius: inherit;
-	overflow: hidden;
-	opacity: 0;
-	visibility: hidden;
-	transition:
-		opacity 0.3s var(--ease),
-		visibility 0s linear 0.3s;
-	.tn-pane.working & {
+	.tn-glow {
+		/* the stops (--tn-glow-stops) are the theme's: themes.css */
+		position: absolute;
+		inset: 0;
+		z-index: 6;
+		pointer-events: none;
+		border-radius: inherit;
+		overflow: hidden;
+		opacity: 0;
+		visibility: hidden;
+		transition:
+			opacity 0.3s var(--ease),
+			visibility 0s linear 0.3s;
+		.tn-pane.working & {
+			opacity: 1;
+			visibility: visible;
+			transition:
+				opacity 0.45s var(--out),
+				visibility 0s;
+		}
+		.tn-glow-bloom {
+			position: absolute;
+			inset: 0;
+			border-radius: inherit;
+			filter: blur(10px) saturate(180%);
+			opacity: 0.4;
+		}
+		:is(.tn-glow-ring, .tn-glow-band) {
+			position: absolute;
+			inset: 0;
+			border-radius: inherit;
+			background-image: perimeter-gradient(12px, 0, var(--tn-glow-stops));
+			-webkit-mask:
+				linear-gradient(#000 0 0) content-box,
+				linear-gradient(#000 0 0);
+			-webkit-mask-composite: xor;
+			mask-composite: exclude;
+			animation: tnGlow 5.6s linear infinite paused;
+			.tn-pane.working & {
+				animation-play-state: running;
+			}
+			html.inactive .tn-pane.working & {
+				animation-play-state: paused;
+			}
+		}
+		.tn-glow-ring {
+			padding: 1.5px;
+		}
+		.tn-glow-band {
+			padding: 7px;
+		}
+	}
+	[data-theme='dark'] .tn-glow .tn-glow-bloom {
+		opacity: 0.65;
+	}
+	@keyframes tnGlow {
+		to {
+			background-image: perimeter-gradient(12px, 1, var(--tn-glow-stops));
+		}
+	}
+
+	/* a pane filling the stage (`Tab::zoomed`, stage.rs `zoomed`): a hairline of --accent rims its edge, and a soft comet of
+   the same color laps it once in 6s as the zoom begins, then rests, so the zoom reads even where the pane's header is
+   hidden and a zoomed pane left alone draws nothing. It fades in with the zoom and stands still in an inactive window. */
+	.tn-zoomring {
+		position: absolute;
+		inset: 0;
+		z-index: 5;
+		pointer-events: none;
+		border-radius: inherit;
+		opacity: 0;
+		visibility: hidden;
+		transition:
+			opacity 0.3s var(--ease),
+			visibility 0s linear 0.3s;
+	}
+	.tn-pane.zoomed .tn-zoomring {
 		opacity: 1;
 		visibility: visible;
 		transition:
-			opacity 0.45s var(--out),
+			opacity 0.31s var(--out),
 			visibility 0s;
 	}
-	.tn-glow-bloom {
+	.tn-zoomring::before {
+		content: '';
 		position: absolute;
 		inset: 0;
 		border-radius: inherit;
-		filter: blur(10px) saturate(180%);
-		opacity: 0.4;
+		box-shadow: inset 0 0 0 1px var(--accent-ring);
 	}
-	:is(.tn-glow-ring, .tn-glow-band) {
+	.tn-zoomring::after {
+		content: '';
+		--tn-edge-stops: transparent 0%, transparent 60%, var(--accent) 96%, transparent 100%;
+	}
+	.tn-zoomring::after {
 		position: absolute;
 		inset: 0;
 		border-radius: inherit;
-		background-image: perimeter-gradient(12px, 0, var(--tn-glow-stops));
+		padding: 1.5px;
+		background-image: perimeter-gradient(12px, 0, var(--tn-edge-stops));
 		-webkit-mask:
 			linear-gradient(#000 0 0) content-box,
 			linear-gradient(#000 0 0);
 		-webkit-mask-composite: xor;
 		mask-composite: exclude;
-		animation: tnGlow 5.6s linear infinite paused;
-		.tn-pane.working & {
-			animation-play-state: running;
+	}
+	.tn-pane.zoomed .tn-zoomring::after {
+		animation: tnEdgeLap 6s linear;
+	}
+	html.inactive .tn-pane.zoomed .tn-zoomring::after {
+		animation-play-state: paused;
+	}
+	@keyframes tnEdgeLap {
+		to {
+			background-image: perimeter-gradient(12px, 1, var(--tn-edge-stops));
 		}
-		html.inactive .tn-pane.working & {
-			animation-play-state: paused;
-		}
 	}
-	.tn-glow-ring {
-		padding: 1.5px;
-	}
-	.tn-glow-band {
-		padding: 7px;
-	}
-}
-[data-theme='dark'] .tn-glow .tn-glow-bloom {
-	opacity: 0.65;
-}
-@keyframes tnGlow {
-	to {
-		background-image: perimeter-gradient(12px, 1, var(--tn-glow-stops));
-	}
-}
 
-/* a pane filling the stage (`Tab::zoomed`, stage.rs `zoomed`): a hairline of --accent rims its edge, and a soft comet of
-   the same color laps it once in 6s as the zoom begins, then rests, so the zoom reads even where the pane's header is
-   hidden and a zoomed pane left alone draws nothing. It fades in with the zoom and stands still in an inactive window. */
-.tn-zoomring {
-	position: absolute;
-	inset: 0;
-	z-index: 5;
-	pointer-events: none;
-	border-radius: inherit;
-	opacity: 0;
-	visibility: hidden;
-	transition:
-		opacity 0.3s var(--ease),
-		visibility 0s linear 0.3s;
-}
-.tn-pane.zoomed .tn-zoomring {
-	opacity: 1;
-	visibility: visible;
-	transition:
-		opacity 0.31s var(--out),
-		visibility 0s;
-}
-.tn-zoomring::before {
-	content: '';
-	position: absolute;
-	inset: 0;
-	border-radius: inherit;
-	box-shadow: inset 0 0 0 1px var(--accent-ring);
-}
-.tn-zoomring::after {
-	content: '';
-	--tn-edge-stops: transparent 0%, transparent 60%, var(--accent) 96%, transparent 100%;
-}
-.tn-zoomring::after {
-	position: absolute;
-	inset: 0;
-	border-radius: inherit;
-	padding: 1.5px;
-	background-image: perimeter-gradient(12px, 0, var(--tn-edge-stops));
-	-webkit-mask:
-		linear-gradient(#000 0 0) content-box,
-		linear-gradient(#000 0 0);
-	-webkit-mask-composite: xor;
-	mask-composite: exclude;
-}
-.tn-pane.zoomed .tn-zoomring::after {
-	animation: tnEdgeLap 6s linear;
-}
-html.inactive .tn-pane.zoomed .tn-zoomring::after {
-	animation-play-state: paused;
-}
-@keyframes tnEdgeLap {
-	to {
-		background-image: perimeter-gradient(12px, 1, var(--tn-edge-stops));
-	}
-}
-
-/* a program said it finished (session.rs `Pane::turns`, stage.rs `finish`) where the user wasn't looking (never the
+	/* a program said it finished (session.rs `Pane::turns`, stage.rs `finish`) where the user wasn't looking (never the
    focused pane of the focused window): its edge closes like an activity ring, --ok light drawing round the body in .8s
    on --out behind a bright head, then the closed ring holds and breathes out by 1.5s (stage.rs `FINISH_MS`). Its icon
    in the tab keeps an --ok pip until the pane is seen (deck.css `.tn-st`). */
-.tn-pane.finished .tn-glow {
-	/* --tn-done-tail and --tn-done-head are the theme's: themes.css */
-	visibility: visible;
-	animation: tnDone 1.5s linear forwards;
-	:is(.tn-glow-ring, .tn-glow-band) {
-		background-image: perimeter-gradient(
-			12px,
-			0,
-			var(--tn-done-tail) 0%,
-			var(--tn-done-head) 100%,
-			transparent 100%,
-			transparent 100%
-		);
-		animation: tnDoneDraw 0.8s var(--out) both;
-	}
-}
-@keyframes tnDone {
-	0% {
-		opacity: 0;
-	}
-	8% {
-		opacity: 1;
-	}
-	62% {
-		opacity: 1;
-	}
-	100% {
-		opacity: 0;
-	}
-}
-@keyframes tnDoneDraw {
-	from {
-		background-image: perimeter-gradient(
-			12px,
-			0,
-			var(--tn-done-tail) 0%,
-			var(--tn-done-head) 0%,
-			transparent 0%,
-			transparent 100%
-		);
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.tn-pane.bell .tn-body::after {
-		animation: none;
-	}
-	.tn-body:is(.rip-bell, .rip-drop) {
-		filter: none;
-		animation: none;
-	}
-	.tn-glow :is(.tn-glow-ring, .tn-glow-band) {
-		animation: none;
-	}
-}
-@media (prefers-contrast: more) {
-	.tn-glow {
-		.tn-glow-bloom {
-			display: none;
-		}
-		.tn-glow-ring {
-			padding: 2px;
+	.tn-pane.finished .tn-glow {
+		/* --tn-done-tail and --tn-done-head are the theme's: themes.css */
+		visibility: visible;
+		animation: tnDone 1.5s linear forwards;
+		:is(.tn-glow-ring, .tn-glow-band) {
+			background-image: perimeter-gradient(
+				12px,
+				0,
+				var(--tn-done-tail) 0%,
+				var(--tn-done-head) 100%,
+				transparent 100%,
+				transparent 100%
+			);
+			animation: tnDoneDraw 0.8s var(--out) both;
 		}
 	}
-}
+	@keyframes tnDone {
+		0% {
+			opacity: 0;
+		}
+		8% {
+			opacity: 1;
+		}
+		62% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+		}
+	}
+	@keyframes tnDoneDraw {
+		from {
+			background-image: perimeter-gradient(
+				12px,
+				0,
+				var(--tn-done-tail) 0%,
+				var(--tn-done-head) 0%,
+				transparent 0%,
+				transparent 100%
+			);
+		}
+	}
 
-/* a pane that has waited on you 30s or more while it shows unfocused (stage.rs `attn-waiting`, the needs-you ladder): a
-   thin --warn ring round its edge, no band and no bloom, breathing out to half and back every 4s until the pane stops
-   waiting or takes the focus. It stands still while the window is inactive and under reduced motion; more contrast draws
-   it solid. It stands over the agent glow; a recording's red light wins. */
-.tn-pane.attn-waiting:not(.recording) .tn-glow {
-	opacity: 1;
-	visibility: visible;
-	animation: none;
-	:is(.tn-glow-bloom, .tn-glow-band) {
-		display: none;
-	}
-	.tn-glow-ring {
-		background-image: none;
-		background-color: var(--warn);
-		animation: tnAttnBreath 4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
-	}
-	html.inactive & .tn-glow-ring {
-		animation-play-state: paused;
-	}
 	@media (prefers-reduced-motion: reduce) {
-		.tn-glow-ring {
+		.tn-pane.bell .tn-body::after {
+			animation: none;
+		}
+		.tn-body:is(.rip-bell, .rip-drop) {
+			filter: none;
+			animation: none;
+		}
+		.tn-glow :is(.tn-glow-ring, .tn-glow-band) {
 			animation: none;
 		}
 	}
 	@media (prefers-contrast: more) {
-		.tn-glow-ring {
-			background-color: var(--warn);
-			animation: none;
+		.tn-glow {
+			.tn-glow-bloom {
+				display: none;
+			}
+			.tn-glow-ring {
+				padding: 2px;
+			}
 		}
 	}
-}
-@keyframes tnAttnBreath {
-	50% {
-		opacity: 0.5;
-	}
-}
 
-/* a pane whose output is recorded (view/record.rs): the agent glow's edge light in red, --bad into a deeper (light) or
+	/* a pane that has waited on you 30s or more while it shows unfocused (stage.rs `attn-waiting`, the needs-you ladder): a
+   thin --warn ring round its edge, no band and no bloom, breathing out to half and back every 4s until the pane stops
+   waiting or takes the focus. It stands still while the window is inactive and under reduced motion; more contrast draws
+   it solid. It stands over the agent glow; a recording's red light wins. */
+	.tn-pane.attn-waiting:not(.recording) .tn-glow {
+		opacity: 1;
+		visibility: visible;
+		animation: none;
+		:is(.tn-glow-bloom, .tn-glow-band) {
+			display: none;
+		}
+		.tn-glow-ring {
+			background-image: none;
+			background-color: var(--warn);
+			animation: tnAttnBreath 4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+		}
+		html.inactive & .tn-glow-ring {
+			animation-play-state: paused;
+		}
+		@media (prefers-reduced-motion: reduce) {
+			.tn-glow-ring {
+				animation: none;
+			}
+		}
+		@media (prefers-contrast: more) {
+			.tn-glow-ring {
+				background-color: var(--warn);
+				animation: none;
+			}
+		}
+	}
+	@keyframes tnAttnBreath {
+		50% {
+			opacity: 0.5;
+		}
+	}
+
+	/* a pane whose output is recorded (view/record.rs): the agent glow's edge light in red, --bad into a deeper (light) or
    brighter (dark) red and back, over an agent's glow and a finished turn's ring, so the pane reads as on air in every
    window showing it; paused or full, the light dims and stands. Reduced motion keeps it still; more contrast drops the
    bloom as for the agent glow. The phone keeps its edge dark (attention.css) and shows the pill alone. */
-.tn-pane.recording .tn-glow {
-	/* its red stops are the theme's: themes.css */
-	opacity: 1;
-	visibility: visible;
-	animation: none;
-	transition:
-		opacity 0.45s var(--out),
-		visibility 0s;
-	:is(.tn-glow-ring, .tn-glow-band) {
-		background-image: perimeter-gradient(12px, 0, var(--tn-glow-stops));
-		animation: tnGlow 5.6s linear infinite;
+	.tn-pane.recording .tn-glow {
+		/* its red stops are the theme's: themes.css */
+		opacity: 1;
+		visibility: visible;
+		animation: none;
+		transition:
+			opacity 0.45s var(--out),
+			visibility 0s;
+		:is(.tn-glow-ring, .tn-glow-band) {
+			background-image: perimeter-gradient(12px, 0, var(--tn-glow-stops));
+			animation: tnGlow 5.6s linear infinite;
+		}
+		html.inactive & :is(.tn-glow-ring, .tn-glow-band) {
+			animation-play-state: paused;
+		}
 	}
-	html.inactive & :is(.tn-glow-ring, .tn-glow-band) {
-		animation-play-state: paused;
+	.tn-pane.recording.rec-still .tn-glow {
+		opacity: 0.45;
+		:is(.tn-glow-ring, .tn-glow-band) {
+			animation-play-state: paused;
+		}
 	}
-}
-.tn-pane.recording.rec-still .tn-glow {
-	opacity: 0.45;
-	:is(.tn-glow-ring, .tn-glow-band) {
-		animation-play-state: paused;
-	}
-}
 
-/* a recorded pane's control (view/record.rs `Pill`): a pill of frosted glass in the body's top-right corner, as the
+	/* a recorded pane's control (view/record.rs `Pill`): a pill of frosted glass in the body's top-right corner, as the
    lock chip (left of it while that shows): a red dot that breathes, the length in tabular figures, then Pause or
    Resume and Stop as bare round buttons. Paused, full ("Limit reached") or uploading, the dot stands (gray, --warn) or
    turns --accent and the note says so. It pops in on --out; only the pill takes the pointer. */
-.tn-rec-host {
-	position: absolute;
-	inset: 0;
-	z-index: 8;
-	pointer-events: none;
-}
-.tn-rec {
-	position: absolute;
-	top: 10px;
-	right: 12px;
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	height: 30px;
-	padding: 0 3px 0 11px;
-	border-radius: 999px;
-	zoom: var(--tn-zoom, 1);
-	pointer-events: auto;
-	font: 500 12px/16px var(--sans);
-	color: var(--t1);
-	white-space: nowrap;
-	/* a readout over the pane, its buttons bare: frosted glass, which reads as no button itself */
-	background: var(--pop-fill);
-	backdrop-filter: glass(frosted, var(--glass-tint));
-	box-shadow: var(--pop-shadow);
-	-stencil-backdrop-sense: auto;
-	animation: tnRecIn 0.45s var(--out) both;
-	.tn-pane:is(.secure, .broadcast) & {
-		right: 52px;
+	.tn-rec-host {
+		position: absolute;
+		inset: 0;
+		z-index: 8;
+		pointer-events: none;
 	}
-	.tn-pane.secure.broadcast & {
-		right: 92px;
-	}
-	.tn-rec-dot {
-		flex: none;
-		width: 8px;
-		height: 8px;
-		margin-right: 7px;
-		border-radius: 50%;
-		background: var(--bad);
-		box-shadow: 0 0 0 3px var(--bad-border);
-		animation: tnRecDot 1.6s var(--ease) infinite;
-	}
-	.tn-rec-time {
-		min-width: 4ch;
-		margin-right: 4px;
-		font-family: var(--sans);
-		font-variant-numeric: tabular-nums;
-	}
-	.tn-rec-note {
-		margin: 0 4px 0 6px;
-		color: var(--t3);
-	}
-	.tn-rec-btn {
-		display: grid;
-		place-items: center;
-		width: 24px;
-		height: 24px;
-		padding: 0;
-		border: 0;
-		/* controls-lint: allow desktop icon-only circle in a floating bar */
+	.tn-rec {
+		position: absolute;
+		top: 10px;
+		right: 12px;
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		height: 30px;
+		padding: 0 3px 0 11px;
 		border-radius: 999px;
-		color: var(--t2);
-		background: transparent;
-		transition:
-			background-color 0.15s var(--ease),
-			color 0.15s var(--ease);
-		.ico {
-			width: 14px;
-			height: 14px;
+		zoom: var(--tn-zoom, 1);
+		pointer-events: auto;
+		font: 500 12px/16px var(--sans);
+		color: var(--t1);
+		white-space: nowrap;
+		/* a readout over the pane, its buttons bare: frosted glass, which reads as no button itself */
+		background: var(--pop-fill);
+		backdrop-filter: glass(frosted, var(--glass-tint));
+		box-shadow: var(--pop-shadow);
+		-stencil-backdrop-sense: auto;
+		animation: tnRecIn 0.45s var(--out) both;
+		.tn-pane:is(.secure, .broadcast) & {
+			right: 52px;
 		}
-		&:hover {
-			color: var(--t1);
-			background: var(--fill-3);
+		.tn-pane.secure.broadcast & {
+			right: 92px;
 		}
-		&:active {
-			background: var(--fill-4);
+		.tn-rec-dot {
+			flex: none;
+			width: 8px;
+			height: 8px;
+			margin-right: 7px;
+			border-radius: 50%;
+			background: var(--bad);
+			box-shadow: 0 0 0 3px var(--bad-border);
+			animation: tnRecDot 1.6s var(--ease) infinite;
 		}
-		&:focus-visible {
-			outline: 2px solid var(--accent);
-			outline-offset: 1px;
-		}
-	}
-	.tn-rec-stop:hover {
-		color: var(--bad-ink);
-	}
-	&.on .tn-rec-note {
-		display: none;
-	}
-	&:is(.paused, .full) .tn-rec-dot {
-		animation: none;
-	}
-	&.paused .tn-rec-dot {
-		background: var(--t3);
-		box-shadow: none;
-	}
-	&.full .tn-rec-dot {
-		background: var(--warn-mark, var(--warn));
-		box-shadow: 0 0 0 3px var(--warn-border);
-	}
-	&.uploading {
-		padding-right: 11px;
 		.tn-rec-time {
+			min-width: 4ch;
+			margin-right: 4px;
+			font-family: var(--sans);
+			font-variant-numeric: tabular-nums;
+		}
+		.tn-rec-note {
+			margin: 0 4px 0 6px;
+			color: var(--t3);
+		}
+		.tn-rec-btn {
+			display: grid;
+			place-items: center;
+			width: 24px;
+			height: 24px;
+			padding: 0;
+			border: 0;
+			/* controls-lint: allow desktop icon-only circle in a floating bar */
+			border-radius: 999px;
+			color: var(--t2);
+			background: transparent;
+			transition:
+				background-color 0.15s var(--ease),
+				color 0.15s var(--ease);
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+			&:hover {
+				color: var(--t1);
+				background: var(--fill-3);
+			}
+			&:active {
+				background: var(--fill-4);
+			}
+			&:focus-visible {
+				outline: 2px solid var(--accent);
+				outline-offset: 1px;
+			}
+		}
+		.tn-rec-stop:hover {
+			color: var(--bad-ink);
+		}
+		&.on .tn-rec-note {
 			display: none;
 		}
-		.tn-rec-dot {
-			background: var(--accent);
-			box-shadow: 0 0 0 3px var(--accent-border);
-			animation-duration: 0.9s;
-		}
-		.tn-rec-note {
-			margin: 0;
-			color: var(--t2);
-		}
-	}
-}
-@keyframes tnRecDot {
-	0%,
-	100% {
-		opacity: 1;
-		transform: scale(1);
-	}
-	50% {
-		opacity: 0.45;
-		transform: scale(0.8);
-	}
-}
-@keyframes tnRecIn {
-	from {
-		opacity: 0;
-		transform: translateY(-4px) scale(0.94);
-	}
-	to {
-		opacity: 1;
-		transform: none;
-	}
-}
-@media (prefers-reduced-motion: reduce) {
-	.tn-pane.recording .tn-glow :is(.tn-glow-ring, .tn-glow-band) {
-		animation: none;
-	}
-	.tn-rec {
-		.tn-rec-dot {
+		&:is(.paused, .full) .tn-rec-dot {
 			animation: none;
 		}
-	}
-}
-@media (prefers-contrast: more) {
-	.tn-rec {
-		box-shadow:
-			var(--pop-shadow),
-			inset 0 0 0 1px var(--l4);
-		.tn-rec-note {
-			color: var(--t2);
+		&.paused .tn-rec-dot {
+			background: var(--t3);
+			box-shadow: none;
+		}
+		&.full .tn-rec-dot {
+			background: var(--warn-mark, var(--warn));
+			box-shadow: 0 0 0 3px var(--warn-border);
+		}
+		&.uploading {
+			padding-right: 11px;
+			.tn-rec-time {
+				display: none;
+			}
+			.tn-rec-dot {
+				background: var(--accent);
+				box-shadow: 0 0 0 3px var(--accent-border);
+				animation-duration: 0.9s;
+			}
+			.tn-rec-note {
+				margin: 0;
+				color: var(--t2);
+			}
 		}
 	}
-}
+	@keyframes tnRecDot {
+		0%,
+		100% {
+			opacity: 1;
+			transform: scale(1);
+		}
+		50% {
+			opacity: 0.45;
+			transform: scale(0.8);
+		}
+	}
+	@keyframes tnRecIn {
+		from {
+			opacity: 0;
+			transform: translateY(-4px) scale(0.94);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.tn-pane.recording .tn-glow :is(.tn-glow-ring, .tn-glow-band) {
+			animation: none;
+		}
+		.tn-rec {
+			.tn-rec-dot {
+				animation: none;
+			}
+		}
+	}
+	@media (prefers-contrast: more) {
+		.tn-rec {
+			box-shadow:
+				var(--pop-shadow),
+				inset 0 0 0 1px var(--l4);
+			.tn-rec-note {
+				color: var(--t2);
+			}
+		}
+	}
 
-/* progress (OSC 9;4): along the body's top edge, clipped by its rounded box where a layout rounds it */
-.tn-prog {
-	position: absolute;
-	left: 0;
-	top: 0;
-	z-index: 7;
-	height: 2px;
-	width: 0;
-	border-radius: 0 2px 2px 0;
-	pointer-events: none;
-	zoom: var(--tn-zoom, 1);
-	background: var(--accent);
-	opacity: 0;
-	transition:
-		width 0.3s var(--ease),
-		opacity 0.2s var(--ease);
-	&.on {
-		opacity: 1;
+	/* progress (OSC 9;4): along the body's top edge, clipped by its rounded box where a layout rounds it */
+	.tn-prog {
+		position: absolute;
+		left: 0;
+		top: 0;
+		z-index: 7;
+		height: 2px;
+		width: 0;
+		border-radius: 0 2px 2px 0;
+		pointer-events: none;
+		zoom: var(--tn-zoom, 1);
+		background: var(--accent);
+		opacity: 0;
+		transition:
+			width 0.3s var(--ease),
+			opacity 0.2s var(--ease);
+		&.on {
+			opacity: 1;
+		}
+		&.err {
+			background: var(--bad);
+		}
+		&.paused {
+			background: var(--warn-mark, var(--warn));
+		}
+		&.ind {
+			animation: tnInd 1.3s var(--ease) infinite;
+		}
 	}
-	&.err {
-		background: var(--bad);
+	@keyframes tnInd {
+		from {
+			transform: translateX(-100%);
+		}
+		to {
+			transform: translateX(340%);
+		}
 	}
-	&.paused {
-		background: var(--warn-mark, var(--warn));
-	}
-	&.ind {
-		animation: tnInd 1.3s var(--ease) infinite;
-	}
-}
-@keyframes tnInd {
-	from {
-		transform: translateX(-100%);
-	}
-	to {
-		transform: translateX(340%);
-	}
-}
 
-/* Secure Keyboard Entry (view/secure.rs): a lock chip in the focused pane's top-right corner while it is on:
+	/* Secure Keyboard Entry (view/secure.rs): a lock chip in the focused pane's top-right corner while it is on:
    a calm neutral chip, its lock in --warn. A persistent state gets no ambient motion: light sweeps round
    its edge once as it arrives (a crisp ring, no bloom) and then it rests. Only the chip takes the pointer (its
    tooltip; a click opens Settings › Keyboard), never the terminal around it. */
-.tn-secure {
-	/* one hue: the lock's --warn, a light that brightens and fades along the sweep */
-	--tn-secure-stops:
-		transparent 0%, var(--warn-ring) 35%, var(--warn) 50%,
-		var(--warn-ring) 65%, transparent 100%;
-	position: absolute;
-	top: 10px;
-	right: 12px;
-	z-index: 6;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 32px;
-	height: 32px;
-	border-radius: 10px;
-	overflow: hidden;
-	zoom: var(--tn-zoom, 1);
-	color: var(--t1);
-	/* a state readout floating over a pane (as the wait chip): frosted glass, which reads as no button */
-	background: var(--pop-fill);
-	backdrop-filter: glass(frosted, var(--glass-tint));
-	box-shadow: var(--pop-shadow);
-	-stencil-backdrop-sense: auto;
-	visibility: hidden;
-	pointer-events: none;
-	opacity: 0;
-	transform: scale(0.6);
-	transition:
-		opacity 0.2s var(--ease),
-		transform 0.2s var(--ease),
-		visibility 0s 0.2s;
-	.ico {
-		position: relative;
-		width: 16px;
-		height: 16px;
-		color: var(--warn);
-	}
-	.tn-secure-bloom,
-	.tn-secure-band {
-		display: none;
-	}
-	:is(.tn-secure-ring, .tn-secure-band) {
+	.tn-secure {
+		/* one hue: the lock's --warn, a light that brightens and fades along the sweep */
+		--tn-secure-stops:
+			transparent 0%, var(--warn-ring) 35%, var(--warn) 50%, var(--warn-ring) 65%,
+			transparent 100%;
 		position: absolute;
-		inset: 0;
-		border-radius: inherit;
-		background-image: perimeter-gradient(10px, 0, var(--tn-secure-stops));
-		-webkit-mask:
-			linear-gradient(#000 0 0) content-box,
-			linear-gradient(#000 0 0);
-		-webkit-mask-composite: xor;
-		mask-composite: exclude;
+		top: 10px;
+		right: 12px;
+		z-index: 6;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 32px;
+		height: 32px;
+		border-radius: 10px;
+		overflow: hidden;
+		zoom: var(--tn-zoom, 1);
+		color: var(--t1);
+		/* a state readout floating over a pane (as the wait chip): frosted glass, which reads as no button */
+		background: var(--pop-fill);
+		backdrop-filter: glass(frosted, var(--glass-tint));
+		box-shadow: var(--pop-shadow);
+		-stencil-backdrop-sense: auto;
+		visibility: hidden;
+		pointer-events: none;
 		opacity: 0;
-	}
-	.tn-secure-ring {
-		padding: 1.5px;
-	}
-	.tn-secure-band {
-		padding: 6px;
-	}
-	.tn-pane.secure & {
-		visibility: visible;
-		pointer-events: auto;
-		opacity: 1;
-		transform: none;
+		transform: scale(0.6);
 		transition:
 			opacity 0.2s var(--ease),
-			transform 0.45s var(--out);
-		.tn-secure-ring {
-			animation: tnSecure 1.2s var(--ease) 0.15s;
+			transform 0.2s var(--ease),
+			visibility 0s 0.2s;
+		.ico {
+			position: relative;
+			width: 16px;
+			height: 16px;
+			color: var(--warn);
 		}
-	}
-}
-@keyframes tnSecure {
-	from {
-		opacity: 1;
-	}
-	80% {
-		opacity: 1;
-	}
-	to {
-		opacity: 0;
-		background-image: perimeter-gradient(10px, 1, var(--tn-secure-stops));
-	}
-}
-@media (prefers-reduced-motion: reduce) {
-	.tn-secure {
-		transform: none;
-		:is(.tn-secure-ring, .tn-secure-band) {
-			animation: none;
-		}
-	}
-}
-@media (prefers-contrast: more) {
-	.tn-secure {
-		.tn-secure-bloom {
+		.tn-secure-bloom,
+		.tn-secure-band {
 			display: none;
 		}
+		:is(.tn-secure-ring, .tn-secure-band) {
+			position: absolute;
+			inset: 0;
+			border-radius: inherit;
+			background-image: perimeter-gradient(10px, 0, var(--tn-secure-stops));
+			-webkit-mask:
+				linear-gradient(#000 0 0) content-box,
+				linear-gradient(#000 0 0);
+			-webkit-mask-composite: xor;
+			mask-composite: exclude;
+			opacity: 0;
+		}
 		.tn-secure-ring {
-			padding: 2px;
+			padding: 1.5px;
+		}
+		.tn-secure-band {
+			padding: 6px;
+		}
+		.tn-pane.secure & {
+			visibility: visible;
+			pointer-events: auto;
+			opacity: 1;
+			transform: none;
+			transition:
+				opacity 0.2s var(--ease),
+				transform 0.45s var(--out);
+			.tn-secure-ring {
+				animation: tnSecure 1.2s var(--ease) 0.15s;
+			}
 		}
 	}
-}
+	@keyframes tnSecure {
+		from {
+			opacity: 1;
+		}
+		80% {
+			opacity: 1;
+		}
+		to {
+			opacity: 0;
+			background-image: perimeter-gradient(10px, 1, var(--tn-secure-stops));
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.tn-secure {
+			transform: none;
+			:is(.tn-secure-ring, .tn-secure-band) {
+				animation: none;
+			}
+		}
+	}
+	@media (prefers-contrast: more) {
+		.tn-secure {
+			.tn-secure-bloom {
+				display: none;
+			}
+			.tn-secure-ring {
+				padding: 2px;
+			}
+		}
+	}
 
-/* Broadcast input (view/broadcast.rs): every terminal typing reaches wears the same chip in its top-right
+	/* Broadcast input (view/broadcast.rs): every terminal typing reaches wears the same chip in its top-right
    corner, the lock chip's frosted glass in ink (beside the lock while that shows). It is the one mark of the
    state: no tint, ring or header label besides. A click ends the broadcast; only the chip takes the pointer. */
-.tn-bcast {
-	position: absolute;
-	top: 10px;
-	right: 12px;
-	z-index: 6;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 32px;
-	height: 32px;
-	border-radius: 10px;
-	zoom: var(--tn-zoom, 1);
-	color: var(--t2);
-	background: var(--pop-fill);
-	backdrop-filter: glass(frosted, var(--glass-tint));
-	box-shadow: var(--pop-shadow);
-	-stencil-backdrop-sense: auto;
-	visibility: hidden;
-	pointer-events: none;
-	opacity: 0;
-	transform: scale(0.6);
-	transition:
-		opacity 0.12s var(--ease),
-		transform 0.12s var(--ease),
-		color 0.15s var(--ease),
-		visibility 0s 0.12s;
-	.ico {
-		width: 16px;
-		height: 16px;
-	}
-	&:hover {
-		color: var(--t1);
-	}
-	.tn-pane.secure & {
-		right: 52px;
-	}
-	.tn-pane.broadcast & {
-		visibility: visible;
-		pointer-events: auto;
-		opacity: 1;
-		transform: none;
+	.tn-bcast {
+		position: absolute;
+		top: 10px;
+		right: 12px;
+		z-index: 6;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 32px;
+		height: 32px;
+		border-radius: 10px;
+		zoom: var(--tn-zoom, 1);
+		color: var(--t2);
+		background: var(--pop-fill);
+		backdrop-filter: glass(frosted, var(--glass-tint));
+		box-shadow: var(--pop-shadow);
+		-stencil-backdrop-sense: auto;
+		visibility: hidden;
+		pointer-events: none;
+		opacity: 0;
+		transform: scale(0.6);
 		transition:
-			opacity 0.2s var(--ease),
-			transform 0.45s var(--out),
-			color 0.15s var(--ease);
+			opacity 0.12s var(--ease),
+			transform 0.12s var(--ease),
+			color 0.15s var(--ease),
+			visibility 0s 0.12s;
+		.ico {
+			width: 16px;
+			height: 16px;
+		}
+		&:hover {
+			color: var(--t1);
+		}
+		.tn-pane.secure & {
+			right: 52px;
+		}
+		.tn-pane.broadcast & {
+			visibility: visible;
+			pointer-events: auto;
+			opacity: 1;
+			transform: none;
+			transition:
+				opacity 0.2s var(--ease),
+				transform 0.45s var(--out),
+				color 0.15s var(--ease);
+		}
 	}
-}
 
-/* ---------- a remote pane waiting on its host (stage.rs `sync_wait`): placeholder lines where its
+	/* ---------- a remote pane waiting on its host (stage.rs `sync_wait`): placeholder lines where its
    screen has not come yet, and a glass chip naming the work (loading from the host, or reconnecting
    to it over what the pane still shows); both after a beat, so a quick answer never flashes them.
    Only the chip takes the pointer (its tooltip): what the pane shows stays in reach */
-.tn-wait {
-	position: absolute;
-	inset: 0;
-	z-index: 7;
-	pointer-events: none;
-	zoom: var(--tn-zoom, 1);
-}
-.tn-wait-sk {
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-	padding: 52px 16px 16px;
-	animation: tnWaitIn 0.3s var(--out) 0.25s both;
-	.sk {
-		height: 10px;
-		border-radius: 5px;
-		background: linear-gradient(90deg, var(--l1) 0, var(--l2) 40%, var(--l1) 80%);
-		background-size: 300% 100%;
-		animation: tnWaitSk 1.6s var(--ease) infinite;
-		&:nth-child(1) {
-			width: 42%;
-		}
-		&:nth-child(2) {
-			width: 78%;
-		}
-		&:nth-child(3) {
-			width: 64%;
-		}
-		&:nth-child(4) {
-			width: 86%;
-		}
-		&:nth-child(5) {
-			width: 52%;
-		}
-		&:nth-child(6) {
-			width: 70%;
-		}
+	.tn-wait {
+		position: absolute;
+		inset: 0;
+		z-index: 7;
+		pointer-events: none;
+		zoom: var(--tn-zoom, 1);
 	}
-}
-.tn-wait-chip {
-	position: absolute;
-	top: 10px;
-	left: 50%;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	max-width: calc(100% - 24px);
-	height: 28px;
-	padding: 0 12px 0 11px;
-	border-radius: var(--ctl-r-sm);
-	font-size: 13px;
-	color: var(--t2);
-	white-space: nowrap;
-	pointer-events: auto;
-	background: var(--pop-fill);
-	/* controls-lint: allow floating status glass */
-	backdrop-filter: glass(frosted, var(--glass-tint));
-	box-shadow: var(--pop-shadow);
-	-stencil-backdrop-sense: auto;
-	transform: translateX(-50%);
-	animation: tnWaitChip 0.32s var(--out) 0.25s both;
-	.tn-wait-say {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-}
-@keyframes tnWaitIn {
-	from {
-		opacity: 0;
-	}
-}
-@keyframes tnWaitSk {
-	from {
-		background-position: 100% 0;
-	}
-	to {
-		background-position: -100% 0;
-	}
-}
-@keyframes tnWaitChip {
-	from {
-		opacity: 0;
-		transform: translateX(-50%) translateY(-4px);
-	}
-}
-
-/* ---------- exit / error card */
-.tn-card-host {
-	position: absolute;
-	inset: 0;
-	z-index: 8;
-	display: none;
-	align-items: center;
-	justify-content: center;
-	pointer-events: none;
-	padding: 16px;
-	zoom: var(--tn-zoom, 1);
-	.tn-pane.ended & {
+	.tn-wait-sk {
 		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		padding: 52px 16px 16px;
+		animation: tnWaitIn 0.3s var(--out) 0.25s both;
+		.sk {
+			height: 10px;
+			border-radius: 5px;
+			background: linear-gradient(90deg, var(--l1) 0, var(--l2) 40%, var(--l1) 80%);
+			background-size: 300% 100%;
+			animation: tnWaitSk 1.6s var(--ease) infinite;
+			&:nth-child(1) {
+				width: 42%;
+			}
+			&:nth-child(2) {
+				width: 78%;
+			}
+			&:nth-child(3) {
+				width: 64%;
+			}
+			&:nth-child(4) {
+				width: 86%;
+			}
+			&:nth-child(5) {
+				width: 52%;
+			}
+			&:nth-child(6) {
+				width: 70%;
+			}
+		}
 	}
-}
-/* the ended pane keeps its output legible: it explains the exit */
-.tn-pane.ended .tv {
-	opacity: 0.7;
-	transition: opacity 0.3s var(--ease);
-}
-.tn-card {
-	pointer-events: auto;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 5px;
-	padding: 20px 24px 18px;
-	min-width: 280px;
-	max-width: min(460px, 100%);
-	border-radius: var(--r-card);
-	/* text over a busy pane at a size that would leave it clear: frosted */
-	background: var(--pop-fill);
-	backdrop-filter: glass(frosted, var(--glass-tint));
-	box-shadow: var(--pop-shadow);
-	-stencil-backdrop-sense: auto;
-	animation: tnRise 0.32s var(--out);
-}
-/* the glass forms as its text fades in */
-@keyframes tnRise {
-	from {
-		opacity: 0;
-		transform: translateY(6px);
-		backdrop-filter: none;
+	.tn-wait-chip {
+		position: absolute;
+		top: 10px;
+		left: 50%;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		max-width: calc(100% - 24px);
+		height: 28px;
+		padding: 0 12px 0 11px;
+		border-radius: var(--ctl-r-sm);
+		font-size: 13px;
+		color: var(--t2);
+		white-space: nowrap;
+		pointer-events: auto;
+		background: var(--pop-fill);
+		/* controls-lint: allow floating status glass */
+		backdrop-filter: glass(frosted, var(--glass-tint));
+		box-shadow: var(--pop-shadow);
+		-stencil-backdrop-sense: auto;
+		transform: translateX(-50%);
+		animation: tnWaitChip 0.32s var(--out) 0.25s both;
+		.tn-wait-say {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
 	}
-}
-.tn-card-ic {
-	width: 34px;
-	height: 34px;
-	margin-bottom: 5px;
-	border-radius: 50%;
-	display: grid;
-	place-items: center;
-	color: var(--bad-ink);
-	background: var(--bad-tint);
-	box-shadow: inset 0 0 0 1px var(--bad-border);
-	.ico {
-		width: 16px;
-		height: 16px;
+	@keyframes tnWaitIn {
+		from {
+			opacity: 0;
+		}
 	}
-}
-.tn-card-t {
-	font-size: 15px;
-	font-weight: 550;
-	letter-spacing: -0.012em;
-	color: var(--t1);
-}
-.tn-card-s {
-	font: 12px/1.45 var(--sans);
-	color: var(--t3);
-	text-align: center;
-	overflow-wrap: anywhere;
-}
-.tn-card-row {
-	display: flex;
-	gap: 8px;
-	margin-top: 10px;
-}
+	@keyframes tnWaitSk {
+		from {
+			background-position: 100% 0;
+		}
+		to {
+			background-position: -100% 0;
+		}
+	}
+	@keyframes tnWaitChip {
+		from {
+			opacity: 0;
+			transform: translateX(-50%) translateY(-4px);
+		}
+	}
 
-/* ---------- file blocks: a block like any other. The file's toolbar
+	/* ---------- exit / error card */
+	.tn-card-host {
+		position: absolute;
+		inset: 0;
+		z-index: 8;
+		display: none;
+		align-items: center;
+		justify-content: center;
+		pointer-events: none;
+		padding: 16px;
+		zoom: var(--tn-zoom, 1);
+		.tn-pane.ended & {
+			display: flex;
+		}
+	}
+	/* the ended pane keeps its output legible: it explains the exit */
+	.tn-pane.ended .tv {
+		opacity: 0.7;
+		transition: opacity 0.3s var(--ease);
+	}
+	.tn-card {
+		pointer-events: auto;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 5px;
+		padding: 20px 24px 18px;
+		min-width: 280px;
+		max-width: min(460px, 100%);
+		border-radius: var(--r-card);
+		/* text over a busy pane at a size that would leave it clear: frosted */
+		background: var(--pop-fill);
+		backdrop-filter: glass(frosted, var(--glass-tint));
+		box-shadow: var(--pop-shadow);
+		-stencil-backdrop-sense: auto;
+		animation: tnRise 0.32s var(--out);
+	}
+	/* the glass forms as its text fades in */
+	@keyframes tnRise {
+		from {
+			opacity: 0;
+			transform: translateY(6px);
+			backdrop-filter: none;
+		}
+	}
+	.tn-card-ic {
+		width: 34px;
+		height: 34px;
+		margin-bottom: 5px;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		color: var(--bad-ink);
+		background: var(--bad-tint);
+		box-shadow: inset 0 0 0 1px var(--bad-border);
+		.ico {
+			width: 16px;
+			height: 16px;
+		}
+	}
+	.tn-card-t {
+		font-size: 15px;
+		font-weight: 550;
+		letter-spacing: -0.012em;
+		color: var(--t1);
+	}
+	.tn-card-s {
+		font: 12px/1.45 var(--sans);
+		color: var(--t3);
+		text-align: center;
+		overflow-wrap: anywhere;
+	}
+	.tn-card-row {
+		display: flex;
+		gap: 8px;
+		margin-top: 10px;
+	}
+
+	/* ---------- file blocks: a block like any other. The file's toolbar
    (`.ed-bar`: location with the dirty dot, chips, the view's tools, the
    facts, mode control, ⋯) is the top row of its body, as a git block's or
    a browser block's; the pane header follows Preferences › Panes and names
    the file (italic while a preview, the dirty dot after it). A PiP's strip
    names the file, so its toolbar steps aside (an image keeps its aspect
    under the strip alone, pip.rs `aspect`). */
-.tn-title.preview {
-	font-style: italic;
-}
-.tn-stage .tn-pane.pip.file .ed-bar {
-	display: none;
-}
-/* an image's transparent pixels sit on the theme's opaque background, in a
+	.tn-title.preview {
+		font-style: italic;
+	}
+	.tn-stage .tn-pane.pip.file .ed-bar {
+		display: none;
+	}
+	/* an image's transparent pixels sit on the theme's opaque background, in a
    file block or the lightbox alike: a see-through window never shows the
    desktop inside an image (media.css draws the squares) */
-.tn-dirty {
-	display: inline-block;
-	width: 7px;
-	height: 7px;
-	margin: 0 0 1px 6px;
-	border-radius: 50%;
-	background: var(--t2);
-	vertical-align: middle;
-	.tn-pane.on & {
-		background: var(--t1);
+	.tn-dirty {
+		display: inline-block;
+		width: 7px;
+		height: 7px;
+		margin: 0 0 1px 6px;
+		border-radius: 50%;
+		background: var(--t2);
+		vertical-align: middle;
+		.tn-pane.on & {
+			background: var(--t1);
+		}
+		&.saving {
+			background: none;
+			box-shadow: inset 0 0 0 1.5px var(--t3);
+			border-top-color: transparent;
+			animation: tnSave 0.8s linear infinite;
+		}
 	}
-	&.saving {
-		background: none;
-		box-shadow: inset 0 0 0 1.5px var(--t3);
-		border-top-color: transparent;
-		animation: tnSave 0.8s linear infinite;
+	@keyframes tnSave {
+		to {
+			transform: rotate(360deg);
+		}
 	}
-}
-@keyframes tnSave {
-	to {
-		transform: rotate(360deg);
+	.tn-pane.file .tn-body,
+	.tn-pane.git .tn-body,
+	.tn-pane.profile .tn-body,
+	.tn-pane.sqlite .tn-body,
+	.tn-pane.disasm .tn-body,
+	.tn-pane.explorer .tn-body {
+		background: var(--bg-3);
 	}
-}
-.tn-pane.file .tn-body,
-.tn-pane.git .tn-body,
-.tn-pane.profile .tn-body,
-.tn-pane.sqlite .tn-body,
-.tn-pane.disasm .tn-body,
-.tn-pane.explorer .tn-body {
-	background: var(--bg-3);
-}
-.tn-pane.canvas .tn-body {
-	background: var(--bg-3);
-}
+	.tn-pane.canvas .tn-body {
+		background: var(--bg-3);
+	}
 
-/* ---------- browser blocks: the kit toolbar and its loading bar under it
+	/* ---------- browser blocks: the kit toolbar and its loading bar under it
    follow the font size; the page area (where the window's web view sits)
    takes the rest, its page zoomed by the font size as a page zoom
    (view/browser.rs), never by CSS zoom */
-.tn-pane .kit-web-tabs,
-.tn-pane .kit-web-bar,
-.tn-pane .kit-web-prog {
-	zoom: var(--tn-zoom, 1);
-}
-/* a browser block is a pane like a terminal: its ground is the terminal's surface, beside terminals, and its strip,
-   toolbar and address field step from it (kit browser.css) */
-.tn-pane .kit-web {
-	/* the page area before a page paints is that surface too, not a gray well */
-	.kit-web-page {
-		background: transparent;
+	.tn-pane .kit-web-tabs,
+	.tn-pane .kit-web-bar,
+	.tn-pane .kit-web-prog {
+		zoom: var(--tn-zoom, 1);
 	}
-}
+	/* a browser block is a pane like a terminal: its ground is the terminal's surface, beside terminals, and its strip,
+   toolbar and address field step from it (kit browser.css) */
+	.tn-pane .kit-web {
+		/* the page area before a page paints is that surface too, not a gray well */
+		.kit-web-page {
+			background: transparent;
+		}
+	}
 
-/* the file's chrome follows the font size (view/zoom.rs) as the text does; the code and hex text take the size
+	/* the file's chrome follows the font size (view/zoom.rs) as the text does; the code and hex text take the size
    itself (stencil_editor::Prefs.font), so their view (.ed-code) is never under a zoom: the toolbar, the disk bars,
    the cards, the load hairline, Compare, the code view's floating parts (find, the hunk bar, the diagnostic note,
    the hunk peek's bar), the image's overlays and rendered Markdown (its inline code views follow its zoom) are
    zoomed one by one, here and in quick look (overlays.css) */
-.tn-pane.file
-	:is(
-		.ed-bar,
-		.ed-bars,
-		.ed-card,
-		.ed-prog,
-		.ed-compare,
-		.ed-findhost,
-		.ed-hunk,
-		.ed-diag,
-		.ed-peek-bar,
-		.ed-anim,
-		.ed-info,
-		.ed-img-err,
-		.mde
-	) {
-	zoom: var(--tn-zoom, 1);
-}
-.tn-pane.file .mde :is(.ed-findhost, .ed-hunk, .ed-diag, .ed-peek-bar) {
-	zoom: 1;
-}
-/* a zoomed find bar is wider: the host spans the view so the bar never runs past its left edge (the field gives) */
-.tn-pane.file .ed-findhost {
-	left: 0;
-}
-.tn-pane.file .ed-find {
-	min-width: min(340px, calc(100% - 28px));
-	max-width: calc(100% - 28px);
-}
-
-/* ---------- dividers */
-.tn-div {
-	position: absolute;
-	z-index: 20;
-	&.row {
-		width: 7px;
-		margin-left: -3px;
-		cursor: col-resize;
+	.tn-pane.file
+		:is(
+			.ed-bar,
+			.ed-bars,
+			.ed-card,
+			.ed-prog,
+			.ed-compare,
+			.ed-findhost,
+			.ed-hunk,
+			.ed-diag,
+			.ed-peek-bar,
+			.ed-anim,
+			.ed-info,
+			.ed-img-err,
+			.mde
+		) {
+		zoom: var(--tn-zoom, 1);
 	}
-	&.col {
-		height: 7px;
-		margin-top: -3px;
-		cursor: row-resize;
+	.tn-pane.file .mde :is(.ed-findhost, .ed-hunk, .ed-diag, .ed-peek-bar) {
+		zoom: 1;
 	}
-	/* the line takes the accent with the pointer at once (and while dragged) and gives it back over .15s */
-	&::before {
-		content: '';
-		position: absolute;
-		background: var(--fill-3);
-		transition: background 0.15s var(--ease);
-	}
-	&.row::before {
-		left: 3px;
-		top: 0;
-		bottom: 0;
-		width: 1px;
-	}
-	&.col::before {
-		top: 3px;
+	/* a zoomed find bar is wider: the host spans the view so the bar never runs past its left edge (the field gives) */
+	.tn-pane.file .ed-findhost {
 		left: 0;
-		right: 0;
-		height: 1px;
 	}
-	&:hover::before,
-	&.dragging::before {
-		background: var(--accent-ring);
-		transition: background 0s;
+	.tn-pane.file .ed-find {
+		min-width: min(340px, calc(100% - 28px));
+		max-width: calc(100% - 28px);
 	}
-	/* dragged, it covers the window: the divider follows the pointer a frame behind (stage.rs drag_move), and
-	   nothing the pointer crosses meanwhile hovers */
-	&.dragging::after {
-		content: '';
-		position: fixed;
-		inset: 0;
-	}
-}
 
-/* ---------- the grip of a pane without a header (view/panedrag.rs): the handle a split is dragged by, top
+	/* ---------- dividers */
+	.tn-div {
+		position: absolute;
+		z-index: 20;
+		&.row {
+			width: 7px;
+			margin-left: -3px;
+			cursor: col-resize;
+		}
+		&.col {
+			height: 7px;
+			margin-top: -3px;
+			cursor: row-resize;
+		}
+		/* the line takes the accent with the pointer at once (and while dragged) and gives it back over .15s */
+		&::before {
+			content: '';
+			position: absolute;
+			background: var(--fill-3);
+			transition: background 0.15s var(--ease);
+		}
+		&.row::before {
+			left: 3px;
+			top: 0;
+			bottom: 0;
+			width: 1px;
+		}
+		&.col::before {
+			top: 3px;
+			left: 0;
+			right: 0;
+			height: 1px;
+		}
+		&:hover::before,
+		&.dragging::before {
+			background: var(--accent-ring);
+			transition: background 0s;
+		}
+		/* dragged, it covers the window: the divider follows the pointer a frame behind (stage.rs drag_move), and
+	   nothing the pointer crosses meanwhile hovers */
+		&.dragging::after {
+			content: '';
+			position: fixed;
+			inset: 0;
+		}
+	}
+
+	/* ---------- the grip of a pane without a header (view/panedrag.rs): the handle a split is dragged by, top
    center on the pane's edge, so it follows the font size (view/zoom.rs). It never covers the grid: at rest it is
    a slim bar in the room the grid's padding (--tn-pad-y, window px) leaves over the first row, as tall as that
    room (6px at least, its hit box alone reaching into a grid padded less) and laid over a card's own gap in tiles
    and islands; pointed at or reached from the keyboard it grows into the dotted pill. There with the pointer at
    once, gone over .15s, its glyph lit and let go alike */
-.tn-grip {
-	position: absolute;
-	z-index: 12;
-	top: 0;
-	left: 50%;
-	width: 40px;
-	height: calc(max(6px, var(--tn-pad-y, 0px)) / var(--tn-zoom, 1));
-	margin-left: -20px;
-	border-radius: 6px;
-	display: none;
-	place-items: center;
-	zoom: var(--tn-zoom, 1);
-	color: var(--t3);
-	cursor: grab;
-	opacity: 0;
-	transition: opacity 0.15s var(--ease);
-	.ico {
-		width: 16px;
-		height: 16px;
-		opacity: 0;
-	}
-	/* the bar at rest, centered in the room */
-	&::after {
-		content: '';
+	.tn-grip {
 		position: absolute;
-		top: 50%;
+		z-index: 12;
+		top: 0;
 		left: 50%;
-		width: 24px;
-		height: 3px;
-		margin: -1.5px 0 0 -12px;
-		border-radius: 1.5px;
-		background: currentColor;
-	}
-	/* pointed at itself it grows into the pill, over the first row only while the pointer is on it and the
-	   room is under 12px */
-	&:is(:hover, :focus-visible) {
-		width: 34px;
-		height: 12px;
-		margin-left: -17px;
-		color: var(--t1);
-		background: var(--bg-6);
-		box-shadow: var(--lift-shadow);
+		width: 40px;
+		height: calc(max(6px, var(--tn-pad-y, 0px)) / var(--tn-zoom, 1));
+		margin-left: -20px;
+		border-radius: 6px;
+		display: none;
+		place-items: center;
+		zoom: var(--tn-zoom, 1);
+		color: var(--t3);
+		cursor: grab;
+		opacity: 0;
+		transition: opacity 0.15s var(--ease);
+		/* the glyph never takes the pointer: hidden at rest it is still taller than the bar, so it would reach
+	   into the first row and, shrinking with the pill, let a resting pointer flip the hover every frame */
 		.ico {
-			width: 14px;
-			height: 14px;
-			opacity: 1;
+			width: 16px;
+			height: 16px;
+			opacity: 0;
+			pointer-events: none;
 		}
+		/* the bar at rest, centered in the room */
 		&::after {
-			display: none;
+			content: '';
+			position: absolute;
+			top: 50%;
+			left: 50%;
+			width: 24px;
+			height: 3px;
+			margin: -1.5px 0 0 -12px;
+			border-radius: 1.5px;
+			background: currentColor;
 		}
-		/* the pill is smaller than the bar's box in a roomy grid (taller than 12px) and narrower always:
+		/* pointed at itself it grows into the pill, over the first row only while the pointer is on it and the
+	   room is under 12px */
+		&:is(:hover, :focus-visible) {
+			width: 34px;
+			height: 12px;
+			margin-left: -17px;
+			color: var(--t1);
+			background: var(--bg-6);
+			box-shadow: var(--lift-shadow);
+			.ico {
+				width: 14px;
+				height: 14px;
+				opacity: 1;
+			}
+			&::after {
+				display: none;
+			}
+			/* the pill is smaller than the bar's box in a roomy grid (taller than 12px) and narrower always:
 		   its hit box keeps the bar's, else a pointer resting on that rim leaves the pill, finds the bar
 		   and loops */
-		html:not(.tn-touch) &::before {
+			html:not(.tn-touch) &::before {
+				content: '';
+				position: absolute;
+				top: 0;
+				left: 50%;
+				width: 40px;
+				height: calc(max(6px, var(--tn-pad-y, 0px)) / var(--tn-zoom, 1));
+				margin-left: -20px;
+			}
+		}
+		/* The phone shows one pane at a time. Leave the entire grip out of
+	   layout there, including its 44px touch box even at zero opacity. */
+		:where(html:not(.tn-phone)) .tn-pane & {
+			display: grid;
+		}
+		/* A header is its own handle. Over a modal sheet the grip's enlarged
+	   touch area would steal presses from the sheet's first row. */
+		.tn-pane.headed &,
+		html.tn-touch .tn-pane.tn-surface-modal & {
+			display: none;
+		}
+		/* the pointer near the pane's top edge (.near-top, panedrag.rs) shows it */
+		.tn-stage .tn-pane.near-top &,
+		html.tn-dragging .tn-pane.lifted & {
+			opacity: 1;
+		}
+		/* Tablets have no hover. A press on the visible handle opens its
+	   menu; the rest of the 44pt drag target passes taps to the pane. */
+		html.tn-touch .tn-stage .tn-pane & {
+			opacity: 1;
+		}
+		html.tn-touch &::before {
 			content: '';
 			position: absolute;
 			top: 0;
 			left: 50%;
-			width: 40px;
-			height: calc(max(6px, var(--tn-pad-y, 0px)) / var(--tn-zoom, 1));
-			margin-left: -20px;
+			width: 44px;
+			height: 44px;
+			margin-left: -22px;
+		}
+		.tn-stage .tn-pane & {
+			transition:
+				opacity 0.15s var(--ease),
+				color 0.15s var(--ease);
+		}
+		/* it comes once the pointer rests near the edge (120ms), so a pointer crossing the pane leaves
+	   it be; it leaves at once */
+		.tn-stage .tn-pane.near-top & {
+			transition:
+				opacity 0.15s var(--ease) 120ms,
+				color 0.15s var(--ease);
+		}
+		.tn-stage .tn-pane &:hover {
+			transition:
+				opacity 0s,
+				color 0s;
+		}
+		/* reached from the keyboard, it shows, ringed over its own hairline */
+		.tn-stage .tn-pane &:focus-visible {
+			opacity: 1;
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
 		}
 	}
-	/* a headed pane is dragged by its header (stage.rs head_press), so no grip */
-	.tn-pane & {
-		display: grid;
-	}
-	.tn-pane.headed & {
-		display: none;
-	}
-	/* the pointer near the pane's top edge (.near-top, panedrag.rs) shows it */
-	.tn-stage .tn-pane.near-top &,
-	html.tn-dragging .tn-pane.lifted & {
-		opacity: 1;
-	}
-	/* a finger hovers nothing: on the touch-first client (html.tn-touch,
-	   shell.rs) a split pane's bar stays shown, under a fingertip's 44px
-	   square of room hanging from the pane's top edge */
-	html.tn-touch .tn-stage .tn-pane.multi & {
-		opacity: 1;
-	}
-	html.tn-touch &::before {
-		content: '';
+
+	/* ---------- empty state */
+	.tn-stage .tn-empty.kit-empty {
 		position: absolute;
-		top: 0;
-		left: 50%;
-		width: 44px;
-		height: 44px;
-		margin-left: -22px;
+		inset: 0;
+		z-index: 2;
+		display: none;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		zoom: var(--tn-zoom, 1);
 	}
-	.tn-stage .tn-pane & {
-		transition:
-			opacity 0.15s var(--ease),
-			color 0.15s var(--ease);
+	.tn-stage.empty .tn-empty.kit-empty {
+		display: flex;
+		animation: tnRise 0.4s var(--out);
 	}
-	/* it comes once the pointer rests near the edge (120ms), so a pointer crossing the pane leaves
-	   it be; it leaves at once */
-	.tn-stage .tn-pane.near-top & {
-		transition:
-			opacity 0.15s var(--ease) 120ms,
-			color 0.15s var(--ease);
+	/* the empty stage's mark: a bare glyph, no ring, no halo */
+	.tn-ring {
+		margin-bottom: 12px;
+		display: grid;
+		place-items: center;
+		color: var(--t3);
+		.ico {
+			width: 32px;
+			height: 32px;
+		}
 	}
-	.tn-stage .tn-pane &:hover {
-		transition:
-			opacity 0s,
-			color 0s;
+	.tn-empty-t {
+		font-size: 15px;
+		font-weight: 550;
+		letter-spacing: -0.014em;
+		color: var(--t1);
 	}
-	/* reached from the keyboard, it shows, ringed over its own hairline */
-	.tn-stage .tn-pane &:focus-visible {
-		opacity: 1;
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
+	.tn-empty-s {
+		font-size: 13px;
+		color: var(--t3);
+		margin-bottom: 14px;
 	}
-}
-
-/* ---------- empty state */
-.tn-stage .tn-empty.kit-empty {
-	position: absolute;
-	inset: 0;
-	z-index: 2;
-	display: none;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 6px;
-	zoom: var(--tn-zoom, 1);
-}
-.tn-stage.empty .tn-empty.kit-empty {
-	display: flex;
-	animation: tnRise 0.4s var(--out);
-}
-/* the empty stage's mark: a bare glyph, no ring, no halo */
-.tn-ring {
-	margin-bottom: 12px;
-	display: grid;
-	place-items: center;
-	color: var(--t3);
-	.ico {
-		width: 32px;
-		height: 32px;
-	}
-}
-.tn-empty-t {
-	font-size: 15px;
-	font-weight: 550;
-	letter-spacing: -0.014em;
-	color: var(--t1);
-}
-.tn-empty-s {
-	font-size: 13px;
-	color: var(--t3);
-	margin-bottom: 14px;
-}
-/* the empty stage's one action: a 32px solid primary (6px corners, flat) (the accent's fill under white
+	/* the empty stage's one action: a 32px solid primary (6px corners, flat) (the accent's fill under white
    ink, never the brand gradient); it outranks themes.css's gradient faces */
-.tn-stage .tn-empty.kit-empty .btn.accent:not(.sent) {
-	height: var(--ctl-h-lg, 32px);
-	padding: 0 16px;
-	border: 0;
-	border-radius: var(--ctl-r);
-	font-weight: 550;
-	color: #fff;
-	background: var(--accent-fill);
-}
+	.tn-stage .tn-empty.kit-empty .btn.accent:not(.sent) {
+		height: var(--ctl-h-lg, 32px);
+		padding: 0 16px;
+		border: 0;
+		border-radius: var(--ctl-r);
+		font-weight: 550;
+		color: #fff;
+		background: var(--accent-fill);
+	}
 
-@container pane (width < 420px) {
-	.tn-head .tn-cwd,
-	.tn-head .tn-git,
-	.tn-head .tn-size {
-		display: none;
+	@container pane (width < 420px) {
+		.tn-head .tn-cwd,
+		.tn-head .tn-git,
+		.tn-head .tn-size {
+			display: none;
+		}
 	}
-}
-@container pane (width < 260px) {
-	.tn-head {
-		padding: 0 4px 0 8px;
-		gap: 4px;
+	@container pane (width < 260px) {
+		.tn-head {
+			padding: 0 4px 0 8px;
+			gap: 4px;
+		}
+		.tn-head .tn-st {
+			display: none;
+		}
 	}
-	.tn-head .tn-st {
-		display: none;
+	@container stage (width < 600px) {
+		:scope .tn-empty.kit-empty {
+			padding: 0 24px;
+			text-align: center;
+		}
 	}
-}
-@container stage (width < 600px) {
-	:scope .tn-empty.kit-empty {
-		padding: 0 24px;
-		text-align: center;
-	}
-}
 }
 
 @scope (.tn-draft-edge) {

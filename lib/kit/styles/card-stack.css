@@ -8,40 +8,47 @@
    passes in front of the one sinking back. The cards out take the front card's box, clipped; inside them
    the pointer reaches only the card itself. The app gives the cards their faces. */
 @scope (.kit-stack) {
-.kit-stack {
-	position: relative;
-	> .kit-stack-card {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		left: calc((100% - var(--kit-stack-w, 100%)) / 2);
-		width: var(--kit-stack-w, 100%);
-		overflow: hidden;
-		pointer-events: none;
-		transform-origin: 50% 50%;
-		transition:
-			transform 560ms spring(560ms, 0),
-			opacity 560ms spring(560ms, 0),
-			filter 560ms spring(560ms, 0);
-		> * {
-			pointer-events: none;
-		}
-	}
-	> [data-at='0'] {
+	.kit-stack {
 		position: relative;
-		top: auto;
-		bottom: auto;
-		left: auto;
-		margin-inline: auto;
-		overflow: visible;
-		pointer-events: auto;
-		> * {
+		> .kit-stack-card {
+			position: absolute;
+			top: 0;
+			bottom: 0;
+			left: calc((100% - var(--kit-stack-w, 100%)) / 2);
+			width: var(--kit-stack-w, 100%);
+			overflow: hidden;
+			pointer-events: none;
+			transform-origin: 50% 50%;
+			transition:
+				transform 560ms spring(560ms, 0),
+				opacity 560ms spring(560ms, 0),
+				filter 560ms spring(560ms, 0);
+			> * {
+				pointer-events: none;
+			}
+		}
+		> [data-at='0'] {
+			position: relative;
+			top: auto;
+			bottom: auto;
+			left: auto;
+			margin-inline: auto;
+			overflow: visible;
 			pointer-events: auto;
+			> * {
+				pointer-events: auto;
+			}
+		}
+		> :is(
+			[data-at='1'],
+			[data-at='2'],
+			[data-at='3'],
+			[data-at='-1'],
+			[data-at='-2'],
+			[data-at='-3']
+		) {
+			pointer-events: auto;
+			cursor: pointer;
 		}
 	}
-	> :is([data-at='1'], [data-at='2'], [data-at='3'], [data-at='-1'], [data-at='-2'], [data-at='-3']) {
-		pointer-events: auto;
-		cursor: pointer;
-	}
-}
 }

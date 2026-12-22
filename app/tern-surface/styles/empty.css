@@ -81,7 +81,10 @@
 				height: 44px;
 				margin-bottom: 14px;
 				border-radius: 50%;
-				background: light-dark(rgb(from var(--ek) r g b / 12%), rgb(from var(--ek) r g b / 16%));
+				background: light-dark(
+					rgb(from var(--ek) r g b / 12%),
+					rgb(from var(--ek) r g b / 16%)
+				);
 				box-shadow: inset 0 0 0 1px
 					light-dark(rgb(from var(--ek) r g b / 10%), rgb(from var(--ek) r g b / 14%));
 
@@ -226,4 +229,3 @@
 		transform: translateY(3px);
 	}
 }
-

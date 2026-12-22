@@ -309,7 +309,13 @@ export class Session implements AsyncIterable<SessionInput>, AsyncDisposable {
       if (this.#closed) return Promise.resolve([]);
       const { promise, resolve } = Promise.withResolvers<string[]>();
       this.#blobWaiters.push(resolve);
-      this.#send({ verb: 'q', body: { q: 'blobs', ids } });
+      try {
+         this.#send({ verb: 'q', body: { q: 'blobs', ids } });
+      } catch (error) {
+         const index = this.#blobWaiters.indexOf(resolve);
+         if (index !== -1) this.#blobWaiters.splice(index, 1);
+         throw error;
+      }
       return promise;
    }
 

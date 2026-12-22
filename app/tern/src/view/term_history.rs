@@ -213,7 +213,7 @@ fn build(app: &mut Tern, page: NodeId, pane: u64) {
 					aria-label={tr!("stage.term_history.search_commands")} spellcheck="false" autocapitalize="off"
 					autocomplete="off" on:input={|doc, _| super::defer(doc, fill)}/>
 			</label>
-			<div class="ta-hscope" role="tablist" aria-label={tr!("stage.term_history.where")}>
+			<div class="ta-hscope" role="tablist" data-preserve-focus="" aria-label={tr!("stage.term_history.where")}>
 				<button ref={&mut here_b} class="ta-hseg tp-press" type="button" role="tab"
 					aria-selected="true" title={here.clone()}
 					on:click={|doc, _| super::defer(doc, |app| set_scope(app, false))}>{here}</button>

@@ -4,418 +4,418 @@
 
 /* ---------- shared audio / video root & tokens */
 @scope (.ed-audio, .ed-video) {
-:scope {
-	position: relative;
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-	min-height: 0;
-	overflow: hidden;
-	outline: none;
-	user-select: none;
-	--ed-av-bar: light-dark(rgba(0, 0, 0, 0.18), rgba(255, 255, 255, 0.22));
-	--ed-av-hover: light-dark(rgba(0, 0, 0, 0.35), rgba(255, 255, 255, 0.45));
-	--ed-av-playhead: var(--accent);
-	/* the volume bar's level (VolumeBarPainted) */
-	--ed-av-fill: var(--accent);
-	--ed-av-track: light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.18));
-	/* the transport's capsules (shared transport, below): flat ink on the audio card; the video's
-	   HUD puts them on clear glass */
-	container: ed-av / inline-size;
-	--ed-av-h: 36px;
-	--ed-av-face: var(--l1);
-	--ed-av-filter: none;
-	--ed-av-shadow: none;
-	--ed-av-ink: var(--t1);
-	--ed-av-plate: var(--l2);
-	--ed-av-on-ink: var(--accent-ink);
-	--ed-av-on-bg: var(--accent-tint);
-	--ed-av-ring: var(--accent);
-	&:focus-visible {
+	:scope {
+		position: relative;
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+		overflow: hidden;
 		outline: none;
-		box-shadow: none;
+		user-select: none;
+		--ed-av-bar: light-dark(rgba(0, 0, 0, 0.18), rgba(255, 255, 255, 0.22));
+		--ed-av-hover: light-dark(rgba(0, 0, 0, 0.35), rgba(255, 255, 255, 0.45));
+		--ed-av-playhead: var(--accent);
+		/* the volume bar's level (VolumeBarPainted) */
+		--ed-av-fill: var(--accent);
+		--ed-av-track: light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.18));
+		/* the transport's capsules (shared transport, below): flat ink on the audio card; the video's
+	   HUD puts them on clear glass */
+		container: ed-av / inline-size;
+		--ed-av-h: 36px;
+		--ed-av-face: var(--l1);
+		--ed-av-filter: none;
+		--ed-av-shadow: none;
+		--ed-av-ink: var(--t1);
+		--ed-av-plate: var(--l2);
+		--ed-av-on-ink: var(--accent-ink);
+		--ed-av-on-bg: var(--accent-tint);
+		--ed-av-ring: var(--accent);
+		&:focus-visible {
+			outline: none;
+			box-shadow: none;
+		}
+		&.ed-off {
+			display: none;
+		}
 	}
-	&.ed-off {
-		display: none;
-	}
-}
 
-/* ---------- audio player layout */
-:scope.ed-audio {
-	align-items: center;
-	justify-content: center;
-	padding: 24px;
-	background: var(--bg-1);
-}
-.ed-audio-card {
-	display: flex;
-	flex-direction: column;
-	gap: 16px;
-	width: min(560px, 100%);
-	max-width: 100%;
-	padding: 20px 22px 18px;
-	/* the player is the view's content: a solid card, the popover color */
-	border-radius: var(--r-card);
-	background: var(--bg-6);
-	box-shadow: var(--pop-shadow);
-	&.ed-off {
-		display: none;
+	/* ---------- audio player layout */
+	:scope.ed-audio {
+		align-items: center;
+		justify-content: center;
+		padding: 24px;
+		background: var(--bg-1);
 	}
-}
-.ed-audio-head {
-	display: flex;
-	align-items: center;
-	gap: 14px;
-	min-width: 0;
-}
-.ed-audio-art {
-	position: relative;
-	flex: none;
-	width: 68px;
-	height: 68px;
-	border-radius: 10px;
-	display: grid;
-	place-items: center;
-	overflow: hidden;
-	background: var(--fill-2);
-	box-shadow:
-		inset 0 0 0 1px var(--l2),
-		0 4px 12px -4px rgba(0, 0, 0, 0.22);
-}
-.ed-audio-emblem {
-	display: grid;
-	place-items: center;
-	color: var(--t3);
-	.ico {
-		width: 26px;
-		height: 26px;
+	.ed-audio-card {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		width: min(560px, 100%);
+		max-width: 100%;
+		padding: 20px 22px 18px;
+		/* the player is the view's content: a solid card, the popover color */
+		border-radius: var(--r-card);
+		background: var(--bg-6);
+		box-shadow: var(--pop-shadow);
+		&.ed-off {
+			display: none;
+		}
 	}
-	&.ed-off {
-		display: none;
+	.ed-audio-head {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		min-width: 0;
 	}
-}
-.ed-audio-meta {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 5px;
-}
-.ed-audio-title {
-	font: 550 15px var(--sans);
-	letter-spacing: -0.014em;
-	color: var(--t1);
-	text-box: trim-both cap alphabetic;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.ed-audio-sub {
-	font: 12.5px var(--sans);
-	color: var(--t2);
-	text-box: trim-both cap alphabetic;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	&:empty {
-		display: none;
+	.ed-audio-art {
+		position: relative;
+		flex: none;
+		width: 68px;
+		height: 68px;
+		border-radius: 10px;
+		display: grid;
+		place-items: center;
+		overflow: hidden;
+		background: var(--fill-2);
+		box-shadow:
+			inset 0 0 0 1px var(--l2),
+			0 4px 12px -4px rgba(0, 0, 0, 0.22);
 	}
-}
-.ed-audio-badge {
-	align-self: flex-start;
-	padding: 4px 8px;
-	border-radius: 999px;
-	background: var(--fill-2);
-	box-shadow: inset 0 0 0 1px var(--l2);
-	font: 500 11px var(--mono);
-	font-variant-numeric: tabular-nums;
-	color: var(--t3);
-	text-box: trim-both cap alphabetic;
-	white-space: nowrap;
-	&:empty {
-		display: none;
+	.ed-audio-emblem {
+		display: grid;
+		place-items: center;
+		color: var(--t3);
+		.ico {
+			width: 26px;
+			height: 26px;
+		}
+		&.ed-off {
+			display: none;
+		}
 	}
-}
-.ed-audio-wave {
-	width: 100%;
-	height: 68px;
-	border-radius: 8px;
-	padding: 0 4px;
-	cursor: pointer;
-	background: var(--fill-1);
-	box-shadow: inset 0 0 0 1px var(--l1);
-}
-.ed-audio-controls {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-width: 0;
-}
+	.ed-audio-meta {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+	}
+	.ed-audio-title {
+		font: 550 15px var(--sans);
+		letter-spacing: -0.014em;
+		color: var(--t1);
+		text-box: trim-both cap alphabetic;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.ed-audio-sub {
+		font: 12.5px var(--sans);
+		color: var(--t2);
+		text-box: trim-both cap alphabetic;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		&:empty {
+			display: none;
+		}
+	}
+	.ed-audio-badge {
+		align-self: flex-start;
+		padding: 4px 8px;
+		border-radius: 999px;
+		background: var(--fill-2);
+		box-shadow: inset 0 0 0 1px var(--l2);
+		font: 500 11px var(--mono);
+		font-variant-numeric: tabular-nums;
+		color: var(--t3);
+		text-box: trim-both cap alphabetic;
+		white-space: nowrap;
+		&:empty {
+			display: none;
+		}
+	}
+	.ed-audio-wave {
+		width: 100%;
+		height: 68px;
+		border-radius: 8px;
+		padding: 0 4px;
+		cursor: pointer;
+		background: var(--fill-1);
+		box-shadow: inset 0 0 0 1px var(--l1);
+	}
+	.ed-audio-controls {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
 
-/* ---------- video player layout: the picture fills the view, nothing over it until the root
+	/* ---------- video player layout: the picture fills the view, nothing over it until the root
    carries `hud` (video.rs: the pointer moving over the video or resting on its controls, a pause
    under the pointer, a key, a tap) or a key focuses a control. Then its foot fades in: a timeline
    across the whole width over the transport's capsules as media-HUD glass (clear glass on a dim,
    bright glyphs, dark whatever the theme), on a dark fade so the timeline reads over a bright
    picture */
-:scope.ed-video {
-	background: #0b0c0e;
-}
-.ed-video-stage {
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	cursor: pointer;
-	--ed-video-bg: light-dark(#101114, #090a0c);
-}
-/* the pointer goes with the controls while the video plays */
-:scope.ed-video.playing:not(.hud) > .ed-video-stage {
-	cursor: none;
-}
-.ed-video-hud {
-	position: absolute;
-	z-index: 1;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	padding: 28px 12px 10px;
-	background: linear-gradient(rgb(0 0 0 / 0%), rgb(0 0 0 / 40%));
-	color: #fff;
-	color-scheme: dark;
-	--ed-av-h: 40px;
-	--ed-av-face: rgb(0 0 0 / 35%);
-	--ed-av-filter: glass(clear);
-	--ed-av-shadow: var(--pop-shadow);
-	--ed-av-ink: #fff;
-	--ed-av-plate: rgb(255 255 255 / 16%);
-	--ed-av-on-ink: #fff;
-	--ed-av-on-bg: rgb(255 255 255 / 22%);
-	--ed-av-ring: rgb(255 255 255 / 70%);
-	--ed-video-track: rgb(255 255 255 / 30%);
-	--ed-video-hover: rgb(255 255 255 / 50%);
-	--ed-video-fill: var(--accent);
-	--ed-video-knob: var(--accent);
-	--ed-av-track: rgb(255 255 255 / 30%);
-	--ed-av-fill: #fff;
-	--t1: #fff;
-	/* it leaves as a plain fade in half its arrival */
-	opacity: 0;
-	pointer-events: none;
-	transition: opacity 0.11s var(--ease);
-	:scope.ed-video.hud > &,
-	&:has(:focus-visible) {
-		opacity: 1;
-		pointer-events: auto;
-		transition-duration: 0.18s;
+	:scope.ed-video {
+		background: #0b0c0e;
 	}
-	&.ed-off {
-		display: none;
+	.ed-video-stage {
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		cursor: pointer;
+		--ed-video-bg: light-dark(#101114, #090a0c);
 	}
-}
-/* the painter insets its track 6px: the track runs from the first pill's edge to the last's */
-.ed-video-scrub {
-	height: 16px;
-	margin: 0 -6px;
-	cursor: pointer;
-}
-.ed-video-row {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-width: 0;
-}
+	/* the pointer goes with the controls while the video plays */
+	:scope.ed-video.playing:not(.hud) > .ed-video-stage {
+		cursor: none;
+	}
+	.ed-video-hud {
+		position: absolute;
+		z-index: 1;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		padding: 28px 12px 10px;
+		background: linear-gradient(rgb(0 0 0 / 0%), rgb(0 0 0 / 40%));
+		color: #fff;
+		color-scheme: dark;
+		--ed-av-h: 40px;
+		--ed-av-face: rgb(0 0 0 / 35%);
+		--ed-av-filter: glass(clear);
+		--ed-av-shadow: var(--pop-shadow);
+		--ed-av-ink: #fff;
+		--ed-av-plate: rgb(255 255 255 / 16%);
+		--ed-av-on-ink: #fff;
+		--ed-av-on-bg: rgb(255 255 255 / 22%);
+		--ed-av-ring: rgb(255 255 255 / 70%);
+		--ed-video-track: rgb(255 255 255 / 30%);
+		--ed-video-hover: rgb(255 255 255 / 50%);
+		--ed-video-fill: var(--accent);
+		--ed-video-knob: var(--accent);
+		--ed-av-track: rgb(255 255 255 / 30%);
+		--ed-av-fill: #fff;
+		--t1: #fff;
+		/* it leaves as a plain fade in half its arrival */
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 0.11s var(--ease);
+		:scope.ed-video.hud > &,
+		&:has(:focus-visible) {
+			opacity: 1;
+			pointer-events: auto;
+			transition-duration: 0.18s;
+		}
+		&.ed-off {
+			display: none;
+		}
+	}
+	/* the painter insets its track 6px: the track runs from the first pill's edge to the last's */
+	.ed-video-scrub {
+		height: 16px;
+		margin: 0 -6px;
+		cursor: pointer;
+	}
+	.ed-video-row {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
 
-/* ---------- shared transport: the play circle, capsules of glyph buttons (`.ed-av-group`: frame
+	/* ---------- shared transport: the play circle, capsules of glyph buttons (`.ed-av-group`: frame
    or 10s steps, mute with its volume, speed and loop) and the time, on the player's material
    (`--ed-av-face`, `-filter`, `-shadow`) in its inks (`--ed-av-ink`, `-plate` under the pointer,
    `-on-*` for a toggle that is on, `-ring` for keyboard focus) */
-.ed-av-play,
-.ed-av-group,
-.ed-av-time {
-	flex: none;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	height: var(--ed-av-h);
-	min-width: var(--ed-av-h);
-	border-radius: 999px;
-	color: var(--ed-av-ink);
-	background: var(--ed-av-face);
-	backdrop-filter: var(--ed-av-filter);
-	box-shadow: var(--ed-av-shadow);
-}
-/* the full-screen capsule where the host has no larger view (video.rs) */
-.ed-av-group.ed-off {
-	display: none;
-}
-.ed-av-sp {
-	flex: 1 1 auto;
-	min-width: 4px;
-}
-.ed-av-play,
-.ed-av-btn,
-.ed-av-rate {
-	flex: none;
-	height: var(--ed-av-h);
-	min-width: var(--ed-av-h);
-	padding: 0;
-	border: 0;
-	/* controls-lint: allow glyph buttons are circles concentric with their capsule, as speed's 1× is */
-	border-radius: 999px;
-	display: grid;
-	place-items: center;
-	color: var(--ed-av-ink);
-	cursor: pointer;
-	transition:
-		background 0.15s var(--ease),
-		transform 0.25s var(--out);
-	&:hover {
-		background: var(--ed-av-plate);
-		transition:
-			background 0s,
-			transform 0.25s var(--out);
+	.ed-av-play,
+	.ed-av-group,
+	.ed-av-time {
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: var(--ed-av-h);
+		min-width: var(--ed-av-h);
+		border-radius: 999px;
+		color: var(--ed-av-ink);
+		background: var(--ed-av-face);
+		backdrop-filter: var(--ed-av-filter);
+		box-shadow: var(--ed-av-shadow);
 	}
-	&:active {
-		transform: scale(0.95);
-		transition: transform 0.1s var(--out);
-	}
-	&:focus-visible {
-		outline: none;
-		box-shadow: inset 0 0 0 2px var(--ed-av-ring);
-	}
-	.ico {
-		width: 16px;
-		height: 16px;
-	}
-}
-.ed-av-btn,
-.ed-av-rate {
-	background: transparent;
-}
-.ed-av-btn.on {
-	color: var(--ed-av-on-ink);
-	background: var(--ed-av-on-bg);
-}
-/* muted says itself by its glyph: no tint, no plate */
-.ed-av-volume > .ed-av-btn.on:not(:hover) {
-	color: var(--ed-av-ink);
-	background: transparent;
-}
-.ed-av-rate {
-	padding: 0 12px;
-	font: 500 13px var(--sans);
-	font-variant-numeric: tabular-nums;
-}
-.ed-av-time {
-	padding: 0 14px;
-	font: 500 13px var(--sans);
-	font-variant-numeric: tabular-nums;
-	text-box: trim-both cap alphabetic;
-	white-space: nowrap;
-}
-/* the volume slides out of the mute capsule under the pointer or while dragged */
-.ed-av-vol {
-	flex: none;
-	width: 0;
-	height: 100%;
-	opacity: 0;
-	cursor: pointer;
-	transition:
-		width 0.2s var(--ease),
-		margin 0.2s var(--ease),
-		opacity 0.15s var(--ease);
-}
-.ed-av-volume:hover .ed-av-vol,
-.ed-av-vol.drag {
-	width: 64px;
-	margin-right: 12px;
-	opacity: 1;
-}
-/* small players: smaller capsules, then fewer */
-@container ed-av (width < 440px) {
-	.ed-av-steps {
+	/* the full-screen capsule where the host has no larger view (video.rs) */
+	.ed-av-group.ed-off {
 		display: none;
 	}
-}
-@container ed-av (width < 480px) {
-	.ed-video-hud {
-		--ed-av-h: 32px;
-		padding: 24px 8px 8px;
+	.ed-av-sp {
+		flex: 1 1 auto;
+		min-width: 4px;
 	}
-	.ed-video-row {
-		gap: 6px;
-	}
-	.ed-av-time,
+	.ed-av-play,
+	.ed-av-btn,
 	.ed-av-rate {
-		font-size: 12px;
+		flex: none;
+		height: var(--ed-av-h);
+		min-width: var(--ed-av-h);
+		padding: 0;
+		border: 0;
+		/* controls-lint: allow glyph buttons are circles concentric with their capsule, as speed's 1× is */
+		border-radius: 999px;
+		display: grid;
+		place-items: center;
+		color: var(--ed-av-ink);
+		cursor: pointer;
+		transition:
+			background 0.15s var(--ease),
+			transform 0.25s var(--out);
+		&:hover {
+			background: var(--ed-av-plate);
+			transition:
+				background 0s,
+				transform 0.25s var(--out);
+		}
+		&:active {
+			transform: scale(0.95);
+			transition: transform 0.1s var(--out);
+		}
+		&:focus-visible {
+			outline: none;
+			box-shadow: inset 0 0 0 2px var(--ed-av-ring);
+		}
+		.ico {
+			width: 16px;
+			height: 16px;
+		}
+	}
+	.ed-av-btn,
+	.ed-av-rate {
+		background: transparent;
+	}
+	.ed-av-btn.on {
+		color: var(--ed-av-on-ink);
+		background: var(--ed-av-on-bg);
+	}
+	/* muted says itself by its glyph: no tint, no plate */
+	.ed-av-volume > .ed-av-btn.on:not(:hover) {
+		color: var(--ed-av-ink);
+		background: transparent;
+	}
+	.ed-av-rate {
+		padding: 0 12px;
+		font: 500 13px var(--sans);
+		font-variant-numeric: tabular-nums;
 	}
 	.ed-av-time {
-		padding: 0 10px;
+		padding: 0 14px;
+		font: 500 13px var(--sans);
+		font-variant-numeric: tabular-nums;
+		text-box: trim-both cap alphabetic;
+		white-space: nowrap;
 	}
-}
-@container ed-av (width < 340px) {
-	.ed-av-opts {
-		display: none;
+	/* the volume slides out of the mute capsule under the pointer or while dragged */
+	.ed-av-vol {
+		flex: none;
+		width: 0;
+		height: 100%;
+		opacity: 0;
+		cursor: pointer;
+		transition:
+			width 0.2s var(--ease),
+			margin 0.2s var(--ease),
+			opacity 0.15s var(--ease);
 	}
-}
-@container ed-av (width < 240px) {
-	.ed-av-time {
-		display: none;
+	.ed-av-volume:hover .ed-av-vol,
+	.ed-av-vol.drag {
+		width: 64px;
+		margin-right: 12px;
+		opacity: 1;
 	}
-}
+	/* small players: smaller capsules, then fewer */
+	@container ed-av (width < 440px) {
+		.ed-av-steps {
+			display: none;
+		}
+	}
+	@container ed-av (width < 480px) {
+		.ed-video-hud {
+			--ed-av-h: 32px;
+			padding: 24px 8px 8px;
+		}
+		.ed-video-row {
+			gap: 6px;
+		}
+		.ed-av-time,
+		.ed-av-rate {
+			font-size: 12px;
+		}
+		.ed-av-time {
+			padding: 0 10px;
+		}
+	}
+	@container ed-av (width < 340px) {
+		.ed-av-opts {
+			display: none;
+		}
+	}
+	@container ed-av (width < 240px) {
+		.ed-av-time {
+			display: none;
+		}
+	}
 
-/* ---------- error overlay card */
-.ed-av-error {
-	position: absolute;
-	inset: 0;
-	z-index: 2;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 8px;
-	padding: 24px;
-	background: var(--bg-3);
-	&.ed-off {
-		display: none;
+	/* ---------- error overlay card */
+	.ed-av-error {
+		position: absolute;
+		inset: 0;
+		z-index: 2;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		padding: 24px;
+		background: var(--bg-3);
+		&.ed-off {
+			display: none;
+		}
 	}
-}
-.ed-av-error-ic {
-	width: 34px;
-	height: 34px;
-	border-radius: 50%;
-	display: grid;
-	place-items: center;
-	color: var(--bad-ink);
-	background: var(--fill-2);
-	box-shadow: inset 0 0 0 1px var(--l2);
-	.ico {
-		width: 16px;
-		height: 16px;
+	.ed-av-error-ic {
+		width: 34px;
+		height: 34px;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		color: var(--bad-ink);
+		background: var(--fill-2);
+		box-shadow: inset 0 0 0 1px var(--l2);
+		.ico {
+			width: 16px;
+			height: 16px;
+		}
 	}
-}
-.ed-av-error-t {
-	font: 550 14px var(--sans);
-	letter-spacing: -0.012em;
-	color: var(--t1);
-	text-box: trim-both cap alphabetic;
-	text-align: center;
-}
-.ed-av-error-s {
-	max-width: min(420px, 100%);
-	font: 12px/16px var(--sans);
-	color: var(--t3);
-	text-align: center;
-}
+	.ed-av-error-t {
+		font: 550 14px var(--sans);
+		letter-spacing: -0.012em;
+		color: var(--t1);
+		text-box: trim-both cap alphabetic;
+		text-align: center;
+	}
+	.ed-av-error-s {
+		max-width: min(420px, 100%);
+		font: 12px/16px var(--sans);
+		color: var(--t3);
+		text-align: center;
+	}
 }
 
 @scope (.ed[data-mode='hex']) {
-:scope .ed-audio,
-:scope .ed-video {
-	display: none;
-}
+	:scope .ed-audio,
+	:scope .ed-video {
+		display: none;
+	}
 }

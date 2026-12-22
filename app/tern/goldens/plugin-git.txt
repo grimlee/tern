@@ -1,0 +1,21 @@
+# Plugin actions in a git block: the hello fixture's `tern.git.button` adds a sparkle button after the toolbar's
+# own, its `file_item` ends a changed file's menu and its `line_item` the menu over picked diff rows. A click on
+# the last toasts what its handler got: the file, the lines' side and range.
+ready
+plugins fixtures
+git open fixture
+zoom
+git wait
+shot plugin-git-toolbar
+git menu file
+wait 300
+shot plugin-git-file
+key Escape
+git diff "src/graph.rs"
+git pick 3
+git menu rows
+wait 300
+shot plugin-git-lines
+click .gb-menu .mi:last-child
+wait 300
+shot plugin-git-lines-toast

@@ -93,7 +93,7 @@ impl Plan {
 		self.sources.clear();
 		let mut resolver = Resolver { doc, dependencies: &mut self.dependencies, scoped: None };
 		for &node in doc.anim.scroll_cache.linked.keys() {
-			for effect in &doc.nodes[node].anim.effects {
+			for effect in doc.nodes[node].anim.effects() {
 				let Some(link) = effect.scroll.as_deref().filter(|_| active(effect)) else {
 					continue;
 				};
@@ -149,7 +149,7 @@ impl Cache {
 			return false;
 		}
 		let links = anim
-			.effects
+			.effects()
 			.iter()
 			.filter(|e| active(e))
 			.map(|e| (e.id, span(&e.timing)));
@@ -350,8 +350,9 @@ pub fn sync(doc: &mut Document) -> bool {
 				doc.anim.scroll_cache.sampled += 1;
 			}
 			let anim = &mut doc.nodes[node].anim;
+			let cap = anim.effective_cap;
 			let effect = anim
-				.effects
+				.effects_mut()
 				.iter_mut()
 				.find(|e| e.id == id)
 				.expect("active scroll effect");
@@ -360,11 +361,11 @@ pub fn sync(doc: &mut Document) -> bool {
 				.and_then(|(offset, max)| local_time_at(offset[axis], max[axis], link, &effect.timing));
 			link.target = local;
 			if local != link.local {
-				if anim.effective_cap == 0 {
+				if cap == 0 {
 					link.local = local;
 					plan.moved.push(node);
 				} else {
-					let at = super::grid_after(now, f64::from(anim.effective_cap));
+					let at = super::grid_after(now, f64::from(cap));
 					doc.anim.scroll_cache.defer(node, at);
 				}
 			}
@@ -379,7 +380,12 @@ pub fn sync(doc: &mut Document) -> bool {
 				return true;
 			}
 			let mut changed = false;
-			for effect in nodes[node].anim.effects.iter_mut().filter(|e| active(e)) {
+			for effect in nodes[node]
+				.anim
+				.effects_mut()
+				.iter_mut()
+				.filter(|e| active(e))
+			{
 				let link = effect.scroll.as_deref_mut().expect("active scroll link");
 				changed |= link.local != link.target;
 				link.local = link.target;
@@ -648,7 +654,7 @@ mod tests {
 		doc.update(64.0);
 		assert_eq!(opacity(&doc, bar), Some(0.25));
 
-		let id = super::super::AnimId(doc.nodes[bar].anim.effects[0].id);
+		let id = super::super::AnimId(doc.nodes[bar].anim.effects()[0].id);
 		doc.anim_pause(id);
 		doc.scroll_to(s, 0.0, 200.0, ScrollBehavior::Instant);
 		doc.update(80.0);

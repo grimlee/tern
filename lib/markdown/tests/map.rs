@@ -664,6 +664,70 @@ fn a_line_leaving_a_list_item_closes_its_fence() {
 }
 
 #[test]
+fn reply_chunks_resume_after_svg_without_retracting_settled_paragraphs() {
+	let svg = "```svg\n<svg>\n<!-- </svg> -->\n<svg/>\n<text><![CDATA[</svg>]]></text>\n</svg>\n\n";
+	let reply = format!("{svg}Between\n\n{svg}After\n\n```\nplain\n```\n");
+	let opts = Options { recover_svg: true, ..Options::default() };
+	let parts: Vec<_> = opts.chunk_iter(&reply).collect();
+	assert_eq!(parts.iter().map(|r| &reply[r.clone()]).collect::<Vec<_>>(), [
+		svg,
+		"Between\n\n",
+		svg,
+		"After\n\n```\nplain\n```\n",
+	]);
+	let closed = reply.replace("</svg>\n\n", "</svg>\n```\n\n");
+	assert_eq!(parse(&reply, &opts), parse(&closed, &Options::default()));
+	for tail in [
+		"\nAfter",
+		"\n\nAfter",
+		"\r\n\r\nAfter\r\n",
+		"\n[more]: /next\n\n[more]",
+		"\n\n    ~~~",
+		"\n\n< 5 ms",
+	] {
+		let src = format!("~~~SVG title=x\n<svg/>{tail}");
+		let valid = format!("~~~SVG title=x\n<svg/>\n~~~{tail}");
+		assert_eq!(parse(&src, &opts), parse(&valid, &Options::default()));
+		assert_eq!(opts.definitions(&src), definitions(&valid));
+		assert_eq!(opts.chunk_iter(&src).count(), chunks(&valid).len());
+	}
+	let valid = "```svg\n<svg/>\n\n<!--\n```txt\n-->\n  ````\n\nAfter\n";
+	let siblings = "```svg\n<svg><circle r=\"1\"/></svg>\n<svg><rect/></svg>\n```\n\nAfter\n";
+	for src in [reply.as_str(), valid, siblings] {
+		let whole = opts.chunk_iter(src).collect::<Vec<_>>();
+		for end in 0..=src.len() {
+			let prefix = opts.chunk_iter(&src[..end]).collect::<Vec<_>>();
+			let settled = prefix.len().saturating_sub(1);
+			assert_eq!(prefix[..settled], whole[..settled], "prefix {end}");
+		}
+	}
+	for src in [
+		valid,
+		siblings,
+		"```svg\n<svg/>\n\n  <svg/>\n```\n\nAfter\n",
+		"```xml\n<svg/>\n\nAfter\n",
+		"```svg\n<svg>\n<svg></svg>\n\nStill drawing\n",
+		"~~~SVG title=x\r\n<svg/>\r\n\r\n~~~\r\n\r\nAfter\r\n",
+	] {
+		assert_eq!(opts.chunk_iter(src).collect::<Vec<_>>(), chunks(src));
+		assert_eq!(parse(src, &opts), parse(src, &Options::default()));
+	}
+}
+
+#[test]
+fn a_streaming_xml_epilogue_stays_inside_the_svg_fence() {
+	let opts = Options { recover_svg: true, ..Options::default() };
+	for xml in ["\t<!-- note -->", "\t<?pi?>"] {
+		let src = format!("```svg\n<svg/>\n\n{xml}\n```");
+		for end in 0..=src.len() {
+			let prefix = &src[..end];
+			assert_eq!(opts.chunk_iter(prefix).eager().count(), usize::from(end > 0), "{prefix:?}");
+		}
+		assert_eq!(parse(&src, &opts), parse(&src, &Options::default()));
+	}
+}
+
+#[test]
 fn appending_changes_only_the_last_chunk() {
 	let full = "# Title\n\nSome *prose* here.\n\n- one\n\n- two\n  cont\n\n```py\nx = 1\n\ny = \
 	            2\n```\n\n1. a\n\n2) b\n\nDone.\n";

@@ -191,6 +191,7 @@ pub fn bind(
 		host: RwLock::new(host),
 		ready: watch::channel(false).0,
 		extra,
+		direct: direct.clone(),
 		pending: Mutex::default(),
 		active: Mutex::default(),
 		knocks: Mutex::default(),
@@ -399,6 +400,8 @@ struct Shared {
 	ready:           watch::Sender<bool>,
 	/// External addresses for [`Direct`]'s candidates.
 	extra:           Arc<RwLock<Vec<SocketAddr>>>,
+	/// Direct-path coordinator notified when external candidates change.
+	direct:          Direct,
 	/// Attempts this end awaits an answer for.
 	pending:         Mutex<HashMap<Attempt, Arc<Pending>>>,
 	/// Attempts this host works on, with the answer it sent.
@@ -602,22 +605,47 @@ impl Shared {
 
 	/// Takes a fresh discovery, keeping the router mapping.
 	fn set_host(&self, mut info: HostInfo) {
-		let mut host = self.host.write();
-		info.mapped = host.mapped;
-		*host = info;
-		*self.extra.write() = external(&host);
+		let changed = {
+			let mut host = self.host.write();
+			info.mapped = host.mapped;
+			let old_local = (host.lan, host.local_v4, host.ipv6);
+			let new_local = (info.lan, info.local_v4, info.ipv6);
+			*host = info;
+			let next_extra = external(&host);
+			let mut extra = self.extra.write();
+			let extra_changed = *extra != next_extra;
+			*extra = next_extra;
+			extra_changed || new_local != old_local
+		};
+		if changed {
+			self.direct.notify_candidates_changed();
+		}
 	}
 
 	/// Takes the router mapping now held, if any.
 	fn set_mapped(&self, mapping: Option<&Mapping>) {
-		let mapped = mapping.map(|mapping| RouterMapping {
+		self.set_router_mapping(mapping.map(|mapping| RouterMapping {
 			protocol:    mapping.protocol,
 			external:    mapping.external,
 			private_wan: RouterMapping::is_private_wan(*mapping.external.ip()),
-		});
-		let mut host = self.host.write();
-		host.mapped = mapped;
-		*self.extra.write() = external(&host);
+		}));
+	}
+
+	/// Replaces the cached router mapping and notifies [`Direct`] when
+	/// external candidates change.
+	fn set_router_mapping(&self, mapped: Option<RouterMapping>) {
+		let changed = {
+			let mut host = self.host.write();
+			host.mapped = mapped;
+			let next_extra = external(&host);
+			let mut extra = self.extra.write();
+			let extra_changed = *extra != next_extra;
+			*extra = next_extra;
+			extra_changed
+		};
+		if changed {
+			self.direct.notify_candidates_changed();
+		}
 	}
 
 	/// This end's offer now.
@@ -1738,6 +1766,7 @@ fn dedup_by_addr<T>(items: &mut Vec<T>, addr: impl Fn(&T) -> SocketAddr) {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::punch;
 
 	fn addr(text: &str) -> SocketAddr {
 		text.parse().unwrap()
@@ -1829,5 +1858,48 @@ mod tests {
 		assert_eq!(fixed_method(addr("127.0.0.1:1")), Method::Lan);
 		assert_eq!(fixed_method(addr("[2001:db8::1]:1")), Method::Ipv6);
 		assert_eq!(fixed_method(addr("192.0.2.1:1")), Method::UdpPunch);
+	}
+
+	#[tokio::test]
+	async fn set_host_and_set_mapped_notify_direct_only_when_candidates_change() {
+		let bound = punch::bind(
+			std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("udp"),
+			noq::EndpointConfig::default(),
+			None,
+			None,
+			Candidates::Interfaces,
+			PunchConfig {
+				stun_servers: Some(Vec::new()),
+				portmap: false,
+				..PunchConfig::for_client()
+			},
+		)
+		.expect("bind");
+		let mut rx = bound.direct.subscribe_candidates();
+		let _ = *rx.borrow_and_update();
+
+		let info = HostInfo {
+			local_v4: Some(Ipv4Addr::new(192, 168, 1, 10)),
+			reflexive_v4: Some(addr("203.0.113.5:5000")),
+			..HostInfo::default()
+		};
+		bound.punch.shared.set_host(info.clone());
+		assert!(rx.has_changed().expect("watch open"));
+		let _ = *rx.borrow_and_update();
+
+		// Repeating the same discovery does not fire redundant notifications.
+		bound.punch.shared.set_host(info);
+		assert!(!rx.has_changed().expect("watch open"));
+
+		let mapped = RouterMapping {
+			protocol:    Protocol::Upnp,
+			external:    SocketAddrV4::new(Ipv4Addr::new(203, 0, 113, 6), 6000),
+			private_wan: false,
+		};
+		bound.punch.shared.set_router_mapping(Some(mapped));
+		assert!(rx.has_changed().expect("watch open"));
+		let _ = *rx.borrow_and_update();
+		bound.punch.shared.set_router_mapping(Some(mapped));
+		assert!(!rx.has_changed().expect("watch open"));
 	}
 }

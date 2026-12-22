@@ -303,6 +303,15 @@ pub enum FileEvent {
 		/// JSON payload (or error message string when `!ok`).
 		payload_json: String,
 	},
+	/// Answer to a read-only query by path.
+	LspQueryResponse {
+		/// The request ticket.
+		ticket:       u64,
+		/// Whether the request succeeded.
+		ok:           bool,
+		/// JSON result or an encoded error string.
+		payload_json: String,
+	},
 	/// Diagnostics published by a language server for open document `doc`.
 	LspDiagnostics {
 		/// The document.
@@ -416,6 +425,7 @@ enum Ticket {
 	Search(HostId),
 	/// An LSP code-intelligence request on a host ([`Files::lsp_request`]).
 	Lsp(HostId),
+	LspQuery(HostId),
 	/// A project replace on a host ([`Files::replace`]).
 	Replace(HostId),
 	/// A format request on a host ([`Files::format`]).
@@ -434,6 +444,7 @@ impl Ticket {
 			| Self::Stat(host)
 			| Self::Search(host)
 			| Self::Lsp(host)
+			| Self::LspQuery(host)
 			| Self::Replace(host)
 			| Self::Format(host)
 			| Self::WorkspaceSymbols(host) => Some(*host),
@@ -887,6 +898,7 @@ impl Files {
 		self.ask(host, ticket, Request::LspRequest {
 			id: ticket,
 			handle,
+			path: None,
 			method: method.into(),
 			params_json: params_json.into(),
 		});
@@ -906,15 +918,36 @@ impl Files {
 		self.ask(host, ticket, Request::LspRequest {
 			id:          ticket,
 			handle:      0,
+			path:        None,
 			method:      method.into(),
 			params_json: params_json.into(),
 		});
 		ticket
 	}
 
+	/// Queries a host file without opening an editor for it.
+	pub fn lsp_query(
+		&mut self,
+		host: HostId,
+		path: String,
+		method: &str,
+		params_json: String,
+	) -> u64 {
+		let ticket = self.ticket();
+		self.tickets.insert(ticket, Ticket::LspQuery(host));
+		self.ask(host, ticket, Request::LspRequest {
+			id: ticket,
+			handle: 0,
+			path: Some(path),
+			method: method.to_owned(),
+			params_json,
+		});
+		ticket
+	}
+
 	/// Cancels an in-flight LSP request `ticket`.
 	pub fn lsp_cancel(&mut self, ticket: u64) {
-		if let Some(Ticket::Lsp(host)) = self.tickets.remove(&ticket)
+		if let Some(Ticket::Lsp(host) | Ticket::LspQuery(host)) = self.tickets.remove(&ticket)
 			&& let Some(link) = self.links.get(&host)
 		{
 			link.send(Request::LspCancel { id: ticket });
@@ -1023,6 +1056,14 @@ impl Files {
 	/// Ends request `ticket` with `error`.
 	fn fail(&mut self, ticket: u64, error: Error) {
 		let what = self.tickets.remove(&ticket);
+		if matches!(what, Some(Ticket::LspQuery(_))) {
+			self.events.push(FileEvent::LspQueryResponse {
+				ticket,
+				ok: false,
+				payload_json: r#""disconnected: the host is not connected""#.to_owned(),
+			});
+			return;
+		}
 		if matches!(what, Some(Ticket::Open)) {
 			self.forget(ticket);
 		}
@@ -1637,12 +1678,18 @@ impl Files {
 					self.pump(doc);
 				}
 			},
-			Reply::LspResponse { id, ok, payload_json } => {
-				if self.tickets.remove(&id).is_some() {
+			Reply::LspResponse { id, ok, payload_json } => match self.tickets.remove(&id) {
+				Some(Ticket::LspQuery(_)) => {
+					self
+						.events
+						.push(FileEvent::LspQueryResponse { ticket: id, ok, payload_json });
+				},
+				Some(Ticket::Lsp(_)) => {
 					self
 						.events
 						.push(FileEvent::LspResponse { ticket: id, ok, payload_json });
-				}
+				},
+				_ => {},
 			},
 			Reply::LspDiagnostics { handle, diagnostics } => {
 				if let Some(doc) = self.doc_of(host, handle) {

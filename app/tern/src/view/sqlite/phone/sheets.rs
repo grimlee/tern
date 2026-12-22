@@ -448,7 +448,7 @@ fn filter_form(
 	ui!(patch ui, page =>
 		<div class="ps-page">
 			<h3 class="ps-section">{tr!("sqlite.phone_sheets.column")}</h3>
-			<div class="sqp-cchips" role="radiogroup" aria-label={tr!("sqlite.phone_sheets.column")}>
+			<div class="sqp-cchips" role="radiogroup" data-preserve-focus="" aria-label={tr!("sqlite.phone_sheets.column")}>
 				for (i, column) in tab.meta.columns.iter().enumerate(), key = column.name.clone() {
 					<button class="sqp-cchip tp-press tp-btn" class:on={i + 1 == draft.col} type="button" role="radio"
 						aria-checked={if i + 1 == draft.col { "true" } else { "false" }}
@@ -456,7 +456,7 @@ fn filter_form(
 				}
 			</div>
 			<h3 class="ps-section">{tr!("sqlite.phone_sheets.condition")}</h3>
-			<Segmented props={seg} aria-label={tr!("sqlite.phone_sheets.condition")}
+			<Segmented props={seg} data-preserve-focus="" aria-label={tr!("sqlite.phone_sheets.condition")}
 				on:action={move |doc, _, act: &SegmentedAction| {
 					let SegmentedAction::Select(value) = act;
 					if let Some(&op) = FilterOp::ALL.iter().find(|op| op.code() == value.as_str()) {

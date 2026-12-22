@@ -33,80 +33,80 @@
 }
 
 @scope (.tn-nb) {
-/* ---------- toolbar */
-.nb-bar {
-	container: tn-notebook-toolbar / inline-size;
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	height: 34px;
-	min-width: 0;
-	padding: 0 6px 0 10px;
-	font-size: 12.5px;
-	letter-spacing: -0.003em;
-	overflow: hidden;
-	box-shadow: inset 0 -1px 0 var(--l1);
-	zoom: var(--tn-zoom, 1);
-}
-.nb-ic {
-	display: inline-flex;
-	flex: none;
-	color: var(--t3);
-	.ico {
-		width: 14px;
-		height: 14px;
+	/* ---------- toolbar */
+	.nb-bar {
+		container: tn-notebook-toolbar / inline-size;
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: 34px;
+		min-width: 0;
+		padding: 0 6px 0 10px;
+		font-size: 12.5px;
+		letter-spacing: -0.003em;
+		overflow: hidden;
+		box-shadow: inset 0 -1px 0 var(--l1);
+		zoom: var(--tn-zoom, 1);
 	}
-	.tn-pane.on & {
-		color: var(--t2);
+	.nb-ic {
+		display: inline-flex;
+		flex: none;
+		color: var(--t3);
+		.ico {
+			width: 14px;
+			height: 14px;
+		}
+		.tn-pane.on & {
+			color: var(--t2);
+		}
 	}
-}
-.nb-loc {
-	display: flex;
-	align-items: center;
-	flex: 0 1 auto;
-	min-width: 0;
-	height: 24px;
-	overflow: hidden;
-	white-space: nowrap;
-}
-.nb-dir {
-	flex: 0 1000 auto;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	color: var(--t4);
-	&:empty {
+	.nb-loc {
+		display: flex;
+		align-items: center;
+		flex: 0 1 auto;
+		min-width: 0;
+		height: 24px;
+		overflow: hidden;
+		white-space: nowrap;
+	}
+	.nb-dir {
+		flex: 0 1000 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		color: var(--t4);
+		&:empty {
+			display: none;
+		}
+	}
+	.nb-name {
+		flex: 0 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		color: var(--t1);
+		font-weight: 500;
+	}
+	.nb-dot {
 		display: none;
+		flex: none;
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--t2);
+		&.on {
+			display: block;
+		}
+		.tn-pane.on & {
+			background: var(--t1);
+		}
 	}
-}
-.nb-name {
-	flex: 0 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	color: var(--t1);
-	font-weight: 500;
-}
-.nb-dot {
-	display: none;
-	flex: none;
-	width: 7px;
-	height: 7px;
-	border-radius: 50%;
-	background: var(--t2);
-	&.on {
-		display: block;
+	.nb-sp {
+		flex: 1 1 0;
+		min-width: 0;
 	}
-	.tn-pane.on & {
-		background: var(--t1);
-	}
-}
-.nb-sp {
-	flex: 1 1 0;
-	min-width: 0;
-}
-/* the bar's tools abut: each is 28px on the row's 26px pitch (a pixel over the 2px gap on either
+	/* the bar's tools abut: each is 28px on the row's 26px pitch (a pixel over the 2px gap on either
    side), so the pointer never falls between two and one hover plate glides along a group instead of
    flashing off and on. A tool's plate (::before) leaves through the edge facing the newly hovered
    tool while that one's enters from the edge facing the old, on one snappy spring, so across
@@ -114,1419 +114,1421 @@
    pointer outside the bar a plate rests in place, faded; inside it waits clipped against the edge
    nearer the pointer: the left by default, the right for the tools before the hovered one (the
    :has(~ :hover) rule) */
-.nb-acts {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 2px;
-}
-.nb-hb {
-	position: relative;
-	z-index: 0;
-	width: 28px;
-	height: 26px;
-	margin: 0 -1px;
-	border-radius: 7px;
-	color: var(--t3);
-	.ico {
-		width: 15px;
-		height: 15px;
+	.nb-acts {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 2px;
 	}
-	&::before {
-		content: '';
-		position: absolute;
-		inset: 0;
-		z-index: -1;
-		border-radius: inherit;
-		background: var(--fill-2);
+	.nb-hb {
+		position: relative;
+		z-index: 0;
+		width: 28px;
+		height: 26px;
+		margin: 0 -1px;
+		border-radius: 7px;
+		color: var(--t3);
+		.ico {
+			width: 15px;
+			height: 15px;
+		}
+		&::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			z-index: -1;
+			border-radius: inherit;
+			background: var(--fill-2);
+			transform: translateX(0);
+			clip-path: inset(0);
+			opacity: 0;
+			pointer-events: none;
+			transition:
+				opacity 0.15s var(--ease),
+				transform 0s 0.15s,
+				clip-path 0s 0.15s;
+		}
+		&:hover {
+			color: var(--t1);
+		}
+		&:hover:not(.on) {
+			background: none;
+		}
+		&:active::before {
+			background: var(--fill-3);
+		}
+		&.nb-run {
+			color: var(--t2);
+		}
+	}
+	.nb-acts:hover > .nb-hb::before {
+		transform: translateX(-100%);
+		clip-path: inset(0 0 0 100%);
+		transition:
+			transform 0.25s spring(0.25s, 0.15),
+			clip-path 0.25s spring(0.25s, 0.15),
+			opacity 0s linear 0.25s;
+	}
+	.nb-acts > .nb-hb:has(~ :hover)::before {
+		transform: translateX(100%);
+		clip-path: inset(0 100% 0 0);
+	}
+	.nb-acts > .nb-hb:hover::before {
 		transform: translateX(0);
 		clip-path: inset(0);
-		opacity: 0;
-		pointer-events: none;
+		opacity: 1;
 		transition:
-			opacity 0.15s var(--ease),
-			transform 0s 0.15s,
-			clip-path 0s 0.15s;
+			transform 0.25s spring(0.25s, 0.15),
+			clip-path 0.25s spring(0.25s, 0.15),
+			opacity 0s;
 	}
-	&:hover {
-		color: var(--t1);
+	.nb-tg.on {
+		color: var(--accent-ink);
+		background: var(--accent-tint);
 	}
-	&:hover:not(.on) {
-		background: none;
+	.nb-acts .dis {
+		opacity: 0.38;
+		pointer-events: none;
 	}
-	&:active::before {
-		background: var(--fill-3);
+	/* groups part at one hairline, with the row's own gap beside it and no more air */
+	/* groups (insert/clipboard · move · run · kernel · views) part by air, not rules: 12px between them */
+	.nb-div {
+		flex: none;
+		/* 10px plus the bar's 1px gap each side */
+		width: 10px;
 	}
-	&.nb-run {
-		color: var(--t2);
+	.nb-kind {
+		flex: none;
+		display: flex;
+		margin-left: 4px;
+		.sel-btn {
+			min-width: 98px;
+			height: 24px;
+			font-size: 12px;
+		}
 	}
-}
-.nb-acts:hover > .nb-hb::before {
-	transform: translateX(-100%);
-	clip-path: inset(0 0 0 100%);
-	transition:
-		transform 0.25s spring(0.25s, 0.15),
-		clip-path 0.25s spring(0.25s, 0.15),
-		opacity 0s linear 0.25s;
-}
-.nb-acts > .nb-hb:has(~ :hover)::before {
-	transform: translateX(100%);
-	clip-path: inset(0 100% 0 0);
-}
-.nb-acts > .nb-hb:hover::before {
-	transform: translateX(0);
-	clip-path: inset(0);
-	opacity: 1;
-	transition:
-		transform 0.25s spring(0.25s, 0.15),
-		clip-path 0.25s spring(0.25s, 0.15),
-		opacity 0s;
-}
-.nb-tg.on {
-	color: var(--accent-ink);
-	background: var(--accent-tint);
-}
-.nb-acts .dis {
-	opacity: 0.38;
-	pointer-events: none;
-}
-/* groups part at one hairline, with the row's own gap beside it and no more air */
-/* groups (insert/clipboard · move · run · kernel · views) part by air, not rules: 12px between them */
-.nb-div {
-	flex: none;
-	/* 10px plus the bar's 1px gap each side */
-	width: 10px;
-}
-.nb-kind {
-	flex: none;
-	display: flex;
-	margin-left: 4px;
-	.sel-btn {
-		min-width: 98px;
+	@container tn-notebook-toolbar (width < 624px) {
+		.nb-bar {
+			.nb-dir,
+			.nb-x {
+				display: none;
+			}
+			.nb-chip-l {
+				max-width: 96px;
+			}
+		}
+	}
+
+	/* the kernel: a bare button, the language's glyph, the interpreter's name and its status dot; a click opens
+   the picker */
+	.nb-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		flex: none;
 		height: 24px;
-		font-size: 12px;
+		max-width: 240px;
+		padding: 0 8px 0 6px;
+		margin: 0 2px;
+		border-radius: var(--ctl-r);
+		font: 400 12px/1 var(--sans);
+		color: var(--t2);
+		transition:
+			background 0.15s var(--ease),
+			color 0.15s var(--ease);
+		> .ico {
+			flex: none;
+			width: 14px;
+			height: 14px;
+		}
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+			transition:
+				background 0s,
+				color 0s;
+		}
+		&:active {
+			background: var(--fill-3);
+		}
+		&:focus-visible {
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
 	}
-}
-@container tn-notebook-toolbar (width < 624px) {
-	.nb-bar {
-		.nb-dir,
-		.nb-x {
+	.nb-chip-l {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-variant-numeric: tabular-nums;
+	}
+	.nb-chip-dot {
+		flex: none;
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: var(--t4);
+		/* busy shows once a run has lasted 200ms (a quick cell never flashes it) and, once shown, stays
+	   300ms past the run's end: the delays here and under .busy */
+		transition:
+			background 0s 0.3s,
+			box-shadow 0s 0.3s;
+		.nb-chip.off & {
+			background: transparent;
+			box-shadow: inset 0 0 0 1.5px var(--t4);
+		}
+		.nb-chip.starting & {
+			background: var(--warn-mark, var(--warn));
+			animation: nbPulse 1.2s var(--ease) infinite;
+		}
+		.nb-chip.idle & {
+			background: var(--ok);
+		}
+		.nb-chip.busy & {
+			background: var(--live);
+			animation: nbPulse 1.2s var(--ease) 0.2s infinite;
+			transition: background 0s 0.2s;
+		}
+	}
+	.nb-chip.dead {
+		color: var(--bad-ink);
+		.nb-chip-dot {
+			background: var(--bad);
+		}
+	}
+	@keyframes nbPulse {
+		50% {
+			opacity: 0.35;
+		}
+	}
+
+	/* ---------- body */
+	:scope {
+		position: relative;
+		background: var(--bg-3);
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		font-size: 13px;
+		color: var(--t2);
+		outline: none;
+	}
+	.nb-main {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+	}
+
+	/* why cells can't run here (a host's older Tern, an iPhone's own folder):
+   a bar under the toolbar */
+	.nb-note {
+		flex: none;
+		display: flex;
+		align-items: flex-start;
+		gap: 8px;
+		padding: 7px 12px;
+		font-size: 12.5px;
+		color: var(--t2);
+		background: var(--warn-tint);
+		box-shadow: inset 0 -1px 0 var(--l1);
+		zoom: var(--tn-zoom, 1);
+		&[hidden] {
 			display: none;
 		}
-		.nb-chip-l {
-			max-width: 96px;
+		.nb-note-ic {
+			display: inline-flex;
+			flex: none;
+			padding-top: 1px;
+			color: var(--warn-ink);
 		}
-	}
-}
-
-/* the kernel: a bare button, the language's glyph, the interpreter's name and its status dot; a click opens
-   the picker */
-.nb-chip {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	flex: none;
-	height: 24px;
-	max-width: 240px;
-	padding: 0 8px 0 6px;
-	margin: 0 2px;
-	border-radius: var(--ctl-r);
-	font: 400 12px/1 var(--sans);
-	color: var(--t2);
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease);
-	> .ico {
-		flex: none;
-		width: 14px;
-		height: 14px;
-	}
-	&:hover {
-		color: var(--t1);
-		background: var(--fill-2);
-		transition:
-			background 0s,
-			color 0s;
-	}
-	&:active {
-		background: var(--fill-3);
-	}
-	&:focus-visible {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-}
-.nb-chip-l {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-variant-numeric: tabular-nums;
-}
-.nb-chip-dot {
-	flex: none;
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background: var(--t4);
-	/* busy shows once a run has lasted 200ms (a quick cell never flashes it) and, once shown, stays
-	   300ms past the run's end: the delays here and under .busy */
-	transition:
-		background 0s 0.3s,
-		box-shadow 0s 0.3s;
-	.nb-chip.off & {
-		background: transparent;
-		box-shadow: inset 0 0 0 1.5px var(--t4);
-	}
-	.nb-chip.starting & {
-		background: var(--warn-mark, var(--warn));
-		animation: nbPulse 1.2s var(--ease) infinite;
-	}
-	.nb-chip.idle & {
-		background: var(--ok);
-	}
-	.nb-chip.busy & {
-		background: var(--live);
-		animation: nbPulse 1.2s var(--ease) 0.2s infinite;
-		transition: background 0s 0.2s;
-	}
-}
-.nb-chip.dead {
-	color: var(--bad-ink);
-	.nb-chip-dot {
-		background: var(--bad);
-	}
-}
-@keyframes nbPulse {
-	50% {
-		opacity: 0.35;
-	}
-}
-
-/* ---------- body */
-:scope {
-	position: relative;
-	background: var(--bg-3);
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-	font-size: 13px;
-	color: var(--t2);
-	outline: none;
-}
-.nb-main {
-	flex: 1;
-	min-height: 0;
-	display: flex;
-}
-
-/* why cells can't run here (a host's older Tern, an iPhone's own folder):
-   a bar under the toolbar */
-.nb-note {
-	flex: none;
-	display: flex;
-	align-items: flex-start;
-	gap: 8px;
-	padding: 7px 12px;
-	font-size: 12.5px;
-	color: var(--t2);
-	background: var(--warn-tint);
-	box-shadow: inset 0 -1px 0 var(--l1);
-	zoom: var(--tn-zoom, 1);
-	&[hidden] {
-		display: none;
-	}
-	.nb-note-ic {
-		display: inline-flex;
-		flex: none;
-		padding-top: 1px;
-		color: var(--warn-ink);
-	}
-	.nb-note-text {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 2px 6px;
-		min-width: 0;
-	}
-	.nb-note-t {
-		font-weight: 600;
-		color: var(--t1);
-	}
-	.nb-note-d {
-		color: var(--t3);
-	}
-}
-.nb-scroll {
-	position: relative;
-	flex: 1;
-	min-width: 0;
-	overflow-x: hidden;
-	overflow-y: auto;
-	padding: 12px 0 56px;
-	outline: none;
-	&:focus,
-	&:focus-visible {
-		outline: none;
-		box-shadow: none;
-	}
-}
-.nb-cells {
-	position: relative;
-	max-width: calc(1180px * var(--nb-zoom, 1));
-	margin: 0 auto;
-	padding: 0 calc(18px * var(--nb-zoom, 1)) 0 calc(6px * var(--nb-zoom, 1));
-}
-
-/* ---------- a cell */
-.nb-cell {
-	position: relative;
-	padding: 3px 0;
-	border-radius: 8px;
-	/* the selection moves with the keys: its neutral plate is there on the key, no fade */
-	+ .nb-cell {
-		margin-top: 2px;
-	}
-	&.sel {
-		background: var(--fill-3);
-	}
-	&.active {
-		background: var(--row-cur);
-	}
-	.nb-scroll:not(:focus-within) & {
-		&.active::before {
-			background: var(--fill-4);
+		.nb-note-text {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 2px 6px;
+			min-width: 0;
 		}
-	}
-	&.folded {
-		display: none;
-	}
-	&.lifted {
-		z-index: 6;
-		background: var(--bg-3);
-		box-shadow: var(--pop-shadow);
-		cursor: grabbing;
-	}
-}
-.nb-drop {
-	position: absolute;
-	left: calc(var(--nb-prompt) * var(--nb-zoom, 1) + 6px * var(--nb-zoom, 1));
-	right: calc(18px * var(--nb-zoom, 1));
-	height: 2px;
-	border-radius: 1px;
-	background: var(--accent);
-	pointer-events: none;
-	z-index: 7;
-}
-
-/* input row: the prompt column, then the source */
-.nb-in {
-	position: relative;
-	display: grid;
-	grid-template-columns: calc(var(--nb-prompt) * var(--nb-zoom, 1)) minmax(0, 1fr);
-	align-items: start;
-	min-width: 0;
-}
-.nb-gut {
-	position: relative;
-	display: flex;
-	align-items: flex-start;
-	justify-content: flex-end;
-	gap: 2px;
-	min-width: 0;
-	padding: 7px 10px 0 0;
-	cursor: grab;
-	user-select: none;
-	zoom: var(--nb-zoom, 1);
-}
-.nb-prompt {
-	font-family: var(--sans);
-	font-size: 12px;
-	line-height: 17px;
-	font-variant-numeric: tabular-nums;
-	color: var(--t3);
-	white-space: nowrap;
-	/* running shows in place: the prompt turns --live once the run has lasted 200ms and, once
-	   turned, holds 300ms past its end, so a quick cell never flashes */
-	transition: color 0s 0.3s;
-	&.live {
-		color: var(--live-ink);
-		transition: color 0s 0.2s;
-		.nb-cell.queued & {
+		.nb-note-t {
+			font-weight: 600;
+			color: var(--t1);
+		}
+		.nb-note-d {
 			color: var(--t3);
 		}
 	}
-}
-.nb-caret {
-	display: none;
-	align-items: center;
-	justify-content: center;
-	width: 18px;
-	height: 18px;
-	/* beside its heading, at the gutter's inner edge */
-	margin: 0 -4px 0 auto;
-	border-radius: 5px;
-	color: var(--t3);
-	transition:
-		transform 0.18s var(--out),
-		background 0.15s var(--ease),
-		color 0.15s var(--ease);
-	.ico {
-		width: 12px;
-		height: 12px;
+	.nb-scroll {
+		position: relative;
+		flex: 1;
+		min-width: 0;
+		overflow-x: hidden;
+		overflow-y: auto;
+		padding: 12px 0 56px;
+		outline: none;
+		&:focus,
+		&:focus-visible {
+			outline: none;
+			box-shadow: none;
+		}
 	}
-	&:hover {
-		color: var(--t1);
-		background: var(--fill-2);
+	.nb-cells {
+		position: relative;
+		max-width: calc(1180px * var(--nb-zoom, 1));
+		margin: 0 auto;
+		padding: 0 calc(18px * var(--nb-zoom, 1)) 0 calc(6px * var(--nb-zoom, 1));
+	}
+
+	/* ---------- a cell */
+	.nb-cell {
+		position: relative;
+		padding: 3px 0;
+		border-radius: 8px;
+		/* the selection moves with the keys: its neutral plate is there on the key, no fade */
+		+ .nb-cell {
+			margin-top: 2px;
+		}
+		&.sel {
+			background: var(--fill-3);
+		}
+		&.active {
+			background: var(--row-cur);
+		}
+		.nb-scroll:not(:focus-within) & {
+			&.active::before {
+				background: var(--fill-4);
+			}
+		}
+		&.folded {
+			display: none;
+		}
+		&.lifted {
+			z-index: 6;
+			background: var(--bg-3);
+			box-shadow: var(--pop-shadow);
+			cursor: grabbing;
+		}
+	}
+	.nb-drop {
+		position: absolute;
+		left: calc(var(--nb-prompt) * var(--nb-zoom, 1) + 6px * var(--nb-zoom, 1));
+		right: calc(18px * var(--nb-zoom, 1));
+		height: 2px;
+		border-radius: 1px;
+		background: var(--accent);
+		pointer-events: none;
+		z-index: 7;
+	}
+
+	/* input row: the prompt column, then the source */
+	.nb-in {
+		position: relative;
+		display: grid;
+		grid-template-columns: calc(var(--nb-prompt) * var(--nb-zoom, 1)) minmax(0, 1fr);
+		align-items: start;
+		min-width: 0;
+	}
+	.nb-gut {
+		position: relative;
+		display: flex;
+		align-items: flex-start;
+		justify-content: flex-end;
+		gap: 2px;
+		min-width: 0;
+		padding: 7px 10px 0 0;
+		cursor: grab;
+		user-select: none;
+		zoom: var(--nb-zoom, 1);
+	}
+	.nb-prompt {
+		font-family: var(--sans);
+		font-size: 12px;
+		line-height: 17px;
+		font-variant-numeric: tabular-nums;
+		color: var(--t3);
+		white-space: nowrap;
+		/* running shows in place: the prompt turns --live once the run has lasted 200ms and, once
+	   turned, holds 300ms past its end, so a quick cell never flashes */
+		transition: color 0s 0.3s;
+		&.live {
+			color: var(--live-ink);
+			transition: color 0s 0.2s;
+			.nb-cell.queued & {
+				color: var(--t3);
+			}
+		}
+	}
+	.nb-caret {
+		display: none;
+		align-items: center;
+		justify-content: center;
+		width: 18px;
+		height: 18px;
+		/* beside its heading, at the gutter's inner edge */
+		margin: 0 -4px 0 auto;
+		border-radius: 5px;
+		color: var(--t3);
 		transition:
 			transform 0.18s var(--out),
-			background 0s,
-			color 0s;
-	}
-	.nb-cell.heading & {
-		display: inline-flex;
-	}
-}
-.nb-cell {
-	&.kmd.heading .nb-gut {
-		padding-top: 10px;
-	}
-	&.h-collapsed {
-		.nb-caret {
-			transform: rotate(-90deg);
-			color: var(--accent-ink);
+			background 0.15s var(--ease),
+			color 0.15s var(--ease);
+		.ico {
+			width: 12px;
+			height: 12px;
 		}
-		.nb-src {
-			box-shadow: inset 0 -1px 0 var(--l2);
-			border-radius: 0;
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+			transition:
+				transform 0.18s var(--out),
+				background 0s,
+				color 0s;
+		}
+		.nb-cell.heading & {
+			display: inline-flex;
 		}
 	}
-}
+	.nb-cell {
+		&.kmd.heading .nb-gut {
+			padding-top: 10px;
+		}
+		&.h-collapsed {
+			.nb-caret {
+				transform: rotate(-90deg);
+				color: var(--accent-ink);
+			}
+			.nb-src {
+				box-shadow: inset 0 -1px 0 var(--l2);
+				border-radius: 0;
+			}
+		}
+	}
 
-/* collapsers: a thin bar at the cell's leading edge, shown on hover */
-.nb-bar-in,
-.nb-bar-out {
-	position: absolute;
-	left: 6px;
-	top: 3px;
-	bottom: 3px;
-	width: 8px;
-	z-index: 2;
-}
-.nb-bar-in::after,
-.nb-bar-out::after {
-	content: '';
-	position: absolute;
-	left: 3px;
-	top: 0;
-	bottom: 0;
-	width: 2px;
-	border-radius: 2px;
-	background: transparent;
-	transition: background 0.15s var(--ease);
-}
-.nb-cell:hover .nb-bar-in::after,
-.nb-cell:hover .nb-bar-out::after {
-	background: var(--fill-3);
-}
-.nb-bar-in:hover::after,
-.nb-bar-out:hover::after {
-	background: var(--fill-4);
-}
-
-.nb-src {
-	position: relative;
-	min-width: 0;
-	border-radius: 7px;
-	transition:
-		box-shadow 0.15s var(--ease),
-		background 0.15s var(--ease);
-	.nb-cell.kcode & {
-		padding: calc(6px * var(--nb-zoom, 1)) calc(var(--nb-code-x) * var(--nb-zoom, 1));
-		background: var(--bg-4);
-		box-shadow: inset 0 0 0 1px var(--l1);
+	/* collapsers: a thin bar at the cell's leading edge, shown on hover */
+	.nb-bar-in,
+	.nb-bar-out {
+		position: absolute;
+		left: 6px;
+		top: 3px;
+		bottom: 3px;
+		width: 8px;
+		z-index: 2;
 	}
-	.nb-cell.edit & {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-	.nb-cell.kmd &,
-	.nb-cell.kraw & {
-		padding: calc(2px * var(--nb-zoom, 1)) calc(var(--nb-code-x) * var(--nb-zoom, 1));
-	}
-	.nb-cell.open & {
-		padding: calc(6px * var(--nb-zoom, 1)) calc(var(--nb-code-x) * var(--nb-zoom, 1));
-		background: var(--bg-4);
-		box-shadow: inset 0 0 0 1px var(--l1);
-	}
-	.ed-code {
-		--ed-fs: var(--nb-fs);
-	}
-}
-.nb-ellipsis {
-	display: none;
-	align-items: center;
-	gap: 6px;
-	height: 24px;
-	padding: 0 8px;
-	border-radius: 6px;
-	font: 12px var(--sans);
-	color: var(--t3);
-	zoom: var(--nb-zoom, 1);
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease);
-	.ico {
-		width: 13px;
-		height: 13px;
-		color: var(--t4);
-	}
-	&:hover {
-		color: var(--t1);
-		background: var(--fill-2);
-		transition:
-			background 0s,
-			color 0s;
-	}
-	&:active {
-		background: var(--fill-3);
-	}
-}
-.nb-cell.in-hid .nb-src {
-	padding: 3px 4px;
-	background: none;
-	box-shadow: none;
-	> .nb-ellipsis {
-		display: inline-flex;
-	}
-	> :not(.nb-ellipsis) {
-		display: none;
-	}
-}
-
-/* rendered markdown sits on the paper, at the notebook's size */
-.nb-src .md {
-	font-size: calc(var(--nb-fs) + 1px);
-	line-height: 1.6;
-	color: var(--t2);
-	user-select: text;
-	-webkit-user-select: text;
-	> :first-child {
-		margin-top: 4px;
-	}
-	> :last-child {
-		margin-bottom: 4px;
-	}
-	h1 {
-		font-size: calc(var(--nb-fs) * 1.9);
-		line-height: 1.2;
-		font-weight: 600;
-		letter-spacing: -0.024em;
-		margin: 14px 0 8px;
-		color: var(--t1);
-	}
-	h2 {
-		font-size: calc(var(--nb-fs) * 1.45);
-		line-height: 1.3;
-		font-weight: 600;
-		letter-spacing: -0.016em;
-		margin: 14px 0 6px;
-		color: var(--t1);
-	}
-	h3 {
-		font-size: calc(var(--nb-fs) * 1.2);
-		line-height: 1.35;
-		font-weight: 600;
-		letter-spacing: -0.01em;
-		margin: 12px 0 4px;
-		color: var(--t1);
-	}
-	p {
-		margin: 0 0 8px;
-	}
-	&.nb-placeholder {
-		padding: 4px 0;
-		font-style: italic;
-		color: var(--t4);
-	}
-}
-pre.nb-raw {
-	margin: 0;
-	padding: 4px 0;
-	font: 12.5px/1.5 var(--mono);
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-	color: var(--t2);
-	user-select: text;
-	-webkit-user-select: text;
-	zoom: var(--nb-zoom, 1);
-}
-.nb-cell {
-	&.kraw .nb-src {
-		box-shadow: inset 0 0 0 1px var(--l2);
-	}
-	&.edit.open .nb-src,
-	&.kraw.edit .nb-src {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-}
-
-/* meta line: the last run's duration, then the tags */
-.nb-meta {
-	display: none;
-	align-items: center;
-	gap: 6px;
-	min-height: 20px;
-	margin: 3px 0 0 var(--nb-prompt);
-	padding: 0 var(--nb-code-x);
-	zoom: var(--nb-zoom, 1);
-	&.on {
-		display: flex;
-	}
-}
-/* a run time alone sits in the gutter under the prompt, not on a row of its own */
-.nb-meta.on:not(:has(.nb-tag)) {
-	position: absolute;
-	top: 26px;
-	left: 0;
-	width: var(--nb-prompt);
-	min-height: 0;
-	margin: 0;
-	padding: 0 10px 0 0;
-	justify-content: flex-end;
-	pointer-events: none;
-}
-.nb-took {
-	font: 11px/1 var(--sans);
-	font-variant-numeric: tabular-nums;
-	color: var(--t4);
-}
-.nb-tag.kit-chip {
-	display: inline-flex;
-	align-items: center;
-	height: 18px;
-	padding: 0 7px;
-	border-radius: 999px;
-	font: 500 11px/1 var(--sans);
-	color: var(--accent-ink);
-	background: var(--accent-tint);
-	box-shadow: inset 0 0 0 1px var(--accent-border);
-}
-
-/* outputs: the output area spans the cell under its input */
-.nb-outs {
-	display: none;
-	position: relative;
-	margin-top: 2px;
-	&.on {
-		display: block;
-	}
-	> .nb-ellipsis {
-		margin-left: var(--nb-prompt);
-	}
-}
-.nb-cell.out-hid .nb-outs {
-	> .nb-ellipsis {
-		display: inline-flex;
-	}
-	> .nbo {
-		display: none;
-	}
-}
-
-/* stdin: the kernel asks (input(), getpass()) */
-.nb-stdin {
-	display: none;
-	align-items: center;
-	gap: 8px;
-	margin: 4px 0 2px var(--nb-prompt);
-	padding: 0 var(--nb-code-x);
-	zoom: var(--nb-zoom, 1);
-	&.on {
-		display: flex;
-		animation: nbIn 0.25s var(--out);
-	}
-}
-.nb-stdin-p {
-	flex: none;
-	max-width: 50%;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: pre;
-	font: 12.5px/1 var(--mono);
-	color: var(--t2);
-}
-.nb-stdin-f {
-	flex: 1;
-	min-width: 120px;
-	height: 26px;
-	padding: 0 9px;
-	border: 0;
-	border-radius: 7px;
-	font: 12.5px var(--mono);
-	color: var(--t1);
-	background: var(--bg-4);
-	box-shadow: inset 0 0 0 1px var(--l2);
-	outline: none;
-	transition: box-shadow 0.15s var(--ease);
-	/* a field: the accent hairline, no glow */
-	&:focus {
-		box-shadow: inset 0 0 0 1px var(--accent-ring);
-		transition: box-shadow 0s;
-	}
-}
-@keyframes nbIn {
-	from {
-		opacity: 0;
-		transform: translateY(4px);
-	}
-}
-
-/* the end: + Code  + Markdown */
-.nb-end {
-	display: flex;
-	gap: 6px;
-	max-width: 1180px;
-	margin: 10px auto 0;
-	padding: 0 18px 0 calc(var(--nb-prompt) + 6px);
-	zoom: var(--nb-zoom, 1);
-}
-.nb-add {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	height: 26px;
-	padding: 0 10px 0 8px;
-	border-radius: 7px;
-	font: 500 12px/1 var(--sans);
-	color: var(--t3);
-	box-shadow: inset 0 0 0 1px var(--l1);
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease),
-		transform 0.3s var(--out);
-	.ico {
-		width: 13px;
-		height: 13px;
-	}
-	&:hover {
-		color: var(--t1);
-		background: var(--fill-2);
-		transition:
-			background 0s,
-			color 0s,
-			transform 0.3s var(--out);
-	}
-	&:active {
-		transform: scale(0.97);
-		transition: transform 0.1s var(--out);
-	}
-}
-
-/* the empty notebook */
-.nb-empty {
-	display: none;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 6px;
-	min-height: 60%;
-	padding: 48px 24px;
-	text-align: center;
-	zoom: var(--tn-zoom, 1);
-	.tn-nb.empty & {
-		display: flex;
-	}
-}
-.tn-nb.empty .nb-end {
-	display: none;
-}
-.nb-empty::part(title) {
-	font: 550 15px/1.3 var(--sans);
-	letter-spacing: -0.014em;
-	color: var(--t1);
-}
-.nb-empty::part(body) {
-	max-width: 360px;
-	font-size: 12.5px;
-	line-height: 1.45;
-	color: var(--t3);
-}
-.nb-empty::part(actions) {
-	display: flex;
-	gap: 8px;
-	margin-top: 10px;
-}
-.nb-empty::part(icon),
-.nb-card::part(icon) {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	flex: none;
-	width: 44px;
-	height: 44px;
-	margin-bottom: 6px;
-	border-radius: 50%;
-	color: var(--accent-ink);
-	background: var(--accent-tint);
-	box-shadow: 0 0 0 6px var(--accent-border);
-}
-.nb-card.error::part(icon) {
-	color: var(--bad);
-	background: var(--bad-tint);
-	box-shadow: 0 0 0 6px var(--bad-border);
-}
-.nb-ring .ico {
-	width: 20px;
-	height: 20px;
-}
-
-/* ---------- the right sheet */
-.nb-sheet {
-	display: none;
-	position: relative;
-	flex: none;
-	width: var(--nb-sheet-w, 300px);
-	max-width: 60%;
-	min-height: 0;
-	flex-direction: column;
-	background: var(--fill-1);
-	box-shadow: inset 1px 0 0 var(--l1);
-	.tn-nb.sheeted & {
-		display: flex;
-	}
-}
-.nb-grip {
-	position: absolute;
-	left: -3px;
-	top: 0;
-	bottom: 0;
-	width: 7px;
-	z-index: 3;
-	cursor: col-resize;
-	&::after {
+	.nb-bar-in::after,
+	.nb-bar-out::after {
 		content: '';
 		position: absolute;
 		left: 3px;
 		top: 0;
 		bottom: 0;
-		width: 1px;
+		width: 2px;
+		border-radius: 2px;
 		background: transparent;
 		transition: background 0.15s var(--ease);
 	}
-	&:hover::after,
-	&.dragging::after {
-		background: var(--accent);
-	}
-}
-/* the sheet's content follows the font size; the aside keeps the dragged width (--nb-sheet-w) in window px */
-.nb-sheet-head,
-.nb-sheet-body {
-	zoom: var(--tn-zoom, 1);
-}
-.nb-sheet-head {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	height: 36px;
-	padding: 0 4px 0 8px;
-	box-shadow: inset 0 -1px 0 var(--l1);
-}
-.nb-sheet-modes {
-	display: flex;
-	flex: 1 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	.seg {
-		&.mode-seg {
-			height: 24px;
-			margin: 0;
-			padding: 2px;
-			border-radius: 7px;
-		}
-		&::part(segment) {
-			height: 20px;
-			padding: 0 6px;
-			border-radius: 5px;
-			font-size: 11.5px;
-			white-space: nowrap;
-		}
-	}
-}
-.nb-sheet-body {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-	overflow: auto;
-}
-
-/* ---------- notebook placement and slots for the shared find bar */
-.nb-main {
-	position: relative;
-}
-.ed-find.nb-find {
-	z-index: 9;
-	top: 8px;
-	right: 22px;
-	min-width: 380px;
-	max-width: calc(100% - 44px);
-	zoom: var(--tn-zoom, 1);
-	.tn-nb.sheeted & {
-		right: calc(var(--nb-sheet-w, 300px) / var(--tn-zoom, 1) + 22px);
-	}
-	.ed-rep {
-		padding-left: 26px;
-	}
-	.nb-find-more .ico {
-		width: 13px;
-		height: 13px;
-		transition: transform 0.18s var(--out);
-	}
-	&.rep .nb-find-more .ico {
-		transform: rotate(90deg);
-	}
-}
-.nb-find-err {
-	display: none;
-	padding: 2px 8px 3px 32px;
-	font: 11.5px/1.4 var(--sans);
-	color: var(--bad-ink);
-	overflow-wrap: anywhere;
-	.nb-find.erred & {
-		display: block;
-	}
-}
-/* the current match in a cell's outputs */
-.nb-cell.nb-found .nb-outs .nbo {
-	box-shadow:
-		0 0 0 1px var(--accent-ring),
-		0 0 0 4px var(--accent-border);
-	border-radius: 7px;
-}
-
-/* ---------- sheet panes (Contents, Properties, Variables; Help is its own) */
-.nb-pane {
-	display: none;
-	flex-direction: column;
-	min-height: 0;
-	flex: 1;
-	&.on {
-		display: flex;
-		animation: nbPane 0.22s var(--out);
-	}
-}
-@keyframes nbPane {
-	from {
-		opacity: 0;
-		transform: translateX(6px);
-	}
-}
-.nb-pane-head {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	height: 32px;
-	padding: 0 6px 0 12px;
-}
-.nb-pane-n {
-	font-size: 12px;
-	color: var(--t3);
-	font-variant-numeric: tabular-nums;
-}
-.nb-pane-empty {
-	display: none;
-	flex-direction: column;
-	align-items: center;
-	gap: 4px;
-	padding: 36px 20px;
-	text-align: center;
-	.nb-pane.none & {
-		display: flex;
-	}
-}
-.nb-help .nb-pane-empty > div,
-.nb-help .nb-pane-empty > div > div {
-	display: contents;
-}
-.nb-pane-empty::part(icon) {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 36px;
-	height: 36px;
-	margin-bottom: 6px;
-	border-radius: 50%;
-	color: var(--t3);
-	background: var(--fill-2);
-}
-.nb-pane-ring .ico {
-	width: 16px;
-	height: 16px;
-}
-.nb-pane-empty::part(title) {
-	font: 550 13px/1.3 var(--sans);
-	color: var(--t1);
-}
-.nb-pane-empty::part(body) {
-	max-width: 220px;
-	font-size: 12px;
-	line-height: 1.45;
-	color: var(--t3);
-	&:empty {
-		display: none;
-	}
-}
-
-/* Contents: nested headings, the active section tinted, running sections
-   with a live dot */
-.nb-toc-list {
-	display: flex;
-	flex-direction: column;
-	gap: 1px;
-	padding: 2px 6px 12px;
-}
-.nb-toc-row {
-	position: relative;
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	min-height: 26px;
-	padding: 0 8px 0 calc(var(--d, 0) * 14px + 2px);
-	border-radius: 6px;
-	font-size: 12.5px;
-	line-height: 1.3;
-	color: var(--t2);
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease);
-	&:hover,
-	&:focus-visible {
-		background: var(--fill-2);
-		color: var(--t1);
-		transition: none;
-	}
-	&[data-level='1'] {
-		font-weight: 550;
-		color: var(--t1);
-	}
-	&[data-level='2'] {
-		font-weight: 500;
-	}
-	&.cur {
-		color: var(--t1);
-		background: var(--row-cur);
-		transition: none;
-	}
-}
-.nb-toc-caret {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	flex: none;
-	width: 16px;
-	height: 16px;
-	border-radius: 4px;
-	color: var(--t4);
-	visibility: hidden;
-	transition: transform 0.18s var(--out);
-	.ico {
-		width: 11px;
-		height: 11px;
-	}
-	.nb-toc-row.caret & {
-		visibility: visible;
-	}
-	&:hover {
-		color: var(--t1);
+	.nb-cell:hover .nb-bar-in::after,
+	.nb-cell:hover .nb-bar-out::after {
 		background: var(--fill-3);
 	}
-	.nb-toc-row.collapsed & {
-		transform: rotate(-90deg);
-		color: var(--accent-ink);
+	.nb-bar-in:hover::after,
+	.nb-bar-out:hover::after {
+		background: var(--fill-4);
 	}
-}
-.nb-toc-num {
-	flex: none;
-	font: 11.5px/1 var(--sans);
-	color: var(--t4);
-	font-variant-numeric: tabular-nums;
-	&:empty {
-		display: none;
-	}
-}
-.nb-toc-t {
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.nb-toc-live {
-	display: none;
-	flex: none;
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background: var(--live);
-	box-shadow: 0 0 0 3px var(--live-border);
-	animation: nbPulse 1.2s var(--ease) infinite;
-	.nb-toc-row.live & {
-		display: block;
-	}
-}
 
-/* Properties: paper form rows */
-.nb-props {
-	overflow: visible;
-}
-.nb-pp-sec {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	padding: 12px 12px 14px;
-	+ .nb-pp-sec {
-		box-shadow: inset 0 1px 0 var(--l1);
-	}
-}
-.nb-pp-h {
-	font: 550 12.5px/1.2 var(--sans);
-	color: var(--t1);
-	letter-spacing: -0.006em;
-}
-.nb-pp-row {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-height: 24px;
-	&.top {
-		align-items: flex-start;
-		.nb-pp-l {
-			padding-top: 4px;
+	.nb-src {
+		position: relative;
+		min-width: 0;
+		border-radius: 7px;
+		transition:
+			box-shadow 0.15s var(--ease),
+			background 0.15s var(--ease);
+		.nb-cell.kcode & {
+			padding: calc(6px * var(--nb-zoom, 1)) calc(var(--nb-code-x) * var(--nb-zoom, 1));
+			background: var(--bg-4);
+			box-shadow: inset 0 0 0 1px var(--l1);
+		}
+		.nb-cell.edit & {
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+		.nb-cell.kmd &,
+		.nb-cell.kraw & {
+			padding: calc(2px * var(--nb-zoom, 1)) calc(var(--nb-code-x) * var(--nb-zoom, 1));
+		}
+		.nb-cell.open & {
+			padding: calc(6px * var(--nb-zoom, 1)) calc(var(--nb-code-x) * var(--nb-zoom, 1));
+			background: var(--bg-4);
+			box-shadow: inset 0 0 0 1px var(--l1);
+		}
+		.ed-code {
+			--ed-fs: var(--nb-fs);
 		}
 	}
-}
-.nb-pp-row.off,
-.nb-pp-stack.off,
-.nb-pp-note.off {
-	display: none;
-}
-.nb-pp-l {
-	flex: none;
-	width: 76px;
-	font-size: 12px;
-	color: var(--t3);
-}
-.nb-pp-v {
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 12.5px;
-	color: var(--t1);
-}
-.nb-pp-id {
-	font: 12px/1.3 var(--sans);
-	color: var(--t2);
-	user-select: text;
-	-webkit-user-select: text;
-}
-.nb-pp-v .sel-btn {
-	height: 24px;
-	min-width: 120px;
-	font-size: 12px;
-}
-.nb-pp-tags {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 4px;
-}
-.nb-pp-chips {
-	display: contents;
-}
-.nb-pp-tag {
-	gap: 2px;
-	padding: 0 2px 0 8px;
-}
-.nb-pp-tag::part(dismiss) {
-	display: inline-flex;
-	min-width: 0;
-	min-height: 0;
-	align-items: center;
-	justify-content: center;
-	width: 14px;
-	height: 14px;
-	border-radius: 999px;
-	color: inherit;
-	opacity: 0.65;
-	&:hover,
-	&:focus-visible {
-		opacity: 1;
-		background: var(--accent-tint-strong);
+	.nb-ellipsis {
+		display: none;
+		align-items: center;
+		gap: 6px;
+		height: 24px;
+		padding: 0 8px;
+		border-radius: 6px;
+		font: 12px var(--sans);
+		color: var(--t3);
+		zoom: var(--nb-zoom, 1);
+		transition:
+			background 0.15s var(--ease),
+			color 0.15s var(--ease);
+		.ico {
+			width: 13px;
+			height: 13px;
+			color: var(--t4);
+		}
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+			transition:
+				background 0s,
+				color 0s;
+		}
+		&:active {
+			background: var(--fill-3);
+		}
 	}
-}
-.nb-pp-tag-f {
-	flex: 1;
-	min-width: 80px;
-	height: 22px;
-	padding: 0 6px;
-	border: 0;
-	border-radius: 6px;
-	outline: none;
-	background: transparent;
-	font: 12px var(--sans);
-	color: var(--t1);
-	&:focus {
-		background: var(--fill-2);
+	.nb-cell.in-hid .nb-src {
+		padding: 3px 4px;
+		background: none;
+		box-shadow: none;
+		> .nb-ellipsis {
+			display: inline-flex;
+		}
+		> :not(.nb-ellipsis) {
+			display: none;
+		}
 	}
-}
-.nb-pp-stack {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-}
-.nb-pp-slot {
-	display: block;
-	min-width: 0;
-}
-.nb-pp-json {
-	min-width: 0;
-	padding: 6px 8px;
-	border-radius: 7px;
-	background: var(--bg-4);
-	box-shadow: inset 0 0 0 1px var(--l1);
-	transition: box-shadow 0.15s var(--ease);
-	/* a field: the accent hairline, no glow */
-	&:focus-within {
-		box-shadow: inset 0 0 0 1px var(--accent-ring);
-		transition: box-shadow 0s;
+
+	/* rendered markdown sits on the paper, at the notebook's size */
+	.nb-src .md {
+		font-size: calc(var(--nb-fs) + 1px);
+		line-height: 1.6;
+		color: var(--t2);
+		user-select: text;
+		-webkit-user-select: text;
+		> :first-child {
+			margin-top: 4px;
+		}
+		> :last-child {
+			margin-bottom: 4px;
+		}
+		h1 {
+			font-size: calc(var(--nb-fs) * 1.9);
+			line-height: 1.2;
+			font-weight: 600;
+			letter-spacing: -0.024em;
+			margin: 14px 0 8px;
+			color: var(--t1);
+		}
+		h2 {
+			font-size: calc(var(--nb-fs) * 1.45);
+			line-height: 1.3;
+			font-weight: 600;
+			letter-spacing: -0.016em;
+			margin: 14px 0 6px;
+			color: var(--t1);
+		}
+		h3 {
+			font-size: calc(var(--nb-fs) * 1.2);
+			line-height: 1.35;
+			font-weight: 600;
+			letter-spacing: -0.01em;
+			margin: 12px 0 4px;
+			color: var(--t1);
+		}
+		p {
+			margin: 0 0 8px;
+		}
+		&.nb-placeholder {
+			padding: 4px 0;
+			font-style: italic;
+			color: var(--t4);
+		}
 	}
-	&.bad {
-		box-shadow: inset 0 0 0 1px var(--bad-ring);
+	pre.nb-raw {
+		margin: 0;
+		padding: 4px 0;
+		font: 12.5px/1.5 var(--mono);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		color: var(--t2);
+		user-select: text;
+		-webkit-user-select: text;
+		zoom: var(--nb-zoom, 1);
 	}
-	.ed-code {
-		--ed-fs: 12px;
+	.nb-cell {
+		&.kraw .nb-src {
+			box-shadow: inset 0 0 0 1px var(--l2);
+		}
+		&.edit.open .nb-src,
+		&.kraw.edit .nb-src {
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
 	}
-}
-.nb-pp-err {
-	padding: 4px 2px 0;
-	font: 11.5px/1.4 var(--sans);
-	color: var(--bad-ink);
-	overflow-wrap: anywhere;
-	&:empty {
+
+	/* meta line: the last run's duration, then the tags */
+	.nb-meta {
+		display: none;
+		align-items: center;
+		gap: 6px;
+		min-height: 20px;
+		margin: 3px 0 0 var(--nb-prompt);
+		padding: 0 var(--nb-code-x);
+		zoom: var(--nb-zoom, 1);
+		&.on {
+			display: flex;
+		}
+	}
+	/* a run time alone sits in the gutter under the prompt, not on a row of its own */
+	.nb-meta.on:not(:has(.nb-tag)) {
+		position: absolute;
+		top: 26px;
+		left: 0;
+		width: var(--nb-prompt);
+		min-height: 0;
+		margin: 0;
+		padding: 0 10px 0 0;
+		justify-content: flex-end;
+		pointer-events: none;
+	}
+	.nb-took {
+		font: 11px/1 var(--sans);
+		font-variant-numeric: tabular-nums;
+		color: var(--t4);
+	}
+	.nb-tag.kit-chip {
+		display: inline-flex;
+		align-items: center;
+		height: 18px;
+		padding: 0 7px;
+		border-radius: 999px;
+		font: 500 11px/1 var(--sans);
+		color: var(--accent-ink);
+		background: var(--accent-tint);
+		box-shadow: inset 0 0 0 1px var(--accent-border);
+	}
+
+	/* outputs: the output area spans the cell under its input */
+	.nb-outs {
+		display: none;
+		position: relative;
+		margin-top: 2px;
+		&.on {
+			display: block;
+		}
+		> .nb-ellipsis {
+			margin-left: var(--nb-prompt);
+		}
+	}
+	.nb-cell.out-hid .nb-outs {
+		> .nb-ellipsis {
+			display: inline-flex;
+		}
+		> .nbo {
+			display: none;
+		}
+	}
+
+	/* stdin: the kernel asks (input(), getpass()) */
+	.nb-stdin {
+		display: none;
+		align-items: center;
+		gap: 8px;
+		margin: 4px 0 2px var(--nb-prompt);
+		padding: 0 var(--nb-code-x);
+		zoom: var(--nb-zoom, 1);
+		&.on {
+			display: flex;
+			animation: nbIn 0.25s var(--out);
+		}
+	}
+	.nb-stdin-p {
+		flex: none;
+		max-width: 50%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: pre;
+		font: 12.5px/1 var(--mono);
+		color: var(--t2);
+	}
+	.nb-stdin-f {
+		flex: 1;
+		min-width: 120px;
+		height: 26px;
+		padding: 0 9px;
+		border: 0;
+		border-radius: 7px;
+		font: 12.5px var(--mono);
+		color: var(--t1);
+		background: var(--bg-4);
+		box-shadow: inset 0 0 0 1px var(--l2);
+		outline: none;
+		transition: box-shadow 0.15s var(--ease);
+		/* a field: the accent hairline, no glow */
+		&:focus {
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+			transition: box-shadow 0s;
+		}
+	}
+	@keyframes nbIn {
+		from {
+			opacity: 0;
+			transform: translateY(4px);
+		}
+	}
+
+	/* the end: + Code  + Markdown */
+	.nb-end {
+		display: flex;
+		gap: 6px;
+		max-width: 1180px;
+		margin: 10px auto 0;
+		padding: 0 18px 0 calc(var(--nb-prompt) + 6px);
+		zoom: var(--nb-zoom, 1);
+	}
+	.nb-add {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		height: 26px;
+		padding: 0 10px 0 8px;
+		border-radius: 7px;
+		font: 500 12px/1 var(--sans);
+		color: var(--t3);
+		box-shadow: inset 0 0 0 1px var(--l1);
+		transition:
+			background 0.15s var(--ease),
+			color 0.15s var(--ease),
+			transform 0.3s var(--out);
+		.ico {
+			width: 13px;
+			height: 13px;
+		}
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-2);
+			transition:
+				background 0s,
+				color 0s,
+				transform 0.3s var(--out);
+		}
+		&:active {
+			transform: scale(0.97);
+			transition: transform 0.1s var(--out);
+		}
+	}
+
+	/* the empty notebook */
+	.nb-empty {
+		display: none;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		min-height: 60%;
+		padding: 48px 24px;
+		text-align: center;
+		zoom: var(--tn-zoom, 1);
+		.tn-nb.empty & {
+			display: flex;
+		}
+	}
+	.tn-nb.empty .nb-end {
 		display: none;
 	}
-}
-.nb-pp-note {
-	font-size: 12px;
-	line-height: 1.45;
-	color: var(--t3);
-}
-
-/* Variables: filter + a dense table */
-.nb-vars-find {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	height: 28px;
-	margin: 0 10px 6px;
-	padding: 0 8px;
-	border-radius: 7px;
-	background: var(--fill-2);
-	color: var(--t4);
-	.ico {
-		width: 13px;
-		height: 13px;
+	.nb-empty::part(title) {
+		font: 550 15px/1.3 var(--sans);
+		letter-spacing: -0.014em;
+		color: var(--t1);
+	}
+	.nb-empty::part(body) {
+		max-width: 360px;
+		font-size: 12.5px;
+		line-height: 1.45;
+		color: var(--t3);
+	}
+	.nb-empty::part(actions) {
+		display: flex;
+		gap: 8px;
+		margin-top: 10px;
+	}
+	.nb-empty::part(icon),
+	.nb-card::part(icon) {
+		display: flex;
+		align-items: center;
+		justify-content: center;
 		flex: none;
+		width: 44px;
+		height: 44px;
+		margin-bottom: 6px;
+		border-radius: 50%;
+		color: var(--accent-ink);
+		background: var(--accent-tint);
+		box-shadow: 0 0 0 6px var(--accent-border);
 	}
-	transition: box-shadow 0.15s var(--ease);
-	&:focus-within {
-		box-shadow: inset 0 0 0 1px var(--accent-ring);
-		transition: box-shadow 0s;
+	.nb-card.error::part(icon) {
+		color: var(--bad);
+		background: var(--bad-tint);
+		box-shadow: 0 0 0 6px var(--bad-border);
 	}
-}
-.nb-vars-filter {
-	flex: 1;
-	min-width: 0;
-	height: 26px;
-	border: 0;
-	outline: none;
-	background: transparent;
-	font: 12.5px var(--sans);
-	color: var(--t1);
-}
-.nb-vars-table {
-	display: flex;
-	flex: 1;
-	min-height: 0;
-	flex-direction: column;
-	padding: 0 6px 12px;
-}
-.nb-vars-scroll {
-	flex: 1;
-	min-height: 0;
-	overflow: auto;
-}
-.nb-vars-row {
-	display: grid;
-	grid-template-columns: minmax(56px, 1.1fr) minmax(48px, 1fr) minmax(36px, 0.7fr) minmax(0, 2fr);
-	gap: 8px;
-	align-items: center;
-	min-height: 26px;
-	padding: 0 6px;
-	border-radius: 6px;
-	font-size: 12px;
-	color: var(--t2);
-	cursor: default;
-	transition: background 0.15s var(--ease);
-	> span {
+	.nb-ring .ico {
+		width: 20px;
+		height: 20px;
+	}
+
+	/* ---------- the right sheet */
+	.nb-sheet {
+		display: none;
+		position: relative;
+		flex: none;
+		width: var(--nb-sheet-w, 300px);
+		max-width: 60%;
+		min-height: 0;
+		flex-direction: column;
+		background: var(--fill-1);
+		box-shadow: inset 1px 0 0 var(--l1);
+		.tn-nb.sheeted & {
+			display: flex;
+		}
+	}
+	.nb-grip {
+		position: absolute;
+		left: -3px;
+		top: 0;
+		bottom: 0;
+		width: 7px;
+		z-index: 3;
+		cursor: col-resize;
+		&::after {
+			content: '';
+			position: absolute;
+			left: 3px;
+			top: 0;
+			bottom: 0;
+			width: 1px;
+			background: transparent;
+			transition: background 0.15s var(--ease);
+		}
+		&:hover::after,
+		&.dragging::after {
+			background: var(--accent);
+		}
+	}
+	/* the sheet's content follows the font size; the aside keeps the dragged width (--nb-sheet-w) in window px */
+	.nb-sheet-head,
+	.nb-sheet-body {
+		zoom: var(--tn-zoom, 1);
+	}
+	.nb-sheet-head {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		height: 36px;
+		padding: 0 4px 0 8px;
+		box-shadow: inset 0 -1px 0 var(--l1);
+	}
+	.nb-sheet-modes {
+		display: flex;
+		flex: 1 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		.seg {
+			&.mode-seg {
+				height: 24px;
+				margin: 0;
+				padding: 2px;
+				border-radius: 7px;
+			}
+			&::part(segment) {
+				height: 20px;
+				padding: 0 6px;
+				border-radius: 5px;
+				font-size: 11.5px;
+				white-space: nowrap;
+			}
+		}
+	}
+	.nb-sheet-body {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		overflow: auto;
+	}
+
+	/* ---------- notebook placement and slots for the shared find bar */
+	.nb-main {
+		position: relative;
+	}
+	.ed-find.nb-find {
+		z-index: 9;
+		top: 8px;
+		right: 22px;
+		min-width: 380px;
+		max-width: calc(100% - 44px);
+		zoom: var(--tn-zoom, 1);
+		.tn-nb.sheeted & {
+			right: calc(var(--nb-sheet-w, 300px) / var(--tn-zoom, 1) + 22px);
+		}
+		.ed-rep {
+			padding-left: 26px;
+		}
+		.nb-find-more .ico {
+			width: 13px;
+			height: 13px;
+			transition: transform 0.18s var(--out);
+		}
+		&.rep .nb-find-more .ico {
+			transform: rotate(90deg);
+		}
+	}
+	.nb-find-err {
+		display: none;
+		padding: 2px 8px 3px 32px;
+		font: 11.5px/1.4 var(--sans);
+		color: var(--bad-ink);
+		overflow-wrap: anywhere;
+		.nb-find.erred & {
+			display: block;
+		}
+	}
+	/* the current match in a cell's outputs */
+	.nb-cell.nb-found .nb-outs .nbo {
+		box-shadow:
+			0 0 0 1px var(--accent-ring),
+			0 0 0 4px var(--accent-border);
+		border-radius: 7px;
+	}
+
+	/* ---------- sheet panes (Contents, Properties, Variables; Help is its own) */
+	.nb-pane {
+		display: none;
+		flex-direction: column;
+		min-height: 0;
+		flex: 1;
+		&.on {
+			display: flex;
+			animation: nbPane 0.22s var(--out);
+		}
+	}
+	@keyframes nbPane {
+		from {
+			opacity: 0;
+			transform: translateX(6px);
+		}
+	}
+	.nb-pane-head {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: 32px;
+		padding: 0 6px 0 12px;
+	}
+	.nb-pane-n {
+		font-size: 12px;
+		color: var(--t3);
+		font-variant-numeric: tabular-nums;
+	}
+	.nb-pane-empty {
+		display: none;
+		flex-direction: column;
+		align-items: center;
+		gap: 4px;
+		padding: 36px 20px;
+		text-align: center;
+		.nb-pane.none & {
+			display: flex;
+		}
+	}
+	.nb-help .nb-pane-empty > div,
+	.nb-help .nb-pane-empty > div > div {
+		display: contents;
+	}
+	.nb-pane-empty::part(icon) {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		margin-bottom: 6px;
+		border-radius: 50%;
+		color: var(--t3);
+		background: var(--fill-2);
+	}
+	.nb-pane-ring .ico {
+		width: 16px;
+		height: 16px;
+	}
+	.nb-pane-empty::part(title) {
+		font: 550 13px/1.3 var(--sans);
+		color: var(--t1);
+	}
+	.nb-pane-empty::part(body) {
+		max-width: 220px;
+		font-size: 12px;
+		line-height: 1.45;
+		color: var(--t3);
+		&:empty {
+			display: none;
+		}
+	}
+
+	/* Contents: nested headings, the active section tinted, running sections
+   with a live dot */
+	.nb-toc-list {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		padding: 2px 6px 12px;
+	}
+	.nb-toc-row {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		min-height: 26px;
+		padding: 0 8px 0 calc(var(--d, 0) * 14px + 2px);
+		border-radius: 6px;
+		font-size: 12.5px;
+		line-height: 1.3;
+		color: var(--t2);
+		transition:
+			background 0.15s var(--ease),
+			color 0.15s var(--ease);
+		&:hover,
+		&:focus-visible {
+			background: var(--fill-2);
+			color: var(--t1);
+			transition: none;
+		}
+		&[data-level='1'] {
+			font-weight: 550;
+			color: var(--t1);
+		}
+		&[data-level='2'] {
+			font-weight: 500;
+		}
+		&.cur {
+			color: var(--t1);
+			background: var(--row-cur);
+			transition: none;
+		}
+	}
+	.nb-toc-caret {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex: none;
+		width: 16px;
+		height: 16px;
+		border-radius: 4px;
+		color: var(--t4);
+		visibility: hidden;
+		transition: transform 0.18s var(--out);
+		.ico {
+			width: 11px;
+			height: 11px;
+		}
+		.nb-toc-row.caret & {
+			visibility: visible;
+		}
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-3);
+		}
+		.nb-toc-row.collapsed & {
+			transform: rotate(-90deg);
+			color: var(--accent-ink);
+		}
+	}
+	.nb-toc-num {
+		flex: none;
+		font: 11.5px/1 var(--sans);
+		color: var(--t4);
+		font-variant-numeric: tabular-nums;
+		&:empty {
+			display: none;
+		}
+	}
+	.nb-toc-t {
+		flex: 1;
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	&:hover,
-	&:focus-visible {
-		background: var(--fill-2);
-		transition: none;
-	}
-	&.head {
-		min-height: 24px;
-		font-size: 11.5px;
-		color: var(--t4);
-		box-shadow: inset 0 -1px 0 var(--l1);
-		border-radius: 0;
-		&:hover {
-			background: none;
+	.nb-toc-live {
+		display: none;
+		flex: none;
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: var(--live);
+		box-shadow: 0 0 0 3px var(--live-border);
+		animation: nbPulse 1.2s var(--ease) infinite;
+		.nb-toc-row.live & {
+			display: block;
 		}
 	}
-}
-.nb-vars-n {
-	font: 12px var(--sans);
-	color: var(--t1);
-}
-.nb-vars-k {
-	color: var(--t3);
-}
-.nb-vars-s {
-	font: 11.5px var(--sans);
-	color: var(--t3);
-	font-variant-numeric: tabular-nums;
-}
-.nb-vars-v {
-	font: 11.5px var(--mono);
-	color: var(--t2);
-	user-select: text;
-	-webkit-user-select: text;
-}
 
-/* ---------- the state card: opening, failed */
-/* under the toolbar, which follows the font size */
-.nb-state {
-	display: none;
-	position: absolute;
-	left: 0;
-	top: calc(34px * var(--tn-zoom, 1));
-	right: 0;
-	bottom: 0;
-	z-index: 8;
-	align-items: center;
-	justify-content: center;
-	padding: 24px;
-	background: var(--bg-3);
-	.tn-nb.noted & {
+	/* Properties: paper form rows */
+	.nb-props {
+		overflow: visible;
+	}
+	.nb-pp-sec {
 		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding: 12px 12px 14px;
+		+ .nb-pp-sec {
+			box-shadow: inset 0 1px 0 var(--l1);
+		}
 	}
-	.tn-pane.pip &,
-	.tn-nb > &:first-child {
-		top: 0;
+	.nb-pp-h {
+		font: 550 12.5px/1.2 var(--sans);
+		color: var(--t1);
+		letter-spacing: -0.006em;
 	}
-}
-.nb-card {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 8px;
-	max-width: 460px;
-	min-width: 0;
-	text-align: center;
-	animation: nbIn 0.35s var(--out);
-	zoom: var(--tn-zoom, 1);
-}
-.nb-card::part(title) {
-	font: 550 15px/1.3 var(--sans);
-	letter-spacing: -0.014em;
-	color: var(--t1);
-	overflow-wrap: anywhere;
-}
-.nb-card:not(.error)::part(body) {
-	font-size: 12.5px;
-	line-height: 1.45;
-	color: var(--t3);
-	overflow-wrap: anywhere;
-}
-.nb-card.error::part(body) {
-	max-width: 100%;
-	margin: 4px 0 0;
-	padding: 8px 10px;
-	border-radius: 8px;
-	font: 11.5px/1.5 var(--sans);
-	color: var(--bad-ink);
-	text-align: left;
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-	background: var(--bad-tint);
-	box-shadow: inset 0 0 0 1px var(--bad-border);
-	user-select: text;
-}
-.nb-card:not(.loading)::part(actions) {
-	display: flex;
-	gap: 8px;
-	margin-top: 6px;
-}
-.nb-skel {
-	display: flex;
-	flex-direction: column;
-	gap: 7px;
-	width: 220px;
-	margin-top: 8px;
-	> i {
+	.nb-pp-row {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 24px;
+		&.top {
+			align-items: flex-start;
+			.nb-pp-l {
+				padding-top: 4px;
+			}
+		}
+	}
+	.nb-pp-row.off,
+	.nb-pp-stack.off,
+	.nb-pp-note.off {
+		display: none;
+	}
+	.nb-pp-l {
+		flex: none;
+		width: 76px;
+		font-size: 12px;
+		color: var(--t3);
+	}
+	.nb-pp-v {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 12.5px;
+		color: var(--t1);
+	}
+	.nb-pp-id {
+		font: 12px/1.3 var(--sans);
+		color: var(--t2);
+		user-select: text;
+		-webkit-user-select: text;
+	}
+	.nb-pp-v .sel-btn {
+		height: 24px;
+		min-width: 120px;
+		font-size: 12px;
+	}
+	.nb-pp-tags {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px;
+	}
+	.nb-pp-chips {
+		display: contents;
+	}
+	.nb-pp-tag {
+		gap: 2px;
+		padding: 0 2px 0 8px;
+	}
+	.nb-pp-tag::part(dismiss) {
+		display: inline-flex;
+		min-width: 0;
+		min-height: 0;
+		align-items: center;
+		justify-content: center;
+		width: 14px;
+		height: 14px;
+		border-radius: 999px;
+		color: inherit;
+		opacity: 0.65;
+		&:hover,
+		&:focus-visible {
+			opacity: 1;
+			background: var(--accent-tint-strong);
+		}
+	}
+	.nb-pp-tag-f {
+		flex: 1;
+		min-width: 80px;
+		height: 22px;
+		padding: 0 6px;
+		border: 0;
+		border-radius: 6px;
+		outline: none;
+		background: transparent;
+		font: 12px var(--sans);
+		color: var(--t1);
+		&:focus {
+			background: var(--fill-2);
+		}
+	}
+	.nb-pp-stack {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.nb-pp-slot {
 		display: block;
-		height: 8px;
-		border-radius: 4px;
-		background: linear-gradient(90deg, var(--l1) 0, var(--l2) 40%, var(--l1) 80%);
-		background-size: 300% 100%;
-		animation: nbSk 1.6s var(--ease) infinite;
-		&:nth-child(2) {
-			width: 80%;
+		min-width: 0;
+	}
+	.nb-pp-json {
+		min-width: 0;
+		padding: 6px 8px;
+		border-radius: 7px;
+		background: var(--bg-4);
+		box-shadow: inset 0 0 0 1px var(--l1);
+		transition: box-shadow 0.15s var(--ease);
+		/* a field: the accent hairline, no glow */
+		&:focus-within {
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+			transition: box-shadow 0s;
 		}
-		&:nth-child(3) {
-			width: 60%;
+		&.bad {
+			box-shadow: inset 0 0 0 1px var(--bad-ring);
+		}
+		.ed-code {
+			--ed-fs: 12px;
 		}
 	}
-}
-@keyframes nbSk {
-	from {
-		background-position: 100% 0;
+	.nb-pp-err {
+		padding: 4px 2px 0;
+		font: 11.5px/1.4 var(--sans);
+		color: var(--bad-ink);
+		overflow-wrap: anywhere;
+		&:empty {
+			display: none;
+		}
 	}
-	to {
-		background-position: -100% 0;
+	.nb-pp-note {
+		font-size: 12px;
+		line-height: 1.45;
+		color: var(--t3);
 	}
-}
 
+	/* Variables: filter + a dense table */
+	.nb-vars-find {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: 28px;
+		margin: 0 10px 6px;
+		padding: 0 8px;
+		border-radius: 7px;
+		background: var(--fill-2);
+		color: var(--t4);
+		.ico {
+			width: 13px;
+			height: 13px;
+			flex: none;
+		}
+		transition: box-shadow 0.15s var(--ease);
+		&:focus-within {
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+			transition: box-shadow 0s;
+		}
+	}
+	.nb-vars-filter {
+		flex: 1;
+		min-width: 0;
+		height: 26px;
+		border: 0;
+		outline: none;
+		background: transparent;
+		font: 12.5px var(--sans);
+		color: var(--t1);
+	}
+	.nb-vars-table {
+		display: flex;
+		flex: 1;
+		min-height: 0;
+		flex-direction: column;
+		padding: 0 6px 12px;
+	}
+	.nb-vars-scroll {
+		flex: 1;
+		min-height: 0;
+		overflow: auto;
+	}
+	.nb-vars-row {
+		display: grid;
+		grid-template-columns: minmax(56px, 1.1fr) minmax(48px, 1fr) minmax(36px, 0.7fr) minmax(
+				0,
+				2fr
+			);
+		gap: 8px;
+		align-items: center;
+		min-height: 26px;
+		padding: 0 6px;
+		border-radius: 6px;
+		font-size: 12px;
+		color: var(--t2);
+		cursor: default;
+		transition: background 0.15s var(--ease);
+		> span {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		&:hover,
+		&:focus-visible {
+			background: var(--fill-2);
+			transition: none;
+		}
+		&.head {
+			min-height: 24px;
+			font-size: 11.5px;
+			color: var(--t4);
+			box-shadow: inset 0 -1px 0 var(--l1);
+			border-radius: 0;
+			&:hover {
+				background: none;
+			}
+		}
+	}
+	.nb-vars-n {
+		font: 12px var(--sans);
+		color: var(--t1);
+	}
+	.nb-vars-k {
+		color: var(--t3);
+	}
+	.nb-vars-s {
+		font: 11.5px var(--sans);
+		color: var(--t3);
+		font-variant-numeric: tabular-nums;
+	}
+	.nb-vars-v {
+		font: 11.5px var(--mono);
+		color: var(--t2);
+		user-select: text;
+		-webkit-user-select: text;
+	}
+
+	/* ---------- the state card: opening, failed */
+	/* under the toolbar, which follows the font size */
+	.nb-state {
+		display: none;
+		position: absolute;
+		left: 0;
+		top: calc(34px * var(--tn-zoom, 1));
+		right: 0;
+		bottom: 0;
+		z-index: 8;
+		align-items: center;
+		justify-content: center;
+		padding: 24px;
+		background: var(--bg-3);
+		.tn-nb.noted & {
+			display: flex;
+		}
+		.tn-pane.pip &,
+		.tn-nb > &:first-child {
+			top: 0;
+		}
+	}
+	.nb-card {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+		max-width: 460px;
+		min-width: 0;
+		text-align: center;
+		animation: nbIn 0.35s var(--out);
+		zoom: var(--tn-zoom, 1);
+	}
+	.nb-card::part(title) {
+		font: 550 15px/1.3 var(--sans);
+		letter-spacing: -0.014em;
+		color: var(--t1);
+		overflow-wrap: anywhere;
+	}
+	.nb-card:not(.error)::part(body) {
+		font-size: 12.5px;
+		line-height: 1.45;
+		color: var(--t3);
+		overflow-wrap: anywhere;
+	}
+	.nb-card.error::part(body) {
+		max-width: 100%;
+		margin: 4px 0 0;
+		padding: 8px 10px;
+		border-radius: 8px;
+		font: 11.5px/1.5 var(--sans);
+		color: var(--bad-ink);
+		text-align: left;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		background: var(--bad-tint);
+		box-shadow: inset 0 0 0 1px var(--bad-border);
+		user-select: text;
+	}
+	.nb-card:not(.loading)::part(actions) {
+		display: flex;
+		gap: 8px;
+		margin-top: 6px;
+	}
+	.nb-skel {
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		width: 220px;
+		margin-top: 8px;
+		> i {
+			display: block;
+			height: 8px;
+			border-radius: 4px;
+			background: linear-gradient(90deg, var(--l1) 0, var(--l2) 40%, var(--l1) 80%);
+			background-size: 300% 100%;
+			animation: nbSk 1.6s var(--ease) infinite;
+			&:nth-child(2) {
+				width: 80%;
+			}
+			&:nth-child(3) {
+				width: 60%;
+			}
+		}
+	}
+	@keyframes nbSk {
+		from {
+			background-position: 100% 0;
+		}
+		to {
+			background-position: -100% 0;
+		}
+	}
 }
 
 /* The code completion and inspection card are portalled outside .tn-nb. */
@@ -1570,30 +1572,30 @@ pre.nb-raw {
 }
 
 @scope (.tn-nb) {
-/* ---------- the Help sheet (view/notebook/help.rs): the latest help found */
-.nb-help-name {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.nb-help .nb-help-text {
-	flex: 1;
-	min-height: 0;
-	overflow: auto;
-	padding: 4px 12px 16px;
-	font-size: 12px;
-	line-height: 17px;
-	tab-size: 4;
-	user-select: text;
-}
-.nb-pane.none .nb-help-text {
-	display: none;
-}
-.nb-help-start {
-	margin-top: 10px;
-	&.off {
+	/* ---------- the Help sheet (view/notebook/help.rs): the latest help found */
+	.nb-help-name {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.nb-help .nb-help-text {
+		flex: 1;
+		min-height: 0;
+		overflow: auto;
+		padding: 4px 12px 16px;
+		font-size: 12px;
+		line-height: 17px;
+		tab-size: 4;
+		user-select: text;
+	}
+	.nb-pane.none .nb-help-text {
 		display: none;
 	}
-}
+	.nb-help-start {
+		margin-top: 10px;
+		&.off {
+			display: none;
+		}
+	}
 }

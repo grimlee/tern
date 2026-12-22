@@ -26,8 +26,13 @@ fn state(doc: &Built) -> EditorState {
 /// run (typed text, then the rule) or plain insertion. Returns the new
 /// state and whether a rule ran.
 fn input(state: &EditorState, s: &str) -> (EditorState, bool) {
+	input_with(state, s, MathInput::default())
+}
+
+/// [`input`] with math input settings `math`.
+fn input_with(state: &EditorState, s: &str, math: MathInput) -> (EditorState, bool) {
 	let (from, to) = (state.selection.from(), state.selection.to());
-	if let Some(run) = handle_text_input(state, from, to, s) {
+	if let Some(run) = handle_text_input(state, from, to, s, math) {
 		let typed = run.typed.expect("typed text has a transaction");
 		return (state.apply(typed).apply(run.rule), true);
 	}
@@ -37,16 +42,26 @@ fn input(state: &EditorState, s: &str) -> (EditorState, bool) {
 }
 
 /// Types `text` character by character.
-fn type_text(mut state: EditorState, text: &str) -> EditorState {
+fn type_text(state: EditorState, text: &str) -> EditorState {
+	type_text_with(state, text, MathInput::default())
+}
+
+/// [`type_text`] with math input settings `math`.
+fn type_text_with(mut state: EditorState, text: &str, math: MathInput) -> EditorState {
 	for c in text.chars() {
-		state = input(&state, c.encode_utf8(&mut [0; 4])).0;
+		state = input_with(&state, c.encode_utf8(&mut [0; 4]), math).0;
 	}
 	state
 }
 
 /// Presses Enter, which a rule must handle.
 fn enter(state: &EditorState) -> EditorState {
-	let run = handle_enter(state).expect("a rule handles Enter");
+	enter_with(state, MathInput::default())
+}
+
+/// [`enter`] with math input settings `math`.
+fn enter_with(state: &EditorState, math: MathInput) -> EditorState {
+	let run = handle_enter(state, math).expect("a rule handles Enter");
 	assert!(run.typed.is_none(), "Enter inserts nothing");
 	state.apply(run.rule)
 }
@@ -61,7 +76,12 @@ fn assert_state(state: &EditorState, want: &Built) {
 
 /// Types `text` into `doc` and checks the result is `want`.
 fn check(doc: &Built, text: &str, want: &Built) -> EditorState {
-	let s = type_text(state(doc), text);
+	check_with(doc, text, want, MathInput::default())
+}
+
+/// [`check`] with math input settings `math`.
+fn check_with(doc: &Built, text: &str, want: &Built, math: MathInput) -> EditorState {
+	let s = type_text_with(state(doc), text, math);
 	assert_state(&s, want);
 	s
 }
@@ -125,7 +145,8 @@ fn heading_rule_then_undo_restores_the_typed_text() {
 #[test]
 fn rule_transaction_carries_history_and_undo_meta() {
 	let st = state(&doc_![p!["#<a>"]]);
-	let run = handle_text_input(&st, 2, 2, " ").expect("the heading rule applies");
+	let run =
+		handle_text_input(&st, 2, 2, " ", MathInput::default()).expect("the heading rule applies");
 	let typed = run.typed.as_ref().expect("typed text");
 	assert_eq!(*typed.doc(), *doc_![p!["# "]].node());
 	assert!(typed.meta.input_rule.is_none() && !typed.meta.from_input_rule);
@@ -141,15 +162,15 @@ fn rule_transaction_carries_history_and_undo_meta() {
 #[test]
 fn no_match_runs_nothing() {
 	let st = state(&doc_![p!["ab<a>"]]);
-	assert!(handle_text_input(&st, 3, 3, "c").is_none());
-	assert!(handle_enter(&st).is_none());
-	assert!(handle_composition_end(&st).is_none());
+	assert!(handle_text_input(&st, 3, 3, "c", MathInput::default()).is_none());
+	assert!(handle_enter(&st, MathInput::default()).is_none());
+	assert!(handle_composition_end(&st, MathInput::default()).is_none());
 }
 
 #[test]
 fn composition_end_runs_rules_on_the_composed_text() {
 	let st = state(&doc_![p!["**a**<a>"]]);
-	let run = handle_composition_end(&st).expect("the bold rule applies");
+	let run = handle_composition_end(&st, MathInput::default()).expect("the bold rule applies");
 	assert!(run.typed.is_none());
 	let record = run.rule.meta.input_rule.as_ref().expect("undoable");
 	assert_eq!((record.from, record.to, record.text.as_str()), (6, 6, ""));
@@ -190,7 +211,11 @@ fn match_spanning_an_inline_atom_does_not_apply() {
 	] {
 		let st = state(&doc);
 		let at = st.selection.head();
-		assert!(handle_text_input(&st, at, at, "`").is_none(), "{:?}", doc.node());
+		assert!(
+			handle_text_input(&st, at, at, "`", MathInput::default()).is_none(),
+			"{:?}",
+			doc.node()
+		);
 	}
 }
 
@@ -357,7 +382,10 @@ fn tilde_code_block() {
 fn math_block_rule() {
 	// Opening `$$` + space or Enter stays plain text until closed.
 	let s = type_text(state(&doc_![p!["<a>"]]), "$$");
-	assert!(handle_enter(&s).is_none(), "opening $$ + Enter does not convert prematurely");
+	assert!(
+		handle_enter(&s, MathInput::default()).is_none(),
+		"opening $$ + Enter does not convert prematurely"
+	);
 	check(&doc_![p!["<a>"]], "$$ ", &doc_![p!["$$ <a>"]]);
 	// Closing `$$` paragraph matching an earlier `$$` paragraph converts on
 	// closure.
@@ -400,7 +428,7 @@ fn not_a_table_row() {
 	for doc in [doc_![p!["| a | b<a>"]], doc_![p!["a | b |<a>"]], doc_![p!["| |<a>"]], doc_![p![
 		"| a |<a>b"
 	]]] {
-		assert!(handle_enter(&state(&doc)).is_none(), "{:?}", doc.node());
+		assert!(handle_enter(&state(&doc), MathInput::default()).is_none(), "{:?}", doc.node());
 	}
 }
 
@@ -457,14 +485,188 @@ fn italic_strike_code() {
 
 #[test]
 fn inline_math_rule() {
+	let math = MathInput {
+		single_dollar: true,
+		double_dollar: true,
+		backslash_parens: true,
+		backslash_brackets: true,
+		..MathInput::default()
+	};
+	check_with(&doc_![p!["<a>"]], "$$x$$", &doc_![p![inline_math("x"), "<a>"]], math);
+	check_with(&doc_![p!["<a>"]], "a $$x^2$$", &doc_![p!["a ", inline_math("x^2"), "<a>"]], math);
+	check_with(
+		&doc_![p!["<a>"]],
+		"a $$ O(n^2) $$",
+		&doc_![p!["a ", inline_math("O(n^2)"), "<a>"]],
+		math,
+	);
+	check_with(&doc_![p!["<a>"]], "$x$", &doc_![p![inline_math("x"), "<a>"]], math);
+	check_with(
+		&doc_![p!["<a>"]],
+		r"a \(\frac{1}{2}\)",
+		&doc_![p!["a ", inline_math(r"\frac{1}{2}"), "<a>"]],
+		math,
+	);
+	check_with(&doc_![p!["<a>"]], r"a \[x^2\]", &doc_![p!["a ", inline_math("x^2"), "<a>"]], math);
+	check_with(
+		&doc_![p!["<a>"]],
+		"$x_i$ + $y_i$",
+		&doc_![p![inline_math("x_i"), " + ", inline_math("y_i"), "<a>"]],
+		math,
+	);
+	// Unclosed and escaped delimiters and ordinary prices stay literal.
+	check_with(&doc_![p!["<a>"]], "$$x$", &doc_![p!["$$x$<a>"]], math);
+	check_with(&doc_![p!["<a>"]], "$5 and $", &doc_![p!["$5 and $<a>"]], math);
+	check_with(&doc_![p!["<a>"]], "\\$$x$$", &doc_![p!["\\$$x$$<a>"]], math);
+	check_with(&doc_![p!["<a>"]], "$5 and $10", &doc_![p!["$5 and $10<a>"]], math);
+	check_with(&doc_![p!["<a>"]], r"\$x$", &doc_![p![r"\$x$<a>"]], math);
+	check_with(&doc_![p!["<a>"]], r"\\(x\)", &doc_![p![r"\\(x\)<a>"]], math);
+	check_with(&doc_![p!["<a>"]], r"\( \)", &doc_![p![r"\( \)<a>"]], math);
+	check_with(&doc_![p!["<a>"]], "`$x$`", &doc_![p![code!["$x$"], "<a>"]], math);
+}
+
+#[test]
+fn literal_backtick_and_code_spans_around_inline_math() {
+	// A literal backtick already in the paragraph (an escaped `\`` in the
+	// source) does not disable the default `$$…$$` conversion.
+	check(&doc_![p!["`<a>"]], "$$x$$", &doc_![p!["`", inline_math("x"), "<a>"]]);
+	// Math after a closed code span still converts.
+	let math = MathInput::default();
+	let m = find_inline_math_with("`$$x$$` $$y$$", "", math).expect("math after the code span");
+	assert_eq!((m.start, m.text.as_str()), (8, "$$y$$"));
+	// A code span still takes precedence over math inside it while typing.
+	let single = MathInput { single_dollar: true, ..MathInput::default() };
+	assert!(find_inline_math_with("`$x$", "", single).is_none());
+}
+
+#[test]
+fn mixed_delimiters_keep_the_outer_double_dollar_formula() {
+	let math = MathInput { single_dollar: true, backslash_parens: true, ..MathInput::default() };
+	check_with(
+		&doc_![p!["<a>"]],
+		r"$$\text{for $x$}$$",
+		&doc_![p![inline_math(r"\text{for $x$}"), "<a>"]],
+		math,
+	);
+	check_with(
+		&doc_![p!["<a>"]],
+		r"Price $5, \(x\)",
+		&doc_![p!["Price $5, ", inline_math("x"), "<a>"]],
+		math,
+	);
+	check_with(
+		&doc_![p!["<a>"]],
+		"$$so on$$ and $x$",
+		&doc_![p!["$$so on$$ and ", inline_math("x"), "<a>"]],
+		math,
+	);
+	check(&doc_![p!["<a>"]], "$$so on$$ and $$x$$", &doc_![p![
+		"$$so on$$ and ",
+		inline_math("x"),
+		"<a>"
+	]]);
+}
+
+#[test]
+fn single_dollar_closer_checks_the_right_hand_context() {
+	let single = MathInput { single_dollar: true, ..MathInput::default() };
+	// Typing `$` before `10` in `$5-10` must not turn `$5-$` into math.
+	check_with(&doc_![p!["$5-<a>10"]], "$", &doc_![p!["$5-$<a>10"]], single);
+	// The right context follows the replaced selection (`to`), not its start.
+	let doc = doc_![p!["$5-XX10"]];
+	let st = EditorState::with_selection(doc.node().clone(), Selection::text(4, 6));
+	let s = input_with(&st, "$", single).0;
+	assert_eq!(s.doc, *doc_![p!["$5-$10"]].node());
+}
+
+#[test]
+fn math_input_defaults_and_mixed_variants() {
+	let default = MathInput::default();
+	assert_eq!(default, MathInput {
+		enabled:            true,
+		single_dollar:      false,
+		double_dollar:      true,
+		backslash_parens:   false,
+		backslash_brackets: false,
+		standalone_display: false,
+	});
+	// Default: only `$$…$$` converts.
 	check(&doc_![p!["<a>"]], "$$x$$", &doc_![p![inline_math("x"), "<a>"]]);
-	check(&doc_![p!["<a>"]], "a $$x^2$$", &doc_![p!["a ", inline_math("x^2"), "<a>"]]);
-	check(&doc_![p!["<a>"]], "a $$ O(n^2) $$", &doc_![p!["a ", inline_math("O(n^2)"), "<a>"]]);
-	// Single `$` and unclosed `$$` stay literal text.
 	check(&doc_![p!["<a>"]], "$x$", &doc_![p!["$x$<a>"]]);
-	check(&doc_![p!["<a>"]], "$$x$", &doc_![p!["$$x$<a>"]]);
-	check(&doc_![p!["<a>"]], "$5 and $", &doc_![p!["$5 and $<a>"]]);
-	check(&doc_![p!["<a>"]], "\\$$x$$", &doc_![p!["\\$$x$$<a>"]]);
+	check(&doc_![p!["<a>"]], r"\(x\)", &doc_![p![r"\(x\)<a>"]]);
+	check(&doc_![p!["<a>"]], r"\[x\]", &doc_![p![r"\[x\]<a>"]]);
+
+	// Single dollars on, double off: `$$…$$` stays literal instead of
+	// being read as two single spans.
+	let single = MathInput { single_dollar: true, double_dollar: false, ..MathInput::default() };
+	check_with(&doc_![p!["<a>"]], "$x$", &doc_![p![inline_math("x"), "<a>"]], single);
+	check_with(&doc_![p!["<a>"]], "$$x$$", &doc_![p!["$$x$$<a>"]], single);
+	check_with(&doc_![p!["<a>"]], "$$x$", &doc_![p!["$$x$<a>"]], single);
+	check_with(
+		&doc_![p!["$$"], p!["x^2"], p!["<a>"]],
+		"$$",
+		&doc_![p!["$$"], p!["x^2"], p!["$$<a>"]],
+		single,
+	);
+
+	// The backslash delimiters are independent.
+	let parens = MathInput { backslash_parens: true, ..MathInput::default() };
+	check_with(&doc_![p!["<a>"]], r"\(x\)", &doc_![p![inline_math("x"), "<a>"]], parens);
+	check_with(&doc_![p!["<a>"]], r"\[x\]", &doc_![p![r"\[x\]<a>"]], parens);
+	let brackets = MathInput { backslash_brackets: true, ..MathInput::default() };
+	check_with(&doc_![p!["<a>"]], r"\[x\]", &doc_![p![inline_math("x"), "<a>"]], brackets);
+	check_with(&doc_![p!["<a>"]], r"\(x\)", &doc_![p![r"\(x\)<a>"]], brackets);
+}
+
+#[test]
+fn disabled_math_input_gates_all_math_rules() {
+	let off = MathInput {
+		enabled:            false,
+		single_dollar:      true,
+		double_dollar:      true,
+		backslash_parens:   true,
+		backslash_brackets: true,
+		standalone_display: true,
+	};
+	check_with(&doc_![p!["<a>"]], "$$x$$", &doc_![p!["$$x$$<a>"]], off);
+	check_with(&doc_![p!["<a>"]], "$x$", &doc_![p!["$x$<a>"]], off);
+	check_with(&doc_![p!["<a>"]], r"\(x\)", &doc_![p![r"\(x\)<a>"]], off);
+	check_with(&doc_![p!["<a>"]], r"\[x\]", &doc_![p![r"\[x\]<a>"]], off);
+	check_with(
+		&doc_![p!["$$"], p!["x^2"], p!["<a>"]],
+		"$$",
+		&doc_![p!["$$"], p!["x^2"], p!["$$<a>"]],
+		off,
+	);
+	assert!(handle_enter(&state(&doc_![p!["$$"], p!["x^2"], p!["<a>"]]), off).is_none());
+}
+
+#[test]
+fn standalone_display_math_becomes_a_block() {
+	let math =
+		MathInput { backslash_brackets: true, standalone_display: true, ..MathInput::default() };
+	// A whole-paragraph display span becomes a MathBlock, caret after it.
+	let s = check_with(&doc_![p!["<a>"]], "$$x^2$$", &doc_![math_block("x^2"), p!["<a>"]], math);
+	assert_eq!(undo(&s).doc, *doc_![p!["$$x^2$$"]].node());
+	check_with(&doc_![p!["<a>"]], r"\[y^2\]", &doc_![math_block("y^2"), p!["<a>"]], math);
+	// Inside prose it stays inline.
+	check_with(&doc_![p!["<a>"]], "a $$x^2$$", &doc_![p!["a ", inline_math("x^2"), "<a>"]], math);
+	check_with(&doc_![p!["<a>"]], r"a \[y^2\]", &doc_![p!["a ", inline_math("y^2"), "<a>"]], math);
+	// Without standalone_display the whole span stays inline.
+	check_with(&doc_![p!["<a>"]], "$$x^2$$", &doc_![p![inline_math("x^2"), "<a>"]], MathInput {
+		backslash_brackets: true,
+		..MathInput::default()
+	});
+	// The `$$` block rule is independent of standalone_display and gated by
+	// `double_dollar`.
+	let no_double =
+		MathInput { double_dollar: false, standalone_display: true, ..MathInput::default() };
+	check_with(
+		&doc_![p!["$$"], p!["x^2"], p!["<a>"]],
+		"$$",
+		&doc_![p!["$$"], p!["x^2"], p!["$$<a>"]],
+		no_double,
+	);
 }
 
 #[test]

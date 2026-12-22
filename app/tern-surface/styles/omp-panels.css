@@ -603,6 +603,82 @@
 		.gl {
 			pointer-events: none;
 		}
+		/* One full-height hover target per category. A stack shares one slot. */
+		.plot > .bars {
+			position: absolute;
+			inset: 0;
+			height: auto;
+			gap: 0;
+		}
+		.band {
+			flex: 1 1 0;
+			min-width: 0;
+			height: 100%;
+			display: flex;
+			justify-content: center;
+			gap: 2px;
+			box-sizing: border-box;
+			padding-inline: 4px;
+			transform-origin: bottom;
+			animation: omp-bar 0.6s var(--out) both;
+			animation-delay: calc(min(var(--x, 0), 24) * 20ms);
+			&:hover {
+				background: var(--fill-2);
+			}
+		}
+		.band > .slot {
+			position: relative;
+			flex: 1 1 0;
+			min-width: 0;
+			max-width: 24px;
+			pointer-events: none;
+		}
+		.slot > .b {
+			position: absolute;
+			left: 0;
+			right: 0;
+			bottom: calc(var(--base) * 100%);
+			min-width: 0;
+			min-height: 0;
+			border-radius: 0;
+			animation: none;
+			transition:
+				height 0.3s var(--out),
+				bottom 0.3s var(--out);
+			&:not([data-tone]) {
+				background: var(--sc);
+			}
+			/* not `.cap`: that is the donut's caption */
+			&.top {
+				border-radius: 3px 3px 0 0;
+			}
+		}
+		/* every y label in one grid cell, so the column is as wide as the widest; each moves down to
+		   its tick by the plot's height as drawn (`--plot-h`, chart.rs's fit), else as sized (`--ph`), so a
+		   host may let the plot flex (the picker's aside card) */
+		.ya {
+			flex: none;
+			display: grid;
+			grid-template-columns: auto;
+			grid-template-rows: auto;
+			> * {
+				grid-row: 1;
+				grid-column: 1;
+				justify-self: end;
+				align-self: start;
+			}
+		}
+		.y,
+		.yn,
+		.xn {
+			font: 11px/14px var(--sans);
+			color: var(--t3);
+			white-space: nowrap;
+			font-variant-numeric: tabular-nums;
+		}
+		.y {
+			translate: 0 calc((1 - var(--v)) * var(--plot-h, var(--ph)) - 7px);
+		}
 		.g {
 			position: absolute;
 			left: 0;
@@ -928,32 +1004,6 @@
 			min-width: 0;
 			/* room above the top dots' tags */
 			padding-top: 4px;
-		}
-		/* every y label in one grid cell, so the column is as wide as the widest; each moves down to
-		   its tick by the plot's height as drawn (`--plot-h`, chart.rs's fit), else as sized (`--ph`), so a
-		   host may let the plot flex (the picker's aside card) */
-		.ya {
-			flex: none;
-			display: grid;
-			grid-template-columns: auto;
-			grid-template-rows: auto;
-			> * {
-				grid-row: 1;
-				grid-column: 1;
-				justify-self: end;
-				align-self: start;
-			}
-		}
-		.y,
-		.yn,
-		.xn {
-			font: 11px/14px var(--sans);
-			color: var(--t3);
-			white-space: nowrap;
-			font-variant-numeric: tabular-nums;
-		}
-		.y {
-			translate: 0 calc((1 - var(--v)) * var(--plot-h, var(--ph)) - 7px);
 		}
 		.yn,
 		.xn {
@@ -2087,7 +2137,6 @@
 		> .sf-menu:last-child:not(:first-child) > .sf-menu-trigger {
 			width: 32px;
 			min-height: 28px;
-			padding-right: 2px;
 		}
 		/* its options are words over a line, no icon: no empty tile before them */
 		.sf-menu-item.rich {

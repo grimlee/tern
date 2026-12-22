@@ -124,7 +124,7 @@ hash_files() {
 	xargs -0 -P "$parallel" -I{} sh -c 'shasum -a 256 "$1" | cut -d" " -f1 >"$2/${1##*/}"' \
 		sh {} "$work/sha256" <"$work/all"
 	if [[ -f $work/archives ]]; then
-		xargs -0 -P "$parallel" -I{} sh -c 'bun "$1" "$2" >"$3/${2##*/}"' \
+		xargs -0 -P "$parallel" -I{} sh -c 'bun "$1" --output "$3/${2##*/}" "$2"' \
 			sh "$here/tree-digest.ts" {} "$work/tree" <"$work/archives"
 	fi
 }
@@ -135,8 +135,13 @@ trees=()
 for spec in "$@"; do
 	declare_file "$spec"
 	if [[ $kind == archive ]]; then
-		digest=$(<"$work/tree/$(basename "$file")")
-		trees+=("tree ${digest%% *} $platform-$arch")
+		# A signature alone can't tell us whether the updater can read this record.
+		digest=$(<"$work/tree/${file##*/}")
+		if [[ ! $digest =~ ^[0-9a-f]{64}$ ]]; then
+			echo "$0: $file: expected a 64-digit lowercase hex tree digest" >&2
+			exit 1
+		fi
+		trees+=("tree $digest $platform-$arch")
 	fi
 done
 

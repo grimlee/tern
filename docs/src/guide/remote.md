@@ -115,7 +115,12 @@ From a shell:
   `/usr/local/lib/tern-remote` (Linux) or `/Library/Application Support/Tern`
   (macOS) and runs that copy, which updates itself. Run it again to move an
   older system service onto the copy.
-- `tern remote serve --user` runs the service in the foreground.
+- `tern remote serve --user` runs the service in the foreground. To find
+  its outside address, the service asks public STUN servers (Cloudflare,
+  Google, Twilio) about every five minutes, keeps the mapping open with up
+  to two that answered in between, and asks the router to forward its port
+  (NAT-PMP, PCP, UPnP). `--no-stun` and `--no-portmap` turn those off, for
+  a host that clients reach on its LAN or VPN address or through the relay.
 - `tern remote host-key --user` prints the host key again.
 - `tern remote pair` prints a code that pairs a phone with this computer,
   as **Connect from mobile…** shows it, for a computer without a window.

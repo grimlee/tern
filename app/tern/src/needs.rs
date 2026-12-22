@@ -34,7 +34,7 @@ use std::borrow::Cow;
 use stencil_i18n::tr;
 use stencil_term::{
 	Screen,
-	status::{Blocker, Records, State},
+	status::{Blocker, State},
 	surface::Derived,
 };
 use web_time::Instant;
@@ -369,8 +369,8 @@ impl Needs {
 	/// a view shows changed.
 	pub fn sync(&mut self, s: &Session, now: f64) -> bool {
 		let from = std::mem::replace(&mut self.next, s.inbox.next());
-		// A waiting entry since is its pane asking again; one from a program
-		// reporting no status starts (or renews) its notice's wait.
+		// A waiting entry since is its pane asking again; an ordinary
+		// notification also starts (or renews) its own wait.
 		let mut again = Vec::new();
 		for e in s
 			.inbox
@@ -380,12 +380,12 @@ impl Needs {
 			.filter(|e| e.seq >= from && e.alert == Alert::Waiting)
 		{
 			again.push(e.pane);
+			if e.kind() != Kind::Waiting {
+				continue;
+			}
 			let Some(pane) = s.pane(e.pane).filter(|p| p.term.is_some()) else {
 				continue;
 			};
-			if pane.statuses().is_some_and(Records::reported) {
-				continue;
-			}
 			let notice = Notice {
 				pane:     e.pane,
 				command:  pane.commands.generation,
@@ -419,15 +419,18 @@ impl Needs {
 			let group = Group::of(prompt.as_ref().map(|p| p.kind), record.and_then(|r| r.blocker));
 			let title = said(prompt.as_ref().map(|p| p.text.clone()))
 				.or_else(|| said(record.and_then(|r| r.msg.clone())))
-				.or_else(|| said(notice.map(|n| n.said.clone())))
 				.or_else(|| {
-					said(
-						s.inbox
-							.entries()
-							.iter()
-							.find(|e| e.pane == pane.id && e.alert == Alert::Waiting)
-							.map(|e| e.detail.clone()),
-					)
+					if blocked {
+						said(
+							s.inbox
+								.entries()
+								.iter()
+								.find(|e| e.pane == pane.id && e.kind() == Kind::StatusWait)
+								.map(|e| e.detail.clone()),
+						)
+					} else {
+						said(notice.map(|n| n.said.clone()))
+					}
 				})
 				.unwrap_or_else(|| inbox::phrase(Alert::Waiting));
 			let fresh = Fresh {
@@ -1058,13 +1061,13 @@ mod tests {
 		needs.sync(&s, 100.0);
 		assert!(shows(&needs, Shelf::Stage).is_empty(), "still the same ask");
 		assert_eq!(shows(&needs, Shelf::Center).len(), 1, "the Center keeps it");
-		s.record(fed[0].0, Alert::Waiting, String::from("Run tests?"));
+		play(&mut s, &fed[0], b"\x1b]7501;state=blocked:id=tests:msg=UnVuIHRlc3RzPw==\x07");
 		needs.sync(&s, 200.0);
 		assert_eq!(shows(&needs, Shelf::Stage), [(Group::Waiting, vec![vec![fed[0].0]])]);
 		assert_eq!(needs.waiting_since(fed[0].0), Some(0.0), "its clock kept running");
 		// Asking anew after it stopped waiting starts a new clock.
 		assert!(needs.later(key));
-		play(&mut s, &fed[0], WORKING);
+		play(&mut s, &fed[0], b"\x1b]7501;state=clear\x07");
 		needs.sync(&s, 300.0);
 		play(&mut s, &fed[0], BLOCKED);
 		needs.sync(&s, 400.0);

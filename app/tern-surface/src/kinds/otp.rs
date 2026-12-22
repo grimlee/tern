@@ -175,7 +175,7 @@ pub fn render(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted, pass: Pass) {
 	let ui = &mut *cx.ui;
 	if pass.first {
 		ui.set_attr(el, "role", "group");
-		// Pointer-only: a press leaves the keys where they are.
+		// The program receives the keys; cells only choose the insertion point.
 		ui.on(el, EventKind::PointerDown, |_ui, ev| {
 			if ev.button == PointerButton::Primary {
 				ev.keep_focus();
@@ -209,6 +209,9 @@ pub fn render(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted, pass: Pass) {
 	}
 	let ui = &mut *cx.ui;
 	let st = m.state::<Otp>();
+	if let Some(row) = st.row {
+		ui.toggle_class(row, "sf-types", !disabled && cx.st.host.listens);
+	}
 	let mask = match p.get("mask") {
 		Some(Value::Bool(true)) => Some(None),
 		Some(Value::String(s)) => s.chars().next().map(Some),

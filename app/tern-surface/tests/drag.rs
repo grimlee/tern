@@ -7,6 +7,10 @@
 
 use serde_json::{Value, json};
 use stencil_math::Vec2;
+use stencil_ui::{
+	NodeId,
+	css::{Keyword, Property},
+};
 use tern_surface::{Haptic, Output};
 
 use crate::support::Pane;
@@ -52,16 +56,32 @@ impl Pane {
 		self.app.ui.has_class(self.el(id).expect("drawn"), class)
 	}
 
-	/// The box of the insertion mark the layers' drag shows, while it shows one.
-	fn drop_mark(&mut self) -> Option<stencil_ui::gfx::Rect> {
-		let list = self.el("layers").expect("drawn");
-		let ui = &mut self.app.ui;
-		let mark = ui
-			.children(list)
+	/// The insertion mark container `list`'s drag shows, while it shows one.
+	fn mark_of(&self, list: &str) -> Option<NodeId> {
+		let ui = &self.app.ui;
+		ui.children(self.el(list).expect("drawn"))
 			.iter()
 			.copied()
-			.find(|&c| ui.has_class(c, "sf-drop-mark") && !ui.has_class(c, "sf-gone"))?;
-		Some(ui.rect(mark).raw())
+			.find(|&c| ui.has_class(c, "sf-drop-mark") && !ui.has_class(c, "sf-gone"))
+	}
+
+	/// The box of the insertion mark the layers' drag shows, while it shows one.
+	fn drop_mark(&mut self) -> Option<stencil_ui::gfx::Rect> {
+		let mark = self.mark_of("layers")?;
+		Some(self.app.ui.rect(mark).raw())
+	}
+
+	/// Whether element `el`, made to take hits for the probe, is what the
+	/// pointer finds at `at`: drawn there, not cut off by a clipping
+	/// ancestor, and not covered.
+	fn shows_at(&mut self, el: NodeId, at: Vec2) -> bool {
+		let ui = &mut self.app.ui;
+		ui.style(el).set(Property::PointerEvents, Keyword::Auto);
+		ui.update(self.now);
+		let hit = ui.hit_test(at.x, at.y);
+		ui.style(el).clear(Property::PointerEvents);
+		ui.update(self.now);
+		hit.is_some_and(|h| ui.inclusive_ancestors(h).any(|n| n == el))
 	}
 }
 
@@ -215,6 +235,44 @@ fn a_child_dropped_on_another_containers_node_names_it_and_the_side() {
 	pane.release(to);
 	assert_eq!(pane.events(), [json!({
 		"ev": "action", "sf": "s1", "id": "f2", "act": "move-fact", "item": "b", "value": "before",
+	})]);
+}
+
+#[test]
+fn a_lifted_child_and_its_mark_show_over_a_list_beside_its_clipping_one() {
+	let mut pane = Pane::new();
+	// Two lanes side by side, each clipped to two of its four rows.
+	let lane = |id: &str| {
+		let rows: Vec<Value> = (1..=4)
+			.map(|i| row(&format!("{id}{i}"), json!({"drop": "into"})))
+			.collect();
+		json!({"id": id, "k": "col", "p": {
+			"drag": "move", "max": {"h": "2lines"}, "min": {"w": "20ch"},
+		}, "c": rows})
+	};
+	pane
+		.main(&[json!({"id": "board", "k": "row", "p": {"gap": "lg"}, "c": [lane("x"), lane("y")]})]);
+	pane.view.take();
+	let from = pane.middle_id("x1");
+	let to = pane.at("y1", 0.8);
+	pane.press(from, 1);
+	pane.move_to(to);
+	assert!(pane.has("x1", "sf-lifted"));
+	assert!(pane.has("y1", "sf-drop-at"));
+	let lane_x = pane.bounds("x");
+	let floating = pane.bounds("x1");
+	assert!(floating.x >= lane_x.right(), "over lane y: {floating:?}, lane x {lane_x:?}");
+
+	// The mark shows in the gap after y1, under the child.
+	let mark = pane.mark_of("x").expect("shown");
+	let line = pane.app.ui.rect(mark).raw().center();
+	assert!(pane.shows_at(mark, line), "the mark at {line:?}");
+	let x1 = pane.el("x1").expect("drawn");
+	assert!(pane.shows_at(x1, floating.center()), "the child at {floating:?}");
+
+	pane.release(to);
+	assert_eq!(pane.events(), [json!({
+		"ev": "action", "sf": "s1", "id": "y1", "act": "into", "item": "x1", "value": "after",
 	})]);
 }
 

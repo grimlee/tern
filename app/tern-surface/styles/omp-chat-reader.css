@@ -265,24 +265,30 @@
 	}
 	/* fences: a card with a header row (language · Copy, always shown) */
 	:scope .sf-md .md .code {
+		--fence-radius: 12px;
 		margin: 4px 0 12px;
-		border-radius: 12px;
-		overflow: hidden;
+		border-radius: var(--fence-radius);
 		background: var(--bg-4);
 		box-shadow: inset 0 0 0 1px var(--rd-ring, var(--l2));
 	}
+	/* The same header paints the top edge at rest and while pinned. */
+	:scope .sf-md .md .code:has(> .code-head) {
+		border-radius: 0 0 var(--fence-radius) var(--fence-radius);
+		box-shadow: inset 0 -1px 0 1px var(--rd-ring, var(--l2));
+	}
 	:scope .sf-md .md .code-head {
-		position: static;
+		box-sizing: border-box;
 		display: flex;
 		align-items: center;
 		gap: 6px;
 		height: 32px;
-		padding: 0 6px 0 14px;
+		padding: 0 5px 0 13px;
 		opacity: 1;
-		border: 0;
-		border-radius: 0;
-		background: none;
-		box-shadow: inset 0 -1px 0 var(--rd-line, var(--l1));
+		border: 1px solid var(--rd-ring, var(--l2));
+		border-bottom-color: var(--rd-line, var(--l1));
+		border-radius: var(--fence-radius) var(--fence-radius) 0 0;
+		/* Mask the scrolling code behind the corners without covering the next line. */
+		box-shadow: 0 calc(-1 * var(--fence-radius)) 0 var(--fence-radius) var(--bg-3);
 		font: 12px/1 var(--sans);
 		color: var(--t3);
 	}
@@ -955,6 +961,10 @@
 				rd-fade-in 0.6s var(--out) 0.68s both,
 				rd-intro-clock 3600s steps(36000) infinite;
 		}
+	}
+	/* Both the burst and the animated logo draw omp's mark. Other agents
+	   share the band but keep their own SVG. Older omp sends no app name. */
+	:scope:where([data-app='omp'], :not([data-app])) .sf-slot {
 		/* the burst: the whole pane, the horizon at its middle, the composer's top half the dock
 		   over it; once through it draws nothing */
 		&::after {
@@ -996,7 +1006,7 @@
 	/* the lockup's mark in a chat that opened empty (its card holds the slot): the intro's medium
 	   fills it (the logo's ::after) from the burst landing it until the first prompt, when the logo
 	   settles in the ink; it no longer rises in or sweeps omp's colors */
-	:scope [data-role='omp.welcome']:has(.sf-slot) {
+	:scope:where([data-app='omp'], :not([data-app])) [data-role='omp.welcome']:has(.sf-slot) {
 		[data-role='omp.welcome.logo'] {
 			position: relative;
 			animation: none;
@@ -1023,7 +1033,9 @@
 			animation-delay: 0.6s;
 		}
 	}
-	:scope.sf-fresh [data-role='omp.welcome']:has(.sf-slot) [data-role='omp.welcome.logo'] {
+	:scope:where([data-app='omp'], :not([data-app])).sf-fresh
+		[data-role='omp.welcome']:has(.sf-slot)
+		[data-role='omp.welcome.logo'] {
 		&::after {
 			opacity: 1;
 			transition: none;
@@ -1036,7 +1048,11 @@
 			transition: none;
 		}
 	}
-	:scope.sf-fresh:is(.sf-blurred, .sf-unfocused, .sf-paused)
+	:scope:where([data-app='omp'], :not([data-app])).sf-fresh:is(
+			.sf-blurred,
+			.sf-unfocused,
+			.sf-paused
+		)
 		[data-role='omp.welcome']:has(.sf-slot)
 		[data-role='omp.welcome.logo']::after {
 		animation-play-state: running, paused;

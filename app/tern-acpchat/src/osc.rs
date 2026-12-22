@@ -206,27 +206,33 @@ pub fn session(agent: &str, session: &str) -> Vec<u8> {
 	user_var(SESSION_VAR, &format!("{agent}:{session}"))
 }
 
-/// OSC 7577: reports how to resume `tern acp` on `agent`'s `session` in `cwd`,
-/// authenticated with `token`. Returns `None` if the sequence cannot fit within
-/// the protocol limit or contains control characters.
-pub fn resume(agent: &str, session: &str, cwd: &Path, token: &str) -> Option<Vec<u8>> {
+/// OSC 7577: reports how to resume `tern acp` on `agent`'s `session` in `cwd`
+/// with Tern's console program `exe` ([`crate::Launch::exe`]; `tern` when it
+/// is `None`, relative or holds control characters), authenticated with
+/// `token`. Returns `None` if the sequence cannot fit within the protocol
+/// limit or contains control characters.
+pub fn resume(
+	exe: Option<&str>,
+	agent: &str,
+	session: &str,
+	cwd: &Path,
+	token: &str,
+) -> Option<Vec<u8>> {
 	let pid = std::process::id();
 	let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
 	if pid == 0 || now == 0 {
 		return None;
 	}
-	let exe = std::env::current_exe()
-		.ok()
-		.and_then(|p| p.to_str().map(str::to_owned))
+	let exe = exe
 		.filter(|p| Path::new(p).is_absolute() && !p.chars().any(char::is_control))
-		.unwrap_or_else(|| String::from("tern"));
+		.unwrap_or("tern");
 	let target = format!("{agent}:{session}");
 	if target.chars().any(char::is_control) {
 		return None;
 	}
 	let mut body = format!(
 		"pid={pid}:time={now}:argv={},{},{},{}",
-		STANDARD.encode(&exe),
+		STANDARD.encode(exe),
 		STANDARD.encode("acp"),
 		STANDARD.encode("--resume"),
 		STANDARD.encode(&target),

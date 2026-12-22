@@ -1,19 +1,19 @@
 @scope (.table-end, .table-column) {
-.table-end {
-	text-align: right;
-	justify-content: flex-end;
-}
-.table-column {
-	.ico {
-		width: 10px;
-		height: 10px;
-		opacity: 0;
+	.table-end {
+		text-align: right;
+		justify-content: flex-end;
 	}
-	&.on .ico {
-		opacity: 1;
+	.table-column {
+		.ico {
+			width: 10px;
+			height: 10px;
+			opacity: 0;
+		}
+		&.on .ico {
+			opacity: 1;
+		}
+		&.up .ico {
+			transform: rotate(180deg);
+		}
 	}
-	&.up .ico {
-		transform: rotate(180deg);
-	}
-}
 }

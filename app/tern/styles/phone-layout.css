@@ -4,34 +4,34 @@
 
 @scope (:root.tn-phone) {
 	:scope {
-	/* the top bar; the drawer's width, as far as the window slides aside */
-	/* the bar, and the status bar over it once the window runs to the
+		/* the top bar; the drawer's width, as far as the window slides aside */
+		/* the bar, and the status bar over it once the window runs to the
 	   screen's top (--tn-top, iOS) */
-	--ph-top: calc(52px + var(--tn-top, 0px));
-	/* Shared between the settings, Hosts and sheet roots. */
-	--ps-card-in: 12px;
-	--ps-foot-pad: max(12px, var(--ph-bar-inset));
-	--ph-dw: min(320px, 84vw);
-	/* a chat's folded composer, a 48px pill, keeps the screen's corner
+		--ph-top: calc(52px + var(--tn-top, 0px));
+		/* Shared between the settings, Hosts and sheet roots. */
+		--ps-card-in: 12px;
+		--ps-foot-pad: max(12px, var(--ph-bar-inset));
+		--ph-dw: min(320px, 84vw);
+		/* a chat's folded composer, a 48px pill, keeps the screen's corner
 	   radius less its own off the window's sides and foot (about 62pt on an
 	   Air or a Pro, so 38px), its ends concentric with the screen's corners;
 	   8px where the window's foot isn't the screen's (no home indicator) */
-	--ph-island: min(38px, calc(var(--tn-home) + 8px));
-	/* the one opaque face a chat's composer and the list risen out of it share (below) */
-	--ph-rise: light-dark(var(--bg-4), var(--bg-5));
-	/* one floating foot bar (block pill, git, lightbox, canvas, files,
+		--ph-island: min(38px, calc(var(--tn-home) + 8px));
+		/* the one opaque face a chat's composer and the list risen out of it share (below) */
+		--ph-rise: light-dark(var(--bg-4), var(--bg-5));
+		/* one floating foot bar (block pill, git, lightbox, canvas, files,
 	   Carly): concentric with the screen, the island off its sides and foot.
 	   Small glass (the pop glass, `--pop-fill` and `--pop-filter`). Each bar
 	   senses its backdrop and flips with it both ways, as Apple's small glass
 	   does: its `color-scheme` picks the glass and its inks */
-	--ph-bar-inset: var(--ph-island);
-	/* its offset from the foot of a block that already stops above the home
+		--ph-bar-inset: var(--ph-island);
+		/* its offset from the foot of a block that already stops above the home
 	   indicator (the board, git), so it lands where the screen's island is */
-	--ph-bar-foot: max(0px, calc(var(--ph-bar-inset) - var(--tn-home)));
-	--ph-bar-h: 56px;
-	--ph-bar-r: 28px;
-	--ph-bar-shadow: var(--pop-shadow);
-	/* one bottom sheet everywhere, shaped by how far it rises: short of the
+		--ph-bar-foot: max(0px, calc(var(--ph-bar-inset) - var(--tn-home)));
+		--ph-bar-h: 56px;
+		--ph-bar-r: 28px;
+		--ph-bar-shadow: var(--pop-shadow);
+		/* one bottom sheet everywhere, shaped by how far it rises: short of the
 	   top it floats, 8px in from the screen's sides and foot with 20px corners;
 	   at the top it runs edge to edge with 12px top corners. phone_sheet.rs
 	   morphs between the two as a sheet is dragged (its FLOAT_INSET, FLOAT_R
@@ -39,428 +39,425 @@
 	   the top it turns opaque (`--bg-6`), as Apple's sheets do
 	   (phone-sheet.css). A centered title, the smooth spring; a 36x5 grabber
 	   tops it */
-	--ph-sheet-inset: 8px;
-	--ph-sheet-r: 20px;
-	--ph-sheet-top-r: 12px 12px 0 0;
-	--ph-sheet-shadow: var(--modal-shadow);
-	--ph-spring: spring(500ms, 0);
-	--ph-grab-w: 36px;
-	--ph-grab-h: 5px;
-	--ph-grab-bg: var(--t4);
+		--ph-sheet-inset: 8px;
+		--ph-sheet-r: 20px;
+		--ph-sheet-top-r: 12px 12px 0 0;
+		--ph-sheet-shadow: var(--modal-shadow);
+		--ph-spring: spring(500ms, 0);
+		--ph-grab-w: 36px;
+		--ph-grab-h: 5px;
+		--ph-grab-bg: var(--t4);
 
-	#tabbar,
-	#sidebar,
-	#widgetbar,
-	#tn-band,
-	.tn-pf-eye {
-		display: none;
-	}
-	/* the top bar is where the directory and branch live */
-	.tn-head .tn-cwd,
-	.tn-head .tn-git {
-		display: none;
-	}
-	/* a touch screen has no keys to hint at; the parked panes' pile would
-	   sit on a chat's composer (the drawer lists them) */
-	.kbd,
-	.kbds,
-	.pk-pile {
-		display: none;
-	}
-	/* except a chat's Send: a button wearing a keycap, not a hint at a key,
-	   where Stop stands while a turn runs */
-	[data-role='omp.composer.send'],
-	[data-role='omp.composer.send'] .kbd {
-		display: inline-flex;
-	}
-
-	/* ---------- the pane: edge to edge under the top bar, down to the
-	   keyboard; one shows at a time, so no stripe marks the focused one */
-	#panel {
-		position: absolute;
-		top: var(--ph-top);
-		left: 0;
-		right: 0;
-		bottom: 0;
-	}
-	#panel > .tn-stage {
-		top: 0;
-		right: 0;
-		bottom: 0;
-		left: 0;
-	}
-	.tn-pane {
-		padding: 0;
-	}
-	/* the pane runs under the home indicator, its content stopping above
-	   it; a chat's composer floats over it (below) */
-	.tn-body {
-		overflow: hidden;
-		padding-bottom: var(--tn-home);
-		border-radius: 0;
-		background: var(--bg-3);
-		box-shadow: none;
-	}
-	/* The phone card owns the opaque panel fill. Desktop glass still needs
-	   its translucent fills to compose as before when previewing this shell. */
-	/* `&:is(html)` restores the type unit the conversion dropped, so this beats
-	   `.tn-pane.git .tn-body` (stage.css) as `html.tn-phone:not(.glass)` did. */
-	&:is(html):not(.glass) {
-		#panel,
-		.tn-body {
-			background: transparent;
+		#tabbar,
+		#sidebar,
+		#widgetbar,
+		#tn-band,
+		.tn-pf-eye {
+			display: none;
 		}
-	}
-	#panel.ph-chat .tn-body {
-		padding-bottom: 0;
-	}
-	#panel .tn-focus,
-	.tn-grip {
-		display: none;
-	}
-	/* a chat's composer at a phone's type size. At rest, folded, it is a
+		/* the top bar is where the directory and branch live */
+		.tn-head .tn-cwd,
+		.tn-head .tn-git {
+			display: none;
+		}
+		/* a touch screen has no keys to hint at */
+		.kbd,
+		.kbds {
+			display: none;
+		}
+		/* except a chat's Send: a button wearing a keycap, not a hint at a key,
+	   where Stop stands while a turn runs */
+		[data-role='omp.composer.send'],
+		[data-role='omp.composer.send'] .kbd {
+			display: inline-flex;
+		}
+
+		/* ---------- the pane: edge to edge under the top bar, down to the
+	   keyboard; one shows at a time, so no stripe marks the focused one */
+		#panel {
+			position: absolute;
+			top: var(--ph-top);
+			left: 0;
+			right: 0;
+			bottom: 0;
+		}
+		#panel > .tn-stage {
+			top: 0;
+			right: 0;
+			bottom: 0;
+			left: 0;
+		}
+		.tn-pane {
+			padding: 0;
+		}
+		/* the pane runs under the home indicator, its content stopping above
+	   it; a chat's composer floats over it (below) */
+		.tn-body {
+			overflow: hidden;
+			padding-bottom: var(--tn-home);
+			border-radius: 0;
+			background: var(--bg-3);
+			box-shadow: none;
+		}
+		/* The phone card owns the opaque panel fill. Desktop glass still needs
+	   its translucent fills to compose as before when previewing this shell. */
+		/* `&:is(html)` restores the type unit the conversion dropped, so this beats
+	   `.tn-pane.git .tn-body` (stage.css) as `html.tn-phone:not(.glass)` did. */
+		&:is(html):not(.glass) {
+			#panel,
+			.tn-body {
+				background: transparent;
+			}
+		}
+		#panel.ph-chat .tn-body {
+			padding-bottom: 0;
+		}
+		#panel .tn-focus {
+			display: none;
+		}
+		/* a chat's composer at a phone's type size. At rest, folded, it is a
 	   pill a thumb finds, floating concentric with the screen's corners
 	   (--ph-island); typing (#panel.ph-typing, softkeys.rs) it spreads
 	   nearly to the window's edges, just over the keyboard, round all
 	   around. The dock it sits in drops the terminal's padding. */
-	.tv-dock {
-		left: 0;
-		right: 0;
-		bottom: 0;
-	}
-	.sf-chat-reader .sf-col[data-role^='omp.editor'] {
-		align-self: stretch;
-		width: auto;
-		max-width: none;
-		margin: 0 8px calc(var(--tn-home) * 0.4 + 6px);
-		padding: 12px 12px 8px 16px;
-		/* unfolding, the pill springs open (snappy); the rows' height glides
-		   beside it (surface view.rs `fold_row`) */
-		transition:
-			margin 0.7s spring(500ms, 0.15),
-			border-radius 0.7s spring(500ms, 0.15),
-			padding 0.7s spring(500ms, 0.15),
-			gap 0.7s spring(500ms, 0.15),
-			box-shadow 0.3s var(--ease);
-		.sf-editor {
-			--sf-lh: 24px;
-			font-size: 16px;
-			line-height: 24px;
+		.tv-dock {
+			left: 0;
+			right: 0;
+			bottom: 0;
 		}
-	}
-	#panel.ph-typing .sf-chat-reader .sf-col[data-role^='omp.editor'] {
-		margin: 0 4px 4px;
-		padding: 14px 14px 8px 18px;
-	}
-	.sf-chat-reader.sf-folded .sf-col[data-role^='omp.editor'] {
-		min-height: 48px;
-		margin: 0 var(--ph-island) var(--ph-island);
-		/* the folded bar is 24px: 12px each side centers it in the pill */
-		padding: 12px 12px 12px 18px;
-		border-radius: 24px;
-		/* folding, it draws back into the pill quicker, without the give */
-		transition:
-			margin 0.6s spring(400ms, 0),
-			border-radius 0.6s spring(400ms, 0),
-			padding 0.6s spring(400ms, 0),
-			gap 0.6s spring(400ms, 0),
-			box-shadow 0.3s var(--ease);
-	}
-	/* folded, the pill carries omp's turn (the Spindle leads its caption, surface composer.rs
+		.sf-chat-reader .sf-col[data-role^='omp.editor'] {
+			align-self: stretch;
+			width: auto;
+			max-width: none;
+			margin: 0 8px calc(var(--tn-home) * 0.4 + 6px);
+			padding: 12px 12px 8px 16px;
+			/* unfolding, the pill springs open (snappy); the rows' height glides
+		   beside it (surface view.rs `fold_row`) */
+			transition:
+				margin 0.7s spring(500ms, 0.15),
+				border-radius 0.7s spring(500ms, 0.15),
+				padding 0.7s spring(500ms, 0.15),
+				gap 0.7s spring(500ms, 0.15),
+				box-shadow 0.3s var(--ease);
+			.sf-editor {
+				--sf-lh: 24px;
+				font-size: 16px;
+				line-height: 24px;
+			}
+		}
+		#panel.ph-typing .sf-chat-reader .sf-col[data-role^='omp.editor'] {
+			margin: 0 4px 4px;
+			padding: 14px 14px 8px 18px;
+		}
+		.sf-chat-reader.sf-folded .sf-col[data-role^='omp.editor'] {
+			min-height: 48px;
+			margin: 0 var(--ph-island) var(--ph-island);
+			/* the folded bar is 24px: 12px each side centers it in the pill */
+			padding: 12px 12px 12px 18px;
+			border-radius: 24px;
+			/* folding, it draws back into the pill quicker, without the give */
+			transition:
+				margin 0.6s spring(400ms, 0),
+				border-radius 0.6s spring(400ms, 0),
+				padding 0.6s spring(400ms, 0),
+				gap 0.6s spring(400ms, 0),
+				box-shadow 0.3s var(--ease);
+		}
+		/* folded, the pill carries omp's turn (the Spindle leads its caption, surface composer.rs
 	   `sync_status`), so the job lines (omp-composer.css) stand over the pill as a list instead
 	   of a tree hanging from a working row that is no longer there: no hooks, as wide as the
 	   pill, each dot in the Spindle's column (the pill's 18px padding plus half the Spindle) */
-	.sf-chat-reader.sf-folded .sf-col[data-role='omp.hud.jobs'] {
-		--job-trunk: 25px;
-		align-self: stretch;
-		width: auto;
-		margin: 0 var(--ph-island) 6px;
-		[data-role='omp.hud.job.hook'] {
-			display: none;
+		.sf-chat-reader.sf-folded .sf-col[data-role='omp.hud.jobs'] {
+			--job-trunk: 25px;
+			align-self: stretch;
+			width: auto;
+			margin: 0 var(--ph-island) 6px;
+			[data-role='omp.hud.job.hook'] {
+				display: none;
+			}
+			.sf-row:is([data-role='omp.hud.job'], [data-role='omp.hud.job.more']) {
+				padding-left: calc(var(--job-trunk) - 3px);
+			}
 		}
-		.sf-row:is([data-role='omp.hud.job'], [data-role='omp.hud.job.more']) {
-			padding-left: calc(var(--job-trunk) - 3px);
-		}
-	}
-	/* unfolding, the caption leaves before the text and chips come in
+		/* unfolding, the caption leaves before the text and chips come in
 	   (omp-composer.css): they fade in once the pill has begun to open */
-	.sf-chat-reader:not(.sf-folded)
-		.sf-col[data-role^='omp.editor']
-		> :is(
-			[data-role='omp.composer.focus'],
-			[data-role='omp.composer.line'],
-			[data-role='omp.composer.chips'],
-			.sf-editor
-		) {
-		transition-delay: 0.08s, 0s;
-	}
-	.sf-chat-reader:not(.sf-folded)
-		.sf-row[data-role='omp.composer.bar']
-		> :is(
-			[data-role='omp.composer.model'],
-			[data-role='omp.composer.effort'],
-			[data-role='omp.composer.mode'],
-			[data-role='omp.composer.rate'],
-			[data-role='omp.composer.extras'],
-			[data-role='omp.composer.send'],
-			[data-role='omp.composer.stop'],
-			.sf-attach,
-			.sf-place
-		) {
-		transition-delay: 0.08s, 0.08s, 0s, 0s, 0s;
-	}
-	.sf-chat-reader .sf-caption {
-		font-size: 15px;
-	}
-	/* held, a chat's composer lists its agents (surface agents.rs `list`) on a menu rising out of
+		.sf-chat-reader:not(.sf-folded)
+			.sf-col[data-role^='omp.editor']
+			> :is(
+				[data-role='omp.composer.focus'],
+				[data-role='omp.composer.line'],
+				[data-role='omp.composer.chips'],
+				.sf-editor
+			) {
+			transition-delay: 0.08s, 0s;
+		}
+		.sf-chat-reader:not(.sf-folded)
+			.sf-row[data-role='omp.composer.bar']
+			> :is(
+				[data-role='omp.composer.model'],
+				[data-role='omp.composer.effort'],
+				[data-role='omp.composer.mode'],
+				[data-role='omp.composer.rate'],
+				[data-role='omp.composer.extras'],
+				[data-role='omp.composer.send'],
+				[data-role='omp.composer.stop'],
+				.sf-attach,
+				.sf-place
+			) {
+			transition-delay: 0.08s, 0.08s, 0s, 0s, 0s;
+		}
+		.sf-chat-reader .sf-caption {
+			font-size: 15px;
+		}
+		/* held, a chat's composer lists its agents (surface agents.rs `list`) on a menu rising out of
 	   it as one body, as what the Dock layout opens stands on the dock (dock.css): it buds from
 	   the composer where the finger held, as wide as it, rests on a neck with concave fillets
 	   (phone_rise.rs seats it) and sinks back in as it closes. The join paints one opaque face,
 	   so while the menu is drawn the composer wears the menu's (until the joined menu leaves) and puts away
 	   what would cross the neck: its ring, its rim and the context line */
-	.sf-chat-reader .sf-col[data-role^='omp.editor'] {
-		-stencil-bridge: bridge(--ph-composer top 24px 24px);
-	}
-	body:has(> .pop.ph-risen) #panel .sf-chat-reader .sf-col[data-role^='omp.editor'] {
-		background: var(--ph-rise);
-		backdrop-filter: none;
-		box-shadow: none;
-		&::before,
-		&::after {
-			display: none;
+		.sf-chat-reader .sf-col[data-role^='omp.editor'] {
+			-stencil-bridge: bridge(--ph-composer top 24px 24px);
 		}
-		> .sf-meter[data-role='omp.composer.context'] {
-			visibility: hidden;
-		}
-	}
-	/* exit-lint: allow its exit is the island closing back into the composer (.closing below), never a fade */
-	body > .pop.ph-risen {
-		-stencil-bridge-name: --ph-composer;
-		-stencil-island: open var(--ph-anchor, 50%) 44px 410ms;
-		--leave: 260ms;
-		max-width: none;
-		padding: 6px;
-		border-radius: 24px;
-		background: var(--ph-rise);
-		backdrop-filter: none;
-		box-shadow: none;
-		animation: none;
-		overflow: hidden;
-		> * {
-			-stencil-island: content;
-			animation: phRiseFace 230ms linear backwards;
-		}
-		&.closing:not(.blinking) {
-			-stencil-island: close var(--ph-anchor, 50%) 44px var(--leave);
-			> * {
-				animation: phRiseFace 125ms linear reverse both;
+		body:has(> .pop.ph-risen) #panel .sf-chat-reader .sf-col[data-role^='omp.editor'] {
+			background: var(--ph-rise);
+			backdrop-filter: none;
+			box-shadow: none;
+			&::before,
+			&::after {
+				display: none;
+			}
+			> .sf-meter[data-role='omp.composer.context'] {
+				visibility: hidden;
 			}
 		}
-		/* short of room over the composer (the keyboard up), it fills what there is and scrolls */
-		&.scroll {
-			overflow-y: auto;
-			scrollbar-width: none;
+		/* exit-lint: allow its exit is the island closing back into the composer (.closing below), never a fade */
+		body > .pop.ph-risen {
+			-stencil-bridge-name: --ph-composer;
+			-stencil-island: open var(--ph-anchor, 50%) 44px 410ms;
+			--leave: 260ms;
+			max-width: none;
+			padding: 6px;
+			border-radius: 24px;
+			background: var(--ph-rise);
+			backdrop-filter: none;
+			box-shadow: none;
+			animation: none;
+			overflow: hidden;
+			> * {
+				-stencil-island: content;
+				animation: phRiseFace 230ms linear backwards;
+			}
+			&.closing:not(.blinking) {
+				-stencil-island: close var(--ph-anchor, 50%) 44px var(--leave);
+				> * {
+					animation: phRiseFace 125ms linear reverse both;
+				}
+			}
+			/* short of room over the composer (the keyboard up), it fills what there is and scrolls */
+			&.scroll {
+				overflow-y: auto;
+				scrollbar-width: none;
+			}
+			/* rows a thumb takes; an agent's second line is what it was asked */
+			.mi {
+				min-height: var(--tp-row);
+				border-radius: 18px;
+				font-size: var(--tp-text);
+				line-height: var(--tp-text-lh);
+			}
+			.mi.rich {
+				height: auto;
+				padding-top: 7px;
+				padding-bottom: 7px;
+			}
+			.mi-detail {
+				font-size: 13px;
+				line-height: 18px;
+			}
 		}
-		/* rows a thumb takes; an agent's second line is what it was asked */
-		.mi {
-			min-height: var(--tp-row);
-			border-radius: 18px;
-			font-size: var(--tp-text);
-			line-height: var(--tp-text-lh);
+		.tn-div::before {
+			display: none;
 		}
-		.mi.rich {
-			height: auto;
-			padding-top: 7px;
-			padding-bottom: 7px;
-		}
-		.mi-detail {
-			font-size: 13px;
-			line-height: 18px;
-		}
-	}
-	.tn-div::before {
-		display: none;
-	}
 
-	/* only the shown focused pane's outermost scroller feeds the bar's edge
+		/* only the shown focused pane's outermost scroller feeds the bar's edge
 	   (other tabs' panes keep .on with .off; nested scrollers would name it
 	   twice), so the timeline is never ambiguous. A terminal or chat scrolls
 	   in its grid, which reports its scrollback on .tv */
-	#panel
-		.tn-pane.on:not(.off)
-		:is(
-			.tn-body > .tv,
-			.sf-scroll-view,
-			.pf-scroll,
-			.ft-body,
-			.fb-body,
-			.ed-code,
-			.kg-scroll
-		):not(:is(.tv, .sf-scroll-view, .pf-scroll, .ft-body, .fb-body, .ed-code, .kg-scroll) *) {
-		scroll-timeline-name: --ph-edge;
-		scroll-timeline-axis: block;
-	}
-	/* the board keeps its section chips under the bar: its lanes' edge shows
-	   under the chips, not under the bar */
-	.tn-board.phone {
-		timeline-scope: --ph-board;
-		&.list .bd-lanes {
-			scroll-timeline-name: --ph-board;
+		#panel
+			.tn-pane.on:not(.off)
+			:is(
+				.tn-body > .tv,
+				.sf-scroll-view,
+				.pf-scroll,
+				.ft-body,
+				.fb-body,
+				.ed-code,
+				.kg-scroll
+			):not(:is(.tv, .sf-scroll-view, .pf-scroll, .ft-body, .fb-body, .ed-code, .kg-scroll) *) {
+			scroll-timeline-name: --ph-edge;
 			scroll-timeline-axis: block;
 		}
-		.bd-chips {
-			position: relative;
-			z-index: 2;
-			&::after {
-				content: '';
-				position: absolute;
-				left: 0;
-				right: 0;
-				top: 100%;
-				height: 16px;
-				pointer-events: none;
-				background: linear-gradient(light-dark(rgb(0 0 0/6%), rgb(0 0 0/35%)), transparent);
-				opacity: 0;
-				animation: phEdge linear both;
-				animation-timeline: --ph-board;
-				animation-range: 0px 24px;
+		/* the board keeps its section chips under the bar: its lanes' edge shows
+	   under the chips, not under the bar */
+		.tn-board.phone {
+			timeline-scope: --ph-board;
+			&.list .bd-lanes {
+				scroll-timeline-name: --ph-board;
+				scroll-timeline-axis: block;
+			}
+			.bd-chips {
+				position: relative;
+				z-index: 2;
+				&::after {
+					content: '';
+					position: absolute;
+					left: 0;
+					right: 0;
+					top: 100%;
+					height: 16px;
+					pointer-events: none;
+					background: linear-gradient(light-dark(rgb(0 0 0/6%), rgb(0 0 0/35%)), transparent);
+					opacity: 0;
+					animation: phEdge linear both;
+					animation-timeline: --ph-board;
+					animation-range: 0px 24px;
+				}
 			}
 		}
-	}
-	/* a child page pops: the pane, a card now, follows the finger off the
+		/* a child page pops: the pane, a card now, follows the finger off the
 	   left edge (or leaves on a tap of Back), uncovering a chip naming where
 	   it goes; its parent arrives from the left (smooth) */
-	#panel:is(.ph-popping, .ph-settle) {
-		background: var(--bg-3);
-		box-shadow:
-			0 0 0 0.5px var(--pop-edge),
-			-18px 0 48px -10px rgba(0, 0, 0, 0.55);
-	}
-	#panel.ph-settle {
-		transition: transform 0.6s spring(500ms, 0);
-	}
-	#panel.ph-pop-in {
-		animation: phPopIn 0.6s spring(500ms, 0);
-	}
-	/* ---------- settings: the kit's stack over the whole window */
-	/* settings sits outside the window card: its own head takes the same
+		#panel:is(.ph-popping, .ph-settle) {
+			background: var(--bg-3);
+			box-shadow:
+				0 0 0 0.5px var(--pop-edge),
+				-18px 0 48px -10px rgba(0, 0, 0, 0.55);
+		}
+		#panel.ph-settle {
+			transition: transform 0.6s spring(500ms, 0);
+		}
+		#panel.ph-pop-in {
+			animation: phPopIn 0.6s spring(500ms, 0);
+		}
+		/* ---------- settings: the kit's stack over the whole window */
+		/* settings sits outside the window card: its own head takes the same
 	   scroll edge from a pushed page's scroller (the root list scrolls its
 	   head away with it) */
-	body > .pf.sheet {
-		timeline-scope: --tn-pf-doc;
-		> .pf-scroll {
-			scroll-timeline-name: --tn-pf-doc;
-			scroll-timeline-axis: block;
-		}
-		> .pf-nav {
-			position: relative;
-			z-index: 1;
-			&::after {
-				content: '';
-				position: absolute;
-				left: 0;
-				right: 0;
-				top: 100%;
-				height: 16px;
-				pointer-events: none;
-				background: linear-gradient(light-dark(rgb(0 0 0/6%), rgb(0 0 0/35%)), transparent);
-				opacity: 0;
-				animation: phEdge linear both;
-				animation-timeline: --tn-pf-doc;
-				animation-range: 0px 24px;
+		body > .pf.sheet {
+			timeline-scope: --tn-pf-doc;
+			> .pf-scroll {
+				scroll-timeline-name: --tn-pf-doc;
+				scroll-timeline-axis: block;
+			}
+			> .pf-nav {
+				position: relative;
+				z-index: 1;
+				&::after {
+					content: '';
+					position: absolute;
+					left: 0;
+					right: 0;
+					top: 100%;
+					height: 16px;
+					pointer-events: none;
+					background: linear-gradient(light-dark(rgb(0 0 0/6%), rgb(0 0 0/35%)), transparent);
+					opacity: 0;
+					animation: phEdge linear both;
+					animation-timeline: --tn-pf-doc;
+					animation-range: 0px 24px;
+				}
 			}
 		}
-	}
-	/* the desktop footer (version, settings.json) has no place on a phone */
-	body > .pf.sheet .tn-pf-foot {
-		display: none;
-	}
-	body > .pf.sheet.stack {
-		position: fixed;
-		inset: 0;
-		padding-top: var(--tn-top, 0px);
-		z-index: 85;
-		/* The full-screen stack replaces the shell, unlike the desktop glass sheet. */
-		background: var(--bg-2);
-		box-shadow: none;
-		&.on {
-			animation: phSheetIn 0.38s var(--out);
-		}
-	}
-
-	/* ---------- menus and the rename field: chrome, so they keep their
-	   size as the bars do; zoomed with a pinched font they outgrow the
-	   screen (the tab menu's swatches and sliders past its right edge) */
-	body > .pop:is([role='menu'], .tn-rename) {
-		zoom: 1;
-	}
-	/* the composer's + menu (attach.rs `menu`): rows a thumb takes */
-	body > .pop.tn-attach-menu {
-		min-width: 220px;
-		.mi {
-			min-height: var(--tp-row);
-			font-size: var(--tp-text);
-			line-height: var(--tp-text-lh);
-		}
-	}
-
-	/* ---------- the palette: a glass sheet from the bottom, floating inset
-	   as a Medium sheet does, by the thumb and the keyboard */
-	.tn-cmdk {
-		top: auto;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		width: auto;
-		zoom: 1;
-		transform: none;
-		margin: 0 var(--ph-sheet-inset) var(--ph-sheet-inset);
-		border-radius: var(--ph-sheet-r);
-		background: var(--modal-fill);
-		backdrop-filter: var(--modal-filter);
-		box-shadow: var(--ph-sheet-shadow);
-		animation: phSheetUp 0.8s var(--ph-spring);
-		.ck-foot {
+		/* the desktop footer (version, settings.json) has no place on a phone */
+		body > .pf.sheet .tn-pf-foot {
 			display: none;
 		}
-		.ck-item {
-			min-height: var(--tp-row);
+		body > .pf.sheet.stack {
+			position: fixed;
+			inset: 0;
+			padding-top: var(--tn-top, 0px);
+			z-index: 85;
+			/* The full-screen stack replaces the shell, unlike the desktop glass sheet. */
+			background: var(--bg-2);
+			box-shadow: none;
+			&.on {
+				animation: phSheetIn 0.38s var(--out);
+			}
 		}
-		.ck-label {
-			font-size: var(--tp-text);
-			line-height: var(--tp-text-lh);
-		}
-		.tn-pl-acts .icon-btn {
-			width: var(--tp-ctl);
-			height: var(--tp-ctl);
-		}
-	}
-	.tn-pl-list {
-		max-height: min(420px, calc(100vh - 160px));
-	}
-	/* the palette's scopes (All, Commands, Files…): the row scrolls under the finger, its far end
-	   dissolving into the card */
-	.tn-pl-scopes {
-		gap: 4px;
-		padding: 8px 12px 4px;
-		overflow-x: auto;
-		scrollbar-width: none;
-		mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-	}
-	.tn-pl-scope {
-		flex: none;
-		height: 32px;
-		gap: 5px;
-		padding: 0 11px 0 10px;
-		border-radius: var(--ctl-r-touch);
-		font-size: 13px;
-		.ico {
-			width: 13px;
-			height: 13px;
-		}
-	}
 
-	/* ---------- alerts (the kit's `.mdl-alert`, e.g. the close guard): iOS's
+		/* ---------- menus and the rename field: chrome, so they keep their
+	   size as the bars do; zoomed with a pinched font they outgrow the
+	   screen (the tab menu's swatches and sliders past its right edge) */
+		body > .pop:is([role='menu'], .tn-rename) {
+			zoom: 1;
+		}
+		/* the composer's + menu (attach.rs `menu`): rows a thumb takes */
+		body > .pop.tn-attach-menu {
+			min-width: 220px;
+			.mi {
+				min-height: var(--tp-row);
+				font-size: var(--tp-text);
+				line-height: var(--tp-text-lh);
+			}
+		}
+
+		/* ---------- the palette: a glass sheet from the bottom, floating inset
+	   as a Medium sheet does, by the thumb and the keyboard */
+		.tn-cmdk {
+			top: auto;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			width: auto;
+			zoom: 1;
+			transform: none;
+			margin: 0 var(--ph-sheet-inset) var(--ph-sheet-inset);
+			border-radius: var(--ph-sheet-r);
+			background: var(--modal-fill);
+			backdrop-filter: var(--modal-filter);
+			box-shadow: var(--ph-sheet-shadow);
+			animation: phSheetUp 0.8s var(--ph-spring);
+			.ck-foot {
+				display: none;
+			}
+			.ck-item {
+				min-height: var(--tp-row);
+			}
+			.ck-label {
+				font-size: var(--tp-text);
+				line-height: var(--tp-text-lh);
+			}
+			.tn-pl-acts .icon-btn {
+				width: var(--tp-ctl);
+				height: var(--tp-ctl);
+			}
+		}
+		.tn-pl-list {
+			max-height: min(420px, calc(100vh - 160px));
+		}
+		/* the palette's scopes (All, Commands, Files…): the row scrolls under the finger, its far end
+	   dissolving into the card */
+		.tn-pl-scopes {
+			gap: 4px;
+			padding: 8px 12px 4px;
+			overflow-x: auto;
+			scrollbar-width: none;
+			mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+		}
+		.tn-pl-scope {
+			flex: none;
+			height: 32px;
+			gap: 5px;
+			padding: 0 11px 0 10px;
+			border-radius: var(--ctl-r-touch);
+			font-size: 13px;
+			.ico {
+				width: 13px;
+				height: 13px;
+			}
+		}
+
+		/* ---------- alerts (the kit's `.mdl-alert`, e.g. the close guard): iOS's
 	   shape. 300 wide (the screen less 16 a side at most), padding 14 and a
 	   radius of 14 + its buttons' 24 so the capsules sit concentric, no icon
 	   tile, the title (17/550) and the message left on a 22 inset, a little
@@ -468,141 +465,141 @@
 	   gray, the action filled, a destructive one in its red), or stacked 12
 	   apart with the action on top when the two labels don't fit a line.
 	   Fingers have no focus ring */
-	.mdl-layer.alert {
-		align-items: center;
-		padding: 16px 16px calc(16px + 14vh);
-	}
-	.mdl.mdl-alert {
-		width: min(300px, 100%);
-		max-width: 300px;
-		padding: 14px;
-		border-radius: 38px;
-		text-align: left;
-		.mdl-ic {
-			display: none;
+		.mdl-layer.alert {
+			align-items: center;
+			padding: 16px 16px calc(16px + 14vh);
 		}
-		.mdl-head {
-			align-items: stretch;
-			gap: 0;
-			padding: 8px 8px 0;
-		}
-		.mdl-t {
-			font: 550 var(--tp-text) / var(--tp-text-lh) var(--sans);
-			letter-spacing: -0.02em;
+		.mdl.mdl-alert {
+			width: min(300px, 100%);
+			max-width: 300px;
+			padding: 14px;
+			border-radius: 38px;
 			text-align: left;
-			text-wrap: pretty;
-		}
-		.mdl-body {
-			gap: 4px;
-			padding: 6px 8px 0;
-		}
-		.tn-ask-msg {
-			margin: 0;
-			font: var(--tp-sub) / 20px var(--sans);
-			color: var(--t1);
-		}
-		.mdl-sub,
-		.fm-help {
-			margin: 0;
-			font: var(--tp-sub) / 20px var(--sans);
-			color: var(--t3);
-			text-wrap: pretty;
-		}
-		.mdl-foot {
-			flex-direction: row;
-			flex-wrap: wrap-reverse;
-			gap: 12px 8px;
-			padding: 18px 0 0;
-			.btn {
-				flex: 1 1 calc(50% - 4px);
-				min-width: max-content;
-				height: 48px;
-				padding: 0 16px;
-				border-radius: var(--ctl-r-touch);
-				font-size: var(--tp-text);
-				font-weight: 500;
-				--btn-shadow: 0 0 0 0 transparent;
-				&:focus-visible {
-					box-shadow: var(--btn-shadow);
-				}
+			.mdl-ic {
+				display: none;
 			}
-			.mdl-cancel {
+			.mdl-head {
+				align-items: stretch;
+				gap: 0;
+				padding: 8px 8px 0;
+			}
+			.mdl-t {
+				font: 550 var(--tp-text) / var(--tp-text-lh) var(--sans);
+				letter-spacing: -0.02em;
+				text-align: left;
+				text-wrap: pretty;
+			}
+			.mdl-body {
+				gap: 4px;
+				padding: 6px 8px 0;
+			}
+			.tn-ask-msg {
+				margin: 0;
+				font: var(--tp-sub) / 20px var(--sans);
 				color: var(--t1);
-				background: var(--fill-2);
-				&:active {
-					background: var(--fill-4);
-				}
 			}
-			.mdl-go {
-				font-weight: 600;
-				&.bad {
-					background: var(--bad-tint);
+			.mdl-sub,
+			.fm-help {
+				margin: 0;
+				font: var(--tp-sub) / 20px var(--sans);
+				color: var(--t3);
+				text-wrap: pretty;
+			}
+			.mdl-foot {
+				flex-direction: row;
+				flex-wrap: wrap-reverse;
+				gap: 12px 8px;
+				padding: 18px 0 0;
+				.btn {
+					flex: 1 1 calc(50% - 4px);
+					min-width: max-content;
+					height: 48px;
+					padding: 0 16px;
+					border-radius: var(--ctl-r-touch);
+					font-size: var(--tp-text);
+					font-weight: 500;
+					--btn-shadow: 0 0 0 0 transparent;
+					&:focus-visible {
+						box-shadow: var(--btn-shadow);
+					}
+				}
+				.mdl-cancel {
+					color: var(--t1);
+					background: var(--fill-2);
 					&:active {
-						background: var(--bad-tint-strong);
+						background: var(--fill-4);
+					}
+				}
+				.mdl-go {
+					font-weight: 600;
+					&.bad {
+						background: var(--bad-tint);
+						&:active {
+							background: var(--bad-tint-strong);
+						}
 					}
 				}
 			}
 		}
-	}
 
-	/* ---------- toasts (the kit's, under <body>): they drop in under the
+		/* ---------- toasts (the kit's, under <body>): they drop in under the
 	   top bar; the screen's foot is a chat's composer's, which a toast there
 	   covered */
-	body > .toast {
-		top: calc(var(--ph-top) + 8px);
-		bottom: auto;
-		&:not(.swap, .closing) {
-			animation-name: phToastIn;
-		}
-		/* Peek and program actions share one compact, content-sized row. Only a
+		body > .toast {
+			top: calc(var(--ph-top) + 8px);
+			bottom: auto;
+			&:not(.swap, .closing) {
+				animation-name: phToastIn;
+			}
+			/* Peek and program actions share one compact, content-sized row. Only a
 		   second line of detail needs a second grid track. */
-		&:has(> .toast-act):not(.ps-undo) {
-			zoom: 1;
-			display: grid;
-			grid-template-columns: auto minmax(0, 1fr) auto;
-			align-items: center;
-			max-width: calc(100vw - 32px);
-			gap: 0 8px;
-			padding: 0 0 0 14px;
-			border-radius: var(--r-panel);
-			font-size: var(--fs-copy);
-			.ico {
-				position: static;
-				margin: 0;
-			}
-			> span {
-				grid-column: 2;
-				min-width: 0;
-			}
-			> span:not(.toast-sub) {
-				white-space: nowrap;
-				overflow: hidden;
-				text-overflow: ellipsis;
-				-stencil-ellipsis-at: middle;
-			}
-			.toast-act {
-				grid-column: 3;
-				grid-row: 1;
-				height: var(--tp-ctl);
-				min-width: var(--tp-ctl);
-				margin: 0;
-				padding: 0 14px 0 8px;
-				background: transparent;
-				color: var(--accent-ink);
+			&:has(> .toast-act):not(.ps-undo) {
+				zoom: 1;
+				display: grid;
+				grid-template-columns: auto minmax(0, 1fr) auto;
+				align-items: center;
+				max-width: calc(100vw - 32px);
+				gap: 0 8px;
+				padding: 0 0 0 14px;
+				border-radius: var(--r-panel);
 				font-size: var(--fs-copy);
-				&:active {
-					background: var(--fill-2);
+				.ico {
+					position: static;
+					margin: 0;
 				}
-			}
-			&:has(> .toast-sub) {
-				padding-block: 8px;
-				.ico,
+				> span {
+					grid-column: 2;
+					min-width: 0;
+				}
+				> span:not(.toast-sub) {
+					white-space: nowrap;
+					overflow: hidden;
+					text-overflow: ellipsis;
+					-stencil-ellipsis-at: middle;
+				}
 				.toast-act {
-					grid-row: 1 / span 2;
+					grid-column: 3;
+					grid-row: 1;
+					height: var(--tp-ctl);
+					min-width: var(--tp-ctl);
+					margin: 0;
+					padding: 0 14px 0 8px;
+					background: transparent;
+					color: var(--accent-ink);
+					font-size: var(--fs-copy);
+					&:active {
+						background: var(--fill-2);
+					}
+				}
+				&:has(> .toast-sub) {
+					padding-block: 8px;
+					.ico,
+					.toast-act {
+						grid-row: 1 / span 2;
+					}
 				}
 			}
 		}
-	}
 	}
 }
 /* ---------- the right safe-area inset (iPhone Duo's side bar): the surface
@@ -677,4 +674,3 @@
 		opacity: 0;
 	}
 }
-

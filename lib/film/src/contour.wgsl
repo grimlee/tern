@@ -29,8 +29,10 @@ fn filter_main(q: vec2i, pos: vec4f) -> vec4f {
 		return vec4f(mix(color, white * coverage(pos.xy, 0.0), timing.z), 1.0);
 	}
 	var sum = 0.0;
-	for (var i = 0; i < 12; i++) {
+	var i = 0;
+	while (i < 12) {
 		sum += coverage(pos.xy, timing.x + timing.y * (f32(i) + 0.5) / 12.0);
+		i += 1;
 	}
 	return vec4f(mix(color, white, timing.w * sum / 12.0), 1.0);
 }

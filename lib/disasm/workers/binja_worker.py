@@ -3546,6 +3546,8 @@ def _collect_problems(bv):
         if getattr(f, "too_large", False):
             add(f.start, "TOO_LARGE", f"Function {f.name} exceeds analysis size threshold")
         for br_ea in getattr(f, "unresolved_indirect_branches", None) or ():
+            if isinstance(br_ea, tuple):  # Binary Ninja 5.1+ yields (arch, addr)
+                br_ea = br_ea[-1]
             add(int(br_ea), "JUMP", f"Unresolved indirect branch in {f.name}")
         if getattr(f, "has_undetermined_outgoing_edges", False):
             add(f.start, "FLOW", f"Undetermined outgoing control flow in {f.name}")
@@ -4613,7 +4615,7 @@ _OPERAND_REPR_MAP = {
     "hex": IntegerDisplayType.UnsignedHexadecimalDisplayType,
     "decimal": IntegerDisplayType.SignedDecimalDisplayType,
     "char": IntegerDisplayType.CharacterConstantDisplayType,
-    "binary": IntegerDisplayType.UnsignedBinaryDisplayType,
+    "binary": IntegerDisplayType.BinaryDisplayType,
     "offset": IntegerDisplayType.PointerDisplayType,
     "negate": IntegerDisplayType.SignedHexadecimalDisplayType,
     "invert": IntegerDisplayType.UnsignedHexadecimalDisplayType,
@@ -4686,7 +4688,7 @@ def _mut_set_operand_repr_ex(params):
     if repr_name == "enum":
         if val is None:
             raise ValueError(f"no integer operand found at {_hex(ea)} (operand {op_index})")
-        enum_disp = getattr(IntegerDisplayType, "EnumDisplayType", IntegerDisplayType.DefaultIntegerDisplayType)
+        enum_disp = getattr(IntegerDisplayType, "EnumerationDisplayType", IntegerDisplayType.DefaultIntegerDisplayType)
         enum_id = None
         if target:
             if bv.get_type_by_name(target) is None and target not in bv.types:

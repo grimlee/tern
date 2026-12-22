@@ -465,7 +465,8 @@ fn find_alias(lang: &str) -> Option<&'static str> {
 }
 
 /// The grammar of a language token: an alias, else a file extension or a
-/// syntax name (the last grammar that claims it).
+/// syntax name (the last grammar that claims it), falling back to `C++` for
+/// extensions classified as [`stencil_filetype::FileType::Cpp`].
 fn find_syntax<'a>(ss: &'a SyntaxSet, lang: &str) -> Option<&'a SyntaxReference> {
 	if lang.is_empty() {
 		return None;
@@ -474,7 +475,11 @@ fn find_syntax<'a>(ss: &'a SyntaxSet, lang: &str) -> Option<&'a SyntaxReference>
 		Some(alias) => ss
 			.find_syntax_by_name(alias)
 			.or_else(|| ss.find_syntax_by_token(alias)),
-		None => ss.find_syntax_by_token(lang),
+		None => ss.find_syntax_by_token(lang).or_else(|| {
+			(stencil_filetype::FileType::from_extension(lang) == Some(stencil_filetype::FileType::Cpp))
+				.then(|| ss.find_syntax_by_name("C++"))
+				.flatten()
+		}),
 	}
 }
 
@@ -1247,6 +1252,43 @@ contexts:
 		assert_eq!(set.find_syntax_by_token("wid").map(|s| s.name.as_str()), Some("B"));
 		let set = build(&read_grammar_files(&[file, folder, missing]));
 		assert_eq!(set.find_syntax_by_token("wid").map(|s| s.name.as_str()), Some("A"));
+	}
+
+	/// C++20 module extensions fall back to the built-in `C++` grammar when
+	/// unclaimed, while a custom user grammar registering one of those
+	/// extensions still wins through [`language_in`].
+	#[test]
+	fn cpp_module_extensions_fall_back_to_cpp_and_respect_user_overrides() {
+		let builtin = Arc::new(Grammars { set: build(&[]), generation: 0 });
+		for path in [
+			"src/math.cppm",
+			"src/math.ixx",
+			"src/math.mxx",
+			"src/math.ccm",
+			"src/math.cxxm",
+			"src/Math.CPPM",
+		] {
+			assert_eq!(
+				language_in(&builtin, path).map(|lang| lang.name().to_owned()),
+				Some(String::from("C++")),
+				"{path}"
+			);
+		}
+
+		let dir = tempfile::tempdir().expect("a temp dir");
+		let file = dir.path().join("cpp-modules.sublime-syntax");
+		std::fs::write(&file, widget_grammar("C++ Modules", "ixx", "keyword.cppm"))
+			.expect("a grammar");
+		let custom =
+			Arc::new(Grammars { set: build(&read_grammar_files(&[file])), generation: 1 });
+		assert_eq!(
+			language_in(&custom, "src/math.ixx").map(|lang| lang.name().to_owned()),
+			Some(String::from("C++ Modules"))
+		);
+		assert_eq!(
+			language_in(&custom, "src/math.cppm").map(|lang| lang.name().to_owned()),
+			Some(String::from("C++"))
+		);
 	}
 
 	/// After the set was first used, a swap brings in a grammar added since:

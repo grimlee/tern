@@ -658,6 +658,7 @@ mod tests {
 				dir: dir.0.clone(),
 				handlers,
 				ui: Vec::new(),
+				_icons: tern_surface::icons::PackageIcons::default(),
 			});
 		app.plugins.registry.live = true;
 		Harness { app, vm, dir }

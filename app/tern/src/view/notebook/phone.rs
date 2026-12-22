@@ -127,7 +127,7 @@ enum KeysAction {
 /// A press on the key row leaves the editor focused: the keyboard stays.
 fn key_row(doc: &mut Document, root: NodeId, typing: bool, matches: &[String]) {
 	ui!(retain doc, root =>
-			<div class="nb-keys" role="toolbar" aria-label={tr!("blocks.notebook.code_keys")}
+			<div class="nb-keys" data-keyrow="" role="toolbar" aria-label={tr!("blocks.notebook.code_keys")}
 				hidden={(!typing).then_some("")}
 				class:cmp={!matches.is_empty()}
 				on:pointerdown={|_doc, ev| ev.keep_focus()}>

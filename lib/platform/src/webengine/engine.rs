@@ -960,6 +960,18 @@ impl Page {
 		each!(self, page => page.set_visible(visible));
 	}
 
+	/// Offstage automation keeps rendering without playing sound.
+	#[cfg(not(windows))]
+	pub fn set_muted(&self, muted: bool) {
+		match self {
+			Self::Wpe(page) => page.view().set_muted(muted),
+			#[cfg(target_os = "macos")]
+			Self::Agent(page) => page.set_muted(muted),
+			#[cfg(target_os = "linux")]
+			Self::Gtk(page) => page.view().set_muted(muted),
+		}
+	}
+
 	/// Gives the page keyboard focus (`true`) or takes it away.
 	pub fn set_focused(&self, focused: bool) {
 		each!(self, page => page.set_focused(focused));

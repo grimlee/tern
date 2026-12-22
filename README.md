@@ -93,10 +93,10 @@ Every feature, with a pointer to its code, is in [FEATURES.md](FEATURES.md); rel
 
 ## Plugin SDK
 
-[`sdk/`](sdk) holds Tern's SDK: libraries that let a program in a pane draw native UI over the Tern Surface Protocol, for Rust (`tern-sdk` on crates.io), Python (`tern-sdk` on PyPI), Go (`github.com/stencil-hq/tern-sdk/go/tern`) and TypeScript, plus example Luau plugins in [`sdk/plugins/examples`](sdk/plugins/examples). It is mirrored, with the plugin API's types (`app/tern-plugins/types/tern.d.luau`), to [github.com/stencil-hq/tern-sdk](https://github.com/stencil-hq/tern-sdk), from which plugins install:
+[`sdk/`](sdk) holds Tern's SDK: libraries that let a program in a pane draw native UI over the Tern Surface Protocol, for Rust (`tern-sdk` on crates.io), Python (`tern-sdk` on PyPI), Go (`github.com/stencil-hq/tern/sdk/go/tern`) and TypeScript, plus example Luau plugins in [`sdk/plugins/examples`](sdk/plugins/examples), which type-check against the plugin API's types (`app/tern-plugins/types/tern.d.luau`). Plugins install straight from this repository:
 
 ```sh
-tern plugin install github.com/stencil-hq/tern-sdk/plugins/examples/jsonx
+tern plugin install github.com/stencil-hq/tern/sdk/plugins/examples/jsonx
 ```
 
 ## Documentation

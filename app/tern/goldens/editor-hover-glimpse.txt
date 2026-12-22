@@ -1,0 +1,9 @@
+# Hover a symbol in a floating file glimpse: its documentation stays legible above the file toolbar.
+size 1280 800 2
+ready
+plugins fixtures
+file open hover.txt glimpse
+file wait
+move 185 145
+wait 700
+shot editor-hover-glimpse

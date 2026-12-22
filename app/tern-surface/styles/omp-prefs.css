@@ -203,7 +203,6 @@
 	}
 }
 
-
 /* status-line preview: the real status strip on a well */
 @scope (.sf-region, .sf-prefs) {
 	.sf-prefs .pf-preview {

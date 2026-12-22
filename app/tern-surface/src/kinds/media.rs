@@ -51,7 +51,7 @@ use stencil_filetype::FileType;
 use stencil_hash::{HashMap, HashSet};
 use stencil_i18n::tr;
 use stencil_image::{Format, Limits};
-use stencil_markdown::Math;
+use stencil_markdown::Options;
 use stencil_markdown_view::MarkdownHandle;
 use stencil_math::Size;
 use stencil_media::{Look, Options as SvgOptions, Svg as MediaSvg, SvgFonts};
@@ -170,7 +170,7 @@ fn math(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted) {
 			s.view = Some(md::mount_view(cx.ui, el, md::Content {
 				source:      &source,
 				streaming:   false,
-				math:        Math::On,
+				options:     Options { breaks: true, ..Options::default() },
 				marks:       md::Marks::default(),
 				mark_hosts:  Rc::default(),
 				definitions: Rc::default(),

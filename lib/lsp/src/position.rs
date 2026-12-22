@@ -16,8 +16,7 @@ pub fn byte_to_position(rope: &Rope, byte: usize) -> Position {
 	let clamped = rope.floor_char(byte.min(rope.len()));
 	let line = rope.byte_to_line(clamped);
 	let line_start = rope.line_to_byte(line);
-	let prefix = rope.text(line_start..clamped);
-	let utf16_col: usize = prefix.chars().map(char::len_utf16).sum();
+	let utf16_col = rope.byte_to_utf16(clamped) - rope.byte_to_utf16(line_start);
 	Position::new(line as u32, utf16_col as u32)
 }
 
@@ -28,27 +27,17 @@ pub fn byte_to_position(rope: &Rope, byte: usize) -> Position {
 #[must_use]
 pub fn position_to_byte(rope: &Rope, pos: Position) -> usize {
 	let line = pos.line as usize;
-	let line_count = rope.len_lines();
-	if line >= line_count {
+	if line >= rope.len_lines() {
 		return rope.len();
 	}
 	let range = rope.line_range(line);
-	let line_text = rope.text(range.clone());
-	let target = pos.character as usize;
-	let mut utf16 = 0usize;
-	for (byte_idx, ch) in line_text.char_indices() {
-		if utf16 >= target {
-			return range.start + byte_idx;
-		}
-		let w = ch.len_utf16();
-		if utf16 + w > target {
-			// Position landed in the middle of a surrogate pair: snap to char
-			// start.
-			return range.start + byte_idx;
-		}
-		utf16 += w;
-	}
-	range.end
+	// A column inside a surrogate pair rounds down to its char's start
+	// (`Rope::utf16_to_byte`). A column past the line's content resolves to a
+	// byte at or after `range.end`, so it clamps to the line's end.
+	let unit = rope
+		.byte_to_utf16(range.start)
+		.saturating_add(pos.character as usize);
+	rope.utf16_to_byte(unit).min(range.end)
 }
 
 /// Converts a UTF-8 byte range into an LSP [`Range`].
@@ -167,6 +156,30 @@ mod tests {
 		let line2_start = "aé🦀z\nsecond 漢字 line\r\n".len();
 		assert_eq!(position_to_byte(&rope, Position::new(2, 0)), line2_start);
 		assert_eq!(position_to_byte(&rope, Position::new(10, 0)), rope.len());
+	}
+
+	#[test]
+	fn positions_on_a_line_spanning_rope_leaves_match_a_char_scan() {
+		// Long enough to span many rope leaves, with 1-, 2-, 3- and 4-byte chars.
+		let long = "aé漢🦀".repeat(2000);
+		let text = format!("first\n{long}\r\nlast");
+		let rope = Rope::from(text.as_str());
+		let start = "first\n".len();
+		let mut col = 0u32;
+		for (at, ch) in long.char_indices() {
+			let byte = start + at;
+			assert_eq!(byte_to_position(&rope, byte), Position::new(1, col));
+			assert_eq!(position_to_byte(&rope, Position::new(1, col)), byte);
+			if ch.len_utf16() == 2 {
+				// Inside the surrogate pair: snaps to the char's start.
+				assert_eq!(position_to_byte(&rope, Position::new(1, col + 1)), byte);
+			}
+			col += ch.len_utf16() as u32;
+		}
+		let end = start + long.len();
+		assert_eq!(byte_to_position(&rope, end), Position::new(1, col));
+		assert_eq!(position_to_byte(&rope, Position::new(1, col)), end);
+		assert_eq!(position_to_byte(&rope, Position::new(1, u32::MAX)), end);
 	}
 
 	#[test]

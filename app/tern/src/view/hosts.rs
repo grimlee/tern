@@ -2466,6 +2466,7 @@ mod tests {
 			},
 			kind,
 			since: 0,
+			controls: false,
 		};
 		let peers = [
 			client(18, "100.64.0.2", ClientKind::Remote),

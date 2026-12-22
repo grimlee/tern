@@ -39,7 +39,7 @@ pub fn rows(app: &Tern) -> Vec<Value> {
 			}
 		}
 	}
-	for (chord, action) in app.plugins.binds() {
+	for (chord, action) in &app.plugins.keys().binds {
 		if !rows
 			.iter()
 			.any(|row| row["id"].as_str() == Some(action.as_str()))

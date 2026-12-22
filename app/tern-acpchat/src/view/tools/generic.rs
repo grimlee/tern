@@ -158,6 +158,13 @@ mod tests {
 			json!({"sessionUpdate":"tool_call","toolCallId":"toolu_RF","name":"ReportFindings","rawInput":{},"status":"completed","title":"ReportFindings","kind":"other","content":[],"_meta":{"claudeCode":{"toolName":"ReportFindings"}}}),
 			// An Antigravity tool without a shape, an empty object as its result.
 			json!({"sessionUpdate":"tool_call","toolCallId":"call_DS","name":"define_subagent","rawInput":{"Name":"critic"},"status":"completed","title":"Run define_subagent","kind":"other","rawOutput":{}}),
+			// Antigravity's MCP call (agy 1.6.1).
+			json!({"sessionUpdate":"tool_call","toolCallId":"call_MCP","name":"call_mcp_tool","title":"MCP Tool hindsight_recall","kind":"execute","status":"in_progress",
+				"rawInput":{"Arguments":{"query":"retry"},"ServerName":"hindsight","ToolName":"hindsight_recall"}}),
+			json!({"sessionUpdate":"tool_call_update","toolCallId":"call_MCP","name":"call_mcp_tool","status":"completed",
+				"content":[{"type":"content","content":{"type":"text","text":"- Retries back off."}}],"rawOutput":"- Retries back off."}),
+			// Another MCP tool's own `Arguments` parameter is no wrapper.
+			json!({"sessionUpdate":"tool_call","toolCallId":"toolu_AR","name":"mcp__docs__search","rawInput":{"Arguments":{"query":"retry"},"workspace":"docs"},"status":"completed","title":"mcp__docs__search","kind":"other","content":[],"_meta":{"claudeCode":{"toolName":"mcp__docs__search"}}}),
 		]);
 		end(&mut t);
 		let nodes = render(&t);
@@ -198,5 +205,16 @@ mod tests {
 		let empty = tool(&nodes, "call_DS");
 		assert!(all(empty, "json").is_empty(), "`{{}}` is no output, not a JSON tree");
 		assert_eq!(all(empty, "text").len(), 1, "(no output)");
+
+		let agy = tool(&nodes, "call_MCP").props();
+		assert_eq!(agy["role"], "omp.tool.mcp__hindsight__hindsight_recall");
+		assert_eq!(
+			(agy["title"].clone(), agy["target"].clone()),
+			(json!("hindsight/hindsight_recall"), json!("query=\"retry\""))
+		);
+		assert_eq!(
+			tool(&nodes, "toolu_AR").props()["target"],
+			"Arguments={1 keys}, workspace=\"docs\""
+		);
 	}
 }

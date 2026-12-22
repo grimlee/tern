@@ -17489,7 +17489,6 @@ about.toml takes for it.
 - objc2-web-kit 0.3.2 (Zlib OR Apache-2.0 OR MIT, https://github.com/madsmtm/objc2): standard text
 - qrcodegen 1.8.0 (MIT, https://github.com/nayuki/QR-Code-generator): standard text
 - rustls-platform-verifier-android 0.2.0 (MIT OR Apache-2.0, https://github.com/rustls/rustls-platform-verifier): standard text
-- tern-sdk 0.2.0 (MIT, https://github.com/stencil-hq/tern-sdk): standard text
 - tree-sitter-cpp 0.23.4 (MIT, https://github.com/tree-sitter/tree-sitter-cpp): standard text
 - tree-sitter-diff 0.1.0 (MIT, https://github.com/tree-sitter/tree-sitter-diff): standard text
 - tree-sitter-html 0.23.2 (MIT, https://github.com/tree-sitter/tree-sitter-html): standard text

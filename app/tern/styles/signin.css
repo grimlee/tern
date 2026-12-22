@@ -4,215 +4,213 @@
 @scope (.tn-signin-layer) {
 	:scope {
 		position: fixed;
-	z-index: 98;
-	padding: 56px 16px 32px;
-	-webkit-app-region: drag;
-}
-
-.tn-signin-card {
-	max-width: 384px;
-	zoom: var(--tn-zoom, 1);
-	-webkit-app-region: no-drag;
-}
-
-.tn-signin-card .mdl-head {
-	justify-content: flex-end;
-}
-
-.tn-signin-card .mdl-titles,
-.tn-signin-card .mdl-foot {
-	display: none;
-}
-
-.tn-signin-waiting .mdl-x {
-	display: none;
-}
-
-.tn-signin-card .mdl-body {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	text-align: center;
-	padding: 0 28px 16px;
-}
-
-/* ---------- mark and state chip */
-.tn-signin-head {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 16px;
-	margin-bottom: 16px;
-}
-.tn-signin-mark {
-	position: relative;
-	width: 52px;
-	height: 52px;
-	border-radius: 15px;
-	display: grid;
-	place-items: center;
-	flex: none;
-	svg {
-		width: 26px;
-		height: 26px;
+		z-index: 98;
+		padding: 56px 16px 32px;
+		-webkit-app-region: drag;
 	}
-	/* the mark's own color under it, whatever the theme's accent. Waiting
+
+	.tn-signin-card {
+		max-width: 384px;
+		zoom: var(--tn-zoom, 1);
+		-webkit-app-region: no-drag;
+	}
+
+	.tn-signin-card .mdl-head {
+		justify-content: flex-end;
+	}
+
+	.tn-signin-card .mdl-titles,
+	.tn-signin-card .mdl-foot {
+		display: none;
+	}
+
+	.tn-signin-waiting .mdl-x {
+		display: none;
+	}
+
+	.tn-signin-card .mdl-body {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		text-align: center;
+		padding: 0 28px 16px;
+	}
+
+	/* ---------- mark and state chip */
+	.tn-signin-head {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 16px;
+		margin-bottom: 16px;
+	}
+	.tn-signin-mark {
+		position: relative;
+		width: 52px;
+		height: 52px;
+		border-radius: 15px;
+		display: grid;
+		place-items: center;
+		flex: none;
+		svg {
+			width: 26px;
+			height: 26px;
+		}
+		/* the mark's own color under it, whatever the theme's accent. Waiting
 	   (.live) adds nothing here: the status line under the words carries
 	   the one live dot of the card (`.tn-signin-wait`) */
-	&.brand {
-		color: var(--grad-ink);
-		background: linear-gradient(135deg, var(--a1), var(--a2));
-		box-shadow:
-			inset 0 1px 0 rgba(255, 255, 255, 0.4),
-			0 10px 28px -9px light-dark(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.5));
-	}
-}
-.tn-signin-mark {
-	&.bad {
-		color: var(--bad-ink);
-		background: var(--bad-tint);
-		box-shadow: inset 0 0 0 1px
-			var(--bad-border);
-	}
-}
-.tn-signin-pill.kit-chip {
-	height: 20px;
-	padding: 0 9px;
-	border-radius: var(--ctl-r-sm);
-	display: inline-flex;
-	align-items: center;
-	font: 500 11.5px/1 var(--sans);
-	color: var(--t2);
-	background: var(--fill-2);
-}
-
-/* ---------- words */
-.tn-signin-t {
-	margin: 0;
-	font-size: 19px;
-	line-height: 1.3;
-	font-weight: 550;
-	letter-spacing: -0.018em;
-	color: var(--t1);
-}
-.tn-signin-s {
-	margin: 6px 0 0;
-	max-width: 310px;
-	font-size: 13px;
-	line-height: 1.5;
-	letter-spacing: -0.003em;
-	color: var(--t2);
-}
-.tn-signin-wait {
-	margin-top: 16px;
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	height: 28px;
-	padding: 0 12px;
-	border-radius: var(--ctl-r-sm);
-	font-size: 12.5px;
-	color: var(--t2);
-	background: var(--fill-2);
-}
-.tn-signin-err {
-	margin-top: 14px;
-	width: 100%;
-	box-sizing: border-box;
-	padding: 8px 10px;
-	border-radius: 9px;
-	text-align: left;
-	font: 11.5px/1.5 var(--sans);
-	color: var(--bad-ink);
-	user-select: text;
-	word-break: break-word;
-	background: var(--bad-tint);
-	box-shadow: inset 0 0 0 1px
-		var(--bad-border);
-}
-
-/* ---------- actions */
-.tn-signin-acts {
-	margin-top: 22px;
-	width: 100%;
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	.btn {
-		width: 100%;
-		height: 36px;
-		justify-content: center;
-		font-size: 13.5px;
-		.kbd {
-			margin-left: 4px;
+		&.brand {
+			color: var(--grad-ink);
+			background: linear-gradient(135deg, var(--a1), var(--a2));
+			box-shadow:
+				inset 0 1px 0 rgba(255, 255, 255, 0.4),
+				0 10px 28px -9px light-dark(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.5));
 		}
 	}
-}
-.tn-signin-alt {
-	margin-top: 12px;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 4px;
-	font-size: 12.5px;
-	color: var(--t3);
-}
-.tn-signin-link {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	height: 24px;
-	padding: 0 6px;
-	border-radius: 6px;
-	font-size: 12.5px;
-	font-weight: 500;
-	color: var(--accent-ink);
-	transition:
-		background 0.15s var(--ease),
-		transform 0.3s var(--out);
-	&:hover {
-		background: var(--accent-tint);
-		transition:
-			background 0s,
-			transform 0.3s var(--out);
+	.tn-signin-mark {
+		&.bad {
+			color: var(--bad-ink);
+			background: var(--bad-tint);
+			box-shadow: inset 0 0 0 1px var(--bad-border);
+		}
 	}
-	&:active {
-		background: var(--accent-tint);
-		transform: scale(0.97);
-		transition:
-			background 0s,
-			transform 0.1s var(--out);
+	.tn-signin-pill.kit-chip {
+		height: 20px;
+		padding: 0 9px;
+		border-radius: var(--ctl-r-sm);
+		display: inline-flex;
+		align-items: center;
+		font: 500 11.5px/1 var(--sans);
+		color: var(--t2);
+		background: var(--fill-2);
 	}
-	&:focus-visible {
-		outline: none;
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
+
+	/* ---------- words */
+	.tn-signin-t {
+		margin: 0;
+		font-size: 19px;
+		line-height: 1.3;
+		font-weight: 550;
+		letter-spacing: -0.018em;
+		color: var(--t1);
 	}
-	svg {
-		width: 12px;
-		height: 12px;
+	.tn-signin-s {
+		margin: 6px 0 0;
+		max-width: 310px;
+		font-size: 13px;
+		line-height: 1.5;
+		letter-spacing: -0.003em;
+		color: var(--t2);
 	}
-}
-.tn-signin-by {
-	margin-top: 18px;
-	padding-top: 12px;
-	width: calc(100% + 56px);
-	box-sizing: border-box;
-	box-shadow: inset 0 1px 0 var(--l1);
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 6px;
-	font-size: 11.5px;
-	color: var(--t4);
-	.host {
-		font-family: var(--sans);
+	.tn-signin-wait {
+		margin-top: 16px;
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		height: 28px;
+		padding: 0 12px;
+		border-radius: var(--ctl-r-sm);
+		font-size: 12.5px;
+		color: var(--t2);
+		background: var(--fill-2);
+	}
+	.tn-signin-err {
+		margin-top: 14px;
+		width: 100%;
+		box-sizing: border-box;
+		padding: 8px 10px;
+		border-radius: 9px;
+		text-align: left;
+		font: 11.5px/1.5 var(--sans);
+		color: var(--bad-ink);
+		user-select: text;
+		word-break: break-word;
+		background: var(--bad-tint);
+		box-shadow: inset 0 0 0 1px var(--bad-border);
+	}
+
+	/* ---------- actions */
+	.tn-signin-acts {
+		margin-top: 22px;
+		width: 100%;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		.btn {
+			width: 100%;
+			height: 36px;
+			justify-content: center;
+			font-size: 13.5px;
+			.kbd {
+				margin-left: 4px;
+			}
+		}
+	}
+	.tn-signin-alt {
+		margin-top: 12px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 4px;
+		font-size: 12.5px;
 		color: var(--t3);
 	}
-}
+	.tn-signin-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		height: 24px;
+		padding: 0 6px;
+		border-radius: 6px;
+		font-size: 12.5px;
+		font-weight: 500;
+		color: var(--accent-ink);
+		transition:
+			background 0.15s var(--ease),
+			transform 0.3s var(--out);
+		&:hover {
+			background: var(--accent-tint);
+			transition:
+				background 0s,
+				transform 0.3s var(--out);
+		}
+		&:active {
+			background: var(--accent-tint);
+			transform: scale(0.97);
+			transition:
+				background 0s,
+				transform 0.1s var(--out);
+		}
+		&:focus-visible {
+			outline: none;
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+		svg {
+			width: 12px;
+			height: 12px;
+		}
+	}
+	.tn-signin-by {
+		margin-top: 18px;
+		padding-top: 12px;
+		width: calc(100% + 56px);
+		box-sizing: border-box;
+		box-shadow: inset 0 1px 0 var(--l1);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		font-size: 11.5px;
+		color: var(--t4);
+		.host {
+			font-family: var(--sans);
+			color: var(--t3);
+		}
+	}
 
-/* ---------- short windows: the mark beside its chip, tighter rhythm */
+	/* ---------- short windows: the mark beside its chip, tighter rhythm */
 	@media (max-height: 600px) {
 		:scope {
 			padding-top: 44px;

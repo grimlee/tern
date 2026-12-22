@@ -172,6 +172,15 @@ impl Shown<'_> {
 		}
 	}
 
+	/// Range-row counterpart of [`Shown::abs_row`].
+	#[must_use]
+	pub const fn abs_row_at_range(&self, row: i64) -> u64 {
+		match self.frozen {
+			Some(frozen) => frozen.first.wrapping_add_signed(row),
+			None => self.screen.abs_row_at_range(row),
+		}
+	}
+
 	/// [`Screen::row_stamp`] of what shows.
 	#[must_use]
 	pub fn row_stamp(&self, row: u16) -> u64 {
@@ -188,6 +197,28 @@ impl Shown<'_> {
 				)
 			}),
 			None => self.screen.row_stamp(row),
+		}
+	}
+
+	/// Range-row counterpart of [`Shown::row_stamp`].
+	#[must_use]
+	pub fn row_stamp_at_range(&self, row: i64) -> u64 {
+		match self.frozen {
+			Some(frozen) => usize::try_from(row)
+				.ok()
+				.and_then(|r| frozen.frame.lines.get(r))
+				.map_or(0, |line| {
+					Screen::frozen_row_stamp(
+						line,
+						frozen.version,
+						frozen.first.wrapping_add_signed(row),
+						frozen.selection,
+						frozen.marker.is_some(),
+						frozen.marker_version,
+						self.screen.cols(),
+					)
+				}),
+			None => self.screen.row_stamp_at_range(row),
 		}
 	}
 
@@ -214,6 +245,31 @@ impl Shown<'_> {
 			})
 	}
 
+	/// Range-row counterpart of [`Shown::runs`].
+	#[must_use]
+	pub fn runs_at_range(&self, row: i64) -> Vec<Run> {
+		let Some(frozen) = self.frozen else {
+			let mut runs = self.screen.runs_at_range(row);
+			if let Ok(vis) = u16::try_from(row + self.screen.scroll.offset as i64)
+				&& usize::from(vis) < self.screen.rows
+			{
+				self.screen.ahead_text(vis, &mut runs);
+			}
+			return runs;
+		};
+		usize::try_from(row)
+			.ok()
+			.and_then(|r| frozen.frame.lines.get(r))
+			.map_or_default(|line| {
+				Screen::line_runs(
+					line,
+					frozen.selection,
+					frozen.marker.as_ref(),
+					frozen.first.wrapping_add_signed(row),
+				)
+			})
+	}
+
 	/// [`Screen::cursor`] of what shows.
 	#[must_use]
 	pub fn cursor(&self) -> Option<(u16, u16)> {
@@ -223,12 +279,34 @@ impl Shown<'_> {
 		}
 	}
 
+	/// Range-row counterpart of [`Shown::cursor`].
+	#[must_use]
+	pub fn cursor_range(&self) -> Option<(i64, u16)> {
+		match self.frozen {
+			Some(frozen) => frozen
+				.frame
+				.cursor
+				.filter(|_| frozen.frame.show_cursor)
+				.map(|(r, c)| (i64::from(r), c)),
+			None => self.screen.cursor_range(),
+		}
+	}
+
 	/// [`Screen::cursor_cell`] of what shows.
 	#[must_use]
 	pub fn cursor_cell(&self) -> Option<(u16, u16)> {
 		match self.frozen {
 			Some(frozen) => frozen.frame.cursor,
 			None => self.screen.cursor_cell(),
+		}
+	}
+
+	/// Range-row counterpart of [`Shown::cursor_cell`].
+	#[must_use]
+	pub fn cursor_cell_range(&self) -> Option<(i64, u16)> {
+		match self.frozen {
+			Some(frozen) => frozen.frame.cursor.map(|(r, c)| (i64::from(r), c)),
+			None => Some(self.screen.cursor_cell_range()),
 		}
 	}
 

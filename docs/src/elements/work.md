@@ -227,7 +227,10 @@ agent works on the run (nothing follows it but an answer still streaming, no
 finished turn's usage footer is in it and its last call is not `cancelled`), its
 last step shows whole (`.sf-work-now`); once an answer, a cancel, an interrupted
 reply, a failed request, a prompt or the turn's end comes, that step folds to its
-line too. A click on the head lines up every step, and a second folds them back.
+line too. With Tern's *Fold finished work* switch on, a run the agent no longer
+works on holds every step the user did not open, so it reads as its head and the
+line of their icons and count alone. A click on the head lines up every step, and
+a second folds them back.
 A click on a line opens its step under it (`.sf-work-open`), the line
 standing for its own head: what the step folds away (its thoughts, a tool's hidden
 body) opens, while a tool or card collapsed to a `preview` keeps it, its button

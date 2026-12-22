@@ -11,1197 +11,1195 @@
 
 @scope (html.tn-phone) {
 	:scope {
-	/* A page header: title, meta line, at most two trailing icons. */
-	.sqq-head {
-		display: grid;
-		grid-template-columns: var(--tp-ctl) 1fr calc(2 * var(--tp-ctl));
-		align-items: center;
-		min-height: 52px;
-		padding: 0 8px;
-		border-bottom: 1px solid var(--l1);
-		flex: none;
-		.sqq-ht-w {
-			text-align: center;
-			min-width: 0;
+		/* A page header: title, meta line, at most two trailing icons. */
+		.sqq-head {
+			display: grid;
+			grid-template-columns: var(--tp-ctl) 1fr calc(2 * var(--tp-ctl));
+			align-items: center;
+			min-height: 52px;
+			padding: 0 8px;
+			border-bottom: 1px solid var(--l1);
+			flex: none;
+			.sqq-ht-w {
+				text-align: center;
+				min-width: 0;
+			}
+			.sqq-ht {
+				font-size: 17px;
+				font-weight: 600;
+				color: var(--t1);
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+			.sqq-hs {
+				font-family: var(--sans);
+				font-size: 12px;
+				color: var(--t3);
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+			.sqq-hb-w {
+				display: flex;
+				justify-content: flex-end;
+				gap: 0;
+			}
 		}
-		.sqq-ht {
-			font-size: 17px;
-			font-weight: 600;
-			color: var(--t1);
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
+		.sqq-hb {
+			width: var(--tp-ctl);
+			height: var(--tp-ctl);
+			display: inline-grid;
+			place-items: center;
+			border: 0;
+			border-radius: var(--ctl-r-touch);
+			background-color: transparent;
+			color: var(--t2);
+			&:active {
+				background-color: var(--fill-2);
+			}
 		}
-		.sqq-hs {
-			font-family: var(--sans);
-			font-size: 12px;
-			color: var(--t3);
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-		.sqq-hb-w {
-			display: flex;
-			justify-content: flex-end;
-			gap: 0;
-		}
-	}
-	.sqq-hb {
-		width: var(--tp-ctl);
-		height: var(--tp-ctl);
-		display: inline-grid;
-		place-items: center;
-		border: 0;
-		border-radius: var(--ctl-r-touch);
-		background-color: transparent;
-		color: var(--t2);
-		&:active {
-			background-color: var(--fill-2);
-		}
-	}
 
-	/* A pushed page slides in from the right on a smooth spring. */
-	.sqq-push {
-		animation: sqqPush 500ms spring(500ms, 0) both;
-	}
-	@media (prefers-reduced-motion: reduce) {
+		/* A pushed page slides in from the right on a smooth spring. */
 		.sqq-push {
-			animation: sqqPushFade 200ms ease-out both;
+			animation: sqqPush 500ms spring(500ms, 0) both;
 		}
-	}
+		@media (prefers-reduced-motion: reduce) {
+			.sqq-push {
+				animation: sqqPushFade 200ms ease-out both;
+			}
+		}
 
-	.sqq-help,
-	.sqq-note {
-		margin: 6px 16px 12px;
-		font-size: var(--tp-meta);
-		color: var(--t3);
-		line-height: 1.4;
-	}
-	.sqq-gt,
-	.sqq-pr-gt {
-		margin: 18px 16px 6px;
-		font-size: 13px;
-		font-weight: 500;
-		color: var(--t3);
-	}
-	.sqq-g,
-	.sqq-pr-g {
-		margin: 0 12px;
-		border-radius: 14px;
-		background-color: var(--fill-2);
-		overflow: hidden;
-	}
-	.sqq-sw {
-		width: 51px;
-		height: 31px;
-		border-radius: 16px;
-		background-color: var(--fill-3);
-		position: relative;
-		flex: none;
-		transition: background-color 200ms;
-		i {
-			position: absolute;
-			top: 2px;
-			left: 2px;
-			width: 27px;
-			height: 27px;
-			border-radius: 50%;
-			background: light-dark(var(--bg-3), var(--t1));
-			transition: transform 300ms spring(300ms, 0.15);
+		.sqq-help,
+		.sqq-note {
+			margin: 6px 16px 12px;
+			font-size: var(--tp-meta);
+			color: var(--t3);
+			line-height: 1.4;
 		}
-		&.on {
-			background-color: var(--ok-fill);
+		.sqq-gt,
+		.sqq-pr-gt {
+			margin: 18px 16px 6px;
+			font-size: 13px;
+			font-weight: 500;
+			color: var(--t3);
 		}
-		&.on i {
-			transform: translateX(20px);
-		}
-	}
-	.sqq-chev {
-		color: var(--t4);
-		display: inline-grid;
-	}
-	/* a text action: the accent word, no shape */
-	.sqq-link {
-		min-height: var(--tp-ctl);
-		padding: 0 12px;
-		border: 0;
-		background-color: transparent;
-		color: var(--accent-ink);
-		font-size: var(--tp-text);
-		-stencil-vibrancy: none;
-		&:active {
-			opacity: 0.5;
-		}
-	}
-	/* a segmented control: the outlined group, hairline dividers, the
-	   chosen segment on a flat plate */
-	.sqq-seg {
-		display: flex;
-		height: 36px;
-		margin: 10px 12px;
-		border-radius: var(--ctl-r-touch);
-		box-shadow: inset 0 0 0 1px var(--l2);
-		overflow: hidden;
-		flex: none;
-	}
-	.sqq-seg-b {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		text-align: center;
-		border: 0;
-		background-color: transparent;
-		color: var(--t3);
-		font: 500 14px/1 var(--sans);
-		&:active {
+		.sqq-g,
+		.sqq-pr-g {
+			margin: 0 12px;
+			border-radius: 14px;
 			background-color: var(--fill-2);
+			overflow: hidden;
 		}
-		&.on {
-			margin: 1px 0;
-			background-color: var(--fill-2);
-			color: var(--t1);
-		}
-		&:first-child.on {
-			margin-left: 1px;
-		}
-		&:last-child.on {
-			margin-right: 1px;
-		}
-	}
-	.sqq-seg-b + .sqq-seg-b {
-		box-shadow: inset 1px 0 0 var(--l2);
-	}
-	/* a type or series row: one joined track, the chosen on a flat plate */
-	.sqq-chips,
-	.sqq-pl-chips {
-		display: flex;
-		gap: 2px;
-		padding: 2px;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--fill-2);
-	}
-	.sqq-chips {
-		flex-wrap: wrap;
-		margin: 0 12px;
-	}
-	.sqq-tchip,
-	.sqq-pchip {
-		height: 32px;
-		padding: 0 12px;
-		border: 0;
-		border-radius: 6px;
-		background-color: transparent;
-		color: var(--t2);
-		font: 500 14px/1 var(--sans);
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		&.on {
+		.sqq-sw {
+			width: 51px;
+			height: 31px;
+			border-radius: 16px;
 			background-color: var(--fill-3);
-			color: var(--t1);
+			position: relative;
+			flex: none;
+			transition: background-color 200ms;
+			i {
+				position: absolute;
+				top: 2px;
+				left: 2px;
+				width: 27px;
+				height: 27px;
+				border-radius: 50%;
+				background: light-dark(var(--bg-3), var(--t1));
+				transition: transform 300ms spring(300ms, 0.15);
+			}
+			&.on {
+				background-color: var(--ok-fill);
+			}
+			&.on i {
+				transform: translateX(20px);
+			}
 		}
-	}
-
-	/* ------------------------------------------------ SQL page */
-	.sq-execute.on {
-		position: relative;
-		display: flex;
-		flex-direction: column;
-	}
-	.sq-execute > .sqq-head {
-		display: grid;
-	}
-	/* the statements' tabs: one joined track, the open one on a flat plate */
-	.sq-execute {
-		.sq-x-tabs {
+		.sqq-chev {
+			color: var(--t4);
+			display: inline-grid;
+		}
+		/* a text action: the accent word, no shape */
+		.sqq-link {
+			min-height: var(--tp-ctl);
+			padding: 0 12px;
+			border: 0;
+			background-color: transparent;
+			color: var(--accent-ink);
+			font-size: var(--tp-text);
+			-stencil-vibrancy: none;
+			&:active {
+				opacity: 0.5;
+			}
+		}
+		/* a segmented control: the outlined group, hairline dividers, the
+	   chosen segment on a flat plate */
+		.sqq-seg {
+			display: flex;
+			height: 36px;
+			margin: 10px 12px;
+			border-radius: var(--ctl-r-touch);
+			box-shadow: inset 0 0 0 1px var(--l2);
+			overflow: hidden;
+			flex: none;
+		}
+		.sqq-seg-b {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			text-align: center;
+			border: 0;
+			background-color: transparent;
+			color: var(--t3);
+			font: 500 14px/1 var(--sans);
+			&:active {
+				background-color: var(--fill-2);
+			}
+			&.on {
+				margin: 1px 0;
+				background-color: var(--fill-2);
+				color: var(--t1);
+			}
+			&:first-child.on {
+				margin-left: 1px;
+			}
+			&:last-child.on {
+				margin-right: 1px;
+			}
+		}
+		.sqq-seg-b + .sqq-seg-b {
+			box-shadow: inset 1px 0 0 var(--l2);
+		}
+		/* a type or series row: one joined track, the chosen on a flat plate */
+		.sqq-chips,
+		.sqq-pl-chips {
+			display: flex;
 			gap: 2px;
-			margin: 8px 4px 8px 12px;
 			padding: 2px;
 			border-radius: var(--ctl-r-touch);
 			background-color: var(--fill-2);
 		}
-		.sq-x-tab {
+		.sqq-chips {
+			flex-wrap: wrap;
+			margin: 0 12px;
+		}
+		.sqq-tchip,
+		.sqq-pchip {
 			height: 32px;
 			padding: 0 12px;
+			border: 0;
 			border-radius: 6px;
+			background-color: transparent;
+			color: var(--t2);
+			font: 500 14px/1 var(--sans);
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			&.on {
+				background-color: var(--fill-3);
+				color: var(--t1);
+			}
+		}
+
+		/* ------------------------------------------------ SQL page */
+		.sq-execute.on {
+			position: relative;
+			display: flex;
+			flex-direction: column;
+		}
+		.sq-execute > .sqq-head {
+			display: grid;
+		}
+		/* the statements' tabs: one joined track, the open one on a flat plate */
+		.sq-execute {
+			.sq-x-tabs {
+				gap: 2px;
+				margin: 8px 4px 8px 12px;
+				padding: 2px;
+				border-radius: var(--ctl-r-touch);
+				background-color: var(--fill-2);
+			}
+			.sq-x-tab {
+				height: 32px;
+				padding: 0 12px;
+				border-radius: 6px;
+				border: 0;
+				background-color: transparent;
+				color: var(--t2);
+				font-size: 14px;
+			}
+			.sq-x-tab.on {
+				background-color: var(--fill-3);
+				color: var(--t1);
+			}
+			.sq-x-close,
+			.sq-x-acts {
+				display: none;
+			}
+			.sq-x-add {
+				width: var(--tp-ctl);
+				height: var(--tp-ctl);
+			}
+			.sqq-err:not([hidden]) {
+				display: flex;
+				gap: 8px;
+				margin: 8px 12px;
+				padding: 10px 12px;
+				border-radius: 12px;
+				background-color: var(--bad-tint);
+				color: var(--bad-ink);
+			}
+			.sqq-err-t {
+				margin: 0;
+				font-family: var(--sans);
+				font-size: 13px;
+				white-space: pre-wrap;
+			}
+		}
+		.sqq-res {
+			display: flex;
+			flex-direction: column;
+			position: absolute;
+			left: var(--ph-sheet-inset);
+			right: var(--ph-sheet-inset);
+			bottom: var(--ph-sheet-inset);
+			height: 58%;
+			z-index: 4;
+			border-radius: var(--ph-sheet-r);
+			/* a floating sheet, never full height: the modal glass */
+			background: var(--modal-fill);
+			backdrop-filter: var(--modal-filter);
+			box-shadow: var(--ph-sheet-shadow);
+			transition: transform 500ms spring(500ms, 0);
+			&.medium {
+				transform: translateY(0);
+			}
+			&.peek {
+				transform: translateY(calc(100% - var(--sqq-peek) - var(--bp-clear)));
+			}
+			&.peek .sqq-res-body {
+				opacity: 0;
+			}
+			/* Clear of the home indicator's strip under the page, shadow and all. */
+			&.down {
+				transform: translateY(calc(100% + 96px));
+			}
+			&.drag {
+				transition: none;
+				transform: translateY(var(--sqq-y));
+			}
+		}
+		.sqq-res-head {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			min-height: var(--sqq-peek);
+			padding: 8px 8px 4px 16px;
+			position: relative;
+			flex: none;
+		}
+		.sqq-grab {
+			position: absolute;
+			top: 6px;
+			left: calc(50% - 18px);
+			width: 36px;
+			height: 5px;
+			border-radius: 3px;
+			background-color: var(--t4);
+		}
+		.sqq-res-tw {
+			flex: 1;
+			min-width: 0;
+		}
+		.sqq-res-t {
+			font-size: 17px;
+			font-weight: 600;
+			color: var(--t1);
+		}
+		.sqq-res-s {
+			font-family: var(--sans);
+			font-size: 12px;
+			color: var(--t3);
+		}
+		.sqq-res-x {
+			min-height: var(--tp-ctl);
+			padding: 0 12px;
 			border: 0;
 			background-color: transparent;
 			color: var(--t2);
-			font-size: 14px;
+			font-size: var(--tp-text);
+			&:active {
+				opacity: 0.5;
+			}
 		}
-		.sq-x-tab.on {
-			background-color: var(--fill-3);
-			color: var(--t1);
+		.sqq-res-body {
+			flex: 1;
+			min-height: 0;
+			display: flex;
+			flex-direction: column;
+			transition: opacity 200ms;
+			> * {
+				flex: 1;
+				min-height: 0;
+			}
+			/* The sheet's head already names the rows and exports them; columns
+		   don't resize under a finger. */
+			.sq-x-res-head,
+			.gr-grip {
+				display: none;
+			}
 		}
-		.sq-x-close,
-		.sq-x-acts {
+		/* The results live in the sheet and errors under the editor: the editor
+	   takes the whole split. */
+		.sq-execute .sq-x-frame > .sv {
+			> .sv-grip,
+			> .sv-pane.b {
+				display: none;
+			}
+			> .sv-pane.a {
+				flex: 1 1 auto !important;
+			}
+		}
+		.sq-execute.typing .sqq-res,
+		.sq-execute.typing > .bp,
+		.sq-execute.res-medium > .bp {
 			display: none;
 		}
-		.sq-x-add {
-			width: var(--tp-ctl);
-			height: var(--tp-ctl);
+		.sqq-keys {
+			position: absolute;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			z-index: 5;
+			background-color: var(--bg-4);
+			border-top: 1px solid var(--l1);
 		}
-		.sqq-err:not([hidden]) {
-			display: flex;
-			gap: 8px;
-			margin: 8px 12px;
-			padding: 10px 12px;
-			border-radius: 12px;
-			background-color: var(--bad-tint);
-			color: var(--bad-ink);
+		.sq-execute.typing .sqq-keys {
+			display: block;
 		}
-		.sqq-err-t {
-			margin: 0;
+		/* The time the statements have run, beside Stop. */
+		.bp-note.sqq-elapsed {
 			font-family: var(--sans);
+			font-variant-numeric: tabular-nums;
+			color: var(--t2);
+		}
+		.sqq-cmp {
+			display: none;
+			gap: 8px;
+			padding: 8px 12px;
+			overflow-x: auto;
+			border-bottom: 1px solid var(--l1);
+		}
+		.sqq-keys.cmp .sqq-cmp {
+			display: flex;
+		}
+		/* a completion: a flat chip, the best one in the accent tint */
+		.sqq-chip {
+			flex: none;
+			height: 32px;
+			padding: 0 12px;
+			border: 0;
+			border-radius: var(--ctl-r-touch);
+			background-color: var(--fill-2);
+			color: var(--t1);
+			font-family: var(--sans);
+			font-size: 14px;
+			&:active {
+				background-color: var(--fill-4);
+			}
+			&.best {
+				background-color: var(--accent-tint);
+				color: var(--accent-ink);
+			}
+		}
+		.sqq-krow {
+			display: flex;
+			gap: 6px;
+			padding: 6px 8px;
+			align-items: center;
+		}
+		/* a key: a flat chip 32px tall, its target the row's (the clear border
+	   is the finger's) */
+		.sqq-k {
+			flex: 1;
+			min-width: 32px;
+			height: var(--tp-ctl);
+			border: solid transparent;
+			border-width: 6px 0;
+			border-radius: var(--ctl-r-touch);
+			background-color: var(--fill-2);
+			background-clip: padding-box;
+			color: var(--t1);
+			font-family: var(--sans);
+			font-size: 16px;
+			&:active {
+				background-color: var(--fill-4);
+			}
+		}
+		/* Run: the one primary, solid; Stop the danger's */
+		.sqq-krun {
+			flex: none;
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			height: 32px;
+			padding: 0 14px;
+			border: 0;
+			border-radius: var(--ctl-r-touch);
+			background-color: var(--accent-fill);
+			color: #fff;
+			font-weight: 600;
+			-stencil-vibrancy: none;
+			&:active {
+				background-color: var(--accent-fill-press);
+			}
+			&.stop {
+				background-color: var(--bad-fill);
+				&:active {
+					background-color: var(--bad-fill-press);
+				}
+			}
+		}
+
+		/* ------------------------------------------------ SQL log page */
+		.tn-sql.logged .sq-drawer {
+			position: absolute;
+			inset: 0;
+			z-index: 6;
+			height: auto;
+			max-height: none;
+			background-color: var(--bg-3);
+		}
+		.sq-log {
+			> .sqq-head {
+				display: grid;
+			}
+			.sq-log-t,
+			.sq-log-head .icon-btn,
+			.sq-log-body {
+				display: none;
+			}
+			.sq-log-head {
+				padding: 8px 12px;
+			}
+			/* the kit's outlined group at the phone's radius; Clear a flat chip */
+			.sq-log-head .seg.mode-seg {
+				height: 36px;
+				padding: 0;
+				border-radius: var(--ctl-r-touch);
+			}
+			.sq-log-head .seg::part(segment) {
+				height: 100%;
+				padding: 0 12px;
+				border-radius: 0;
+				font-size: 14px;
+			}
+			.sq-log-head .seg::part(thumb) {
+				border-radius: 0;
+			}
+			.sq-log-head .btn.sm {
+				height: 32px;
+				padding: 0 12px;
+				border-radius: var(--ctl-r-touch);
+				font-size: 14px;
+			}
+			.sqq-log-list {
+				display: block;
+				flex: 1;
+				min-height: 0;
+				overflow-y: auto;
+				padding-bottom: var(--bp-clear);
+			}
+		}
+		.sqq-log-row {
+			display: flex;
+			flex-direction: column;
+			align-items: stretch;
+			width: 100%;
+			min-height: var(--tp-row-lg);
+			padding: 10px 16px;
+			border: 0;
+			border-bottom: 1px solid var(--l1);
+			background-color: transparent;
+			text-align: left;
+		}
+		.sqq-log-sql {
 			font-size: 13px;
+			color: var(--t1);
 			white-space: pre-wrap;
+			max-height: 4.2em;
+			overflow: hidden;
 		}
-	}
-	.sqq-res {
-		display: flex;
-		flex-direction: column;
-		position: absolute;
-		left: var(--ph-sheet-inset);
-		right: var(--ph-sheet-inset);
-		bottom: var(--ph-sheet-inset);
-		height: 58%;
-		z-index: 4;
-		border-radius: var(--ph-sheet-r);
-		/* a floating sheet, never full height: the modal glass */
-		background: var(--modal-fill);
-		backdrop-filter: var(--modal-filter);
-		box-shadow: var(--ph-sheet-shadow);
-		transition: transform 500ms spring(500ms, 0);
-		&.medium {
-			transform: translateY(0);
+		.sqq-log-meta {
+			font-size: 12px;
+			color: var(--t3);
 		}
-		&.peek {
-			transform: translateY(calc(100% - var(--sqq-peek) - var(--bp-clear)));
+
+		/* ------------------------------------------------ Plot page */
+		.tn-sql .sq-sheet:has(.sq-plot.on) {
+			position: absolute;
+			inset: 0;
+			width: auto;
+			max-width: none;
+			z-index: 6;
+			background-color: var(--bg-3);
+			.sq-grip,
+			.sq-sheet-head {
+				display: none;
+			}
 		}
-		&.peek .sqq-res-body {
-			opacity: 0;
+		.sq-plot {
+			.sq-pl-head,
+			.sq-pl-opts,
+			.sq-pl-cols {
+				display: none;
+			}
+			.sq-pl {
+				display: none;
+			}
 		}
-		/* Clear of the home indicator's strip under the page, shadow and all. */
-		&.down {
-			transform: translateY(calc(100% + 96px));
+		.sqq-pl {
+			display: flex;
+			flex-direction: column;
+			height: 100%;
+			position: relative;
+			padding-bottom: var(--bp-clear);
+			> .sqq-head {
+				display: grid;
+			}
 		}
-		&.drag {
-			transition: none;
-			transform: translateY(var(--sqq-y));
+		.sqq-pl-chips {
+			margin: 10px 12px;
+			overflow-x: auto;
+			scrollbar-width: none;
+			flex: none;
 		}
-	}
-	.sqq-res-head {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		min-height: var(--sqq-peek);
-		padding: 8px 8px 4px 16px;
-		position: relative;
-		flex: none;
-	}
-	.sqq-grab {
-		position: absolute;
-		top: 6px;
-		left: calc(50% - 18px);
-		width: 36px;
-		height: 5px;
-		border-radius: 3px;
-		background-color: var(--t4);
-	}
-	.sqq-res-tw {
-		flex: 1;
-		min-width: 0;
-	}
-	.sqq-res-t {
-		font-size: 17px;
-		font-weight: 600;
-		color: var(--t1);
-	}
-	.sqq-res-s {
-		font-family: var(--sans);
-		font-size: 12px;
-		color: var(--t3);
-	}
-	.sqq-res-x {
-		min-height: var(--tp-ctl);
-		padding: 0 12px;
-		border: 0;
-		background-color: transparent;
-		color: var(--t2);
-		font-size: var(--tp-text);
-		&:active {
-			opacity: 0.5;
+		.sqq-pchip {
+			flex: none;
+			font-family: var(--sans);
 		}
-	}
-	.sqq-res-body {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-		transition: opacity 200ms;
-		> * {
+		.sqq-pchip-k {
+			color: var(--t3);
+			font-family: var(--sans, inherit);
+		}
+		.sqq-pchip-dot {
+			width: 8px;
+			height: 8px;
+			border-radius: 50%;
+			background-color: var(--c, var(--t4));
+		}
+		.sqq-pchip-y2 {
+			font-size: 11px;
+			opacity: 0.8;
+		}
+		.sqq-pl-side {
+			display: none;
+			flex: 1;
+			min-height: 0;
+			overflow-y: auto;
+			padding: 4px 12px;
+		}
+		.sqq-pl.sideways .sqq-pl-side {
+			display: block;
+		}
+		.sqq-pl-slot {
+			display: none;
 			flex: 1;
 			min-height: 0;
 		}
-		/* The sheet's head already names the rows and exports them; columns
-		   don't resize under a finger. */
-		.sq-x-res-head,
-		.gr-grip {
-			display: none;
+		.sqq-pl.numeric .sqq-pl-slot {
+			display: flex;
 		}
-	}
-	/* The results live in the sheet and errors under the editor: the editor
-	   takes the whole split. */
-	.sq-execute .sq-x-frame > .sv {
-		> .sv-grip,
-		> .sv-pane.b {
-			display: none;
+		.sqq-pl-slot .sq-pl-chart {
+			flex: 1;
+			min-height: 200px;
 		}
-		> .sv-pane.a {
-			flex: 1 1 auto !important;
+		/* The phone's floor for text: the layout's label widths assume 11px. */
+		.sqq-pl-slot .sq-pl-ticks .tk {
+			font-size: 11px;
 		}
-	}
-	.sq-execute.typing .sqq-res,
-	.sq-execute.typing > .bp,
-	.sq-execute.res-medium > .bp {
-		display: none;
-	}
-	.sqq-keys {
-		position: absolute;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		z-index: 5;
-		background-color: var(--bg-4);
-		border-top: 1px solid var(--l1);
-	}
-	.sq-execute.typing .sqq-keys {
-		display: block;
-	}
-	/* The time the statements have run, beside Stop. */
-	.bp-note.sqq-elapsed {
-		font-family: var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--t2);
-	}
-	.sqq-cmp {
-		display: none;
-		gap: 8px;
-		padding: 8px 12px;
-		overflow-x: auto;
-		border-bottom: 1px solid var(--l1);
-	}
-	.sqq-keys.cmp .sqq-cmp {
-		display: flex;
-	}
-	/* a completion: a flat chip, the best one in the accent tint */
-	.sqq-chip {
-		flex: none;
-		height: 32px;
-		padding: 0 12px;
-		border: 0;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--fill-2);
-		color: var(--t1);
-		font-family: var(--sans);
-		font-size: 14px;
-		&:active {
-			background-color: var(--fill-4);
-		}
-		&.best {
-			background-color: var(--accent-tint);
-			color: var(--accent-ink);
-		}
-	}
-	.sqq-krow {
-		display: flex;
-		gap: 6px;
-		padding: 6px 8px;
-		align-items: center;
-	}
-	/* a key: a flat chip 32px tall, its target the row's (the clear border
-	   is the finger's) */
-	.sqq-k {
-		flex: 1;
-		min-width: 32px;
-		height: var(--tp-ctl);
-		border: solid transparent;
-		border-width: 6px 0;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--fill-2);
-		background-clip: padding-box;
-		color: var(--t1);
-		font-family: var(--sans);
-		font-size: 16px;
-		&:active {
-			background-color: var(--fill-4);
-		}
-	}
-	/* Run: the one primary, solid; Stop the danger's */
-	.sqq-krun {
-		flex: none;
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		height: 32px;
-		padding: 0 14px;
-		border: 0;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--accent-fill);
-		color: #fff;
-		font-weight: 600;
-		-stencil-vibrancy: none;
-		&:active {
-			background-color: var(--accent-fill-press);
-		}
-		&.stop {
-			background-color: var(--bad-fill);
-			&:active {
-				background-color: var(--bad-fill-press);
+		.sqq-pl-row {
+			display: grid;
+			grid-template-columns: 38% 1fr 44px;
+			align-items: center;
+			gap: 8px;
+			min-height: 32px;
+			&.held .sqq-pl-lb {
+				color: var(--t1);
+				font-weight: 600;
 			}
 		}
-	}
-
-	/* ------------------------------------------------ SQL log page */
-	.tn-sql.logged .sq-drawer {
-		position: absolute;
-		inset: 0;
-		z-index: 6;
-		height: auto;
-		max-height: none;
-		background-color: var(--bg-3);
-	}
-	.sq-log {
-		> .sqq-head {
-			display: grid;
+		.sqq-pl-lb {
+			text-align: right;
+			font-size: 14px;
+			color: var(--t2);
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
 		}
-		.sq-log-t,
-		.sq-log-head .icon-btn,
-		.sq-log-body {
-			display: none;
+		.sqq-pl-tr {
+			position: relative;
+			height: 22px;
 		}
-		.sq-log-head {
+		.sqq-pl-bar {
+			position: absolute;
+			top: calc(22px / var(--n, 1) * var(--k, 0));
+			left: 0;
+			width: var(--w);
+			height: calc(22px / var(--n, 1));
+			border-radius: 0 6px 6px 0;
+			background-color: var(--c);
+			&.st {
+				top: 0;
+				height: 22px;
+				left: var(--x);
+				border-radius: 0;
+			}
+		}
+		.sqq-pl-pt {
+			position: absolute;
+			top: 6px;
+			left: calc(var(--x) - 5px);
+			width: 10px;
+			height: 10px;
+			border-radius: 50%;
+			background-color: var(--c);
+			&.line::before {
+				content: '';
+				position: absolute;
+				right: 5px;
+				top: 4px;
+				height: 2px;
+				width: 400px;
+				max-width: calc(var(--x));
+				background-color: color-mix(in srgb, var(--c) 50%, transparent);
+			}
+		}
+		.sqq-pl-v {
+			font-size: 12px;
+			color: var(--t3);
+			text-align: right;
+		}
+		.sqq-pl-rd:not([hidden]) {
+			position: absolute;
+			left: 40%;
+			right: 12px;
+			top: calc(52px + 56px + 4px + var(--row, 0) * 32px + 30px);
+			z-index: 3;
 			padding: 8px 12px;
+			border-radius: 12px;
+			background-color: var(--bg-6);
+			box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+			font-size: 13px;
+			color: var(--t1);
 		}
-		/* the kit's outlined group at the phone's radius; Clear a flat chip */
-		.sq-log-head .seg.mode-seg {
-			height: 36px;
+		.sqq-pl-rv {
+			color: var(--t2);
+			font-size: 12px;
+		}
+
+		/* ------------------------------------------------ Schema pages */
+		.mdl-layer.sqq-et-layer {
 			padding: 0;
-			border-radius: var(--ctl-r-touch);
+			background: var(--bg-3);
+			align-items: stretch;
+			justify-content: stretch;
 		}
-		.sq-log-head .seg::part(segment) {
+		.mdl.sqq-et {
+			width: 100%;
+			max-width: none;
 			height: 100%;
-			padding: 0 12px;
+			max-height: none;
 			border-radius: 0;
-			font-size: 14px;
+			box-shadow: none;
+			position: relative;
+			> .mdl-head,
+			> .mdl-body,
+			> .mdl-foot,
+			> .mdl-err {
+				display: none;
+			}
 		}
-		.sq-log-head .seg::part(thumb) {
-			border-radius: 0;
+		.sqq-et-ph {
+			display: flex;
+			flex-direction: column;
+			height: 100%;
+			overflow: hidden;
 		}
-		.sq-log-head .btn.sm {
-			height: 32px;
-			padding: 0 12px;
-			border-radius: var(--ctl-r-touch);
-			font-size: 14px;
+		.sqq-et-page {
+			display: flex;
+			flex-direction: column;
+			flex: 1;
+			min-height: 0;
 		}
-		.sqq-log-list {
-			display: block;
+		.sqq-et-body {
 			flex: 1;
 			min-height: 0;
 			overflow-y: auto;
 			padding-bottom: var(--bp-clear);
 		}
-	}
-	.sqq-log-row {
-		display: flex;
-		flex-direction: column;
-		align-items: stretch;
-		width: 100%;
-		min-height: var(--tp-row-lg);
-		padding: 10px 16px;
-		border: 0;
-		border-bottom: 1px solid var(--l1);
-		background-color: transparent;
-		text-align: left;
-	}
-	.sqq-log-sql {
-		font-size: 13px;
-		color: var(--t1);
-		white-space: pre-wrap;
-		max-height: 4.2em;
-		overflow: hidden;
-	}
-	.sqq-log-meta {
-		font-size: 12px;
-		color: var(--t3);
-	}
-
-	/* ------------------------------------------------ Plot page */
-	.tn-sql .sq-sheet:has(.sq-plot.on) {
-		position: absolute;
-		inset: 0;
-		width: auto;
-		max-width: none;
-		z-index: 6;
-		background-color: var(--bg-3);
-		.sq-grip,
-		.sq-sheet-head {
-			display: none;
+		.sqq-et-bar {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			padding: 4px 4px 4px 16px;
 		}
-	}
-	.sq-plot {
-		.sq-pl-head,
-		.sq-pl-opts,
-		.sq-pl-cols {
-			display: none;
-		}
-		.sq-pl {
-			display: none;
-		}
-	}
-	.sqq-pl {
-		display: flex;
-		flex-direction: column;
-		height: 100%;
-		position: relative;
-		padding-bottom: var(--bp-clear);
-		> .sqq-head {
-			display: grid;
-		}
-	}
-	.sqq-pl-chips {
-		margin: 10px 12px;
-		overflow-x: auto;
-		scrollbar-width: none;
-		flex: none;
-	}
-	.sqq-pchip {
-		flex: none;
-		font-family: var(--sans);
-	}
-	.sqq-pchip-k {
-		color: var(--t3);
-		font-family: var(--sans, inherit);
-	}
-	.sqq-pchip-dot {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		background-color: var(--c, var(--t4));
-	}
-	.sqq-pchip-y2 {
-		font-size: 11px;
-		opacity: 0.8;
-	}
-	.sqq-pl-side {
-		display: none;
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		padding: 4px 12px;
-	}
-	.sqq-pl.sideways .sqq-pl-side {
-		display: block;
-	}
-	.sqq-pl-slot {
-		display: none;
-		flex: 1;
-		min-height: 0;
-	}
-	.sqq-pl.numeric .sqq-pl-slot {
-		display: flex;
-	}
-	.sqq-pl-slot .sq-pl-chart {
-		flex: 1;
-		min-height: 200px;
-	}
-	/* The phone's floor for text: the layout's label widths assume 11px. */
-	.sqq-pl-slot .sq-pl-ticks .tk {
-		font-size: 11px;
-	}
-	.sqq-pl-row {
-		display: grid;
-		grid-template-columns: 38% 1fr 44px;
-		align-items: center;
-		gap: 8px;
-		min-height: 32px;
-		&.held .sqq-pl-lb {
-			color: var(--t1);
-			font-weight: 600;
-		}
-	}
-	.sqq-pl-lb {
-		text-align: right;
-		font-size: 14px;
-		color: var(--t2);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.sqq-pl-tr {
-		position: relative;
-		height: 22px;
-	}
-	.sqq-pl-bar {
-		position: absolute;
-		top: calc(22px / var(--n, 1) * var(--k, 0));
-		left: 0;
-		width: var(--w);
-		height: calc(22px / var(--n, 1));
-		border-radius: 0 6px 6px 0;
-		background-color: var(--c);
-		&.st {
-			top: 0;
-			height: 22px;
-			left: var(--x);
-			border-radius: 0;
-		}
-	}
-	.sqq-pl-pt {
-		position: absolute;
-		top: 6px;
-		left: calc(var(--x) - 5px);
-		width: 10px;
-		height: 10px;
-		border-radius: 50%;
-		background-color: var(--c);
-		&.line::before {
-			content: '';
-			position: absolute;
-			right: 5px;
-			top: 4px;
-			height: 2px;
-			width: 400px;
-			max-width: calc(var(--x));
-			background-color: color-mix(in srgb, var(--c) 50%, transparent);
-		}
-	}
-	.sqq-pl-v {
-		font-size: 12px;
-		color: var(--t3);
-		text-align: right;
-	}
-	.sqq-pl-rd:not([hidden]) {
-		position: absolute;
-		left: 40%;
-		right: 12px;
-		top: calc(52px + 56px + 4px + var(--row, 0) * 32px + 30px);
-		z-index: 3;
-		padding: 8px 12px;
-		border-radius: 12px;
-		background-color: var(--bg-6);
-		box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
-		font-size: 13px;
-		color: var(--t1);
-	}
-	.sqq-pl-rv {
-		color: var(--t2);
-		font-size: 12px;
-	}
-
-	/* ------------------------------------------------ Schema pages */
-	.mdl-layer.sqq-et-layer {
-		padding: 0;
-		background: var(--bg-3);
-		align-items: stretch;
-		justify-content: stretch;
-	}
-	.mdl.sqq-et {
-		width: 100%;
-		max-width: none;
-		height: 100%;
-		max-height: none;
-		border-radius: 0;
-		box-shadow: none;
-		position: relative;
-		> .mdl-head,
-		> .mdl-body,
-		> .mdl-foot,
-		> .mdl-err {
-			display: none;
-		}
-	}
-	.sqq-et-ph {
-		display: flex;
-		flex-direction: column;
-		height: 100%;
-		overflow: hidden;
-	}
-	.sqq-et-page {
-		display: flex;
-		flex-direction: column;
-		flex: 1;
-		min-height: 0;
-	}
-	.sqq-et-body {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		padding-bottom: var(--bp-clear);
-	}
-	.sqq-et-bar {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: 4px 4px 4px 16px;
-	}
-	.sqq-et-count {
-		font-size: 13px;
-		color: var(--t3);
-	}
-	.sqq-col,
-	.sqq-key {
-		position: relative;
-		display: flex;
-		border-bottom: 1px solid color-mix(in srgb, var(--t4) 25%, transparent);
-		overflow: hidden;
-	}
-	.sqq-col-main,
-	.sqq-key-main,
-	.sqq-row {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		min-height: var(--tp-row-lg);
-		padding: 6px 12px 6px 16px;
-		border: 0;
-		background-color: var(--fill-2);
-		color: var(--t1);
-		text-align: left;
-		transition: transform 300ms spring(300ms, 0.15);
-		&.bad .sqq-row-l {
-			color: var(--bad-ink);
-		}
-	}
-	.sqq-g > .sqq-row + .sqq-row {
-		border-top: 1px solid color-mix(in srgb, var(--t4) 25%, transparent);
-	}
-	.sqq-g + .sqq-g {
-		margin-top: 16px;
-	}
-	.sqq-col.swiped .sqq-col-main {
-		transform: translateX(-96px);
-	}
-	.sqq-col-rm {
-		position: absolute;
-		right: 0;
-		top: 0;
-		bottom: 0;
-		width: 96px;
-		display: none;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 2px;
-		border: 0;
-		background-color: var(--bad-fill);
-		color: #fff;
-		font-size: 14px;
-	}
-	.sqq-col.swiped .sqq-col-rm {
-		display: flex;
-	}
-	.sqq-col-l {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-	}
-	.sqq-col-n {
-		font-family: var(--sans);
-		font-size: 16px;
-		color: var(--t1);
-	}
-	.sqq-col-t,
-	.sqq-row-s {
-		font-family: var(--sans);
-		font-size: 12px;
-		color: var(--t3);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.sqq-row-l {
-		font-size: var(--tp-text);
-	}
-	.sqq-grip {
-		color: var(--t3);
-		display: inline-grid;
-		place-items: center;
-		flex: none;
-		width: 44px;
-		height: 44px;
-		margin-left: -12px;
-		margin-right: -8px;
-	}
-	.sqq-grip[hidden] {
-		display: none;
-	}
-	/* Edit order: the held column floats over the rows sliding out of its way. */
-	.sqq-g.reordering .sqq-col {
-		transition: transform 0.2s var(--out);
-	}
-	.sqq-g.reordering .sqq-col.lifted {
-		z-index: 2;
-		transition: none;
-		background-color: var(--fill-3);
-		box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
-	}
-	.sqq-flags {
-		display: flex;
-		gap: 6px;
-	}
-	.sqq-flag {
-		padding: 2px 7px;
-		border-radius: 6px;
-		border: 1px solid currentColor;
-		font-family: var(--sans);
-		font-size: 11px;
-		&.warn {
-			color: var(--warn-ink);
-		}
-		&.acc {
-			color: var(--accent-ink);
-		}
-		&.dim {
+		.sqq-et-count {
+			font-size: 13px;
 			color: var(--t3);
 		}
-	}
-	.sqq-col-tr {
-		display: flex;
-		align-items: center;
-	}
-	.sqq-add {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		width: 100%;
-		min-height: var(--tp-row);
-		padding: 0 16px;
-		border: 0;
-		background-color: transparent;
-		color: var(--accent-ink);
-		font-size: var(--tp-text);
-	}
-	.sqq-undo {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin: 10px 12px;
-		padding: 0 4px 0 14px;
-		border-radius: 12px;
-		background-color: var(--fill-2);
-		font-size: 14px;
-		color: var(--t2);
-	}
-	.sqq-et-sql {
-		margin: 12px;
-		padding: 12px;
-		border-radius: 12px;
-		background-color: var(--fill-2);
-		font-family: var(--mono);
-		font-size: 12px;
-		white-space: pre-wrap;
-		color: var(--t2);
-	}
-	.sqq-et-note {
-		position: absolute;
-		left: 12px;
-		right: 12px;
-		bottom: calc(var(--bp-clear) + 8px);
-		padding: 10px 12px;
-		border-radius: 12px;
-		background:
-			linear-gradient(var(--warn-tint-strong), var(--warn-tint-strong)),
-			var(--bg-4);
-		font-size: 13px;
-		color: var(--t1);
-	}
-	/* a text field: a well */
-	.sqq-field {
-		display: block;
-		width: calc(100% - 24px);
-		margin: 0 12px;
-		min-height: var(--tp-ctl);
-		padding: 0 12px;
-		border: 0;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--bg-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-		outline: none;
-		color: var(--t1);
-		font-size: 16px;
-		&:focus {
-			box-shadow: inset 0 0 0 1px var(--accent-ring);
+		.sqq-col,
+		.sqq-key {
+			position: relative;
+			display: flex;
+			border-bottom: 1px solid color-mix(in srgb, var(--t4) 25%, transparent);
+			overflow: hidden;
 		}
-	}
-	.sqq-trow .sqq-tin {
-		flex: 1;
-		min-width: 0;
-		min-height: var(--tp-ctl);
-		border: 0;
-		background: transparent;
-		text-align: right;
-		color: var(--t2);
-		font-family: var(--sans);
-		font-size: 15px;
-	}
-
-	/* ------------------------------------------------ Pragmas page */
-	.sq-pragmas.on {
-		position: relative;
-		.sq-pr-scroll,
-		.sq-pr-foot {
+		.sqq-col-main,
+		.sqq-key-main,
+		.sqq-row {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			min-height: var(--tp-row-lg);
+			padding: 6px 12px 6px 16px;
+			border: 0;
+			background-color: var(--fill-2);
+			color: var(--t1);
+			text-align: left;
+			transition: transform 300ms spring(300ms, 0.15);
+			&.bad .sqq-row-l {
+				color: var(--bad-ink);
+			}
+		}
+		.sqq-g > .sqq-row + .sqq-row {
+			border-top: 1px solid color-mix(in srgb, var(--t4) 25%, transparent);
+		}
+		.sqq-g + .sqq-g {
+			margin-top: 16px;
+		}
+		.sqq-col.swiped .sqq-col-main {
+			transform: translateX(-96px);
+		}
+		.sqq-col-rm {
+			position: absolute;
+			right: 0;
+			top: 0;
+			bottom: 0;
+			width: 96px;
+			display: none;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			gap: 2px;
+			border: 0;
+			background-color: var(--bad-fill);
+			color: #fff;
+			font-size: 14px;
+		}
+		.sqq-col.swiped .sqq-col-rm {
+			display: flex;
+		}
+		.sqq-col-l {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+		}
+		.sqq-col-n {
+			font-family: var(--sans);
+			font-size: 16px;
+			color: var(--t1);
+		}
+		.sqq-col-t,
+		.sqq-row-s {
+			font-family: var(--sans);
+			font-size: 12px;
+			color: var(--t3);
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.sqq-row-l {
+			font-size: var(--tp-text);
+		}
+		.sqq-grip {
+			color: var(--t3);
+			display: inline-grid;
+			place-items: center;
+			flex: none;
+			width: 44px;
+			height: 44px;
+			margin-left: -12px;
+			margin-right: -8px;
+		}
+		.sqq-grip[hidden] {
 			display: none;
 		}
-	}
-	.sqq-pr {
-		display: flex;
-		flex-direction: column;
-		height: 100%;
-		position: relative;
-		> .sqq-head {
-			display: grid;
+		/* Edit order: the held column floats over the rows sliding out of its way. */
+		.sqq-g.reordering .sqq-col {
+			transition: transform 0.2s var(--out);
 		}
-	}
-	.sqq-pr-list {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		padding-bottom: calc(var(--bp-clear) + 72px);
-	}
-	.sqq-pr-find.sqp-filter {
-		height: var(--tp-row);
-		margin: 8px 16px 4px;
-	}
-	.sqq-pr.picking .sqq-pr-list {
-		display: none;
-	}
-	.sqq-pr-pick:not([hidden]) {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		display: flex;
-		flex-direction: column;
-		> .sqq-head {
-			display: grid;
+		.sqq-g.reordering .sqq-col.lifted {
+			z-index: 2;
+			transition: none;
+			background-color: var(--fill-3);
+			box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
 		}
-	}
-	.sqq-pr-row {
-		border-bottom: 1px solid color-mix(in srgb, var(--t4) 25%, transparent);
-		&:last-child {
-			border-bottom: 0;
+		.sqq-flags {
+			display: flex;
+			gap: 6px;
 		}
-		.sqq-pr-help {
-			margin: 0;
-			padding: 0 16px 10px;
+		.sqq-flag {
+			padding: 2px 7px;
+			border-radius: 6px;
+			border: 1px solid currentColor;
+			font-family: var(--sans);
+			font-size: 11px;
+			&.warn {
+				color: var(--warn-ink);
+			}
+			&.acc {
+				color: var(--accent-ink);
+			}
+			&.dim {
+				color: var(--t3);
+			}
+		}
+		.sqq-col-tr {
+			display: flex;
+			align-items: center;
+		}
+		.sqq-add {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			width: 100%;
+			min-height: var(--tp-row);
+			padding: 0 16px;
+			border: 0;
+			background-color: transparent;
+			color: var(--accent-ink);
+			font-size: var(--tp-text);
+		}
+		.sqq-undo {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			margin: 10px 12px;
+			padding: 0 4px 0 14px;
+			border-radius: 12px;
+			background-color: var(--fill-2);
+			font-size: 14px;
+			color: var(--t2);
+		}
+		.sqq-et-sql {
+			margin: 12px;
+			padding: 12px;
+			border-radius: 12px;
+			background-color: var(--fill-2);
+			font-family: var(--mono);
+			font-size: 12px;
+			white-space: pre-wrap;
+			color: var(--t2);
+		}
+		.sqq-et-note {
+			position: absolute;
+			left: 12px;
+			right: 12px;
+			bottom: calc(var(--bp-clear) + 8px);
+			padding: 10px 12px;
+			border-radius: 12px;
+			background: linear-gradient(var(--warn-tint-strong), var(--warn-tint-strong)), var(--bg-4);
+			font-size: 13px;
+			color: var(--t1);
+		}
+		/* a text field: a well */
+		.sqq-field {
+			display: block;
+			width: calc(100% - 24px);
+			margin: 0 12px;
+			min-height: var(--tp-ctl);
+			padding: 0 12px;
+			border: 0;
+			border-radius: var(--ctl-r-touch);
+			background-color: var(--bg-1);
+			box-shadow: inset 0 0 0 1px var(--l1);
+			outline: none;
+			color: var(--t1);
+			font-size: 16px;
+			&:focus {
+				box-shadow: inset 0 0 0 1px var(--accent-ring);
+			}
+		}
+		.sqq-trow .sqq-tin {
+			flex: 1;
+			min-width: 0;
+			min-height: var(--tp-ctl);
+			border: 0;
+			background: transparent;
+			text-align: right;
+			color: var(--t2);
+			font-family: var(--sans);
+			font-size: 15px;
+		}
+
+		/* ------------------------------------------------ Pragmas page */
+		.sq-pragmas.on {
+			position: relative;
+			.sq-pr-scroll,
+			.sq-pr-foot {
+				display: none;
+			}
+		}
+		.sqq-pr {
+			display: flex;
+			flex-direction: column;
+			height: 100%;
+			position: relative;
+			> .sqq-head {
+				display: grid;
+			}
+		}
+		.sqq-pr-list {
+			flex: 1;
+			min-height: 0;
+			overflow-y: auto;
+			padding-bottom: calc(var(--bp-clear) + 72px);
+		}
+		.sqq-pr-find.sqp-filter {
+			height: var(--tp-row);
+			margin: 8px 16px 4px;
+		}
+		.sqq-pr.picking .sqq-pr-list {
+			display: none;
+		}
+		.sqq-pr-pick:not([hidden]) {
+			flex: 1;
+			min-height: 0;
+			overflow-y: auto;
+			display: flex;
+			flex-direction: column;
+			> .sqq-head {
+				display: grid;
+			}
+		}
+		.sqq-pr-row {
+			border-bottom: 1px solid color-mix(in srgb, var(--t4) 25%, transparent);
+			&:last-child {
+				border-bottom: 0;
+			}
+			.sqq-pr-help {
+				margin: 0;
+				padding: 0 16px 10px;
+				font-size: 12px;
+				color: var(--t3);
+			}
+		}
+		.sqq-pr-main {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			min-height: var(--tp-row-lg);
+			padding: 6px 12px 4px 16px;
+			background-color: transparent;
+		}
+		.sqq-pr-l {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+		}
+		.sqq-pr-t {
+			font-size: 16px;
+			color: var(--t1);
+			display: flex;
+			align-items: center;
+			gap: 6px;
+		}
+		.sqq-pr-dot {
+			display: none;
+			width: 8px;
+			height: 8px;
+			border-radius: 50%;
+			background-color: var(--warn-mark, var(--warn));
+		}
+		.sqq-pr-row.changed .sqq-pr-dot {
+			display: inline-block;
+		}
+		.sqq-pr-n {
+			font-family: var(--sans);
 			font-size: 12px;
 			color: var(--t3);
 		}
-	}
-	.sqq-pr-main {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-height: var(--tp-row-lg);
-		padding: 6px 12px 4px 16px;
-		background-color: transparent;
-	}
-	.sqq-pr-l {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-	}
-	.sqq-pr-t {
-		font-size: 16px;
-		color: var(--t1);
-		display: flex;
-		align-items: center;
-		gap: 6px;
-	}
-	.sqq-pr-dot {
-		display: none;
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		background-color: var(--warn-mark, var(--warn));
-	}
-	.sqq-pr-row.changed .sqq-pr-dot {
-		display: inline-block;
-	}
-	.sqq-pr-n {
-		font-family: var(--sans);
-		font-size: 12px;
-		color: var(--t3);
-	}
-	.sqq-pr-v {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		color: var(--t2);
-		font-size: 15px;
-	}
-	.sqq-pr-num {
-		flex: none;
-		width: 132px;
-		min-height: var(--tp-ctl);
-		padding: 0 10px;
-		border: 0;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--bg-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-		outline: none;
-		&:focus {
-			box-shadow: inset 0 0 0 1px var(--accent-ring);
-		}
-		text-align: right;
-		font-family: var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--t2);
-		font-size: 15px;
-	}
-	/* A number's row is its field: a tap anywhere on it focuses the input. */
-	.sqq-pr-main.num {
-		cursor: text;
-	}
-	.sqq-pr-main.num .sqq-pr-num {
-		height: var(--tp-ctl);
-	}
-	.sqq-pr-opt {
-		display: flex;
-		align-items: center;
-		width: 100%;
-		min-height: var(--tp-row);
-		padding: 0 16px;
-		border: 0;
-		border-bottom: 1px solid color-mix(in srgb, var(--t4) 25%, transparent);
-		background-color: transparent;
-		color: var(--t1);
-		font-size: var(--tp-text);
-		.sqq-pr-ol {
-			flex: 1;
-			text-align: left;
-		}
-		.sqq-pr-ck {
-			color: var(--accent-ink);
-			visibility: hidden;
-		}
-		.sqq-pr-ck.on {
-			visibility: visible;
-		}
-	}
-	.sqq-pr-note {
-		margin: 12px 16px;
-		color: var(--t3);
-		font-size: 13px;
-	}
-
-	/* ------------------------------------------------ Sheets */
-	.mdl-layer.sqq-held {
-		display: none;
-	}
-	.ps-sheet.sqq-dlg {
-		.mdl {
-			width: auto;
-			max-width: none;
-			max-height: none;
-			margin: 0;
-			border: 0;
-			border-radius: 0;
-			box-shadow: none;
-			background: transparent;
-		}
-		.mdl-head,
-		.mdl-foot {
-			display: none;
-		}
-		input[type='checkbox'],
-		.chk {
-			min-width: 24px;
-			min-height: 24px;
-		}
-		/* Every field a thumb's 44pt: checkboxes are their whole row. A
-		   text button is the phone's flat chip. */
-		.sel,
-		select,
-		.cbx {
-			min-height: var(--tp-ctl);
-		}
-		.btn:not(.ps-primary) {
-			height: 32px;
-			padding: 0 12px;
-			border-radius: var(--ctl-r-touch);
-			font-size: 14px;
-		}
-		.sel-btn {
-			height: var(--tp-ctl);
-			font-size: var(--tp-text);
-		}
-		/* Rows stack the label over its control, the control full width. */
-		.fm-row {
-			flex-direction: column;
-			align-items: stretch;
-			gap: 6px;
-		}
-		.fm-lbl {
-			width: auto;
-			padding-top: 0;
-			text-align: left;
-			font-size: 13px;
-			font-weight: 500;
-		}
-		.fm-row.bare .fm-lbl {
-			display: none;
-		}
-		.fm-ctl {
-			min-height: var(--tp-ctl);
-			> .sel-btn {
-				flex: 1;
-			}
-		}
-		.fm-ctl > .cbx {
-			flex: 1;
-			font-size: var(--tp-text);
-		}
-		/* The desktop's list | options columns stack at 390pt. */
-		.sq-ex,
-		.sq-ic-main {
-			display: flex;
-			flex-direction: column;
-			align-items: stretch;
-			gap: 16px;
-		}
-		.sq-ex-pick,
-		.sq-ex-opts,
-		.sq-ic-files,
-		.sq-ic-opts {
-			width: auto;
-			min-width: 0;
-		}
-		/* The sheet scrolls; the table list doesn't scroll inside it. */
-		.sq-ex-pick-list {
-			max-height: none;
-			overflow: visible;
-		}
-		.sq-ex-pick-head {
-			height: var(--tp-row);
-		}
-		.sq-ex-pick-head .cbx,
-		.sq-ex-it .cbx {
-			height: var(--tp-ctl);
-			font-size: var(--tp-text);
-		}
-		.ps-primary {
+		.sqq-pr-v {
 			display: flex;
 			align-items: center;
-			justify-content: center;
+			gap: 4px;
+			color: var(--t2);
+			font-size: 15px;
 		}
-	}
+		.sqq-pr-num {
+			flex: none;
+			width: 132px;
+			min-height: var(--tp-ctl);
+			padding: 0 10px;
+			border: 0;
+			border-radius: var(--ctl-r-touch);
+			background-color: var(--bg-1);
+			box-shadow: inset 0 0 0 1px var(--l1);
+			outline: none;
+			&:focus {
+				box-shadow: inset 0 0 0 1px var(--accent-ring);
+			}
+			text-align: right;
+			font-family: var(--sans);
+			font-variant-numeric: tabular-nums;
+			color: var(--t2);
+			font-size: 15px;
+		}
+		/* A number's row is its field: a tap anywhere on it focuses the input. */
+		.sqq-pr-main.num {
+			cursor: text;
+		}
+		.sqq-pr-main.num .sqq-pr-num {
+			height: var(--tp-ctl);
+		}
+		.sqq-pr-opt {
+			display: flex;
+			align-items: center;
+			width: 100%;
+			min-height: var(--tp-row);
+			padding: 0 16px;
+			border: 0;
+			border-bottom: 1px solid color-mix(in srgb, var(--t4) 25%, transparent);
+			background-color: transparent;
+			color: var(--t1);
+			font-size: var(--tp-text);
+			.sqq-pr-ol {
+				flex: 1;
+				text-align: left;
+			}
+			.sqq-pr-ck {
+				color: var(--accent-ink);
+				visibility: hidden;
+			}
+			.sqq-pr-ck.on {
+				visibility: visible;
+			}
+		}
+		.sqq-pr-note {
+			margin: 12px 16px;
+			color: var(--t3);
+			font-size: 13px;
+		}
+
+		/* ------------------------------------------------ Sheets */
+		.mdl-layer.sqq-held {
+			display: none;
+		}
+		.ps-sheet.sqq-dlg {
+			.mdl {
+				width: auto;
+				max-width: none;
+				max-height: none;
+				margin: 0;
+				border: 0;
+				border-radius: 0;
+				box-shadow: none;
+				background: transparent;
+			}
+			.mdl-head,
+			.mdl-foot {
+				display: none;
+			}
+			input[type='checkbox'],
+			.chk {
+				min-width: 24px;
+				min-height: 24px;
+			}
+			/* Every field a thumb's 44pt: checkboxes are their whole row. A
+		   text button is the phone's flat chip. */
+			.sel,
+			select,
+			.cbx {
+				min-height: var(--tp-ctl);
+			}
+			.btn:not(.ps-primary) {
+				height: 32px;
+				padding: 0 12px;
+				border-radius: var(--ctl-r-touch);
+				font-size: 14px;
+			}
+			.sel-btn {
+				height: var(--tp-ctl);
+				font-size: var(--tp-text);
+			}
+			/* Rows stack the label over its control, the control full width. */
+			.fm-row {
+				flex-direction: column;
+				align-items: stretch;
+				gap: 6px;
+			}
+			.fm-lbl {
+				width: auto;
+				padding-top: 0;
+				text-align: left;
+				font-size: 13px;
+				font-weight: 500;
+			}
+			.fm-row.bare .fm-lbl {
+				display: none;
+			}
+			.fm-ctl {
+				min-height: var(--tp-ctl);
+				> .sel-btn {
+					flex: 1;
+				}
+			}
+			.fm-ctl > .cbx {
+				flex: 1;
+				font-size: var(--tp-text);
+			}
+			/* The desktop's list | options columns stack at 390pt. */
+			.sq-ex,
+			.sq-ic-main {
+				display: flex;
+				flex-direction: column;
+				align-items: stretch;
+				gap: 16px;
+			}
+			.sq-ex-pick,
+			.sq-ex-opts,
+			.sq-ic-files,
+			.sq-ic-opts {
+				width: auto;
+				min-width: 0;
+			}
+			/* The sheet scrolls; the table list doesn't scroll inside it. */
+			.sq-ex-pick-list {
+				max-height: none;
+				overflow: visible;
+			}
+			.sq-ex-pick-head {
+				height: var(--tp-row);
+			}
+			.sq-ex-pick-head .cbx,
+			.sq-ex-it .cbx {
+				height: var(--tp-ctl);
+				font-size: var(--tp-text);
+			}
+			.ps-primary {
+				display: flex;
+				align-items: center;
+				justify-content: center;
+			}
+		}
 	}
 }
 

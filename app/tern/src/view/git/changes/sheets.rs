@@ -13,7 +13,7 @@
 //! - [`ai_stage`]: describe what to stage, then Stage matching
 //!   (git-changes-13); the outcome lands as the list's banner with Undo.
 
-use std::{path::Path, rc::Rc};
+use std::{path::Path, rc::Rc, sync::Arc};
 
 use stencil_git::{
 	model::{Change, DiffDoc, DiffRequest, RowKind, Scope},
@@ -114,7 +114,7 @@ pub fn discard_rows(app: &mut Tern, id: u64) {
 	let Some(open) = git::repo(app, id).and_then(|r| r.open.as_ref()) else {
 		return;
 	};
-	let Some(doc) = open.doc.as_ref().map(Rc::downgrade) else {
+	let Some(doc) = open.doc.as_ref().map(Arc::downgrade) else {
 		return;
 	};
 	let n = open.line_selection().len();
@@ -137,7 +137,7 @@ pub fn discard_rows(app: &mut Tern, id: u64) {
 					&& open.request == request
 					&& open.rows == rows
 					&& let (Some(current), Some(confirmed)) = (&open.doc, doc.upgrade())
-					&& Rc::ptr_eq(current, &confirmed)
+					&& Arc::ptr_eq(current, &confirmed)
 				{
 					repo.apply_rows(stencil_git::repo::RowAction::Discard, notes);
 				}

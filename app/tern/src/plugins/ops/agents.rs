@@ -363,6 +363,46 @@ pub fn ask(app: &mut Tern, id: u64, prompt: &str, carly: bool) -> Result<(), Str
 	Ok(())
 }
 
+/// Interrupts agent `id`'s current turn and leaves its block open.
+///
+/// omp's composer takes its Stop as the `interrupt` action, whether or not a
+/// view draws it: omp reads Ctrl-C as "clear the draft". Any other agent gets
+/// Ctrl-C, chats in omp's dialect included, whose composers may not know the
+/// action.
+///
+/// # Errors
+///
+/// An agent that runs no program.
+pub fn interrupt(app: &mut Tern, id: u64) -> Result<(), String> {
+	let pane = app
+		.session
+		.pane_mut(id)
+		.filter(|pane| pane.alive() && pane.term.is_some())
+		.ok_or_else(|| {
+			stencil_i18n::tr!("cli.plugins_cx_agents.agent_runs_no_program").into_owned()
+		})?;
+	let stop = omp_stop(pane);
+	let term = pane.term.as_mut().expect("a running program");
+	match stop {
+		Some(event) => term.respond(|screen| screen.surface_event(&event)),
+		None => term.write(b"\x03"),
+	}
+	Ok(())
+}
+
+/// The event omp's Stop sends, while `pane` runs omp and shows its composer.
+fn omp_stop(pane: &Pane) -> Option<Json> {
+	if pane.term.as_ref()?.screen().surfaces().app() != Some("omp") {
+		return None;
+	}
+	let surface = chat(pane).filter(|surface| surface.listens())?;
+	let doc = surface.doc();
+	let composer = find(doc, doc.get("dock")?, &|node| part::composer(node) == Some("composer"))?;
+	Some(json!({
+		"ev": "action", "sf": surface.id(), "id": composer.id(), "act": "interrupt",
+	}))
+}
+
 /// Shared delivery path for initial prompts and subsequent conversation asks.
 fn type_prompt(pane: &mut Pane, prompt: &str, delivery: Delivery) {
 	let term = pane.term.as_mut().expect("ready agent");

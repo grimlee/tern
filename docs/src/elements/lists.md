@@ -1386,8 +1386,9 @@ selectable list in your own layout use [`list`](#list).
     bar always rise above your composer, folded or spread on the keyboard, as
     wide as the screen less 8px, and never cover it. Rows are 44px, the bar
     and its buttons 40px, and those that leave the pill less than 220px are
-    cut. A tap on a row sends `select` then `activate`; a tap on a button
-    sends the `scope` action. The editor shows its text whole.
+    cut. A tap on a row sends `select` then `activate` unless you set
+    `tap = "select"`; a tap on a button sends the `scope` action. The editor
+    shows its text whole.
   - **Typing into the bar.** With `anchor = { caret = id, query = { from, to } }`
     the bar is where the query is typed (`.sq-held`): `from` and `to` are
     UTF-16 offsets into that editor's `text`, the part of it the `query`
@@ -1410,7 +1411,8 @@ selectable list in your own layout use [`list`](#list).
   scatter chart in it (`chart` `kind = "scatter"`, see
   [Progress and Motion](motion.md#chart)) fills the card. Clicks inside reach
   the children and leave the picker open. Without an `anchor` it is
-  `"side"`; on a phone the preview does not show. A Tern that predates
+  `"side"`. On a phone it does not show, like every preview of a phone
+  sheet (see `preview` below). A Tern that predates
   `"aside"` draws an `md` sheet's default, no preview.
 - **Narrow sheets.** Under 760px wide the scope column folds into a head
   button (`.narrow`) whose menu sends the same `scope` action (a `rail`
@@ -1458,14 +1460,14 @@ builder.
 | --- | --- | --- | --- |
 | `size` | `"md"` \| `"lg"` \| `"screen"` | `"lg"` | Sheet size (above). Other values fall back to `"lg"` |
 | `layout` | `"rows"` \| `"cards"` \| `"timeline"` \| `"tree"` \| `"tiles"` | `"rows"` | Row template. `cards` puts `detail` on its own line; `timeline` draws a node per row; `tree` draws depth guides and a disclosure chevron; `tiles` draws the items left to right (above) |
-| `preview` | `"side"` \| `"below"` \| `"none"` \| `"aside"` | `"side"`, `"none"` for `md` | Where the preview pane sits. `"aside"`: a card of its own beside an anchored `md` sheet (above); `"side"` without an `anchor`, hidden on a phone |
+| `preview` | `"side"` \| `"below"` \| `"none"` \| `"aside"` | `"side"`, `"none"` for `md` | Where the preview pane sits. `"aside"`: a card of its own beside an anchored `md` sheet (above); `"side"` without an `anchor`. A phone sheet hides the pane whatever the value, `"below"` included; only an inline picker's `"bar"` keeps the desktop's rules (`.pk-tap`, above) |
 | `title` | Spans | none | Heading (not the common tooltip). Without it the head is the icon and the search only (`.no-title`); the sheet's accessible name is then `placeholder`, else `noun` |
 | `subtitle` | Spans | none | Second part of the heading |
 | `icon` | `string` | a list icon | Head icon name |
 | `query` | `string` | none | The search text. Unset hides the search (`.no-query`); `""` shows the placeholder |
 | `cursor` | `number` | end of `query` | Caret position in `query`, in UTF-16 units |
 | `placeholder` | `string` | `"Search <noun>…"` | Search placeholder |
-| `noun` | `string` | `"items"` | What the rows are, used in the placeholder and the empty texts |
+| `noun` | `string` | `"items"` | What the rows are, used in the placeholder and the empty texts. On a phone, `"models"` keeps your action bar unless the surface opts into omp's `omp.*` roles, where the model browser moves actions to a long press on a row. |
 | `anchor` | `"composer"` \| `{ caret = string, query = { number, number } }` | none | `"composer"` raises an `md` sheet out of your composer; `{ caret = id }` sits it by that editor's caret line (above). `query` (optional) is the part of that editor's `text`, as UTF-16 offsets `{ from, to }`, the picker's `query` is typed as: a scope bar shows it in the editor's place (above) |
 | `density` | `"regular"` \| `"snug"` | `"regular"` | `"snug"` (`.snug`): `rows` 30px and `cards` 48px, group headers 26px, and the head, search row, rail and `level` row tightened to match, the sheet's contents then scaled to 0.92 (CSS `zoom`, text included). Ignored on a phone |
 | `search` | `"head"` \| `"list"` \| `"bar"` | `"head"` | `"list"` (`.sq-list`) drops the head row: a search glyph and the query lead the column heads' row at the list's top, the count and `esc` go (the backdrop still sends the escape action), and `head` actions sit atop a `rail`. `"bar"` (`.sq-bar`) puts the search and the scopes in a bar beside an anchored sheet (above). Ignored on a phone, but for an inline picker's `"bar"` |
@@ -1474,6 +1476,7 @@ builder.
 | `message` | Spans | none | Error card text for `state = "error"` |
 | `empty` | Spans | `"No <noun> yet"` | Text when there are no rows and `query` is empty |
 | `total` | `number` | none | Catalog size; the count reads `"<shown> of <total>"` when it differs (`<shown>` is `window.size` with a `window`) |
+| `tap` | `"activate"` \| `"select"` | `"activate"` | On a phone, `"select"` sends only `select` on row taps, including repeated taps. Applies to sheets and inline bars. Desktop clicks and keyboard handling are unchanged. |
 
 ### Rows: `items`, `order`, selection
 
@@ -1551,6 +1554,13 @@ pane scrolls it into view once per move (wheel scrolling stays free). Without
 
 `id` is the picker node's id.
 
+To let someone inspect a snippet before inserting it, set `tap = "select"`
+and give the sheet a primary **Insert** action. Update `selected` on
+`select` and insert on the `action` or a desktop `activate`. Check for
+[`picker-tap`](../protocol/handshake.md) in `hello` and `features` events:
+older windows ignore `tap`. Without that feature, commit only on the
+explicit action if accidental activation would matter.
+
 | Gesture | Event |
 | --- | --- |
 | Click a row | `{ev = "select", id, item}` |
@@ -1565,9 +1575,15 @@ pane scrolls it into view once per move (wheel scrolling stays free). Without
 | Confirm strip buttons | `act = <confirm.act or "confirm">`, or `act = "cancel"` |
 | Empty state `Clear search` | `{ev = "action", id, act = "clear"}` |
 | Empty or error state button | `{ev = "action", id, act = <that action's id>}` |
-| Scroll placeholder rows of a `window` into sight | `{ev = "range", id, from, to}`: the entries mounted, overscan included (`from` inclusive, `to` exclusive, indices of the whole list), once per span; answer with a `window` covering it |
+| Layout mounts placeholder rows of a `window`, including on first draw or resize | `{ev = "range", id, from, to}`: the whole mounted span, overscan included (`from` inclusive, `to` exclusive, indices of the whole list). Answer with a `window` covering it. |
 
 Group headers and placeholder rows send nothing. Keys are yours: handle them in `key`.
+
+The picker suppresses repeats of its most recent `range` request while that
+span is still missing rows. If it asks for A, then B, it can ask for A again
+before you've filled either one.
+Once you supply all the requested rows, you can drop them as the window moves.
+Scrolling back to those missing rows requests them again.
 
 ### Styling
 

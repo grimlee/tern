@@ -5,153 +5,153 @@
 
 @scope (.tn-sc-back) {
 	:scope {
-	position: fixed;
-	inset: 0;
-	z-index: 97;
-	display: flex;
-	flex-direction: column;
-	justify-content: flex-end;
-	align-items: center;
-	padding: 0 8px calc(var(--tn-home) * 0.4 + 8px);
-	background: light-dark(rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0.6));
-	animation: tnHdFade 0.2s var(--ease);
-	&[hidden] {
-		display: none;
-	}
-}
-.tn-sc {
-	--sc-side: min(calc(100vw - 16px), 440px);
-	width: var(--sc-side);
-	box-sizing: border-box;
-	border-radius: 22px;
-	overflow: hidden;
-	background: var(--modal-fill);
-	backdrop-filter: var(--modal-filter);
-	box-shadow: var(--modal-shadow);
-	animation: phSheetUp 0.32s var(--out);
-	@media (prefers-contrast: more) {
-		background: var(--bg-6);
-		backdrop-filter: none;
-	}
-	zoom: 1;
-	.tn-sc-view {
-		position: relative;
-		width: var(--sc-side);
-		height: var(--sc-side);
-		color-scheme: dark;
-		background: var(--bg-1);
-	}
-	.tn-sc-feed {
-		position: absolute;
+		position: fixed;
 		inset: 0;
-		opacity: 0;
-		transition: opacity 0.25s var(--ease);
-		&.live {
-			opacity: 1;
-		}
-	}
-	/* Where to hold the code: a rounded square of corner marks over the
-	   middle of the picture. */
-	.tn-sc-aim {
-		position: absolute;
-		inset: 18%;
-		border-radius: 22px;
-		border: 3px solid var(--glass-t1);
-		mask:
-			linear-gradient(#000 0 0) top / 44% 3px no-repeat exclude,
-			linear-gradient(#000 0 0) bottom / 44% 3px no-repeat exclude,
-			linear-gradient(#000 0 0) left / 3px 44% no-repeat exclude,
-			linear-gradient(#000 0 0) right / 3px 44% no-repeat exclude,
-			linear-gradient(#000 0 0);
-		pointer-events: none;
-	}
-	.tn-sc-status {
-		position: absolute;
-		inset: 0;
-		display: grid;
-		place-items: center;
-		padding: 0 36px;
-		text-align: center;
-		font-size: 15px;
-		line-height: 21px;
-		font-weight: 500;
-		color: var(--glass-t1);
-		&[hidden] {
-			display: none;
-		}
-		&.bad {
-			color: #fff;
-			background: rgba(0, 0, 0, 0.4);
-		}
-	}
-	.tn-sc-tip {
-		position: absolute;
-		left: 12px;
-		right: 12px;
-		bottom: 14px;
-		display: flex;
-		justify-content: center;
-		pointer-events: none;
-		&[hidden] {
-			display: none;
-		}
-	}
-	.tn-sc-hint {
-		padding: 6px 12px;
-		border-radius: 999px;
-		font-size: 13px;
-		line-height: 18px;
-		font-weight: 500;
-		text-align: center;
-		/* clear glass over the camera's picture, dark, dimmed under its
-		   white words */
-		color: #fff;
-		color-scheme: dark;
-		background: rgb(0 0 0/35%);
-		backdrop-filter: glass(clear);
-		/* white does not read on a dark theme's --warn: the hint keeps its
-		   hue with the lightness capped, as --warn-fill is */
-		&.other {
-			background: var(--warn-fill);
-		}
-	}
-	.tn-sc-body {
+		z-index: 97;
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
-		padding: 16px 20px 4px;
-		text-align: center;
-	}
-	.tn-sc-t {
-		font-size: 17px;
-		font-weight: 600;
-		letter-spacing: -0.014em;
-		color: var(--t1);
-	}
-	.tn-sc-s {
-		font-size: 14px;
-		line-height: 20px;
-		color: var(--t3);
-		b {
-			font-weight: 550;
-			color: var(--t2);
-		}
-	}
-	.tn-sc-foot {
-		display: flex;
-		gap: 8px;
-		padding: 14px 14px 14px;
-		.btn {
-			flex: 1;
-			justify-content: center;
-			height: 40px;
-			border-radius: var(--ctl-r-touch);
-			font-size: 15px;
-			font-weight: 550;
-		}
-		.btn[hidden] {
+		justify-content: flex-end;
+		align-items: center;
+		padding: 0 8px calc(var(--tn-home) * 0.4 + 8px);
+		background: light-dark(rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0.6));
+		animation: tnHdFade 0.2s var(--ease);
+		&[hidden] {
 			display: none;
 		}
 	}
+	.tn-sc {
+		--sc-side: min(calc(100vw - 16px), 440px);
+		width: var(--sc-side);
+		box-sizing: border-box;
+		border-radius: 22px;
+		overflow: hidden;
+		background: var(--modal-fill);
+		backdrop-filter: var(--modal-filter);
+		box-shadow: var(--modal-shadow);
+		animation: phSheetUp 0.32s var(--out);
+		@media (prefers-contrast: more) {
+			background: var(--bg-6);
+			backdrop-filter: none;
+		}
+		zoom: 1;
+		.tn-sc-view {
+			position: relative;
+			width: var(--sc-side);
+			height: var(--sc-side);
+			color-scheme: dark;
+			background: var(--bg-1);
+		}
+		.tn-sc-feed {
+			position: absolute;
+			inset: 0;
+			opacity: 0;
+			transition: opacity 0.25s var(--ease);
+			&.live {
+				opacity: 1;
+			}
+		}
+		/* Where to hold the code: a rounded square of corner marks over the
+	   middle of the picture. */
+		.tn-sc-aim {
+			position: absolute;
+			inset: 18%;
+			border-radius: 22px;
+			border: 3px solid var(--glass-t1);
+			mask:
+				linear-gradient(#000 0 0) top / 44% 3px no-repeat exclude,
+				linear-gradient(#000 0 0) bottom / 44% 3px no-repeat exclude,
+				linear-gradient(#000 0 0) left / 3px 44% no-repeat exclude,
+				linear-gradient(#000 0 0) right / 3px 44% no-repeat exclude,
+				linear-gradient(#000 0 0);
+			pointer-events: none;
+		}
+		.tn-sc-status {
+			position: absolute;
+			inset: 0;
+			display: grid;
+			place-items: center;
+			padding: 0 36px;
+			text-align: center;
+			font-size: 15px;
+			line-height: 21px;
+			font-weight: 500;
+			color: var(--glass-t1);
+			&[hidden] {
+				display: none;
+			}
+			&.bad {
+				color: #fff;
+				background: rgba(0, 0, 0, 0.4);
+			}
+		}
+		.tn-sc-tip {
+			position: absolute;
+			left: 12px;
+			right: 12px;
+			bottom: 14px;
+			display: flex;
+			justify-content: center;
+			pointer-events: none;
+			&[hidden] {
+				display: none;
+			}
+		}
+		.tn-sc-hint {
+			padding: 6px 12px;
+			border-radius: 999px;
+			font-size: 13px;
+			line-height: 18px;
+			font-weight: 500;
+			text-align: center;
+			/* clear glass over the camera's picture, dark, dimmed under its
+		   white words */
+			color: #fff;
+			color-scheme: dark;
+			background: rgb(0 0 0/35%);
+			backdrop-filter: glass(clear);
+			/* white does not read on a dark theme's --warn: the hint keeps its
+		   hue with the lightness capped, as --warn-fill is */
+			&.other {
+				background: var(--warn-fill);
+			}
+		}
+		.tn-sc-body {
+			display: flex;
+			flex-direction: column;
+			gap: 4px;
+			padding: 16px 20px 4px;
+			text-align: center;
+		}
+		.tn-sc-t {
+			font-size: 17px;
+			font-weight: 600;
+			letter-spacing: -0.014em;
+			color: var(--t1);
+		}
+		.tn-sc-s {
+			font-size: 14px;
+			line-height: 20px;
+			color: var(--t3);
+			b {
+				font-weight: 550;
+				color: var(--t2);
+			}
+		}
+		.tn-sc-foot {
+			display: flex;
+			gap: 8px;
+			padding: 14px 14px 14px;
+			.btn {
+				flex: 1;
+				justify-content: center;
+				height: 40px;
+				border-radius: var(--ctl-r-touch);
+				font-size: 15px;
+				font-weight: 550;
+			}
+			.btn[hidden] {
+				display: none;
+			}
+		}
 	}
 }

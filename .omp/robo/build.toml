@@ -1,0 +1,33 @@
+# Robomp build recipes. The deployment selects when to run them and sets limits.
+
+[recipes.bun-install]
+command = ["bun", "install", "--frozen-lockfile", "--ignore-scripts"]
+when_files = ["package.json", "bun.lock"]
+
+[recipes.fetch-assets]
+command = ["just", "assets", "lib", "app", "tools/oracle/native"]
+when_files = ["justfile", "tools/assets/manifest.tsv"]
+
+[recipes.fmt]
+command = ["just", "fmt"]
+when_files = ["justfile"]
+
+[recipes.fmt-check]
+command = ["just", "fmt-check"]
+when_files = ["justfile"]
+
+[recipes.boundary]
+command = ["just", "boundary"]
+when_files = ["justfile", "tools/framework-boundary.py"]
+
+[recipes.css-ts-lint]
+command = ["bun", "run", "lint"]
+when_package_json_script = "lint"
+
+[recipes.clippy]
+command = ["just", "clippy"]
+when_files = ["justfile"]
+
+[recipes.test]
+command = ["just", "test"]
+when_files = ["justfile"]

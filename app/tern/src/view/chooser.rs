@@ -22,6 +22,7 @@
 
 use serde_json::{Value, json};
 use stencil_i18n::tr;
+use stencil_icons::AnyIcon;
 use stencil_ui::{Document, Event, Key, NodeId, RetainedComponent, ScrollBlock, Tag, ui};
 use tern_icons::Icon;
 
@@ -53,7 +54,7 @@ pub struct Entry {
 	/// Its tooltip: the name with its command's keys, or its plugin.
 	pub title:  String,
 	/// Its icon.
-	pub icon:   Icon,
+	pub icon:   AnyIcon,
 	/// What it opens.
 	pub choice: Choice,
 }
@@ -75,7 +76,7 @@ impl Entry {
 			name: name.to_owned(),
 			words,
 			title,
-			icon: command.icon(),
+			icon: command.icon().any(),
 			choice: Choice::Command(command),
 		}
 	}
@@ -124,7 +125,7 @@ pub fn entries(app: &Tern) -> Vec<Entry> {
 				name:   title.to_owned(),
 				words:  plugin.to_owned(),
 				title:  format!("{title} · {plugin}"),
-				icon:   tern_surface::icons::named(&block.icon).unwrap_or(Icon::Puzzle),
+				icon:   tern_surface::icons::resolve(&block.icon).unwrap_or_else(|| Icon::Puzzle.any()),
 				choice: Choice::Plugin(format!("{}.{}", entry.id, block.id)),
 			});
 		}
@@ -277,7 +278,7 @@ impl RetainedComponent for ChooserPane {
 								aria-keyshortcuts={number.filter(|_| active && !phone)}
 								tabindex="-1" title={entry.title.as_str()}
 								on:click={ChooserAction::Choose(i)}>
-								<span class="ch-icon" aria-hidden="true"><i:{entry.icon}/></span>
+								<span class="ch-icon" aria-hidden="true"><AnyIcon props={entry.icon}/></span>
 								<span class="ch-name">{entry.name.as_str()}</span>
 								<span class="kbd ch-key" aria-hidden="true">{number.unwrap_or_default()}</span>
 							</button>

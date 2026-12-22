@@ -2729,6 +2729,112 @@ exit
 	}
 
 	#[test]
+	fn jj_hints_pager_only_for_lensed_subcommands() {
+		// `jj st`/`status`, `jj log`, and `jj diff` get `JJ_PAGER=cat` so user
+		// `ui.pager` tools (`delta`, `less`) do not abort lens capture; other
+		// subcommands and incomplete global flags keep their pager.
+		let cmds = [
+			"jj log",
+			"jj -R /tmp/repo log -r ::@",
+			"jj log -Tbuiltin_log_oneline",
+			"jj st",
+			"jj status",
+			"jj diff --git",
+			"jj show",
+			"jj evolog",
+			"jj -R",
+		];
+		let mut runs = Vec::new();
+		let integration = scratch("jj-pager");
+		install(&integration).expect("install");
+		let home = scratch("jj-pager-home");
+		fs::create_dir_all(&home).expect("create home");
+		let line_input = format!("{}\nexit\n", cmds.join("\n"));
+		for (shell, rc) in [("/bin/zsh", ".zshrc"), ("/bin/bash", ".bashrc")] {
+			if !Path::new(shell).exists() {
+				continue;
+			}
+			let script = "TERN_LENSES=1\njj() { echo \"JJ_PAGER=[${JJ_PAGER-unset}]\"; }\n";
+			fs::write(home.join(rc), script).expect("write rc");
+			runs.push((
+				shell,
+				run_shell(shell, &[], &home, &home, &integration, &line_input, "enabled"),
+			));
+		}
+		if let Some(fish) = which_fish() {
+			fs::create_dir_all(home.join(".config/fish")).expect("create");
+			// fish 4's prompt runs `jj` for its VCS part; keep it off the stub.
+			let script = "set -gx TERN_LENSES 1\nfunction fish_vcs_prompt; end\nfunction jj; if set \
+			              -q JJ_PAGER; echo \"JJ_PAGER=[$JJ_PAGER]\"; else; echo \
+			              \"JJ_PAGER=[unset]\"; end; end\n";
+			fs::write(home.join(".config/fish/config.fish"), script).expect("write fish");
+			runs.push((
+				"fish",
+				run_shell(&fish, &[], &home, &home, &integration, &line_input, "enabled"),
+			));
+		}
+		if let Some(nu) = which("nu") {
+			for config in [".config/nushell", "Library/Application Support/nushell"] {
+				let dir = home.join(config);
+				fs::create_dir_all(&dir).expect("create nu");
+				fs::write(dir.join("env.nu"), "").expect("write env.nu");
+				fs::write(
+					dir.join("config.nu"),
+					concat!(
+						"$env.config.show_banner = false\n",
+						"$env.TERN_LENSES = \"1\"\n",
+						"def jj [...args] { print $\"JJ_PAGER=[($env.JJ_PAGER? | default 'unset')]\" }\n",
+					),
+				)
+				.expect("write config.nu");
+			}
+			let mut lines: Vec<&str> = cmds.to_vec();
+			lines.push("exit");
+			runs.push((
+				"nu",
+				run_prompted_at(&nu, &["-l"], &home, &home, &integration, &lines, "\x1b[?2004h"),
+			));
+		}
+		if let Some(pwsh) = which("pwsh") {
+			let profile = home.join(".config/powershell");
+			fs::create_dir_all(&profile).expect("create pwsh");
+			fs::write(
+				profile.join("Microsoft.PowerShell_profile.ps1"),
+				concat!(
+					"$env:TERN_LENSES = '1'\n",
+					"function jj { Write-Output (\"JJ_PAGER=[\" + $(if ($env:JJ_PAGER) { $env:JJ_PAGER \
+					 } else { 'unset' }) + \"]\") }\n",
+				),
+			)
+			.expect("write pwsh");
+			let mut lines: Vec<&str> = cmds.to_vec();
+			lines.push("exit");
+			runs.push(("pwsh", run_prompted(&pwsh, &["-NoLogo"], &home, &home, &integration, &lines)));
+		}
+		if let Some(xonsh) = which("xonsh") {
+			fs::write(
+				home.join(".xonshrc"),
+				concat!(
+					"$TERN_LENSES = '1'\n",
+					"aliases['jj'] = lambda args: print(f\"JJ_PAGER=[{__xonsh__.env.get('JJ_PAGER', \
+					 'unset')}]\")\n",
+				),
+			)
+			.expect("write xonsh");
+			let mut lines: Vec<&str> = cmds.to_vec();
+			lines.push("exit");
+			runs.push(("xonsh", run_prompted(&xonsh, &["-l"], &home, &home, &integration, &lines)));
+		}
+		for (shell, output) in runs {
+			assert!(!output.contains("shift count"), "{shell}: {output:?}");
+			assert_eq!(output.matches("JJ_PAGER=[cat]").count(), 6, "{shell}: {output:?}");
+			assert_eq!(output.matches("JJ_PAGER=[unset]").count(), 3, "{shell}: {output:?}");
+		}
+		let _ = fs::remove_dir_all(&home);
+		let _ = fs::remove_dir_all(&integration);
+	}
+
+	#[test]
 	fn bash_reports_no_expansion_with_its_aliases_off() {
 		// With `expand_aliases` off, `gst` runs no alias even though one is
 		// defined, and the terminal must not be told it does.

@@ -28799,6 +28799,18 @@ vi = "Quay lại terminal  Esc"
 zh-Hans = "返回终端  Esc"
 zh-Hant = "返回終端機  Esc"
 
+[blocks.park.block_n_cannot_move_to_session_n]
+en = "block {pane} runs on another host than session {space}"
+
+[blocks.park.block_n_has_its_tab_to_itself]
+en = "block {pane} has its tab to itself and parks only with it"
+
+[blocks.park.block_n_is_already_parked]
+en = "block {pane} is parked already"
+
+[blocks.park.block_n_is_not_parked]
+en = "block {pane} is not parked"
+
 [blocks.park.call_count]
 en = "{count, plural, one {# call} other {# calls}}"
 ar = "{count, plural, zero {لا استدعاءات} one {استدعاء واحد} two {استدعاءان} few {# استدعاءات} many {# استدعاءً} other {# استدعاء}}"
@@ -29519,6 +29531,9 @@ vi = "cần bạn phê duyệt"
 zh-Hans = "需要你批准"
 zh-Hant = "需要你批准"
 
+[blocks.park.no_block_n_in_a_tab]
+en = "no tab of this window holds block {pane}"
+
 [blocks.park.no_pane_has_focus]
 en = "no pane has focus"
 ar = "لا يوجد جزء قيد التركيز"
@@ -29563,6 +29578,9 @@ ur = "کسی پین پر فوکس نہیں ہے"
 vi = "không khung nào có tiêu điểm"
 zh-Hans = "没有窗格获得焦点"
 zh-Hant = "沒有窗格獲得焦點"
+
+[blocks.park.no_session_n]
+en = "this window has no session {space}"
 
 [blocks.park.nothing_is_parked]
 en = "nothing is parked"

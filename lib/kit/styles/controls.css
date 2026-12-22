@@ -2,112 +2,112 @@
 
 /* menus: the keyboard (and pointer) highlight is .sel; focus moves with it, so the ring stays off */
 @scope (.pop) {
-.pop {
-	&:focus-visible {
-		box-shadow: var(--pop-shadow);
-	}
-	/* the one selection recipe: an inset neutral plate (--row-r), --row-cur while the menu holds focus (it does while
-	   open); an open submenu's row rests on the idle plate */
-	.mi {
+	.pop {
 		&:focus-visible {
-			box-shadow: none;
+			box-shadow: var(--pop-shadow);
 		}
-		&.sel {
-			background: var(--row-cur);
-		}
-		&.open {
-			background: var(--fill-3);
-		}
-		/* the highlight lands and leaves with the pointer; a press tints a step deeper on its frame */
-		&:active {
-			background: var(--accent-tint-strong);
-		}
-		&.dis {
-			color: var(--t4);
-			cursor: default;
-			&:hover,
-			&:active {
-				background: none;
+		/* the one selection recipe: an inset neutral plate (--row-r), --row-cur while the menu holds focus (it does while
+	   open); an open submenu's row rests on the idle plate */
+		.mi {
+			&:focus-visible {
+				box-shadow: none;
 			}
-			.ico,
-			.sub {
+			&.sel {
+				background: var(--row-cur);
+			}
+			&.open {
+				background: var(--fill-3);
+			}
+			/* the highlight lands and leaves with the pointer; a press tints a step deeper on its frame */
+			&:active {
+				background: var(--accent-tint-strong);
+			}
+			&.dis {
+				color: var(--t4);
+				cursor: default;
+				&:hover,
+				&:active {
+					background: none;
+				}
+				.ico,
+				.sub {
+					color: var(--t4);
+				}
+			}
+			&.danger {
+				&,
+				.ico {
+					color: var(--bad);
+				}
+				&:hover,
+				&.sel {
+					background: var(--bad-tint);
+				}
+				&:active {
+					background: var(--bad-tint-strong);
+				}
+			}
+		}
+		/* the leading check: the 20px leading slot (base.css), in the row's ink */
+		.mi-ck {
+			height: 16px;
+			color: inherit;
+		}
+		.mi {
+			.mi-ck .ico {
+				width: 13px;
+				height: 13px;
+				stroke-width: 1.9;
+				color: inherit;
+			}
+		}
+		.mi-arrow {
+			margin-left: auto;
+			margin-right: -4px;
+			display: grid;
+			place-items: center;
+			flex: none;
+			color: var(--t4);
+		}
+		.mi {
+			.mi-arrow .ico {
+				width: 12px;
+				height: 12px;
+				color: inherit;
+			}
+			&.open .mi-arrow,
+			&.sel .mi-arrow {
+				color: var(--t2);
+			}
+		}
+		.mi-row.dis {
+			color: var(--t4);
+			.ico {
 				color: var(--t4);
 			}
 		}
-		&.danger {
-			&,
-			.ico {
-				color: var(--bad);
-			}
-			&:hover,
-			&.sel {
-				background: var(--bad-tint);
-			}
-			&:active {
-				background: var(--bad-tint-strong);
+		.mi-sec {
+			padding: 8px 9px 3px;
+			font-size: var(--fs-meta);
+			font-weight: 500;
+			line-height: 16px;
+			color: var(--t3);
+			cursor: default;
+			&:first-child {
+				padding-top: 3px;
 			}
 		}
-	}
-	/* the leading check: the 20px leading slot (base.css), in the row's ink */
-	.mi-ck {
-		height: 16px;
-		color: inherit;
-	}
-	.mi {
-		.mi-ck .ico {
-			width: 13px;
-			height: 13px;
-			stroke-width: 1.9;
-			color: inherit;
+		&.has-subs {
+			overflow: visible;
+		}
+		/* the pointer heading for an open submenu keeps its row hovered over the rows on the way */
+		&.mi-subpop {
+			position: absolute;
+			z-index: 1;
+			-stencil-aim: auto;
+			animation: subIn 0.18s var(--out);
 		}
 	}
-	.mi-arrow {
-		margin-left: auto;
-		margin-right: -4px;
-		display: grid;
-		place-items: center;
-		flex: none;
-		color: var(--t4);
-	}
-	.mi {
-		.mi-arrow .ico {
-			width: 12px;
-			height: 12px;
-			color: inherit;
-		}
-		&.open .mi-arrow,
-		&.sel .mi-arrow {
-			color: var(--t2);
-		}
-	}
-	.mi-row.dis {
-		color: var(--t4);
-		.ico {
-			color: var(--t4);
-		}
-	}
-	.mi-sec {
-		padding: 8px 9px 3px;
-		font-size: var(--fs-meta);
-		font-weight: 500;
-		line-height: 16px;
-		color: var(--t3);
-		cursor: default;
-		&:first-child {
-			padding-top: 3px;
-		}
-	}
-	&.has-subs {
-		overflow: visible;
-	}
-	/* the pointer heading for an open submenu keeps its row hovered over the rows on the way */
-	&.mi-subpop {
-		position: absolute;
-		z-index: 1;
-		-stencil-aim: auto;
-		animation: subIn 0.18s var(--out);
-	}
-}
 }
 @keyframes subIn {
 	from {
@@ -120,207 +120,207 @@
    pointer, a press tints it on the pointerdown frame and never dips (its menu hangs from it), and it holds the
    pressed fill while the menu is open */
 @scope (.sel-btn, .sel-ic) {
-.sel-btn {
-	height: var(--ctl-h);
-	max-width: 100%;
-	min-width: 0;
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 0 8px 0 10px;
-	border-radius: var(--ctl-r);
-	font-size: var(--fs-chrome);
-	color: var(--t1);
-	white-space: nowrap;
-	background: var(--fill-2);
-	transition: background-color 0.15s var(--ease);
-	&:hover {
-		background: var(--fill-3);
-		transition: background-color 0s;
-	}
-	&:active,
-	&[aria-expanded='true'] {
-		background: var(--fill-4);
-		transition: none;
-	}
-	.v {
-		flex: 1;
+	.sel-btn {
+		height: var(--ctl-h);
+		max-width: 100%;
 		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		text-align: left;
-	}
-	&.empty .v {
-		color: var(--t4);
-	}
-	&.mono .v {
-		font-family: var(--mono);
-		font-size: 12px;
-		letter-spacing: 0;
-	}
-	> .ico {
-		width: 13px;
-		height: 13px;
-		flex: none;
-		color: var(--t3);
-	}
-}
-/* `.sel-ic` is the select trigger's icon slot; its host sheet
-   (kit/styles/select.css) exposes it as `:host::part(icon)`. */
-.sel-ic {
-	display: grid;
-	place-items: center;
-	flex: none;
-	color: var(--t2);
-	&[hidden] {
-		display: none;
-	}
-	.ico {
-		width: 14px;
-		height: 14px;
-	}
-}
-.sel-btn {
-	&.sm {
-		height: var(--ctl-h-sm);
-		padding: 0 5px 0 8px;
-		border-radius: var(--ctl-r-sm);
-		font-size: 12px;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 0 8px 0 10px;
+		border-radius: var(--ctl-r);
+		font-size: var(--fs-chrome);
+		color: var(--t1);
+		white-space: nowrap;
+		background: var(--fill-2);
+		transition: background-color 0.15s var(--ease);
+		&:hover {
+			background: var(--fill-3);
+			transition: background-color 0s;
+		}
+		&:active,
+		&[aria-expanded='true'] {
+			background: var(--fill-4);
+			transition: none;
+		}
+		.v {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			text-align: left;
+		}
+		&.empty .v {
+			color: var(--t4);
+		}
 		&.mono .v {
+			font-family: var(--mono);
 			font-size: 12px;
+			letter-spacing: 0;
+		}
+		> .ico {
+			width: 13px;
+			height: 13px;
+			flex: none;
+			color: var(--t3);
 		}
 	}
-	&.dis {
-		opacity: 0.45;
-		pointer-events: none;
+	/* `.sel-ic` is the select trigger's icon slot; its host sheet
+   (kit/styles/select.css) exposes it as `:host::part(icon)`. */
+	.sel-ic {
+		display: grid;
+		place-items: center;
+		flex: none;
+		color: var(--t2);
+		&[hidden] {
+			display: none;
+		}
+		.ico {
+			width: 14px;
+			height: 14px;
+		}
 	}
-}
+	.sel-btn {
+		&.sm {
+			height: var(--ctl-h-sm);
+			padding: 0 5px 0 8px;
+			border-radius: var(--ctl-r-sm);
+			font-size: 12px;
+			&.mono .v {
+				font-size: 12px;
+			}
+		}
+		&.dis {
+			opacity: 0.45;
+			pointer-events: none;
+		}
+	}
 }
 /* a menu taller than the room beside its anchor caps its height */
 @scope (.pop) {
-.pop.scroll {
-	overflow-y: auto;
-	scrollbar-width: thin;
-}
-/* The select's options menu is reparented to the body, so its skin stays
+	.pop.scroll {
+		overflow-y: auto;
+		scrollbar-width: thin;
+	}
+	/* The select's options menu is reparented to the body, so its skin stays
    document-level here rather than in the select family's host sheet. */
-.pop.sel-menu {
-	min-width: 160px;
-	max-height: 360px;
-	overflow-y: auto;
-	scrollbar-width: thin;
-	.mi {
-		white-space: nowrap;
+	.pop.sel-menu {
+		min-width: 160px;
+		max-height: 360px;
+		overflow-y: auto;
+		scrollbar-width: thin;
+		.mi {
+			white-space: nowrap;
+		}
+		&.mono .mi {
+			font-family: var(--mono);
+			font-size: 12px;
+			letter-spacing: 0;
+		}
 	}
-	&.mono .mi {
-		font-family: var(--mono);
-		font-size: 12px;
-		letter-spacing: 0;
-	}
-}
 }
 
 /* checkbox: a 15px square, accent filled with a white check (or dash when mixed) */
 @scope (.cbx) {
-.cbx {
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	min-height: 22px;
-	font-size: 13px;
-	color: var(--t1);
-	text-align: left;
-	cursor: default;
-	&:focus-visible {
-		box-shadow: none;
+	.cbx {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 22px;
+		font-size: 13px;
+		color: var(--t1);
+		text-align: left;
+		cursor: default;
+		&:focus-visible {
+			box-shadow: none;
+		}
 	}
-}
-.cbx-box {
-	position: relative;
-	width: 15px;
-	height: 15px;
-	flex: none;
-	display: grid;
-	place-items: center;
-	border-radius: 4px;
-	/* the check and the dash are white ink on the accent fill */
-	color: #fff;
-	background: var(--fill-2);
-	box-shadow:
-		inset 0 0 0 1px var(--l4),
-		0 1px 1px rgba(0, 0, 0, 0.04);
-	transition:
-		background 0.15s var(--ease),
-		box-shadow 0.15s;
-	[data-theme='dark'] & {
-		box-shadow: inset 0 0 0 1px var(--l4);
-	}
-	.cbx:hover & {
-		box-shadow: inset 0 0 0 1px var(--t4);
+	.cbx-box {
+		position: relative;
+		width: 15px;
+		height: 15px;
+		flex: none;
+		display: grid;
+		place-items: center;
+		border-radius: 4px;
+		/* the check and the dash are white ink on the accent fill */
+		color: #fff;
+		background: var(--fill-2);
+		box-shadow:
+			inset 0 0 0 1px var(--l4),
+			0 1px 1px rgba(0, 0, 0, 0.04);
 		transition:
 			background 0.15s var(--ease),
-			box-shadow 0s;
+			box-shadow 0.15s;
+		[data-theme='dark'] & {
+			box-shadow: inset 0 0 0 1px var(--l4);
+		}
+		.cbx:hover & {
+			box-shadow: inset 0 0 0 1px var(--t4);
+			transition:
+				background 0.15s var(--ease),
+				box-shadow 0s;
+		}
+		.ico {
+			width: 11px;
+			height: 11px;
+			stroke-width: 2.2;
+			opacity: 0;
+			transform: scale(0.6);
+			transition:
+				opacity 0.12s,
+				transform 0.22s var(--out);
+		}
+		/* a press darkens the box on the pointerdown frame (15px is too small to dip) */
+		.cbx:active & {
+			background: var(--fill-3);
+			box-shadow: inset 0 0 0 1px var(--t3);
+			transition: none;
+		}
 	}
-	.ico {
-		width: 11px;
-		height: 11px;
-		stroke-width: 2.2;
+	.cbx-dash {
+		position: absolute;
+		left: 3.5px;
+		top: 6.5px;
+		width: 8px;
+		height: 2px;
+		border-radius: 1px;
+		background: currentColor;
 		opacity: 0;
-		transform: scale(0.6);
-		transition:
-			opacity 0.12s,
-			transform 0.22s var(--out);
+		transition: opacity 0.12s;
 	}
-	/* a press darkens the box on the pointerdown frame (15px is too small to dip) */
-	.cbx:active & {
-		background: var(--fill-3);
-		box-shadow: inset 0 0 0 1px var(--t3);
-		transition: none;
+	.cbx {
+		&.on .cbx-box,
+		&.mixed .cbx-box {
+			background: var(--accent-fill);
+			box-shadow:
+				inset 0 0 0 1px rgba(0, 0, 0, 0.08),
+				0 1px 2px rgb(0 0 0/14%);
+		}
+		&.on:active .cbx-box,
+		&.mixed:active .cbx-box {
+			background: var(--accent-fill-hover);
+		}
+		&.on .cbx-box .ico {
+			opacity: 1;
+			transform: none;
+		}
+		&.mixed .cbx-dash {
+			opacity: 1;
+		}
+		&:focus-visible .cbx-box {
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 4px var(--accent-border);
+		}
+		&.dis {
+			opacity: 0.45;
+			pointer-events: none;
+		}
+		.lbl {
+			min-width: 0;
+		}
 	}
-}
-.cbx-dash {
-	position: absolute;
-	left: 3.5px;
-	top: 6.5px;
-	width: 8px;
-	height: 2px;
-	border-radius: 1px;
-	background: currentColor;
-	opacity: 0;
-	transition: opacity 0.12s;
-}
-.cbx {
-	&.on .cbx-box,
-	&.mixed .cbx-box {
-		background: var(--accent-fill);
-		box-shadow:
-			inset 0 0 0 1px rgba(0, 0, 0, 0.08),
-			0 1px 2px rgb(0 0 0/14%);
-	}
-	&.on:active .cbx-box,
-	&.mixed:active .cbx-box {
-		background: var(--accent-fill-hover);
-	}
-	&.on .cbx-box .ico {
-		opacity: 1;
-		transform: none;
-	}
-	&.mixed .cbx-dash {
-		opacity: 1;
-	}
-	&:focus-visible .cbx-box {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 4px var(--accent-border);
-	}
-	&.dis {
-		opacity: 0.45;
-		pointer-events: none;
-	}
-	.lbl {
-		min-width: 0;
-	}
-}
 }
 
 /* slider: a thin bar filled to a white knob, the step's text beside it in tabular figures; the knob swells a little while held,
@@ -332,195 +332,229 @@
 /* fields: the wrapper is the well (a step darker than its surface, drawn by a hairline that turns accent on focus and
    danger when invalid); icons and buttons sit inside. Text and search fields share the shape: no capsules */
 @scope (.fld) {
-.fld {
-	position: relative;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	height: var(--ctl-h);
-	min-width: 0;
-	padding: 0 8px 0 10px;
-	border-radius: var(--ctl-r);
-	color: var(--t3);
-	cursor: text;
-	background: var(--bg-1);
-	box-shadow: inset 0 0 0 1px var(--l1);
-	transition: box-shadow 0.15s;
-	&:focus-within {
-		box-shadow: inset 0 0 0 1px var(--accent-ring);
-	}
-	&.bad {
-		box-shadow: inset 0 0 0 1px var(--bad-ring);
+	.fld {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: var(--ctl-h);
+		min-width: 0;
+		padding: 0 8px 0 10px;
+		border-radius: var(--ctl-r);
+		color: var(--t3);
+		cursor: text;
+		background: var(--bg-1);
+		box-shadow: inset 0 0 0 1px var(--l1);
+		transition: box-shadow 0.15s;
 		&:focus-within {
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+		}
+		&.bad {
 			box-shadow: inset 0 0 0 1px var(--bad-ring);
+			&:focus-within {
+				box-shadow: inset 0 0 0 1px var(--bad-ring);
+			}
+		}
+		&.dis {
+			opacity: 0.5;
+			pointer-events: none;
 		}
 	}
-	&.dis {
-		opacity: 0.5;
-		pointer-events: none;
-	}
-}
-.fld-in {
-	flex: 1;
-	min-width: 0;
-	height: 100%;
-	padding: 0;
-	border: 0;
-	background: transparent;
-	font-size: 13px;
-	color: var(--t1);
-	/* a value wider than the field ends in an ellipsis at rest; focused, it scrolls under the caret */
-	text-overflow: ellipsis;
-	&:focus {
-		text-overflow: clip;
-	}
-	&::placeholder {
-		color: var(--t4);
-	}
-	.fld.mono & {
-		font-family: var(--mono);
-		font-size: 12px;
-		letter-spacing: 0;
-	}
-}
-.fld {
-	> .ico {
-		width: 14px;
-		height: 14px;
-		flex: none;
-	}
-	&.sm {
-		height: var(--ctl-h-sm);
-		gap: 5px;
-		padding: 0 6px 0 8px;
-		border-radius: var(--ctl-r-sm);
-		.fld-in {
-			font-size: 12px;
-		}
-		&.mono .fld-in {
-			font-size: 12px;
-		}
-		> .ico {
-			width: 13px;
-			height: 13px;
-		}
-	}
-}
-.fld-x {
-	width: 18px;
-	height: 18px;
-	flex: none;
-	display: grid;
-	place-items: center;
-	margin-right: -3px;
-	border-radius: 50%;
-	color: var(--t3);
-	background: var(--fill-3);
-	cursor: default;
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease),
-		transform 0.3s var(--out);
-	&:hover {
+	.fld-in {
+		flex: 1;
+		min-width: 0;
+		height: 100%;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		font-size: 13px;
 		color: var(--t1);
-		background: var(--fill-4);
-		transition:
-			background 0s,
-			color 0s,
-			transform 0.3s var(--out);
+		/* a value wider than the field ends in an ellipsis at rest; focused, it scrolls under the caret */
+		text-overflow: ellipsis;
+		&:focus {
+			text-overflow: clip;
+		}
+		&::placeholder {
+			color: var(--t4);
+		}
+		.fld.mono & {
+			font-family: var(--mono);
+			font-size: 12px;
+			letter-spacing: 0;
+		}
 	}
-	&:active {
-		transform: scale(0.97);
-		transition: transform 0s;
+	.fld {
+		> .ico {
+			width: 14px;
+			height: 14px;
+			flex: none;
+		}
+		&.sm {
+			height: var(--ctl-h-sm);
+			gap: 5px;
+			padding: 0 6px 0 8px;
+			border-radius: var(--ctl-r-sm);
+			.fld-in {
+				font-size: 12px;
+			}
+			&.mono .fld-in {
+				font-size: 12px;
+			}
+			> .ico {
+				width: 13px;
+				height: 13px;
+			}
+		}
 	}
-	.ico {
-		width: 10px;
-		height: 10px;
-		stroke-width: 2;
-	}
-	&[hidden] {
-		display: none;
-	}
-}
-.fld {
-	.fld-kbd {
+	.fld-x {
+		width: 18px;
+		height: 18px;
 		flex: none;
+		display: grid;
+		place-items: center;
 		margin-right: -3px;
+		border-radius: 50%;
+		color: var(--t3);
+		background: var(--fill-3);
+		cursor: default;
+		transition:
+			background 0.15s var(--ease),
+			color 0.15s var(--ease),
+			transform 0.3s var(--out);
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-4);
+			transition:
+				background 0s,
+				color 0s,
+				transform 0.3s var(--out);
+		}
+		&:active {
+			transform: scale(0.97);
+			transition: transform 0s;
+		}
+		.ico {
+			width: 10px;
+			height: 10px;
+			stroke-width: 2;
+		}
+		&[hidden] {
+			display: none;
+		}
 	}
-	&.search.has-text .fld-kbd,
-	&.search:focus-within .fld-kbd {
+	.fld {
+		.fld-kbd {
+			flex: none;
+			margin-right: -3px;
+		}
+		&.search.has-text .fld-kbd,
+		&.search:focus-within .fld-kbd {
+			display: none;
+		}
+		&.num .fld-in {
+			text-align: right;
+			font-variant-numeric: tabular-nums;
+		}
+	}
+	/* Multiline fields keep adornments and the toolbar inside the frame. */
+	.fld.fld-area {
+		height: auto;
+		padding: 4px 10px;
+		border-radius: var(--ctl-r);
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		gap: 4px;
+	}
+	.fld-area-row {
+		display: flex;
+		align-items: center;
+		min-width: 0;
+		gap: 6px;
+	}
+	/* the text sizes the field (field-sizing: content) between --fld-min-rows and --fld-max-rows (TextArea::min_rows /
+   max_rows); --fld-rows (TextArea::rows, or a caller's CSS on the frame) fixes it */
+	.fld-area .fld-area-input {
+		field-sizing: content;
+		min-height: calc(var(--fld-rows, var(--fld-min-rows, 1)) * 20px);
+		max-height: calc(var(--fld-rows, var(--fld-max-rows, 8)) * 20px);
+		line-height: 20px;
+		overflow-y: auto;
+		scrollbar-width: thin;
+	}
+	.fld-area-leading,
+	.fld-area-bottom,
+	.fld-area-prefix,
+	.fld-area-suffix {
+		display: flex;
+		align-items: center;
+	}
+	.fld-area-leading:empty,
+	.fld-area-bottom:empty,
+	.fld-area-prefix:empty,
+	.fld-area-suffix:empty {
 		display: none;
 	}
-	&.num .fld-in {
-		text-align: right;
-		font-variant-numeric: tabular-nums;
-	}
-}
-/* Multiline fields keep adornments and the toolbar inside the frame. */
-.fld.fld-area {
-	height: auto;
-	padding: 4px 10px;
-	border-radius: var(--ctl-r);
-	display: flex;
-	flex-direction: column;
-	align-items: stretch;
-	gap: 4px;
-}
-.fld-area-row {
-	display: flex;
-	align-items: center;
-	min-width: 0;
-	gap: 6px;
-}
-/* the text sizes the field (field-sizing: content) between --fld-min-rows and --fld-max-rows (TextArea::min_rows /
-   max_rows); --fld-rows (TextArea::rows, or a caller's CSS on the frame) fixes it */
-.fld-area .fld-area-input {
-	field-sizing: content;
-	min-height: calc(var(--fld-rows, var(--fld-min-rows, 1)) * 20px);
-	max-height: calc(var(--fld-rows, var(--fld-max-rows, 8)) * 20px);
-	line-height: 20px;
-	overflow-y: auto;
-	scrollbar-width: thin;
-}
-.fld-area-leading,
-.fld-area-bottom,
-.fld-area-prefix,
-.fld-area-suffix {
-	display: flex;
-	align-items: center;
-}
-.fld-area-leading:empty,
-.fld-area-bottom:empty,
-.fld-area-prefix:empty,
-.fld-area-suffix:empty {
-	display: none;
-}
-/* `.fld-status` and `.fld-unit` have a component sheet skin
+	/* `.fld-status` and `.fld-unit` have a component sheet skin
    (`:host::part(status)` / `:host::part(unit)`, kit/styles/field.css) that
    only reaches exported parts; callers that render the classes without the
    field component host keep the document-level skin here. */
-.fld-status {
-	flex: none;
-	color: var(--t3);
-	font: var(--fs-meta) var(--sans);
-	font-variant-numeric: tabular-nums;
-}
-.fld-unit {
-	flex: none;
-	font: 12px var(--sans);
-	color: var(--t3);
-}
-.fld-step {
-	display: flex;
-	flex-direction: column;
-	flex: none;
-	margin-right: -4px;
-	button {
-		width: 18px;
-		height: 12px;
+	.fld-status {
+		flex: none;
+		color: var(--t3);
+		font: var(--fs-meta) var(--sans);
+		font-variant-numeric: tabular-nums;
+	}
+	.fld-unit {
+		flex: none;
+		font: 12px var(--sans);
+		color: var(--t3);
+	}
+	.fld-step {
+		display: flex;
+		flex-direction: column;
+		flex: none;
+		margin-right: -4px;
+		button {
+			width: 18px;
+			height: 12px;
+			display: grid;
+			place-items: center;
+			border-radius: 3px;
+			color: var(--t3);
+			cursor: default;
+			transition:
+				background-color 0.15s var(--ease),
+				color 0.15s var(--ease);
+			&:hover {
+				color: var(--t1);
+				background: var(--fill-3);
+				transition:
+					background-color 0s,
+					color 0s;
+			}
+			/* a held step repeats: the tint holds a step deeper under the press */
+			&:active {
+				background: var(--fill-4);
+			}
+		}
+		.ico {
+			width: 10px;
+			height: 10px;
+			stroke-width: 2;
+		}
+	}
+	.fld.sm .fld-step button {
+		height: 10px;
+	}
+	.fld-drop {
+		width: 20px;
+		height: 20px;
+		flex: none;
 		display: grid;
 		place-items: center;
-		border-radius: 3px;
+		margin-right: -4px;
+		border-radius: 5px;
 		color: var(--t3);
 		cursor: default;
 		transition:
@@ -528,672 +562,638 @@
 			color 0.15s var(--ease);
 		&:hover {
 			color: var(--t1);
-			background: var(--fill-3);
+			background: var(--fill-2);
 			transition:
 				background-color 0s,
 				color 0s;
 		}
-		/* a held step repeats: the tint holds a step deeper under the press */
 		&:active {
-			background: var(--fill-4);
+			background: var(--fill-3);
 		}
-	}
-	.ico {
-		width: 10px;
-		height: 10px;
-		stroke-width: 2;
-	}
-}
-.fld.sm .fld-step button {
-	height: 10px;
-}
-.fld-drop {
-	width: 20px;
-	height: 20px;
-	flex: none;
-	display: grid;
-	place-items: center;
-	margin-right: -4px;
-	border-radius: 5px;
-	color: var(--t3);
-	cursor: default;
-	transition:
-		background-color 0.15s var(--ease),
-		color 0.15s var(--ease);
-	&:hover {
-		color: var(--t1);
-		background: var(--fill-2);
-		transition:
-			background-color 0s,
-			color 0s;
-	}
-	&:active {
-		background: var(--fill-3);
-	}
-	.ico {
-		width: 12px;
-		height: 12px;
-	}
-	.fld.combo.open & {
-		color: var(--accent-ink);
-	}
-}
-}
-@scope (.pop) {
-.pop.combo-list {
-	min-width: 160px;
-	max-height: 240px;
-	overflow-y: auto;
-	scrollbar-width: thin;
-	.mi {
-		white-space: nowrap;
-		cursor: default;
-	}
-	&.mono .mi {
-		font-family: var(--mono);
-		font-size: 12px;
-		letter-spacing: 0;
-	}
-}
-
-/* font picker (font.rs): the families, each name drawn in its own face, a mono picker's under section labels, over a
-   specimen of the highlighted one */
-.pop.font-pop {
-	width: 280px;
-	padding: 0;
-	display: flex;
-	flex-direction: column;
-	.font-list {
-		max-height: 268px;
-		padding: var(--menu-pad);
-		overflow-y: auto;
-		scrollbar-width: thin;
-	}
-	.ck-group {
-		padding: 8px 9px 3px;
-		font-size: var(--fs-meta);
-		font-weight: 500;
-		line-height: 16px;
-		color: var(--t3);
-	}
-	.mi {
-		cursor: default;
-		.ck-label {
-			font-size: 14px;
+		.ico {
+			width: 12px;
+			height: 12px;
 		}
-		.ck-sub,
-		.ck-check {
-			flex: none;
-			margin-left: 8px;
-			font: var(--fs-meta) var(--sans);
-			color: var(--t3);
-		}
-		.ck-check {
+		.fld.combo.open & {
 			color: var(--accent-ink);
 		}
 	}
-	/* two lines of prose or one of code, whatever the face, so the card keeps its height as the highlight moves */
-	.font-spec {
-		flex: none;
-		height: 48px;
-		box-sizing: content-box;
-		padding: 11px 14px 12px;
-		border-top: 1px solid var(--l1);
-		font-size: 18px;
-		line-height: 24px;
-		color: var(--t1);
-		overflow: hidden;
-		overflow-wrap: anywhere;
-		line-clamp: 2;
-		&.code {
-			height: 24px;
+}
+@scope (.pop) {
+	.pop.combo-list {
+		min-width: 160px;
+		max-height: 240px;
+		overflow-y: auto;
+		scrollbar-width: thin;
+		.mi {
 			white-space: nowrap;
-			text-overflow: ellipsis;
+			cursor: default;
+		}
+		&.mono .mi {
+			font-family: var(--mono);
+			font-size: 12px;
+			letter-spacing: 0;
 		}
 	}
-}
+
+	/* font picker (font.rs): the families, each name drawn in its own face, a mono picker's under section labels, over a
+   specimen of the highlighted one */
+	.pop.font-pop {
+		width: 280px;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		.font-list {
+			max-height: 268px;
+			padding: var(--menu-pad);
+			overflow-y: auto;
+			scrollbar-width: thin;
+		}
+		.ck-group {
+			padding: 8px 9px 3px;
+			font-size: var(--fs-meta);
+			font-weight: 500;
+			line-height: 16px;
+			color: var(--t3);
+		}
+		.mi {
+			cursor: default;
+			.ck-label {
+				font-size: 14px;
+			}
+			.ck-sub,
+			.ck-check {
+				flex: none;
+				margin-left: 8px;
+				font: var(--fs-meta) var(--sans);
+				color: var(--t3);
+			}
+			.ck-check {
+				color: var(--accent-ink);
+			}
+		}
+		/* two lines of prose or one of code, whatever the face, so the card keeps its height as the highlight moves */
+		.font-spec {
+			flex: none;
+			height: 48px;
+			box-sizing: content-box;
+			padding: 11px 14px 12px;
+			border-top: 1px solid var(--l1);
+			font-size: 18px;
+			line-height: 24px;
+			color: var(--t1);
+			overflow: hidden;
+			overflow-wrap: anywhere;
+			line-clamp: 2;
+			&.code {
+				height: 24px;
+				white-space: nowrap;
+				text-overflow: ellipsis;
+			}
+		}
+	}
 }
 
 /* color picker: theme-tuned swatches, a none swatch, recents, hex */
 @scope (.cp, .cw, .cp-grid, .cp-none, .cp-row, .cp-sw, .cp-sec, .cp-hex, .cp-prev) {
-.pop.cp {
-	min-width: 0;
-	padding: 10px;
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	&:focus-visible {
-		box-shadow:
-			0 0 0 1px var(--l2),
-			0 18px 50px -12px rgba(0, 0, 0, 0.3);
+	.pop.cp {
+		min-width: 0;
+		padding: 10px;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		&:focus-visible {
+			box-shadow:
+				0 0 0 1px var(--l2),
+				0 18px 50px -12px rgba(0, 0, 0, 0.3);
+		}
 	}
-}
-.cp-none {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 28px;
-	padding: 0 8px 0 4px;
-	border-radius: 7px;
-	font-size: 12px;
-	color: var(--t2);
-	cursor: default;
-	transition:
-		background-color 0.15s var(--ease),
-		color 0.15s var(--ease);
-	&:hover,
-	&:focus-visible {
-		background: var(--fill-2);
-		color: var(--t1);
-		box-shadow: none;
+	.cp-none {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 28px;
+		padding: 0 8px 0 4px;
+		border-radius: 7px;
+		font-size: 12px;
+		color: var(--t2);
+		cursor: default;
 		transition:
-			background-color 0s,
-			color 0s;
+			background-color 0.15s var(--ease),
+			color 0.15s var(--ease);
+		&:hover,
+		&:focus-visible {
+			background: var(--fill-2);
+			color: var(--t1);
+			box-shadow: none;
+			transition:
+				background-color 0s,
+				color 0s;
+		}
+		&:active {
+			background: var(--fill-3);
+		}
+		&.on {
+			color: var(--t1);
+		}
 	}
-	&:active {
-		background: var(--fill-3);
+	.cp-grid {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
 	}
-	&.on {
-		color: var(--t1);
+	.cp-row {
+		display: flex;
+		gap: 4px;
 	}
-}
-.cp-grid {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-}
-.cp-row {
-	display: flex;
-	gap: 4px;
-}
-.cp-sw {
-	width: 20px;
-	height: 20px;
-	flex: none;
-	border-radius: 6px;
-	background: var(--c, transparent);
-	box-shadow: inset 0 0 0 1px light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.12));
-	transition:
-		transform 0.12s var(--ease),
-		box-shadow 0.15s;
-}
-button.cp-sw:hover {
-	transform: scale(1.12);
-}
-.cp-sw {
-	&.on {
+	.cp-sw {
+		width: 20px;
+		height: 20px;
+		flex: none;
+		border-radius: 6px;
+		background: var(--c, transparent);
+		box-shadow: inset 0 0 0 1px light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.12));
+		transition:
+			transform 0.12s var(--ease),
+			box-shadow 0.15s;
+	}
+	button.cp-sw:hover {
+		transform: scale(1.12);
+	}
+	.cp-sw {
+		&.on {
+			box-shadow:
+				inset 0 0 0 1px rgba(0, 0, 0, 0.1),
+				0 0 0 2px var(--bg-3),
+				0 0 0 3.5px var(--accent);
+		}
+		&:focus-visible {
+			box-shadow:
+				inset 0 0 0 1px rgba(0, 0, 0, 0.1),
+				0 0 0 2px var(--bg-3),
+				0 0 0 3.5px var(--accent-ring);
+			transform: scale(1.08);
+		}
+	}
+	.cp-sw.none,
+	.cp-prev.none {
+		background:
+			linear-gradient(135deg, transparent 44%, var(--bad) 44%, var(--bad) 56%, transparent 56%),
+			var(--bg-4);
+		box-shadow: inset 0 0 0 1px var(--l3);
+	}
+	.cp-none.on .cp-sw.none {
 		box-shadow:
-			inset 0 0 0 1px rgba(0, 0, 0, 0.1),
+			inset 0 0 0 1px var(--l3),
 			0 0 0 2px var(--bg-3),
 			0 0 0 3.5px var(--accent);
 	}
-	&:focus-visible {
-		box-shadow:
-			inset 0 0 0 1px rgba(0, 0, 0, 0.1),
-			0 0 0 2px var(--bg-3),
-			0 0 0 3.5px var(--accent-ring);
-		transform: scale(1.08);
+	.cp-sec {
+		margin: 2px 0 -3px 1px;
+		font-size: 12px;
+		font-weight: 500;
+		color: var(--t3);
 	}
-}
-.cp-sw.none,
-.cp-prev.none {
-	background:
-		linear-gradient(135deg, transparent 44%, var(--bad) 44%, var(--bad) 56%, transparent 56%),
-		var(--bg-4);
-	box-shadow: inset 0 0 0 1px var(--l3);
-}
-.cp-none.on .cp-sw.none {
-	box-shadow:
-		inset 0 0 0 1px var(--l3),
-		0 0 0 2px var(--bg-3),
-		0 0 0 3.5px var(--accent);
-}
-.cp-sec {
-	margin: 2px 0 -3px 1px;
-	font-size: 12px;
-	font-weight: 500;
-	color: var(--t3);
-}
-.cp-hex {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding-top: 9px;
-	border-top: 1px solid var(--l1);
-}
-.cp-prev {
-	width: 26px;
-	height: 26px;
-	flex: none;
-	border-radius: 7px;
-	background: var(--c, transparent);
-	box-shadow: inset 0 0 0 1px var(--l3);
-}
-.cp-hex .fld {
-	flex: 1;
-}
+	.cp-hex {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding-top: 9px;
+		border-top: 1px solid var(--l1);
+	}
+	.cp-prev {
+		width: 26px;
+		height: 26px;
+		flex: none;
+		border-radius: 7px;
+		background: var(--c, transparent);
+		box-shadow: inset 0 0 0 1px var(--l3);
+	}
+	.cp-hex .fld {
+		flex: 1;
+	}
 }
 
 /* color well: a swatch and its hex on a card button */
 /* Shared empty states and metadata chips. The empty state's own box sits at
    zero specificity (`:where`) so a host's rules (showing or hiding it) win. */
 @scope (.kit-empty) {
-:where(.kit-empty.standard) {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 8px;
-	padding: 20px;
-	color: var(--t3);
-	text-align: center;
-}
-:where(.kit-empty.standard.inline) {
-	display: block;
-	padding: 8px;
-	text-align: left;
-}
-.kit-empty.standard {
-	.kit-empty-title {
-		color: var(--t1);
-		font-weight: 550;
-	}
-	.kit-empty-actions {
+	:where(.kit-empty.standard) {
 		display: flex;
+		flex-direction: column;
+		align-items: center;
 		gap: 8px;
+		padding: 20px;
+		color: var(--t3);
+		text-align: center;
 	}
-}
-.kit-empty.error {
-	.kit-empty-icon,
-	.kit-empty-title {
-		color: var(--bad);
+	:where(.kit-empty.standard.inline) {
+		display: block;
+		padding: 8px;
+		text-align: left;
 	}
-}
-.kit-empty-actions:empty {
-	display: none;
-}
+	.kit-empty.standard {
+		.kit-empty-title {
+			color: var(--t1);
+			font-weight: 550;
+		}
+		.kit-empty-actions {
+			display: flex;
+			gap: 8px;
+		}
+	}
+	.kit-empty.error {
+		.kit-empty-icon,
+		.kit-empty-title {
+			color: var(--bad);
+		}
+	}
+	.kit-empty-actions:empty {
+		display: none;
+	}
 }
 @scope (.kit-chip) {
-.kit-chip {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	padding: 2px 6px;
-	border-radius: var(--r-chip);
-	color: var(--t2);
-	background: var(--fill-2);
-	.ico {
-		width: 12px;
-		height: 12px;
+	.kit-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		padding: 2px 6px;
+		border-radius: var(--r-chip);
+		color: var(--t2);
+		background: var(--fill-2);
+		.ico {
+			width: 12px;
+			height: 12px;
+		}
+		&[data-tone='accent'] {
+			color: var(--accent-ink);
+			background: var(--accent-tint);
+		}
+		&[data-tone='success'] {
+			color: var(--ok-ink);
+			background: var(--ok-tint);
+		}
+		&[data-tone='warning'] {
+			color: var(--warn-ink);
+			background: var(--warn-tint);
+		}
+		&[data-tone='danger'] {
+			color: var(--bad-ink);
+			background: var(--bad-tint);
+		}
 	}
-	&[data-tone='accent'] {
-		color: var(--accent-ink);
-		background: var(--accent-tint);
+	.kit-chip-dismiss {
+		min-width: 20px;
+		min-height: 20px;
+		color: inherit;
 	}
-	&[data-tone='success'] {
-		color: var(--ok-ink);
-		background: var(--ok-tint);
-	}
-	&[data-tone='warning'] {
-		color: var(--warn-ink);
-		background: var(--warn-tint);
-	}
-	&[data-tone='danger'] {
-		color: var(--bad-ink);
-		background: var(--bad-tint);
-	}
-}
-.kit-chip-dismiss {
-	min-width: 20px;
-	min-height: 20px;
-	color: inherit;
-}
 }
 @scope (.pf-sw) {
-.pf-sw.labeled {
-	width: auto;
-	min-width: 36px;
-	padding-left: 42px;
-}
+	.pf-sw.labeled {
+		width: auto;
+		min-width: 36px;
+		padding-left: 42px;
+	}
 }
 @scope (.cp, .cw, .cp-grid, .cp-none, .cp-row, .cp-sw, .cp-sec, .cp-hex, .cp-prev) {
-.cw {
-	height: 30px;
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	padding: 0 7px 0 6px;
-	border-radius: var(--ctl-r);
-	font: 12px var(--sans);
-	font-variant-numeric: tabular-nums;
-	color: var(--t1);
-	white-space: nowrap;
-	background: var(--fill-2);
-	transition: background-color 0.15s var(--ease);
-	&:hover {
-		background: var(--fill-3);
-		transition: background-color 0s;
+	.cw {
+		height: 30px;
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		padding: 0 7px 0 6px;
+		border-radius: var(--ctl-r);
+		font: 12px var(--sans);
+		font-variant-numeric: tabular-nums;
+		color: var(--t1);
+		white-space: nowrap;
+		background: var(--fill-2);
+		transition: background-color 0.15s var(--ease);
+		&:hover {
+			background: var(--fill-3);
+			transition: background-color 0s;
+		}
+		/* like the select: its picker hangs from it, so a press tints and never dips */
+		&:active {
+			background: var(--fill-4);
+			transition: none;
+		}
+		&.empty .v {
+			font-family: var(--sans);
+			font-size: 12px;
+			color: var(--t3);
+		}
+		.cp-sw {
+			width: 18px;
+			height: 18px;
+			border-radius: 5px;
+		}
+		> .ico {
+			width: 12px;
+			height: 12px;
+			color: var(--t3);
+		}
 	}
-	/* like the select: its picker hangs from it, so a press tints and never dips */
-	&:active {
-		background: var(--fill-4);
-		transition: none;
-	}
-	&.empty .v {
-		font-family: var(--sans);
-		font-size: 12px;
-		color: var(--t3);
-	}
-	.cp-sw {
-		width: 18px;
-		height: 18px;
-		border-radius: 5px;
-	}
-	> .ico {
-		width: 12px;
-		height: 12px;
-		color: var(--t3);
-	}
-}
 }
 
 /* Pointer-controlled select: field and quiet variants, with optional search. */
 @scope (.kit-controlled-select) {
-.kit-controlled-select {
-	position: relative;
-	display: inline-flex;
-	align-self: flex-start;
-	max-width: 100%;
-	min-width: 0;
-	font-family: var(--sans);
-	font-size: 13px;
-	line-height: 16px;
-	letter-spacing: -0.003em;
-	white-space: nowrap;
-	user-select: none;
-	-webkit-user-select: none;
-
-	/* ---------- trigger (field: kit's .sel-btn draws it; these are what both looks share) */
-	.sf-select-btn {
-		flex: 1 1 auto;
-		min-width: 0;
-		margin: 0;
-		border: none;
-		font-family: var(--sans);
-		letter-spacing: inherit;
-		text-align: left;
-		cursor: default;
-		/* the press tints at once and never scales: a trigger spanning the pane (one of
-		   main's blocks) would pull its edge out from under the pointer and lose the click */
-		&:active {
-			background: var(--fill-4);
-			transition-duration: 0s;
-		}
-	}
-	.sf-select-ic {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 14px;
-		height: 14px;
-		overflow: hidden;
-		color: var(--t2);
-		/* any icon, a provider's full-color logo too, fits the 14px box */
-		> * {
-			width: 14px;
-			height: 14px;
-		}
-	}
-	.sf-select-label {
-		flex: none;
-		color: var(--t3);
-	}
-	.sf-select-v {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		&.ph {
-			color: var(--t4);
-		}
-	}
-	.sf-select-btn > .sf-select-chev {
-		flex: none;
-		width: 13px;
-		height: 13px;
-		color: var(--t3);
-	}
-
-	/* the search line: the field's trigger while open, a quiet menu's head */
-	.sf-select-btn.searching {
-		gap: 8px;
-		min-width: 232px;
-		padding: 0 10px 0 9px;
-		cursor: text;
-		&:active {
-			background: var(--bg-4);
-		}
-	}
-	.sf-select-find-ic {
-		flex: none;
-		display: grid;
-		place-items: center;
-		color: var(--t3);
-		.ico {
-			width: 14px;
-			height: 14px;
-		}
-	}
-	.sf-select-field {
-		flex: 1 1 auto;
-		min-width: 0;
-		display: flex;
-		align-items: center;
-		overflow: hidden;
-		color: var(--t1);
-	}
-	.sf-select-q {
-		white-space: pre;
-	}
-	.sf-select-ph {
-		min-width: 0;
-		padding-left: 2px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		color: var(--t4);
-	}
-	.sf-select-caret {
-		flex: none;
-		width: 1.5px;
-		height: 16px;
-		margin: 0 -0.75px;
-		border-radius: 1px;
-		background: var(--accent);
-		animation: sf-blink 1.1s steps(1) infinite;
-	}
-	.sf-select-count {
-		flex: none;
-		margin-left: auto;
-		padding-left: 10px;
-		font: 12px var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--t3);
-	}
-	.sf-select-find {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		min-width: 216px;
-		height: 30px;
-		margin-bottom: 4px;
-		padding: 0 10px 0 9px;
-		border-radius: var(--ctl-r);
-		background: var(--bg-1);
-		box-shadow: inset 0 0 0 1px var(--l1);
-	}
-
-	/* ---------- quiet: no ring, a flat plate on hover and while open */
-	&[data-variant='quiet'] .sf-select-btn {
-		height: 28px;
+	.kit-controlled-select {
+		position: relative;
 		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		padding: 0 7px 0 10px;
-		border-radius: var(--ctl-r);
-		font-size: 13px;
-		color: var(--t1);
-		background: transparent;
-		transition: background-color 0.15s var(--ease);
-		&:hover {
-			background: var(--fill-2);
-			transition: background-color 0s;
-		}
-		&:active {
-			background: var(--fill-3);
-		}
-		&[aria-expanded='true'] {
-			background: var(--fill-3);
-		}
-		.sf-select-v {
-			font-weight: 500;
-		}
-		> .sf-select-chev {
-			margin-left: 1px;
-		}
-	}
-	&[data-variant='quiet'][data-size='sm'] .sf-select-btn {
-		height: 22px;
-		gap: 5px;
-		padding: 0 5px 0 8px;
-		border-radius: var(--ctl-r-sm);
-		font-size: 12px;
-		> .sf-select-chev {
-			width: 12px;
-			height: 12px;
-		}
-	}
-	&[data-size='sm'] .sf-select-ic,
-	&[data-size='sm'] .sf-select-ic > * {
-		width: 12px;
-		height: 12px;
-	}
-
-	/* ---------- the menu: kit's glass .pop.sel-menu, hung from the node */
-	.sf-select-menu {
-		position: absolute;
-		top: 100%;
-		left: 0;
-		z-index: 95;
-		min-width: 100%;
-		max-height: none;
-		margin-top: 4px;
-		padding: 4px;
-		overflow: visible;
+		align-self: flex-start;
+		max-width: 100%;
+		min-width: 0;
 		font-family: var(--sans);
+		font-size: 13px;
+		line-height: 16px;
+		letter-spacing: -0.003em;
 		white-space: nowrap;
-		transform-origin: 0 0;
-		&.up {
-			top: auto;
-			bottom: 100%;
-			margin-top: 0;
-			margin-bottom: 4px;
-			transform-origin: 0 100%;
-		}
-		&.end {
-			left: auto;
-			right: 0;
-			transform-origin: 100% 0;
-			&.up {
-				transform-origin: 100% 100%;
+		user-select: none;
+		-webkit-user-select: none;
+
+		/* ---------- trigger (field: kit's .sel-btn draws it; these are what both looks share) */
+		.sf-select-btn {
+			flex: 1 1 auto;
+			min-width: 0;
+			margin: 0;
+			border: none;
+			font-family: var(--sans);
+			letter-spacing: inherit;
+			text-align: left;
+			cursor: default;
+			/* the press tints at once and never scales: a trigger spanning the pane (one of
+		   main's blocks) would pull its edge out from under the pointer and lose the click */
+			&:active {
+				background: var(--fill-4);
+				transition-duration: 0s;
 			}
 		}
-	}
-	.sf-select-rows {
-		min-width: 152px;
-		max-height: 312px;
-		scrollbar-width: thin;
-		overflow-x: hidden;
-		overflow-y: auto;
-		overscroll-behavior-y: contain;
-	}
-	.sf-select-opt {
-		height: 30px;
-		gap: 9px;
-		font-size: 13px;
-		color: var(--t1);
-		cursor: default;
-		transition: background-color 0.12s var(--ease);
-		&:active {
-			background: var(--fill-3);
+		.sf-select-ic {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 14px;
+			height: 14px;
+			overflow: hidden;
+			color: var(--t2);
+			/* any icon, a provider's full-color logo too, fits the 14px box */
+			> * {
+				width: 14px;
+				height: 14px;
+			}
 		}
-		&.dis:active {
-			background: none;
+		.sf-select-label {
+			flex: none;
+			color: var(--t3);
 		}
-		.sf-select-text {
+		.sf-select-v {
 			min-width: 0;
 			overflow: hidden;
 			text-overflow: ellipsis;
+			&.ph {
+				color: var(--t4);
+			}
 		}
-		.sub {
-			padding-left: 18px;
+		.sf-select-btn > .sf-select-chev {
+			flex: none;
+			width: 13px;
+			height: 13px;
+			color: var(--t3);
+		}
+
+		/* the search line: the field's trigger while open, a quiet menu's head */
+		.sf-select-btn.searching {
+			gap: 8px;
+			min-width: 232px;
+			padding: 0 10px 0 9px;
+			cursor: text;
+			&:active {
+				background: var(--bg-4);
+			}
+		}
+		.sf-select-find-ic {
+			flex: none;
+			display: grid;
+			place-items: center;
+			color: var(--t3);
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+		}
+		.sf-select-field {
+			flex: 1 1 auto;
+			min-width: 0;
+			display: flex;
+			align-items: center;
+			overflow: hidden;
+			color: var(--t1);
+		}
+		.sf-select-q {
+			white-space: pre;
+		}
+		.sf-select-ph {
+			min-width: 0;
+			padding-left: 2px;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			color: var(--t4);
+		}
+		.sf-select-caret {
+			flex: none;
+			width: 1.5px;
+			height: 16px;
+			margin: 0 -0.75px;
+			border-radius: 1px;
+			background: var(--accent);
+			animation: sf-blink 1.1s steps(1) infinite;
+		}
+		.sf-select-count {
+			flex: none;
+			margin-left: auto;
+			padding-left: 10px;
 			font: 12px var(--sans);
 			font-variant-numeric: tabular-nums;
 			color: var(--t3);
 		}
-		&.sel mark.sf-mark {
-			background: var(--accent-tint-strong);
+		.sf-select-find {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			min-width: 216px;
+			height: 30px;
+			margin-bottom: 4px;
+			padding: 0 10px 0 9px;
+			border-radius: var(--ctl-r);
+			background: var(--bg-1);
+			box-shadow: inset 0 0 0 1px var(--l1);
 		}
-	}
-	.sf-select-group {
-		white-space: nowrap;
-	}
-	.sf-select-empty {
-		padding: 7px 10px;
-		font-size: 12px;
-		color: var(--t3);
-	}
-	&[data-size='sm'] .sf-select-opt {
-		height: 26px;
-		font-size: 12px;
-		.sub {
-			font-size: 12px;
-		}
-	}
-	/* quiet: the current option is the neutral idle plate in full ink, no check column */
-	&[data-variant='quiet'] .sf-select-opt.cur {
-		color: var(--t1);
-		font-weight: 550;
-		background: var(--fill-3);
-		&.sel {
-			background: var(--row-cur);
-		}
-	}
 
-	/* ---------- disabled: dimmed, no hover or press (the reason is the trigger's tooltip) */
-	&.disabled .sf-select-btn {
-		opacity: 0.5;
-		&:hover,
-		&:active {
-			background: var(--bg-4);
-			box-shadow: inset 0 0 0 1px var(--l2);
-		}
-	}
-	&.disabled[data-variant='quiet'] .sf-select-btn {
-		&:hover,
-		&:active {
+		/* ---------- quiet: no ring, a flat plate on hover and while open */
+		&[data-variant='quiet'] .sf-select-btn {
+			height: 28px;
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			padding: 0 7px 0 10px;
+			border-radius: var(--ctl-r);
+			font-size: 13px;
+			color: var(--t1);
 			background: transparent;
-			box-shadow: none;
+			transition: background-color 0.15s var(--ease);
+			&:hover {
+				background: var(--fill-2);
+				transition: background-color 0s;
+			}
+			&:active {
+				background: var(--fill-3);
+			}
+			&[aria-expanded='true'] {
+				background: var(--fill-3);
+			}
+			.sf-select-v {
+				font-weight: 500;
+			}
+			> .sf-select-chev {
+				margin-left: 1px;
+			}
 		}
-	}
+		&[data-variant='quiet'][data-size='sm'] .sf-select-btn {
+			height: 22px;
+			gap: 5px;
+			padding: 0 5px 0 8px;
+			border-radius: var(--ctl-r-sm);
+			font-size: 12px;
+			> .sf-select-chev {
+				width: 12px;
+				height: 12px;
+			}
+		}
+		&[data-size='sm'] .sf-select-ic,
+		&[data-size='sm'] .sf-select-ic > * {
+			width: 12px;
+			height: 12px;
+		}
 
-	/* ---------- reduced motion: the caret holds */
-	.sf-still & .sf-select-caret {
-		animation: none;
-	}
-}
-@media (prefers-reduced-motion: reduce) {
-	.kit-controlled-select {
-		.sf-select-caret {
+		/* ---------- the menu: kit's glass .pop.sel-menu, hung from the node */
+		.sf-select-menu {
+			position: absolute;
+			top: 100%;
+			left: 0;
+			z-index: 95;
+			min-width: 100%;
+			max-height: none;
+			margin-top: 4px;
+			padding: 4px;
+			overflow: visible;
+			font-family: var(--sans);
+			white-space: nowrap;
+			transform-origin: 0 0;
+			&.up {
+				top: auto;
+				bottom: 100%;
+				margin-top: 0;
+				margin-bottom: 4px;
+				transform-origin: 0 100%;
+			}
+			&.end {
+				left: auto;
+				right: 0;
+				transform-origin: 100% 0;
+				&.up {
+					transform-origin: 100% 100%;
+				}
+			}
+		}
+		.sf-select-rows {
+			min-width: 152px;
+			max-height: 312px;
+			scrollbar-width: thin;
+			overflow-x: hidden;
+			overflow-y: auto;
+			overscroll-behavior-y: contain;
+		}
+		.sf-select-opt {
+			height: 30px;
+			gap: 9px;
+			font-size: 13px;
+			color: var(--t1);
+			cursor: default;
+			transition: background-color 0.12s var(--ease);
+			&:active {
+				background: var(--fill-3);
+			}
+			&.dis:active {
+				background: none;
+			}
+			.sf-select-text {
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+			.sub {
+				padding-left: 18px;
+				font: 12px var(--sans);
+				font-variant-numeric: tabular-nums;
+				color: var(--t3);
+			}
+			&.sel mark.sf-mark {
+				background: var(--accent-tint-strong);
+			}
+		}
+		.sf-select-group {
+			white-space: nowrap;
+		}
+		.sf-select-empty {
+			padding: 7px 10px;
+			font-size: 12px;
+			color: var(--t3);
+		}
+		&[data-size='sm'] .sf-select-opt {
+			height: 26px;
+			font-size: 12px;
+			.sub {
+				font-size: 12px;
+			}
+		}
+		/* quiet: the current option is the neutral idle plate in full ink, no check column */
+		&[data-variant='quiet'] .sf-select-opt.cur {
+			color: var(--t1);
+			font-weight: 550;
+			background: var(--fill-3);
+			&.sel {
+				background: var(--row-cur);
+			}
+		}
+
+		/* ---------- disabled: dimmed, no hover or press (the reason is the trigger's tooltip) */
+		&.disabled .sf-select-btn {
+			opacity: 0.5;
+			&:hover,
+			&:active {
+				background: var(--bg-4);
+				box-shadow: inset 0 0 0 1px var(--l2);
+			}
+		}
+		&.disabled[data-variant='quiet'] .sf-select-btn {
+			&:hover,
+			&:active {
+				background: transparent;
+				box-shadow: none;
+			}
+		}
+
+		/* ---------- reduced motion: the caret holds */
+		.sf-still & .sf-select-caret {
 			animation: none;
 		}
 	}
-}
+	@media (prefers-reduced-motion: reduce) {
+		.kit-controlled-select {
+			.sf-select-caret {
+				animation: none;
+			}
+		}
+	}
 }

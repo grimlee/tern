@@ -432,7 +432,7 @@ impl FindBar {
 					<button ref={&mut all} class="ed-rb" title={stencil_i18n::tr!("find.replace_all_title")}/>
 				</div>
 				<div ref={&mut park} class="find-opts">
-					<div ref={&mut rep_field} class="fld find-rfield"/>
+					<div ref={&mut rep_field} class="fld find-rfield" data-field=""/>
 					<button ref={&mut done} class="find-done"/>
 				</div>
 			</div>
@@ -484,6 +484,10 @@ impl FindBar {
 		});
 		doc.on_event(root, EventKind::PointerDown, |_, ev| ev.stop());
 		doc.on_event(root, EventKind::KeyDown, move |doc, ev| bar_key(doc, root, ev));
+		// Keep typing in whichever of Find and Replace the user was editing.
+		for button in [case, word, regex, within, prev, next, one, all] {
+			doc.set_attr(button, "data-preserve-focus", true);
+		}
 		for (node, option) in [
 			(case, FindOption::Case),
 			(word, FindOption::Word),

@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! <app> [--control EP] [--out DIR] [ARGS]      the window (with a control endpoint)
-//! <app> shot [SCENARIO…] [--out DIR] [--size WxH[@S]] [--scale S] [--theme light|dark|both] [--flat] [--css DIR] [ARGS]
+//! <app> shot [SCENARIO…] [--out DIR] [--size WxH[@S]] [--scale S] [--theme light|dark|both] [--flat] [--css DIR] [--prelude FILE] [ARGS]
 //! <app> film PROJECT.lua [--out FILE] [--draft] [--still BEAT | --sheet BEATS] [ARGS]
 //! <app> film --run SCRIPT.lua [ARGS]           trusted production script with host access
 //! <app> audit [SCENARIO…] [--out DIR] [--size WxH[@S]] [--scale S] [--theme light|dark|both] [--prelude FILE] [--jobs N] [ARGS]
@@ -37,7 +37,12 @@
 //! `--open-file PATH` out of the arguments like the window and deliver them
 //! as `SystemEvent::OpenUrl` / `OpenFiles` once the document is attached.
 
-use std::{marker::PhantomData, path::PathBuf, process::ExitCode, time::Duration};
+use std::{
+	marker::PhantomData,
+	path::{Path, PathBuf},
+	process::ExitCode,
+	time::Duration,
+};
 
 use stencil_trace::{errln, outln};
 use stencil_window::cli::{self, Launcher, Usage, fail};
@@ -268,6 +273,22 @@ fn joined_opens(args: Vec<String>) -> Vec<String> {
 	args
 }
 
+/// The scenario `--prelude` names, read: its source and, for errors, its
+/// path.
+fn prelude(path: Option<&Path>) -> Result<Option<(String, String)>, Usage> {
+	let Some(path) = path else {
+		return Ok(None);
+	};
+	let source = std::fs::read_to_string(path).map_err(|e| {
+		Usage(stencil_i18n::tr!(
+			"cli.prelude_path",
+			path = path.to_string_lossy(),
+			error = e.to_string(),
+		))
+	})?;
+	Ok(Some((source, path.display().to_string())))
+}
+
 /// `shot`: runs scenarios headless.
 // Not inlined into `run`: the session holds the app by value (some 180 KiB of
 // frame for Tern), and the window would launch on top of it, on a main thread
@@ -275,7 +296,13 @@ fn joined_opens(args: Vec<String>) -> Vec<String> {
 #[inline(never)]
 fn shot<A: Harness>(args: Vec<String>) -> Result<ExitCode, Usage> {
 	let opts = parse::<A>(joined_opens(args), &[
-		"--out", "--size", "--scale", "--theme", "--flat", "--css",
+		"--out",
+		"--size",
+		"--scale",
+		"--theme",
+		"--flat",
+		"--css",
+		"--prelude",
 	])?;
 	let out = opts.out.unwrap_or_else(|| default_out(A::NAME));
 	let mut files = Vec::new();
@@ -294,12 +321,18 @@ fn shot<A: Harness>(args: Vec<String>) -> Result<ExitCode, Usage> {
 			}
 		}
 	}
+	let prelude = prelude(opts.prelude.as_deref())?;
 	let mut session = match Session::<A>::new(opts.app) {
 		Ok(session) => session,
 		Err(err) => return Ok(fail::<A>(err)),
 	};
 	if let Some(dir) = opts.css {
 		session.set_sheets(dir);
+	}
+	if let Some((source, file)) = &prelude
+		&& let Err(err) = session.set_prelude(source, file)
+	{
+		return Err(Usage(stencil_i18n::tr!("cli.prelude", error = err.to_string())));
 	}
 	let mut failed = 0;
 	for file in &files {
@@ -380,19 +413,7 @@ fn audit<A: Harness + 'static>(args: Vec<String>) -> Result<ExitCode, Usage> {
 			.ok_or_else(|| Usage(stencil_i18n::tr!("cli.audit_scenarios").into_owned()))?;
 		files = scenario_files::<A>(&dir.to_string_lossy())?;
 	}
-	let prelude = match &opts.prelude {
-		Some(path) => {
-			let source = std::fs::read_to_string(path).map_err(|e| {
-				Usage(stencil_i18n::tr!(
-					"cli.prelude_path",
-					path = path.to_string_lossy(),
-					error = e.to_string(),
-				))
-			})?;
-			Some((source, path.display().to_string()))
-		},
-		None => None,
-	};
+	let prelude = prelude(opts.prelude.as_deref())?;
 	let (queue, todo) = flume::unbounded();
 	for file in &files {
 		for &dark in &opts.themes {

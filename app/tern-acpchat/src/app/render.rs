@@ -151,6 +151,7 @@ impl App {
 					.map(|s| s.prompt.text.as_str()),
 				account: self.sign_in.account.as_ref(),
 				transcript: &self.transcript,
+				limits: self.limits(),
 				tray: ui.tern.caps().has_feature("tray"),
 				child,
 				now,

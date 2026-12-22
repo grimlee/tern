@@ -27,7 +27,8 @@
 /* Retained listboxes expose their rows across the component boundary.
    Plain lists and menus keep their rows in the popover's own scope. */
 :host > :where([part='card']) :where([role='listbox'])::part(row):where(:focus-visible),
-:host > :where([part='card'])
+:host
+	> :where([part='card'])
 	:where([role='listbox'], [role='menu'])
 	:where(
 		[role='option'],

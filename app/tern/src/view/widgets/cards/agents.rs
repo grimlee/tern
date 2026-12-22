@@ -279,9 +279,7 @@ fn row(s: &Session, p: &Pane, now: Timestamp, here: bool) -> Row {
 	let title = tile.beside(p.label());
 	let record = p.status();
 	let msg = record
-		.and_then(|r| r.msg.as_deref().or(r.title.as_deref()))
-		.map(str::trim)
-		.filter(|m| !m.is_empty())
+		.and_then(crate::attention::record_text)
 		.map(str::to_owned);
 	let tag = (group == Group::Waiting)
 		.then(|| record.and_then(|r| r.blocker))

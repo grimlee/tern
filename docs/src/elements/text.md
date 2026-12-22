@@ -188,7 +188,7 @@ tokens already.
 | `mdCode` | `code` |
 | `mdCodeBlock` | `code` |
 | `mdHeading`, `toolTitle` | `strong` |
-| `mdLink` | `link` |
+| `mdLink`, `mdExtensionLink` | `link` |
 | `statusLinePath` | `path` |
 | `syntaxNumber` | `num` |
 | `toolDiffAdded` | `ins` |
@@ -421,6 +421,7 @@ agent chat's transcript takes the hold there for its own menu.
 | `run` | bool | `true` | `false`: shell code blocks offer no Run (text the program does not trust) |
 | `icons` | bool | `false` | Code block heads are icons (`.code-icon`): Run a play (Stop a stop while it runs), Copy a copy that turns into a check once copied; their words are the tooltip and accessible name. The card is `.head-icons` |
 | `head` | `hover` \| `always` | `hover` | `hover`: a code block's head shows on hover or focus (and always on a phone, where nothing hovers); `always`: it always shows, in the flow above the code. The card is `.head-shown` while its head always shows |
+| `links` | string[] | none | Link schemes the program handles itself (e.g. `["cc-stretch"]`): the first 4 of 2 to 32 characters, never `http`, `https`, `mailto` or `file`. A Markdown link to one (`[grow this](cc-stretch:open/1)` or `<cc-stretch:open/1>`, not an HTML `<a>` tag) stays a link, drawn as `a[data-claimed]` in a softer link color with no tooltip, where a link of another unknown scheme draws as its text. A click on it never opens it, and its context menu offers no link: it sends `action` `link` with the link's target as `value` on the `md` node, so it works the same in a remote window, the browser and the phone. Requires the `links` feature ([Handshake](../protocol/handshake.md)) |
 
 ### Dialect
 
@@ -586,6 +587,11 @@ it is its own scroller once its box is height-bound (comment cards scroll with t
 **Reading.** Without editing, the text is selectable like any surface text and the copy shortcut copies the
 selection; keys go to the program as usual. A mermaid fence draws as its diagram, as in an `md` node (with its
 Source toggle and Copy); editing shows its source.
+Pictures draw as in an `md` node
+(`![alt](path)`, or an `<img src=…>` tag with its `width` and `height`, in a block of only such tags or inside a line
+of text) and a click on one opens it large; editing shows their source. A block that starts with an HTML tag and holds
+anything but `<img>` tags (`<details>`, `<div align>`, a linked badge, a tag with a caption under it) stays as source. A relative path resolves against the pane's folder (a `doc` has no
+`cwd`).
 
 **Editing** (`edit: true`). A double click makes the text editable in place with Tern's rich Markdown editor,
 the caret at the double-clicked point (`.editing`, an `editing` event); it selects no word on the way. While
@@ -1097,6 +1103,7 @@ diff with no changes shows "No changes".
 | `mode` | `"unified"` \| `"split"` \| `"auto"` | `"auto"` | `unified`: one column, numbered once per line (a removed line by its old number, the rest by their new one). `split`: old \| new side by side, the missing side of an unpaired line left blank. Absent, `auto` or any other value: the user's setting |
 | `stream` | bool | `false` | The diff is still arriving: under the Edits setting it stays unified until `stream` goes off, then takes side by side if it fits, so a long line arriving late never flips it. Like `md`'s `stream` |
 | `wrap` | bool | `true` | `true`: a long line wraps inside its row (or its half) under its text. `false`: every row stays one line tall and the lines scroll sideways together (a sideways wheel or Shift+wheel over the diff): one offset moves the text of every row, both halves of a split included, while the numbers and markers stay. The scroll stops at the widest line's end |
+| `actions.line` | string | none | Makes the lines clickable: a click on one sends this act with the line (see Events). `act=value` sends `value` apart, as any action |
 
 **The Edits setting.** For any `mode` but `unified` and `split`, Tern's "Edits" setting decides: Inline (the
 default) draws unified; Split draws side by side when the block is wider than 112 cells and each half holds the
@@ -1119,12 +1126,20 @@ columns, N being Tern's "Tab width in replies" setting (3 by default).
 
 **Children:** none (ignored).
 
-**Events:** none of its own; `actions` work as on any node.
+**Events:** `actions` work as on any node. With `actions.line`, a click on a line (not one that ends a text
+selection or opens a link) sends `{ev = "action", id, act, value?, side, old?, new?, mods?, values?}`: `side` is
+`"old"` or `"new"`, `old`/`new` the 1-based line numbers. A removed line sends `side = "old"` and `old`, an added
+one `side = "new"` and `new`, a context line `side = "new"` and both numbers. Split, `side` is the half clicked:
+a change row sends only that half's number, a context row both, and a blank half nothing. Hunk headers and fold
+rows send nothing. `mods` and a form's `values` come as on any action. A line's click sends only `actions.line`;
+`actions.click` still runs on the rest of the diff. ⇧-click extends the text selection as in any text, so once
+the diff holds a caret it sends nothing: a range gesture needs another modifier (⌥, ⌃ or ⌘) or keys.
 
 **Styling:**
 
 ```html
 <!-- `wrap = false` adds .nowrap and --sf-dx (the sideways offset); each .sf-dt then holds its text in a span.sf-dx -->
+<!-- `actions.line` adds .sf-line-act (lines take a pointer cursor) -->
 <div class="sf sf-diff split" data-id="…" style="--sf-gw:…">
 	<div class="sf-diff-body">
 		<div class="sf-dsep">⋯ 12 unchanged lines<span class="fn">fn main()</span></div>

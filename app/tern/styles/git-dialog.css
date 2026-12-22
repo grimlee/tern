@@ -5,498 +5,498 @@
 @layer defaults;
 
 @scope (#dlg) {
-:scope {
-	position: fixed;
-	inset: 0;
-	z-index: 95;
-	background: var(--modal-dim);
-	backdrop-filter: var(--modal-dim-filter);
-	/* the exit (`:root .closing`, kit motion::leave) must win over this id rule */
-	&:not(.closing) {
-		animation: dlgFade 0.18s var(--ease);
+	:scope {
+		position: fixed;
+		inset: 0;
+		z-index: 95;
+		background: var(--modal-dim);
+		backdrop-filter: var(--modal-dim-filter);
+		/* the exit (`:root .closing`, kit motion::leave) must win over this id rule */
+		&:not(.closing) {
+			animation: dlgFade 0.18s var(--ease);
+		}
 	}
-}
-@keyframes dlgFade {
-	from {
-		opacity: 0;
+	@keyframes dlgFade {
+		from {
+			opacity: 0;
+		}
 	}
-}
-.mdl.dlg-card {
-	position: absolute;
-	left: 50%;
-	top: 14vh;
-	width: min(440px, calc(100vw - 48px));
-	max-width: none;
-	transform: translateX(-50%);
-	border-radius: 14px;
-	background: var(--modal-fill);
-	backdrop-filter: var(--modal-filter);
-	/* its shadow is the modal step of the ladder every .mdl takes (overlays.css), a destructive
+	.mdl.dlg-card {
+		position: absolute;
+		left: 50%;
+		top: 14vh;
+		width: min(440px, calc(100vw - 48px));
+		max-width: none;
+		transform: translateX(-50%);
+		border-radius: 14px;
+		background: var(--modal-fill);
+		backdrop-filter: var(--modal-filter);
+		/* its shadow is the modal step of the ladder every .mdl takes (overlays.css), a destructive
 	   one's included */
-	animation: dlgIn 0.34s var(--out);
-}
-/* the card follows the font size (view/zoom.rs); the backdrop and its vh offsets stay window-sized */
-.dlg-card {
-	zoom: var(--tn-zoom, 1);
-	&.wide {
-		width: min(510px, calc(100vw - 48px));
-		top: 10vh;
+		animation: dlgIn 0.34s var(--out);
 	}
-}
-@keyframes dlgIn {
-	from {
-		opacity: 0;
-		transform: translateX(-50%) translateY(10px) scale(0.97);
+	/* the card follows the font size (view/zoom.rs); the backdrop and its vh offsets stay window-sized */
+	.dlg-card {
+		zoom: var(--tn-zoom, 1);
+		&.wide {
+			width: min(510px, calc(100vw - 48px));
+			top: 10vh;
+		}
 	}
-}
+	@keyframes dlgIn {
+		from {
+			opacity: 0;
+			transform: translateX(-50%) translateY(10px) scale(0.97);
+		}
+	}
 }
 @scope (.pp, #dlg) {
-.dlg-body {
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-	padding: 16px 20px 4px;
-}
-.dlg-text {
-	margin: 0;
-	font-size: 13px;
-	line-height: 1.55;
-	color: var(--t2);
-}
-.dlg-field {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-}
-.dlg-lbl {
-	display: flex;
-	align-items: baseline;
-	gap: 8px;
-	font-size: 12px;
-	font-weight: 500;
-	color: var(--t2);
-	em {
-		font-style: normal;
-		font-weight: 400;
-		color: var(--t4);
-	}
-}
-.dlg-count {
-	margin-left: auto;
-	font-size: 11px;
-	font-weight: 400;
-	color: var(--t4);
-	&.over {
-		color: var(--warn-ink);
-	}
-}
-/* `:scope` beats the kit field's own ink (@scope (.fld) .fld { color: var(--t3) }) */
-:scope .dlg-in {
-	height: var(--ctl-h);
-	padding: 0 10px;
-	border: 0;
-	border-radius: var(--ctl-r);
-	background: var(--bg-1);
-	box-shadow: inset 0 0 0 1px var(--l1);
-	font-size: 13px;
-	color: var(--t1);
-	transition: box-shadow 0.15s var(--ease);
-	&::placeholder {
-		color: var(--t4);
-	}
-	/* focused the moment the dialog opens: an accent hairline, no glow */
-	&:focus-within {
-		box-shadow: inset 0 0 0 1px var(--accent-ring);
-		transition: box-shadow 0s;
-	}
-	/* multi-line: the frame keeps the padding; the kit grows the input by rows (TextArea::min_rows) */
-	&.fld-area {
-		height: auto;
-		padding: 7px 10px;
-	}
-}
-.dlg-area {
-	font-family: var(--sans);
-	padding: 0;
-	line-height: 20px;
-}
-
-/* the dialog's tabs: the kit's outlined group (.seg.mode-seg), segments sharing the row, a hairline around and
-   between them, the chosen one on a flat plate */
-.dlg-seg {
-	display: flex;
-	border-radius: var(--ctl-r);
-	overflow: hidden;
-	box-shadow: inset 0 0 0 1px var(--l2);
-	button {
-		flex: 1;
+	.dlg-body {
 		display: flex;
-		align-items: center;
-		justify-content: center;
+		flex-direction: column;
+		gap: 12px;
+		padding: 16px 20px 4px;
+	}
+	.dlg-text {
+		margin: 0;
+		font-size: 13px;
+		line-height: 1.55;
+		color: var(--t2);
+	}
+	.dlg-field {
+		display: flex;
+		flex-direction: column;
 		gap: 6px;
-		height: 26px;
+	}
+	.dlg-lbl {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
 		font-size: 12px;
 		font-weight: 500;
-		color: var(--t3);
-		transition:
-			color 0.15s var(--ease),
-			background-color 0.15s var(--ease);
-		&:hover {
-			color: var(--t2);
-			transition:
-				color 0s,
-				background-color 0s;
-		}
-		&:active {
-			background-color: var(--fill-2);
-			transition: none;
-		}
-		.ico {
-			width: 13px;
-			height: 13px;
-		}
-		&.on {
-			color: var(--t1);
-			background: var(--fill-2);
-		}
-		&:focus-visible {
-			box-shadow: inset 0 0 0 1px var(--accent-ring);
-		}
-	}
-	> button:not(:first-of-type):not(:focus-visible) {
-		box-shadow: inset 1px 0 0 var(--l2);
-	}
-}
-.dlg-preview {
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	height: 28px;
-	padding: 0 10px;
-	border-radius: 8px;
-	overflow: hidden;
-	white-space: nowrap;
-	font-size: 12px;
-	color: var(--accent-ink);
-	background: var(--accent-tint);
-	box-shadow: inset 0 0 0 1px var(--accent-border);
-	.ico {
-		width: 12px;
-		height: 12px;
-		flex: none;
-	}
-	&.empty {
-		color: var(--t4);
-		background: var(--fill-2);
-		box-shadow: none;
-	}
-}
-.dlg-note {
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	font-size: 12px;
-	color: var(--t3);
-	.ico {
-		width: 13px;
-		height: 13px;
-		flex: none;
-		color: var(--t4);
-	}
-}
-
-.dlg-foot {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	margin-top: 16px;
-	padding: 12px 20px;
-	border-top: 1px solid var(--l1);
-}
-.dlg-foot .btn.sm {
-	height: 26px;
-	padding: 0 10px;
-	border-radius: var(--ctl-r);
-	font-size: 12px;
-}
-.dlg-go {
-	min-width: 76px;
-	justify-content: center;
-	/* the default button: the form's one solid primary */
-	&:not(.dim):not(.bad) {
-		background: var(--accent-fill);
-		color: #fff;
-		--btn-shadow: none;
-		&:hover {
-			background: var(--accent-fill-hover);
-		}
-		&:active {
-			background: var(--accent-fill-press);
-		}
-	}
-}
-/* the primary while the form cannot be submitted reads disabled: a dimmed flat chip with no hover (a
-   press still answers, with the reason). The phone's primary keeps its fill (git-repo-phone.css) and so
-   only dims */
-#dlg .dlg-go.dim {
-	color: var(--t1);
-	background: var(--fill-2);
-	--btn-shadow: none;
-	opacity: 0.5;
-}
-
-/* ------------------------------------------------------------ path picker */
-.pp {
-	position: relative;
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-}
-.pp-field {
-	position: relative;
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	height: var(--ctl-h);
-	padding: 0 6px 0 9px;
-	border-radius: var(--ctl-r);
-	background: var(--bg-1);
-	box-shadow: inset 0 0 0 1px var(--l1);
-	color: var(--t3);
-	transition: box-shadow 0.15s var(--ease);
-	&:focus-within {
-		box-shadow: inset 0 0 0 1px var(--accent-ring);
-		transition: box-shadow 0s;
-	}
-	> .ico {
-		width: 13px;
-		height: 13px;
-		flex: none;
-	}
-	/* `div` beats the kit field ring (@scope (.fld) .fld:focus-within) */
-	> div.fld {
-		flex: 1;
-		min-width: 0;
-		padding: 0;
-		background: transparent;
-		box-shadow: none;
-	}
-	input {
-		all: unset;
-		flex: 1;
-		min-width: 0;
-		font: 12px var(--sans);
-		color: var(--t1);
-		cursor: text;
-		&::placeholder {
+		color: var(--t2);
+		em {
+			font-style: normal;
+			font-weight: 400;
 			color: var(--t4);
 		}
 	}
-}
-.pp-git {
-	display: none;
-	align-items: center;
-	gap: 4px;
-	height: 18px;
-	padding: 0 6px;
-	flex: none;
-	border-radius: 999px;
-	font: 500 11px/1 var(--sans);
-	color: var(--ok-ink);
-	background: var(--ok-tint);
-	box-shadow: inset 0 0 0 1px var(--ok-border);
-	.ico {
-		width: 10px;
-		height: 10px;
-	}
-	.pp.repo & {
-		display: inline-flex;
-	}
-}
-.pp.repo .pp-field > .ico {
-	color: var(--ok-ink);
-}
-
-.pp.inline .pp-pop {
-	margin-top: 6px;
-	border-radius: 8px;
-	overflow: hidden;
-	background: light-dark(var(--bg-1), var(--fill-1));
-	box-shadow: inset 0 0 0 1px var(--l1);
-}
-.pp-here {
-	display: flex;
-	align-items: center;
-	height: 24px;
-	padding: 0 10px;
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-	font-size: 11px;
-	color: var(--t3);
-	box-shadow: inset 0 -1px 0 var(--l1);
-}
-.pp-list {
-	max-height: 232px;
-	overflow-y: auto;
-	padding: 4px;
-	.pp.inline & {
-		max-height: 196px;
-	}
-}
-.pp-completion.cmpl {
-	position: static;
-	zoom: 1;
-	width: auto;
-	max-height: none;
-	padding: 0;
-	background: transparent;
-	box-shadow: none;
-	backdrop-filter: none;
-	animation: none;
-	.cmpl-list {
-		max-height: none;
-		overflow: visible;
-		padding: 0;
-	}
-	.cmpl-row.sel {
-		background: var(--row-cur);
-		color: var(--t1);
-	}
-	.ck-ic .ico {
-		width: 14px;
-		height: 14px;
-		color: var(--t3);
-	}
-	.repo .ck-ic .ico {
-		color: var(--ok-ink);
-	}
-	.ck-label {
-		flex: 1;
-		font: inherit;
-		mark {
-			font-weight: 600;
-			color: var(--t1);
-			background: transparent;
+	.dlg-count {
+		margin-left: auto;
+		font-size: 11px;
+		font-weight: 400;
+		color: var(--t4);
+		&.over {
+			color: var(--warn-ink);
 		}
 	}
-	.ck-sub {
-		padding: 3px 5px;
-		border-radius: 4px;
-		font: 500 10px/1 var(--sans);
+	/* `:scope` beats the kit field's own ink (@scope (.fld) .fld { color: var(--t3) }) */
+	:scope .dlg-in {
+		height: var(--ctl-h);
+		padding: 0 10px;
+		border: 0;
+		border-radius: var(--ctl-r);
+		background: var(--bg-1);
+		box-shadow: inset 0 0 0 1px var(--l1);
+		font-size: 13px;
+		color: var(--t1);
+		transition: box-shadow 0.15s var(--ease);
+		&::placeholder {
+			color: var(--t4);
+		}
+		/* focused the moment the dialog opens: an accent hairline, no glow */
+		&:focus-within {
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+			transition: box-shadow 0s;
+		}
+		/* multi-line: the frame keeps the padding; the kit grows the input by rows (TextArea::min_rows) */
+		&.fld-area {
+			height: auto;
+			padding: 7px 10px;
+		}
+	}
+	.dlg-area {
+		font-family: var(--sans);
+		padding: 0;
+		line-height: 20px;
+	}
+
+	/* the dialog's tabs: the kit's outlined group (.seg.mode-seg), segments sharing the row, a hairline around and
+   between them, the chosen one on a flat plate */
+	.dlg-seg {
+		display: flex;
+		border-radius: var(--ctl-r);
+		overflow: hidden;
+		box-shadow: inset 0 0 0 1px var(--l2);
+		button {
+			flex: 1;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 6px;
+			height: 26px;
+			font-size: 12px;
+			font-weight: 500;
+			color: var(--t3);
+			transition:
+				color 0.15s var(--ease),
+				background-color 0.15s var(--ease);
+			&:hover {
+				color: var(--t2);
+				transition:
+					color 0s,
+					background-color 0s;
+			}
+			&:active {
+				background-color: var(--fill-2);
+				transition: none;
+			}
+			.ico {
+				width: 13px;
+				height: 13px;
+			}
+			&.on {
+				color: var(--t1);
+				background: var(--fill-2);
+			}
+			&:focus-visible {
+				box-shadow: inset 0 0 0 1px var(--accent-ring);
+			}
+		}
+		> button:not(:first-of-type):not(:focus-visible) {
+			box-shadow: inset 1px 0 0 var(--l2);
+		}
+	}
+	.dlg-preview {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		height: 28px;
+		padding: 0 10px;
+		border-radius: 8px;
+		overflow: hidden;
+		white-space: nowrap;
+		font-size: 12px;
+		color: var(--accent-ink);
+		background: var(--accent-tint);
+		box-shadow: inset 0 0 0 1px var(--accent-border);
+		.ico {
+			width: 12px;
+			height: 12px;
+			flex: none;
+		}
+		&.empty {
+			color: var(--t4);
+			background: var(--fill-2);
+			box-shadow: none;
+		}
+	}
+	.dlg-note {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		font-size: 12px;
+		color: var(--t3);
+		.ico {
+			width: 13px;
+			height: 13px;
+			flex: none;
+			color: var(--t4);
+		}
+	}
+
+	.dlg-foot {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin-top: 16px;
+		padding: 12px 20px;
+		border-top: 1px solid var(--l1);
+	}
+	.dlg-foot .btn.sm {
+		height: 26px;
+		padding: 0 10px;
+		border-radius: var(--ctl-r);
+		font-size: 12px;
+	}
+	.dlg-go {
+		min-width: 76px;
+		justify-content: center;
+		/* the default button: the form's one solid primary */
+		&:not(.dim):not(.bad) {
+			background: var(--accent-fill);
+			color: #fff;
+			--btn-shadow: none;
+			&:hover {
+				background: var(--accent-fill-hover);
+			}
+			&:active {
+				background: var(--accent-fill-press);
+			}
+		}
+	}
+	/* the primary while the form cannot be submitted reads disabled: a dimmed flat chip with no hover (a
+   press still answers, with the reason). The phone's primary keeps its fill (git-repo-phone.css) and so
+   only dims */
+	#dlg .dlg-go.dim {
+		color: var(--t1);
+		background: var(--fill-2);
+		--btn-shadow: none;
+		opacity: 0.5;
+	}
+
+	/* ------------------------------------------------------------ path picker */
+	.pp {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.pp-field {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		height: var(--ctl-h);
+		padding: 0 6px 0 9px;
+		border-radius: var(--ctl-r);
+		background: var(--bg-1);
+		box-shadow: inset 0 0 0 1px var(--l1);
+		color: var(--t3);
+		transition: box-shadow 0.15s var(--ease);
+		&:focus-within {
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+			transition: box-shadow 0s;
+		}
+		> .ico {
+			width: 13px;
+			height: 13px;
+			flex: none;
+		}
+		/* `div` beats the kit field ring (@scope (.fld) .fld:focus-within) */
+		> div.fld {
+			flex: 1;
+			min-width: 0;
+			padding: 0;
+			background: transparent;
+			box-shadow: none;
+		}
+		input {
+			all: unset;
+			flex: 1;
+			min-width: 0;
+			font: 12px var(--sans);
+			color: var(--t1);
+			cursor: text;
+			&::placeholder {
+				color: var(--t4);
+			}
+		}
+	}
+	.pp-git {
+		display: none;
+		align-items: center;
+		gap: 4px;
+		height: 18px;
+		padding: 0 6px;
+		flex: none;
+		border-radius: 999px;
+		font: 500 11px/1 var(--sans);
 		color: var(--ok-ink);
 		background: var(--ok-tint);
+		box-shadow: inset 0 0 0 1px var(--ok-border);
+		.ico {
+			width: 10px;
+			height: 10px;
+		}
+		.pp.repo & {
+			display: inline-flex;
+		}
 	}
-}
-.pp-item {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 26px;
-	padding: 0 7px 0 8px;
-	border-radius: 6px;
-	font-size: 13px;
-	color: var(--t2);
-	&:hover {
-		background: var(--fill-2);
-		color: var(--t1);
+	.pp.repo .pp-field > .ico {
+		color: var(--ok-ink);
 	}
-	&.on {
-		background: var(--row-cur);
-		color: var(--t1);
+
+	.pp.inline .pp-pop {
+		margin-top: 6px;
+		border-radius: 8px;
+		overflow: hidden;
+		background: light-dark(var(--bg-1), var(--fill-1));
+		box-shadow: inset 0 0 0 1px var(--l1);
 	}
-	/* a folder's chevron, the row's only icon of its own (the lead icon is the completion's, above) */
-	> .ico {
-		width: 11px;
-		height: 11px;
-		flex: none;
+	.pp-here {
+		display: flex;
+		align-items: center;
+		height: 24px;
+		padding: 0 10px;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		font-size: 11px;
+		color: var(--t3);
+		box-shadow: inset 0 -1px 0 var(--l1);
+	}
+	.pp-list {
+		max-height: 232px;
+		overflow-y: auto;
+		padding: 4px;
+		.pp.inline & {
+			max-height: 196px;
+		}
+	}
+	.pp-completion.cmpl {
+		position: static;
+		zoom: 1;
+		width: auto;
+		max-height: none;
+		padding: 0;
+		background: transparent;
+		box-shadow: none;
+		backdrop-filter: none;
+		animation: none;
+		.cmpl-list {
+			max-height: none;
+			overflow: visible;
+			padding: 0;
+		}
+		.cmpl-row.sel {
+			background: var(--row-cur);
+			color: var(--t1);
+		}
+		.ck-ic .ico {
+			width: 14px;
+			height: 14px;
+			color: var(--t3);
+		}
+		.repo .ck-ic .ico {
+			color: var(--ok-ink);
+		}
+		.ck-label {
+			flex: 1;
+			font: inherit;
+			mark {
+				font-weight: 600;
+				color: var(--t1);
+				background: transparent;
+			}
+		}
+		.ck-sub {
+			padding: 3px 5px;
+			border-radius: 4px;
+			font: 500 10px/1 var(--sans);
+			color: var(--ok-ink);
+			background: var(--ok-tint);
+		}
+	}
+	.pp-item {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 26px;
+		padding: 0 7px 0 8px;
+		border-radius: 6px;
+		font-size: 13px;
+		color: var(--t2);
+		&:hover {
+			background: var(--fill-2);
+			color: var(--t1);
+		}
+		&.on {
+			background: var(--row-cur);
+			color: var(--t1);
+		}
+		/* a folder's chevron, the row's only icon of its own (the lead icon is the completion's, above) */
+		> .ico {
+			width: 11px;
+			height: 11px;
+			flex: none;
+			color: var(--t4);
+		}
+		.nm {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			b {
+				font-weight: 600;
+				color: var(--t1);
+			}
+		}
+		.tag {
+			padding: 3px 5px;
+			border-radius: 4px;
+			font: 500 10px/1 var(--sans);
+			color: var(--ok-ink);
+			background: var(--ok-tint);
+		}
+	}
+	.pp-empty {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: 100%;
+		min-height: 48px;
+		font-size: 12px;
 		color: var(--t4);
 	}
-	.nm {
-		flex: 1;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		b {
-			font-weight: 600;
-			color: var(--t1);
+
+	.pp.float {
+		.pp-pop {
+			display: none;
+			position: absolute;
+			left: 0;
+			right: 0;
+			top: calc(100% + 6px);
+			z-index: 60;
+			border-radius: 10px;
+			overflow: hidden;
+			background: var(--pop-fill);
+			backdrop-filter: var(--pop-filter);
+			box-shadow: var(--pop-shadow);
+		}
+		/* it follows the typing: in place, no arrival */
+		&.has:focus-within .pp-pop {
+			display: block;
 		}
 	}
-	.tag {
-		padding: 3px 5px;
-		border-radius: 4px;
-		font: 500 10px/1 var(--sans);
-		color: var(--ok-ink);
-		background: var(--ok-tint);
-	}
-}
-.pp-empty {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	height: 100%;
-	min-height: 48px;
-	font-size: 12px;
-	color: var(--t4);
-}
 
-.pp.float {
-	.pp-pop {
-		display: none;
-		position: absolute;
-		left: 0;
-		right: 0;
-		top: calc(100% + 6px);
-		z-index: 60;
-		border-radius: 10px;
-		overflow: hidden;
-		background: var(--pop-fill);
-		backdrop-filter: var(--pop-filter);
-		box-shadow: var(--pop-shadow);
-	}
-	/* it follows the typing: in place, no arrival */
-	&.has:focus-within .pp-pop {
-		display: block;
-	}
-}
-
-/* ------------------------------------------------------------ git menus */
-/* long menus (a file's) scroll inside the window; a trailing note (reset
+	/* ------------------------------------------------------------ git menus */
+	/* long menus (a file's) scroll inside the window; a trailing note (reset
    mode) keeps its distance from the label */
 }
 @scope (.pop.gb-menu) {
-:scope {
-	max-height: calc(100vh - 80px);
-	overflow-y: auto;
-	scrollbar-width: none;
-	.mi .sub {
-		padding-left: 18px;
+	:scope {
+		max-height: calc(100vh - 80px);
+		overflow-y: auto;
+		scrollbar-width: none;
+		.mi .sub {
+			padding-left: 18px;
+		}
 	}
-}
 }
 
 @scope (#dlg) {
-/* validation: Tern's own words in sans, under the field they are about (dialog.rs revalidate), the
+	/* validation: Tern's own words in sans, under the field they are about (dialog.rs revalidate), the
    field's frame ringed --bad (even while focused); the kit banner stays for forms without fields */
-.dlg-err {
-	margin-top: -1px;
-	font-size: var(--fs-meta, 12px);
-	line-height: 16px;
-	color: var(--bad-ink);
-}
-:scope .dlg-in.bad,
-:scope .dlg-in.bad:focus-within {
-	box-shadow: inset 0 0 0 1px var(--bad-ring);
-}
-:scope .mdl-err {
-	margin: 2px 20px 0;
-	padding: 0;
-	background: none;
-	box-shadow: none;
-	color: var(--bad-ink);
-	.mono {
-		font-family: var(--sans);
+	.dlg-err {
+		margin-top: -1px;
+		font-size: var(--fs-meta, 12px);
+		line-height: 16px;
+		color: var(--bad-ink);
 	}
-}
+	:scope .dlg-in.bad,
+	:scope .dlg-in.bad:focus-within {
+		box-shadow: inset 0 0 0 1px var(--bad-ring);
+	}
+	:scope .mdl-err {
+		margin: 2px 20px 0;
+		padding: 0;
+		background: none;
+		box-shadow: none;
+		color: var(--bad-ink);
+		.mono {
+			font-family: var(--sans);
+		}
+	}
 }

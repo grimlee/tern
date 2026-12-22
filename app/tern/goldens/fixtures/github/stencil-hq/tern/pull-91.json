@@ -1,0 +1,422 @@
+{
+  "additions": 940,
+  "assignees": [
+    {
+      "id": "U_fixture1001",
+      "is_bot": false,
+      "login": "ada",
+      "name": "Ada Lovelace"
+    }
+  ],
+  "author": {
+    "id": "U_fixture1002",
+    "is_bot": false,
+    "login": "grace",
+    "name": "Grace Hopper"
+  },
+  "autoMergeRequest": null,
+  "baseRefName": "main",
+  "body": "Lets a plugin package ship its own SVG icons, so its manifest, palette commands and widgets can show them instead of the generic plug.\n\n## What changes\n\n- A package may name an `icons/` folder in its manifest; every `.svg` in it registers under `<package>/<name>`.\n- The palette and the plugin list draw a package's icon when it has one, and the package's initials otherwise.\n- Icons are validated on load (size, no scripts, no external references) and a bad one disables only itself.\n\n```toml\n[package]\nname = \"weather\"\nicons = \"icons\"\n```\n\nCloses #78.\n",
+  "changedFiles": 12,
+  "closedAt": null,
+  "closingIssuesReferences": [
+    {
+      "id": "I_fixture78",
+      "number": 78,
+      "repository": {
+        "id": "R_fixture",
+        "name": "tern",
+        "owner": {
+          "id": "O_fixture",
+          "login": "stencil-hq"
+        }
+      },
+      "url": "https://github.com/stencil-hq/tern/issues/78"
+    }
+  ],
+  "comments": [
+    {
+      "id": "IC_fixture7900000113",
+      "author": {
+        "login": "ada"
+      },
+      "authorAssociation": "MEMBER",
+      "body": "Love this. Could the plugin list fall back to the package's initials when it ships no icon? Otherwise the column jumps.",
+      "createdAt": "2026-09-27T08:52:40Z",
+      "includesCreatedEdit": false,
+      "isMinimized": false,
+      "minimizedReason": "",
+      "reactionGroups": [
+        {
+          "content": "THUMBS_UP",
+          "users": {
+            "totalCount": 2
+          }
+        }
+      ],
+      "url": "https://github.com/stencil-hq/tern/pull/91#issuecomment-7900000113",
+      "viewerDidAuthor": true
+    },
+    {
+      "id": "IC_fixture7900000226",
+      "author": {
+        "login": "grace"
+      },
+      "authorAssociation": "CONTRIBUTOR",
+      "body": "Pushed a fix: registries now live with the session and reload drops them. @ada the list falls back to initials now, see the second commit.",
+      "createdAt": "2026-09-27T10:05:31Z",
+      "includesCreatedEdit": true,
+      "isMinimized": false,
+      "minimizedReason": "",
+      "reactionGroups": [
+        {
+          "content": "HOORAY",
+          "users": {
+            "totalCount": 1
+          }
+        }
+      ],
+      "url": "https://github.com/stencil-hq/tern/pull/91#issuecomment-7900000226",
+      "viewerDidAuthor": false
+    }
+  ],
+  "commits": [
+    {
+      "authoredDate": "2026-09-27T07:58:21Z",
+      "authors": [
+        {
+          "email": "grace@hopper.dev",
+          "id": "U_fixture1002",
+          "login": "grace",
+          "name": "Grace Hopper"
+        }
+      ],
+      "committedDate": "2026-09-27T07:58:21Z",
+      "messageBody": "Each package may name an `icons/` folder; its SVGs register under\nthe package's key.",
+      "messageHeadline": "plugins: read svg icons from a package's manifest",
+      "oid": "5798e26d4036800f26ac9d6b7ffa5c69ea500905"
+    },
+    {
+      "authoredDate": "2026-09-27T08:09:54Z",
+      "authors": [
+        {
+          "email": "grace@hopper.dev",
+          "id": "U_fixture1002",
+          "login": "grace",
+          "name": "Grace Hopper"
+        }
+      ],
+      "committedDate": "2026-09-27T08:09:54Z",
+      "messageBody": "",
+      "messageHeadline": "ui: draw package icons in the palette and the plugin list",
+      "oid": "63adf13fcf68b63459bbdefb73223d295e557422"
+    },
+    {
+      "authoredDate": "2026-09-27T10:01:33Z",
+      "authors": [
+        {
+          "email": "grace@hopper.dev",
+          "id": "U_fixture1002",
+          "login": "grace",
+          "name": "Grace Hopper"
+        }
+      ],
+      "committedDate": "2026-09-27T10:01:33Z",
+      "messageBody": "Fixes the review: a process-wide registry could fill up across\nsessions and outlive a reload.",
+      "messageHeadline": "plugins: keep icon registries per session",
+      "oid": "213b8880938ca5209b5cecc92f769b7c95fab69d"
+    }
+  ],
+  "createdAt": "2026-09-27T08:12:40Z",
+  "deletions": 197,
+  "files": [
+    {
+      "path": "Cargo.lock",
+      "additions": 298,
+      "deletions": 32,
+      "changeType": "MODIFIED"
+    },
+    {
+      "path": "app/tern-plugins/fixtures/hello/icons/badge.png",
+      "additions": 0,
+      "deletions": 0,
+      "changeType": "ADDED"
+    },
+    {
+      "path": "app/tern-plugins/fixtures/hello/icons/wave.svg",
+      "additions": 1,
+      "deletions": 0,
+      "changeType": "ADDED"
+    },
+    {
+      "path": "app/tern-plugins/fixtures/hello/plugin.toml",
+      "additions": 5,
+      "deletions": 1,
+      "changeType": "MODIFIED"
+    },
+    {
+      "path": "app/tern-plugins/src/manifest.rs",
+      "additions": 147,
+      "deletions": 14,
+      "changeType": "MODIFIED"
+    },
+    {
+      "path": "app/tern-surface/src/icons.rs",
+      "additions": 188,
+      "deletions": 1,
+      "changeType": "MODIFIED"
+    },
+    {
+      "path": "app/tern/src/plugins/icons.rs",
+      "additions": 16,
+      "deletions": 6,
+      "changeType": "RENAMED"
+    },
+    {
+      "path": "docs/src/reference/manifest.md",
+      "additions": 46,
+      "deletions": 9,
+      "changeType": "MODIFIED"
+    },
+    {
+      "path": "lib/icons-build/src/lib.rs",
+      "additions": 169,
+      "deletions": 61,
+      "changeType": "MODIFIED"
+    },
+    {
+      "path": "lib/icons/src/lib.rs",
+      "additions": 70,
+      "deletions": 0,
+      "changeType": "MODIFIED"
+    },
+    {
+      "path": "lib/icons/src/nerd.rs",
+      "additions": 0,
+      "deletions": 73,
+      "changeType": "DELETED"
+    },
+    {
+      "path": "tools/icons/check.sh",
+      "additions": 0,
+      "deletions": 0,
+      "changeType": "MODIFIED"
+    }
+  ],
+  "headRefName": "plugin-icons",
+  "headRefOid": "213b8880938ca5209b5cecc92f769b7c95fab69d",
+  "headRepository": {
+    "id": "R_fixture_fork",
+    "name": "tern",
+    "nameWithOwner": "grace/tern"
+  },
+  "headRepositoryOwner": {
+    "id": "U_fixture1002",
+    "login": "grace",
+    "name": "Grace Hopper"
+  },
+  "isCrossRepository": true,
+  "isDraft": false,
+  "labels": [
+    {
+      "id": "LA_fixture_plugins",
+      "name": "plugins",
+      "description": "Area: plugins",
+      "color": "bfd4f2"
+    },
+    {
+      "id": "LA_fixture_ui",
+      "name": "ui",
+      "description": "Area: ui",
+      "color": "bfd4f2"
+    },
+    {
+      "id": "LA_fixture_feat",
+      "name": "feat",
+      "description": "PR type: feat",
+      "color": "fef2c0"
+    }
+  ],
+  "latestReviews": [
+    {
+      "id": "PRR_fixture6500000211",
+      "author": {
+        "login": "robo-review[bot]"
+      },
+      "authorAssociation": "NONE",
+      "body": "Two notes on the manifest reader; nothing blocking from me.",
+      "submittedAt": "2026-09-27T08:31:12Z",
+      "includesCreatedEdit": false,
+      "reactionGroups": [],
+      "state": "COMMENTED",
+      "commit": {
+        "oid": "63adf13fcf68b63459bbdefb73223d295e557422"
+      }
+    },
+    {
+      "id": "PRR_fixture6500000844",
+      "author": {
+        "login": "linus"
+      },
+      "authorAssociation": "MEMBER",
+      "body": "Looks good now, thanks!",
+      "submittedAt": "2026-09-27T11:20:44Z",
+      "includesCreatedEdit": false,
+      "reactionGroups": [],
+      "state": "APPROVED",
+      "commit": {
+        "oid": "213b8880938ca5209b5cecc92f769b7c95fab69d"
+      }
+    }
+  ],
+  "maintainerCanModify": true,
+  "mergeStateStatus": "UNSTABLE",
+  "mergeable": "MERGEABLE",
+  "mergedAt": null,
+  "mergedBy": null,
+  "milestone": {
+    "number": 4,
+    "title": "v0.9",
+    "description": "The plugin release",
+    "dueOn": "2026-10-15T00:00:00Z"
+  },
+  "number": 91,
+  "projectItems": [
+    {
+      "status": {
+        "optionId": "f75ad846",
+        "name": "In review"
+      },
+      "title": "Tern roadmap"
+    }
+  ],
+  "reactionGroups": [
+    {
+      "content": "THUMBS_UP",
+      "users": {
+        "totalCount": 3
+      }
+    },
+    {
+      "content": "ROCKET",
+      "users": {
+        "totalCount": 1
+      }
+    }
+  ],
+  "reviewDecision": "APPROVED",
+  "reviewRequests": [
+    {
+      "__typename": "User",
+      "login": "mira"
+    }
+  ],
+  "reviews": [
+    {
+      "id": "PRR_fixture6500000211",
+      "author": {
+        "login": "robo-review[bot]"
+      },
+      "authorAssociation": "NONE",
+      "body": "Two notes on the manifest reader; nothing blocking from me.",
+      "submittedAt": "2026-09-27T08:31:12Z",
+      "includesCreatedEdit": false,
+      "reactionGroups": [],
+      "state": "COMMENTED",
+      "commit": {
+        "oid": "63adf13fcf68b63459bbdefb73223d295e557422"
+      }
+    },
+    {
+      "id": "PRR_fixture6500000422",
+      "author": {
+        "login": "linus"
+      },
+      "authorAssociation": "MEMBER",
+      "body": "The registry is process-wide, so one session can fill it for every other one, and a reload keeps stale icons around. Please scope it to the session.",
+      "submittedAt": "2026-09-27T09:12:05Z",
+      "includesCreatedEdit": false,
+      "reactionGroups": [],
+      "state": "CHANGES_REQUESTED",
+      "commit": {
+        "oid": "63adf13fcf68b63459bbdefb73223d295e557422"
+      }
+    },
+    {
+      "id": "PRR_fixture6500000633",
+      "author": {
+        "login": "grace"
+      },
+      "authorAssociation": "CONTRIBUTOR",
+      "body": "",
+      "submittedAt": "2026-09-27T10:04:48Z",
+      "includesCreatedEdit": false,
+      "reactionGroups": [],
+      "state": "COMMENTED",
+      "commit": {
+        "oid": "213b8880938ca5209b5cecc92f769b7c95fab69d"
+      }
+    },
+    {
+      "id": "PRR_fixture6500000844",
+      "author": {
+        "login": "linus"
+      },
+      "authorAssociation": "MEMBER",
+      "body": "Looks good now, thanks!",
+      "submittedAt": "2026-09-27T11:20:44Z",
+      "includesCreatedEdit": false,
+      "reactionGroups": [],
+      "state": "APPROVED",
+      "commit": {
+        "oid": "213b8880938ca5209b5cecc92f769b7c95fab69d"
+      }
+    }
+  ],
+  "state": "OPEN",
+  "statusCheckRollup": [
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-09-27T11:46:02Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/stencil-hq/tern/actions/runs/7000000001/job/8000000001",
+      "name": "build",
+      "startedAt": "2026-09-27T11:41:14Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-09-27T11:52:40Z",
+      "conclusion": "FAILURE",
+      "detailsUrl": "https://github.com/stencil-hq/tern/actions/runs/7000000001/job/8000000002",
+      "name": "test",
+      "startedAt": "2026-09-27T11:41:15Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-09-27T11:43:51Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/stencil-hq/tern/actions/runs/7000000001/job/8000000003",
+      "name": "lint",
+      "startedAt": "2026-09-27T11:41:15Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-09-27T11:41:09Z",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/stencil-hq/tern/pull/91/checks",
+      "name": "Proof",
+      "startedAt": "2026-09-27T11:41:09Z",
+      "status": "COMPLETED",
+      "workflowName": ""
+    }
+  ],
+  "title": "feat(plugins): let a package ship its own svg icons",
+  "updatedAt": "2026-09-27T11:40:02Z",
+  "url": "https://github.com/stencil-hq/tern/pull/91"
+}

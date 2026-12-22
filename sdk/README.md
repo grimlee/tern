@@ -21,17 +21,19 @@ web page. Every SDK's `dashboard` example follows it.
 | --- | --- | --- |
 | Rust | [`rust/`](rust) | crate `tern-sdk` |
 | Python | [`python/`](python) | `tern-sdk` |
-| Go | [`go/tern/`](go/tern) | `github.com/stencil-hq/tern-sdk/go/tern` |
+| Go | [`go/tern/`](go/tern) | `github.com/stencil-hq/tern/sdk/go/tern` |
 | TypeScript | [`typescript/`](typescript) | `@stencil-hq/tern` |
 
 ## Plugins
 
 [`plugins/examples/`](plugins/examples) holds example plugins, one
-installable folder each; `plugins/tern.d.luau` is the API they type-check
-against. See the [plugin docs](https://docs.stencil.so/tern/).
+installable folder each;
+[`tern.d.luau`](../app/tern-plugins/types/tern.d.luau) is the API they
+type-check against (`tern plugin types DIR` writes the one your Tern ships).
+See the [plugin docs](https://docs.stencil.so/tern/).
 
 ```sh
-tern plugin install github.com/stencil-hq/tern-sdk/plugins/examples/jsonx
+tern plugin install github.com/stencil-hq/tern/sdk/plugins/examples/jsonx
 ```
 
 [MIT](LICENSE).

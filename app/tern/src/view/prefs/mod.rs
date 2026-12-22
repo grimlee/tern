@@ -484,8 +484,10 @@ pub struct TernPrefsModel {
 	/// The Appearance › Import theme field's source.
 	#[cfg(desktop)]
 	pub(super) theme_import_source: String,
-	/// Plugin key bindings `(chord, command)`.
-	pub(super) plugin_binds: Vec<(String, String)>,
+	/// Plugin shortcuts and command scopes.
+	pub(super) plugin_keys: crate::plugins::PluginKeys,
+	/// Registered commands, including those unavailable in the current pane.
+	pub(super) plugin_commands: keyboard::PluginCommands,
 	/// Whether Live Activity push is offered.
 	pub(super) push_live_offered: bool,
 	/// Push status line for phone Agents page.
@@ -878,6 +880,7 @@ impl PrefsModel for TernPrefsModel {
 				|| cloud
 				|| delay(old) != delay(&next)
 				|| old.lsp.enabled != next.lsp.enabled
+				|| old.files.math_input != next.files.math_input
 				|| old.hibernate.enabled != next.hibernate.enabled
 				|| old.renderer != next.renderer;
 			app.session.settings = next;
@@ -1160,13 +1163,21 @@ fn sync_from_app(app: &mut Tern, force_git: bool) {
 	m.local_plugins = local_plugins;
 	m.remote_plugins = remote_plugins;
 	m.plugin_catalog_version = app.session.plugin.version;
-	m.plugin_window_version = app.plugins.version();
+	if m.plugin_window_version != app.plugins.version() {
+		m.plugin_window_version = app.plugins.version();
+		m.plugin_commands = app
+			.plugins
+			.commands()
+			.iter()
+			.map(|cmd| (Rc::from(cmd.action.as_str()), cmd.clone()))
+			.collect();
+		m.plugin_keys = app.plugins.keys().clone();
+	}
 	#[cfg(desktop)]
 	{
 		m.install_busy = app.prefs.install.busy();
 		m.theme_import_busy = app.prefs.theme_import.busy();
 	}
-	m.plugin_binds = app.plugins.binds().to_vec();
 	#[cfg(native)]
 	{
 		m.push_live_offered = crate::view::push::live_offered(app);

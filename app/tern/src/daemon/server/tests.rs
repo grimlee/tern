@@ -221,6 +221,81 @@ fn live_credit_travels_with_output_only_to_windows_that_parse_it() {
 	assert!(*credit > 0);
 }
 
+#[cfg(desktop)]
+#[test]
+fn unplaced_panes_do_not_stall_a_windows_chat_surface() {
+	let (_, notes) = channel().unwrap();
+	let mut daemon = Daemon::new(Path::new("daemon.sock"), Store::new(None), notes);
+	for pane in 1..=4 {
+		fed_pane(&mut daemon, pane, "");
+	}
+	let rx = hello_at(&mut daemon, 1, wire::VERSION);
+	let (window, requests) = crate::daemon::client::recording(wire::VERSION, None);
+	let exchange = |daemon: &mut Daemon| {
+		loop {
+			for reply in received(&rx) {
+				window.hear(reply);
+			}
+			let batch = std::mem::take(&mut *requests.lock());
+			if batch.is_empty() {
+				break;
+			}
+			for request in batch {
+				daemon.request(1, request);
+			}
+		}
+	};
+	window.surfaces(stencil_term::SurfaceEnv { enabled: true, ..Default::default() });
+	window.prioritize(&[1], 1);
+	exchange(&mut daemon);
+	let mut chat = window.take_terminal(1, surface_config()).unwrap();
+	written(&mut daemon, 1, &chat_surface(1));
+	exchange(&mut daemon);
+	chat.pump();
+	exchange(&mut daemon);
+	assert!(
+		chat
+			.screen()
+			.surfaces()
+			.live()
+			.unwrap()
+			.doc()
+			.get("p0")
+			.is_some()
+	);
+
+	// The daemon also listed programs outside this window's layout. No
+	// terminal in the session can parse their output or repay its credit.
+	let mut burst = Vec::from(b"\x1b]6;".as_slice());
+	burst.resize(48 << 10, b'x');
+	burst.push(b'\x07');
+	for _ in 0..64 {
+		for pane in 2..=4 {
+			written(&mut daemon, pane, &burst);
+		}
+		exchange(&mut daemon);
+	}
+	let answer = "x".repeat(52 << 10);
+	let frame = serde_json::json!({"sf":"s1", "s":2,"ops":[
+		["add", "reply", "main", null, {"id":"reply", "k":"text", "p":{"text":answer}}]
+	]});
+	written(&mut daemon, 1, format!("\x1b_tsp;f;{frame}\x1b\\").as_bytes());
+	exchange(&mut daemon);
+	chat.pump();
+	let has_reply = |term: &Terminal| {
+		term
+			.screen()
+			.surfaces()
+			.live()
+			.unwrap()
+			.doc()
+			.get("reply")
+			.is_some()
+	};
+	assert!(has_reply(&daemon.panes[&1].term));
+	assert!(has_reply(&chat), "the same window should receive the new reply");
+}
+
 #[test]
 fn metered_mirror_recovers_on_the_same_connection_after_replay_and_eviction() {
 	let (_, notes) = channel().unwrap();
@@ -367,6 +442,77 @@ fn a_mirror_paused_inside_a_synchronized_update_catches_up_on_the_held_frame() {
 	assert!(mirror.synchronized());
 	assert_eq!(text(mirror.shown().runs(0)).trim_end(), "Running", "the held frame shows");
 	assert_eq!(text(mirror.runs(0)), "x".repeat(20), "the live screen parses on");
+}
+
+/// A metered window whose mirror lacks more of a pane's blobs than its
+/// credit covers (a reconnecting phone, an image-heavy transcript) gets
+/// them as it parses them, in the order it asked: all at once they would
+/// overrun a slow link's reply budget, and the host would drop it.
+#[test]
+fn blobs_a_window_asks_for_wait_for_its_credit() {
+	use sha2::{Digest as _, Sha256};
+	use stencil_encoding::hex;
+
+	let (_, notes) = channel().unwrap();
+	let mut daemon = Daemon::new(Path::new("daemon.sock"), Store::new(None), notes);
+	let panes = [7, 8, 9];
+	for pane in panes {
+		fed_pane(&mut daemon, pane, "");
+	}
+
+	// Three panes request more than the connection budget in total. The
+	// last blob also exceeds a pane's ordinary credit on its own.
+	let p = daemon.panes.get_mut(&7).expect("pane 7");
+	let inbox = p.inbox.as_ref().expect("program inbox");
+	let ids: Vec<String> = (0..5u8)
+		.map(|n| {
+			let len = if n == 4 { 5 << 20 } else { 1 << 20 };
+			let bytes: Arc<[u8]> = vec![n; len].into();
+			let id = hex::encode(&Sha256::digest(&bytes));
+			inbox.push_blob(RelayedBlob { id: id.clone(), mime: String::from("image/png"), bytes });
+			id
+		})
+		.collect();
+	p.term.pump();
+
+	let rx = hello_at(&mut daemon, 1, 74);
+	heard(&rx);
+	let epoch = daemon.epoch;
+	for pane in panes {
+		synced(&mut daemon, &rx, 1, pane, epoch, None);
+	}
+	for pane in panes {
+		daemon.note(Note::Request(1, Request::Blobs { pane, ids: ids.clone() }));
+	}
+	let mut sent: BTreeMap<u64, Vec<String>> = BTreeMap::new();
+	let mut receipts = VecDeque::new();
+	let mut take = |receipts: &mut VecDeque<(u64, u64)>| {
+		let mut total = 0;
+		for reply in received(&rx) {
+			match reply {
+				Reply::Blob { pane, id, bytes, .. } => {
+					total += bytes.len();
+					sent.entry(pane).or_default().push(id);
+				},
+				Reply::PaneReceipt { pane, bytes } => receipts.push_back((pane, bytes)),
+				reply => panic!("only blobs and their receipts: {reply:?}"),
+			}
+		}
+		total
+	};
+	let first = take(&mut receipts);
+	assert!(
+		(1..client::CLIENT_PANE_CREDIT as usize).contains(&first),
+		"{first} bytes before credit"
+	);
+	// Each parsed blob's credit lets the next ones go.
+	while let Some((pane, bytes)) = receipts.pop_front() {
+		daemon.pane_credit(1, pane, bytes);
+		take(&mut receipts);
+	}
+	for pane in panes {
+		assert_eq!(sent[&pane], ids);
+	}
 }
 
 /// A window closing for good ends its panes for every window of its key: a
@@ -1817,6 +1963,125 @@ fn a_launch_whose_first_window_closed_for_good_takes_a_kept_window() {
 	let beside = join(&mut daemon, 6);
 	daemon.note(Note::Request(6, hello("", true)));
 	assert_eq!(welcome(&heard(&beside)), (Some(String::new()), None));
+}
+
+#[test]
+fn a_launch_whose_first_window_holds_nothing_takes_a_kept_window() {
+	let hello = |window: &str, fresh| Request::Hello {
+		version: wire::VERSION,
+		identity: None,
+		kind: ClientKind::Window,
+		window: window.to_owned(),
+		fresh,
+		every: false,
+	};
+	let welcome = |replies: &[Reply]| match replies {
+		[Reply::Welcome { window, layout, .. }, ..] => (window.clone(), layout.clone()),
+		other => panic!("no welcome: {other:?}"),
+	};
+	let kept = r#"{"panes":[{"id":7}],"spaces":[1]}"#;
+	// The first window's last block closed (its one session stays, empty),
+	// or it keeps two sessions without blocks, or a program of its key
+	// still runs (`stray`); then Tern quits.
+	let launched = |first_layout: &str, stray: bool| {
+		let (_wakeup, notes) = channel().expect("channel");
+		let mut daemon = Daemon::new(Path::new("daemon.sock"), Store::new(None), notes);
+		let first = join(&mut daemon, 1);
+		daemon.note(Note::Request(1, hello("", true)));
+		let second = join(&mut daemon, 2);
+		daemon.note(Note::Request(2, hello("2", true)));
+		heard(&first);
+		heard(&second);
+		daemon.note(Note::Request(1, Request::Layout(first_layout.to_owned())));
+		daemon.note(Note::Request(2, Request::Layout(kept.to_owned())));
+		daemon.note(Note::Gone(1));
+		daemon.note(Note::Gone(2));
+		if stray {
+			fed_pane(&mut daemon, 9, "");
+		}
+		let launch = join(&mut daemon, 3);
+		daemon.note(Note::Request(3, hello("", true)));
+		let welcomed = welcome(&heard(&launch));
+		// What a later launch beside it would open.
+		daemon.note(Note::Gone(3));
+		let again = join(&mut daemon, 4);
+		daemon.note(Note::Request(4, hello("", true)));
+		(welcomed, welcome(&heard(&again)).0)
+	};
+	// Nothing to show: the launch shows window 2's sessions alone, and
+	// keeps doing so.
+	let bare = r#"{"panes":[],"spaces":[1]}"#;
+	let (welcomed, again) = launched(bare, false);
+	assert_eq!(welcomed, (Some(String::from("2")), Some(kept.to_owned())));
+	assert_eq!(again.as_deref(), Some("2"));
+	// Sessions its user kept empty are something to show: it stays the
+	// first window and reopens window 2 beside it.
+	let kept_empty = r#"{"panes":[],"spaces":[1,2]}"#;
+	let ((key, layout), again) = launched(kept_empty, false);
+	assert_eq!(key.as_deref(), Some(""));
+	let layout: serde_json::Value =
+		serde_json::from_str(&layout.expect("its structure")).expect("JSON");
+	assert_eq!(layout["windows"], serde_json::json!(["2"]));
+	assert_eq!(again.as_deref(), Some(""));
+	// So is a program still running under its key, which the structure
+	// does not name: taking window 2 would leave it with no window.
+	let ((key, _), again) = launched(bare, true);
+	assert_eq!(key.as_deref(), Some(""));
+	assert_eq!(again.as_deref(), Some(""));
+}
+
+#[test]
+fn a_launch_taking_a_kept_window_tells_the_windows_showing_every_window() {
+	let (_wakeup, notes) = channel().expect("channel");
+	let mut daemon = Daemon::new(Path::new("daemon.sock"), Store::new(None), notes);
+	let hello = |window: &str, fresh, every| Request::Hello {
+		version: wire::VERSION,
+		identity: None,
+		kind: ClientKind::Window,
+		window: window.to_owned(),
+		fresh,
+		every,
+	};
+	let first = join(&mut daemon, 1);
+	daemon.note(Note::Request(1, hello("", true, false)));
+	let second = join(&mut daemon, 2);
+	daemon.note(Note::Request(2, hello("2", true, false)));
+	heard(&first);
+	heard(&second);
+	daemon.note(Note::Request(1, Request::Layout(String::from(r#"{"panes":[],"spaces":[1]}"#))));
+	daemon.note(Note::Request(
+		2,
+		Request::Layout(String::from(r#"{"panes":[{"id":7}],"spaces":[1]}"#)),
+	));
+	daemon.note(Note::Gone(1));
+	daemon.note(Note::Gone(2));
+	// A phone shows every window, the bare first one included.
+	let phone = join(&mut daemon, 3);
+	daemon.note(Note::Request(3, hello("9", false, true)));
+	heard(&phone);
+	// The launch takes window 2 and the bare structure goes: the phone
+	// hears the structures without it, and its next edit goes in.
+	let launch = join(&mut daemon, 4);
+	daemon.note(Note::Request(4, hello("", true, false)));
+	assert!(
+		matches!(&heard(&launch)[..], [Reply::Welcome { window: Some(key), .. }, ..] if key == "2")
+	);
+	let told: Vec<(String, u64)> = heard(&phone)
+		.into_iter()
+		.filter_map(|reply| match reply {
+			Reply::Layout { json, revision } => Some((json, revision)),
+			_ => None,
+		})
+		.collect();
+	let [(json, revision)] = &told[..] else {
+		panic!("the phone hears the structures once: {told:?}");
+	};
+	daemon.note(Note::Request(3, Request::SwapLayout {
+		id:   1,
+		base: *revision,
+		json: json.clone(),
+	}));
+	assert!(matches!(&heard(&phone)[..], [Reply::LayoutSwapped { id: 1, swapped: true, .. }]));
 }
 
 #[test]
@@ -3978,6 +4243,17 @@ fn a_window_too_old_for_a_feature_takes_it_from_programs_while_attached() {
 	let told = features_told(&typed);
 	assert_eq!(told.len(), 1, "{told:?}");
 	assert!(told[0].iter().any(|f| f == "hold"), "{told:?}");
+	// A phone that still activates every picker row on the first tap.
+	let phone = hello_at(&mut daemon, 5, wire::PICKER_TAP_LEVEL - 1);
+	heard(&phone);
+	let told = features_told(&typed);
+	assert_eq!(told.len(), 1, "{told:?}");
+	assert!(!told[0].iter().any(|f| f == "picker-tap"), "{told:?}");
+	assert!(told[0].iter().any(|f| f == "links"), "{told:?}");
+	daemon.note(Note::Gone(5));
+	let told = features_told(&typed);
+	assert_eq!(told.len(), 1, "{told:?}");
+	assert!(told[0].iter().any(|f| f == "picker-tap"), "{told:?}");
 }
 
 /// The `visible` of each `visible` event written to a program since the
@@ -5796,6 +6072,43 @@ mod hibernation {
 				.as_deref(),
 			Some("cat")
 		);
+	}
+
+	#[test]
+	fn the_quick_terminal_never_sleeps_idle_asked_or_restored() {
+		if stencil_os::user::is_elevated() {
+			return; // OSC resume is disabled for an elevated daemon.
+		}
+		let dir = tempfile::tempdir().unwrap();
+		let (_wakeup, notes) = channel().unwrap();
+		let store = Store::new(Some(dir.path().join("daemon.state")));
+		let mut daemon = hibernating(&dir.path().join("daemon.sock"), store, notes);
+		fed_pane(&mut daemon, 7, QUICK_WINDOW);
+		for manual in [false, true] {
+			assert_eq!(
+				daemon.sleep_blocker(7, manual),
+				Some("it is in the quick terminal"),
+				"manual: {manual}"
+			);
+		}
+		let mut saved = Daemon::snapshot_pane(7, &daemon.panes[&7], 0);
+		daemon.drop_pane(7);
+		saved.program = "/bin/sh".into();
+		saved.args = vec!["-c".into(), "cat".into()];
+		saved.cwd = dir.path().to_string_lossy().into_owned();
+		saved.resume = vec![ResumeRecord {
+			pid:           2,
+			argv:          vec!["/bin/cat".into()],
+			cwd:           None,
+			process_cwd:   None,
+			first_process: true,
+			ancestors:     Vec::new(),
+			user:          stencil_os::user::current_id().unwrap(),
+			started:       Some(1),
+			exited_at_ms:  None,
+		}];
+		assert!(!daemon.restore_lazily(&saved, QUICK_WINDOW), "its hidden tabs start awake");
+		assert!(daemon.restore_lazily(&saved, ""), "another window's hidden tab restores asleep");
 	}
 
 	#[test]

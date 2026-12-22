@@ -179,7 +179,7 @@ fn alone(s: &str, at: usize, end: usize) -> bool {
 
 /// Offset of the first `closer` at or after `from` that an odd run of
 /// backslashes (back to `from`) does not escape.
-fn closer_at(s: &str, closer: &str, from: usize) -> Option<usize> {
+pub(crate) fn closer_at(s: &str, closer: &str, from: usize) -> Option<usize> {
 	s[from..]
 		.match_indices(closer)
 		.map(|(i, _)| from + i)

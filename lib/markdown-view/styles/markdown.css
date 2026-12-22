@@ -348,6 +348,7 @@
 	.md-pill {
 		gap: 5px;
 		padding: 0 7px;
+		/* controls-lint: allow severity data pill, not a control */
 		border-radius: 999px;
 		font-size: 0.86em;
 		&.warning {
@@ -750,17 +751,21 @@
 			);
 		}
 	}
+	/* the number and sign are gutter: a copied selection holds only the code */
 	.md-dn {
 		flex: none;
-		width: 4ch;
+		width: calc((var(--md-dn, 3) + 1) * 1ch);
 		padding-right: 1ch;
+		white-space: nowrap;
 		text-align: right;
 		color: var(--t4);
+		user-select: none;
 	}
 	.md-dm {
 		flex: none;
 		width: 2ch;
 		color: var(--t3);
+		user-select: none;
 	}
 	/* no line numbers (no @@ header): no empty gutter, the sign under the head's path */
 	.md-diff-file.nonum {

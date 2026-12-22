@@ -86,8 +86,10 @@ const HOOKS: [&str; 12] = [
 /// Block events a block's `event` handler hears (the rest are protocol
 /// traffic: acks, resizes, theme and visibility changes, errors), and `send`
 /// when its type lists that feature.
-const USER_EVENTS: [&str; 10] =
-	["action", "select", "activate", "change", "input", "toggle", "focus", "edit", "undo", "scroll"];
+const USER_EVENTS: [&str; 11] = [
+	"action", "select", "activate", "change", "input", "toggle", "focus", "edit", "undo", "scroll",
+	"range",
+];
 
 /// A started worker thread.
 pub(super) struct Spawned {
@@ -323,9 +325,9 @@ fn install(lua: &Lua, tern: &Table, host: &Rc<HostState>) -> mlua::Result<()> {
 	let h = Rc::clone(host);
 	chrome.set(
 		"widget",
-		lua.create_function(move |_, (id, spec): (String, Option<Table>)| {
+		lua.create_function(move |lua, (id, spec): (String, Option<Table>)| {
 			widget::check_id(&id)?;
-			let spec = spec.map(|spec| widget::spec(&id, &spec)).transpose()?;
+			let spec = spec.map(|spec| widget::spec(lua, &id, &spec)).transpose()?;
 			let mut widgets = h.widgets.borrow_mut();
 			match spec {
 				None => widgets.retain(|w| w.id != id),
@@ -2128,6 +2130,7 @@ impl Worker {
 			ev.set("widget", action.widget.as_str())?;
 			ev.set("row", action.row.as_str())?;
 			ev.set("act", action.act.as_str())?;
+			ev.set("value", action.value)?;
 			let cx = lua
 				.create_userdata(EffectCx { target: target.clone(), host: Rc::clone(&self.host) })?;
 			Ok::<_, mlua::Error>((Value::Table(ev), cx))

@@ -149,8 +149,7 @@
 			&.cur .n {
 				box-shadow:
 					inset 0 0 0 1.25px var(--accent),
-					0 0 0 3px
-						var(--accent-border);
+					0 0 0 3px var(--accent-border);
 			}
 			&.off {
 				cursor: default;
@@ -436,7 +435,6 @@
 		transform: scale(0.97) translateY(-4px);
 	}
 }
-
 
 /* ---------- a hidden pane: nothing eases or arrives, a pressed day does not sink */
 @scope (.sf-region, .sf-calendar, .sf-date) {

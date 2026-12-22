@@ -20,10 +20,11 @@
 //!   later. Where that content is transparent (glyphs of a terminal whose
 //!   panel is painted outside the root), a sense takes the frame's
 //!   background to lie behind it, opaque (`Shared::sense_under`: the scene's
-//!   [`Scene::ground`](crate::Scene::ground) composited over the
-//!   clear color of the frame or side render): the glyphs alone would read as
-//!   their own color. What an ancestor paints behind the root in another
-//!   color than the background is not seen.
+//!   [`Scene::ground`](crate::Scene::ground) composited over the clear color of
+//!   the frame or side render and unpremultiplied when the composite itself is
+//!   translucent, so a light glass window does not read as black): the glyphs
+//!   alone would read as their own color. What an ancestor paints behind the
+//!   root in another color than the background is not seen.
 //! - **Encoding.** Where the job's batch runs, one draw of the filter shader
 //!   per request (`fmode::SENSE`) reduces the source region, point-sampled at
 //!   the centers of a grid of at most 32 × 32 cells, to two texels of the

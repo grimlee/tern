@@ -16,6 +16,9 @@ pub(crate) struct VisibleFragment {
 	pub(crate) scale:   f32,
 	/// Bounds of the enclosing clips, in fragment-local px.
 	pub(crate) visible: Rect,
+	/// Reaches the parent canvas without resampling or filtering.
+	#[cfg(windows)]
+	pub(crate) lcd:     bool,
 }
 
 /// Exact bits of the effective opacity and transform of a layer.
@@ -146,12 +149,19 @@ pub(super) fn walk_refs(
 	/// A surface of the walk: its density and where its visible rects start
 	/// in the walk's stack of them (the first is the surface's own).
 	struct Level {
-		scale: f32,
-		clips: usize,
+		scale:      f32,
+		clips:      usize,
+		#[cfg(windows)]
+		lcd_offset: Option<Vec2>,
 	}
 	#[cfg(test)]
 	WALKS.set(WALKS.get() + 1);
-	let mut levels: SmallVec<[Level; 8]> = smallvec![Level { scale: base, clips: 0 }];
+	let mut levels: SmallVec<[Level; 8]> = smallvec![Level {
+		scale: base,
+		clips: 0,
+		#[cfg(windows)]
+		lcd_offset: Some(Vec2::ZERO),
+	}];
 	// The visible rect of every clip open on a surface being walked: the
 	// last is the one around the next command.
 	let mut clips: SmallVec<[Rect; 16]> = smallvec![bounds];
@@ -202,10 +212,12 @@ pub(super) fn walk_refs(
 					}
 					// Nonlocal primitives may sample any of the image's texels.
 					let seen = VisibleFragment {
-						id:      fragment.id,
-						size:    fragment.size,
-						scale:   scale * k,
-						visible: Rect::from_origin_size(Vec2::ZERO, fragment.size),
+						id:                  fragment.id,
+						size:                fragment.size,
+						scale:               scale * k,
+						visible:             Rect::from_origin_size(Vec2::ZERO, fragment.size),
+						#[cfg(windows)]
+						lcd:                 false,
 					};
 					walked.refs.push(seen);
 					f(seen);
@@ -260,7 +272,26 @@ pub(super) fn walk_refs(
 						report(source, g.scale);
 					}
 				}
-				levels.push(Level { scale: g.scale, clips: clips.len() });
+				#[cfg(windows)]
+				let lcd_offset = level.lcd_offset.and_then(|origin| {
+					let (sx, sy, x, y) = axis_aligned(values.1)?;
+					(sx == 1.0
+						&& sy == 1.0
+						&& values.0 == 1.0
+						&& g.scale == level.scale
+						&& layer.raster_offset.is_none()
+						&& layer.mask.is_none()
+						&& layer.blend == BlendMode::Normal
+						&& layer.filters.is_empty()
+						&& !layer.reads_backdrop())
+					.then(|| origin + Vec2::new(x, y))
+				});
+				levels.push(Level {
+					scale: g.scale,
+					clips: clips.len(),
+					#[cfg(windows)]
+					lcd_offset,
+				});
 				clips.push(clip);
 			},
 			Cmd::PopLayer => {
@@ -299,10 +330,17 @@ pub(super) fn walk_refs(
 				let k = (rect.w / w).abs().max((rect.h / h).abs());
 				if k.is_finite() && k > 0.0 && fragment_shows(rect, visible) {
 					let seen = VisibleFragment {
-						id:      fragment.id,
-						size:    fragment.size,
-						scale:   level.scale * k,
-						visible: local_visible(rect, fragment.size, visible),
+						id:                  fragment.id,
+						size:                fragment.size,
+						scale:               level.scale * k,
+						visible:             local_visible(rect, fragment.size, visible),
+						#[cfg(windows)]
+						lcd:                 rect.size() == fragment.size
+							&& level.scale == device
+							&& level.lcd_offset.is_some_and(|offset| {
+								let at = (rect.origin() + offset) * device;
+								(at - at.round()).abs().max_element() < 1e-3
+							}),
 					};
 					walked.refs.push(seen);
 					f(seen);

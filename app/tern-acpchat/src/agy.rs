@@ -17,6 +17,7 @@ use stencil_thread::{Builder, Qos, Wake};
 use crate::model::ToolStatus;
 
 mod steps;
+use steps::Progress;
 pub use steps::Step;
 
 const POLL: Duration = Duration::from_millis(500);
@@ -127,6 +128,7 @@ struct Store {
 struct Watch {
 	session:   String,
 	offset:    u64,
+	progress:  Progress,
 	reported:  Option<ToolStatus>,
 	remaining: u8,
 	misses:    u8,
@@ -177,6 +179,20 @@ impl Store {
 				&& let Ok(more) = tail(root, &watch.session, &mut watch.offset, &mut steps)
 			{
 				watch.misses = 0;
+				for step in &steps {
+					watch.progress.see(step);
+				}
+				// Idle or killed only says that the child stopped; its log, once
+				// read to the end, says whether it finished first. Settling on a
+				// partly read log would end its still running tools.
+				let state = match state {
+					ToolStatus::Done | ToolStatus::Cancelled if more => ToolStatus::Running,
+					ToolStatus::Done | ToolStatus::Cancelled if watch.progress == Progress::Finished => {
+						ToolStatus::Done
+					},
+					ToolStatus::Done | ToolStatus::Cancelled => ToolStatus::Cancelled,
+					state => state,
+				};
 				if more || state == ToolStatus::Running {
 					watch.remaining = DISCOVERY;
 				} else if watch.reported != Some(state) || !steps.is_empty() {
@@ -359,7 +375,7 @@ mod tests {
 	const CHILD: &str = "00000000-0000-0000-0000-000000000002";
 	const OTHER: &str = "00000000-0000-0000-0000-000000000003";
 	const LINE: &str = "{\"step_index\":1,\"created_at\":\"2026-01-02T03:04:05Z\",\"type\":\"\
-	                    PLANNER_RESPONSE\",\"content\":\"report\"}\n";
+	                    PLANNER_RESPONSE\",\"status\":\"DONE\",\"content\":\"report\"}\n";
 
 	fn fixture(root: &Path) -> (Connection, PathBuf, PathBuf) {
 		let db = Connection::open(root.join("conversation_summaries.db")).unwrap();
@@ -472,8 +488,108 @@ mod tests {
 			.unwrap();
 		store.track("call".into());
 		let resumed = poll(&mut store, root);
-		assert_eq!(resumed[0].status, ToolStatus::Cancelled);
+		assert_eq!(resumed[0].status, ToolStatus::Done);
 		assert_eq!(resumed[0].steps.len(), 1);
+	}
+
+	#[test]
+	fn a_child_closed_once_it_reported_is_done_and_one_stopped_short_is_cancelled() {
+		let reply = |index: u64, status: &str, calls: usize| {
+			let call = serde_json::json!({"name": "send_message", "args": {
+				"Recipient": format!("\"{PARENT}\""), "Message": "\"sub-ok\""}});
+			serde_json::json!({"step_index": index, "type": "PLANNER_RESPONSE", "status": status,
+				"created_at": "2026-12-21T02:40:06Z", "content": "", "tool_calls": vec![call; calls]})
+		};
+		let result = |index: u64, status: &str| {
+			serde_json::json!({"step_index": index, "type": "GENERIC", "status": status,
+				"content": "Message sent."})
+		};
+		let system = serde_json::json!({"step_index": 0, "type": "SYSTEM_MESSAGE",
+			"status": "DONE", "content": "<SYSTEM_MESSAGE>"});
+		// The summary's status and killed flag.
+		let killed = ("CASCADE_RUN_STATUS_IDLE", 1);
+		let idle = ("CASCADE_RUN_STATUS_IDLE", 0);
+		let cases = [
+			// The main agent closes a child once it has the child's report.
+			(vec![system.clone(), reply(1, "DONE", 1), result(2, "DONE")], killed, ToolStatus::Done),
+			(
+				vec![system.clone(), reply(1, "DONE", 1), result(2, "DONE"), reply(3, "DONE", 0)],
+				killed,
+				ToolStatus::Done,
+			),
+			(vec![system.clone(), reply(1, "DONE", 0)], idle, ToolStatus::Done),
+			// A cancelled turn leaves its children idle, before their first
+			// reply, mid-reply or owing results.
+			(vec![system.clone()], idle, ToolStatus::Cancelled),
+			(vec![system.clone(), reply(1, "CANCELED", 0)], idle, ToolStatus::Cancelled),
+			(
+				vec![system.clone(), reply(1, "DONE", 2), result(2, "DONE")],
+				killed,
+				ToolStatus::Cancelled,
+			),
+			(
+				vec![system.clone(), reply(1, "DONE", 1), result(2, "CANCELED")],
+				killed,
+				ToolStatus::Cancelled,
+			),
+			// A refused command stops the child without a reply, even with
+			// another result after it.
+			(
+				vec![system.clone(), reply(1, "DONE", 1), result(2, "ERROR")],
+				idle,
+				ToolStatus::Cancelled,
+			),
+			(
+				vec![system.clone(), reply(1, "DONE", 2), result(2, "ERROR"), result(3, "DONE")],
+				idle,
+				ToolStatus::Cancelled,
+			),
+			// The main agent's follow-up starts another turn, which a stop can
+			// cut short too.
+			(vec![system.clone(), reply(1, "DONE", 0), system.clone()], killed, ToolStatus::Cancelled),
+			(
+				vec![system.clone(), reply(1, "DONE", 0), system.clone(), reply(3, "DONE", 0)],
+				killed,
+				ToolStatus::Done,
+			),
+			// A log longer than one read batch settles once it is all read.
+			(
+				std::iter::once(system)
+					.chain(
+						(0..100).flat_map(|turn| {
+							[reply(2 * turn + 1, "DONE", 1), result(2 * turn + 2, "DONE")]
+						}),
+					)
+					.chain([reply(201, "DONE", 0)])
+					.collect(),
+				killed,
+				ToolStatus::Done,
+			),
+		];
+		let mut wrong = Vec::new();
+		for (case, (records, (status, killed), want)) in cases.into_iter().enumerate() {
+			let tmp = tempfile::tempdir().unwrap();
+			let root = tmp.path();
+			let (db, _, log) = fixture(root);
+			let lines: Vec<_> = records.iter().map(ToString::to_string).collect();
+			fs::write(&log, lines.join("\n") + "\n").unwrap();
+			db.execute("UPDATE conversation_summaries SET status=?1, killed=?2", rusqlite::params![
+				status, killed
+			])
+			.unwrap();
+			let mut store = Store::default();
+			store.track("call".into());
+			// Every batch until the log is read, then the outcome.
+			let mut seen = Vec::new();
+			for _ in 0..8 {
+				seen.extend(poll(&mut store, root).into_iter().map(|u| u.status));
+			}
+			let (settled, reading) = seen.split_last().expect("an update");
+			if *settled != want || reading.iter().any(|&s| s != ToolStatus::Running) {
+				wrong.push(format!("case {case}: want {want:?}, got {seen:?}"));
+			}
+		}
+		assert!(wrong.is_empty(), "{wrong:#?}");
 	}
 
 	#[test]

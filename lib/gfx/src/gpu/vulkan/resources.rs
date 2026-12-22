@@ -807,21 +807,6 @@ pub fn write_texture(
 	})
 }
 
-/// A readback buffer, destroyed with its memory when dropped.
-struct Readback<'a> {
-	core:       &'a Core,
-	buffer:     vk::Buffer,
-	allocation: Allocation,
-}
-
-impl Drop for Readback<'_> {
-	fn drop(&mut self) {
-		// SAFETY: the copy into it ran, or never was submitted.
-		unsafe { self.core.raw.destroy_buffer(self.buffer, None) };
-		self.core.memory.free(&self.core.raw, &self.allocation);
-	}
-}
-
 /// The texels of `rect` of mip 0 of `texture`, once the GPU ran everything
 /// submitted.
 pub fn read_texture(core: &Arc<Core>, texture: &Texture, rect: [u32; 4]) -> Result<Vec<u8>, Error> {
@@ -834,8 +819,11 @@ pub fn read_texture(core: &Arc<Core>, texture: &Texture, rect: [u32; 4]) -> Resu
 		.size(len.max(4))
 		.usage(vk::BufferUsageFlags::TRANSFER_DST)
 		.sharing_mode(vk::SharingMode::EXCLUSIVE);
-	let (buffer, allocation) = buffer_memory(core, &info, Purpose::Readback, "stencil readback")?;
-	let readback = Readback { core, buffer, allocation };
+	let (raw, allocation) = buffer_memory(core, &info, Purpose::Readback, "stencil readback")?;
+	// The readback buffer is held by the submission with `Keep::Buffer` until
+	// that submission retires, including when the queue reports device loss.
+	let readback = Buffer(Arc::new(BufferInner { core: Arc::clone(core), raw, allocation }));
+	let buffer = readback.0.raw;
 	let recorder = core.recorder()?;
 	let cb = recorder.cb;
 	let to_src = sync::image(
@@ -904,19 +892,24 @@ pub fn read_texture(core: &Arc<Core>, texture: &Texture, rect: [u32; 4]) -> Resu
 		core.recycle(recorder);
 		return Err(error);
 	}
-	let serial =
-		core.submit(vec![recorder], vec![Keep::Texture(texture.clone())], Vec::new(), None)?;
-	core.wait_for(serial);
+	let serial = core.submit(
+		vec![recorder],
+		vec![Keep::Texture(texture.clone()), Keep::Buffer(readback.clone())],
+		Vec::new(),
+		None,
+	)?;
+	core.wait_for(serial)?;
 	if core.lost() {
 		return Err(Core::gone("read_texture"));
 	}
-	let Some(mapped) = readback.allocation.mapped else {
+	let Some(mapped) = readback.0.allocation.mapped else {
 		return Err(Error::Gpu(
 			stencil_i18n::tr!("error.readback_memory_is_not_mapped").into_owned(),
 		));
 	};
 	// SAFETY: the copy ran and its writes are visible to the host (the
-	// memory is coherent); `len` bytes are mapped.
+	// memory is coherent); `readback` keeps the mapped allocation alive and
+	// `len` bytes are mapped.
 	Ok(unsafe { std::slice::from_raw_parts(mapped.ptr(), len as usize) }.to_vec())
 }
 

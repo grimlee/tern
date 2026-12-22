@@ -17,7 +17,8 @@ fn filter_main(q: vec2i, pos: vec4f) -> vec4f {
 
 	let light = vec2f(0.22, 0.62);
 	var shade = 1.0;
-	for (var i = 0; i < i32(fp.v[0].w); i++) {
+	var i = 0;
+	while (i < i32(fp.v[0].w)) {
 		let caster = fp.v[6 + 2 * i];
 		let shape = fp.v[7 + 2 * i]; // radius, height over this face, opacity
 		let lift = shape.y;
@@ -25,6 +26,7 @@ fn filter_main(q: vec2i, pos: vec4f) -> vec4f {
 		let thrown = 1.0 - smoothstep(-soft, soft, rounded(p - light * lift, caster, shape.x));
 		let contact = 1.0 - smoothstep(0.0, 10.0 + lift * 0.12, rounded(p - light * lift * 0.25, caster, shape.x));
 		shade *= 1.0 - (0.62 * thrown + 0.22 * contact) * min(lift / 12.0, 1.0) * shape.z;
+		i += 1;
 	}
 	let color = decoded(c.rgb / c.a);
 	if fp.v[2].w == 0.0 { return vec4f(encoded(color * shade) * c.a, c.a); }

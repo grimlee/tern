@@ -19,6 +19,12 @@ struct GridView {
 }
 
 impl View {
+	/// Whether a modal search takes the program's keys in place of its
+	/// editor. A touch host keeps an existing keyboard up for this handoff.
+	pub fn picker_search(&self, ui: &stencil_ui::Document) -> bool {
+		open_picker(ui, &self.st.borrow()).is_some_and(|(_, m)| kinds::picker::searching(ui, m))
+	}
+
 	/// Whether the focused editor takes `op` now, keeping it for its program
 	/// (typeahead, [`kinds::editor::keeps`]) or through native editing
 	/// ([`crate::kinds::editing`]): hosts keep the keys it applies to from

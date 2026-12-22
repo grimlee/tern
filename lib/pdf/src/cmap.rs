@@ -292,6 +292,60 @@ impl CMap {
 		cmap
 	}
 
+	/// Creates a fixed 4-byte horizontal identity `CMap` for predefined
+	/// UTF-32BE `CMap`s (`Uni*-UTF32-H`).
+	pub(crate) fn utf32_h() -> Self {
+		Self {
+			codespaces:    vec![CodespaceRange {
+				len:  4,
+				low:  [0x00, 0x00, 0x00, 0x00],
+				high: [0xff, 0xff, 0xff, 0xff],
+			}],
+			bf_map:        HashMap::default(),
+			cid_chars:     HashMap::default(),
+			cid_ranges:    Vec::new(),
+			vertical:      false,
+			identity:      true,
+			default_bytes: 4,
+		}
+	}
+
+	/// Creates a predefined horizontal codespace-only `CMap` for variable-length
+	/// CJK encodings (GBK/GB18030, Big5, Shift-JIS, EUC-JP, EUC-KR/UHC).
+	/// Entries outside `1..=4` bytes are ignored.
+	pub(crate) fn predefined_codespace_h(ranges: &[(usize, [u8; 4], [u8; 4])]) -> Self {
+		let mut codespaces: Vec<CodespaceRange> = ranges
+			.iter()
+			.filter(|&&(len, ..)| (1..=4).contains(&len))
+			.map(|&(len, low, high)| CodespaceRange { len, low, high })
+			.collect();
+		codespaces.sort_by_key(|r| r.len);
+		let default_bytes = codespaces.first().map_or(1, |r| r.len);
+		Self {
+			codespaces,
+			bf_map: HashMap::default(),
+			cid_chars: HashMap::default(),
+			cid_ranges: Vec::new(),
+			vertical: false,
+			identity: true,
+			default_bytes,
+		}
+	}
+
+	/// Attaches explicit `(low, high, cid_start)` CID ranges to this `CMap`
+	/// (disabling the identity short-circuit so `lookup_cid` returns the mapped
+	/// CID for covered codes and `None` otherwise).
+	pub(crate) fn with_cid_ranges(mut self, ranges: &[(u32, u32, u32)]) -> Self {
+		if !ranges.is_empty() {
+			self.identity = false;
+			self.cid_ranges = ranges
+				.iter()
+				.map(|&(low, high, cid_start)| CidRange { low, high, cid_start })
+				.collect();
+		}
+		self
+	}
+
 	/// Returns `true` if this `CMap` uses vertical writing mode (`/WMode 1`).
 	pub const fn is_vertical(&self) -> bool {
 		self.vertical
@@ -300,6 +354,17 @@ impl CMap {
 	/// Decodes raw string bytes into `(character_code, byte_len)` pairs using
 	/// the `CMap`'s codespace ranges (supporting 1-, 2-, 3-, and 4-byte codes).
 	pub fn decode_codes(&self, bytes: &[u8]) -> Vec<(u32, usize)> {
+		self
+			.decode_codes_checked(bytes)
+			.into_iter()
+			.map(|entry| (entry.code, entry.len))
+			.collect()
+	}
+
+	/// Decodes raw string bytes into [`DecodedCode`] entries, distinguishing
+	/// codespace matches from ISO 32000-1 §9.7.6.3 error-recovery sequences so
+	/// callers do not pass truncated or out-of-codespace bytes to glyph lookup.
+	pub(crate) fn decode_codes_checked(&self, bytes: &[u8]) -> Vec<DecodedCode> {
 		let mut out = Vec::new();
 		let mut pos = 0;
 
@@ -312,7 +377,7 @@ impl CMap {
 			while pos < bytes.len() {
 				let take = step.min(bytes.len() - pos);
 				let code = bytes_to_u32(&bytes[pos..pos + take]);
-				out.push((code, take));
+				out.push(DecodedCode { code, len: take, valid: take == step });
 				pos += take;
 			}
 			return out;
@@ -329,15 +394,35 @@ impl CMap {
 			}
 			if let Some(len) = matched {
 				let code = bytes_to_u32(&rem[..len]);
-				out.push((code, len));
+				out.push(DecodedCode { code, len, valid: true });
 				pos += len;
 			} else {
-				// Fallback per ISO 32000-1 §9.7.6.2: advance by the shortest
-				// codespace length that fits, or 1 byte if at end-of-stream.
-				let fallback_len = self.codespaces.first().map_or(1, |r| r.len).min(rem.len());
-				let code = bytes_to_u32(&rem[..fallback_len]);
-				out.push((code, fallback_len));
-				pos += fallback_len;
+				// Fallback per ISO 32000-1 §9.7.6.3: find the codespace range(s)
+				// with the longest partial byte-prefix match and consume the
+				// shortest such range's length (or the shortest codespace length
+				// when no prefix byte matches).
+				let mut best_prefix = 0usize;
+				let mut fallback_len = self.codespaces.first().map_or(1, |r| r.len);
+				for range in &self.codespaces {
+					let mut prefix = 0;
+					let max_check = range.len.min(rem.len());
+					while prefix < max_check
+						&& rem[prefix] >= range.low[prefix]
+						&& rem[prefix] <= range.high[prefix]
+					{
+						prefix += 1;
+					}
+					if prefix > best_prefix
+						|| (prefix == best_prefix && prefix > 0 && range.len < fallback_len)
+					{
+						best_prefix = prefix;
+						fallback_len = range.len;
+					}
+				}
+				let take = fallback_len.min(rem.len()).max(1);
+				let code = bytes_to_u32(&rem[..take]);
+				out.push(DecodedCode { code, len: take, valid: false });
+				pos += take;
 			}
 		}
 
@@ -368,6 +453,17 @@ impl CMap {
 	}
 }
 
+/// One character code extracted by [`CMap::decode_codes_checked`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct DecodedCode {
+	/// Raw big-endian bytes packed into a `u32`.
+	pub code:  u32,
+	/// Number of input bytes consumed (`1..=4`).
+	pub len:   usize,
+	/// `true` when the bytes matched a codespace range; `false` when consumed
+	/// by ISO 32000-1 §9.7.6.3 error recovery.
+	pub valid: bool,
+}
 /// Converts a 1..=4-byte big-endian slice into a `u32`.
 fn bytes_to_u32(bytes: &[u8]) -> u32 {
 	let mut v = 0u32;

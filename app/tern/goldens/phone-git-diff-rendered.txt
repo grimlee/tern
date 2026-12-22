@@ -1,0 +1,19 @@
+# A Markdown file's change rendered on an iPhone: the diff's View sheet with its Rendered Markdown
+# switch, then, switched on, the page drawn as the guide reads after the commit, its new Lanes
+# section tinted as added.
+size 390 844 3
+phone
+home-indicator 34
+ready
+git open fixture
+git select HEAD
+git diff "docs/guide.md"
+wait 700
+click ".kp-vbtn"
+wait 600
+shot phone-git-diff-rendered-view-sheet
+click ".ps-row[data-key=rendered]"
+git wait
+key Escape
+wait 400
+shot phone-git-diff-rendered

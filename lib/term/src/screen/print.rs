@@ -4,8 +4,8 @@
 //! The text path groups characters into
 //! grapheme clusters ([`Segmenter`]), a cluster's continuation characters join
 //! the cell its base character was written into, and a variation selector
-//! widens or narrows that cell. Runs of printable ASCII are written in one
-//! go, with no allocation.
+//! (or Thai and Lao AM) widens or narrows that cell. Runs of printable ASCII
+//! are written in one go, with no allocation.
 
 use xutf::is_emoji_presentation_base;
 
@@ -13,7 +13,10 @@ use super::{Charset, Screen};
 use crate::{
 	cell::{Cell, Line, Multicell, Width},
 	parser::Osc,
-	width::{MAX_CLUSTER_CHARS, Segmenter, char_width, cluster_width, simple_width, width_neutral},
+	width::{
+		MAX_CLUSTER_CHARS, Segmenter, char_width, cluster_width, simple_width, widens_narrow_cell,
+		width_neutral,
+	},
 };
 
 /// Variation selector 15: asks for the narrow (text) presentation.
@@ -642,7 +645,7 @@ impl Screen {
 	}
 
 	/// Appends `c` to the cluster of the cell before the cursor, widening or
-	/// narrowing it for a variation selector.
+	/// narrowing it for a variation selector, widening it for Thai or Lao AM.
 	fn attach_to_prev(&mut self, c: char, state: &mut TextLoop) {
 		let Some((row, col)) = state.prev else {
 			return;
@@ -669,14 +672,21 @@ impl Screen {
 		let (width, block) = (cell.width(), cell.multicell());
 		// VS15 narrows a two-column character: a plain wide one (also a
 		// VS16-widened emoji) or an OSC 66 block whose `w` key was 2. VS16 only
-		// widens a one-column cell that is not a block, as in kitty. The
-		// character before the selector decides whether it is an emoji.
+		// widens a one-column cell that is not a block, as in kitty, and so
+		// does Thai or Lao AM. The character before the selector decides
+		// whether it is an emoji.
 		let emoji =
 			|| is_emoji_presentation_base(extra.chars().next_back().unwrap_or_else(|| cell.ch()));
 		let narrows = c == VS15
 			&& (width == Width::Wide || block.is_some_and(|block| block.width() == 2))
 			&& emoji();
-		let widens = c == VS16 && width == Width::Narrow && block.is_none() && emoji();
+		let widens = width == Width::Narrow
+			&& block.is_none()
+			&& if c == VS16 {
+				emoji()
+			} else {
+				widens_narrow_cell(c)
+			};
 		self.grid[row].push_extra(origin, c.encode_utf8(&mut [0; char::MAX_LEN_UTF8]));
 		if widens {
 			self.widen(row, origin, state);
@@ -1889,6 +1899,36 @@ mod tests {
 		draw_expect(&mut s, "\u{1f610}", 2);
 		draw_expect(&mut s, "\u{fe0e}", 1);
 		draw_expect(&mut s, "\u{fe0f}", 1);
+	}
+
+	#[test]
+	fn thai_and_lao_am_widen_the_cell() {
+		// SARA AM joins its consonant's cluster and takes a column of its own,
+		// as the program printing it counts, so what follows stays in step.
+		let mut s = screen(20, 5);
+		let text = "คำ น้ำ ทำ|";
+		draw_expect(&mut s, text, 9);
+		assert_eq!(line(&s, 0), text);
+		assert_eq!(s.grid[0].cell(0).width(), Width::Wide);
+		assert_eq!(s.grid[0].cell(1).width(), Width::Spacer);
+		// Lao AM, and an AM arriving after its base was drawn.
+		let mut s = screen(20, 5);
+		draw_expect(&mut s, "ຄຳ", 2);
+		draw_expect(&mut s, "ຄ", 3);
+		draw_expect(&mut s, "ຳ", 4);
+		// Only a one-column cell widens, and only once.
+		let mut s = screen(20, 5);
+		draw_expect(&mut s, "\u{4e00}ำ", 2);
+		draw_expect(&mut s, "คำำ", 4);
+		// With no cell before it, AM takes a cell of its own.
+		let mut s = screen(20, 5);
+		draw_expect(&mut s, "ำ", 1);
+		// A cell widened in the last column moves to the next row.
+		let mut s = screen(3, 5);
+		s.feed("abคำ".as_bytes());
+		assert_eq!(line(&s, 0), "ab");
+		assert_eq!(line(&s, 1), "คำ");
+		assert_eq!((cy(&s), cx(&s)), (1, 2));
 	}
 
 	#[test]

@@ -10,145 +10,144 @@
 
 @scope (#banners.tn-bn-stack) {
 	:scope {
-	position: fixed;
-	z-index: 94;
-	top: calc(var(--tn-bar, 38px) / var(--tn-zoom, 1) + 10px);
-	right: 12px;
-	width: 344px;
-	max-width: calc(100vw / var(--tn-zoom, 1) - 24px);
-	display: flex;
-	flex-direction: column;
-	zoom: var(--tn-zoom, 1);
-	pointer-events: none;
-}
+		position: fixed;
+		z-index: 94;
+		top: calc(var(--tn-bar, 38px) / var(--tn-zoom, 1) + 10px);
+		right: 12px;
+		width: 344px;
+		max-width: calc(100vw / var(--tn-zoom, 1) - 24px);
+		display: flex;
+		flex-direction: column;
+		zoom: var(--tn-zoom, 1);
+		pointer-events: none;
+	}
 
-/* ---------- slot */
-.tn-bn {
-	display: grid;
-	grid-template-rows: 1fr;
-	padding-bottom: 10px;
-	animation: tnBnOpen 0.34s var(--out);
-	transition:
-		grid-template-rows 0.3s var(--out),
-		padding-bottom 0.3s var(--out);
-	/* the card arriving paints over the ones it pushes down */
-	&:first-child {
-		position: relative;
-		z-index: 1;
+	/* ---------- slot */
+	.tn-bn {
+		display: grid;
+		grid-template-rows: 1fr;
+		padding-bottom: 10px;
+		animation: tnBnOpen 0.34s var(--out);
+		transition:
+			grid-template-rows 0.3s var(--out),
+			padding-bottom 0.3s var(--out);
+		/* the card arriving paints over the ones it pushes down */
+		&:first-child {
+			position: relative;
+			z-index: 1;
+		}
+		&.gone {
+			grid-template-rows: 0fr;
+			padding-bottom: 0;
+		}
 	}
-	&.gone {
-		grid-template-rows: 0fr;
-		padding-bottom: 0;
+	@keyframes tnBnOpen {
+		from {
+			grid-template-rows: 0fr;
+			padding-bottom: 0;
+		}
 	}
-}
-@keyframes tnBnOpen {
-	from {
-		grid-template-rows: 0fr;
-		padding-bottom: 0;
-	}
-}
-/* shrinks with the row; its card keeps its height, overflowing. Never wider
+	/* shrinks with the row; its card keeps its height, overflowing. Never wider
    than the stack: long titles ellipsize instead of pushing the card out of
    the window. */
-.tn-bn-in {
-	min-width: 0;
-	min-height: 0;
-}
+	.tn-bn-in {
+		min-width: 0;
+		min-height: 0;
+	}
 
-/* ---------- card: a macOS notification, in its proportions (344 wide,
+	/* ---------- card: a macOS notification, in its proportions (344 wide,
    radius 24, a 32px icon slot, 13px type on 17px lines), on the
    notification platters' frosted glass (needs.css); a hairline outlines it
    and a soft shadow lifts it. It forms as it slides in and melts as it
    leaves. The alert's tone is the icon's badge alone. */
-.tn-bn-card {
-	position: relative;
-	isolation: isolate;
-	display: flex;
-	align-items: center;
-	gap: 13px;
-	box-sizing: border-box;
-	padding: 13px 16px 13px 14px;
-	border-radius: 24px;
-	background-color: var(--pop-fill);
-	/* the press tint's slot: ink over the glass, clear at rest */
-	background-image: linear-gradient(transparent, transparent);
-	backdrop-filter: glass(frosted, var(--glass-tint));
-	box-shadow: var(--pop-shadow);
-	-stencil-backdrop-sense: auto;
-	&:-stencil-backdrop-busy {
-		box-shadow: var(--pop-shadow-busy);
-	}
-	pointer-events: auto;
-	user-select: none;
-	animation: tnBnIn 0.52s var(--out);
-	transition: background-image 0.3s var(--out);
-	/* a press lands at once (the card is wider than anything that dips:
+	.tn-bn-card {
+		position: relative;
+		isolation: isolate;
+		display: flex;
+		align-items: center;
+		gap: 13px;
+		box-sizing: border-box;
+		padding: 13px 16px 13px 14px;
+		border-radius: 24px;
+		background-color: var(--pop-fill);
+		/* the press tint's slot: ink over the glass, clear at rest */
+		background-image: linear-gradient(transparent, transparent);
+		backdrop-filter: glass(frosted, var(--glass-tint));
+		box-shadow: var(--pop-shadow);
+		-stencil-backdrop-sense: auto;
+		&:-stencil-backdrop-busy {
+			box-shadow: var(--pop-shadow-busy);
+		}
+		pointer-events: auto;
+		user-select: none;
+		animation: tnBnIn 0.52s var(--out);
+		transition: background-image 0.3s var(--out);
+		/* a press lands at once (the card is wider than anything that dips:
 	   it tints) and lets go slowly */
-	&:active {
-		background-image: linear-gradient(var(--l2), var(--l2));
-		transition: background-image 0s;
-	}
-	@media (prefers-contrast: more) {
-		background-color: var(--bg-6);
-		backdrop-filter: none;
-		box-shadow:
-			0 0 0 1px var(--t2),
-			var(--pop-shadow);
-	}
-	/* on the desktop a banner is shaped as the needs-you cards under it and
-	   the Notification Center's cards are (needs.css --plat-*), so the
-	   corner holds one kind of card */
-	html:not(.tn-phone) & {
-		border-radius: var(--plat-r);
-		box-shadow: var(--plat-shadow);
-		-stencil-backdrop-sense: none;
+		&:active {
+			background-image: linear-gradient(var(--l2), var(--l2));
+			transition: background-image 0s;
+		}
 		@media (prefers-contrast: more) {
+			background-color: var(--bg-6);
+			backdrop-filter: none;
 			box-shadow:
 				0 0 0 1px var(--t2),
-				var(--plat-shadow);
+				var(--pop-shadow);
+		}
+		/* on the desktop a banner is shaped as the needs-you cards under it and
+	   the Notification Center's cards are (needs.css --plat-*), so the
+	   corner holds one kind of card */
+		html:not(.tn-phone) & {
+			border-radius: var(--plat-r);
+			box-shadow: var(--plat-shadow);
+			-stencil-backdrop-sense: none;
+			@media (prefers-contrast: more) {
+				box-shadow:
+					0 0 0 1px var(--t2),
+					var(--plat-shadow);
+			}
+		}
+		/* a swipe or drag holds it: it follows the hand without easing */
+		&.held {
+			transition: none;
+		}
+		/* let go short of dismissing: it springs back */
+		&.back {
+			transition:
+				transform 0.32s var(--out),
+				opacity 0.32s var(--out);
+		}
+		/* swiped off: it slides out from where the hand left it */
+		&.go {
+			pointer-events: none;
+			transition:
+				transform 0.24s cubic-bezier(0.3, 0.6, 0.4, 1),
+				opacity 0.24s var(--ease);
+		}
+		/* seen or put away: it fades where it is */
+		&.out {
+			pointer-events: none;
+			animation: tnBnOut 0.2s var(--ease) forwards;
 		}
 	}
-	/* a swipe or drag holds it: it follows the hand without easing */
-	&.held {
-		transition: none;
+	@keyframes tnBnIn {
+		from {
+			opacity: 0;
+			transform: translateX(110%);
+			backdrop-filter: none;
+		}
+		30% {
+			opacity: 1;
+		}
 	}
-	/* let go short of dismissing: it springs back */
-	&.back {
-		transition:
-			transform 0.32s var(--out),
-			opacity 0.32s var(--out);
+	@keyframes tnBnOut {
+		to {
+			opacity: 0;
+			filter: blur(2px);
+			backdrop-filter: none;
+		}
 	}
-	/* swiped off: it slides out from where the hand left it */
-	&.go {
-		pointer-events: none;
-		transition:
-			transform 0.24s cubic-bezier(0.3, 0.6, 0.4, 1),
-			opacity 0.24s var(--ease);
-	}
-	/* seen or put away: it fades where it is */
-	&.out {
-		pointer-events: none;
-		animation: tnBnOut 0.2s var(--ease) forwards;
-	}
-}
-@keyframes tnBnIn {
-	from {
-		opacity: 0;
-		transform: translateX(110%);
-		backdrop-filter: none;
-	}
-	30% {
-		opacity: 1;
-	}
-}
-@keyframes tnBnOut {
-	to {
-		opacity: 0;
-		filter: blur(2px);
-		backdrop-filter: none;
-	}
-}
-
 }
 
 /* the pane's app icon (a one-card Deck: its tile is 74% of --dk, 27px
@@ -156,213 +155,212 @@
    wearing the alert's badge (banners.rs icon); the Notification Center's
    cards wear it too (inbox.css) */
 @scope (.tn-bn-ic) {
-:scope {
-	position: relative;
-	z-index: 2;
-	flex: none;
-	width: 32px;
-	height: 32px;
-	> .tn-bn-deck {
-		display: contents;
+	:scope {
+		position: relative;
+		z-index: 2;
+		flex: none;
+		width: 32px;
+		height: 32px;
+		> .tn-bn-deck {
+			display: contents;
+		}
+		.tn-dk {
+			--dk: 36px;
+			position: absolute;
+			left: -2px;
+			top: -2px;
+		}
 	}
-	.tn-dk {
-		--dk: 36px;
-		position: absolute;
-		left: -2px;
-		top: -2px;
-	}
-}
 }
 @scope (.tn-bn-k) {
-:scope {
-	position: absolute;
-	right: -3px;
-	bottom: -3px;
-	z-index: 2;
-	width: 15px;
-	height: 15px;
-	display: grid;
-	place-items: center;
-	border-radius: 50%;
-	/* the neutral badge cuts its glyph in the panel color: --t3 reads on it
+	:scope {
+		position: absolute;
+		right: -3px;
+		bottom: -3px;
+		z-index: 2;
+		width: 15px;
+		height: 15px;
+		display: grid;
+		place-items: center;
+		border-radius: 50%;
+		/* the neutral badge cuts its glyph in the panel color: --t3 reads on it
 	   in every theme, white does not (a light --t3 in dark themes) */
-	color: var(--tv-bg);
-	background: var(--t3);
-	box-shadow: 0 0.5px 2px rgb(0 0 0 / 35%);
-	.ico {
-		width: 9px;
-		height: 9px;
+		color: var(--tv-bg);
+		background: var(--t3);
+		box-shadow: 0 0.5px 2px rgb(0 0 0 / 35%);
+		.ico {
+			width: 9px;
+			height: 9px;
+		}
+		&.bell,
+		&.waiting,
+		&.done,
+		&.failed {
+			color: #fff;
+		}
+		&.bell,
+		&.waiting {
+			background: var(--accent-fill);
+		}
+		&.done {
+			background: var(--ok-fill);
+		}
+		&.failed {
+			background: var(--bad-fill);
+		}
 	}
-	&.bell,
-	&.waiting,
-	&.done,
-	&.failed {
-		color: #fff;
-	}
-	&.bell,
-	&.waiting {
-		background: var(--accent-fill);
-	}
-	&.done {
-		background: var(--ok-fill);
-	}
-	&.failed {
-		background: var(--bad-fill);
-	}
-}
-
 }
 
 @scope (#banners.tn-bn-stack) {
-.tn-bn-tx {
-	position: relative;
-	z-index: 2;
-	flex: 1;
-	min-width: 0;
-}
-.tn-bn-hd {
-	display: flex;
-	align-items: baseline;
-	gap: 6px;
-	min-width: 0;
-	line-height: 17px;
-}
-/* the pane's label takes the row; the session beside it keeps up to 40% */
-.tn-bn-t {
-	flex: 0 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 13px;
-	font-weight: 550;
-	letter-spacing: -0.01em;
-	color: var(--t1);
-}
-.tn-bn-s {
-	flex: none;
-	max-width: 40%;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 12px;
-	color: var(--t2);
-	&:empty {
-		display: none;
+	.tn-bn-tx {
+		position: relative;
+		z-index: 2;
+		flex: 1;
+		min-width: 0;
 	}
-}
-.tn-bn-b {
-	display: -webkit-box;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	overflow: hidden;
-	overflow-wrap: anywhere;
-	font-size: 13px;
-	line-height: 17px;
-	letter-spacing: -0.003em;
-	color: var(--t1);
-	/* a machine line in parts (inbox.rs detail) keeps to one line:
+	.tn-bn-hd {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+		min-width: 0;
+		line-height: 17px;
+	}
+	/* the pane's label takes the row; the session beside it keeps up to 40% */
+	.tn-bn-t {
+		flex: 0 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 13px;
+		font-weight: 550;
+		letter-spacing: -0.01em;
+		color: var(--t1);
+	}
+	.tn-bn-s {
+		flex: none;
+		max-width: 40%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 12px;
+		color: var(--t2);
+		&:empty {
+			display: none;
+		}
+	}
+	.tn-bn-b {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+		font-size: 13px;
+		line-height: 17px;
+		letter-spacing: -0.003em;
+		color: var(--t1);
+		/* a machine line in parts (inbox.rs detail) keeps to one line:
 	   its longest part (the command, a path) gives way, the facts beside
 	   it (`exit 1`, `1m 24s`) stay whole */
-	&:has(> span) {
-		display: flex;
-		white-space: pre;
-		> span {
-			flex: none;
-		}
-		> .give {
-			flex: 0 1 auto;
-			min-width: 0;
-			overflow: hidden;
-			text-overflow: ellipsis;
+		&:has(> span) {
+			display: flex;
+			white-space: pre;
+			> span {
+				flex: none;
+			}
+			> .give {
+				flex: 0 1 auto;
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
 		}
 	}
-}
 
-/* ×: a glass bead on the card's corner while the pointer is over it; it
+	/* ×: a glass bead on the card's corner while the pointer is over it; it
    forms as the hand arrives */
-.tn-bn-x {
-	position: absolute;
-	left: -6px;
-	top: -6px;
-	z-index: 3;
-	width: 20px;
-	height: 20px;
-	display: grid;
-	place-items: center;
-	border-radius: 50%;
-	color: var(--t2);
-	background: var(--pop-fill);
-	backdrop-filter: none;
-	box-shadow: var(--pop-shadow);
-	opacity: 0;
-	transform: scale(0.8);
-	transition:
-		opacity 0.15s var(--ease),
-		transform 0.15s var(--ease),
-		backdrop-filter 0.15s var(--ease),
-		color 0.15s var(--ease);
-	@media (prefers-contrast: more) {
-		background: var(--bg-6);
-	}
-	.ico {
-		width: 10px;
-		height: 10px;
-	}
-	/* the bead materializes as the hand arrives and eases away after it */
-	.tn-bn-card:hover & {
-		opacity: 1;
-		transform: none;
-		backdrop-filter: var(--pop-filter);
+	.tn-bn-x {
+		position: absolute;
+		left: -6px;
+		top: -6px;
+		z-index: 3;
+		width: 20px;
+		height: 20px;
+		display: grid;
+		place-items: center;
+		border-radius: 50%;
+		color: var(--t2);
+		background: var(--pop-fill);
+		backdrop-filter: none;
+		box-shadow: var(--pop-shadow);
+		opacity: 0;
+		transform: scale(0.8);
 		transition:
-			opacity 0.18s var(--out),
-			transform 0.18s var(--out),
-			backdrop-filter 0.18s var(--out),
+			opacity 0.15s var(--ease),
+			transform 0.15s var(--ease),
+			backdrop-filter 0.15s var(--ease),
 			color 0.15s var(--ease);
+		@media (prefers-contrast: more) {
+			background: var(--bg-6);
+		}
+		.ico {
+			width: 10px;
+			height: 10px;
+		}
+		/* the bead materializes as the hand arrives and eases away after it */
+		.tn-bn-card:hover & {
+			opacity: 1;
+			transform: none;
+			backdrop-filter: var(--pop-filter);
+			transition:
+				opacity 0.18s var(--out),
+				transform 0.18s var(--out),
+				backdrop-filter 0.18s var(--out),
+				color 0.15s var(--ease);
+		}
+		.tn-bn-card &:hover {
+			color: var(--t1);
+			transition:
+				opacity 0.18s var(--out),
+				transform 0.3s var(--out),
+				backdrop-filter 0.18s var(--out),
+				color 0s;
+		}
+		.tn-bn-card &:active {
+			transform: scale(0.97);
+			transition:
+				transform 0s,
+				backdrop-filter 0s,
+				color 0s;
+		}
 	}
-	.tn-bn-card &:hover {
-		color: var(--t1);
-		transition:
-			opacity 0.18s var(--out),
-			transform 0.3s var(--out),
-			backdrop-filter 0.18s var(--out),
-			color 0s;
-	}
-	.tn-bn-card &:active {
-		transform: scale(0.97);
-		transition:
-			transform 0s,
-			backdrop-filter 0s,
-			color 0s;
-	}
-}
 
-/* ---------- the session daemon's card (view/daemon.rs, renew): it stays at
+	/* ---------- the session daemon's card (view/daemon.rs, renew): it stays at
    the foot of the stack until Restart or Later. Not a notification: no
    press tint, a warning glyph in the icon slot, its text whole and its
    buttons under it. */
-.tn-renew .tn-bn-card {
-	align-items: flex-start;
-	&:active {
-		background-image: linear-gradient(transparent, transparent);
+	.tn-renew .tn-bn-card {
+		align-items: flex-start;
+		&:active {
+			background-image: linear-gradient(transparent, transparent);
+		}
 	}
-}
-.tn-renew-ic {
-	display: grid;
-	place-items: center;
-	color: var(--warn-ink);
-	.ico {
-		width: 20px;
-		height: 20px;
+	.tn-renew-ic {
+		display: grid;
+		place-items: center;
+		color: var(--warn-ink);
+		.ico {
+			width: 20px;
+			height: 20px;
+		}
 	}
-}
-.tn-renew-b {
-	margin-top: 2px;
-	font-size: 13px;
-	line-height: 17px;
-	letter-spacing: -0.003em;
-	color: var(--t2);
-}
+	.tn-renew-b {
+		margin-top: 2px;
+		font-size: 13px;
+		line-height: 17px;
+		letter-spacing: -0.003em;
+		color: var(--t2);
+	}
 	.tn-renew-do {
 		display: flex;
 		justify-content: flex-end;

@@ -128,6 +128,9 @@ pub fn options() -> WindowOptions {
 		// Tern's own window controls unless the settings pick the system's
 		// title bar ([`super::csd`]).
 		chrome: Chrome::Client,
+		// Set Wayland's opening size and state before its first commit.
+		#[cfg(target_os = "linux")]
+		visible: false,
 		// Avoid the macOS input-source popup implicated in keyboard freezes.
 		#[cfg(target_os = "macos")]
 		text_accessories: false,
@@ -161,22 +164,36 @@ fn draggable(frame: Rect, displays: &[Display]) -> bool {
 	})
 }
 
+/// Whether the window server has already been asked to show the window.
+#[cfg(native)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reopen {
+	BeforeShow,
+	Shown,
+}
+
 /// Sizes and places window `app` as the saved structure kept it, once
 /// ([`Session::take_open_place`](crate::session::Session::take_open_place)):
 /// a restart or relaunch reopens it on the display it was on, where that
 /// display still shows it ([`draggable`]), maximized again when it was;
 /// else it stays where the system opened it.
 #[cfg(native)]
-fn reopen(app: &mut Tern, host: &mut Host) {
+fn reopen(app: &mut Tern, host: &mut Host, when: Reopen) {
 	let place = app.session.take_open_place();
-	if let Some(size) = place.size {
+	#[cfg(target_os = "linux")]
+	let positioned = host.can_position_window();
+	#[cfg(not(target_os = "linux"))]
+	let positioned = true;
+	// Wayland cannot reposition a floating toplevel. If the welcome came
+	// after opening, keep the size the compositor placed rather than
+	// growing it past the screen at that origin.
+	if (positioned || when == Reopen::BeforeShow)
+		&& let Some(size) = place.size
+	{
 		host.set_content_size(size.as_size());
 	}
-	// A Wayland toplevel has no global position. Older builds saved its
-	// local origin, which can even fail the work-area check on a monitor
-	// with a top panel. Maximizing doesn't require a position.
 	#[cfg(target_os = "linux")]
-	if !host.can_position_window() {
+	if !positioned {
 		if place.zoomed {
 			host.maximize();
 		}
@@ -1505,8 +1522,13 @@ impl Doc for Tern {
 			super::quick::sync(self, host);
 		} else {
 			super::csd::request(self, host);
-			// Before it shows, after the window controls that set its frame.
-			reopen(self, host);
+			#[cfg(target_os = "linux")]
+			if !host.can_position_window() && self.session.poll_attach() {
+				self.render();
+			}
+			reopen(self, host, Reopen::BeforeShow);
+			#[cfg(target_os = "linux")]
+			host.window().show(false);
 		}
 		if let Some(lines) = self.session.enable_control_routes() {
 			stencil_harness::control::add_source(crate::daemon::ctl::PANE.name, lines);
@@ -1814,6 +1836,7 @@ impl Doc for Tern {
 		super::sidebar::sync_width(self);
 		super::inbox::sync_sight(self);
 		super::canvas::tick(self);
+		super::annotate::follow(self);
 		// An occlusion change is an app-frame cause even if no DOM changed.
 		super::procs::tick(self);
 		#[cfg(native)]
@@ -2160,14 +2183,12 @@ impl Tern {
 				self.lights = Some(lights);
 				host.set_titlebar_height(lights);
 			}
-			// The window opens at the size and place the saved structure kept
-			// (one that came after it showed), and the structure keeps its size
-			// for the next launch (a browser tab's page size is no window's);
-			// its place as it quits ([`keep_place`]). The quick terminal places
-			// itself ([`super::quick::sync`]).
+			// Apply a late welcome where the server can place the window.
+			// Keep its size for the next launch and its full place as it
+			// quits ([`keep_place`]). The quick terminal places itself.
 			#[cfg(native)]
 			if !self.is_quick() {
-				reopen(self, host);
+				reopen(self, host, Reopen::Shown);
 				let size = host.size();
 				if self.session.set_window_place(DSize::from(size), None, None) {
 					self.session.publish();

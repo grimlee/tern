@@ -72,6 +72,8 @@ impl Adapter {
 		let info = AdapterInfo {
 			name: raw.name().to_string(),
 			vendor: 0,
+			device_id: None,
+			pci_address: None,
 			kind: if raw.hasUnifiedMemory() {
 				AdapterKind::Integrated
 			} else {

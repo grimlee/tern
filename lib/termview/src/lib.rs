@@ -337,6 +337,25 @@ impl Resize {
 			term.resize_interactive(self.cols, self.rows, self.cell, self.tell);
 		}
 	}
+
+	/// Whether this rewraps the cold scrollback an interactive resize parked
+	/// ([`Terminal::settle_reflow`]); its size is the one the terminal has.
+	#[must_use]
+	pub const fn settles(&self) -> bool {
+		self.settle
+	}
+
+	/// This resize without that rewrap, for a host that puts it off while
+	/// its layout moves: it still tells the program its size when it would
+	/// have, and is `None` when the rewrap was all it did.
+	#[must_use]
+	pub const fn without_settle(self) -> Option<Self> {
+		if self.settle && !self.tell {
+			None
+		} else {
+			Some(Self { settle: false, ..self })
+		}
+	}
 }
 
 /// Where a mounted grid reads its terminal: `None` while no program runs.
@@ -689,9 +708,14 @@ pub struct GridMenu {
 /// with an `href`), `a[href]` (markdown links) or `.ilink[data-go]` (a
 /// markdown link to a workspace document, `docs/a.md`: a path) or
 /// `code.md-loc[data-go]` (a file location chip: a path and `#L12`). Surfaces
-/// open it on ⌘-click; the context menu offers it ([`GridMenu::link`]).
+/// open it on ⌘-click; the context menu offers it ([`GridMenu::link`]). A
+/// link its program claims (`a[data-claimed]`, acting for the program) is
+/// none: the host neither opens nor offers it.
 pub fn link_at(ui: &Document, node: NodeId) -> Option<String> {
 	let el = ui.closest(node, "[data-href],a[href],.ilink[data-go],code.md-loc[data-go]")?;
+	if ui.attr(el, "data-claimed").is_some() {
+		return None;
+	}
 	ui.attr(el, "data-href")
 		.or_else(|| ui.attr(el, "href"))
 		.or_else(|| ui.attr(el, "data-go"))?
@@ -1160,6 +1184,11 @@ struct Drawn {
 	uploads:  images::Uploads,
 	/// Document time the next animated image frame is due (0: none).
 	anim_due: f64,
+	/// Display offset at the last draw (`frame.rows` slot conversion).
+	offset:   i64,
+	/// Range rows shown in `frame.rows[..ranges.len()]` when
+	/// [`Layout::has_hidden`] is true (strictly ascending); empty otherwise.
+	ranges:   Vec<i64>,
 }
 
 /// The content as last laid out and the viewport's place in it.
@@ -1324,16 +1353,16 @@ struct Mouse {
 	/// release opens it unless the press dragged a selection.
 	link:          Option<CellUrl>,
 	/// The marker row of folded or over-budget output a plain press landed
-	/// on ([`stencil_term::Screen::click_marker`]): its release clicks it
-	/// unless the press dragged a selection.
-	marker:        Option<u16>,
+	/// on ([`stencil_term::Screen::click_marker_at_range`]): its release
+	/// clicks it unless the press dragged a selection.
+	marker:        Option<i64>,
 	/// The pointer rests on a URL a click would open, or on a marker
 	/// (`.tv.url`: the hand).
 	on_url:        bool,
 	/// The cell the pointer's link was last read at
 	/// ([`url_hover`](pointer::url_hover)); `None` reads it again on the next
 	/// move (output drawn since may have moved it).
-	tip_at:        Option<(u16, u16)>,
+	tip_at:        Option<(i64, u16)>,
 	/// The root's `title` while the pointer rests on a URL: the link's
 	/// target, shown as its tooltip.
 	tip:           Option<String>,
@@ -1720,7 +1749,12 @@ impl Grid {
 		doc.on_event(root, EventKind::Wheel, move |doc, ev| wheel(doc, root, ev));
 		doc.on_event(input, EventKind::KeyDown, move |doc, ev| keydown(doc, root, ev));
 		doc.on_event(input, EventKind::Input, move |doc, ev| typing::input(doc, root, ev));
-		doc.on_event(pill, EventKind::PointerDown, |_, ev| ev.stop());
+		// A finger on the pill catches a coasting flick, as one on the cells
+		// does ([`pointerdown`]), which this press never reaches.
+		doc.on_event(pill, EventKind::PointerDown, move |doc, ev| {
+			ev.stop();
+			run_bare(doc, root, |grid, _| grid.fingers.coast = None);
+		});
 		doc.on_event(pill, EventKind::Click, move |doc, ev| {
 			lend(doc, root, |grid, doc, term| {
 				if let Some(term) = term {

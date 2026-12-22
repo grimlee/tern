@@ -9,9 +9,11 @@
 //! before a queued mutation. Consecutive queued [`Job::Refresh`]es run
 //! once, and a newer diff, detail or file request drops the queued older one
 //! of its kind (the UI only wants the latest); a newer diff also cancels the
-//! one streaming. Events under ticket 0 answer a refresh the worker queued
-//! itself (an ovnfs checkout's change count landed different).
+//! one streaming. Ticket 0 carries the worker's own refreshes and linked
+//! worktree change counts.
 
+#[cfg(all(desktop, test))]
+pub(crate) use runner::WATCHED_WORKTREES;
 #[cfg(desktop)]
 pub use runner::Worker;
 
@@ -71,6 +73,11 @@ pub enum Job {
 	/// One file whole at its request's new side, with the versions its
 	/// changes show against (`diff::whole`).
 	File(DiffRequest),
+	/// One file's both sides whole, for a diff drawn from them (a rendered
+	/// Markdown diff): [`Job::File`], but a new side the file is missing
+	/// from reads as empty (`diff::whole_sides`); answered by
+	/// [`Event::WholeSides`].
+	WholeSides(DiffRequest),
 	/// The commits that touched a file.
 	FileHistory {
 		/// Path.
@@ -130,6 +137,14 @@ pub enum Event {
 		/// The operation in progress.
 		operation: Option<Operation>,
 	},
+	/// Updated changed-path count from a linked worktree, independent of
+	/// history.
+	Worktree {
+		/// Root as listed in the snapshot.
+		path:    std::path::PathBuf,
+		/// Zero removes the working-tree row.
+		changes: usize,
+	},
 	/// A commit's detail.
 	Detail(Box<CommitDetail>),
 	/// A range's detail.
@@ -146,6 +161,8 @@ pub enum Event {
 	Peek(Peeked),
 	/// A file's content.
 	File(Box<FileDoc>),
+	/// A file's both sides whole ([`Job::WholeSides`]).
+	WholeSides(Box<FileDoc>),
 	/// A file's history.
 	FileHistory {
 		/// The file.

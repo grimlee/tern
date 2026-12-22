@@ -8,6 +8,9 @@
 
 use std::{ops::Range, path::Path, time::Duration};
 
+/// Wire JSON value returned by [`Lens::view`].
+pub use serde_json::Value as LensValue;
+
 use crate::{Screen, cell::Pen, surface::SurfaceId};
 
 /// A block's `raw` output replayed `cols` wide, as the lines a capture hands

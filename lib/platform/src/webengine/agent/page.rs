@@ -358,6 +358,12 @@ impl Page {
 		self.inner.show(visible);
 	}
 
+	/// Keep a driven page running offstage without playing its audio.
+	#[cfg(target_os = "macos")]
+	pub fn set_muted(&self, muted: bool) {
+		self.inner.tell("muted", json!({ "value": muted }));
+	}
+
 	/// Gives the page keyboard focus (`true`) or takes it away.
 	pub fn set_focused(&self, focused: bool) {
 		if self.inner.focused.replace(focused) != focused {
@@ -558,7 +564,13 @@ impl Inner {
 		let inner = Self::new(host, profile, scale);
 		let (this, back) = (Rc::downgrade(&inner), Rc::downgrade(host));
 		let scale = scale.clamp(SCALES.0, SCALES.1);
-		let open = wire::op("open", None, json!({ "profile": profile, "scale": scale }));
+		// Blocks can open ahead of the welcome. Older hosts ignore the
+		// optional audio field and keep playing silently.
+		#[cfg(target_os = "macos")]
+		let fields = json!({ "profile": profile, "scale": scale, "audio": "system" });
+		#[cfg(windows)]
+		let fields = json!({ "profile": profile, "scale": scale });
+		let open = wire::op("open", None, fields);
 		let opened: Answered = Box::new(move |answer: Answer| {
 			let block = answer.and_then(|opened| {
 				let block = opened.get("block").and_then(Json::as_u64);

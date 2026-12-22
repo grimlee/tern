@@ -11,163 +11,163 @@
 
 @scope (html.tn-phone) {
 	:scope {
-	--sf-block-bar-h: 24px;
-	.sf-block-bar {
-		/* in flow at the top of the block, right-aligned: a phone's prompt
+		--sf-block-bar-h: 24px;
+		.sf-block-bar {
+			/* in flow at the top of the block, right-aligned: a phone's prompt
 		   row is too narrow to share with the command, and touch has no hover
 		   to summon it, so it takes its own row and covers neither the
 		   command nor the output */
-		position: relative;
-		top: 0;
-		right: auto;
-		align-self: flex-end;
-		gap: 4px;
-		height: var(--sf-block-bar-h);
-		margin: 0 0 2px;
-		padding: 0;
-		border-radius: 0;
-		background: none;
-		backdrop-filter: none;
-		box-shadow: none;
-		font: 500 14px/1 var(--sans);
-		color: var(--t2);
-		opacity: 1;
-		transform: none;
-		pointer-events: auto;
-	}
-	.sf-block-lens {
-		display: none;
-	}
-
-	/* Native | Raw: an outlined group of two equal glyph segments with a hairline between, the flat plate
-	   slides */
-	.sf-block-seg {
-		--sf-block-opt-w: 32px;
-		position: relative;
-		gap: 0;
-		height: var(--sf-block-bar-h);
-		padding: 0;
-		border-radius: var(--ctl-r-touch);
-		box-shadow: inset 0 0 0 1px var(--l2);
-		overflow: hidden;
-		&::before {
-			content: '';
-			position: absolute;
-			left: 0;
+			position: relative;
 			top: 0;
-			width: var(--sf-block-opt-w);
-			height: 100%;
-			background: var(--fill-2);
-			transition: transform 0.6s spring(400ms, 0.15);
-		}
-		&::after {
-			content: '';
-			position: absolute;
-			left: var(--sf-block-opt-w);
-			top: 0;
-			width: 1px;
-			height: 100%;
-			background: var(--l2);
-		}
-		&[data-on='raw']::before {
-			transform: translateX(100%);
-		}
-	}
-	.sf-block-opt {
-		position: relative;
-		z-index: 1;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: var(--sf-block-opt-w);
-		height: 44px;
-		margin: -10px 0;
-		padding: 0;
-		color: var(--t3);
-		background-color: transparent;
-		transition: color 0.18s var(--ease);
-		&.on {
-			color: var(--t1);
-			background-color: transparent;
+			right: auto;
+			align-self: flex-end;
+			gap: 4px;
+			height: var(--sf-block-bar-h);
+			margin: 0 0 2px;
+			padding: 0;
+			border-radius: 0;
+			background: none;
+			backdrop-filter: none;
 			box-shadow: none;
+			font: 500 14px/1 var(--sans);
+			color: var(--t2);
+			opacity: 1;
+			transform: none;
+			pointer-events: auto;
 		}
-		.ico {
-			width: 15px;
-			height: 15px;
+		.sf-block-lens {
+			display: none;
 		}
-	}
-	.sf-block-copy {
-		width: 44px;
-		height: 44px;
-		margin: -10px 0;
-		border-radius: var(--ctl-r-touch);
-		color: var(--t2);
-		transition: background-color 0.3s var(--out);
-		&:active {
-			background-color: var(--fill-2);
-			transition: background-color 0s;
-		}
-		.ico {
-			width: 16px;
-			height: 16px;
-		}
-	}
 
-	/* a failed lens command: its status in the header, tabular numbers */
-	.sf-block-fail:not(.sf-hidden) {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		height: 20px;
-		padding: 0 8px;
-		border-radius: var(--ctl-r-sm);
-		font: 500 12px/1 var(--sans);
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
-		color: var(--bad-ink);
-		background-color: var(--bad-tint);
-		transition: background-color 0.3s var(--out);
-		&:active {
-			background-color: var(--bad-tint-strong);
-			transition: background-color 0s;
+		/* Native | Raw: an outlined group of two equal glyph segments with a hairline between, the flat plate
+	   slides */
+		.sf-block-seg {
+			--sf-block-opt-w: 32px;
+			position: relative;
+			gap: 0;
+			height: var(--sf-block-bar-h);
+			padding: 0;
+			border-radius: var(--ctl-r-touch);
+			box-shadow: inset 0 0 0 1px var(--l2);
+			overflow: hidden;
+			&::before {
+				content: '';
+				position: absolute;
+				left: 0;
+				top: 0;
+				width: var(--sf-block-opt-w);
+				height: 100%;
+				background: var(--fill-2);
+				transition: transform 0.6s spring(400ms, 0.15);
+			}
+			&::after {
+				content: '';
+				position: absolute;
+				left: var(--sf-block-opt-w);
+				top: 0;
+				width: 1px;
+				height: 100%;
+				background: var(--l2);
+			}
+			&[data-on='raw']::before {
+				transform: translateX(100%);
+			}
 		}
-		.x {
-			font-size: 11px;
+		.sf-block-opt {
+			position: relative;
+			z-index: 1;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			width: var(--sf-block-opt-w);
+			height: 44px;
+			margin: -10px 0;
+			padding: 0;
+			color: var(--t3);
+			background-color: transparent;
+			transition: color 0.18s var(--ease);
+			&.on {
+				color: var(--t1);
+				background-color: transparent;
+				box-shadow: none;
+			}
+			.ico {
+				width: 15px;
+				height: 15px;
+			}
 		}
-		.more {
+		.sf-block-copy {
+			width: 44px;
+			height: 44px;
+			margin: -10px 0;
+			border-radius: var(--ctl-r-touch);
+			color: var(--t2);
+			transition: background-color 0.3s var(--out);
+			&:active {
+				background-color: var(--fill-2);
+				transition: background-color 0s;
+			}
+			.ico {
+				width: 16px;
+				height: 16px;
+			}
+		}
+
+		/* a failed lens command: its status in the header, tabular numbers */
+		.sf-block-fail:not(.sf-hidden) {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			height: 20px;
+			padding: 0 8px;
+			border-radius: var(--ctl-r-sm);
+			font: 500 12px/1 var(--sans);
+			font-variant-numeric: tabular-nums;
+			white-space: nowrap;
 			color: var(--bad-ink);
+			background-color: var(--bad-tint);
+			transition: background-color 0.3s var(--out);
+			&:active {
+				background-color: var(--bad-tint-strong);
+				transition: background-color 0s;
+			}
+			.x {
+				font-size: 11px;
+			}
+			.more {
+				color: var(--bad-ink);
+			}
 		}
-	}
-	.sf-block.failed > .sf-block-foot {
-		display: none;
-	}
+		.sf-block.failed > .sf-block-foot {
+			display: none;
+		}
 
-	/* the body cross-fades when the user switches it (.a/.b restart it) */
-	.sf-block.sf-picked[data-view='raw'] > .sf-block-body {
-		animation: tbSwapA 0.18s var(--ease);
-	}
-	.sf-block.sf-picked[data-view='native'] > .sf-block-body {
-		animation: tbSwapB 0.18s var(--ease);
-	}
+		/* the body cross-fades when the user switches it (.a/.b restart it) */
+		.sf-block.sf-picked[data-view='raw'] > .sf-block-body {
+			animation: tbSwapA 0.18s var(--ease);
+		}
+		.sf-block.sf-picked[data-view='native'] > .sf-block-body {
+			animation: tbSwapB 0.18s var(--ease);
+		}
 
-	/* a lens's list rows: 32px, a tap opens one (tern-surface list.rs) */
-	.sf-block .sf-list {
-		--sf-row: 32px;
-	}
+		/* a lens's list rows: 32px, a tap opens one (tern-surface list.rs) */
+		.sf-block .sf-list {
+			--sf-row: 32px;
+		}
 
-	/* a git lens's object names take a long press for their menu (Open in
+		/* a git lens's object names take a long press for their menu (Open in
 	   Git, Copy SHA) instead of selecting a word */
-	.sf-block[data-role^='lens.git'] .sf-t-mono.sf-t-warning {
-		user-select: none;
-		-webkit-user-select: none;
-	}
+		.sf-block[data-role^='lens.git'] .sf-t-mono.sf-t-warning {
+			user-select: none;
+			-webkit-user-select: none;
+		}
 
-	/* the Stop pill holds the bottom right while a command runs: the
+		/* the Stop pill holds the bottom right while a command runs: the
 	   prompt stepper moves to the bottom left with the back pill */
-	.tn-pane.ta-running .tv-step {
-		right: auto;
-		left: 12px;
-	}
+		.tn-pane.ta-running .tv-step {
+			right: auto;
+			left: 12px;
+		}
 	}
 }
 @keyframes tbSwapA {

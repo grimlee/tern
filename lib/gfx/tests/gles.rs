@@ -85,6 +85,8 @@ fn specialized_fragment_stages_read_both_overrides() {
 			&[
 				"fs_prim",
 				"fs_text",
+				"fs_text_lcd_darken",
+				"fs_text_lcd_ink",
 				"fs_rect",
 				"fs_fill",
 				"fs_shadow",

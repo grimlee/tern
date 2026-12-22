@@ -39,6 +39,9 @@ Options:
   --chat STYLE  reader, spine or console: the chat style an inline or screen
                 surface reads in (default reader)
   --split-diffs Tern's Edits setting on Split (default Inline)
+  --fold-work   Tern's Fold work setting on (default off)
+  --fold-finished
+                Tern's Fold finished work setting on (with --fold-work)
   --dom         print the regions' DOM (Tern's elements, classes, attributes)
   --replies     print every message Tern answers (errors always go to stderr)
 
@@ -111,21 +114,25 @@ struct App {
 /// Parsed command line.
 struct Options {
 	/// Output directory.
-	out:     PathBuf,
+	out:      PathBuf,
 	/// Themes to render, in order.
-	themes:  Vec<Theme>,
+	themes:   Vec<Theme>,
 	/// Page width override (CSS px).
-	width:   Option<u32>,
+	width:    Option<u32>,
 	/// The chat style of inline and screen surfaces.
-	chat:    Chat,
+	chat:     Chat,
 	/// Tern's Edits setting on Split ([`Env::split_diffs`]).
-	split:   bool,
+	split:    bool,
+	/// Tern's Fold work setting on ([`Env::fold_work`]).
+	fold:     bool,
+	/// Tern's Fold finished work setting on ([`Env::fold_finished`]).
+	finished: bool,
 	/// Print the regions' DOM.
-	dom:     bool,
+	dom:      bool,
 	/// Print every answer, not only errors.
-	replies: bool,
+	replies:  bool,
 	/// Files to render.
-	inputs:  Vec<PathBuf>,
+	inputs:   Vec<PathBuf>,
 }
 
 /// One figure: the protocol traffic that draws it and its page.
@@ -184,14 +191,16 @@ fn main() -> ExitCode {
 /// The command line; `None` for `--help`.
 fn options(mut args: impl Iterator<Item = String>) -> Result<Option<Options>, String> {
 	let mut opts = Options {
-		out:     PathBuf::from("target/surface-render"),
-		themes:  vec![Theme::Light, Theme::Dark],
-		width:   None,
-		chat:    Chat::Reader,
-		split:   false,
-		dom:     false,
-		replies: false,
-		inputs:  Vec::new(),
+		out:      PathBuf::from("target/surface-render"),
+		themes:   vec![Theme::Light, Theme::Dark],
+		width:    None,
+		chat:     Chat::Reader,
+		split:    false,
+		fold:     false,
+		finished: false,
+		dom:      false,
+		replies:  false,
+		inputs:   Vec::new(),
 	};
 	while let Some(arg) = args.next() {
 		let mut value = |flag: &str| args.next().ok_or_else(|| format!("{flag} needs a value"));
@@ -218,6 +227,8 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Option<Options>, St
 					.ok_or_else(|| format!("unknown chat style {style}"))?;
 			},
 			"--split-diffs" => opts.split = true,
+			"--fold-work" => opts.fold = true,
+			"--fold-finished" => opts.finished = true,
 			"--dom" => opts.dom = true,
 			"--replies" => opts.replies = true,
 			flag if flag.starts_with("--") => return Err(format!("unknown option {flag}")),
@@ -272,7 +283,15 @@ fn render(input: &Path, opts: &Options, gfx: &mut Gfx) -> Result<bool, String> {
 	let mut errors = 0;
 	for (i, &theme) in opts.themes.iter().enumerate() {
 		let path = opts.out.join(format!("{stem}.{}.png", theme.name()));
-		let page = Page { theme, width, chat: opts.chat, split: opts.split, dom: opts.dom && i == 0 };
+		let page = Page {
+			theme,
+			width,
+			chat: opts.chat,
+			split: opts.split,
+			fold: opts.fold,
+			finished: opts.finished,
+			dom: opts.dom && i == 0,
+		};
 		let drawn = draw(&screen, &figure, page, &path, gfx)?;
 		println!("{name}: {} ({width}×{})", path.display(), drawn.height);
 		// Both pages report the same; the first one's is enough.
@@ -313,15 +332,20 @@ struct Drawn {
 #[derive(Clone, Copy)]
 struct Page {
 	/// Its theme.
-	theme: Theme,
+	theme:    Theme,
 	/// Its width (CSS px).
-	width: u32,
+	width:    u32,
 	/// The chat style of an inline or screen surface.
-	chat:  Chat,
+	chat:     Chat,
 	/// Diffs side by side when wide ([`Env::split_diffs`]).
-	split: bool,
+	split:    bool,
+	/// Runs of work fold under one head ([`Env::fold_work`]).
+	fold:     bool,
+	/// A finished run reads as its head and held steps
+	/// ([`Env::fold_finished`]).
+	finished: bool,
 	/// Print the regions' DOM.
-	dom:   bool,
+	dom:      bool,
 }
 
 /// Draws the surface of `screen` on a fresh page as `page` says and shoots
@@ -335,7 +359,7 @@ fn draw(
 	path: &Path,
 	gfx: &mut Gfx,
 ) -> Result<Drawn, String> {
-	let Page { theme, width, chat, split, dom } = page;
+	let Page { theme, width, chat, split, fold, finished, dom } = page;
 	let now = 0.0;
 	// A fresh document mints its own glyph and layer keys.
 	gfx.renderer.reset_caches();
@@ -405,7 +429,8 @@ fn draw(
 		theme_markdown: false,
 		split_diffs: split,
 		tab_width: TAB_WIDTH,
-		fold_work: false,
+		fold_work: fold,
+		fold_finished: finished,
 		expand_thoughts: false,
 		thought_lines: 1,
 		wrap_code: false,

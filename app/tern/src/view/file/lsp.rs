@@ -2175,6 +2175,9 @@ enum ListTarget {
 
 struct ListRowData {
 	title:  String,
+	/// Dim parent path shown after a reference's file name: just enough
+	/// directories to tell same-named files apart (empty otherwise).
+	dir:    String,
 	meta:   String,
 	target: ListTarget,
 }
@@ -2228,7 +2231,10 @@ impl RetainedComponent for LspListPopup {
 						<button class="lsp-list-row" class:sel={idx == selected}
 							on:pointerdown={|_, ev| ev.stop()}
 							on:click={ListAction::Pick(idx)}>
-							<span class="lsp-list-title">{row.title.as_str()}</span>
+							<span class="lsp-list-title" class:file={!row.dir.is_empty()}>{row.title.as_str()}</span>
+							if !row.dir.is_empty() {
+								<span class="lsp-list-dir">{row.dir.as_str()}</span>
+							}
 							<span class="lsp-list-meta">{row.meta.as_str()}</span>
 						</button>
 					}
@@ -2264,20 +2270,168 @@ fn show_references(
 	let anchor =
 		caret_rect_of(app, block, doc_id).unwrap_or_else(|| gfx::Rect::new(100.0, 100.0, 8.0, 16.0));
 	let heading = format!("{title} ({})", items.len());
-	let rows = items
-		.into_iter()
-		.map(|location| {
-			let title = uri_to_path(&location.uri)
-				.ok()
-				.and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
-				.unwrap_or_else(|| location.uri.clone());
-			let start = location.range.start;
-			let meta = format!("Ln {}, Col {}", start.line + 1, start.character + 1);
-			ListRowData { title, meta, target: ListTarget::Reference { location, beside } }
-		})
-		.collect();
+	let rows = reference_rows(items, beside);
 	let props = ListProps { block, host, heading, rows, hint: "↑↓ · ⏎ · Esc", selected: 0 };
 	open_list(app, props, anchor, 420.0, 280.0);
+}
+
+/// Keep the server's order, but show enough parent directories to tell
+/// same-named files apart. Several hits in one file share a label.
+fn reference_rows(items: Vec<Location>, beside: bool) -> Vec<ListRowData> {
+	// Keyed by server-supplied URIs: randomized maps, order comes from the
+	// sort below and from `items`.
+	let mut files = std::collections::HashMap::new();
+	for item in &items {
+		files.entry(item.uri.as_str()).or_insert_with(|| {
+			uri_to_path(&item.uri)
+				.ok()
+				.filter(|p| p.file_name().is_some())
+		});
+	}
+	let mut paths: Vec<_> = files.values().filter_map(Option::as_deref).collect();
+	// Paths with a common suffix are adjacent in this order. Only the two
+	// neighbours can require a longer title.
+	paths.sort_unstable_by(|a, b| a.components().rev().cmp(b.components().rev()));
+	paths.dedup();
+	let mut dirs = std::collections::HashMap::new();
+	let mut previous = 0;
+	for (i, &path) in paths.iter().enumerate() {
+		let next = paths.get(i + 1).map_or(0, |other| {
+			path
+				.components()
+				.rev()
+				.zip(other.components().rev())
+				.take_while(|(a, b)| a == b)
+				.count()
+		});
+		let depth = previous.max(next) + 1;
+		let parent = path.parent().unwrap_or_else(|| std::path::Path::new(""));
+		let dir = path
+			.ancestors()
+			.nth(depth)
+			.and_then(|ancestor| parent.strip_prefix(ancestor).ok())
+			.unwrap_or(parent);
+		dirs.insert(path, dir.to_string_lossy());
+		previous = next;
+	}
+	let labels: Vec<_> = items
+		.iter()
+		.map(|item| match files[item.uri.as_str()].as_deref() {
+			Some(path) => (
+				path
+					.file_name()
+					.unwrap_or_default()
+					.to_string_lossy()
+					.into_owned(),
+				dirs[path].to_string(),
+			),
+			None => (item.uri.clone(), String::new()),
+		})
+		.collect();
+	items
+		.into_iter()
+		.zip(labels)
+		.map(|(location, (title, dir))| {
+			let start = location.range.start;
+			let meta = format!("Ln {}, Col {}", start.line + 1, start.character + 1);
+			ListRowData { title, dir, meta, target: ListTarget::Reference { location, beside } }
+		})
+		.collect()
+}
+
+#[test]
+fn references_distinguish_files_not_hits_in_the_same_file() {
+	let items = [
+		"file:///work/red/src/lib.rs",
+		"file:///work/docs/lib.rs",
+		"file:///work/red/src/lib.rs",
+		"file:///work/blue%20app/src/lib.rs",
+		"file:///work/red/src/main.rs",
+		"untitled:buffer",
+	]
+	.map(|uri| Location { uri: uri.into(), range: Default::default() });
+	let rows = reference_rows(items.to_vec(), true);
+	for (row, expected) in rows.iter().zip(&items) {
+		assert!(
+			matches!(&row.target, ListTarget::Reference { location, beside: true } if location == expected)
+		);
+	}
+	let mut ui = Document::new();
+	let root = ui.root();
+	ui.mount_component::<LspListPopup>(root, ListProps {
+		block: 1,
+		host: crate::session::hosts::LOCAL,
+		heading: "References".into(),
+		hint: "",
+		rows,
+		selected: 0,
+	});
+	ui.update(0.0);
+	// Each row's file name and its dim parent path, as rendered.
+	let labels: Vec<_> = ui
+		.query_all(".lsp-list-row")
+		.expect("selector")
+		.into_iter()
+		.map(|row| match ui.node(row).children.as_slice() {
+			&[title, dir, _meta] => (ui.text_content(title), ui.text_content(dir)),
+			&[title, _meta] => (ui.text_content(title), String::new()),
+			other => panic!("{other:?}"),
+		})
+		.collect();
+	assert_eq!(labels, [
+		("lib.rs".into(), "red/src".into()),
+		("lib.rs".into(), "docs".into()),
+		("lib.rs".into(), "red/src".into()),
+		("lib.rs".into(), "blue app/src".into()),
+		("main.rs".into(), String::new()),
+		("untitled:buffer".into(), String::new()),
+	]);
+}
+
+#[test]
+fn same_named_references_stay_apart_in_a_narrow_list() {
+	let long = "w".repeat(160);
+	let items = ["red", "blue"].map(|end| Location {
+		uri:   format!("file:///work/{long}-{end}/src/lib.rs"),
+		range: Default::default(),
+	});
+	let mut ui = Document::new();
+	ui.set_viewport(400.0, 300.0, 1.0);
+	let root = ui.root();
+	ui.mount_component::<LspListPopup>(root, ListProps {
+		block:    1,
+		host:     crate::session::hosts::LOCAL,
+		heading:  "References".into(),
+		hint:     "",
+		rows:     reference_rows(items.to_vec(), false),
+		selected: 0,
+	});
+	ui.update(0.0);
+	// What each row draws, its ellipsis as `…`.
+	let shown: Vec<String> = ui
+		.query_all(".lsp-list-row")
+		.expect("selector")
+		.into_iter()
+		.map(|row| {
+			assert!(ui.rect(row).raw().w <= 400.0);
+			let glyphs = ui.capture_glyphs(row);
+			glyphs
+				.clusters
+				.iter()
+				.map(|c| {
+					if c.text.is_empty() {
+						"…"
+					} else {
+						c.text.as_str()
+					}
+				})
+				.collect()
+		})
+		.collect();
+	assert_eq!(shown.len(), 2);
+	for (row, end) in shown.iter().zip(["-red/src", "-blue/src"]) {
+		assert!(row.starts_with("lib.rs") && row.contains(end), "{row}");
+	}
 }
 
 fn show_code_actions(app: &mut Tern, block: u64, host: HostId, items: Vec<CodeActionOrCommand>) {
@@ -2293,6 +2447,7 @@ fn show_code_actions(app: &mut Tern, block: u64, host: HostId, items: Vec<CodeAc
 		.map(|item| match item {
 			CodeActionOrCommand::CodeAction(a) => ListRowData {
 				title:  a.title,
+				dir:    String::new(),
 				meta:   if a.is_preferred == Some(true) {
 					String::from("★ quickfix")
 				} else {
@@ -2302,6 +2457,7 @@ fn show_code_actions(app: &mut Tern, block: u64, host: HostId, items: Vec<CodeAc
 			},
 			CodeActionOrCommand::Command(c) => ListRowData {
 				title:  c.title,
+				dir:    String::new(),
 				meta:   String::from("cmd"),
 				target: ListTarget::Fix(None),
 			},

@@ -10,370 +10,370 @@
 
 @scope (html.tn-phone) {
 	:scope {
-	/* the pill gives way to the keyboard (file-phone.css has the same) */
-	.ed.touch.editing > .ed-bar {
-		display: none;
-	}
+		/* the pill gives way to the keyboard (file-phone.css has the same) */
+		.ed.touch.editing > .ed-bar {
+			display: none;
+		}
 
-	/* ---------- a file's rail (editor.css .railed): no column beside the
+		/* ---------- a file's rail (editor.css .railed): no column beside the
 	   text; it lies over the full-width text as the overlay scrollbar,
 	   shown while scrolling (the pill steps the changes) */
-	.ed-code.railed {
-		> .ed-text {
-			right: 0;
-		}
-		> .ed-sbar {
-			-stencil-rail-thumb: light-dark(rgba(0, 0, 0, 0.28), rgba(255, 255, 255, 0.3));
-			-stencil-rail-edge: transparent;
-			display: none;
-			top: 2px;
-			bottom: 2px;
-			right: 2px;
-			width: 6px;
-			opacity: 0;
-			border-radius: 0;
-			background: none;
-			transition: opacity 0.25s var(--ease);
-			&.has {
-				display: block;
+		.ed-code.railed {
+			> .ed-text {
+				right: 0;
 			}
-			&.on,
-			&.drag {
-				opacity: 1;
-			}
-		}
-	}
-
-	/* ---------- find & replace: docked full width at the view's foot */
-	.ed-code.touch .ed-findhost,
-	.ed.touch .ed-findhost {
-		top: auto;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		zoom: 1;
-	}
-	/* the bar edge to edge, square at the foot: solid, as a docked bar is,
-	   never glass (nor flipping) there */
-	.find-bar.dock {
-		position: relative;
-		top: auto;
-		right: auto;
-		bottom: auto;
-		width: 100%;
-		min-width: 0;
-		max-width: none;
-		gap: 8px;
-		padding: 10px 12px 8px;
-		border-radius: var(--ph-sheet-top-r);
-		font: 400 var(--tp-text) / 1.3 var(--sans);
-		background: var(--bg-6);
-		backdrop-filter: none;
-		-stencil-backdrop-sense: none;
-		box-shadow: var(--ph-sheet-shadow);
-		-stencil-rim: var(--rim);
-		animation: tnFindDock 0.5s var(--out);
-		.find-row {
-			gap: 4px;
-			min-height: var(--tp-ctl);
-		}
-		/* the two wells: the query's holds Aa ab .* at its end, the
-		   replacement's its replace and replace-all glyphs */
-		.find-search,
-		.find-rfield {
-			flex: 1;
-			height: var(--tp-ctl);
-			gap: 2px;
-			padding: 0 4px 0 12px;
-			border-radius: var(--ctl-r-touch);
-			> .ico,
-			> .fld-x {
+			> .ed-sbar {
+				-stencil-rail-thumb: light-dark(rgba(0, 0, 0, 0.28), rgba(255, 255, 255, 0.3));
+				-stencil-rail-edge: transparent;
 				display: none;
+				top: 2px;
+				bottom: 2px;
+				right: 2px;
+				width: 6px;
+				opacity: 0;
+				border-radius: 0;
+				background: none;
+				transition: opacity 0.25s var(--ease);
+				&.has {
+					display: block;
+				}
+				&.on,
+				&.drag {
+					opacity: 1;
+				}
 			}
 		}
-		/* an invalid pattern: the query's line in the danger tone */
-		.find-search:has(> .find-in.bad) {
-			box-shadow: inset 0 0 0 1px var(--bad-ring);
+
+		/* ---------- find & replace: docked full width at the view's foot */
+		.ed-code.touch .ed-findhost,
+		.ed.touch .ed-findhost {
+			top: auto;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			zoom: 1;
 		}
-		.find-in {
-			height: 100%;
-			padding: 0;
-			border-radius: 0;
-			background: transparent;
-			box-shadow: none;
-			font: 400 16px/1 var(--sans);
-			&:focus {
+		/* the bar edge to edge, square at the foot: solid, as a docked bar is,
+	   never glass (nor flipping) there */
+		.find-bar.dock {
+			position: relative;
+			top: auto;
+			right: auto;
+			bottom: auto;
+			width: 100%;
+			min-width: 0;
+			max-width: none;
+			gap: 8px;
+			padding: 10px 12px 8px;
+			border-radius: var(--ph-sheet-top-r);
+			font: 400 var(--tp-text) / 1.3 var(--sans);
+			background: var(--bg-6);
+			backdrop-filter: none;
+			-stencil-backdrop-sense: none;
+			box-shadow: var(--ph-sheet-shadow);
+			-stencil-rim: var(--rim);
+			animation: tnFindDock 0.5s var(--out);
+			.find-row {
+				gap: 4px;
+				min-height: var(--tp-ctl);
+			}
+			/* the two wells: the query's holds Aa ab .* at its end, the
+		   replacement's its replace and replace-all glyphs */
+			.find-search,
+			.find-rfield {
+				flex: 1;
+				height: var(--tp-ctl);
+				gap: 2px;
+				padding: 0 4px 0 12px;
+				border-radius: var(--ctl-r-touch);
+				> .ico,
+				> .fld-x {
+					display: none;
+				}
+			}
+			/* an invalid pattern: the query's line in the danger tone */
+			.find-search:has(> .find-in.bad) {
+				box-shadow: inset 0 0 0 1px var(--bad-ring);
+			}
+			.find-in {
+				height: 100%;
+				padding: 0;
+				border-radius: 0;
+				background: transparent;
+				box-shadow: none;
+				font: 400 16px/1 var(--sans);
+				&:focus {
+					box-shadow: none;
+				}
+			}
+			/* the well draws the focus: no ring of the input's own (term-find.css rings the floating bar's) */
+			.find-replace .find-rfield .find-in:focus {
 				box-shadow: none;
 			}
-		}
-		/* the well draws the focus: no ring of the input's own (term-find.css rings the floating bar's) */
-		.find-replace .find-rfield .find-in:focus {
-			box-shadow: none;
-		}
-		.find-toggle {
-			flex: none;
-			display: inline-flex;
-			align-items: center;
-			justify-content: center;
-			width: 30px;
-			min-width: 0;
-			height: 100%;
-			padding: 0;
-			background: none;
-			&.on,
-			&:hover {
+			.find-toggle {
+				flex: none;
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				width: 30px;
+				min-width: 0;
+				height: 100%;
+				padding: 0;
 				background: none;
+				&.on,
+				&:hover {
+					background: none;
+				}
+				&.within {
+					display: none;
+				}
 			}
-			&.within {
-				display: none;
+			.find-sym {
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				width: 26px;
+				height: 26px;
+				border-radius: var(--ctl-r-sm);
+				color: var(--t2);
+				font: 500 14px/1 var(--mono);
+				-stencil-vibrancy: none;
 			}
-		}
-		.find-sym {
-			display: inline-flex;
-			align-items: center;
-			justify-content: center;
-			width: 26px;
-			height: 26px;
-			border-radius: var(--ctl-r-sm);
-			color: var(--t2);
-			font: 500 14px/1 var(--mono);
-			-stencil-vibrancy: none;
-		}
-		.find-toggle:active > .find-sym {
-			background-color: var(--fill-2);
-		}
-		.find-toggle.on > .find-sym {
-			background-color: var(--accent-tint-strong);
-			color: var(--accent-ink);
-		}
-		.find-count {
-			flex: none;
-			min-width: 52px;
-			padding: 0 2px;
-			text-align: center;
-			font: 400 var(--tp-meta) / 1 var(--sans);
-		}
-		/* ↑ ↓ and the replace glyphs: bare, a plate only under the finger */
-		.find-button,
-		.find-replace-button {
-			flex: none;
-			display: inline-flex;
-			align-items: center;
-			justify-content: center;
-			min-width: 0;
-			padding: 0;
-			border-radius: var(--ctl-r-touch);
-			background: none;
-			color: var(--t2);
-			-stencil-vibrancy: none;
-			&:hover {
+			.find-toggle:active > .find-sym {
+				background-color: var(--fill-2);
+			}
+			.find-toggle.on > .find-sym {
+				background-color: var(--accent-tint-strong);
+				color: var(--accent-ink);
+			}
+			.find-count {
+				flex: none;
+				min-width: 52px;
+				padding: 0 2px;
+				text-align: center;
+				font: 400 var(--tp-meta) / 1 var(--sans);
+			}
+			/* ↑ ↓ and the replace glyphs: bare, a plate only under the finger */
+			.find-button,
+			.find-replace-button {
+				flex: none;
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				min-width: 0;
+				padding: 0;
+				border-radius: var(--ctl-r-touch);
 				background: none;
 				color: var(--t2);
+				-stencil-vibrancy: none;
+				&:hover {
+					background: none;
+					color: var(--t2);
+				}
+				&:active {
+					background-color: var(--fill-2);
+				}
 			}
-			&:active {
-				background-color: var(--fill-2);
+			.find-button {
+				width: 40px;
+				height: var(--tp-ctl);
+				.ico {
+					width: 20px;
+					height: 20px;
+				}
+				&.close {
+					display: none;
+				}
 			}
-		}
-		.find-button {
-			width: 40px;
-			height: var(--tp-ctl);
-			.ico {
-				width: 20px;
-				height: 20px;
+			.find-replace-button {
+				width: 36px;
+				height: 36px;
+				.find-ico {
+					display: block;
+					width: 18px;
+					height: 18px;
+				}
+				.find-word {
+					display: none;
+				}
 			}
-			&.close {
+			/* go to line: the query alone */
+			&.goto :is(.find-toggle, .find-count, .find-button) {
 				display: none;
 			}
-		}
-		.find-replace-button {
-			width: 36px;
-			height: 36px;
-			.find-ico {
-				display: block;
-				width: 18px;
-				height: 18px;
+			.find-done {
+				flex: none;
+				height: var(--tp-ctl);
+				padding: 0 7px;
+				border: 0;
+				background: none;
+				color: var(--accent-ink);
+				font: 600 16px/1 var(--sans);
+				-stencil-vibrancy: none;
+				&:active {
+					opacity: 0.5;
+				}
 			}
-			.find-word {
-				display: none;
-			}
 		}
-		/* go to line: the query alone */
-		&.goto :is(.find-toggle, .find-count, .find-button) {
+
+		/* ---------- the key strip over the keyboard (no haptic: typing) */
+		.ed-keys {
 			display: none;
 		}
-		.find-done {
-			flex: none;
-			height: var(--tp-ctl);
-			padding: 0 7px;
-			border: 0;
-			background: none;
-			color: var(--accent-ink);
-			font: 600 16px/1 var(--sans);
-			-stencil-vibrancy: none;
-			&:active {
-				opacity: 0.5;
-			}
-		}
-	}
-
-	/* ---------- the key strip over the keyboard (no haptic: typing) */
-	.ed-keys {
-		display: none;
-	}
-	.ed-code.touch.typing .ed-keys,
-	.ed.touch .ed-keys.mde-keys:not([hidden]) {
-		position: absolute;
-		z-index: 5;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		display: flex;
-		align-items: center;
-		gap: 3px;
-		height: 52px;
-		padding: 0 4px;
-		background: var(--bg-6);
-		box-shadow: 0 -1px 0 var(--l2);
-	}
-	/* a key: a flat chip 32px tall, its target the strip's height (the
-	   clear border is the finger's) */
-	.ed-key {
-		flex: 1 1 0;
-		min-width: 32px;
-		height: var(--tp-ctl);
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		border: solid transparent;
-		border-width: 6px 0;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--fill-2);
-		background-clip: padding-box;
-		color: var(--t1);
-		font: 500 16px/1 var(--sans);
-		&:active {
-			background-color: var(--fill-4);
-		}
-		.ico {
-			width: 17px;
-			height: 17px;
-		}
-		&.find {
-			color: var(--accent-ink);
-		}
-	}
-	/* rendered Markdown's strip: ⇥ ⇤ (nest and lift list items) at the
-	   start, the text scrolling clear above it */
-	.mde-keys .ed-key {
-		flex: 0 0 56px;
-	}
-	.ed.touch .ed-body:has(> .mde-keys:not([hidden])) > .mde {
-		margin-bottom: 52px;
-	}
-
-	/* ---------- the hunk bar: in flow under the hunk's first line */
-	.ed-hbar {
-		--hb-tone: var(--warn);
-		position: absolute;
-		z-index: 3;
-		left: 8px;
-		right: 8px;
-		height: 44px;
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		padding: 0 4px 0 14px;
-		border-radius: 14px;
-		cursor: default;
-		background: var(--bg-6);
-		box-shadow:
-			0 0 0 1px rgb(from var(--hb-tone) r g b/38%),
-			var(--pop-shadow);
-		-stencil-rim: var(--rim);
-		animation: tnHunkBar 0.5s var(--out);
-		&[data-kind='add'] {
-			--hb-tone: var(--ok);
-		}
-		&[data-kind='del'] {
-			--hb-tone: var(--bad);
-		}
-	}
-	.ed-hbar-n {
-		color: var(--hb-tone);
-		font: 500 var(--tp-meta) / 1 var(--sans);
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
-	}
-	.ed-hbar-sp {
-		flex: 1;
-	}
-	/* flat chips: Show Old, Stage (constructive tint), Revert (danger tint) */
-	.ed-hbar-b {
-		height: 32px;
-		padding: 0 12px;
-		border: 0;
-		border-radius: var(--ctl-r-touch);
-		background-color: var(--fill-2);
-		color: var(--t1);
-		font: 500 14px/1 var(--sans);
-		white-space: nowrap;
-		&:active {
-			background-color: var(--fill-4);
-		}
-		&.stage {
-			color: var(--accent-ink);
-			background-color: var(--accent-tint);
-			&:active {
-				background-color: var(--accent-tint-strong);
-			}
-		}
-		&.revert {
-			color: var(--bad-ink);
-			background-color: var(--bad-tint);
-			&:active {
-				background-color: var(--bad-tint-strong);
-			}
-		}
-	}
-
-	/* ---------- the pill's changes chip: `● 3 changes`, a flat chip in the
-	   warn tint, then ‹ › as bare glyphs */
-	.ed.touch {
-		.ed-chip.git {
-			gap: 6px;
-			color: var(--warn-ink);
-			background-color: var(--warn-tint);
-		}
-		.ed-chip-dot {
-			font-size: 9px;
-		}
-		.ed-ph-steps {
+		.ed-code.touch.typing .ed-keys,
+		.ed.touch .ed-keys.mde-keys:not([hidden]) {
+			position: absolute;
+			z-index: 5;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			display: flex;
 			align-items: center;
-			gap: 4px;
+			gap: 3px;
+			height: 52px;
+			padding: 0 4px;
+			background: var(--bg-6);
+			box-shadow: 0 -1px 0 var(--l2);
 		}
-		.ed-ph-step {
-			width: 36px;
-			height: 40px;
+		/* a key: a flat chip 32px tall, its target the strip's height (the
+	   clear border is the finger's) */
+		.ed-key {
+			flex: 1 1 0;
+			min-width: 32px;
+			height: var(--tp-ctl);
 			display: inline-flex;
 			align-items: center;
 			justify-content: center;
-			border: 0;
+			border: solid transparent;
+			border-width: 6px 0;
 			border-radius: var(--ctl-r-touch);
-			background-color: transparent;
-			color: var(--t2);
+			background-color: var(--fill-2);
+			background-clip: padding-box;
+			color: var(--t1);
+			font: 500 16px/1 var(--sans);
 			&:active {
-				background-color: var(--fill-2);
+				background-color: var(--fill-4);
 			}
 			.ico {
-				width: 16px;
-				height: 16px;
-				transform: rotate(-90deg);
+				width: 17px;
+				height: 17px;
 			}
-			&.next .ico {
-				transform: rotate(90deg);
+			&.find {
+				color: var(--accent-ink);
 			}
 		}
-	}
+		/* rendered Markdown's strip: ⇥ ⇤ (nest and lift list items) at the
+	   start, the text scrolling clear above it */
+		.mde-keys .ed-key {
+			flex: 0 0 56px;
+		}
+		.ed.touch .ed-body:has(> .mde-keys:not([hidden])) > .mde {
+			margin-bottom: 52px;
+		}
+
+		/* ---------- the hunk bar: in flow under the hunk's first line */
+		.ed-hbar {
+			--hb-tone: var(--warn);
+			position: absolute;
+			z-index: 3;
+			left: 8px;
+			right: 8px;
+			height: 44px;
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			padding: 0 4px 0 14px;
+			border-radius: 14px;
+			cursor: default;
+			background: var(--bg-6);
+			box-shadow:
+				0 0 0 1px rgb(from var(--hb-tone) r g b/38%),
+				var(--pop-shadow);
+			-stencil-rim: var(--rim);
+			animation: tnHunkBar 0.5s var(--out);
+			&[data-kind='add'] {
+				--hb-tone: var(--ok);
+			}
+			&[data-kind='del'] {
+				--hb-tone: var(--bad);
+			}
+		}
+		.ed-hbar-n {
+			color: var(--hb-tone);
+			font: 500 var(--tp-meta) / 1 var(--sans);
+			font-variant-numeric: tabular-nums;
+			white-space: nowrap;
+		}
+		.ed-hbar-sp {
+			flex: 1;
+		}
+		/* flat chips: Show Old, Stage (constructive tint), Revert (danger tint) */
+		.ed-hbar-b {
+			height: 32px;
+			padding: 0 12px;
+			border: 0;
+			border-radius: var(--ctl-r-touch);
+			background-color: var(--fill-2);
+			color: var(--t1);
+			font: 500 14px/1 var(--sans);
+			white-space: nowrap;
+			&:active {
+				background-color: var(--fill-4);
+			}
+			&.stage {
+				color: var(--accent-ink);
+				background-color: var(--accent-tint);
+				&:active {
+					background-color: var(--accent-tint-strong);
+				}
+			}
+			&.revert {
+				color: var(--bad-ink);
+				background-color: var(--bad-tint);
+				&:active {
+					background-color: var(--bad-tint-strong);
+				}
+			}
+		}
+
+		/* ---------- the pill's changes chip: `● 3 changes`, a flat chip in the
+	   warn tint, then ‹ › as bare glyphs */
+		.ed.touch {
+			.ed-chip.git {
+				gap: 6px;
+				color: var(--warn-ink);
+				background-color: var(--warn-tint);
+			}
+			.ed-chip-dot {
+				font-size: 9px;
+			}
+			.ed-ph-steps {
+				align-items: center;
+				gap: 4px;
+			}
+			.ed-ph-step {
+				width: 36px;
+				height: 40px;
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				border: 0;
+				border-radius: var(--ctl-r-touch);
+				background-color: transparent;
+				color: var(--t2);
+				&:active {
+					background-color: var(--fill-2);
+				}
+				.ico {
+					width: 16px;
+					height: 16px;
+					transform: rotate(-90deg);
+				}
+				&.next .ico {
+					transform: rotate(90deg);
+				}
+			}
+		}
 	}
 }
 

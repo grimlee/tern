@@ -9,11 +9,15 @@
 //!   column, `--x` = its index for the column-staggered fade-in) >
 //!   span.c[data-l=n|0..4] (titled with its tip)]]`: flex rows and columns, no
 //!   grid placement.
-//! - bars/spark: `div.bars > [span.b (one per value: `--v` = where it sits in
-//!   the domain, 0–1, titled, `data-tone` = its `tone`), span.mk (one per mark,
-//!   a dashed line across at `--v`, titled, `data-tone`)]`. The domain
-//!   ([`domain`]) runs from `min` (default 0) to `max` (default the largest
-//!   value or mark).
+//! - single linear bars/spark: `div.bars > [span.b (one per value: `--v` =
+//!   where it sits in the domain, 0–1, titled, `data-tone` = its `tone`),
+//!   span.mk (one per mark, a dashed line across at `--v`, titled,
+//!   `data-tone`)]`. The domain ([`domain`]) runs from `min` (default 0) to
+//!   `max` (default the largest value or mark).
+//! - several or log bars: legend and axes as for lines, with `div.bars` in the
+//!   plot. A category band holds one slot per series (one shared slot when
+//!   stacked), with `span.b` from `--base` up by `--v` in each slot.
+//! - `yLog` adds `div.ya > span.y` beside the plot, gridlines at its ticks.
 //! - line/area: `[div.lg > span.lgi… > [i.dot, span.t]] (the legend, several
 //!   series only), div.ln > [div.pc > [div.plot > [div.gl > i.g… (gridlines at
 //!   `--g`), svg.sv > [defs > linearGradient.ag#ga<i> > stop.s0 + stop.s1,
@@ -139,6 +143,7 @@ pub fn render_chart(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted, pass: Pass) {
 			}
 			heatmap(ui, el, kept, p);
 		},
+		"bars" if p.flag("yLog") || several(p) => columns(ui, el, m, p),
 		"bars" | "spark" => {
 			*m.state::<Drawn>() = Drawn::None;
 			// Bars keep their box ([`bars`]).
@@ -180,7 +185,7 @@ pub fn fit(cx: &mut Cx<'_>, m: &mut Mounted) {
 	match m.state::<Drawn>() {
 		Drawn::Plot(d) => fit_plot(&mut *cx.ui, d),
 		Drawn::Scatter(d) => fit_scatter(&mut *cx.ui, d),
-		Drawn::None | Drawn::Donut(_) => {},
+		Drawn::None | Drawn::Donut(_) | Drawn::Bars(_) => {},
 	}
 }
 
@@ -248,6 +253,7 @@ enum Drawn {
 	None,
 	Plot(Plot),
 	Donut(Donut),
+	Bars(Bars),
 	Scatter(Scatter),
 }
 
@@ -260,11 +266,13 @@ struct Shape {
 	multi:  bool,
 	/// The last value is labelled beside the plot.
 	label:  bool,
+	log:    bool,
 }
 
 /// A drawn line or area chart.
 struct Plot {
 	shape: Shape,
+	axis:  Option<LogGrid>,
 	svg:   NodeId,
 	/// Marks and hover bands, redrawn on every change.
 	ov:    NodeId,
@@ -463,7 +471,19 @@ fn compact(v: f64) -> String {
 /// leads it (`$51.4`, `−$3`), `%`, `×` and `°` attach after it, words follow
 /// a space.
 fn with_unit(v: f64, unit: Option<&str>) -> String {
-	let n = compact(v);
+	unit_label(compact(v), unit)
+}
+
+/// Very small positive samples must not read as zero on a log axis.
+fn plot_value(v: f64, unit: Option<&str>, log: bool) -> String {
+	if log && v < 0.01 {
+		unit_label(format!("{v:.2e}"), unit)
+	} else {
+		with_unit(v, unit)
+	}
+}
+
+fn unit_label(n: String, unit: Option<&str>) -> String {
 	match unit {
 		None | Some("") => n,
 		Some(u @ ("$" | "€" | "£" | "¥")) => match n.strip_prefix('−') {
@@ -475,19 +495,249 @@ fn with_unit(v: f64, unit: Option<&str>) -> String {
 	}
 }
 
-/// A line or area chart's series: one per `series` entry carrying a
+/// A plot's domain in drawing units. Zero is the baseline on a log scale,
+/// never a sample. Transform the two bounds only once per frame.
+#[derive(Clone, Copy)]
+struct Scale {
+	domain: Option<(f64, f64)>,
+	log:    bool,
+}
+
+impl Scale {
+	fn new(
+		p: Props<'_>,
+		axis: Option<LogGrid>,
+		ui: &mut Document,
+		values: impl Iterator<Item = f64>,
+		bars: bool,
+	) -> Self {
+		let values = values.chain(p.arr("marks").iter().filter_map(value_of));
+		let (min, max) = (p.num("min"), p.num("max"));
+		let Some(axis) = axis else {
+			let domain = if bars {
+				domain(min, max, values)
+			} else {
+				span(min, max, values)
+			};
+			return Self { domain, log: false };
+		};
+		let min = min.filter(|v| *v > 0.0);
+		let max = max.filter(|v| *v > 0.0);
+		let bounds = min
+			.zip(max)
+			.or_else(|| {
+				let (lo, hi) = Axis::bounds(values, true, Y_PAD)?;
+				Some((min.unwrap_or(lo), max.unwrap_or(hi)))
+			})
+			.filter(|(lo, hi)| hi > lo && *lo > 0.0 && hi.is_finite());
+		let scale = Self { domain: bounds.map(|(a, b)| (a.log10(), b.log10())), log: true };
+		let ticks = bounds.map_or_else(Vec::new, |(a, b)| log_ticks(a, b, Y_TICKS));
+		let unit = p.str("unit");
+		let labels = view::keyed_rows(ui, axis.ya, ticks.into_iter().enumerate(), mount_span("y"));
+		ui.toggle_class(axis.ya, "off", labels.is_empty());
+		clear_el(ui, axis.gl);
+		let baseline = child(ui, axis.gl, Tag::I, "g");
+		ui.style(baseline).var("--g", 0.0);
+		for (y, v) in labels {
+			let pos = scale.place(v);
+			ui.style(y).var("--v", pos);
+			ui.set_text(y, &plot_value(v, unit, true));
+			if pos > 0.0 {
+				let g = child(ui, axis.gl, Tag::I, "g");
+				ui.style(g).var("--g", pos);
+			}
+		}
+		scale
+	}
+
+	fn place(self, v: f64) -> f64 {
+		if self.log && v <= 0.0 {
+			return 0.0;
+		}
+		place(if self.log { v.log10() } else { v }, self.domain)
+	}
+
+	fn includes(self, mark: &Value) -> bool {
+		value_of(mark).is_some_and(|v| !self.log || v > 0.0)
+	}
+}
+
+fn append_value(tip: &mut String, label: &str, value: &str) {
+	if !tip.is_empty() {
+		tip.push_str(" · ");
+	}
+	if !label.is_empty() {
+		tip.push_str(label);
+		tip.push(' ');
+	}
+	tip.push_str(value);
+}
+
+/// A plot of grouped or stacked bars. Each band owns its hover target,
+/// even above short bars. Missing samples keep their series' horizontal slot.
+struct Bars {
+	chips:   Vec<[NodeId; 2]>,
+	axis:    Option<LogGrid>,
+	box_:    NodeId,
+	xl:      NodeId,
+	stacked: bool,
+}
+
+/// Stacks add in value units, not screen units. Return cumulative tops for
+/// the domain too: the first segment must remain visible on a log scale.
+fn bar_values(
+	series: &[Line<'_>],
+	j: usize,
+	stacked: bool,
+) -> impl Iterator<Item = (usize, f64, f64)> {
+	let mut total = 0.0;
+	series.iter().enumerate().filter_map(move |(i, s)| {
+		let v = s.points.get(j)?.0?;
+		total = if stacked { total + v.max(0.0) } else { v };
+		Some((i, v, total))
+	})
+}
+
+fn columns(ui: &mut Document, el: NodeId, m: &mut Mounted, p: Props<'_>) {
+	let (series, multi) = lines(p);
+	let log = p.flag("yLog");
+	let stacked = multi && p.flag("stacked");
+	let count = if multi { series.len() } else { 0 };
+	let st = m.state::<Drawn>();
+	if !matches!(st, Drawn::Bars(d) if d.chips.len() == count && d.stacked == stacked
+		&& d.axis.is_some() == log && ui.contains(d.box_))
+	{
+		clear_el(ui, el);
+		let mut chips = Vec::with_capacity(count);
+		if multi {
+			let lg = child(ui, el, Tag::Div, "lg");
+			chips.extend((0..count).map(|_| chip(ui, lg)));
+		}
+		let (_, plot, xl, axis) = plot_frame(ui, el, log);
+		let box_ = child(ui, plot, Tag::Div, "bars");
+		*st = Drawn::Bars(Bars { chips, axis, box_, xl, stacked });
+	}
+	let Drawn::Bars(d) = st else { return };
+	for (&[c, t], s) in d.chips.iter().zip(&series) {
+		ui.style(c).var("--sc", s.color);
+		ui.set_text(t, s.label);
+	}
+	let xs = x_labels(p, multi);
+	let n = series
+		.iter()
+		.map(|s| s.points.len())
+		.max()
+		.unwrap_or_default();
+	let values = (0..n).flat_map(|j| bar_values(&series, j, stacked).map(|(_, _, v)| v));
+	let scale = Scale::new(p, d.axis, ui, values, true);
+	let unit = p.str("unit");
+	let first = ui.children(d.box_).is_empty();
+	let bands = (0..n).map(|j| ((false, j), None));
+	let marks = p
+		.arr("marks")
+		.iter()
+		.filter(|m| scale.includes(m))
+		.enumerate()
+		.map(|(i, m)| ((true, i), Some(m)));
+	let rows = view::keyed_rows(ui, d.box_, bands.chain(marks), |doc, mark| {
+		let band = doc.create(Tag::Span);
+		if mark.is_some() {
+			doc.add_class(band, "mk");
+		} else {
+			doc.add_class(band, "band");
+			for _ in 0..if stacked { 1 } else { series.len() } {
+				child(doc, band, Tag::Span, "slot");
+			}
+		}
+		band
+	});
+	for (j, (band, mark)) in rows.into_iter().enumerate() {
+		if let Some(mark) = mark {
+			draw_mark(ui, band, mark, scale);
+			continue;
+		}
+		if first {
+			ui.style(band).var("--x", j);
+		}
+		let mut tip = String::new();
+		let mut top = None;
+		let mut base = 0.0;
+		let mut used = 0;
+		for (i, v, total) in bar_values(&series, j, stacked) {
+			let s = &series[i];
+			let title = s.points[j].1;
+			let slot = ui.children(band)[if stacked { 0 } else { i }];
+			let end = scale.place(total);
+			let b = ui
+				.children(slot)
+				.get(used)
+				.copied()
+				.unwrap_or_else(|| child(ui, slot, Tag::Span, "b"));
+			ui.style(b)
+				.var("--sc", s.color)
+				.var("--base", base)
+				.var("--v", end - base);
+			if stacked {
+				used += 1;
+				ui.remove_class(b, "top");
+				if end > base {
+					top = Some(b);
+				}
+				base = end;
+			} else {
+				ui.add_class(b, "top");
+			}
+			if !multi {
+				tone(ui, b, &p.arr("series")[j]);
+			}
+			if !multi && let Some(title) = title {
+				tip.push_str(title);
+			} else {
+				if tip.is_empty() {
+					tip.push_str(xs.get(j).copied().unwrap_or_default());
+				}
+				append_value(&mut tip, s.label, &plot_value(v, unit, log));
+			}
+		}
+		if stacked {
+			let slot = ui.children(band)[0];
+			while let Some(&extra) = ui.children(slot).get(used) {
+				ui.remove(extra);
+			}
+		} else {
+			for (i, s) in series.iter().enumerate() {
+				if s.points.get(j).is_none_or(|(v, _)| v.is_none()) {
+					clear_el(ui, ui.children(band)[i]);
+				}
+			}
+		}
+		if let Some(b) = top {
+			ui.add_class(b, "top");
+		}
+		if tip.is_empty() {
+			ui.remove_attr(band, "title");
+		} else {
+			ui.set_attr(band, "title", tip);
+		}
+	}
+	draw_labels(ui, d.xl, &xs[..xs.len().min(n)], n, true);
+}
+
+fn several(p: Props<'_>) -> bool {
+	p.arr("series")
+		.iter()
+		.any(|s| s.get("values").is_some_and(Value::is_array))
+}
+
+/// A line, area or bar chart's series: one per `series` entry carrying a
 /// `values` array (several), else one made of every entry. True for several.
 fn lines(p: Props<'_>) -> (Vec<Line<'_>>, bool) {
 	let items = p.arr("series");
-	let multi = items
-		.iter()
-		.any(|s| s.get("values").is_some_and(Value::is_array));
+	let log = p.flag("yLog");
+	let point = |v| (value_of(v).filter(|n| !log || *n > 0.0), title_of(v));
+	let multi = several(p);
 	if !multi {
-		let line = Line {
-			label:  "",
-			color:  PALETTE[0],
-			points: items.iter().map(|v| (value_of(v), title_of(v))).collect(),
-		};
+		let line = Line { label: "", color: PALETTE[0], points: items.iter().map(point).collect() };
 		return (vec![line], false);
 	}
 	let lines = items
@@ -497,7 +747,7 @@ fn lines(p: Props<'_>) -> (Vec<Line<'_>>, bool) {
 		.map(|(i, (s, values))| Line {
 			label:  s.get("label").and_then(Value::as_str).unwrap_or(""),
 			color:  color_of(s, i),
-			points: values.iter().map(|v| (value_of(v), title_of(v))).collect(),
+			points: values.iter().map(point).collect(),
 		})
 		.collect();
 	(lines, true)
@@ -528,6 +778,7 @@ fn plot(ui: &mut Document, el: NodeId, m: &mut Mounted, kind: &'static str, p: P
 	let (series, multi) = lines(p);
 	let n = series.iter().map(|s| s.points.len()).max().unwrap_or(0);
 	let unit = p.str("unit");
+	let log = p.flag("yLog");
 	let last = series
 		.first()
 		.and_then(|s| s.points.iter().rev().find_map(|(v, _)| *v));
@@ -535,10 +786,10 @@ fn plot(ui: &mut Document, el: NodeId, m: &mut Mounted, kind: &'static str, p: P
 	let tag: Option<Vec<Span>> = match p.get("last") {
 		Some(Value::Bool(false)) => None,
 		Some(Value::String(_) | Value::Array(_)) => Some(p.text("last")),
-		_ => last.map(|v| vec![Span::plain(&with_unit(v, unit))]),
+		_ => last.map(|v| vec![Span::plain(&plot_value(v, unit, log))]),
 	}
 	.filter(|_| !multi);
-	let shape = Shape { kind, series: series.len(), multi, label: tag.is_some() };
+	let shape = Shape { kind, series: series.len(), multi, label: tag.is_some(), log };
 	let st = m.state::<Drawn>();
 	if !matches!(st, Drawn::Plot(d) if d.shape == shape && ui.contains(d.svg)) {
 		clear_el(ui, el);
@@ -548,15 +799,11 @@ fn plot(ui: &mut Document, el: NodeId, m: &mut Mounted, kind: &'static str, p: P
 		return;
 	};
 	let marks = p.arr("marks");
-	let dom = span(
-		p.num("min"),
-		p.num("max"),
-		series
-			.iter()
-			.flat_map(|s| s.points.iter().filter_map(|(v, _)| *v))
-			.chain(marks.iter().filter_map(value_of)),
-	);
-	d.base = place(0.0, dom);
+	let values = series
+		.iter()
+		.flat_map(|s| s.points.iter().filter_map(|(v, _)| *v));
+	let scale = Scale::new(p, d.axis, ui, values, false);
+	d.base = scale.place(0.0);
 	d.size = Size::ZERO;
 	d.pts.clear();
 	for (s, part) in series.iter().zip(&d.parts) {
@@ -574,7 +821,7 @@ fn plot(ui: &mut Document, el: NodeId, m: &mut Mounted, kind: &'static str, p: P
 			.points
 			.iter()
 			.enumerate()
-			.map(|(i, (v, _))| v.map(|v| DVec2::new(at(i, n), place(v, dom))))
+			.map(|(i, (v, _))| v.map(|v| DVec2::new(at(i, n), scale.place(v))))
 			.collect();
 		match pts.iter().rev().find_map(|p| *p) {
 			Some(p) => {
@@ -633,20 +880,13 @@ fn plot(ui: &mut Document, el: NodeId, m: &mut Mounted, kind: &'static str, p: P
 			if !multi && series[0].points[j].1.is_some() {
 				continue;
 			}
-			if !tip.is_empty() {
-				tip.push_str(" · ");
-			}
-			if !s.label.is_empty() {
-				tip.push_str(s.label);
-				tip.push(' ');
-			}
-			tip.push_str(&with_unit(*v, unit));
+			append_value(&mut tip, s.label, &plot_value(*v, unit, log));
 		}
 		cols.push(((false, j), Over::Col(Col { x0, x1, px, tip, dots })));
 	}
 	let marks = marks
 		.iter()
-		.filter(|m| value_of(m).is_some())
+		.filter(|m| scale.includes(m))
 		.enumerate()
 		.map(|(i, m)| ((true, i), Over::Mark(m)));
 	cols.extend(marks);
@@ -667,42 +907,78 @@ fn plot(ui: &mut Document, el: NodeId, m: &mut Mounted, kind: &'static str, p: P
 	for (el, row) in drawn {
 		match row {
 			Over::Col(col) => draw_col(ui, el, &col),
-			Over::Mark(m) => draw_mark(ui, el, m, dom),
+			Over::Mark(m) => draw_mark(ui, el, m, scale),
 			Over::Bar(..) => {},
 		}
 	}
-	// The x axis's labels by place: one keeps its element as the ticks move.
-	let shown = ticks(&xs, TICKS);
-	let labels = shown.iter().map(|&i| (i, (xs[i], at(i, n.max(xs.len())))));
-	let drawn = view::keyed_rows(ui, d.xl, labels, |doc, _| {
-		let s = doc.create(Tag::Span);
-		doc.add_class(s, "x");
-		s
+	let shown = draw_labels(ui, d.xl, &xs, n, false);
+	if let Some(lv) = d.lv {
+		ui.toggle_class(lv, "nx", !shown);
+	}
+}
+
+/// Lines run from edge to edge; a bar label sits in its band's middle.
+fn draw_labels(ui: &mut Document, xl: NodeId, xs: &[&str], n: usize, bands: bool) -> bool {
+	let shown = ticks(xs, TICKS);
+	let labels = shown.iter().map(|&i| {
+		let x = if bands {
+			at(2 * i + 1, 2 * n + 1)
+		} else {
+			at(i, n.max(xs.len()))
+		};
+		(i, (xs[i], x))
 	});
+	let drawn = view::keyed_rows(ui, xl, labels, mount_span("x"));
 	for (s, (text, x)) in drawn {
 		text::render(ui, s, &[Span::plain(text)]);
 		ui.style(s).var("--x", x);
 		ui.toggle_class(s, "s", x <= 0.0);
 		ui.toggle_class(s, "e", x >= 1.0);
 	}
-	ui.toggle_class(d.xl, "off", shown.is_empty());
-	if let Some(lv) = d.lv {
-		ui.toggle_class(lv, "nx", shown.is_empty());
+	ui.toggle_class(xl, "off", shown.is_empty());
+	!shown.is_empty()
+}
+
+fn chip(ui: &mut Document, lg: NodeId) -> [NodeId; 2] {
+	let c = child(ui, lg, Tag::Span, "lgi");
+	child(ui, c, Tag::I, "dot");
+	[c, child(ui, c, Tag::Span, "t")]
+}
+
+/// Grid and tick labels for an opt-in log axis. Linear plots keep their fixed
+/// grid.
+#[derive(Clone, Copy)]
+struct LogGrid {
+	ya: NodeId,
+	gl: NodeId,
+}
+
+fn plot_frame(
+	ui: &mut Document,
+	el: NodeId,
+	log: bool,
+) -> (NodeId, NodeId, NodeId, Option<LogGrid>) {
+	let ln = child(ui, el, Tag::Div, "ln");
+	let ya = log.then(|| child(ui, ln, Tag::Div, "ya"));
+	let pc = child(ui, ln, Tag::Div, "pc");
+	let plot = child(ui, pc, Tag::Div, "plot");
+	let gl = child(ui, plot, Tag::Div, "gl");
+	ui.set_attr(gl, "aria-hidden", "true");
+	if !log {
+		for g in GRID {
+			let i = child(ui, gl, Tag::I, "g");
+			ui.style(i).var("--g", g);
+		}
 	}
+	let xl = child(ui, pc, Tag::Div, "xl");
+	ui.set_attr(xl, "aria-hidden", "true");
+	(ln, plot, xl, ya.map(|ya| LogGrid { ya, gl }))
 }
 
 /// Builds the parts of a line or area chart of `shape` into `el`.
 fn build_plot(ui: &mut Document, el: NodeId, shape: Shape) -> Plot {
 	let lg = shape.multi.then(|| child(ui, el, Tag::Div, "lg"));
-	let ln = child(ui, el, Tag::Div, "ln");
-	let pc = child(ui, ln, Tag::Div, "pc");
-	let plot = child(ui, pc, Tag::Div, "plot");
-	let gl = child(ui, plot, Tag::Div, "gl");
-	ui.set_attr(gl, "aria-hidden", "true");
-	for g in GRID {
-		let i = child(ui, gl, Tag::I, "g");
-		ui.style(i).var("--g", g);
-	}
+	let (ln, plot, xl, axis) = plot_frame(ui, el, shape.log);
 	let svg = child(ui, plot, Tag::Svg, "sv");
 	ui.set_attr(svg, "aria-hidden", "true");
 	ui.set_attr(svg, "preserveAspectRatio", "none");
@@ -711,11 +987,7 @@ fn build_plot(ui: &mut Document, el: NodeId, shape: Shape) -> Plot {
 	let defs = filled.then(|| child(ui, svg, Tag::SvgElement(SvgElement::Defs), "df"));
 	let mut parts = Vec::with_capacity(shape.series);
 	for i in 0..shape.series {
-		let chip = lg.map(|lg| {
-			let c = child(ui, lg, Tag::Span, "lgi");
-			child(ui, c, Tag::I, "dot");
-			[c, child(ui, c, Tag::Span, "t")]
-		});
+		let chip = lg.map(|lg| chip(ui, lg));
 		let grad = defs.map(|defs| {
 			let g = child(ui, defs, Tag::SvgElement(SvgElement::LinearGradient), "ag");
 			ui.set_attr(g, "id", format!("ga{i}"));
@@ -744,14 +1016,13 @@ fn build_plot(ui: &mut Document, el: NodeId, shape: Shape) -> Plot {
 		ui.style(part.end).var("--i", i);
 	}
 	let ov = child(ui, plot, Tag::Div, "ov");
-	let xl = child(ui, pc, Tag::Div, "xl");
-	ui.set_attr(xl, "aria-hidden", "true");
 	let lv = shape.label.then(|| {
 		let sd = child(ui, ln, Tag::Div, "sd");
 		child(ui, sd, Tag::Span, "lv")
 	});
 	Plot {
 		shape,
+		axis,
 		svg,
 		ov,
 		xl,
@@ -978,6 +1249,20 @@ impl Axis {
 		pad: [f64; 2],
 		max: usize,
 	) -> Option<Self> {
+		let (lo, hi) = Self::bounds(values, log, pad)?;
+		let ticks = if log {
+			log_ticks(lo, hi, max)
+		} else {
+			nice_ticks(lo, hi, max)
+		};
+		Some(Self { lo, hi, log, ticks })
+	}
+
+	fn bounds(
+		values: impl IntoIterator<Item = f64>,
+		log: bool,
+		pad: [f64; 2],
+	) -> Option<(f64, f64)> {
 		let (lo, hi) = values
 			.into_iter()
 			.filter(|v| v.is_finite() && (!log || *v > 0.0))
@@ -1004,17 +1289,11 @@ impl Axis {
 		let s = b - a;
 		a -= s * pad[0];
 		b += s * pad[1];
-		let (lo, hi) = if log {
-			(10f64.powf(a), 10f64.powf(b))
+		Some(if log {
+			(10f64.powf(a).max(f64::from_bits(1)), 10f64.powf(b).min(f64::MAX))
 		} else {
 			(a, b)
-		};
-		let ticks = if log {
-			log_ticks(lo, hi, max)
-		} else {
-			nice_ticks(lo, hi, max)
-		};
-		Some(Self { lo, hi, log, ticks })
+		})
 	}
 
 	/// Where `v` sits along the axis, 0–1 (clamped).
@@ -1652,7 +1931,7 @@ pub(crate) fn series(
 					.or_else(|| s.get("label").and_then(Value::as_str));
 				set_title(ui, el, title);
 			},
-			Over::Mark(m) => draw_mark(ui, el, m, domain),
+			Over::Mark(m) => draw_mark(ui, el, m, Scale { domain, log: false }),
 			Over::Col(_) => {},
 		}
 	}
@@ -1689,11 +1968,10 @@ fn set_title(ui: &mut Document, el: NodeId, title: Option<&str>) {
 	}
 }
 
-/// Draws mark `m` on its `span.mk`: its place over `domain`, tone and
-/// title.
-fn draw_mark(ui: &mut Document, mk: NodeId, m: &Value, domain: Option<(f64, f64)>) {
+/// Draws a mark on the same scale as its series.
+fn draw_mark(ui: &mut Document, mk: NodeId, m: &Value, scale: Scale) {
 	ui.style(mk)
-		.var("--v", value_of(m).map_or(0.0, |v| place(v, domain)));
+		.var("--v", scale.place(value_of(m).unwrap_or_default()));
 	tone(ui, mk, m);
 	set_title(ui, mk, m.get("title").and_then(Value::as_str));
 }

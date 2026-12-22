@@ -101,18 +101,31 @@ check-macos: (assets test_assets)
     if [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]]; then
         exec cargo clippy --workspace --all-targets --locked
     fi
+    exec "{{ just_executable() }}" _cross-macos "clippy --workspace --all-targets --locked"
+
+# Run a cargo command for aarch64-apple-darwin off a Mac.
+[private]
+_cross-macos command:
+    #!/usr/bin/env bash
+    set -euo pipefail
     sdk=${SDKROOT:-${TERN_MACOS_SDK:-}}
     if [[ -z $sdk || ! -d $sdk ]]; then
-        echo "check-macos: set SDKROOT or TERN_MACOS_SDK to a macOS SDK (tools/build/package-tern.sh pins the one CI uses)" >&2
+        echo "set SDKROOT or TERN_MACOS_SDK to a macOS SDK (tools/build/package-tern.sh pins the one CI uses)" >&2
         exit 1
     fi
+    # Debian and Ubuntu link only some of LLVM's tools into /usr/bin.
+    command -v llvm-config >/dev/null && PATH=$PATH:$(llvm-config --bindir)
+    ld=$(command -v ld64.lld) || { echo "no ld64.lld on PATH (LLVM's lld)" >&2; exit 1; }
     rustup target add aarch64-apple-darwin
     # As package-tern.sh's macOS legs: the C and C++ the build scripts hold
-    # (ring, zstd-sys, Luau, ...) compile with clang for the target, and
-    # cc-rs takes the SDK from SDKROOT instead of asking xcrun for it.
-    # Checking links nothing, so no linker is set.
-    SDKROOT=$sdk CC_aarch64_apple_darwin=clang CXX_aarch64_apple_darwin=clang++ AR_aarch64_apple_darwin=llvm-ar \
-        cargo clippy --workspace --all-targets --locked --target aarch64-apple-darwin
+    # (ring, zstd-sys, Luau, ...) compile with clang for the target, cc-rs
+    # takes the SDK from SDKROOT instead of asking xcrun for it, and clang
+    # links with ld64.lld, passing it `-platform_version` for that linker
+    # version.
+    export SDKROOT=$sdk CC_aarch64_apple_darwin=clang CXX_aarch64_apple_darwin=clang++ AR_aarch64_apple_darwin=llvm-ar
+    export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=clang
+    export CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS="-Clink-arg=--target=aarch64-apple-darwin -Clink-arg=-mlinker-version=907 -Clink-arg=--ld-path=$ld"
+    cargo {{ command }} --target aarch64-apple-darwin
 
 # Typecheck Tern's Linux (Wayland and X11) client from any host (C deps need a Linux C toolchain: see tools/linux).
 [group('build & check')]
@@ -144,6 +157,11 @@ test: (assets test_assets) && doctest
     # --tests keeps unit and integration tests without linking ordinary examples
     # (including Tern's remote_bench). Clippy checks them with --all-targets.
     cargo nextest run --workspace --tests --locked --no-tests=pass
+
+# Proc macros' tests are left out: they build for the host, not for macOS.
+# Cross-build the workspace's macOS tests into a nextest archive, off a Mac (needs what check-macos does, and lld).
+[group('test')]
+archive-macos-tests archive: (assets test_assets) (_cross-macos "nextest archive --workspace --tests --locked -E 'platform(target)' --archive-file " + quote(archive))
 
 # Run tests for a single crate, e.g. `just test-pkg stencil-term`.
 [group('test')]
@@ -406,8 +424,7 @@ tern-sdk-figures *files:
 
 # Build the published Tern plugin SDK site (docs.stencil.so/tern/, deployed by the platform
 # repo's `deploy/publish.py docs`) into `out`: the docs mdBook with each page's Markdown beside its HTML
-# (`<page>.md`, for agents). The example plugins and `tern.d.luau` it points to ship in
-# github.com/stencil-hq/tern-sdk (.github/workflows/tern-sdk.yml).
+# (`<page>.md`, for agents).
 [group('tern')]
 tern-sdk-site out="target/tern-sdk-site": (assets "docs")
     #!/usr/bin/env bash

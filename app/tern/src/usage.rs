@@ -27,12 +27,41 @@ pub struct Report {
 	pub providers: Vec<Provider>,
 	/// When omp made it (`generatedAt`).
 	pub generated: Option<Timestamp>,
+	/// The providers omp knows accounts of without a window to tell
+	/// (`accountsWithoutUsage`): [`Self::hold`] keeps their last reading.
+	pub silent:    Vec<String>,
 }
+
+/// How long a reading holds over reports that tell none for its provider.
+pub const HOLD: jiff::SignedDuration = jiff::SignedDuration::from_hours(24);
 
 impl Report {
 	/// Provider `id`'s limits, when omp reports any.
 	pub fn provider(&self, id: &str) -> Option<&Provider> {
 		self.providers.iter().find(|p| p.id == id)
+	}
+
+	/// Keeps `last`'s reading of each provider omp went silent on (its
+	/// broker out of reach, its cache just cleared) while the reading is
+	/// within [`HOLD`] of `now`, marked [`Provider::held`]. A provider whose
+	/// accounts are gone is not silent and leaves with them.
+	pub fn hold(&mut self, last: &Self, now: Timestamp) {
+		let held: Vec<Provider> = self
+			.silent
+			.iter()
+			.filter_map(|id| {
+				let old = last.provider(id)?;
+				let read = old.held.or(last.generated)?;
+				(now.duration_since(read) <= HOLD).then(|| Provider { held: Some(read), ..old.clone() })
+			})
+			.collect();
+		if held.is_empty() {
+			return;
+		}
+		self.providers.extend(held);
+		self
+			.providers
+			.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
 	}
 }
 
@@ -49,6 +78,9 @@ pub struct Provider {
 	pub accounts: Vec<Account>,
 	/// The accounts omp knows without usage to tell.
 	pub quiet:    Vec<Quiet>,
+	/// When omp read these numbers, once a later report told none
+	/// ([`Report::hold`]).
+	pub held:     Option<Timestamp>,
 }
 
 impl Provider {
@@ -289,11 +321,23 @@ pub fn parse(json: &[u8]) -> Result<Report, UsageError> {
 				windows: windows.into_iter().map(|(w, _)| w).collect(),
 				accounts,
 				quiet,
+				held: None,
 			})
 		})
 		.collect();
 	providers.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
-	Ok(Report { providers, generated: now })
+	let mut silent: Vec<String> = doc
+		.get("accountsWithoutUsage")
+		.and_then(Value::as_array)
+		.map_or(&[][..], Vec::as_slice)
+		.iter()
+		.filter_map(|e| e.get("provider").and_then(Value::as_str))
+		.filter(|id| !providers.iter().any(|p| p.id == *id))
+		.map(str::to_owned)
+		.collect();
+	silent.sort_unstable();
+	silent.dedup();
+	Ok(Report { providers, generated: now, silent })
 }
 
 /// Time until `at` from `now`, as widgets and cards say it.
@@ -1195,6 +1239,53 @@ mod tests {
 		let report = report();
 		let names: Vec<&str> = report.providers.iter().map(|p| p.name.as_str()).collect();
 		assert_eq!(names, ["Acme Cloud", "Claude", "Codex", "Copilot"]);
+	}
+
+	/// What omp prints with its broker out of reach: the accounts, no usage.
+	fn silent_report(hours: i64) -> Report {
+		let doc = json!({
+			"generatedAt": NOW + hours * HOUR,
+			"reports": [],
+			"accountsWithoutUsage": [
+				{"provider": "anthropic", "type": "oauth", "email": "ada@example.com"},
+				{"provider": "zai", "type": "api_key"},
+			],
+			"capacity": {},
+		});
+		parse(doc.to_string().as_bytes()).expect("the report reads")
+	}
+
+	#[test]
+	fn a_provider_omp_goes_silent_on_keeps_its_last_reading() {
+		let last = report();
+		let mut next = silent_report(1);
+		assert_eq!(next.providers, []);
+		next.hold(&last, at(1).expect("a time"));
+		// Claude's accounts are still there; Codex's are gone, and zai never
+		// had a reading.
+		let ids: Vec<&str> = next.providers.iter().map(|p| p.id.as_str()).collect();
+		assert_eq!(ids, ["anthropic"]);
+		let claude = next.provider("anthropic").expect("claude");
+		assert_eq!(claude.held, last.generated);
+		assert_eq!(claude.windows, last.provider("anthropic").expect("claude").windows);
+
+		// The reading keeps its own age over further silent reports, and
+		// goes once it is older than `HOLD`.
+		let mut later = silent_report(23);
+		later.hold(&next, at(23).expect("a time"));
+		assert_eq!(later.provider("anthropic").expect("claude").held, last.generated);
+		let mut stale = silent_report(25);
+		stale.hold(&later, at(25).expect("a time"));
+		assert_eq!(stale.providers, []);
+	}
+
+	#[test]
+	fn a_provider_that_reports_again_drops_the_held_reading() {
+		let mut held = silent_report(1);
+		held.hold(&report(), at(1).expect("a time"));
+		let mut fresh = report();
+		fresh.hold(&held, at(2).expect("a time"));
+		assert_eq!(fresh, report());
 	}
 
 	#[test]

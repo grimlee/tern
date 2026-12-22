@@ -75,6 +75,18 @@ impl AttentionState {
 	}
 }
 
+/// What a status record says, as the Agents widget and the tab lists show
+/// it: its message, else its title (a background job's child record carries
+/// only a title); `None` when both are blank.
+pub fn record_text(record: &Record) -> Option<&str> {
+	record
+		.msg
+		.as_deref()
+		.or(record.title.as_deref())
+		.map(str::trim)
+		.filter(|text| !text.is_empty())
+}
+
 /// A status report's task label and message for inboxes and notifications;
 /// an unlabeled child uses its id so its work can be distinguished.
 pub fn status_text(record: Record) -> String {

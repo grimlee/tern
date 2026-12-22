@@ -7,123 +7,123 @@
 @scope (.sq-browse) {
 	/* Column tools in the Browse toolbar. */
 	.sq-coltools {
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	min-width: 0;
-	.sq-hb[disabled] {
-		color: var(--t4);
-		background: none;
-		pointer-events: none;
-	}
-}
-.sq-gslot {
-	display: flex;
-	min-width: 0;
-	margin-left: 6px;
-}
-.sq-gfilter {
-	width: 220px;
-	min-width: 120px;
-}
-
-/* Filter fields in the grid's extra header row: a row of quiet placeholders until one is used. A
-   field draws its box under the pointer, while it is typed in and while it holds a filter
-   (.has-text) or a bad one, so the columns that are filtered are the ones that stand out. */
-.sq-filter {
-	width: 100%;
-	min-width: 0;
-	&.fld.sm {
-		padding: 0 5px;
-		.fld-in,
-		&::part(input) {
-			font-size: 11.5px;
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		min-width: 0;
+		.sq-hb[disabled] {
+			color: var(--t4);
+			background: none;
+			pointer-events: none;
 		}
 	}
-	&.bad input,
-	&.bad::part(input) {
-		color: var(--bad-ink);
+	.sq-gslot {
+		display: flex;
+		min-width: 0;
+		margin-left: 6px;
 	}
-}
-	html:not(.tn-phone) :scope .sq-filter.fld {
-	background: none;
-	box-shadow: none;
-	transition:
-		box-shadow 0.15s var(--ease),
-		background 0.15s var(--ease);
-	&:hover,
-	&.has-text,
-	&:focus-within {
-		background: light-dark(var(--bg-1), var(--fill-1));
-		box-shadow: inset 0 0 0 1px var(--l2);
-		transition: none;
+	.sq-gfilter {
+		width: 220px;
+		min-width: 120px;
 	}
-	&:focus-within {
-		box-shadow: inset 0 0 0 1px var(--accent-ring);
-	}
-	&.bad {
-		background: light-dark(var(--bg-1), var(--fill-1));
-		box-shadow: inset 0 0 0 1px var(--bad-ring);
-	}
-	&.bad:focus-within {
-		box-shadow: inset 0 0 0 1px var(--bad-ring);
-	}
-}
 
-/* Rows under the toolbar: format toolbar and find column. */
-.sq-fmt,
-.sq-findcol {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	height: 36px;
-	padding: 0 10px;
-	box-shadow: inset 0 -1px 0 var(--l1);
-	animation: sq-cbar-in 0.22s var(--out);
-}
-.sq-fmt[hidden],
-.sq-findcol[hidden] {
-	display: none;
-}
-@keyframes sq-cbar-in {
-	from {
-		opacity: 0;
-		transform: translateY(-4px);
+	/* Filter fields in the grid's extra header row: a row of quiet placeholders until one is used. A
+   field draws its box under the pointer, while it is typed in and while it holds a filter
+   (.has-text) or a bad one, so the columns that are filtered are the ones that stand out. */
+	.sq-filter {
+		width: 100%;
+		min-width: 0;
+		&.fld.sm {
+			padding: 0 5px;
+			.fld-in,
+			&::part(input) {
+				font-size: 11.5px;
+			}
+		}
+		&.bad input,
+		&.bad::part(input) {
+			color: var(--bad-ink);
+		}
 	}
-	to {
-		opacity: 1;
-		transform: none;
+	html:not(.tn-phone) :scope .sq-filter.fld {
+		background: none;
+		box-shadow: none;
+		transition:
+			box-shadow 0.15s var(--ease),
+			background 0.15s var(--ease);
+		&:hover,
+		&.has-text,
+		&:focus-within {
+			background: light-dark(var(--bg-1), var(--fill-1));
+			box-shadow: inset 0 0 0 1px var(--l2);
+			transition: none;
+		}
+		&:focus-within {
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+		}
+		&.bad {
+			background: light-dark(var(--bg-1), var(--fill-1));
+			box-shadow: inset 0 0 0 1px var(--bad-ring);
+		}
+		&.bad:focus-within {
+			box-shadow: inset 0 0 0 1px var(--bad-ring);
+		}
 	}
-}
-.sq-fmt-font {
-	width: 160px;
-}
-.sq-fmt-size {
-	width: 84px;
-}
-.sq-fmt-color {
-	display: flex;
-	align-items: center;
-}
-.sq-fmt .btn.sm {
-	height: 26px;
-	padding: 0 10px;
-	font-size: 12px;
-}
-.sq-findcol-field {
-	width: 240px;
-}
-.sq-findcol-case {
-	display: flex;
-	align-items: center;
-	margin-left: 6px;
-	font-size: 12.5px;
-	color: var(--t2);
-}
-.sq-findcol-n {
-	min-width: 64px;
-	margin-left: 6px;
-	font: 12px var(--sans);
+
+	/* Rows under the toolbar: format toolbar and find column. */
+	.sq-fmt,
+	.sq-findcol {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		height: 36px;
+		padding: 0 10px;
+		box-shadow: inset 0 -1px 0 var(--l1);
+		animation: sq-cbar-in 0.22s var(--out);
+	}
+	.sq-fmt[hidden],
+	.sq-findcol[hidden] {
+		display: none;
+	}
+	@keyframes sq-cbar-in {
+		from {
+			opacity: 0;
+			transform: translateY(-4px);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+	.sq-fmt-font {
+		width: 160px;
+	}
+	.sq-fmt-size {
+		width: 84px;
+	}
+	.sq-fmt-color {
+		display: flex;
+		align-items: center;
+	}
+	.sq-fmt .btn.sm {
+		height: 26px;
+		padding: 0 10px;
+		font-size: 12px;
+	}
+	.sq-findcol-field {
+		width: 240px;
+	}
+	.sq-findcol-case {
+		display: flex;
+		align-items: center;
+		margin-left: 6px;
+		font-size: 12.5px;
+		color: var(--t2);
+	}
+	.sq-findcol-n {
+		min-width: 64px;
+		margin-left: 6px;
+		font: 12px var(--sans);
 		font-variant-numeric: tabular-nums;
 		color: var(--t3);
 	}
@@ -191,79 +191,79 @@
 /* Conditional formats manager. */
 @scope (.mdl.sq-dlg) {
 	.sq-cf-list {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	max-height: 380px;
-	overflow: auto;
-	margin-bottom: 10px;
-}
-.sq-cf-row {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px;
-	padding: 8px;
-	border-radius: var(--r-ctl);
-	box-shadow: inset 0 0 0 1px var(--l1);
-	background: var(--bg-4);
-}
-.sq-cf-n {
-	width: 16px;
-	font: 12px var(--sans);
-	font-variant-numeric: tabular-nums;
-	color: var(--t4);
-	text-align: right;
-}
-.sq-cf-cond {
-	flex: 1 1 300px;
-	min-width: 200px;
-}
-.sq-cf-sample {
-	flex: none;
-	width: 96px;
-	height: 26px;
-	padding: 0 8px;
-	align-content: center;
-	text-box: trim-both cap alphabetic;
-	border-radius: 6px;
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-	box-shadow: inset 0 0 0 1px var(--l2);
-	font-size: 12px;
-}
-.sq-cf-colors {
-	display: flex;
-	gap: 4px;
-}
-.sq-cf-font {
-	width: 132px;
-}
-.sq-cf-size {
-	width: 76px;
-}
-.sq-cf-styles {
-	display: flex;
-	gap: 8px;
-	font-size: 12px;
-	color: var(--t2);
-}
-.sq-cf-align {
-	width: 96px;
-}
-.sq-cf-acts {
-	display: flex;
-	gap: 2px;
-	.sq-hb[disabled] {
-		color: var(--t4);
-		pointer-events: none;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		max-height: 380px;
+		overflow: auto;
+		margin-bottom: 10px;
 	}
-}
-.sq-hb.danger:hover {
-	color: var(--bad-ink);
-	background: var(--bad-tint);
-}
+	.sq-cf-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		padding: 8px;
+		border-radius: var(--r-ctl);
+		box-shadow: inset 0 0 0 1px var(--l1);
+		background: var(--bg-4);
+	}
+	.sq-cf-n {
+		width: 16px;
+		font: 12px var(--sans);
+		font-variant-numeric: tabular-nums;
+		color: var(--t4);
+		text-align: right;
+	}
+	.sq-cf-cond {
+		flex: 1 1 300px;
+		min-width: 200px;
+	}
+	.sq-cf-sample {
+		flex: none;
+		width: 96px;
+		height: 26px;
+		padding: 0 8px;
+		align-content: center;
+		text-box: trim-both cap alphabetic;
+		border-radius: 6px;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		box-shadow: inset 0 0 0 1px var(--l2);
+		font-size: 12px;
+	}
+	.sq-cf-colors {
+		display: flex;
+		gap: 4px;
+	}
+	.sq-cf-font {
+		width: 132px;
+	}
+	.sq-cf-size {
+		width: 76px;
+	}
+	.sq-cf-styles {
+		display: flex;
+		gap: 8px;
+		font-size: 12px;
+		color: var(--t2);
+	}
+	.sq-cf-align {
+		width: 96px;
+	}
+	.sq-cf-acts {
+		display: flex;
+		gap: 2px;
+		.sq-hb[disabled] {
+			color: var(--t4);
+			pointer-events: none;
+		}
+	}
+	.sq-hb.danger:hover {
+		color: var(--bad-ink);
+		background: var(--bad-tint);
+	}
 	.sq-cf-empty {
 		display: flex;
 		flex-direction: column;

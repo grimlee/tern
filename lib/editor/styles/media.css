@@ -5,524 +5,524 @@
 
 /* ---------- the view */
 @scope (.ed, .ed-img, .ed-img-tools, .ed-mdl, .ed-mdl-tools, .ed-ext, .ed-mcard, .ed-info, .pop, .pip-glance) {
-:scope.ed-img {
-	position: relative;
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	overflow: hidden;
-}
-.ed-img-stage {
-	position: absolute;
-	inset: 0;
-	outline: none;
-	/* a finger pans the image, not the page; two pinch it (`none` would hand
-	   them over raw, which zooms nothing) */
-	touch-action: pinch-zoom;
-	/* the checkerboard under transparent pixels (paint.rs); an app whose
-	   surfaces are see-through gives it opaque squares */
-	--ed-check-a: var(--l1);
-	/* the pixel grid at high zoom: a step stronger in dark, where --l2 vanishes on the stage */
-	--ed-grid: light-dark(var(--l2), var(--l3));
-	--ed-check-b: var(--l2);
-	/* instead of the squares, under an image whose content stands out on one side only
-	   (backdrop.rs): light content on --ed-backdrop-dark, dark content on --ed-backdrop-light */
-	--ed-backdrop-dark: var(--plate-dark);
-	--ed-backdrop-light: var(--plate-light);
-	&.pan,
-	&.space {
-		cursor: grab;
-	}
-	&.dragging {
-		cursor: grabbing;
-	}
-	/* no ring of its own: the pane's focus mark already says where keys go */
-	&:focus-visible {
-		outline: none;
-		box-shadow: none;
-	}
-}
-
-/* the SVG preview beside its source */
-:scope.ed {
-	&[data-kind='svg'][data-mode='source'] .ed-img {
-		flex: 0 0 42%;
-		box-shadow: inset 1px 0 0 var(--l1);
-	}
-	&[data-mode='hex'] .ed-img {
-		display: none;
-	}
-}
-
-/* loading: the fitted rectangle shimmers (only past 50 ms) */
-.ed-img-ph {
-	position: absolute;
-	display: none;
-	border-radius: 2px;
-	pointer-events: none;
-	background: linear-gradient(90deg, var(--l1) 0, var(--l2) 40%, var(--l1) 80%);
-	background-size: 300% 100%;
-	animation: edImgSk 1.6s var(--ease) infinite;
-	&.on {
-		display: block;
-	}
-}
-
-/* a live SVG edit that does not parse: the last drawing stays, this says why */
-.ed-img-err {
-	position: absolute;
-	left: 12px;
-	bottom: 12px;
-	max-width: calc(100% - 24px);
-	display: none;
-	align-items: center;
-	height: 24px;
-	padding: 0 10px;
-	border-radius: 999px;
-	font: 12px var(--sans);
-	color: var(--warn-ink);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	background: var(--warn-tint);
-	box-shadow: inset 0 0 0 1px var(--warn-border);
-	animation: edImgIn 0.22s var(--out);
-	&.on {
-		display: flex;
-	}
-}
-
-/* ---------- the animation strip: glass, bottom center, on hover/focus/pause/tap */
-.ed-anim {
-	position: absolute;
-	left: 50%;
-	bottom: 14px;
-	display: none;
-	align-items: center;
-	gap: 2px;
-	height: 38px;
-	padding: 0 5px;
-	border-radius: 999px;
-	transform: translate(-50%, 6px);
-	opacity: 0;
-	pointer-events: none;
-	/* it leaves as a plain fade in half its arrival, stepping back down once gone; it arrives rising */
-	transition:
-		opacity 0.11s var(--ease),
-		transform 0s 0.11s;
-	/* a floating bar: the host's floating glass and shadow, flipping with the frame under it */
-	background: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	box-shadow: var(--pop-shadow);
-	-stencil-backdrop-sense: auto;
-	&:-stencil-backdrop-busy {
-		box-shadow: var(--pop-shadow-busy);
-	}
-	.ed-img.anim & {
-		display: flex;
-	}
-	.ed-img.anim.strip &,
-	.ed-img.anim:focus-within & {
-		opacity: 1;
-		transform: translate(-50%, 0);
-		pointer-events: auto;
-		transition:
-			opacity 0.18s var(--ease),
-			transform 0.22s var(--out);
-	}
-	.icon-btn {
-		width: 28px;
-		height: 28px;
-		border-radius: 999px;
-	}
-}
-.ed-play .ico.ed-resume {
-	display: none;
-}
-.ed-img.paused .ed-play .ico {
-	display: none;
-	&.ed-resume {
-		display: block;
-	}
-}
-.ed-anim-n {
-	min-width: 68px;
-	padding: 0 4px;
-	text-align: center;
-	font: 12px var(--sans);
-	font-variant-numeric: tabular-nums;
-	color: var(--t2);
-}
-.ed-loop.on {
-	color: var(--accent-ink);
-	background: var(--accent-tint);
-}
-
-/* ---------- toolbar controls */
-.ed-img-tools {
-	display: flex;
-	align-items: center;
-	gap: 2px;
-}
-.ed-page-nav {
-	display: none;
-	align-items: center;
-	gap: 2px;
-	&.on {
-		display: flex;
-	}
-}
-.ed-page-n {
-	min-width: 36px;
-	padding: 0 4px;
-	text-align: center;
-	font: 12px var(--sans);
-	font-variant-numeric: tabular-nums;
-	color: var(--t2);
-}
-.ed-zoom {
-	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	gap: 3px;
-	height: 26px;
-	min-width: 64px;
-	padding: 0 5px 0 8px;
-	border-radius: var(--r-ctl);
-	font: 12px var(--sans);
-	font-variant-numeric: tabular-nums;
-	color: var(--t2);
-	transition:
-		background 0.15s var(--ease),
-		color 0.15s var(--ease),
-		transform 0.3s var(--out);
-	&:hover {
-		background: var(--fill-2);
-		color: var(--t1);
-		transition:
-			background 0s,
-			color 0s,
-			transform 0.3s var(--out);
-	}
-	&:active {
-		transform: scale(0.97);
-		transition: transform 0.1s var(--out);
-	}
-	.ico {
-		width: 12px;
-		height: 12px;
-		color: var(--t3);
-	}
-}
-.ed-info-btn.on {
-	color: var(--accent-ink);
-	background: var(--accent-tint);
-}
-.pop .ed-mck {
-	display: inline-block;
-	width: 15px;
-	height: 15px;
-	flex: none;
-}
-
-/* ---------- the ⓘ popover (glass) */
-.ed-info {
-	position: absolute;
-	top: 8px;
-	right: 10px;
-	z-index: 6;
-	width: 300px;
-	max-width: calc(100% - 20px);
-	max-height: calc(100% - 16px);
-	overflow: auto;
-	padding: 12px 14px 12px;
-	border-radius: 12px;
-	background: var(--pop-fill);
-	backdrop-filter: var(--pop-filter);
-	box-shadow: var(--pop-shadow);
-	-stencil-backdrop-sense: auto;
-	&:-stencil-backdrop-busy {
-		box-shadow: var(--pop-shadow-busy);
-	}
-	animation: edImgPop 0.22s var(--out);
-	transform-origin: 100% 0;
-	scrollbar-width: thin;
-}
-.ed-info-t {
-	font-size: 13px;
-	font-weight: 550;
-	letter-spacing: -0.006em;
-	color: var(--t1);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	margin-bottom: 8px;
-}
-.ed-info-dl {
-	display: grid;
-	grid-template-columns: auto 1fr;
-	column-gap: 12px;
-	row-gap: 5px;
-	margin: 0;
-	dt {
-		font-size: 12px;
-		color: var(--t3);
-		white-space: nowrap;
-	}
-	dd {
-		margin: 0;
-		font: 12px var(--sans);
-		color: var(--t1);
-		user-select: text;
-		overflow-wrap: anywhere;
-	}
-}
-
-/* ---------- 3D models: an orbiting stage over a soft floor of light; the
-   materials without a color of their own take --m3d-base, a clay gray that
-   reads on either theme's stage */
-:scope.ed-mdl {
-	position: relative;
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	overflow: hidden;
-	background: radial-gradient(
-		120% 90% at 50% 38%,
-		light-dark(rgba(0, 0, 0, 0), rgba(255, 255, 255, 0.045)) 0,
-		light-dark(rgba(0, 0, 0, 0.045), rgba(0, 0, 0, 0.16)) 100%
-	);
-}
-.ed-mdl-stage {
-	--m3d-base: light-dark(#8a8f99, #c9cbd1);
-	position: absolute;
-	inset: 0;
-	outline: none;
-	touch-action: none;
-	cursor: grab;
-	&.dragging {
-		cursor: grabbing;
-	}
-	/* no ring of its own: the pane's focus mark already says where keys go */
-	&:focus-visible {
-		outline: none;
-		box-shadow: none;
-	}
-}
-:scope.ed[data-mode='hex'] .ed-mdl,
-:scope.ed[data-mode='text'] .ed-mdl {
-	display: none;
-}
-/* loading: a cube breathes in the middle (only past 50 ms) */
-.ed-mdl-ph {
-	position: absolute;
-	inset: 0;
-	display: none;
-	align-items: center;
-	justify-content: center;
-	pointer-events: none;
-	color: var(--t3);
-	.ico {
-		width: 28px;
-		height: 28px;
-		animation: edMdlBreathe 1.4s var(--ease) infinite alternate;
-	}
-	&.on {
-		display: flex;
-	}
-}
-/* the file cannot be read: why, where the model would be */
-.ed-mdl-err {
-	position: absolute;
-	inset: 0;
-	display: none;
-	align-items: center;
-	justify-content: center;
-	padding: 24px;
-	text-align: center;
-	font-size: 13px;
-	color: var(--t2);
-	&.on {
-		display: flex;
-	}
-}
-.ed-mdl-tools {
-	display: flex;
-	align-items: center;
-	gap: 2px;
-}
-/* the popover's materials and what did not load */
-.ed-mdl-sec {
-	margin-top: 12px;
-}
-.ed-mdl-h {
-	margin-bottom: 6px;
-	font-size: 12px;
-	color: var(--t3);
-}
-.ed-mdl-list {
-	display: flex;
-	flex-direction: column;
-	gap: 5px;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	li {
-		display: flex;
-		align-items: center;
-		gap: 8px;
+	:scope.ed-img {
+		position: relative;
+		flex: 1;
 		min-width: 0;
-		font-size: 12px;
+		min-height: 0;
+		overflow: hidden;
 	}
-}
-.ed-mdl-sw {
-	flex: none;
-	width: 12px;
-	height: 12px;
-	border-radius: 3px;
-	box-shadow: inset 0 0 0 1px light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.16));
-	&.none {
-		background: repeating-linear-gradient(135deg, var(--l2) 0 2px, transparent 2px 4px);
+	.ed-img-stage {
+		position: absolute;
+		inset: 0;
+		outline: none;
+		/* a finger pans the image, not the page; two pinch it (`none` would hand
+	   them over raw, which zooms nothing) */
+		touch-action: pinch-zoom;
+		/* the checkerboard under transparent pixels (paint.rs); an app whose
+	   surfaces are see-through gives it opaque squares */
+		--ed-check-a: var(--l1);
+		/* the pixel grid at high zoom: a step stronger in dark, where --l2 vanishes on the stage */
+		--ed-grid: light-dark(var(--l2), var(--l3));
+		--ed-check-b: var(--l2);
+		/* instead of the squares, under an image whose content stands out on one side only
+	   (backdrop.rs): light content on --ed-backdrop-dark, dark content on --ed-backdrop-light */
+		--ed-backdrop-dark: var(--plate-dark);
+		--ed-backdrop-light: var(--plate-light);
+		&.pan,
+		&.space {
+			cursor: grab;
+		}
+		&.dragging {
+			cursor: grabbing;
+		}
+		/* no ring of its own: the pane's focus mark already says where keys go */
+		&:focus-visible {
+			outline: none;
+			box-shadow: none;
+		}
 	}
-}
-.ed-mdl-mn {
-	flex: none;
-	max-width: 55%;
-	font: 12px var(--sans);
-	color: var(--t1);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	user-select: text;
-}
-.ed-mdl-mx {
-	flex: 1;
-	min-width: 0;
-	text-align: right;
-	font: 12px var(--sans);
-	color: var(--t3);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	.missing &,
-	.ed-mdl-miss & {
-		color: var(--warn-ink);
-	}
-}
-.ed-mdl-miss .ed-mdl-mn {
-	max-width: 60%;
-	color: var(--t2);
-}
-/* a VRML world's WorldInfo notes under its title */
-.ed-mdl-about {
-	margin: -4px 0 10px;
-	font-size: 12px;
-	color: var(--t2);
-	user-select: text;
-	overflow-wrap: anywhere;
-	p {
-		margin: 0 0 3px;
-	}
-	&:empty {
-		display: none;
-	}
-}
-/* the world's viewpoints: a click goes there; the bound one is marked */
-.ed-mdl-vp {
-	min-width: 0;
-	max-width: 100%;
-	padding: 2px 6px;
-	margin: 0 -6px;
-	border: 0;
-	border-radius: 5px;
-	background: none;
-	font-size: 12px;
-	text-align: left;
-	color: var(--t1);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	&:hover {
-		background: var(--fill-2);
-	}
-	&.on {
-		color: var(--accent-ink);
-	}
-	&:focus-visible {
-		box-shadow:
-			0 0 0 1px var(--accent),
-			0 0 0 3px var(--accent-border);
-	}
-}
-.ed-mdl-nav:empty {
-	display: none;
-}
 
-/* ---------- external files: the platform's reader or player fills the body */
-.ed-ext {
-	position: relative;
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	display: flex;
-}
-.ed-ext-page {
-	/* the containing block of the web view's screen (stencil_webview) */
-	position: relative;
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	background: var(--bg-3);
-	/* under the page while it loads (the web view draws over it once it paints) */
-	.ed-ext.loading & {
+	/* the SVG preview beside its source */
+	:scope.ed {
+		&[data-kind='svg'][data-mode='source'] .ed-img {
+			flex: 0 0 42%;
+			box-shadow: inset 1px 0 0 var(--l1);
+		}
+		&[data-mode='hex'] .ed-img {
+			display: none;
+		}
+	}
+
+	/* loading: the fitted rectangle shimmers (only past 50 ms) */
+	.ed-img-ph {
+		position: absolute;
+		display: none;
+		border-radius: 2px;
+		pointer-events: none;
 		background: linear-gradient(90deg, var(--l1) 0, var(--l2) 40%, var(--l1) 80%);
 		background-size: 300% 100%;
 		animation: edImgSk 1.6s var(--ease) infinite;
+		&.on {
+			display: block;
+		}
 	}
-}
-:scope.ed[data-mode='hex'] .ed-ext,
-:scope.ed[data-mode='card'] .ed-ext {
-	display: none;
-}
 
-/* ---------- the media viewer (`MediaView`): hidden views keep their state
-   wherever it is hosted (file views, git compares, surface media nodes) */
-:scope.ed-img.ed-off,
-:scope.ed-img-tools.ed-off,
-:scope.ed-mdl.ed-off,
-:scope.ed-mdl-tools.ed-off,
-:scope.ed-ext.ed-off,
-:scope.ed-mcard.ed-off {
-	display: none;
-}
-/* its card (binary, too large, missing): the file view's metadata card look, centered by
-   its auto margins so a card taller than a short slot scrolls instead of spilling over the
-   bar above */
-:scope.ed-mcard {
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	display: flex;
-	overflow: auto;
-	padding: 16px;
-	> .ed-meta {
-		margin: auto;
-	}
-}
-
-/* ---------- picture in picture: a glance is fitted (a model home) and untouchable, even
-   by the wheel a host lets reach the rest of a glance */
-:scope.pip-glance {
-	.ed-img-stage,
-	.ed-mdl-stage {
-		pointer-events: none;
-	}
-	.ed-anim,
-	.ed-info,
+	/* a live SVG edit that does not parse: the last drawing stays, this says why */
 	.ed-img-err {
+		position: absolute;
+		left: 12px;
+		bottom: 12px;
+		max-width: calc(100% - 24px);
+		display: none;
+		align-items: center;
+		height: 24px;
+		padding: 0 10px;
+		border-radius: 999px;
+		font: 12px var(--sans);
+		color: var(--warn-ink);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		background: var(--warn-tint);
+		box-shadow: inset 0 0 0 1px var(--warn-border);
+		animation: edImgIn 0.22s var(--out);
+		&.on {
+			display: flex;
+		}
+	}
+
+	/* ---------- the animation strip: glass, bottom center, on hover/focus/pause/tap */
+	.ed-anim {
+		position: absolute;
+		left: 50%;
+		bottom: 14px;
+		display: none;
+		align-items: center;
+		gap: 2px;
+		height: 38px;
+		padding: 0 5px;
+		border-radius: 999px;
+		transform: translate(-50%, 6px);
+		opacity: 0;
+		pointer-events: none;
+		/* it leaves as a plain fade in half its arrival, stepping back down once gone; it arrives rising */
+		transition:
+			opacity 0.11s var(--ease),
+			transform 0s 0.11s;
+		/* a floating bar: the host's floating glass and shadow, flipping with the frame under it */
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--pop-shadow);
+		-stencil-backdrop-sense: auto;
+		&:-stencil-backdrop-busy {
+			box-shadow: var(--pop-shadow-busy);
+		}
+		.ed-img.anim & {
+			display: flex;
+		}
+		.ed-img.anim.strip &,
+		.ed-img.anim:focus-within & {
+			opacity: 1;
+			transform: translate(-50%, 0);
+			pointer-events: auto;
+			transition:
+				opacity 0.18s var(--ease),
+				transform 0.22s var(--out);
+		}
+		.icon-btn {
+			width: 28px;
+			height: 28px;
+			border-radius: 999px;
+		}
+	}
+	.ed-play .ico.ed-resume {
 		display: none;
 	}
-}
+	.ed-img.paused .ed-play .ico {
+		display: none;
+		&.ed-resume {
+			display: block;
+		}
+	}
+	.ed-anim-n {
+		min-width: 68px;
+		padding: 0 4px;
+		text-align: center;
+		font: 12px var(--sans);
+		font-variant-numeric: tabular-nums;
+		color: var(--t2);
+	}
+	.ed-loop.on {
+		color: var(--accent-ink);
+		background: var(--accent-tint);
+	}
+
+	/* ---------- toolbar controls */
+	.ed-img-tools {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+	}
+	.ed-page-nav {
+		display: none;
+		align-items: center;
+		gap: 2px;
+		&.on {
+			display: flex;
+		}
+	}
+	.ed-page-n {
+		min-width: 36px;
+		padding: 0 4px;
+		text-align: center;
+		font: 12px var(--sans);
+		font-variant-numeric: tabular-nums;
+		color: var(--t2);
+	}
+	.ed-zoom {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 3px;
+		height: 26px;
+		min-width: 64px;
+		padding: 0 5px 0 8px;
+		border-radius: var(--r-ctl);
+		font: 12px var(--sans);
+		font-variant-numeric: tabular-nums;
+		color: var(--t2);
+		transition:
+			background 0.15s var(--ease),
+			color 0.15s var(--ease),
+			transform 0.3s var(--out);
+		&:hover {
+			background: var(--fill-2);
+			color: var(--t1);
+			transition:
+				background 0s,
+				color 0s,
+				transform 0.3s var(--out);
+		}
+		&:active {
+			transform: scale(0.97);
+			transition: transform 0.1s var(--out);
+		}
+		.ico {
+			width: 12px;
+			height: 12px;
+			color: var(--t3);
+		}
+	}
+	.ed-info-btn.on {
+		color: var(--accent-ink);
+		background: var(--accent-tint);
+	}
+	.pop .ed-mck {
+		display: inline-block;
+		width: 15px;
+		height: 15px;
+		flex: none;
+	}
+
+	/* ---------- the ⓘ popover (glass) */
+	.ed-info {
+		position: absolute;
+		top: 8px;
+		right: 10px;
+		z-index: 6;
+		width: 300px;
+		max-width: calc(100% - 20px);
+		max-height: calc(100% - 16px);
+		overflow: auto;
+		padding: 12px 14px 12px;
+		border-radius: 12px;
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--pop-shadow);
+		-stencil-backdrop-sense: auto;
+		&:-stencil-backdrop-busy {
+			box-shadow: var(--pop-shadow-busy);
+		}
+		animation: edImgPop 0.22s var(--out);
+		transform-origin: 100% 0;
+		scrollbar-width: thin;
+	}
+	.ed-info-t {
+		font-size: 13px;
+		font-weight: 550;
+		letter-spacing: -0.006em;
+		color: var(--t1);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		margin-bottom: 8px;
+	}
+	.ed-info-dl {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		column-gap: 12px;
+		row-gap: 5px;
+		margin: 0;
+		dt {
+			font-size: 12px;
+			color: var(--t3);
+			white-space: nowrap;
+		}
+		dd {
+			margin: 0;
+			font: 12px var(--sans);
+			color: var(--t1);
+			user-select: text;
+			overflow-wrap: anywhere;
+		}
+	}
+
+	/* ---------- 3D models: an orbiting stage over a soft floor of light; the
+   materials without a color of their own take --m3d-base, a clay gray that
+   reads on either theme's stage */
+	:scope.ed-mdl {
+		position: relative;
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		overflow: hidden;
+		background: radial-gradient(
+			120% 90% at 50% 38%,
+			light-dark(rgba(0, 0, 0, 0), rgba(255, 255, 255, 0.045)) 0,
+			light-dark(rgba(0, 0, 0, 0.045), rgba(0, 0, 0, 0.16)) 100%
+		);
+	}
+	.ed-mdl-stage {
+		--m3d-base: light-dark(#8a8f99, #c9cbd1);
+		position: absolute;
+		inset: 0;
+		outline: none;
+		touch-action: none;
+		cursor: grab;
+		&.dragging {
+			cursor: grabbing;
+		}
+		/* no ring of its own: the pane's focus mark already says where keys go */
+		&:focus-visible {
+			outline: none;
+			box-shadow: none;
+		}
+	}
+	:scope.ed[data-mode='hex'] .ed-mdl,
+	:scope.ed[data-mode='text'] .ed-mdl {
+		display: none;
+	}
+	/* loading: a cube breathes in the middle (only past 50 ms) */
+	.ed-mdl-ph {
+		position: absolute;
+		inset: 0;
+		display: none;
+		align-items: center;
+		justify-content: center;
+		pointer-events: none;
+		color: var(--t3);
+		.ico {
+			width: 28px;
+			height: 28px;
+			animation: edMdlBreathe 1.4s var(--ease) infinite alternate;
+		}
+		&.on {
+			display: flex;
+		}
+	}
+	/* the file cannot be read: why, where the model would be */
+	.ed-mdl-err {
+		position: absolute;
+		inset: 0;
+		display: none;
+		align-items: center;
+		justify-content: center;
+		padding: 24px;
+		text-align: center;
+		font-size: 13px;
+		color: var(--t2);
+		&.on {
+			display: flex;
+		}
+	}
+	.ed-mdl-tools {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+	}
+	/* the popover's materials and what did not load */
+	.ed-mdl-sec {
+		margin-top: 12px;
+	}
+	.ed-mdl-h {
+		margin-bottom: 6px;
+		font-size: 12px;
+		color: var(--t3);
+	}
+	.ed-mdl-list {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		li {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			min-width: 0;
+			font-size: 12px;
+		}
+	}
+	.ed-mdl-sw {
+		flex: none;
+		width: 12px;
+		height: 12px;
+		border-radius: 3px;
+		box-shadow: inset 0 0 0 1px light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.16));
+		&.none {
+			background: repeating-linear-gradient(135deg, var(--l2) 0 2px, transparent 2px 4px);
+		}
+	}
+	.ed-mdl-mn {
+		flex: none;
+		max-width: 55%;
+		font: 12px var(--sans);
+		color: var(--t1);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		user-select: text;
+	}
+	.ed-mdl-mx {
+		flex: 1;
+		min-width: 0;
+		text-align: right;
+		font: 12px var(--sans);
+		color: var(--t3);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		.missing &,
+		.ed-mdl-miss & {
+			color: var(--warn-ink);
+		}
+	}
+	.ed-mdl-miss .ed-mdl-mn {
+		max-width: 60%;
+		color: var(--t2);
+	}
+	/* a VRML world's WorldInfo notes under its title */
+	.ed-mdl-about {
+		margin: -4px 0 10px;
+		font-size: 12px;
+		color: var(--t2);
+		user-select: text;
+		overflow-wrap: anywhere;
+		p {
+			margin: 0 0 3px;
+		}
+		&:empty {
+			display: none;
+		}
+	}
+	/* the world's viewpoints: a click goes there; the bound one is marked */
+	.ed-mdl-vp {
+		min-width: 0;
+		max-width: 100%;
+		padding: 2px 6px;
+		margin: 0 -6px;
+		border: 0;
+		border-radius: 5px;
+		background: none;
+		font-size: 12px;
+		text-align: left;
+		color: var(--t1);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		&:hover {
+			background: var(--fill-2);
+		}
+		&.on {
+			color: var(--accent-ink);
+		}
+		&:focus-visible {
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 0 3px var(--accent-border);
+		}
+	}
+	.ed-mdl-nav:empty {
+		display: none;
+	}
+
+	/* ---------- external files: the platform's reader or player fills the body */
+	.ed-ext {
+		position: relative;
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		display: flex;
+	}
+	.ed-ext-page {
+		/* the containing block of the web view's screen (stencil_webview) */
+		position: relative;
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		background: var(--bg-3);
+		/* under the page while it loads (the web view draws over it once it paints) */
+		.ed-ext.loading & {
+			background: linear-gradient(90deg, var(--l1) 0, var(--l2) 40%, var(--l1) 80%);
+			background-size: 300% 100%;
+			animation: edImgSk 1.6s var(--ease) infinite;
+		}
+	}
+	:scope.ed[data-mode='hex'] .ed-ext,
+	:scope.ed[data-mode='card'] .ed-ext {
+		display: none;
+	}
+
+	/* ---------- the media viewer (`MediaView`): hidden views keep their state
+   wherever it is hosted (file views, git compares, surface media nodes) */
+	:scope.ed-img.ed-off,
+	:scope.ed-img-tools.ed-off,
+	:scope.ed-mdl.ed-off,
+	:scope.ed-mdl-tools.ed-off,
+	:scope.ed-ext.ed-off,
+	:scope.ed-mcard.ed-off {
+		display: none;
+	}
+	/* its card (binary, too large, missing): the file view's metadata card look, centered by
+   its auto margins so a card taller than a short slot scrolls instead of spilling over the
+   bar above */
+	:scope.ed-mcard {
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		display: flex;
+		overflow: auto;
+		padding: 16px;
+		> .ed-meta {
+			margin: auto;
+		}
+	}
+
+	/* ---------- picture in picture: a glance is fitted (a model home) and untouchable, even
+   by the wheel a host lets reach the rest of a glance */
+	:scope.pip-glance {
+		.ed-img-stage,
+		.ed-mdl-stage {
+			pointer-events: none;
+		}
+		.ed-anim,
+		.ed-info,
+		.ed-img-err {
+			display: none;
+		}
+	}
 }
 
 @keyframes edImgSk {

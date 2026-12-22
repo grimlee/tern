@@ -83,7 +83,7 @@ use stencil_markdown::{
 	anchor::{self, Slugger},
 	edit::{
 		Attrs, Editor, EditorEvent, Image, MarkType, Node, NodeType, Output,
-		Selection as TreeSelection, commands::blocks, view::input as view_input,
+		Selection as TreeSelection, commands::blocks, rules::MathInput, view::input as view_input,
 	},
 };
 use stencil_markdown_view::Hooks;
@@ -561,6 +561,11 @@ impl MarkdownEditor {
 	/// Turns input methods (IME) on or off ([`stencil_ui::Document::set_ime`]).
 	pub fn set_ime(&self, ui: &mut stencil_ui::Document, on: bool) {
 		ui.set_ime(self.editor.root(), on);
+	}
+
+	/// Sets which math delimiters convert automatically while typing.
+	pub fn set_math_input(&mut self, input: MathInput) {
+		self.editor.set_math_input(input);
 	}
 
 	/// Shows `doc`: replays its changes since the version last shown into

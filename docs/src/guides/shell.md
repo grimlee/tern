@@ -33,14 +33,14 @@ Every integrated shell reports, besides the marks:
   its own);
 - a bar cursor at the prompt and a block cursor while a command runs;
 - with **Command lenses** on, pager variables (`GIT_PAGER=cat`,
-  `MANPAGER=cat`, …) for the commands a lens reads, put back once the
-  command is done;
+  `JJ_PAGER=cat` for `jj` 0.41+, `MANPAGER=cat`, …) for the commands a lens
+  reads, put back once the command is done;
 - with **Native prompt** on (Settings › Terminal › Prompt), the shell's
   state (exit status, duration, jobs, the variables the prompt's parts
   read) at every prompt, and blank columns where Tern draws the prompt.
 
 It also wraps `ssh` to carry Tern's terminfo entry to the host, and, while
-agent CLIs open as ACP chats, `claude`, `codex`, `copilot` and `agy`.
+agent CLIs open as ACP chats, `claude`, `codex`, `copilot`, `agy` and `vibe`.
 `tern`'s own command line completes through the Tern that started the
 shell. A line that starts with `?` asks omp ([below](#asking-omp-with-)).
 
@@ -93,7 +93,7 @@ nushell needs nothing in its configuration. The integration:
   (`$env.config.completions.external.completer`) to complete `tern`'s
   command line, and hands every other command line to yours.
 - defines `ssh` (on macOS and Linux) and, while agent CLIs open as ACP
-  chats, `claude`, `codex`, `copilot` and `agy`. They take the place of
+  chats, `claude`, `codex`, `copilot`, `agy` and `vibe`. They take the place of
   commands of those names that your configuration defines.
 
 A configuration that set up the native prompt by hand (a `pre_prompt` hook

@@ -138,6 +138,7 @@ const FACTORIES: &[&Factory] = &[
 	&super::disasm::FACTORY,
 	&super::explorer::FACTORY,
 	&super::git::FACTORY,
+	&super::github::FACTORY,
 	&super::browser::FACTORY,
 	&super::file::FACTORY,
 ];

@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use stencil_color::Rgba;
 use stencil_gfx::{
-	Fragment, FragmentId, GlyphImage, GlyphInstance, GlyphKey, GlyphSource, Gpu, Image, Layer,
-	Paint, Radii, Rect, Renderer, Scene,
+	Fragment, FragmentId, GlyphFormat, GlyphImage, GlyphInstance, GlyphKey, GlyphSource, Gpu, Image,
+	Layer, Paint, Radii, Rect, Renderer, Scene,
 };
 use stencil_math::{Mat4, Size, Vec2, Vec3};
 
@@ -24,7 +24,7 @@ impl GlyphSource for Blocks {
 			left:   0,
 			top:    3,
 			data:   vec![255; 9],
-			color:  false,
+			format: GlyphFormat::Mask,
 		})
 	}
 }

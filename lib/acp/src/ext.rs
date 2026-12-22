@@ -10,7 +10,10 @@
 //! - Quota: `session/prompt` results carry `_meta.quota: {token_count:
 //!   {totalTokens, …}, model_usage: [{model, token_count}]}`.
 //! - Rate limits: Claude's `usage_update._meta["_claude/rateLimit"]` `{status,
-//!   rateLimitType?, utilization?, resetsAt?}`.
+//!   rateLimitType?, utilization?, resetsAt?, unifiedWindows?: {<window>:
+//!   {status?, utilization?, resetsAt?}}}`. Agents that advertise
+//!   `agentCapabilities.quota` also answer `quota/status` and push
+//!   `quota/status_update` ([`QuotaStatus`], ACP unstable).
 //! - Subagents: `session/update`s tagged `subagent_spawned`
 //!   `{subagentSessionId, name, task, prompt?}` and `subagent_state_update`
 //!   `{subagentSessionId, state}` on the owner session.
@@ -33,7 +36,8 @@
 //!   `_meta["openhands.dev/metrics"].status_line` ([`status_line`]).
 //! - Kimi, Qwen: auth methods in an error's `data.authMethods`
 //!   ([`error_auth_methods`]).
-//! - Antigravity: its step list as `update_steps` tool calls ([`steps`]).
+//! - Antigravity: its step list as `update_steps` tool calls ([`steps`]), and
+//!   steering by another `session/prompt` ([`prompt_steering`]).
 //!
 //! Parsing is lenient: unknown strings and missing optional fields degrade
 //! to `None` (or [`AuthKind::Other`]) instead of failing.
@@ -67,6 +71,20 @@ pub fn steering(init: &acp::InitializeResponse) -> bool {
 		.and_then(|steering| steering.get("supported"))
 		.and_then(Value::as_bool)
 		.unwrap_or(false)
+}
+
+/// Antigravity's `agentInfo.name` (`agy acp`).
+const ANTIGRAVITY: &str = "Antigravity ACP Server";
+
+/// Whether the agent steers its running turn with another `session/prompt`.
+///
+/// Antigravity, which advertises nothing for it, answers the prompt before
+/// `end_turn` at once and carries the turn on under the new one.
+pub fn prompt_steering(init: &acp::InitializeResponse) -> bool {
+	init
+		.agent_info
+		.as_ref()
+		.is_some_and(|info| info.name == ANTIGRAVITY)
 }
 
 /// `_session/steering` params: `{sessionId, prompt, _meta: {steering:
@@ -253,17 +271,58 @@ pub enum LimitStatus {
 	Rejected,
 }
 
+impl LimitStatus {
+	/// From a limit's `status`; `None` when it isn't a known one.
+	fn parse(status: &Value) -> Option<Self> {
+		match status.as_str()? {
+			"allowed" => Some(Self::Allowed),
+			"allowed_warning" => Some(Self::Warning),
+			"rejected" => Some(Self::Rejected),
+			_ => None,
+		}
+	}
+}
+
 impl RateLimit {
-	/// From a `usage_update`'s `_meta`; `None` without a recognized status.
-	pub fn from_meta(meta: Option<&acp::Meta>) -> Option<Self> {
-		let limit = meta?.get("_claude/rateLimit")?;
-		let status = match limit.get("status")?.as_str()? {
-			"allowed" => LimitStatus::Allowed,
-			"allowed_warning" => LimitStatus::Warning,
-			"rejected" => LimitStatus::Rejected,
-			_ => return None,
+	/// From a `usage_update`'s `_meta`: the limit the event is about, then the
+	/// other plan windows (`five_hour`, `seven_day`) it lists in
+	/// `unifiedWindows`. Limits with an unknown status are left out, and so is
+	/// the event's own without one; a listed window without one is allowed.
+	pub fn from_meta(meta: Option<&acp::Meta>) -> Vec<Self> {
+		let Some(event) = meta.and_then(|meta| meta.get("_claude/rateLimit")) else {
+			return Vec::new();
 		};
-		Some(Self {
+		let window = |name: &str| {
+			let entry = event.get("unifiedWindows")?.get(name)?.as_object()?;
+			let status = match entry.get("status") {
+				Some(status) => LimitStatus::parse(status)?,
+				None => LimitStatus::Allowed,
+			};
+			Some(Self { window: Some(name.to_owned()), ..Self::read(entry, status) })
+		};
+		let mut limits = Vec::new();
+		if let Some(entry) = event.as_object()
+			&& let Some(status) = entry.get("status").and_then(LimitStatus::parse)
+		{
+			let mut limit = Self::read(entry, status);
+			// The event may leave out what its window's own entry says.
+			if let Some(own) = limit.window.as_deref().and_then(window) {
+				limit.utilization = limit.utilization.or(own.utilization);
+				limit.resets_at = limit.resets_at.or(own.resets_at);
+			}
+			limits.push(limit);
+		}
+		for name in ["five_hour", "seven_day"] {
+			if limits.iter().all(|l| l.window.as_deref() != Some(name)) {
+				limits.extend(window(name));
+			}
+		}
+		limits
+	}
+
+	/// One limit object, in the given state.
+	fn read(limit: &acp::Meta, status: LimitStatus) -> Self {
+		Self {
 			status,
 			window: limit
 				.get("rateLimitType")
@@ -271,6 +330,109 @@ impl RateLimit {
 				.map(str::to_owned),
 			utilization: limit.get("utilization").and_then(Value::as_f64),
 			resets_at: limit.get("resetsAt").and_then(Value::as_i64),
+		}
+	}
+}
+
+/// `quota/status` (request): the account's quota snapshot ([`QuotaStatus`]).
+pub const QUOTA_STATUS: &str = "quota/status";
+/// `quota/status_update` (notification): a new quota snapshot, sent whenever
+/// it changes.
+pub const QUOTA_STATUS_UPDATE: &str = "quota/status_update";
+
+/// Whether the raw `initialize` result advertises `agentCapabilities.quota`,
+/// ACP's unstable quota capability: the agent answers [`QUOTA_STATUS`] and
+/// pushes [`QUOTA_STATUS_UPDATE`].
+pub fn supports_quota_status(init: &Value) -> bool {
+	init
+		.pointer("/agentCapabilities/quota")
+		.is_some_and(Value::is_object)
+}
+
+/// A quota snapshot: ACP's unstable `quota/status` answer and
+/// `quota/status_update` params.
+///
+/// It lists every pool the agent knows, in display order, such as a plan's
+/// usage limits or a model's weekly limit. Each snapshot replaces the last
+/// one whole.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct QuotaStatus {
+	/// The pools, in display order.
+	pub pools: Vec<QuotaPool>,
+}
+
+/// An allowance usage counts against, such as `Plan usage` or `Opus weekly`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct QuotaPool {
+	/// `poolId`: a stable id, such as `plan` or `seven_day_opus`.
+	pub id:     Option<String>,
+	/// `label`: a display name.
+	pub label:  Option<String>,
+	/// `meters`, in display order.
+	pub meters: Vec<QuotaMeter>,
+}
+
+/// One measurement of a [`QuotaPool`], such as its 5-hour or weekly window.
+#[derive(Clone, Debug, PartialEq)]
+pub struct QuotaMeter {
+	/// `label`: a display name, such as `5-hour limit`.
+	pub label:        Option<String>,
+	/// `usedPercent`: how much of the limit is used, `0..=100` (more when
+	/// over it).
+	pub used_percent: Option<f64>,
+	/// `window`: the window's length as an ISO 8601 duration (`PT5H`,
+	/// `P7D`).
+	pub window:       Option<String>,
+	/// `resetsAt`: when the window resets, Unix seconds.
+	pub resets_at:    Option<i64>,
+	/// `status` (`ok`, `warning`, `exceeded`); `None` when absent or unknown.
+	pub status:       Option<LimitStatus>,
+}
+
+impl QuotaStatus {
+	/// From a `quota/status` answer or `quota/status_update` params; `None`
+	/// without a `pools` list. Pools and meters that aren't objects are
+	/// skipped.
+	pub fn parse(value: &Value) -> Option<Self> {
+		let pools = value.get("pools")?.as_array()?;
+		Some(Self { pools: pools.iter().filter_map(QuotaPool::parse).collect() })
+	}
+}
+
+impl QuotaPool {
+	fn parse(pool: &Value) -> Option<Self> {
+		pool.as_object()?;
+		let meters = pool
+			.get("meters")
+			.and_then(Value::as_array)
+			.map_or(&[][..], Vec::as_slice);
+		Some(Self {
+			id:     text(pool, "poolId"),
+			label:  text(pool, "label"),
+			meters: meters.iter().filter_map(QuotaMeter::parse).collect(),
+		})
+	}
+}
+
+impl QuotaMeter {
+	fn parse(meter: &Value) -> Option<Self> {
+		meter.as_object()?;
+		let status = match meter.get("status").and_then(Value::as_str) {
+			Some("ok") => Some(LimitStatus::Allowed),
+			Some("warning") => Some(LimitStatus::Warning),
+			Some("exceeded") => Some(LimitStatus::Rejected),
+			_ => None,
+		};
+		Some(Self {
+			label: text(meter, "label"),
+			used_percent: meter.get("usedPercent").and_then(Value::as_f64),
+			window: text(meter, "window"),
+			resets_at: meter
+				.get("resetsAt")
+				.and_then(Value::as_str)
+				.and_then(|at| at.parse::<jiff::Timestamp>().ok())
+				.map(jiff::Timestamp::as_second),
+			status,
 		})
 	}
 }
@@ -679,6 +841,18 @@ mod tests {
 		let plain: acp::InitializeResponse =
 			serde_json::from_value(json!({ "protocolVersion": 1 })).unwrap();
 		assert!(!steering(&plain));
+		// agy 1.6.1's answer, trimmed: nothing advertised, yet a second
+		// `session/prompt` steers its turn.
+		let agy: acp::InitializeResponse = serde_json::from_value(json!({
+			"protocolVersion": 1,
+			"agentCapabilities": { "_meta": { "antigravity": { "turnUsage": true } } },
+			"agentInfo": { "name": "Antigravity ACP Server", "version": "1.6.1" },
+		}))
+		.unwrap();
+		assert!(!steering(&agy));
+		assert!(prompt_steering(&agy));
+		assert!(!prompt_steering(&init));
+		assert!(!prompt_steering(&plain));
 
 		let outcome = |value| SteerOutcome::parse(&value);
 		assert_eq!(outcome(json!({ "outcome": "injected" })), Some(SteerOutcome::Injected));
@@ -769,23 +943,112 @@ mod tests {
 				"utilization": 0.82, "resetsAt": 1767225600 },
 		});
 		let meta = meta.as_object();
-		assert_eq!(
-			RateLimit::from_meta(meta),
-			Some(RateLimit {
-				status:      LimitStatus::Warning,
-				window:      Some("five_hour".into()),
-				utilization: Some(0.82),
-				resets_at:   Some(1_767_225_600),
-			})
-		);
+		assert_eq!(RateLimit::from_meta(meta), [RateLimit {
+			status:      LimitStatus::Warning,
+			window:      Some("five_hour".into()),
+			utilization: Some(0.82),
+			resets_at:   Some(1_767_225_600),
+		}]);
 		let bare = json!({ "_claude/rateLimit": { "status": "rejected" } });
-		assert_eq!(
-			RateLimit::from_meta(bare.as_object()).map(|limit| (limit.status, limit.window)),
-			Some((LimitStatus::Rejected, None))
-		);
+		assert_eq!(RateLimit::from_meta(bare.as_object()), [RateLimit {
+			status:      LimitStatus::Rejected,
+			window:      None,
+			utilization: None,
+			resets_at:   None,
+		}]);
 		let odd = json!({ "_claude/rateLimit": { "status": "throttled" } });
-		assert_eq!(RateLimit::from_meta(odd.as_object()), None);
-		assert_eq!(RateLimit::from_meta(None), None);
+		assert_eq!(RateLimit::from_meta(odd.as_object()), []);
+		assert_eq!(RateLimit::from_meta(None), []);
+	}
+
+	#[test]
+	fn rate_limit_reads_every_unified_window() {
+		let limit = |status, window: &str, utilization, resets_at| RateLimit {
+			status,
+			window: Some(window.into()),
+			utilization: Some(utilization),
+			resets_at: Some(resets_at),
+		};
+		let read =
+			|event: Value| RateLimit::from_meta(json!({ "_claude/rateLimit": event }).as_object());
+		let windows = json!({
+			"five_hour": { "status": "allowed", "utilization": 0.06, "resetsAt": 1_797_867_000 },
+			"seven_day": { "status": "allowed_warning", "utilization": 0.82,
+				"resetsAt": 1_797_930_000, "surpassedThreshold": 0.75 },
+		});
+		let five_hour = limit(LimitStatus::Allowed, "five_hour", 0.06, 1_797_867_000);
+		let seven_day = limit(LimitStatus::Warning, "seven_day", 0.82, 1_797_930_000);
+		assert_eq!(
+			read(json!({ "status": "allowed_warning", "rateLimitType": "seven_day",
+				"utilization": 0.82, "resetsAt": 1_797_930_000, "unifiedWindows": windows })),
+			[seven_day.clone(), five_hour.clone()]
+		);
+		// The event's own window fills in what the event leaves out.
+		assert_eq!(
+			read(json!({ "status": "allowed", "rateLimitType": "five_hour",
+				"unifiedWindows": windows })),
+			[five_hour.clone(), seven_day.clone()]
+		);
+		// A model's cap comes with both plan windows.
+		assert_eq!(
+			read(json!({ "status": "rejected", "rateLimitType": "seven_day_opus",
+				"utilization": 1.0, "resetsAt": 1_797_940_000, "unifiedWindows": windows })),
+			[limit(LimitStatus::Rejected, "seven_day_opus", 1.0, 1_797_940_000), five_hour, seven_day]
+		);
+		// Windows may come without a status; an unknown one drops the
+		// window.
+		let event = |five_hour: Value| {
+			json!({ "status": "allowed", "rateLimitType": "seven_day", "unifiedWindows": {
+				"five_hour": five_hour,
+				"seven_day": { "utilization": 0.368, "resetsAt": 2_051_654_400 },
+			} })
+		};
+		let seven_day = limit(LimitStatus::Allowed, "seven_day", 0.368, 2_051_654_400);
+		assert_eq!(read(event(json!({ "utilization": 0.125, "resetsAt": 2_051_222_400 }))), [
+			seven_day.clone(),
+			limit(LimitStatus::Allowed, "five_hour", 0.125, 2_051_222_400),
+		]);
+		assert_eq!(read(event(json!({ "status": "throttled", "utilization": 0.125 }))), [seven_day]);
+	}
+
+	/// A `quota/status_update` as claude-agent-acp 0.118 sends it.
+	#[test]
+	fn quota_status_reads_pools_and_meters() {
+		let update = json!({ "pools": [
+			{ "poolId": "plan", "label": "Plan usage", "state": "available", "meters": [
+				{ "meterId": "five_hour", "label": "5-hour limit", "usedPercent": 41.5,
+					"window": "PT5H", "resetsAt": "2026-12-21T14:00:00.000Z", "status": "ok" },
+				{ "meterId": "seven_day", "label": "Weekly limit", "usedPercent": 12, "window": "P7D" },
+			] },
+			{ "poolId": "extra_usage", "label": "Extra usage", "state": "unavailable", "meters": [] },
+			"not a pool",
+			{ "poolId": "odd", "meters": [{ "meterId": "x", "status": "throttled" }, 7] },
+		] });
+		let status = QuotaStatus::parse(&update).expect("a snapshot");
+		assert_eq!(status.pools.len(), 3);
+		assert_eq!(status.pools[0].meters, vec![
+			QuotaMeter {
+				label:        Some("5-hour limit".into()),
+				used_percent: Some(41.5),
+				window:       Some("PT5H".into()),
+				resets_at:    Some(1_797_861_600),
+				status:       Some(LimitStatus::Allowed),
+			},
+			QuotaMeter {
+				label:        Some("Weekly limit".into()),
+				used_percent: Some(12.0),
+				window:       Some("P7D".into()),
+				resets_at:    None,
+				status:       None,
+			},
+		]);
+		assert!(status.pools[1].meters.is_empty());
+		assert_eq!(status.pools[2].meters.len(), 1, "a meter that isn't an object is skipped");
+		assert_eq!(status.pools[2].meters[0].status, None, "an unknown status reads as none");
+
+		assert_eq!(QuotaStatus::parse(&json!({})), None);
+		assert!(supports_quota_status(&json!({ "agentCapabilities": { "quota": {} } })));
+		assert!(!supports_quota_status(&json!({ "agentCapabilities": {} })));
 	}
 
 	#[test]

@@ -103,7 +103,7 @@ use super::{
 use crate::{
 	layout::Node,
 	limits::Limits,
-	session::{Session, TabColor},
+	session::{Pane, Session, TabColor},
 	settings::Layout,
 };
 
@@ -180,41 +180,45 @@ const SWAP_IN_MS: f64 = 160.0;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TabRow {
 	/// Its tab's id (stable across closes and moves, unlike `index`).
-	pub id:     u64,
+	pub id:       u64,
 	/// Its index into [`Session::tabs`] (what selecting it passes).
-	pub index:  usize,
+	pub index:    usize,
 	/// Title, without the session icon its focused leaf's icon wears
 	/// ([`Deck::beside`]).
-	pub title:  String,
+	pub title:    String,
 	/// Its color label.
-	pub color:  Option<TabColor>,
+	pub color:    Option<TabColor>,
 	/// Its resource limits (a gauge shows while it has any).
-	pub limits: Limits,
-	/// The focused leaf's directory, and the pane count when split.
-	pub sub:    String,
+	pub limits:   Limits,
+	/// The focused leaf's directory, and the pane count when split; in Rail
+	/// with [`Settings::tab_activity`](crate::settings::Settings), its
+	/// agent's activity instead while it reports one ([`Self::activity`]).
+	pub sub:      String,
+	/// `sub` is its agent's activity, which the tab's label speaks too.
+	pub activity: bool,
 	/// Pane count.
-	pub panes:  usize,
+	pub panes:    usize,
 	/// Active.
-	pub on:     bool,
+	pub on:       bool,
 	/// Picked with other tabs ([`picked`]).
-	pub picked: bool,
+	pub picked:   bool,
 	/// Its Deck icon.
-	pub deck:   Deck,
+	pub deck:     Deck,
 	/// Its title is a name ([`tab_name`]): its `title` heads its blocks with
 	/// it ([`tooltip`]).
-	pub named:  bool,
+	pub named:    bool,
 	/// Its blocks' labels ([`Session::tab_labels`]): its `title`'s lines.
-	pub labels: Vec<String>,
+	pub labels:   Vec<String>,
 	/// The open, unnamed tab of a split whose panes wear their headers
 	/// (Preferences › Panes): the headers name its panes, so the strip
 	/// keeps its icons and drops the title rather than say one twice.
-	pub headed: bool,
+	pub headed:   bool,
 	/// Where tabs are text alone ([`Layout::tab_icons`]): its blocks
 	/// (leaves and `PiPs`) whose icons lead the title, the others in
 	/// reading order, then the focused leaf the title names.
-	pub faces:  Vec<Card>,
+	pub faces:    Vec<Card>,
 	/// How often another client changed it (each change flashes it).
-	pub peer:   u32,
+	pub peer:     u32,
 }
 
 /// The strip's motion under way: its animations, the gliding fill, closing
@@ -362,6 +366,10 @@ fn rows_in(app: &Tern, space: u64, picked: &[u64]) -> Vec<TabRow> {
 				}
 			});
 			let deck = Deck::of(s, t);
+			// Only Rail shows the second line the activity takes.
+			let activity = pane
+				.filter(|_| s.settings.tab_activity && layout == Some(Layout::Rail))
+				.and_then(Pane::activity);
 			// Labels and flat faces share block order. The deck already
 			// computed every leaf's card; only floats and sheets need new ones.
 			let extra = !t.pips.is_empty() || !t.sheets.is_empty();
@@ -401,8 +409,12 @@ fn rows_in(app: &Tern, space: u64, picked: &[u64]) -> Vec<TabRow> {
 				limits: t.limits,
 				// Where the tab lists show a second line (rail, side lists), it
 				// leads with what the tab's icons say in words: the state a
-				// glyph's tint and badge alone would leave to guess.
-				sub: {
+				// glyph's tint and badge alone would leave to guess. With
+				// Settings::tab_activity, what the agent says it is doing takes
+				// the line while it works: the words for the state, and more.
+				sub: if let Some(activity) = activity {
+					activity.to_owned()
+				} else {
 					let place = if panes > 1 {
 						stencil_i18n::tr!("core.tabbar.panes", cwd = cwd.as_str(), count = panes)
 					} else {
@@ -413,6 +425,7 @@ fn rows_in(app: &Tern, space: u64, picked: &[u64]) -> Vec<TabRow> {
 						None => place,
 					}
 				},
+				activity: activity.is_some(),
 				panes,
 				on,
 				picked: picked.contains(&t.id),
@@ -651,7 +664,8 @@ pub fn color(ui: &mut Document, root: NodeId, color: Option<TabColor>) {
 ///
 /// A single press [`Session::holds_press`] (another session's tab, set to
 /// stay) only flashes the tab (its menu would be the current tab's); a
-/// double click switches.
+/// double click switches. A plain double click on any other tab opens its
+/// rename field ([`menus::rename`]).
 ///
 /// [`Session::holds_press`]: crate::session::Session::holds_press
 pub fn tab_press(app: &mut Tern, index: usize, ev: &mut Event) {
@@ -663,7 +677,8 @@ pub fn tab_press(app: &mut Tern, index: usize, ev: &mut Event) {
 		}
 		return;
 	}
-	if ev.clicks < 2 && app.session.holds_press(index) {
+	let holds = app.session.holds_press(index);
+	if ev.clicks < 2 && holds {
 		flash(app, ev.current);
 		return;
 	}
@@ -687,6 +702,12 @@ pub fn tab_press(app: &mut Tern, index: usize, ev: &mut Event) {
 		return;
 	}
 	select(app, index);
+	if ev.clicks >= 2
+		&& !holds
+		&& !(ev.mods.shift || ev.mods.primary || ev.mods.secondary || ev.mods.alt)
+	{
+		menus::rename(app);
+	}
 }
 
 /// Selects tab `index` for a press on it (the strip, the tab list) or a
@@ -699,10 +720,11 @@ pub(super) fn select(app: &mut Tern, index: usize) {
 }
 
 /// A click on tab `index` in the strip: with Shift or ⌘ (Ctrl on PCs) it
-/// picks the tab with others ([`pick`]), else it selects the tab alone. A
-/// Mac's ⌃-click opened the tab's menu on the press ([`tab_press`]) and
-/// keeps what that picked.
-pub(super) fn click(app: &mut Tern, index: usize, mods: Modifiers) {
+/// picks the tab with others ([`pick`]), else it selects the tab alone; a
+/// plain double click opens its rename field ([`menus::rename`]). A Mac's
+/// ⌃-click opened the tab's menu on the press ([`tab_press`]) and keeps what
+/// that picked.
+pub(super) fn click(app: &mut Tern, index: usize, mods: Modifiers, clicks: u32) {
 	if !(cfg!(target_os = "macos") && mods.secondary) {
 		if pick(app, index, mods) {
 			return;
@@ -710,6 +732,9 @@ pub(super) fn click(app: &mut Tern, index: usize, mods: Modifiers) {
 		app.tabbar.picked.clear();
 	}
 	select(app, index);
+	if clicks >= 2 && !(mods.shift || mods.primary || mods.secondary || mods.alt) {
+		menus::rename(app);
+	}
 }
 
 /// Picks tab `index` with other tabs of the current session for a click
@@ -1319,11 +1344,12 @@ fn patch_tab(doc: &mut Document, node: NodeId, rows: &[TabRow], i: usize) {
 		picked:  row.picked,
 		nth:     Some(i),
 		content: tabrow::Content::Bar {
-			faces:  &row.faces,
-			sub:    &row.sub,
-			post:   i > 0 && rows[i - 1].on,
-			peer:   row.peer,
-			headed: row.headed,
+			faces:    &row.faces,
+			sub:      &row.sub,
+			activity: row.activity,
+			post:     i > 0 && rows[i - 1].on,
+			peer:     row.peer,
+			headed:   row.headed,
 		},
 	});
 }
@@ -2438,6 +2464,34 @@ mod tests {
 			"the terminal starts under the lights"
 		);
 	}
+	/// Float with Side tabs has no pill, so typing never moves the terminal:
+	/// it runs to the window's top, or with the tabs auto-hidden starts under
+	/// the window's controls, which nothing else keeps it clear of.
+	#[test]
+	fn side_tabs_keep_the_float_terminal_still_while_typing() {
+		let settings = Settings {
+			layout: Layout::Float,
+			tabs: crate::settings::TabOrientation::Vertical,
+			tabs_autohide: true,
+			..Settings::default()
+		};
+		let mut app = Tern::new(Session::new(settings, PathBuf::from("/tmp"), true));
+		app.ui.set_viewport(1024.0, 600.0, 1.0);
+		app.render();
+		app.ui.update(1000.0);
+		let stage = app.stage.root();
+		assert_eq!(app.ui.rect(stage).raw().y, 0.0, "without controls the terminal runs to the top");
+		typed(&mut app);
+		app.ui.update(2000.0);
+		assert_eq!(app.ui.rect(stage).raw().y, 0.0, "typing leaves it there");
+		super::super::csd::force(&mut app, stencil_kit::chrome::controls::Controls::Lights);
+		app.ui.update(3000.0);
+		let under = app.ui.rect(stage).raw().y;
+		assert!(under > 0.0, "the terminal starts under the lights");
+		set_typing(&mut app, false);
+		app.ui.update(4000.0);
+		assert_eq!(app.ui.rect(stage).raw().y, under, "the pointer's return leaves it there");
+	}
 
 	/// Selecting another tab flows the fill on the shared layout motion: it
 	/// sets off from the tab left, the layout pass carries it to the one
@@ -2753,5 +2807,37 @@ mod tests {
 		app.drain_deferred();
 		app.render();
 		assert_eq!(app.session.nav.active, active, "the open tab stays open");
+	}
+
+	/// Double-clicking a tab in the strip opens the inline rename popover.
+	#[test]
+	fn double_clicking_a_tab_opens_rename_popover() {
+		let mut app = Tern::new(Session::new(Settings::default(), PathBuf::from("/tmp"), true));
+		app.ui.set_viewport(1024.0, 600.0, 1.0);
+		app.render();
+		app.ui.update(1000.0);
+		let id = app.session.tabs[0].id;
+		let node = tab_nodes(&app)
+			.into_iter()
+			.find_map(|(t, n)| (t == id).then_some(n))
+			.expect("tab button");
+		let c = app.ui.rect(node).raw().center();
+		let (pointer, mods, button) = (Pointer::MOUSE, Modifiers::default(), PointerButton::Primary);
+		for clicks in [1, 2] {
+			app.ui.handle_input(InputEvent::PointerDown {
+				x: c.x,
+				y: c.y,
+				button,
+				clicks,
+				pointer,
+				mods,
+			});
+			app.drain_deferred();
+			app.ui
+				.handle_input(InputEvent::PointerUp { x: c.x, y: c.y, button, pointer, mods });
+			app.drain_deferred();
+			app.render();
+		}
+		assert!(menus::editing(&app), "double click opens the rename field");
 	}
 }

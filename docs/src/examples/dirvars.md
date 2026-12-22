@@ -25,15 +25,16 @@ The plugin is host-only: the manifest names no window entry.
 ## Install
 
 ```sh
-tern plugin install github.com/stencil-hq/tern-sdk/plugins/examples/dirvars
+tern plugin install github.com/stencil-hq/tern/sdk/plugins/examples/dirvars
 ```
 
 While you change it, clone the SDK and link the folder instead, so Tern
 reloads it on every save:
 
 ```sh
-git clone https://github.com/stencil-hq/tern-sdk
-tern plugin link tern-sdk/plugins/examples/dirvars
+git clone --depth 1 --filter=blob:none --sparse https://github.com/stencil-hq/tern
+git -C tern sparse-checkout set sdk
+tern plugin link tern/sdk/plugins/examples/dirvars
 ```
 
 Copy `sample.tern-env` to a project as `.tern-env`. Open **Directory

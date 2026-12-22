@@ -85,5 +85,5 @@ syntaxes = ["syntaxes/zed.sublime-syntax"]
   is a problem with the plugin, as a missing style is
   ([Manifest Reference](../reference/manifest.md#syntaxes)).
 
-The SDK's [`zed-syntax`](https://github.com/stencil-hq/tern-sdk/tree/main/plugins/examples/zed-syntax)
+The SDK's [`zed-syntax`](https://github.com/stencil-hq/tern/tree/main/sdk/plugins/examples/zed-syntax)
 example is such a plugin, with the grammar above.

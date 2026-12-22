@@ -18,7 +18,7 @@ pub struct Agent {
 	pub name:      String,
 	/// The CLI a user types for it (`claude`), for built-ins.
 	pub cli:       Option<String>,
-	/// Where that CLI was found on `PATH`.
+	/// Where its ACP entry point was found on `PATH`.
 	pub cli_path:  Option<PathBuf>,
 	/// How it starts speaking ACP.
 	pub launch:    Launch,
@@ -98,6 +98,10 @@ pub struct Builtin {
 	pub registry: &'static str,
 	/// Its `stencil-icons` icon, if it has one.
 	pub icon:     Option<&'static str>,
+	/// The ACP entry point's binary name when it differs from the CLI a user
+	/// types: Mistral Vibe's `vibe` is its TUI, and the `vibe-acp` installed
+	/// beside it speaks ACP.
+	pub acp_bin:  Option<&'static str>,
 }
 
 /// How a built-in starts speaking ACP.
@@ -135,11 +139,12 @@ pub const BUILTINS: &[Builtin] = &[
 		name:     "Claude Code",
 		launch:   BuiltinLaunch::Npm {
 			package: CLAUDE_ADAPTER,
-			pin:     "0.116.0",
+			pin:     "0.118.1",
 			cli_env: "CLAUDE_CODE_EXECUTABLE",
 		},
 		registry: "claude-acp",
 		icon:     Some("app-claude"),
+		acp_bin:  None,
 	},
 	Builtin {
 		id:       "codex",
@@ -151,6 +156,7 @@ pub const BUILTINS: &[Builtin] = &[
 		},
 		registry: "codex-acp",
 		icon:     Some("app-codex"),
+		acp_bin:  None,
 	},
 	Builtin {
 		id:       "copilot",
@@ -158,6 +164,7 @@ pub const BUILTINS: &[Builtin] = &[
 		launch:   BuiltinLaunch::Native(&["--acp"]),
 		registry: "github-copilot-cli",
 		icon:     None,
+		acp_bin:  None,
 	},
 	Builtin {
 		id:       "agy",
@@ -165,6 +172,15 @@ pub const BUILTINS: &[Builtin] = &[
 		launch:   BuiltinLaunch::Native(&["acp"]),
 		registry: "antigravity-acp",
 		icon:     None,
+		acp_bin:  None,
+	},
+	Builtin {
+		id:       "vibe",
+		name:     "Mistral Vibe",
+		launch:   BuiltinLaunch::Native(&[]),
+		registry: "mistral-vibe",
+		icon:     None,
+		acp_bin:  Some("vibe-acp"),
 	},
 ];
 
@@ -175,7 +191,10 @@ impl Builtin {
 		let entry = inputs
 			.registry
 			.and_then(|registry| registry.get(self.registry));
-		let cli_path = stencil_os::path::which(self.id, inputs.path, None);
+		// The ACP entry point's binary: `acp_bin` when the CLI a user types
+		// isn't itself the ACP server (Mistral Vibe's `vibe` is its TUI).
+		let bin = self.acp_bin.unwrap_or(self.id);
+		let cli_path = stencil_os::path::which(bin, inputs.path, None);
 		let (launch, version, installed, available) = match self.launch {
 			BuiltinLaunch::Native(args) => (
 				Launch::Native { args: args.iter().map(|&arg| arg.to_owned()).collect() },
@@ -348,5 +367,51 @@ mod tests {
 				.launch
 				.supports_message_cut()
 		);
+	}
+
+	#[test]
+	fn vibe_launches_its_acp_entry_point() {
+		let root = tempfile::tempdir().unwrap();
+		let bin = root.path().join("bin");
+		std::fs::create_dir(&bin).unwrap();
+		let dirs = Dirs { agents: root.path().join("agents"), cache: root.path().join("cache") };
+		let exec = |name: &str| {
+			let file = bin.join(if cfg!(windows) {
+				format!("{name}.exe")
+			} else {
+				name.to_owned()
+			});
+			std::fs::write(&file, "#!/bin/sh\n").unwrap();
+			#[cfg(unix)]
+			{
+				use std::os::unix::fs::PermissionsExt as _;
+				std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+			}
+			file
+		};
+		let vibe = || {
+			detect(&Inputs {
+				path:     bin.as_os_str(),
+				dirs:     &dirs,
+				registry: None,
+				custom:   &[],
+			})
+			.into_iter()
+			.find(|agent| agent.id == "vibe")
+			.unwrap()
+		};
+		// The TUI alone doesn't make ACP available.
+		exec("vibe");
+		let agent = vibe();
+		assert!(!agent.available);
+		assert_eq!(agent.cli_path, None);
+		// With `vibe-acp` beside it, that entry point launches, with no
+		// arguments.
+		let acp = exec("vibe-acp");
+		let agent = vibe();
+		assert!(agent.available);
+		let spec = crate::launch::spec(&agent, &dirs, bin.as_os_str()).unwrap();
+		assert_eq!(spec.program, acp);
+		assert!(spec.args.is_empty());
 	}
 }

@@ -23,6 +23,7 @@ mod fleet;
 mod input_addons;
 mod irc;
 mod lens_rows_phone;
+mod links;
 mod mention_phone;
 mod menu;
 mod menubar;

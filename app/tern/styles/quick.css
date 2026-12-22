@@ -27,177 +27,177 @@
 	   (islands' hairline and gutter, style.css), whose edge would run just inside the window's; split
 	   panes keep theirs, the window's edge their gutter */
 	:scope.tn-quick {
-	&.dense-islands .tn-stage {
-		top: 0;
-		left: 0;
-		right: 0;
-		bottom: 0;
-	}
-	.tn-stage .tn-pane.lone:not(.pip, .glimpse) {
-		padding: 0;
-		&::before {
-			display: none;
+		&.dense-islands .tn-stage {
+			top: 0;
+			left: 0;
+			right: 0;
+			bottom: 0;
+		}
+		.tn-stage .tn-pane.lone:not(.pip, .glimpse) {
+			padding: 0;
+			&::before {
+				display: none;
+			}
 		}
 	}
-}
 
-/* ---------- Summon: the panel keeps the tallest card's height
+	/* ---------- Summon: the panel keeps the tallest card's height
    (--tn-quick-panel, window px) whatever the window's, so the terminals'
    rows never change as the card grows */
 	:scope.tn-quick-summon {
-	#tabbar {
-		display: none;
-	}
-	#panel {
-		bottom: auto;
-		height: var(--tn-quick-panel, 100%);
-	}
-	/* no pill: the stage (and tab peek over it) takes the bar's strip */
-	:is(.tn-stage, .tp) {
-		top: 0;
-	}
-}
-
-/* its foot, once the card shows more than the prompt: the card's own keys */
-#tn-quick-foot {
-	display: none;
-}
-	:scope.tn-quick-summon.tn-quick-foot #tn-quick-foot {
-	position: fixed;
-	z-index: 20;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	height: 32px;
-	padding: 0 6px;
-	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	gap: 2px;
-	border-top: 1px solid var(--l1);
-	.tn-qf-act {
-		height: 24px;
-		padding: 0 8px;
-		gap: 6px;
-		font-size: 12px;
-		font-weight: 450;
-		color: var(--t3);
-		&:hover {
-			color: var(--t1);
-		}
-	}
-	.kbd {
-		color: var(--t4);
-	}
-	.ico {
-		display: none;
-	}
-}
-/* a chat's keys: no foot, two glass buttons at the card's top corner under the pointer */
-	:scope.tn-quick-summon.tn-quick-chat {
-	#tn-quick-foot {
-		position: fixed;
-		z-index: 20;
-		top: 6px;
-		right: 6px;
-		left: auto;
-		bottom: auto;
-		display: flex;
-		gap: 0;
-		height: auto;
-		padding: 2px;
-		border: 0;
-		border-radius: 10px;
-		/* the popovers' glass, materializing as it shows */
-		background: var(--pop-fill);
-		backdrop-filter: none;
-		box-shadow: var(--pop-shadow);
-		opacity: 0;
-		translate: 0 -4px;
-		pointer-events: none;
-		transition:
-			opacity 0.2s var(--ease),
-			backdrop-filter 0.2s var(--ease),
-			translate 0.2s var(--out);
-		.tn-qf-act {
-			width: 26px;
-			height: 26px;
-			padding: 0;
-			justify-content: center;
-			border-radius: 8px;
-		}
-		:is(.tn-qf-lbl, .kbd) {
+		#tabbar {
 			display: none;
 		}
-		.ico {
-			display: block;
-			width: 14px;
-			height: 14px;
+		#panel {
+			bottom: auto;
+			height: var(--tn-quick-panel, 100%);
+		}
+		/* no pill: the stage (and tab peek over it) takes the bar's strip */
+		:is(.tn-stage, .tp) {
+			top: 0;
 		}
 	}
-	body:hover #tn-quick-foot,
-	#tn-quick-foot:focus-within {
-		opacity: 1;
-		backdrop-filter: var(--pop-filter);
-		translate: 0 0;
-		pointer-events: auto;
-	}
-}
 
-/* ---------- Summon's earlier pill (quick.rs `unfold`): over a chat's latest exchange, the prompts
-   before it, which the transcript sinks away under; a click shows them all */
-#tn-quick-earlier {
-	display: none;
-}
-	:scope.tn-quick-summon.tn-quick-earlier {
-	#tn-quick-earlier {
+	/* its foot, once the card shows more than the prompt: the card's own keys */
+	#tn-quick-foot {
+		display: none;
+	}
+	:scope.tn-quick-summon.tn-quick-foot #tn-quick-foot {
 		position: fixed;
 		z-index: 20;
-		top: 6px;
-		left: 50%;
-		translate: -50% 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 32px;
+		padding: 0 6px;
 		display: flex;
 		align-items: center;
-		gap: 4px;
-		height: 22px;
-		padding: 0 10px 0 7px;
-		border: 0;
-		border-radius: 11px;
-		font: 500 11.5px/1 var(--sans);
-		font-variant-numeric: tabular-nums;
-		color: var(--t2);
-		background: var(--pop-fill);
-		backdrop-filter: var(--pop-filter);
-		box-shadow: var(--pop-shadow);
-		cursor: pointer;
-		animation: tn-qe-in 0.32s var(--out) both;
-		transition:
-			color 0.15s var(--ease),
-			scale 0.15s var(--ease);
-		.ico {
-			width: 12px;
-			height: 12px;
+		justify-content: flex-end;
+		gap: 2px;
+		border-top: 1px solid var(--l1);
+		.tn-qf-act {
+			height: 24px;
+			padding: 0 8px;
+			gap: 6px;
+			font-size: 12px;
+			font-weight: 450;
 			color: var(--t3);
+			&:hover {
+				color: var(--t1);
+			}
 		}
-		&:hover {
-			color: var(--t1);
-			transition-duration: 0s;
+		.kbd {
+			color: var(--t4);
 		}
-		&:active {
-			scale: 0.96;
+		.ico {
+			display: none;
 		}
 	}
-	.tn-pane.lone .tv-grid {
-		mask-image: linear-gradient(180deg, transparent 0 16px, #000 28px);
+	/* a chat's keys: no foot, two glass buttons at the card's top corner under the pointer */
+	:scope.tn-quick-summon.tn-quick-chat {
+		#tn-quick-foot {
+			position: fixed;
+			z-index: 20;
+			top: 6px;
+			right: 6px;
+			left: auto;
+			bottom: auto;
+			display: flex;
+			gap: 0;
+			height: auto;
+			padding: 2px;
+			border: 0;
+			border-radius: 10px;
+			/* the popovers' glass, materializing as it shows */
+			background: var(--pop-fill);
+			backdrop-filter: none;
+			box-shadow: var(--pop-shadow);
+			opacity: 0;
+			translate: 0 -4px;
+			pointer-events: none;
+			transition:
+				opacity 0.2s var(--ease),
+				backdrop-filter 0.2s var(--ease),
+				translate 0.2s var(--out);
+			.tn-qf-act {
+				width: 26px;
+				height: 26px;
+				padding: 0;
+				justify-content: center;
+				border-radius: 8px;
+			}
+			:is(.tn-qf-lbl, .kbd) {
+				display: none;
+			}
+			.ico {
+				display: block;
+				width: 14px;
+				height: 14px;
+			}
+		}
+		body:hover #tn-quick-foot,
+		#tn-quick-foot:focus-within {
+			opacity: 1;
+			backdrop-filter: var(--pop-filter);
+			translate: 0 0;
+			pointer-events: auto;
+		}
 	}
-}
-@keyframes tn-qe-in {
-	from {
-		opacity: 0;
-		backdrop-filter: none;
-		translate: -50% -6px;
+
+	/* ---------- Summon's earlier pill (quick.rs `unfold`): over a chat's latest exchange, the prompts
+   before it, which the transcript sinks away under; a click shows them all */
+	#tn-quick-earlier {
+		display: none;
 	}
-}
+	:scope.tn-quick-summon.tn-quick-earlier {
+		#tn-quick-earlier {
+			position: fixed;
+			z-index: 20;
+			top: 6px;
+			left: 50%;
+			translate: -50% 0;
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			height: 22px;
+			padding: 0 10px 0 7px;
+			border: 0;
+			border-radius: 11px;
+			font: 500 11.5px/1 var(--sans);
+			font-variant-numeric: tabular-nums;
+			color: var(--t2);
+			background: var(--pop-fill);
+			backdrop-filter: var(--pop-filter);
+			box-shadow: var(--pop-shadow);
+			cursor: pointer;
+			animation: tn-qe-in 0.32s var(--out) both;
+			transition:
+				color 0.15s var(--ease),
+				scale 0.15s var(--ease);
+			.ico {
+				width: 12px;
+				height: 12px;
+				color: var(--t3);
+			}
+			&:hover {
+				color: var(--t1);
+				transition-duration: 0s;
+			}
+			&:active {
+				scale: 0.96;
+			}
+		}
+		.tn-pane.lone .tv-grid {
+			mask-image: linear-gradient(180deg, transparent 0 16px, #000 28px);
+		}
+	}
+	@keyframes tn-qe-in {
+		from {
+			opacity: 0;
+			backdrop-filter: none;
+			translate: -50% -6px;
+		}
+	}
 
 	/* ---------- staged (scenarios, quick.rs `stage`): no window follows Summon's card, so the
 	   document clips itself to the window it would be (--tn-quick-window), its foot at the card's */

@@ -14,7 +14,8 @@ use stencil_ui::{
 
 use super::{Editor, EditorEvent, Output, Trigger, TriggerStart, find_trigger};
 use crate::edit::{
-	model::{MarkType, NodeType},
+	model::{Attrs, MarkType, NodeType},
+	rules::MathInput,
 	source,
 	state::Selection,
 	view::PlainViews,
@@ -941,12 +942,15 @@ fn chords_and_commands_run_through_the_editor() {
 }
 
 #[test]
-fn inline_math_converts_on_double_dollar_closure_and_reveals_on_caret_reentry() {
-	let mut t = mount("");
-	// Single `$` stays text.
-	t.type_text("fix $O(n^2)$");
-	assert_eq!(t.ed.text(), "fix \\$O(n^2)\\$");
-	assert_eq!(t.ed.state().doc.child(0).child_count(), 1);
+fn inline_math_converts_on_delimiter_closure_and_reveals_on_caret_reentry() {
+	let math = MathInput { single_dollar: true, backslash_parens: true, ..MathInput::default() };
+	for text in ["fix $O(n^2)$", r"fix \(O(n^2)\)"] {
+		let mut t = mount("");
+		t.ed.set_math_input(math);
+		t.type_text(text);
+		assert_eq!(t.ed.text(), "fix $O(n^2)$");
+		assert_eq!(t.ed.state().doc.child(0).child(1).kind(), NodeType::InlineMath);
+	}
 
 	// Double `$$` stays text until closing `$$`.
 	let mut t = mount("");
@@ -1026,6 +1030,25 @@ fn inline_math_converts_on_double_dollar_closure_and_reveals_on_caret_reentry() 
 }
 
 #[test]
+fn escaped_literal_backtick_allows_math_while_code_span_stays_protected() {
+	// A paragraph holding an escaped literal backtick (`\`` in Markdown)
+	// does not disable the default `$$…$$` conversion later in it.
+	let mut t = mount("\\`\n");
+	t.cmd(EditCommand::MoveLineEnd { extend: false });
+	t.type_text("$$x$$");
+	assert_eq!(t.shape(), "doc(paragraph(\"`\", inline_math))");
+	t.assert_round_trips();
+
+	// A real code span still takes precedence over dollar math typed in it.
+	let mut t = mount("");
+	t.ed
+		.set_math_input(MathInput { single_dollar: true, ..MathInput::default() });
+	t.type_text("`$x$`");
+	assert_eq!(t.shape(), "doc(paragraph(code(\"$x$\")))");
+	t.assert_round_trips();
+}
+
+#[test]
 fn math_block_reveals_on_caret_entry_and_folds_back_on_exit() {
 	let src = "Top.\n\n$$\nx^2\n$$\n\nBottom.\n";
 	let mut t = mount(src);
@@ -1068,4 +1091,104 @@ fn math_block_reveals_on_caret_entry_and_folds_back_on_exit() {
 	t.cmd(EditCommand::MoveDown { extend: false });
 	assert_eq!(t.ed.state().doc.child(1).kind(), NodeType::MathBlock);
 	assert_eq!(t.ed.text(), "Top.\n\n$$\nx^2+y\n$$\n\nBottom.\n");
+}
+
+#[test]
+fn standalone_display_converts_to_a_block_and_reenters() {
+	let mut t = mount("");
+	t.ed
+		.set_math_input(MathInput { standalone_display: true, ..MathInput::default() });
+	t.type_text("$$x^2$$");
+	let doc = &t.ed.state().doc;
+	assert_eq!(doc.child(0).kind(), NodeType::MathBlock);
+	assert!(matches!(doc.child(0).attrs(), Attrs::Tex(tex) if &**tex == "x^2"));
+	assert_eq!(doc.child_count(), 2);
+	assert_eq!(doc.child(1).kind(), NodeType::Paragraph);
+	assert_eq!(t.ed.state().selection, Selection::cursor_at(2), "caret after the block");
+	assert!(t.ed.text().starts_with("$$\nx^2\n$$\n"));
+	t.assert_round_trips();
+	let _ = t.ed.take_events();
+
+	// Moving up into the block unpacks it in place without dirtying.
+	t.cmd(EditCommand::MoveUp { extend: false });
+	assert_eq!(t.ed.state().doc.child(0).kind(), NodeType::Paragraph);
+	assert_eq!(t.ed.state().doc.child(0).text_content(), "$$");
+	assert_eq!(t.ed.state().doc.child(1).text_content(), "x^2");
+	assert_eq!(t.ed.state().doc.child(2).text_content(), "$$");
+	assert!(
+		!t.ed
+			.take_events()
+			.iter()
+			.any(|e| matches!(e, EditorEvent::Changed(_))),
+		"reentering the block does not dirty the document"
+	);
+
+	// Edit the text body and move out to fold it back.
+	t.type_text("+1");
+	t.cmd(EditCommand::MoveDown { extend: false });
+	t.cmd(EditCommand::MoveDown { extend: false });
+	let doc = &t.ed.state().doc;
+	assert_eq!(doc.child(0).kind(), NodeType::MathBlock);
+	assert!(matches!(doc.child(0).attrs(), Attrs::Tex(tex) if &**tex == "x^2+1"));
+	assert!(t.ed.text().starts_with("$$\nx^2+1\n$$\n"));
+	t.assert_round_trips();
+}
+
+#[test]
+fn disabled_math_input_keeps_typed_formulas_literal() {
+	let off = MathInput {
+		enabled:            false,
+		single_dollar:      true,
+		double_dollar:      true,
+		backslash_parens:   true,
+		backslash_brackets: true,
+		standalone_display: true,
+	};
+	for text in ["$x$", "$$x$$", r"\(x\)", r"\[x\]"] {
+		let mut t = mount("");
+		t.ed.set_math_input(off);
+		t.type_text(text);
+		let doc = &t.ed.state().doc;
+		assert_eq!(doc.child_count(), 1);
+		assert_eq!(doc.child(0).kind(), NodeType::Paragraph, "{text} stays literal");
+		assert_eq!(doc.child(0).text_content(), text);
+		t.assert_round_trips();
+	}
+}
+
+#[test]
+fn existing_math_edits_regardless_of_input_switches() {
+	let mut t = mount("fix $x^2$\n");
+	assert_eq!(t.ed.state().doc.child(0).child(1).kind(), NodeType::InlineMath);
+	t.ed
+		.set_math_input(MathInput { enabled: false, ..MathInput::default() });
+	t.select(9, 9);
+	t.cmd(EditCommand::MoveLeft { extend: false });
+	assert_eq!(t.ed.state().doc.child(0).text_content(), "fix $$x^2$$");
+	t.type_text("+1");
+	t.cmd(EditCommand::MoveRight { extend: false });
+	t.cmd(EditCommand::MoveRight { extend: false });
+	assert_eq!(t.ed.state().doc.child(0).child(1).kind(), NodeType::InlineMath);
+	assert_eq!(t.ed.text(), "fix $x^2+1$\n");
+	t.assert_round_trips();
+}
+
+#[test]
+fn math_input_settings_apply_after_ime_composition() {
+	let commit = |math: MathInput, text: &str| {
+		let mut t = mount("");
+		t.ed.set_math_input(math);
+		let preedit = BeforeInput::Preedit { text: text.to_owned(), cursor: None };
+		assert!(t.ed.before_input(&mut t.ui, &preedit, &mut PlainViews));
+		let input = BeforeInput::Insert(text.to_owned());
+		assert!(t.ed.before_input(&mut t.ui, &input, &mut PlainViews));
+		t
+	};
+	let on = MathInput { single_dollar: true, ..MathInput::default() };
+	let t = commit(on, "$x$");
+	assert_eq!(t.ed.state().doc.child(0).child(0).kind(), NodeType::InlineMath);
+	let off = MathInput { enabled: false, single_dollar: true, ..MathInput::default() };
+	let t = commit(off, "$x$");
+	assert_eq!(t.ed.state().doc.child(0).kind(), NodeType::Paragraph);
+	assert_eq!(t.ed.state().doc.child(0).text_content(), "$x$");
 }

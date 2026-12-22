@@ -12,7 +12,10 @@ use serde::Deserialize;
 use stencil_i18n::{Locale, tr};
 
 use crate::{
-	catalog::{BlockType, Entry, EntryL10n, LensRule, Problem, STYLES_MAX, Status},
+	catalog::{
+		BlockType, Entry, EntryL10n, ICON_COUNT, ICON_MAX, LensRule, Problem, STYLES_MAX, Status,
+		valid_id,
+	},
 	i18n::disk,
 };
 
@@ -38,9 +41,12 @@ pub struct Manifest {
 	/// One-line description.
 	#[serde(default)]
 	pub description:    String,
-	/// Icon name (`tern_surface::icons::named`).
+	/// Icon name: the package's own (`icons`) first, then Tern's.
 	#[serde(default)]
 	pub icon:           Option<String>,
+	/// The package's own icons by name: SVG files relative to the package.
+	#[serde(default)]
+	pub icons:          BTreeMap<String, String>,
 	/// Service entry, relative to the package (`host` in earlier manifests).
 	#[serde(default, alias = "service")]
 	pub host:           Option<String>,
@@ -223,6 +229,8 @@ pub struct Package {
 	pub ui:             Vec<crate::catalog::UiBundle>,
 	/// Its `syntaxes`, absolute paths inside [`Self::dir`] in manifest order.
 	pub syntaxes:       Vec<PathBuf>,
+	/// Its `icons`' SVG source, by name.
+	pub icons:          BTreeMap<String, String>,
 	/// The translation catalog directory, relative to this package.
 	pub locales_dir:    Option<PathBuf>,
 	/// The default language tag for plugin messages.
@@ -261,7 +269,7 @@ impl Package {
 	#[must_use]
 	pub fn entry(&self, status: Status) -> Entry {
 		let m = &self.manifest;
-		let icon = icon(m.icon.as_deref());
+		let icon = self.icon(m.icon.as_deref());
 		let mut entry = Entry {
 			id: m.id.clone(),
 			name: m.name.clone(),
@@ -279,7 +287,7 @@ impl Package {
 					icon:       b
 						.icon
 						.as_deref()
-						.map_or_else(|| icon.clone(), |i| self::icon(Some(i))),
+						.map_or_else(|| icon.clone(), |i| self.icon(Some(i))),
 					files:      b.files.clone(),
 					palette:    b.palette,
 					fullscreen: b.fullscreen,
@@ -305,6 +313,7 @@ impl Package {
 			},
 			status,
 			icon,
+			icons: self.icons.clone(),
 			paused: Vec::new(),
 			l10n: BTreeMap::new(),
 		};
@@ -358,23 +367,23 @@ impl Package {
 		}
 		entry
 	}
+
+	/// The name icon `name` goes by ([`icon_name`]), or the default.
+	fn icon(&self, name: Option<&str>) -> String {
+		name
+			.and_then(|name| icon_name(self.id(), &self.icons, name))
+			.unwrap_or_else(|| DEFAULT_ICON.to_owned())
+	}
 }
 
-/// The canonical name of icon `name`, or the default.
-fn icon(name: Option<&str>) -> String {
-	name
-		.and_then(tern_surface::icons::named)
-		.map_or(DEFAULT_ICON, |icon| icon.name())
-		.to_owned()
-}
-
-/// Whether `id` matches `^[a-z][a-z0-9-]{0,31}$`: a plugin's id, or a
-/// widget's within its plugin.
-pub fn valid_id(id: &str) -> bool {
-	let mut bytes = id.bytes();
-	bytes.next().is_some_and(|b| b.is_ascii_lowercase())
-		&& id.len() <= 32
-		&& bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+/// The name plugin `plugin`'s icon `name` goes by: its package's own icon
+/// (`icons`, SVG by name) first, then Tern's canonical name.
+#[must_use]
+pub fn icon_name(plugin: &str, icons: &BTreeMap<String, String>, name: &str) -> Option<String> {
+	match icons.get(name) {
+		Some(svg) => Some(tern_surface::icons::package_key(plugin, name, svg)),
+		None => tern_surface::icons::named(name).map(|icon| icon.name().to_owned()),
+	}
 }
 
 /// Checks that `path` is relative and stays inside the package.
@@ -466,6 +475,9 @@ pub fn parse(text: &str) -> Result<Manifest, String> {
 			relative("locales", locales)?;
 		}
 		for cap in &ui.capabilities {
+			if crate::replica::cap::window_only(cap) {
+				return Err(format!("ui.{name}: capability {cap:?} is window-only"));
+			}
 			if !crate::replica::cap::known(cap) && !EMBEDS.contains(&cap.as_str()) {
 				return Err(format!("ui.{name}: unknown capability {cap:?}"));
 			}
@@ -479,6 +491,18 @@ pub fn parse(text: &str) -> Result<Manifest, String> {
 	}
 	for syntax in &m.syntaxes {
 		relative("syntax", syntax)?;
+	}
+	if m.icons.len() > ICON_COUNT {
+		return Err(format!("more than {ICON_COUNT} icons"));
+	}
+	for (name, path) in &m.icons {
+		if !valid_id(name) {
+			return Err(format!("invalid icon name {name:?}"));
+		}
+		relative("icon", path)?;
+		if Path::new(path).extension().and_then(|e| e.to_str()) != Some("svg") {
+			return Err(format!("icon {name:?}: {path:?} is not an .svg file"));
+		}
 	}
 	if let Some(locales) = &m.locales {
 		relative("locales", locales)?;
@@ -608,12 +632,12 @@ fn link(file: &Path) -> Result<PathBuf, String> {
 
 /// [`ui_source`]'s rule for bytes: a bounded regular file beneath the
 /// package.
-fn ui_bytes(dir: &Path, name: &str, limit: usize) -> Result<Vec<u8>, String> {
+fn package_bytes(dir: &Path, name: &str, limit: usize) -> Result<Vec<u8>, String> {
 	use std::io::Read as _;
 	let root = fs::canonicalize(dir).map_err(|e| e.to_string())?;
 	let file = fs::canonicalize(dir.join(name)).map_err(|e| e.to_string())?;
 	if !file.starts_with(&root) || !file.is_file() {
-		return Err(format!("invalid UI file: {name}"));
+		return Err(format!("invalid package file: {name}"));
 	}
 	let mut bytes = Vec::new();
 	fs::File::open(file)
@@ -759,7 +783,7 @@ fn ui_bundle(
 	let mut pictured = 0usize;
 	for file in &decl.images {
 		use stencil_encoding::base64::Engine as _;
-		let bytes = ui_bytes(dir, file, crate::catalog::IMAGE_MAX)?;
+		let bytes = package_bytes(dir, file, crate::catalog::IMAGE_MAX)?;
 		if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
 			return Err(format!("{file}: UI images are PNG"));
 		}
@@ -798,6 +822,15 @@ fn ui_bundle(
 		images,
 	}
 	.sealed())
+}
+
+/// Icon file `path` of the package in `dir`: a bounded UTF-8 SVG that
+/// draws.
+fn icon_file(dir: &Path, path: &str) -> Result<String, String> {
+	let bytes = package_bytes(dir, path, ICON_MAX)?;
+	let svg = String::from_utf8(bytes).map_err(|_| format!("{path} is not UTF-8"))?;
+	stencil_icons::check_svg(&svg).map_err(|e| format!("{path}: {e}"))?;
+	Ok(svg)
 }
 
 /// The package in `dir`: its manifest, entries and styles, or the problem
@@ -850,13 +883,35 @@ pub fn package(dir: &Path) -> Result<Package, String> {
 			}
 		})
 		.collect::<Result<_, _>>()?;
+	// A broken icon file is named in the log and left out, so what names it
+	// draws a puzzle; the rest of the plugin loads.
+	let icons = manifest
+		.icons
+		.iter()
+		.filter_map(|(name, path)| match icon_file(dir, path) {
+			Ok(svg) => Some((name.clone(), svg)),
+			Err(error) => {
+				tracing::warn!(plugin = manifest.id, icon = name, %error, "unusable plugin icon");
+				None
+			},
+		})
+		.collect();
 	let locales_dir =
 		disk::discover(dir, manifest.locales.as_deref().map(Path::new)).map(Path::to_owned);
 	let default_locale = manifest
 		.default_locale
 		.as_deref()
 		.map_or(Ok(Locale::EN), |tag| parse_locale("default_locale", tag))?;
-	Ok(Package { dir: dir.to_path_buf(), manifest, css, ui, syntaxes, locales_dir, default_locale })
+	Ok(Package {
+		dir: dir.to_path_buf(),
+		manifest,
+		css,
+		ui,
+		syntaxes,
+		icons,
+		locales_dir,
+		default_locale,
+	})
 }
 
 #[cfg(test)]
@@ -1007,6 +1062,14 @@ description = "Une grappe"
 		rejects(&format!("{base}syntaxes = [\"../zed.sublime-syntax\"]\n"), "relative path");
 		rejects(&format!("{base}syntaxes = [\"/abs/zed.sublime-syntax\"]\n"), "relative path");
 		rejects(&format!("{base}syntaxes = [\"\"]\n"), "relative path");
+		rejects(&format!("{base}[icons]\nMark = \"m.svg\"\n"), "invalid icon name");
+		rejects(&format!("{base}[icons]\nmark = \"../m.svg\"\n"), "relative path");
+		rejects(&format!("{base}[icons]\nmark = \"m.png\"\n"), "not an .svg");
+		let nine = (0..9)
+			.map(|i| format!("i{i} = \"i{i}.svg\"\n"))
+			.collect::<Vec<_>>()
+			.concat();
+		rejects(&format!("{base}[icons]\n{nine}"), "more than 8 icons");
 		rejects(&format!("{base}default_locale = \"!\"\n"), "valid language tag");
 		rejects(&format!("{base}[l10n.\"!\"]\nname = \"X\"\n"), "valid language tag");
 		rejects(&format!("{base}color = \"red\"\n"), "unknown field");
@@ -1025,6 +1088,14 @@ description = "Une grappe"
 		rejects(
 			&format!("{base}[ui.main]\nentry = \"u.luau\"\ncapabilities = [\"fs.root\"]\n"),
 			"unknown capability",
+		);
+		rejects(
+			&format!("{base}[ui.main]\nentry = \"u.luau\"\ncapabilities = [\"tools\"]\n"),
+			"window-only",
+		);
+		rejects(
+			&format!("{base}[ui.main]\nentry = \"u.luau\"\nslot = \"overlay.panel\"\n"),
+			"not a pane's",
 		);
 		rejects(&format!("{base}[ui.Main]\nentry = \"u.luau\"\n"), "invalid UI entry name");
 		rejects(&format!("{base}[ui.main]\nentry = \"../u.luau\"\n"), "relative path");
@@ -1150,6 +1221,71 @@ description = "Une grappe"
 		assert_eq!(back.plugins[0].status, Status::Ready);
 		let (_tmp, over) = build(limit + 1, 0);
 		assert!(over.unwrap_err().contains(&limit.to_string()), "the error names the limit");
+	}
+
+	const MARK: &str = "<svg viewBox='0 0 16 16' stroke='currentColor'><path d='M2 8h12'/></svg>";
+
+	#[test]
+	fn package_icons_come_before_tern_s_and_stay_in_their_package() {
+		let tmp = tempfile::tempdir().unwrap();
+		let dir = tmp.path().join("k8s");
+		write_package(
+			&dir,
+			"k8s",
+			"icon = \"mark\"\n[icons]\nmark = \"icons/mark.svg\"\nfolder = \
+			 \"icons/folder.svg\"\n[[blocks]]\nid = \"a\"\ntitle = \"A\"\n[[blocks]]\nid = \
+			 \"b\"\ntitle = \"B\"\nicon = \"folder\"\n[[blocks]]\nid = \"c\"\ntitle = \"C\"\nicon = \
+			 \"terminal\"\n",
+		);
+		fs::create_dir(dir.join("icons")).unwrap();
+		let folder = MARK.replace("M2 8h12", "M2 4h12v8H2z");
+		fs::write(dir.join("icons/mark.svg"), MARK).unwrap();
+		fs::write(dir.join("icons/folder.svg"), &folder).unwrap();
+		let entry = package(&dir).unwrap().entry(Status::Ready);
+		let mark = tern_surface::icons::package_key("k8s", "mark", MARK);
+		assert_eq!(entry.icon, mark);
+		assert_eq!(entry.blocks[0].icon, mark, "a block without an icon wears the plugin's");
+		assert_eq!(
+			entry.blocks[1].icon,
+			tern_surface::icons::package_key("k8s", "folder", &folder),
+			"the package's own icon wins over Tern's of the same name"
+		);
+		assert_eq!(entry.blocks[2].icon, "terminal");
+		assert_eq!(entry.icons.len(), 2);
+		let catalog = crate::catalog::Catalog { plugins: vec![entry], ..Default::default() };
+		assert_eq!(crate::catalog::Catalog::from_json(&catalog.to_json()).unwrap(), catalog);
+
+		let other = tmp.path().join("other");
+		write_package(&other, "other", "icon = \"mark\"\n");
+		assert_eq!(package(&other).unwrap().entry(Status::Ready).icon, DEFAULT_ICON);
+	}
+
+	#[test]
+	fn a_broken_icon_file_draws_a_puzzle_and_the_plugin_still_loads() {
+		let tmp = tempfile::tempdir().unwrap();
+		let dir = tmp.path();
+		write_package(dir, "x", "icon = \"mark\"\n[icons]\nmark = \"mark.svg\"\n");
+		let broken = [
+			None,
+			Some("<svg><path/></svg>".to_owned()),
+			Some(" ".repeat(ICON_MAX + 1)),
+			Some("<svg viewBox='0 0 16 16'><path d=".to_owned()),
+		];
+		for file in broken {
+			if let Some(file) = &file {
+				fs::write(dir.join("mark.svg"), file).unwrap();
+			}
+			let loaded = package(dir).expect("the plugin loads");
+			assert!(loaded.icons.is_empty(), "{file:?}");
+			assert_eq!(loaded.entry(Status::Ready).icon, DEFAULT_ICON);
+		}
+		assert!(
+			icon_file(dir, "mark.svg")
+				.unwrap_err()
+				.starts_with("mark.svg: not XML")
+		);
+		fs::write(dir.join("mark.svg"), MARK).unwrap();
+		assert_eq!(package(dir).unwrap().icons.len(), 1);
 	}
 
 	fn write_package(dir: &Path, id: &str, extra: &str) {

@@ -53,6 +53,10 @@ pub(super) fn append_draw(
 	if let Some(last) = draws.last_mut()
 		&& last.pipe == pipe
 		&& last.range.end == range.start
+		&& cfg_select! {
+			windows => pipe != Pipe::TextLcd || !last.bounds.intersects(&bounds),
+			_ => true,
+		}
 		&& (last.tex == tex || tex == Tex::Dummy || last.tex == Tex::Dummy)
 	{
 		last.range.end = range.end;
@@ -79,6 +83,8 @@ pub(super) fn view_key(view: &View) -> u64 {
 		for v in w.at.into_iter().chain(w.cap) {
 			h.write_u32(v);
 		}
+		#[cfg(windows)]
+		h.write_u8(u8::from(w.lcd));
 	}
 	h.write_u8(u8::from(view.window.is_some()) | (u8::from(view.drawable.is_some()) << 1));
 	h.finish()
@@ -346,15 +352,18 @@ impl Leaves {
 #[derive(Debug)]
 pub(super) struct Deferred {
 	/// Its command.
-	pub(super) at:     usize,
+	pub(super) at:         usize,
 	/// Its key.
-	pub(super) key:    u64,
+	pub(super) key:        u64,
 	/// Its item's bounds.
-	pub(super) bounds: Rect,
+	pub(super) bounds:     Rect,
 	/// The root surface's draw segment its draws join, in order.
-	pub(super) seg:    usize,
+	pub(super) seg:        usize,
 	/// Its clip stack, in [`Leaves::clips`].
-	pub(super) clips:  usize,
+	pub(super) clips:      usize,
+	/// Opaque coverage before this leaf in paint order.
+	#[cfg(windows)]
+	pub(super) lcd_opaque: Option<Rect>,
 }
 
 /// Runs in planning order. A changed command, position or atlas epoch is
@@ -373,6 +382,9 @@ pub struct GlyphRuns {
 pub(super) struct GlyphRunKey {
 	pub(super) content:   u64,
 	pub(super) placement: [u32; 7],
+	/// The opaque backing within which its glyphs took subpixel variants.
+	#[cfg(windows)]
+	pub(super) subpixel:  Option<[u32; 4]>,
 }
 
 #[derive(Debug)]
@@ -404,6 +416,9 @@ pub(super) struct GlyphRun {
 	/// Unclipped span of all valid glyphs in the run, retained when culled
 	/// offscreen so subsequent offscreen frames stay O(1).
 	pub(super) full:    Option<Span>,
+	/// Whether it holds subpixel (`ClearType`) glyphs, which component-alpha
+	/// text draws (`Canvas::draw_glyphs`).
+	pub(super) lcd:     bool,
 }
 
 /// The extent of some quads as a clip's interior test reads it: their least
@@ -640,6 +655,12 @@ pub(super) struct Surf {
 	pub(super) bounds:        Rect,
 	pub(super) globals:       u32,
 	pub(super) clear:         PremulRgba,
+	/// Whether this surface reaches the display without resampling.
+	#[cfg(windows)]
+	pub(super) lcd:           bool,
+	/// One region already known to be opaque, for component-alpha text.
+	#[cfg(windows)]
+	pub(super) lcd_opaque:    Option<Rect>,
 	/// Clip stack; each entry is the intersection of the whole chain.
 	pub(super) clips:         Vec<ClipEntry>,
 	pub(super) segs:          Vec<Seg>,

@@ -695,7 +695,7 @@ becomes the `aria-label` and a summary line appears under the chart.
 | `kind` | Draws | Reach for it for |
 | --- | --- | --- |
 | `heatmap` (default) | A calendar-style grid of cells in four shades of `--chart-c` | Activity over weeks or a year (runs, deploys) |
-| `bars` | One bar per entry, sharing the row's width | A handful of values side by side (runs per day) |
+| `bars` | One bar per entry, or several series grouped or stacked by category | Compare products by quarter, or show how they add up to a total |
 | `spark` | A one-line row of thin bars | A trend beside a number, in a row or a table cell |
 | `line` (one series) | A 1.75 px line over a soft area of its color fading to the baseline, faint gridlines, x labels under it; a dot at its last point and the last value beside the plot | One value over time: latency this week, a coverage trend, req/s since deploy |
 | `line` (several) | One line per series in one value domain, legend chips above, a dot at each line's end; no areas, no last value | Several series over the same time (p50/p95/p99) |
@@ -725,15 +725,17 @@ or `token`, use `tern.ui.node("chart", { … })`.
 | Prop | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `kind` | `"heatmap"` \| `"bars"` \| `"spark"` \| `"line"` \| `"area"` \| `"donut"` \| `"scatter"` | `"heatmap"` | Which chart. Any other value draws a heatmap |
-| `size` | `"sm"` \| `"md"` \| `"lg"` | `"md"` | Heatmap cells 8 / 11 / 13 px. Bars 2 / 4 / 8 lines tall. A spark is always one line tall. `line`/`area`/`scatter`: the plot is 60 / 112 / 176 px tall (at a 13 px font; it fills the width). `donut`: the ring is 76 / 112 / 152 px across. Any other value draws as `md` |
+| `size` | `"sm"` \| `"md"` \| `"lg"` | `"md"` | Heatmap cells 8 / 11 / 13 px. Single linear bars 2 / 4 / 8 lines tall. A spark is always one line tall. Grouped, stacked or log bars and `line`/`area`/`scatter`: the plot is 60 / 112 / 176 px tall (at a 13 px font; it fills the width). `donut`: the ring is 76 / 112 / 152 px across. Any other value draws as `md` |
 | `token` | span token | `accent` | Fill color, set as `--chart-c`: the bars, the cells, the first series of a line or area, the first segment of a donut, a scatter's first group (and its points without one). Further series, segments and groups without a `token` take `--chart-2` … `--chart-10` (five turns of the first color's hue, a sixth of the wheel apart, so the first six never repeat; then four hues turned from the theme's colors), then start over |
 | `summary` | Spans | none | A line under the chart and its accessible name |
 | `series` (`bars`, `spark`) | `{ { value, label?, title?, tone? } }` | none | One bar per entry, in order. Heights are relative to the value domain (`min`..`max`); a zero, negative or missing value draws a 1 px stub. Bars are at most 24 px wide (spark: 4 px) and share the row's width. Tooltip is `title`, else `label`. A `tone` fills that bar instead of `token` |
 | `series` (`line`, `area`, one series) | `{ number \| { value?, label?, title? } }` | none | One point per entry, evenly spaced across the plot. An entry without a number (`null`, or a table with no `value`) is a gap: the line breaks there. `label` is the point's x label when `labels` is absent; `title` replaces its tooltip |
-| `series` (`line`, `area`, several) | `{ { label?, token?, values } }`, each `values` `{ number \| { value, title? } }` | none | Used as soon as one entry has a `values` array; entries without one are skipped. One line per entry; points share x positions by index (the longest series sets the count). `label` names its legend chip and its part of the tooltip; `token` its color |
+| `series` (`bars`, `line`, `area`, several) | `{ { label?, token?, values } }`, each `values` `{ number \| { value, title? } }` | none | Used as soon as one entry has a `values` array; entries without one are skipped. One series per entry; points share x positions by index (the longest series sets the count). `label` names its legend chip and its part of the tooltip; `token` its color |
+| `stacked` | boolean | `false` | `bars` with several series: stack positive values in series order instead of drawing them side by side. The largest stack or mark sets the automatic maximum |
+| `yLog` | boolean | `false` | `bars`, `line`, `area`: a log₁₀ value axis, ticked at 1, 2 and 5 times powers of ten, or powers of ten alone over wider spans. Missing and non-positive values leave gaps |
 | `series` (`donut`) | `{ number \| { value, label?, token?, title? } }` | none | One segment per entry, clockwise from the top, sized by its share of the total. A zero, negative or missing `value` draws no segment but keeps its legend row. `title` replaces the segment's tooltip |
-| `labels` | `{ string }` | the entries' `label`s (one series) | `line`/`area`: the x labels by point index. `""` leaves a point unlabelled. More than 8 labels are thinned evenly. The first label aligns to the plot's left edge and the last to its right |
-| `unit` | string | none | `line`/`area`/`donut`: written after every value Tern prints (tooltips, the last value, the donut total and legend). A currency symbol (`$`, `€`, `£`, `¥`) leads the number (`$51.4`); `%`, `×` and `°` attach (`64%`); other units follow a space (`182 ms`) |
+| `labels` | `{ string }` | the entries' `label`s (one series) | X labels by point index, centered under each group or stack of bars. On a `line`/`area` the first and last labels align to the plot edges. `""` leaves a point unlabelled. More than 8 labels are thinned evenly |
+| `unit` | string | none | `bars`/`line`/`area`/`donut`: written with every value Tern prints (ticks, tooltips, the last value, the donut total and legend). A currency symbol (`$`, `€`, `£`, `¥`) leads the number (`$51.4`); `%`, `×` and `°` attach (`64%`); other units follow a space (`182 ms`) |
 | `last` | `boolean` \| Spans | `true` | `line`/`area` with one series: the label beside the last point. `true` prints its value with `unit`; text or spans replace it; `false` hides it. Several series never show one |
 | `min`, `max` | number | `0`, the largest series or mark value | `bars`/`spark`: a fixed value domain. Values are clamped into it. A degenerate domain (`max ≤ min`, or not finite) draws every bar empty. `line`/`area`: see below. On `chart` nodes these are numbers, not the common `{ w, h }` size extents |
 | `marks` | `{ { value, tone?, title? } }` | none | `bars`/`spark`/`line`/`area`: horizontal dashed reference lines (a target, a limit) at `value`, in value units, across the chart. `tone` colors the line (default: muted foreground); `title` is its tooltip on hover. Marks outside the domain are clamped to its edge |
@@ -758,6 +760,10 @@ On a `line` or `area`, `min` and `max` fix the value domain and values outside i
 the domain runs from 0 (or from below the smallest value when one is negative) to just above the largest value or
 mark, rounded out to 1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6 or 8 times a power of ten (182 → 200). A degenerate domain (all
 zero, `max ≤ min`) puts every point on the baseline.
+
+With `yLog`, the axis fits positive values and marks with a little room on either side. Positive `min` and `max`
+pin either end; non-positive bounds and marks are ignored. Stacked bars add the values before applying the log
+scale, so read the total at the top of the stack, not individual values from segment lengths.
 
 Values Tern prints are short: up to three significant digits, thousands as `k`, millions `M`, billions `B`
 (`1200` → `1.2k`, `12.34` → `12.3`, `3.14159` → `3.14`), with a true minus sign. Send `last`, `total` or a point's
@@ -826,6 +832,22 @@ return ui.col({
 <img class="tn-dark" loading="lazy" decoding="async" src="../figures/elements-motion-chart.dark.png" srcset="../figures/elements-motion-chart.dark.png 2x" alt="A small bar chart of seven accent-colored bars of varying height; below, a green sparkline of fifteen thin bars with the summary p95 latency, last 15 min">
 <figcaption>A <code>sm</code> bar chart and a spark with a <code>token</code> and a <code>summary</code>.</figcaption>
 </figure>
+
+For grouped bars, pass one `values` array per series. Hover over a category to see all its values together.
+Set `stacked = true` to see each category's total instead of comparing bars side by side:
+
+```lua
+return tern.ui.node("chart", {
+	kind = "bars",
+	stacked = true,
+	labels = { "Q1", "Q2", "Q3", "Q4" },
+	unit = "$",
+	series = {
+		{ label = "Web", values = { 120, 150, 200, 190 } },
+		{ label = "Mobile", values = { 80, 110, 150, 170 } },
+	},
+})
+```
 
 Lines, areas and donuts:
 

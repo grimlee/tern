@@ -3,6 +3,7 @@
 use std::{
 	cmp::Ordering,
 	collections::HashMap,
+	ops::ControlFlow,
 	path::{Path, PathBuf},
 	sync::{
 		Arc, LazyLock,
@@ -290,11 +291,37 @@ fn read_rows(
 		.columns()
 		.map(|c| c.decl_type().map(str::to_owned))
 		.collect();
-	let width = columns.len();
 	let mut out = Rows { columns, decltypes, rows: Vec::new() };
+	each_row(stmt, skip, take, encoding, &mut |cells| {
+		out.rows.push(cells);
+		if let Some((rows, take)) = &mut ahead
+			&& out.rows.len() as u64 == *rows
+		{
+			take(Rows {
+				columns:   out.columns.clone(),
+				decltypes: out.decltypes.clone(),
+				rows:      std::mem::take(&mut out.rows),
+			});
+			ahead = None;
+		}
+		ControlFlow::Continue(())
+	})?;
+	Ok(out)
+}
+
+/// Hands `visit` up to `take` rows of `stmt` after skipping `skip`, each as
+/// it is read, until `visit` breaks.
+fn each_row(
+	stmt: &mut rusqlite::Statement<'_>,
+	skip: u64,
+	take: Option<u64>,
+	encoding: Option<&'static encoding_rs::Encoding>,
+	visit: &mut dyn FnMut(Vec<Value>) -> ControlFlow<()>,
+) -> Result<()> {
 	if take == Some(0) {
-		return Ok(out);
+		return Ok(());
 	}
+	let width = stmt.column_count();
 	let mut rows = stmt.raw_query();
 	let mut index = 0u64;
 	while let Some(row) = rows.next()? {
@@ -306,21 +333,13 @@ fn read_rows(
 			for i in 0..width {
 				cells.push(Value::from_ref(row.get_ref(i)?, encoding));
 			}
-			out.rows.push(cells);
-			if let Some((rows, take)) = &mut ahead
-				&& out.rows.len() as u64 == *rows
-			{
-				take(Rows {
-					columns:   out.columns.clone(),
-					decltypes: out.decltypes.clone(),
-					rows:      std::mem::take(&mut out.rows),
-				});
-				ahead = None;
+			if visit(cells).is_break() {
+				break;
 			}
 		}
 		index += 1;
 	}
-	Ok(out)
+	Ok(())
 }
 
 /// How many of a read's first rows go ahead, and what takes them
@@ -1060,7 +1079,7 @@ impl Conn {
 		limit: u64,
 		encoding: Option<&'static encoding_rs::Encoding>,
 	) -> Result<Rows> {
-		self.fetch_with(sql, offset, limit, encoding, None)
+		self.paged(sql, offset, limit, |stmt, skip, take| read_rows(stmt, skip, take, encoding, None))
 	}
 
 	/// [`Conn::fetch`] in two parts from one statement: `ahead` gets the
@@ -1074,18 +1093,34 @@ impl Conn {
 		encoding: Option<&'static encoding_rs::Encoding>,
 		ahead: Ahead<'_>,
 	) -> Result<Rows> {
-		self.fetch_with(sql, offset, limit, encoding, Some(ahead))
+		self.paged(sql, offset, limit, |stmt, skip, take| {
+			read_rows(stmt, skip, take, encoding, Some(ahead))
+		})
 	}
 
-	/// [`Conn::fetch`], with its first rows ahead when asked.
-	fn fetch_with(
+	/// [`Conn::fetch`] without keeping the rows: `visit` gets each as it is
+	/// read, until it breaks (a search, over a query of any length).
+	pub fn fetch_each(
 		&self,
 		sql: &str,
 		offset: u64,
 		limit: u64,
 		encoding: Option<&'static encoding_rs::Encoding>,
-		ahead: Option<Ahead<'_>>,
-	) -> Result<Rows> {
+		visit: &mut dyn FnMut(Vec<Value>) -> ControlFlow<()>,
+	) -> Result<()> {
+		self.paged(sql, offset, limit, |stmt, skip, take| each_row(stmt, skip, take, encoding, visit))
+	}
+
+	/// Prepares the statement that reads rows `offset..offset + limit` of
+	/// `sql` ([`lexer::paged`]) and hands it to `read` with the rows `read`
+	/// skips and takes itself: none and all when the statement pages.
+	fn paged<T>(
+		&self,
+		sql: &str,
+		offset: u64,
+		limit: u64,
+		read: impl FnOnce(&mut rusqlite::Statement<'_>, u64, Option<u64>) -> Result<T>,
+	) -> Result<T> {
 		let _span = tracing::debug_span!("sqlite_fetch", offset, limit).entered();
 		let paged_in_sql = lexer::is_select_like(sql) && !lexer::has_limit_or_compound(sql);
 		let sql = lexer::paged(sql, limit, offset);
@@ -1093,9 +1128,9 @@ impl Conn {
 		let db = self.raw()?;
 		let mut stmt = db.prepare(&sql)?;
 		if paged_in_sql {
-			read_rows(&mut stmt, 0, None, encoding, ahead)
+			read(&mut stmt, 0, None)
 		} else {
-			read_rows(&mut stmt, offset, Some(limit), encoding, ahead)
+			read(&mut stmt, offset, Some(limit))
 		}
 	}
 

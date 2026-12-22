@@ -20,6 +20,8 @@ pub enum Step {
 		step_index: u64,
 		#[serde(deserialize_with = "timestamp")]
 		created_at: u64,
+		#[serde(default)]
+		status:     String,
 		content:    Option<String>,
 		#[serde(default)]
 		tool_calls: Vec<Call>,
@@ -39,6 +41,50 @@ pub enum Step {
 	},
 	#[serde(other)]
 	Ignored,
+}
+
+/// Whether a child's log shows its work finished, which its summary can't
+/// say: the main agent closes (kills) most children once they report, and a
+/// cancelled turn leaves its children idle, not killed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Progress {
+	/// Nothing from the model since the last message to the child.
+	#[default]
+	Started,
+	/// A reply cut off, or the results up to this step index still owed.
+	Open(u64),
+	/// A finished reply, or the completed results of every tool it asked for.
+	Finished,
+}
+
+impl Progress {
+	/// Takes in the next record of the child's log.
+	pub fn see(&mut self, step: &Step) {
+		match step {
+			Step::PlannerResponse { step_index, status, tool_calls, .. } => {
+				*self = match (status.as_str(), tool_calls.len() as u64) {
+					("DONE", 0) => Self::Finished,
+					("DONE", calls) => Self::Open(step_index.saturating_add(calls)),
+					_ => Self::Open(u64::MAX),
+				};
+			},
+			// A failed, refused (a refusal stops the child) or cancelled tool,
+			// and a background command's result, which stays RUNNING, leave the
+			// work to the next reply.
+			Step::Generic { step_index, status, .. } => {
+				if status != "DONE" {
+					*self = Self::Open(u64::MAX);
+				} else if matches!(*self, Self::Open(last) if *step_index >= last) {
+					*self = Self::Finished;
+				}
+			},
+			// A message to the child (its task, the main agent's follow-up, a
+			// background command's result) starts another turn. agy never ends
+			// a child's log with one.
+			Step::SystemMessage { .. } => *self = Self::Started,
+			Step::ErrorMessage { .. } | Step::Ignored => {},
+		}
+	}
 }
 
 /// A tool requested in a planner response, in result order.
@@ -122,7 +168,7 @@ impl Transcript {
 	/// Append one observed step to this child's read-only transcript.
 	pub(crate) fn apply_step(&mut self, step: Step, parent: &str, child: &str) {
 		match step {
-			Step::PlannerResponse { step_index, created_at, content, tool_calls } => {
+			Step::PlannerResponse { step_index, created_at, content, tool_calls, .. } => {
 				let text = content.filter(|s| !s.trim().is_empty());
 				if text.is_none() && tool_calls.is_empty() {
 					return;

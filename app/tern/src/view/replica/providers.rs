@@ -174,7 +174,7 @@ pub(super) struct TextLook {
 	pub tab:  u8,
 }
 
-pub(super) fn metrics(session: &Session) -> Size {
+pub(in crate::view) fn metrics(session: &Session) -> Size {
 	let font = f32::from(session.settings.font_size);
 	Size::new(font * 0.6, font * 1.4)
 }

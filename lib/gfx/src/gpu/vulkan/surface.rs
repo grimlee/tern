@@ -6,9 +6,11 @@
 //! image acquired again finds its last present done with it). An image
 //! acquired and never presented (a drawable dropped, or one acquired as
 //! the swapchain went out of date) is handed out again by the next acquire
-//! with its semaphore still pending; a swapchain replaced or dropped
-//! submits a wait on such semaphores, unless the device is lost: then they
-//! are leaked, never waited on.
+//! with its semaphore still pending. A swapchain destroys only semaphores
+//! with nothing pending: one replaced or dropped hands the pending ones to
+//! its lane ([`Core::consume`]), which submits a wait on them and destroys
+//! them once it ran, unless the device is lost: then they are leaked, never
+//! waited on.
 //!
 //! Android composites a swapchain whose transform differs from the
 //! display's in an extra pass, and reports it suboptimal every frame. The
@@ -115,10 +117,9 @@ impl Drop for SwapHandle {
 /// What acquiring and presenting share of a swapchain.
 #[derive(Debug, Default)]
 struct SwapState {
-	/// Acquire semaphores free for the next acquire.
+	/// Acquire semaphores with nothing pending, free for the next acquire.
+	/// Every other one is in `held`, a [`Drawable`] or a submission.
 	free:             Vec<vk::Semaphore>,
-	/// Every acquire semaphore made.
-	all:              Vec<vk::Semaphore>,
 	/// Images acquired and not presented, with their pending semaphores.
 	held:             Vec<(u32, vk::Semaphore)>,
 	/// The swapchain no longer matches its window.
@@ -182,20 +183,18 @@ impl std::fmt::Debug for Swapchain {
 
 impl Drop for Swapchain {
 	fn drop(&mut self) {
+		self.core.queue_idle();
 		let state = self.state.get_mut();
-		if self.core.lost() {
-			// Semaphores of images never presented may never be signaled:
-			// leak them rather than wait.
-			let pending: Vec<vk::Semaphore> =
-				state.held.iter().map(|(_, semaphore)| *semaphore).collect();
-			state.all.retain(|semaphore| !pending.contains(semaphore));
-		} else {
-			self.core.queue_idle();
-		}
-		// SAFETY: every submission that used the semaphores ran (each held the
-		// swapchain), and the queue is idle.
+		// A drawable that outlived its surface gave its semaphore back after
+		// the swapchain was retired.
+		self
+			.core
+			.orphan(state.held.drain(..).map(|(_, semaphore)| semaphore));
+		// SAFETY: a free semaphore has nothing pending; every submission that
+		// signaled a present semaphore ran (each held the swapchain), and the
+		// queue is idle.
 		unsafe {
-			for &semaphore in state.all.iter().chain(&self.present) {
+			for &semaphore in state.free.iter().chain(&self.present) {
 				self.core.raw.destroy_semaphore(semaphore, None);
 			}
 		}
@@ -203,6 +202,11 @@ impl Drop for Swapchain {
 }
 
 impl Swapchain {
+	/// Marks the swapchain outdated so the next acquire replaces it.
+	pub fn invalidate(&self) {
+		self.state.lock().outdated = true;
+	}
+
 	/// Takes back an acquire semaphore whose wait ran.
 	pub fn release(&self, semaphore: vk::Semaphore) {
 		self.state.lock().free.push(semaphore);
@@ -265,7 +269,7 @@ impl Swapchain {
 		};
 		#[cfg(target_os = "linux")]
 		let presented = if let Some(commits) = &self.handle.surface.commits {
-			let Some(result) = commits.present(self.generation, present) else {
+			let Some(result) = commits.present_buffer(self.generation, present) else {
 				// Unmapped since acquire. Submission already signals this
 				// image's semaphore: retire the swapchain, never re-signal it.
 				// As on an out-of-date present the flight pins it until done.
@@ -296,12 +300,8 @@ impl Swapchain {
 	}
 
 	/// The pending semaphores of images acquired and never presented, for
-	/// [`Core::consume`] to wait on; none once the device is lost (they stay
-	/// held, and are leaked as the swapchain goes).
-	fn take_held(&self) -> Vec<vk::Semaphore> {
-		if self.core.lost() {
-			return Vec::new();
-		}
+	/// [`Core::consume`] to wait on.
+	pub fn take_held(&self) -> Vec<vk::Semaphore> {
 		self
 			.state
 			.lock()
@@ -401,8 +401,7 @@ impl std::fmt::Debug for Surface {
 impl Drop for Surface {
 	fn drop(&mut self) {
 		if let Some(swapchain) = self.swapchain.take() {
-			let held = swapchain.take_held();
-			self.core.consume(&swapchain, held);
+			self.core.consume(&swapchain);
 		}
 	}
 }
@@ -546,14 +545,12 @@ impl Surface {
 			return Ok(semaphore);
 		}
 		// SAFETY: the device is live.
-		let semaphore = unsafe {
+		unsafe {
 			self
 				.core
 				.raw
 				.create_semaphore(&vk::SemaphoreCreateInfo::default(), None)
-		}?;
-		state.all.push(semaphore);
-		Ok(semaphore)
+		}
 	}
 
 	/// The drawable of `swapchain`'s image `index`.
@@ -639,8 +636,7 @@ impl backend::Surface<Vulkan> for Surface {
 			// The window shows nowhere: acquires answer `Occluded` until it
 			// has an area again, then `Outdated` so it is configured anew.
 			if let Some(old) = self.swapchain.take() {
-				let held = old.take_held();
-				core.consume(&old, held);
+				core.consume(&old);
 			}
 			self.hidden = true;
 			return Ok(());
@@ -691,8 +687,7 @@ impl backend::Surface<Vulkan> for Surface {
 		};
 		// The old swapchain is retired either way.
 		if let Some(old) = old {
-			let held = old.take_held();
-			core.consume(&old, held);
+			core.consume(&old);
 		}
 		let raw = created.map_err(|e| core.error("creating a swapchain", e))?;
 		let handle =
@@ -847,6 +842,50 @@ impl backend::Surface<Vulkan> for Surface {
 				Acquired::Lost
 			},
 		}
+	}
+}
+
+#[cfg(test)]
+impl Swapchain {
+	/// A swapchain of one image with no window behind it: Vulkan ignores
+	/// destroying its null handles.
+	pub fn windowless(core: &Arc<Core>) -> Arc<Self> {
+		let surface = Arc::new(SurfaceHandle {
+			core: Arc::clone(core),
+			raw: vk::SurfaceKHR::null(),
+			#[cfg(target_os = "linux")]
+			commits: None,
+		});
+		let handle =
+			Arc::new(SwapHandle { core: Arc::clone(core), raw: vk::SwapchainKHR::null(), surface });
+		// SAFETY: the device is live.
+		let present = unsafe {
+			core
+				.raw
+				.create_semaphore(&vk::SemaphoreCreateInfo::default(), None)
+		}
+		.unwrap();
+		Arc::new(Self {
+			core: Arc::clone(core),
+			handle,
+			images: Vec::new(),
+			present: vec![present],
+			fresh: vec![AtomicBool::new(false)],
+			transform: vk::SurfaceTransformFlagsKHR::IDENTITY,
+			#[cfg(target_os = "linux")]
+			generation: 0,
+			state: Mutex::default(),
+		})
+	}
+
+	/// Its image, standing in as `texture`, as acquired with `semaphore`.
+	pub fn drawable(self: &Arc<Self>, texture: Texture, semaphore: vk::Semaphore) -> Drawable {
+		Drawable { texture, image: Some((Arc::clone(self), 0, semaphore)) }
+	}
+
+	/// The semaphores the next acquire may take or a drop destroys.
+	pub fn free(&self) -> Vec<vk::Semaphore> {
+		self.state.lock().free.clone()
 	}
 }
 

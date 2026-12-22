@@ -183,6 +183,20 @@ function __ksi_hints --description "Pager hints for a command line"
 			else if contains -- "$w[1]" log show branch tag stash reflog blame shortlog grep ls-files ls-tree
 				echo GIT_PAGER cat
 			end
+		case jj
+			while set -q w[1]; and string match -q -- '-*' $w[1]
+				if test "$w[1]" = --
+					set -e w[1]
+					break
+				end
+				if contains -- $w[1] -R --repository --at-op --at-operation --config --config-file --color; and set -q w[2]
+					set -e w[1]
+				end
+				set -e w[1]
+			end
+			if set -q w[1]; and contains -- "$w[1]" st status log diff
+				echo JJ_PAGER cat
+			end
 		case gh
 			echo GH_PAGER cat
 		case man
@@ -313,7 +327,7 @@ function __ksi_setup --on-event fish_prompt --description "Turns the integration
 	# With `TERN_ACP` set (Tern's executable), ACP agent CLIs open as ACP
 	# chats, unless the user defines their own.
 	if test -n "$TERN_ACP"
-		for cli in claude codex copilot agy
+		for cli in claude codex copilot agy vibe
 			functions -q $cli; or eval "function $cli --wraps $cli; __ksi_acp $cli \$argv; end"
 		end
 	end
