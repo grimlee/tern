@@ -1,0 +1,81 @@
+name: Build Tern Linux (DuckDB Portable)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch or commit to build"
+        required: false
+        default: "feat/duckdb-portable"
+  push:
+    branches:
+      - feat/duckdb-portable
+    paths:
+      - ".github/workflows/linux-portable.yml"
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout grimlee/tern
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.ref || 'feat/duckdb-portable' }}
+
+      - name: Install build dependencies & mold
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake pkg-config mold
+          echo "COMPILER_PATH=/usr/libexec/mold" >> "$GITHUB_ENV"
+
+      - name: Add 16G swap
+        run: |
+          if [[ -z $(swapon --noheadings --show) ]]; then
+            sudo fallocate -l 16G /swapfile
+            sudo chmod 600 /swapfile
+            sudo mkswap /swapfile
+            sudo swapon /swapfile
+          fi
+          free -h
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - name: Cache cargo & target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: tern-linux-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            tern-linux-
+
+      - name: Build tern (release, deps opt-level=3)
+        run: |
+          cargo build --release -p tern -j 2 \
+            --config 'profile.release.lto=false' \
+            --config 'profile.release.incremental=false' \
+            --config 'profile.release.strip="symbols"' \
+            --config 'profile.release.package.tern.opt-level=1' \
+            --config 'profile.release.package.tern.codegen-units=32' \
+            --config 'profile.release.package.tern.rustflags=[]'
+
+      - name: Package tar.gz
+        run: |
+          mkdir -p dist/tern
+          cp target/release/tern dist/tern/tern
+          cp LICENSE THIRD-PARTY-NOTICES.txt dist/tern/
+          chmod +x dist/tern/tern
+          tar -C dist -czf tern-linux-x86_64.tar.gz tern
+          ls -lh tern-linux-x86_64.tar.gz
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tern-linux-x86_64
+          path: tern-linux-x86_64.tar.gz
+          retention-days: 14
