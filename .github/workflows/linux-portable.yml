@@ -1,0 +1,111 @@
+name: Linux Tern Database test build
+on:
+  push:
+    branches: [feat/duckdb-portable]
+    paths: [.github/workflows/linux-portable.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: linux-tern-db-test
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      CARGO_INCREMENTAL: "0"
+      DUCKDB_DOWNLOAD_LIB: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0d5302e6357bfeb9ff33eaad86a391e0fca75a2e
+          persist-credentials: false
+      - name: Prepare Linux build host
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 0d5302e6357bfeb9ff33eaad86a391e0fca75a2e
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config libz-dev libssl-dev libx11-dev libxkbcommon-dev libwayland-dev libvulkan1
+          rustup toolchain install nightly-2026-12-13 --profile minimal
+          free -h
+      - name: Stage official DuckDB 2.0.1 Linux library
+        run: |
+          set -euo pipefail
+          name=duckdb-shared-libs-linux-amd64.tar.gz
+          url="https://github.com/duckdb/duckdb/releases/download/v2.0.1/$name"
+          digest=$(curl -fsSL https://api.github.com/repos/duckdb/duckdb/releases/tags/v2.0.1 | jq -er --arg n "$name" --arg u "$url" '.assets[] | select(.name==$n and .browser_download_url==$u) | .digest')
+          [[ "$digest" =~ ^sha256:[a-fA-F0-9]{64}$ ]]
+          mkdir -p "$RUNNER_TEMP/tern-duckdb"
+          curl -fsSL --retry 3 "$url" -o "$RUNNER_TEMP/$name"
+          echo "${digest#sha256:}  $RUNNER_TEMP/$name" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/$name" -C "$RUNNER_TEMP/tern-duckdb"
+          lib=$(find "$RUNNER_TEMP/tern-duckdb" -name libduckdb.so -print -quit)
+          test -s "$lib"
+          cp -L "$lib" "$RUNNER_TEMP/libduckdb.so"
+          libdir="$PWD/target/duckdb-download/x86_64-unknown-linux-gnu/v2.0.1"
+          mkdir -p "$libdir"
+          cp "$RUNNER_TEMP/libduckdb.so" "$libdir/"
+          printf 'DUCKDB_LIB_DIR=%s\nLD_LIBRARY_PATH=%s\n' "$libdir" "$libdir" >> "$GITHUB_ENV"
+      - name: Apply known compatibility fixes to disposable checkout
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("lib/db/src/sqlite/duckdb.rs")
+          s = p.read_text()
+          s, n = re.subn(r"(?m)^([ \t]*)let inner = lexer::trim_trailing_semicolons\(&rewrite_browse_sql\(sql\)\);$", r"\1let rewritten = rewrite_browse_sql(sql);\n\1let inner = lexer::trim_trailing_semicolons(&rewritten);", s)
+          assert n == 2
+          old = "let year = y + i64::from(m <= 2);"
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, "let year = y + if m <= 2 { 1 } else { 0 };"))
+          p = Path("Cargo.toml")
+          s = p.read_text()
+          old = '[profile.release.package.tern]\nrustflags = ["-Zthreads=8"]'
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, old.replace("threads=8", "threads=1")))
+          PY
+          git diff --check
+      - name: Build Linux Tern
+        run: |
+          set -o pipefail
+          build() {
+            cargo +nightly-2026-12-13 build --release --locked -p tern --bin tern \
+              --no-default-features --features tern/luau-jit,tern/devtools -j "$1" \
+              --config 'profile.release.lto="off"' \
+              --config 'profile.release.strip="symbols"' \
+              --config 'profile.release.package.tern.opt-level=1' \
+              --config 'profile.release.package.tern.codegen-units=32'
+          }
+          if ! build 2 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            grep -Eiq 'SIGKILL|out of memory|cannot allocate memory' "$RUNNER_TEMP/build.log" || exit 1
+            build 1
+          fi
+      - name: Package and verify Linux test build
+        run: |
+          set -euo pipefail
+          mkdir -p dist/tern
+          install -m 755 target/release/tern dist/tern/tern
+          install -m 644 "$RUNNER_TEMP/libduckdb.so" dist/tern/libduckdb.so
+          cp LICENSE THIRD-PARTY-NOTICES.txt dist/tern/
+          cat > dist/tern/tern-portable <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+          export LD_LIBRARY_PATH="$root${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          exec "$root/tern" "$@"
+          SH
+          chmod +x dist/tern/tern-portable
+          LD_LIBRARY_PATH="$PWD/dist/tern" ldd dist/tern/tern | tee "$RUNNER_TEMP/ldd.log"
+          ! grep -Fq 'not found' "$RUNNER_TEMP/ldd.log"
+          grep -E 'libduckdb[.]so.*dist/tern/' "$RUNNER_TEMP/ldd.log"
+          env -u LD_LIBRARY_PATH timeout 30 dist/tern/tern-portable --version
+          tar -C dist -czf tern-linux-db-test-0d5302e.tar.gz tern
+          sha256sum tern-linux-db-test-0d5302e.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tern-linux-db-test-0d5302e
+          path: tern-linux-db-test-0d5302e.tar.gz
+          if-no-files-found: error
+          retention-days: 14
