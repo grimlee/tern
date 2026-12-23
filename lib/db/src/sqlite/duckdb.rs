@@ -631,9 +631,26 @@ impl DuckSession {
 	}
 
 	/// Runs a paged query for Tern's Browse Data / Execute SQL results grid.
-	fn query_page(&self, sql: &str, start: u64, asked: u64, caps: PageCaps) -> Result<Page, Failed> {
+	///
+	/// Streams the first `ahead` rows immediately via [`Event::Part`] so the
+	/// grid paints without waiting for a full 50,000-row chunk, caps per-page
+	/// fetches (especially for Parquet/CSV views that may live on SMB shares),
+	/// and aborts early if a newer scroll/filter generation supersedes this op.
+	fn query_page(
+		&self,
+		sql: &str,
+		start: u64,
+		asked: u64,
+		ahead: Option<u64>,
+		caps: PageCaps,
+		is_stale: &dyn Fn() -> bool,
+		events: &mut dyn FnMut(Event),
+	) -> Result<Page, Failed> {
 		let rewritten = rewrite_browse_sql(sql);
-		let fetch_limit = asked.saturating_add(1);
+		let max_chunk: u64 = if self.data_file { 2_000 } else { 10_000 };
+		let effective_asked = asked.min(max_chunk);
+		let ahead_n = ahead.filter(|&n| n > 0 && n < effective_asked);
+		let fetch_limit = effective_asked.saturating_add(1);
 		let paged_sql = lexer::paged(&rewritten, fetch_limit, start);
 		let mut stmt = self
 			.conn
@@ -645,9 +662,15 @@ impl DuckSession {
 		let mut out = Vec::new();
 		let mut cut = Vec::new();
 		let mut total_bytes: usize = 0;
+		let mut read_total: u64 = 0;
+		let mut page_start = start;
+		let mut sent_ahead = false;
 		let mut has_more = false;
 
 		while let Some(row) = rows_iter.next().map_err(|e| Failed::Sql(e.to_string()))? {
+			if read_total > 0 && (read_total & 127) == 0 && is_stale() {
+				return Err(Failed::Stale);
+			}
 			if columns.is_empty() {
 				let s = row.as_ref();
 				let n = s.column_count();
@@ -658,7 +681,7 @@ impl DuckSession {
 					decltypes.push(None);
 				}
 			}
-			if (out.len() as u64) >= asked {
+			if read_total >= effective_asked {
 				has_more = true;
 				break;
 			}
@@ -692,6 +715,27 @@ impl DuckSession {
 				values.push(v);
 			}
 			out.push(values);
+			read_total += 1;
+			if !sent_ahead
+				&& let Some(n) = ahead_n
+				&& read_total >= n
+			{
+				sent_ahead = true;
+				let part_len = out.len() as u64;
+				events(Event::Part(Box::new(Page {
+					start: page_start,
+					columns: columns.clone(),
+					decltypes: decltypes.clone(),
+					rows: std::mem::take(&mut out),
+					end: false,
+					cut: std::mem::take(&mut cut),
+					thumbs: Vec::new(),
+					thumb_of: Vec::new(),
+				})));
+				page_start += part_len;
+				total_bytes = 0;
+				continue;
+			}
 			if let Some(max_bytes) = caps.bytes
 				&& total_bytes >= max_bytes
 			{
@@ -701,7 +745,7 @@ impl DuckSession {
 		}
 
 		Ok(Page {
-			start,
+			start: page_start,
 			columns,
 			decltypes,
 			rows: out,
@@ -970,11 +1014,12 @@ impl DuckSession {
 				}
 				Reply::Counted(self.query_count(&sql, count_sql.as_deref()))
 			},
-			Op::Page { model, generation, sql, start, asked, .. } => {
+			Op::Page { model, generation, sql, start, asked, ahead, .. } => {
 				if is_stale(model, generation) {
 					return Reply::Paged(Err(Failed::Stale));
 				}
-				Reply::Paged(self.query_page(&sql, start, asked, caps))
+				let stale = || is_stale(model, generation);
+				Reply::Paged(self.query_page(&sql, start, asked, ahead, caps, &stale, out))
 			},
 			Op::Value { sql } => {
 				let res = self.query_rows(&sql, Some(1)).map(|rows| {
