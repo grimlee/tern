@@ -71,7 +71,7 @@ jobs:
         run: |
           set -o pipefail
           build() {
-            cargo +nightly-2026-12-13 build --release --locked -p tern --bin tern \
+            cargo +nightly-2026-12-13 build --release -p tern --bin tern \
               --no-default-features --features tern/luau-jit,tern/devtools -j "$1" \
               --config 'profile.release.lto="off"' \
               --config 'profile.release.strip="symbols"' \
@@ -89,6 +89,9 @@ jobs:
           install -m 755 target/release/tern dist/tern/tern
           install -m 644 "$RUNNER_TEMP/libduckdb.so" dist/tern/libduckdb.so
           cp LICENSE THIRD-PARTY-NOTICES.txt dist/tern/
+          git diff -- Cargo.lock > dist/tern/Cargo.lock.diff
+          sha256sum Cargo.lock
+          cp Cargo.lock dist/tern/Cargo.lock.resolved
           cat > dist/tern/tern-portable <<'SH'
           #!/usr/bin/env bash
           set -euo pipefail
