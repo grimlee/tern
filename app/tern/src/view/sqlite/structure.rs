@@ -1401,6 +1401,7 @@ fn start_jobs(view: &mut SqliteView) {
 			.map(|name| {
 				let id = view.schema.object_id("main", name);
 				let op = Op::Count {
+					snapshot:   None,
 					// No model: never stale.
 					model:      u32::MAX,
 					generation: 0,

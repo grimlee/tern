@@ -1497,8 +1497,9 @@ impl Script {
 			},
 			Self::ExportQuery(kind, sql) => {
 				export_data::open(app, id, *kind, export_data::Source::Query {
-					sql:  sql.clone(),
-					name: String::from("query"),
+					snapshot: None,
+					sql:      sql.clone(),
+					name:     String::from("query"),
 				});
 			},
 			Self::ExportSql(tables) => export_sql::open(app, id, tables.0.clone()),
