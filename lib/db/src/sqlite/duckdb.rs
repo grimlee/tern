@@ -30,6 +30,8 @@ use duckdb::{
 };
 use regex::Regex;
 
+mod sql;
+
 use crate::sqlite::{
 	Value,
 	conn::{Log, ObjectKind, OpenOptions, Rows, Source, Target},
@@ -41,7 +43,7 @@ use crate::sqlite::{
 		Dest, Event, Failed, Given, Landed, Op, Opened, Page, PageCaps, Paused, Reply, Status,
 	},
 	project::Pragmas,
-	run::{Outcome, Scope, Statement, Step},
+	run::{Outcome, Statement, Step},
 	schema::{Field, Objects, Schema, Table, View},
 };
 
@@ -144,7 +146,7 @@ const fn civil_from_days(days: i64) -> (i64, u32, u32) {
 	let mp = (5 * doy + 2) / 153;
 	let d = doy - (153 * mp + 2) / 5 + 1;
 	let m = if mp < 10 { mp + 3 } else { mp - 9 };
-	let year = y + i64::from(m <= 2);
+	let year = y + if m <= 2 { 1 } else { 0 };
 	(year, m as u32, d as u32)
 }
 
@@ -761,7 +763,8 @@ impl DuckSession {
 		let query = if let Some(c) = count_sql {
 			rewrite_browse_sql(c)
 		} else {
-			let inner = lexer::trim_trailing_semicolons(&rewrite_browse_sql(sql));
+			let rewritten = rewrite_browse_sql(sql);
+			let inner = lexer::trim_trailing_semicolons(&rewritten);
 			format!("SELECT COUNT(*) FROM ({inner}) AS _tern_count")
 		};
 		let mut stmt = self
@@ -787,34 +790,20 @@ impl DuckSession {
 				self.run_index = 0;
 				self.structure_changed = false;
 
-				let slice_range = match scope {
-					Scope::All => 0..text.len(),
-					Scope::Selection => at.start.min(text.len())..at.end.min(text.len()),
-					Scope::Line => {
-						let cur = at.start.min(text.len());
-						let ls = text[..cur].rfind('\n').map_or(0, |i| i + 1);
-						let le = text[cur..].find('\n').map_or(text.len(), |i| cur + i);
-						let from = text[..ls].rfind(';').map_or(0, |i| i + 1);
-						from..le
+				let ranges = match sql::ranges(&text, scope, at) {
+					Ok(ranges) => ranges,
+					Err(message) => {
+						return Paused { step: Err(message), status: self.status(), schema: None };
 					},
 				};
-				let base = slice_range.start;
-				let sub = &text[slice_range];
-				for rel in lexer::split_statements(sub) {
-					let raw = &sub[rel.clone()];
-					let trimmed = raw.trim();
-					if trimmed.is_empty() {
-						continue;
-					}
-					let leading = raw.len() - raw.trim_start().len();
-					let abs_start = base + rel.start + leading;
-					let abs_end = abs_start + trimmed.len();
-					let line = text[..abs_start].bytes().filter(|&b| b == b'\n').count() + 1;
+				for range in ranges {
+					let raw = &text[range.clone()];
+					let line = text[..range.start].bytes().filter(|&b| b == b'\n').count() + 1;
 					self.run_queue.push(PendingStmt {
-						range: abs_start..abs_end,
+						range,
 						line,
-						sql: trimmed.to_owned(),
-						kind: lexer::statement_kind(trimmed),
+						sql: raw.to_owned(),
+						kind: lexer::statement_kind(raw),
 					});
 				}
 			},
@@ -957,7 +946,8 @@ impl DuckSession {
 	/// Exports a query or table using DuckDB's native `COPY (...) TO ...`.
 	fn export_sql(&self, sql: &str, format: &DataFormat, dest: &Dest) -> Result<u64, Option<String>> {
 		let path = dest.path().map_err(Some)?;
-		let inner = lexer::trim_trailing_semicolons(&rewrite_browse_sql(sql));
+		let rewritten = rewrite_browse_sql(sql);
+		let inner = lexer::trim_trailing_semicolons(&rewritten);
 		let path_lit = sql_string(&path.to_string_lossy());
 		let copy_sql = match format {
 			DataFormat::Csv(_) => {
@@ -1128,5 +1118,35 @@ impl DuckSession {
 				self.status(),
 			),
 		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::DuckSession;
+	use crate::sqlite::{
+		Value,
+		conn::{Log, OpenOptions, Target},
+		ops::Op,
+		run::Scope,
+	};
+	use std::sync::atomic::AtomicBool;
+
+	#[test]
+	fn execute_current_line_does_not_truncate_update() {
+		let (mut session, _) =
+			DuckSession::open(Target::Memory, &OpenOptions::default(), Log::default()).unwrap();
+		session.conn.execute_batch(
+			"CREATE TABLE probe(id INT, flag INT); INSERT INTO probe VALUES (1,0), (2,0);",
+		).unwrap();
+		let text = String::from("UPDATE probe SET flag=1\nWHERE id=1;");
+		let result = session.script_run(
+			Op::RunStart { text, scope: Scope::Line, at: 0..0 },
+			&AtomicBool::new(false),
+			&mut |_| {},
+		);
+		assert!(matches!(result.step, Ok(None)));
+		let rows = session.query_rows("SELECT flag FROM probe ORDER BY id", None).unwrap();
+		assert_eq!(rows.rows, vec![vec![Value::Integer(1)], vec![Value::Integer(0)]]);
 	}
 }
