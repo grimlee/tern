@@ -24,7 +24,7 @@ use stencil_git::{
 };
 use stencil_icons::IconHandle;
 #[cfg(desktop)]
-use stencil_kit::prefs::{row, save_soon, stack};
+use stencil_kit::prefs::save_soon;
 use stencil_kit::{
 	focus::{self, Axis},
 	prefs::{self as kit, Steps, actions, save_with, section, segmented, stepper, switch, text},
@@ -57,8 +57,7 @@ pub(super) type Key =
 /// The page's own state.
 #[derive(Default)]
 pub struct GitPrefs {
-	/// Path pickers on the page and General's Start folder ([`pathpick`]
-	/// finds them by input).
+	/// Path pickers across Settings ([`pathpick`] finds them by input).
 	pub pickers: Vec<pathpick::Picker>,
 }
 
@@ -482,7 +481,7 @@ fn profiles(doc: &mut Document, prefs: kit::Prefs, model: &TernPrefsModel) {
 					<span class="t">{profile.name.clone()}</span>
 					<span class="s">{format!("{} <{}>", profile.identity.name, profile.identity.email)}</span>
 				</span>
-				<span class="icon-btn del" title={stencil_i18n::tr!("prefs.git.delete_profile")} aria-hidden="true"
+				<span class="icon-btn del" title={stencil_i18n::tr!("prefs.git.delete_profile", shortcut = crate::view::keymap::chord_label("backspace"))} aria-hidden="true"
 					on:click={move |doc: &mut Document, ev: &mut Event| {
 						ev.stop();
 						delete_profile(doc, prefs, &del);
@@ -600,11 +599,7 @@ fn path(
 	set: Set<String>,
 ) {
 	let v = get(&model.settings);
-	let ctl = row(doc, prefs, sec, label, hint);
-	if !prefs.wide(doc) {
-		stack(doc, ctl);
-	}
-	doc.add_class(ctl, "wide");
+	let ctl = super::path_row(doc, prefs, sec, label, hint);
 	let placeholder = placeholder.to_owned();
 	defer(doc, move |app| {
 		if !app.ui.contains(ctl) {
@@ -625,8 +620,7 @@ fn path(
 				save_soon::<TernPrefsModel>(&mut app.ui, prefs, At::Client);
 			}),
 		};
-		let picker = pathpick::mount(app, ctl, &opts);
-		app.prefs.git.pickers.push(picker);
+		super::mount_path(app, ctl, &opts);
 	});
 }
 
@@ -937,7 +931,10 @@ fn lfs(doc: &mut Document, prefs: kit::Prefs, repo_prefs: &RepoPrefs) {
 	);
 	for pattern in &repo_prefs.lfs_patterns {
 		let p = pattern.clone();
-		let label = format!("Stop tracking {pattern}");
+		let label = stencil_i18n::tr!(
+			"prefs.git.stop_tracking_pattern",
+			pattern = stencil_i18n::Arg::display(&(pattern)),
+		);
 		let row = list.row(doc, "");
 		IconHandle::mount(Icon::Database, doc, row);
 		let span = doc.create(Tag::Span);

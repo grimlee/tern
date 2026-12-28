@@ -135,6 +135,26 @@ impl Screen {
 		self.colors_changed(dark);
 	}
 
+	/// Apply the active viewer's theme without erasing program color overrides.
+	///
+	/// Subscribers (mode 2031) re-query when the effective foreground or
+	/// background changes, even when both viewers use the same color scheme.
+	pub fn rebase_theme(&mut self, theme: Theme) {
+		if self.palette.theme() == &theme {
+			return;
+		}
+		let dark = self.palette.is_dark();
+		let colors = (self.palette.default_fg(), self.palette.default_bg());
+		self.palette.rebase_theme(theme);
+		self.config.theme = theme;
+		if self.palette.is_dark() == dark
+			&& colors != (self.palette.default_fg(), self.palette.default_bg())
+		{
+			self.notify_color_scheme();
+		}
+		self.colors_changed(dark);
+	}
+
 	/// Resolve a cell's pen to concrete colors for the renderer.
 	///
 	/// Applies, in kitty's order: the theme's defaults (via `Palette::rgb`),
@@ -201,12 +221,12 @@ impl Screen {
 
 /// The payload of an OSC sequence, after the first `;` (the code separator);
 /// lossily decoded, as the color protocols echo it back.
-fn osc_payload(osc: &Osc<'_>) -> String {
+fn osc_payload<'a>(osc: &Osc<'a>) -> std::borrow::Cow<'a, str> {
 	let payload = match osc.data.iter().position(|&byte| byte == b';') {
 		Some(index) => &osc.data[index + 1..],
 		None => &[][..],
 	};
-	String::from_utf8_lossy(payload).into_owned()
+	String::from_utf8_lossy(payload)
 }
 
 #[cfg(test)]
@@ -297,6 +317,20 @@ mod tests {
 	}
 
 	#[test]
+	fn osc21_ignores_unknown_keys_without_dropping_known_queries() {
+		let mut screen = Screen::new(4, 2);
+		let unknown = "\x1b]21;nonsense=#000000;256=?;transparent_background_color0=?;\
+		               transparent_background_color9=?\x07";
+		assert!(feed(&mut screen, unknown).is_empty());
+		assert!(screen.take_events().is_empty());
+
+		assert_eq!(
+			feed(&mut screen, "\x1b]21;255=?;unknown=?;transparent_background_color8=?\x1b\\"),
+			b"\x1b]21;255=rgb:ee/ee/ee;transparent_background_color8=\x1b\\"
+		);
+	}
+
+	#[test]
 	fn color_stack_round_trips() {
 		let mut screen = Screen::new(4, 2);
 		assert!(feed(&mut screen, "\x1b[#P").is_empty());
@@ -341,6 +375,32 @@ mod tests {
 		feed(&mut screen, "\x1b[?2031l");
 		screen.notify_color_scheme_changed();
 		assert!(screen.replies.is_empty(), "the mode is off again");
+	}
+
+	#[test]
+	fn rebase_theme_keeps_program_colors_and_reports_changed_defaults() {
+		let mut screen = Screen::new(4, 2);
+		let mut dark = *screen.palette().theme();
+		let original = dark.palette[1];
+		// Explicitly pin red to its original default and change the foreground.
+		let set = format!("\x1b]4;1;{original}\x07\x1b]10;#123456\x07\x1b[#P");
+		feed(&mut screen, &set);
+		feed(&mut screen, "\x1b[?2031h");
+		dark.palette[1] = Rgb8::new(1, 2, 3);
+		dark.palette[2] = Rgb8::new(4, 5, 6);
+		dark.background = Rgb8::new(0x15, 0x18, 0x20);
+		screen.rebase_theme(dark);
+		assert_eq!(
+			feed(&mut screen, "\x1b]10;?\x07\x1b]11;?\x07").as_slice(),
+			b"\x1b[?997;1n\x1b]10;rgb:1212/3434/5656\x07\x1b]11;rgb:1515/1818/2020\x07",
+		);
+		assert_eq!(screen.palette().palette(1), original);
+		assert_eq!(screen.palette().palette(2), dark.palette[2]);
+		feed(&mut screen, "\x1b]104;1\x07");
+		assert_eq!(screen.palette().palette(1), dark.palette[1]);
+		feed(&mut screen, "\x1b[#Q");
+		assert_eq!(screen.palette().palette(1), original);
+		assert_eq!(screen.palette().palette(2), dark.palette[2]);
 	}
 
 	#[test]

@@ -27,13 +27,33 @@ use tern_lens::command::words;
 
 use crate::session::{Pane, dir_name, file::FileGlyph};
 
-/// Longest tidy label (chars) before it ends in `…`.
+/// Longest tidy label (chars) before it ends in `…`; a chat's title has no
+/// limit.
 const TIDY_MAX: usize = 32;
 
 /// Shells: a pane running one of these (or nothing) shows the prompt.
 const SHELLS: &[&str] = &[
-	"zsh", "bash", "fish", "sh", "dash", "ksh", "mksh", "tcsh", "csh", "nu", "pwsh", "xonsh",
-	"elvish", "oil", "osh", "ysh", "yash", "ion", "murex",
+	"zsh",
+	"bash",
+	"fish",
+	"sh",
+	"dash",
+	"ksh",
+	"mksh",
+	"tcsh",
+	"csh",
+	"nu",
+	"pwsh",
+	"powershell",
+	"cmd",
+	"xonsh",
+	"elvish",
+	"oil",
+	"osh",
+	"ysh",
+	"yash",
+	"ion",
+	"murex",
 ];
 
 /// The program a pane runs: a cataloged application or its family.
@@ -188,22 +208,40 @@ impl Program {
 		if let Some(block) = pane.github() {
 			return Self::GitHub(block.target.page());
 		}
-		let app = pane
-			.term
-			.as_ref()
-			.and_then(|t| t.screen().surfaces().app())
-			.or_else(|| pane.status_app())
-			.map(|app| Self::named(&app.to_lowercase()));
+		let (surface_app, live_chat, has_status) = pane.term.as_ref().map_or_else(
+			|| {
+				(
+					None,
+					false,
+					pane
+						.ended
+						.as_ref()
+						.is_some_and(|t| t.with_screen_summary(|s| s.status.is_some())),
+				)
+			},
+			|t| {
+				t.with_screen_summary(|s| {
+					let program = s.app.map(|app| {
+						if app.bytes().any(|b| b.is_ascii_uppercase() || !b.is_ascii()) {
+							Self::named(&app.to_lowercase())
+						} else {
+							Self::named(app)
+						}
+					});
+					(program, s.live_chat, s.status.is_some())
+				})
+			},
+		);
+		let app = surface_app.or_else(|| {
+			has_status
+				.then(|| pane.status_app())
+				.flatten()
+				.map(|app| Self::named(&app.to_lowercase()))
+		});
 		if let Some(program) = app.filter(|&p| p != Self::Other) {
 			return program;
 		}
-		if app == Some(Self::Other)
-			&& pane.term.as_ref().is_some_and(|t| {
-				t.screen()
-					.surfaces()
-					.live()
-					.is_some_and(stencil_term::Surface::chat)
-			}) {
+		if app == Some(Self::Other) && live_chat {
 			return Self::Agent;
 		}
 		let running = pane
@@ -218,7 +256,9 @@ impl Program {
 				return program;
 			}
 		}
-		let titled = pane.title().map_or(Self::Other, Self::of_line);
+		let titled = pane
+			.title()
+			.map_or(Self::Other, |title| Self::of_line(&title));
 		match titled {
 			Self::Other if pane.commands.running.is_some() => Self::Other,
 			Self::Other => Self::Shell,
@@ -236,7 +276,7 @@ impl Program {
 		}
 		for arg in cmd.iter().skip(1).take(6) {
 			let lower = arg.to_lowercase();
-			if lower.starts_with("__omp") || lower.contains("/omp/") {
+			if lower.starts_with("__omp") || lower.contains("/omp/") || lower.contains("\\omp\\") {
 				return Self::Omp;
 			}
 			if lower.starts_with('-') {
@@ -411,6 +451,7 @@ impl Program {
 	/// The program called `name` (lowercase, no directories); process
 	/// blocks name their rows' programs with it.
 	pub fn named(name: &str) -> Self {
+		let name = strip_exe(name);
 		match name {
 			n if SHELLS.contains(&n.trim_start_matches('-')) => Self::Shell,
 			"nvim" | "vim" | "vi" | "gvim" | "neovim" | "lvim" | "vimdiff" | "nvimdiff" => Self::Vim,
@@ -664,6 +705,18 @@ fn base(word: &str) -> &str {
 	word.rsplit(['/', '\\']).next().unwrap_or(word)
 }
 
+/// `name` (lowercase, no directories) without a Windows executable suffix.
+pub(crate) fn strip_exe(name: &str) -> &str {
+	for suffix in [".exe", ".cmd", ".bat"] {
+		if let Some(stem) = name.strip_suffix(suffix)
+			&& !stem.is_empty()
+		{
+			return stem;
+		}
+	}
+	name
+}
+
 /// `line` without a shell title's `user@host:` prefix.
 fn strip_login(line: &str) -> &str {
 	match line.split_once(':') {
@@ -674,13 +727,33 @@ fn strip_login(line: &str) -> &str {
 	}
 }
 
-/// Whether `word` reads as a path.
-fn is_path(word: &str) -> bool {
-	word.contains('/') || word.starts_with('~')
+/// Whether `word` starts with a Windows drive prefix (`C:`, `C:\...`,
+/// `C:/...`).
+const fn is_windows_drive(word: &str) -> bool {
+	let b = word.as_bytes();
+	b.len() >= 2
+		&& b[0].is_ascii_alphabetic()
+		&& b[1] == b':'
+		&& (b.len() == 2 || matches!(b[2], b'\\' | b'/'))
 }
 
-/// The last component of path `word` (`~` for home, `/` for the root).
+/// Whether `word` reads as a path.
+fn is_path(word: &str) -> bool {
+	word.contains('/') || word.starts_with('~') || is_windows_drive(word)
+}
+
+/// The last component of path `word` (`~` for home, `/` for the root, `C:\`
+/// for a drive root). Only a drive path splits at `\`: elsewhere it is text
+/// (`rg '\bfoo\b'`).
 fn last_component(word: &str) -> String {
+	if is_windows_drive(word) {
+		let trimmed = word.trim_end_matches(['/', '\\']);
+		return if trimmed.len() == 2 {
+			word.get(..3).unwrap_or(word).to_owned()
+		} else {
+			base(trimmed).to_owned()
+		};
+	}
 	let trimmed = word.trim_end_matches('/');
 	if trimmed.is_empty() {
 		return String::from("/");
@@ -698,8 +771,14 @@ fn last_component(word: &str) -> String {
 /// Its command line
 /// or title without `user@host:`, paths down to their last component, the
 /// program and its first argument (`nvim notes.md`, `cargo run`,
-/// `Claude Code`); a shell or a bare path names the directory.
+/// `Claude Code`); a shell or a bare path names the directory. A chat's
+/// title is a phrase, not a command line: it stays whole.
 pub fn tidy(pane: &Pane) -> String {
+	if (pane.shows_chat() || pane.omp_asleep())
+		&& let Some(title) = pane.title()
+	{
+		return title.into_owned();
+	}
 	let source = pane
 		.commands
 		.running
@@ -719,11 +798,13 @@ fn tidy_text(text: &str, cwd: &Path) -> String {
 	let Some(first) = words.first().map(String::as_str) else {
 		return dir_name(cwd);
 	};
-	if words.len() == 1 && is_path(first) {
+	let program = base(first);
+	let shell = Program::named(&program.to_lowercase()) == Program::Shell;
+	// A Windows console starts out titled with its shell's path.
+	if words.len() == 1 && is_path(first) && !(shell && is_windows_drive(first)) {
 		return last_component(first);
 	}
-	let program = first.rsplit('/').next().unwrap_or(first);
-	if Program::named(&program.to_lowercase()) == Program::Shell {
+	if shell {
 		return dir_name(cwd);
 	}
 	match words.iter().skip(1).find(|w| !w.starts_with('-')) {
@@ -854,6 +935,56 @@ mod tests {
 		assert_eq!(tidy_text("✳ Claude Code", cwd), "Claude Code");
 		assert_eq!(tidy_text("zsh", cwd), "work");
 		assert_eq!(tidy_text("btop", cwd), "btop");
+		assert_eq!(tidy_text(r"C:\", cwd), r"C:\");
+		assert_eq!(tidy_text(r"C:\Users\u\src\", cwd), "src");
+		assert_eq!(tidy_text(r"nvim C:\src\notes.md", cwd), "nvim notes.md");
+		assert_eq!(tidy_text(r"C:\Windows\System32\pwsh.exe", cwd), "work");
+		assert_eq!(tidy_text(r"rg '\bfoo\b' src", cwd), r"rg \bfoo\b", "a pattern, not a path");
+		assert_eq!(tidy_text("me@host:~/src/cmd", cwd), "cmd", "a directory, not a shell");
 		assert_eq!(ellipsize(&"x".repeat(40)).chars().count(), TIDY_MAX);
+	}
+
+	#[test]
+	fn windows_executables_and_paths_resolve_to_their_programs() {
+		let argv = |words: &[&str]| words.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
+		let of = |name: &str, words: &[&str]| Program::of_process(name, &argv(words));
+
+		assert_eq!(of("uv.exe", &["uv.exe"]), Program::Python);
+		assert_eq!(of("uvx.exe", &["uvx.exe", "ruff"]), Program::Python);
+		assert_eq!(of("pwsh.exe", &["pwsh.exe"]), Program::Shell);
+		assert_eq!(of("powershell.exe", &["powershell.exe"]), Program::Shell);
+		assert_eq!(of("cmd.exe", &["cmd.exe", "/k"]), Program::Shell);
+		assert_eq!(of("node.exe", &["node.exe", "index.js"]), Program::Node);
+		assert_eq!(of("cargo.exe", &["cargo.exe", "test"]), Program::Cargo);
+		assert_eq!(of("git.exe", &["git.exe", "status"]), Program::Git);
+		assert_eq!(of("antigravity.exe", &["antigravity.exe"]), Program::Antigravity);
+		assert_eq!(of("python3.13.exe", &["python3.13.exe", "-m", "venv"]), Program::Python);
+		assert_eq!(of("omp.exe", &["omp.exe"]), Program::Omp);
+		assert_eq!(of("CLAUDE.EXE", &["CLAUDE.EXE"]), Program::Claude);
+
+		assert_eq!(
+			of("node.exe", &["node.exe", r"C:\Users\u\AppData\Roaming\npm\claude.cmd"]),
+			Program::Claude
+		);
+		assert_eq!(of("bun.exe", &["bun.exe", r"C:\Users\u\omp\cli.ts"]), Program::Omp);
+		assert_eq!(
+			of("node", &["node", "/home/u/.omp/wt/feat/node_modules/.bin/vite"]),
+			Program::Node
+		);
+		assert_eq!(
+			of("node", &["node", "/home/u/.omp/wt/feat/node_modules/.bin/claude"]),
+			Program::Claude
+		);
+		assert_eq!(
+			of("node.exe", &["node.exe", r"C:\Users\u\.omp\wt\feat\hooks\lint.ts"]),
+			Program::Node
+		);
+		assert_eq!(Program::of_line(r#""C:\Program Files\nodejs\node.exe" app.js"#), Program::Node);
+		assert_eq!(Program::of_line(r"C:\Tools\nodejs\node.exe app.js"), Program::Node);
+		assert!(Program::launches_chat(r"C:\Users\u\.bun\bin\omp.exe --no-session"));
+
+		assert_eq!(Program::named(".exe"), Program::Other);
+		assert_eq!(Program::named(".cmd"), Program::Other);
+		assert_eq!(Program::named("foo.exe.bak"), Program::Other);
 	}
 }

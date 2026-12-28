@@ -14,8 +14,6 @@
 //! Without a reading (no sample yet, a system without GPU figures) every
 //! style is the generic blank, which the bar hides.
 
-use std::fmt::Write as _;
-
 use stencil_i18n::tr;
 use stencil_ui::{
 	InlineStyle, SvgElement, Tag,
@@ -64,7 +62,7 @@ pub fn face(cx: &Cx<'_>, style: &str) -> Face {
 	let memory = cx.app.widgets.feeds.latest().and_then(|v| v.gpu_memory);
 	let mut title = tr!("widgets.skins_gpu.gpu_busy", value = stencil_i18n::Arg::display(&m.text));
 	if let Some(memory) = memory {
-		let _ = write!(title, ", {} of memory in use", units::size(memory));
+		title.push_str(&tr!("widgets.skins_gpu.memory_in_use", size = units::size(memory)));
 	}
 	let els = match style {
 		"chip" => vec![chip(m.value.unwrap_or(0.0)), value(&m.text)],

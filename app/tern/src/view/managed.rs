@@ -125,6 +125,30 @@ pub fn follow(app: &mut Tern) {
 	}
 }
 
+/// Which tools' managers hold a Check for updates of the user's as still
+/// standing ([`Manager::asked`]), by [`TOOLS`] slot: what the window that
+/// takes over from this one resumes ([`resume`]).
+#[cfg(desktop)]
+pub(super) fn asked(app: &Tern) -> [bool; COUNT] {
+	std::array::from_fn(|slot| {
+		app.desktop.managed.0[slot]
+			.manager
+			.as_ref()
+			.is_some_and(Manager::asked)
+	})
+}
+
+/// Has the managers this window started go on with what `asked` says the
+/// window before it left standing ([`asked`]).
+#[cfg(desktop)]
+pub(super) fn resume(app: &Tern, asked: [bool; COUNT]) {
+	for (view, asked) in app.desktop.managed.0.iter().zip(asked) {
+		if asked && let Some(manager) = &view.manager {
+			manager.resume();
+		}
+	}
+}
+
 /// Applies what the managers reported since the last poll.
 pub fn poll(app: &mut Tern) {
 	for tool in TOOLS {

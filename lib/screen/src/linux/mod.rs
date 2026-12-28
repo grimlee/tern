@@ -13,6 +13,7 @@ mod x11;
 
 use std::{borrow::Cow, path::PathBuf};
 
+pub use self::wayland::hold_restores;
 use crate::{
 	Display, Failure, FailureKind,
 	proto::SessionEnv,
@@ -23,7 +24,7 @@ use crate::{
 pub fn displays(session: Option<&SessionEnv>) -> Result<Vec<Display>, Failure> {
 	let session = hosted(session);
 	if wayland::detect(&session) {
-		wayland::displays()
+		wayland::displays(&session)
 	} else if x11::detect(&session) {
 		x11::displays(&session)
 	} else {

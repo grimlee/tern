@@ -914,20 +914,22 @@ impl Document {
 	/// `app-region` / `-webkit-app-region`), for frameless window drivers.
 	/// Brings layout up to date, hit-tests the point and walks the target and
 	/// its ancestors: the nearest element with `app-region: drag` or `no-drag`
-	/// decides; none (or no hit) is not a drag region.
+	/// decides; none (or no hit) is not a drag region. The walk ends at a top
+	/// layer's root: a popover opened from a title bar is not part of it.
 	pub fn drag_region_at(&mut self, x: f32, y: f32) -> bool {
 		self.flush();
 		let Some(target) = hit_test(self, x, y) else {
 			return false;
 		};
-		self
-			.inclusive_ancestors(target)
-			.find_map(|node| match self.node(node).style.computed.keyword(Property::AppRegion) {
-				Some(Keyword::Drag) => Some(true),
-				Some(Keyword::NoDrag) => Some(false),
-				_ => None,
-			})
-			.unwrap_or(false)
+		for node in self.inclusive_ancestors(target) {
+			match self.node(node).style.computed.keyword(Property::AppRegion) {
+				Some(Keyword::Drag) => return true,
+				Some(Keyword::NoDrag) => return false,
+				_ if self.layer_root(node) => return false,
+				_ => {},
+			}
+		}
+		false
 	}
 }
 
@@ -1362,6 +1364,39 @@ mod tests {
 		// A nearer `no-drag` on the label wins over the bar.
 		doc.style(label).set(P::AppRegion, K::NoDrag);
 		assert!(!doc.drag_region_at(25.0, 5.0));
+	}
+
+	#[test]
+	fn top_layers_leave_their_openers_drag_region() {
+		use crate::top_layer::{InputTrap, LayerTier};
+		let mut doc = Document::new();
+		let _ = doc.add_sheet(
+			"t.css",
+			"body{margin:0}
+			.bar{height:40px;-webkit-app-region:drag}
+			.card{position:fixed;left:0;top:50px;width:100px;height:60px}
+			.button{width:20px;height:20px}",
+		);
+		let body = doc.body();
+		let bar = doc.create(Tag::Div);
+		doc.add_class(bar, "bar");
+		doc.append(body, bar);
+		let card = doc.create(Tag::Div);
+		doc.add_class(card, "card");
+		doc.append(bar, card);
+		let button = doc.create(Tag::Button);
+		doc.add_class(button, "button");
+		doc.append(card, button);
+		doc.show_top_layer(card, LayerTier::Popover, InputTrap::None);
+		doc.update(0.0);
+		// The card and its button take presses; the bar still drags.
+		assert_eq!(hit(&doc, 10.0, 60.0), Some(button));
+		assert!(!doc.drag_region_at(10.0, 60.0));
+		assert!(!doc.drag_region_at(80.0, 100.0));
+		assert!(doc.drag_region_at(10.0, 20.0));
+		// A layer that is a drag region itself moves the window.
+		doc.style(card).set(P::AppRegion, K::Drag);
+		assert!(doc.drag_region_at(80.0, 100.0));
 	}
 
 	#[test]

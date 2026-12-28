@@ -102,7 +102,7 @@ pub(crate) const SYNTAX: [(&str, &str); 53] = [
 	("process", "tern process BLOCK [--json]"),
 	("agents", "tern agents [--all-windows] [--json]      "),
 	("agents", "tern agents transcript AGENT [--last N] [--json]"),
-	("agents", "tern agents wait AGENT [--timeout SECONDS] [--json]"),
+	("agents", "tern agents wait AGENT [--until STATE,...] [--timeout SECONDS] [--json]"),
 	("events", "tern events [--filter KIND,...]           "),
 	("open", "tern open [--split right|down|--tab|--preview] [--wait] PATH[:LINE[:COL]]..."),
 	(
@@ -443,9 +443,9 @@ impl Args {
 	/// ([`Script::connect_here`]).
 	fn script(&self) -> Result<Script, Fail> {
 		let Some(key) = self.value("--window") else {
-			return Ok(Script::connect_here()?);
+			return Ok(Script::connect_cli_here()?);
 		};
-		let script = Script::connect(key)?;
+		let script = Script::connect_cli(key)?;
 		script.check_window(key)?;
 		Ok(script)
 	}
@@ -1140,13 +1140,31 @@ fn run(name: &str, args: &Args) -> Result<ExitCode, Fail> {
 			Ok(ExitCode::SUCCESS)
 		},
 		("agents", ["wait", agent]) => {
-			args.allow(&["--timeout"])?;
+			args.allow(&["--until", "--timeout"])?;
+			let until = args
+				.value("--until")
+				.unwrap_or("idle")
+				.split(',')
+				.try_fold(agents::Until::default(), |until, word| match word.trim() {
+					"idle" => Ok(agents::Until { idle: true, ..until }),
+					"waiting_input" => Ok(agents::Until { waiting_input: true, ..until }),
+					_ => Err(Fail::Usage(stencil_i18n::tr!(
+						"daemon.cli.agents_until",
+						word = stencil_i18n::Arg::display(&word),
+					))),
+				})?;
 			let timeout = args.timeout()?.unwrap_or(agents::WAIT);
-			let row = agents::wait(&args.script()?, agent, timeout)?;
+			let row = agents::wait(&args.script()?, agent, until, timeout)?;
 			if json {
 				print_json(&row)?;
-			} else if let Some(message) = row["last_message"].as_str() {
-				out(message);
+			} else {
+				// Told which states end the wait, it says which one did.
+				if args.has("--until") {
+					out(row["state"].as_str().unwrap_or_default());
+				}
+				if let Some(message) = row["last_message"].as_str() {
+					out(message);
+				}
 			}
 			Ok(ExitCode::SUCCESS)
 		},

@@ -24,7 +24,8 @@
 //! estimated work to share, contiguous batches go to dedicated interactive
 //! planning threads ([`Planners`], parked between jobs) while the caller
 //! renders the last batch. Recorders go out in level order regardless of
-//! completion order. Otherwise, and always on wasm32,
+//! completion order. Otherwise, and always on wasm32 and without
+//! [`gpu::Caps::parallel_recording`],
 //! canvases render in turn on the caller's thread. Canvases rendered on the
 //! caller's thread record into one shared recorder, which the root (or
 //! scratch) canvas then continues ([`Rendered::open`]), so a frame without
@@ -116,6 +117,7 @@ use crate::{
 	gpu::{self, Bind, BufferUses, Load, PassDesc, TextureCopy, TextureDesc, Uses},
 	gpu_types::{Comp, FParams, Globals, Prim, fmode},
 	memory::{CanvasMemory, FragmentMemory},
+	path::{PathAtlasQueue, PathMemo, TileCache, rasterize_path_mask},
 	renderer::{
 		BackdropAtlas, BackdropEntry, CacheEntry, Draw, Op, Pipe, Raster, SLOT, Shared, SharedRef,
 		TARGET_FORMAT, Target, Tex, create_sense_target, create_target, shared_mut,
@@ -132,7 +134,7 @@ mod tests;
 #[cfg(native)]
 pub use fragments::Showing;
 use fragments::*;
-pub use fragments::{Encoding, Fragments, Recorded, Rendered, bounds_reach};
+pub use fragments::{Encoding, Fragments, Recorded, Rendered, bounds_reach, measured};
 
 /// Most fragment levels below a scene that are planned (deeper references
 /// draw nothing).
@@ -556,7 +558,7 @@ impl View {
 	pub(crate) fn frame_dims(self, sh: &Shared) -> [u32; 2] {
 		let [w, h] = self.px;
 		let [cw, ch] = self.window.map_or(self.px, |v| v.cap);
-		sh.bucket([w.max(cw), h.max(ch)])
+		sh.frame_bucket([w.max(cw), h.max(ch)])
 	}
 }
 
@@ -693,6 +695,17 @@ pub struct SurfaceChain {
 	pub(crate) hold:          u32,
 }
 
+/// A layer looked up in the raster cache (`Canvas::plan_layer`).
+#[derive(Clone, Copy, Debug)]
+pub struct LayerLookup {
+	/// Its content, wherever it lies.
+	pub(crate) content: u64,
+	/// The raster looked up: that content on its texel grid.
+	pub(crate) key:     u64,
+	/// Whether no such raster was there.
+	pub(crate) missed:  bool,
+}
+
 /// The plan's instance, composite, uniform and op streams, with the previous
 /// plan's for reuse.
 #[derive(Debug)]
@@ -703,12 +716,11 @@ pub struct PlanBuffers {
 	pub(crate) prim_count:        usize,
 	pub(crate) runs:              crate::plan::GlyphRuns,
 	/// The layers this plan looked up in the raster cache, by the index of
-	/// their command: their content and whether no raster of it was there
-	/// (`Canvas::plan_layer`).
-	pub(crate) layers:            HashMap<usize, (u64, bool)>,
+	/// their command (`Canvas::plan_layer`).
+	pub(crate) layers:            HashMap<usize, LayerLookup>,
 	/// The previous plan's `layers`: one that found no raster then and holds
 	/// other content now draws without a raster.
-	pub(crate) prev_layers:       HashMap<usize, (u64, bool)>,
+	pub(crate) prev_layers:       HashMap<usize, LayerLookup>,
 	pub(crate) comps:             Vec<Comp>,
 	pub(crate) data:              Vec<[f32; 4]>,
 	pub(crate) globals:           Vec<Globals>,
@@ -777,9 +789,12 @@ pub struct TargetPool {
 pub struct LayerCaches {
 	/// Path tile bins of recent plans, reused by paths drawn again, and the
 	/// scratch preparing new ones.
-	pub(crate) path_tiles:       crate::path::TileCache,
+	pub(crate) path_tiles:       TileCache,
 	/// Two-row headers for the path placements prepared in the shared store.
-	pub(crate) path_memo:        crate::path::PathMemo,
+	pub(crate) path_memo:        PathMemo,
+	/// Two-frame visible admission queue for small smooth paths entering the
+	/// mono glyph atlas.
+	pub(crate) path_atlas:       PathAtlasQueue,
 	pub(crate) cache:            HashMap<u64, CacheEntry>,
 	/// Cached backdrop-filter results by input key.
 	pub(crate) backdrops:        HashMap<u64, BackdropEntry>,
@@ -877,7 +892,7 @@ fn place_glyphs(
 		// Subpixel variants are for the run's ink, so its record is too.
 		#[cfg(windows)]
 		let hash = run.ink.map_or(hash, |ink| {
-			let [r, g, b] = ink.0;
+			let [r, g, b] = ink.tables();
 			mix(hash, u64::from(u32::from_le_bytes([r, g, b, 1])))
 		});
 		let epoch = sh.atlas.epoch();
@@ -926,12 +941,27 @@ fn place_glyphs(
 }
 
 impl Shared {
-	/// Pooled texture size for a logical extent: 64 px steps up to 256 px,
-	/// then deterministic 1/4-octave steps, at most the device limit.
+	/// Pooled texture size for a logical extent: 64 px steps up to 512 px,
+	/// then deterministic 1/8-octave steps, at most the device limit.
 	fn bucket(&self, extent: [u32; 2]) -> [u32; 2] {
+		self.size_class(extent, 8)
+	}
+
+	/// [`Self::bucket`] of a persistent frame target, in 1/4-octave steps
+	/// past 256 px. A resize replaces the frame at every step it crosses, and
+	/// the [`Recycler`] keeps the old ones for a while: finer steps would hold
+	/// more memory meanwhile than they save. Each is a `bucket` size too, so
+	/// a frame let go still serves other targets.
+	fn frame_bucket(&self, extent: [u32; 2]) -> [u32; 2] {
+		self.size_class(extent, 4)
+	}
+
+	/// `extent` rounded up to `1/steps` of its next power of two, at least
+	/// 64 px.
+	fn size_class(&self, extent: [u32; 2], steps: u32) -> [u32; 2] {
 		extent.map(|v| {
 			let v = v.max(1);
-			let step = (v.next_power_of_two() >> 2).max(64);
+			let step = (v.next_power_of_two() / steps).max(64);
 			let size = v.next_multiple_of(step);
 			// llvmpipe bakes pot_width and pot_height into native sampling
 			// code (lp_static_texture_state). Crossing either boundary can
@@ -953,8 +983,19 @@ const STREAM_IDLE_FRAMES: u64 = 300;
 /// Most texel bytes of free targets the [`Recycler`] keeps (the oldest
 /// arrivals are dropped beyond it).
 const RECYCLE_BYTES: u64 = 64 << 20;
-/// Frames a target stays in the [`Recycler`] at most.
-const RECYCLE_FRAMES: u64 = 300;
+/// Wall time what is kept only to save making it again stays unused: free
+/// targets in the [`Recycler`], side renders' canvases and freed images.
+/// Not frames: an idle window draws none, one blinking a caret two a
+/// second, and either would hold tens of megabytes for minutes or for good.
+pub const SPARE_AGE: Duration = Duration::from_secs(5);
+
+/// How long until something unused since `since` outlives [`SPARE_AGE`] at
+/// `now`; `None` once it has.
+pub fn spare_for(since: Instant, now: Instant) -> Option<Duration> {
+	SPARE_AGE
+		.checked_sub(now.saturating_duration_since(since))
+		.filter(|left| !left.is_zero())
+}
 
 /// Whether target `t` can serve a `bw x bh` bucket: it is of that size
 /// class, the texture a miss would create. Pixels sampled from a target
@@ -977,19 +1018,17 @@ const fn fits(t: &Target, bw: u32, bh: u32) -> bool {
 /// lock, which nothing else takes while canvases plan), each to one canvas.
 /// Every target is a [`TARGET_FORMAT`] texture of a [`Shared::bucket`] size, so
 /// a size class is its extent and a take hands out one that [`fits`].
-/// At most [`RECYCLE_BYTES`] stay, each at most [`RECYCLE_FRAMES`].
+/// At most [`RECYCLE_BYTES`] stay, each at most [`SPARE_AGE`].
 #[derive(Debug, Default)]
 pub struct Recycler(Mutex<Recycled>);
 
 /// The [`Recycler`]'s targets.
 #[derive(Debug, Default)]
 struct Recycled {
-	/// Free targets with the frame each arrived in, oldest first.
-	free:  VecDeque<(Target, u64)>,
+	/// Free targets with the time each was last of use, oldest first.
+	free:  VecDeque<(Target, Instant)>,
 	/// Texel bytes of `free`.
 	bytes: u64,
-	/// The frame [`Recycler::age`] last advanced to: arrivals carry it.
-	now:   u64,
 }
 
 impl Recycler {
@@ -1003,20 +1042,22 @@ impl Recycler {
 		Some(t)
 	}
 
-	/// Keeps `targets` for any canvas to take, dropping the oldest arrivals
-	/// beyond [`RECYCLE_BYTES`]. Only between frames: nothing planned may
-	/// still name them.
-	fn put(&self, targets: impl IntoIterator<Item = Target>) {
+	/// Keeps `targets`, unused since `since`, for any canvas to take,
+	/// dropping the longest unused beyond [`RECYCLE_BYTES`]. Their age goes
+	/// on from there: moving here does not make them new. Only between
+	/// frames: nothing planned may still name them.
+	fn put(&self, targets: impl IntoIterator<Item = Target>, since: Instant) {
 		let mut targets = targets.into_iter().peekable();
 		if targets.peek().is_none() {
 			return;
 		}
 		let mut r = self.0.lock();
-		let now = r.now;
+		let mut at = r.free.partition_point(|(_, other)| *other <= since);
 		for mut t in targets {
 			t.busy = false;
 			r.bytes += t.bytes();
-			r.free.push_back((t, now));
+			r.free.insert(at, (t, since));
+			at += 1;
 		}
 		while r.bytes > RECYCLE_BYTES {
 			let Some((old, _)) = r.free.pop_front() else {
@@ -1026,17 +1067,18 @@ impl Recycler {
 		}
 	}
 
-	/// Advances to `frame` (once per frame, between frames), dropping the
-	/// targets kept [`RECYCLE_FRAMES`] or more.
-	pub(crate) fn age(&self, frame: u64) {
+	/// Between frames, drops the targets unused for [`SPARE_AGE`] or more at
+	/// `now`. Returns how long until the next one goes (`None`: none is
+	/// left).
+	pub(crate) fn age(&self, now: Instant) -> Option<Duration> {
 		let mut r = self.0.lock();
-		r.now = frame;
 		while let Some((old, _)) = r
 			.free
-			.pop_front_if(|(_, since)| frame.saturating_sub(*since) >= RECYCLE_FRAMES)
+			.pop_front_if(|(_, since)| spare_for(*since, now).is_none())
 		{
 			r.bytes -= old.bytes();
 		}
+		r.free.front().and_then(|(_, since)| spare_for(*since, now))
 	}
 
 	/// Texel bytes of the free targets kept.
@@ -1063,7 +1105,7 @@ impl Canvas {
 	/// A canvas with nothing drawn and no frame streams yet.
 	pub(crate) fn new(device: &gpu::Device) -> Self {
 		Self {
-			compact:  device.info().is_llvmpipe(),
+			compact:  device.info().uses_compact_pipelines(),
 			frame:    FrameState {
 				frame_target: None,
 				frame_key:    [0; 4],
@@ -1123,8 +1165,9 @@ impl Canvas {
 				sense:        None,
 			},
 			caches:   LayerCaches {
-				path_tiles:       crate::path::TileCache::default(),
-				path_memo:        crate::path::PathMemo::default(),
+				path_tiles:       TileCache::default(),
+				path_memo:        PathMemo::default(),
+				path_atlas:       PathAtlasQueue::default(),
 				cache:            HashMap::default(),
 				backdrops:        HashMap::default(),
 				backdrop_atlases: HashMap::default(),
@@ -1170,6 +1213,28 @@ impl Canvas {
 			scene,
 			scale,
 		);
+		if !self.compact {
+			return;
+		}
+		let frame = sh.frame;
+		for req in self.caches.path_atlas.begin_prepass(frame) {
+			sh.atlas.get_path(
+				gpu,
+				req.key,
+				|max| {
+					rasterize_path_mask(
+						&req.path,
+						req.rule,
+						req.stroke.as_ref(),
+						req.linear,
+						req.scale,
+						req.phase,
+						max,
+					)
+				},
+				frame,
+			);
+		}
 	}
 
 	/// Places the glyphs of `recording` in serial atlas order. When the same
@@ -1385,8 +1450,9 @@ impl Canvas {
 	/// Ends a plan made in `frame`, once its work was submitted: returns
 	/// targets to the pool, evicts stale cache entries and textures, and
 	/// hands long idle pool targets and replaced frame targets to the
-	/// recycler ([`Self::age_pool`]).
-	pub(crate) fn end_frame(&mut self, sh: &Shared, frame: u64) {
+	/// recycler ([`Self::age_pool`]). `at`: when the frame was handed over,
+	/// which can be long before it is ended.
+	pub(crate) fn end_frame(&mut self, sh: &Shared, frame: u64, at: Instant) {
 		for (_, e) in self.caches.cache.extract_if(|_, e| e.used < frame) {
 			Self::give_back_to(&mut self.targets.pool, e.target, frame);
 		}
@@ -1403,7 +1469,7 @@ impl Canvas {
 		for t in self.targets.pool.iter_mut().flatten() {
 			t.busy = false;
 		}
-		self.age_pool(sh, frame);
+		self.age_pool(sh, frame, at);
 		let before = self.targets.shadows.len();
 		self
 			.targets
@@ -1419,11 +1485,18 @@ impl Canvas {
 	/// [`POOL_FRAMES`] or more and frame targets outside the active pair
 	/// to the recycler, where any canvas can take them, and once
 	/// [`POOL_FRAMES`] passed without an upload lets go of the frame streams
-	/// past the first size. Caches and the frame target stay.
-	pub(crate) fn age_pool(&mut self, sh: &Shared, frame: u64) {
+	/// past the first size. Caches and the frame target stay. `at`: when
+	/// `frame` was handed over.
+	pub(crate) fn age_pool(&mut self, sh: &Shared, frame: u64, at: Instant) {
 		if frame.saturating_sub(self.stream.uploaded) >= STREAM_IDLE_FRAMES {
 			self.shrink_frame_data();
 		}
+		self.age_targets(sh, frame, at);
+	}
+
+	/// The targets' part of [`Self::age_pool`]: the frame data stays, which
+	/// the last pass of a frame still to be presented reads.
+	fn age_targets(&mut self, sh: &Shared, frame: u64, at: Instant) {
 		let recycler = &sh.recycler;
 		let idle = |t: &Target| !t.busy && frame.saturating_sub(t.used) >= POOL_FRAMES;
 		if !self.targets.pool.is_empty() {
@@ -1433,12 +1506,13 @@ impl Canvas {
 					.pool
 					.extract_if(.., |slot| slot.as_ref().is_none_or(idle))
 					.flatten(),
+				at,
 			);
 		}
 		let active = self.frame.frame_target.as_ref();
 		let in_bucket = |t: &Target| active.is_some_and(|a| fits(t, a.w, a.h));
 		if let Some(spare) = self.targets.frame_spare.take_if(|t| !in_bucket(t)) {
-			recycler.put(std::iter::once(spare));
+			recycler.put(std::iter::once(spare), at);
 		}
 		if let Some(shift) = self.frame.shift.take()
 			&& self.targets.frame_spare.is_none()
@@ -1449,14 +1523,38 @@ impl Canvas {
 			self.targets.frame_spare = Some(self.targets.retired.swap_remove(shift.from));
 		}
 		if !self.targets.retired.is_empty() {
-			recycler.put(self.targets.retired.drain(..));
+			recycler.put(self.targets.retired.drain(..), at);
 		}
 	}
 
+	/// Between frames, once the window has drawn nothing for [`SPARE_AGE`]:
+	/// [`Self::age_pool`] as if every age had passed, the spare a scrolled
+	/// frame is copied to included. What shows stays, so the next frame
+	/// redraws no more than it would have. `since`: when that last frame
+	/// was handed over.
+	pub(crate) fn rest(&mut self, sh: &Shared, since: Instant) {
+		self.shrink_frame_data();
+		self.release_targets(sh, since);
+	}
+
+	/// Hands every free target to the recycler, as unused since `since`, and
+	/// drops the multisampled shadows but the one holding the frame's
+	/// pixels, which the next damage redraw loads: the others' are of no use
+	/// to a later frame ([`Self::assign_shadows`]). For a frame whose last
+	/// pass is still to come this follows the submission of its others: that
+	/// pass reads the frame target and the frame data only.
+	pub(crate) fn release_targets(&mut self, sh: &Shared, since: Instant) {
+		self.age_targets(sh, u64::MAX, since);
+		sh.recycler.put(self.targets.frame_spare.take(), since);
+		self.targets.shadows.retain(|s| s.holds == Some(Tex::Frame));
+		self.rebuild_shadow_index();
+	}
+
 	/// Hands every target of this canvas (frame, pool, layer cache,
-	/// backdrop atlases) to `recycler`, leaving it as new (the next plan
-	/// redraws in full). For a canvas about to be dropped, between frames.
-	pub(crate) fn recycle_into(&mut self, recycler: &Recycler) {
+	/// backdrop atlases) to `recycler`, as unused since `since`, leaving it
+	/// as new (the next plan redraws in full). For a canvas about to be
+	/// dropped, between frames.
+	pub(crate) fn recycle_into(&mut self, recycler: &Recycler, since: Instant) {
 		let frame = self.frame.frame_target.take();
 		recycler.put(
 			frame
@@ -1466,6 +1564,7 @@ impl Canvas {
 				.chain(self.targets.pool.drain(..).flatten())
 				.chain(self.caches.cache.drain().map(|(_, e)| e.target))
 				.chain(self.caches.backdrop_atlases.drain().map(|(_, a)| a.target)),
+			since,
 		);
 		self.caches.backdrops.clear();
 		self.targets.shadows.clear();

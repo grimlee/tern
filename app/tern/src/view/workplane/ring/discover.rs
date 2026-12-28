@@ -5,6 +5,7 @@
 //! `A.B` (what omp's `focus:<id>` takes), or the `ref` of its tray card.
 
 use serde_json::Value;
+use stencil_hash::HashMap;
 use stencil_term::{
 	Document, Kind, Node,
 	surface::{EpochId, SurfaceId},
@@ -15,7 +16,7 @@ const EVENTS: usize = 3;
 
 /// A subagent the document shows.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct Found {
+pub(in crate::view) struct Found {
 	/// Its id.
 	pub id:         String,
 	/// The name it shows under (its row's `name`, else its id).
@@ -52,46 +53,36 @@ impl Found {
 /// What tells whether a surface's subagents may have changed: the surface
 /// and the revisions of its `main` and `dock` subtrees (a document read anew
 /// at the same sequence is another revision).
-pub(super) type Stamp = (SurfaceId, Option<EpochId>, Option<EpochId>);
+pub(in crate::view) type Stamp = (SurfaceId, Option<EpochId>, Option<EpochId>);
 
 /// The stamp of the document of surface `key`.
-pub(super) fn stamp(key: SurfaceId, doc: &Document) -> Stamp {
+pub(in crate::view) fn stamp(key: SurfaceId, doc: &Document) -> Stamp {
 	let of = |region: &str| doc.get(region).map(|n| doc.subtree_epoch(n));
 	(key, of("main"), of("dock"))
 }
 
 /// The subagents `doc` shows, in order of first mention: each row's latest
 /// state, then the tray's agents no row names.
-pub(super) fn discover(doc: &Document) -> Vec<Found> {
+pub(in crate::view) fn discover(doc: &Document) -> Vec<Found> {
 	let mut out: Vec<Found> = Vec::new();
-	if let Some(main) = doc.get("main") {
-		let mut stack = vec![main];
-		while let Some(node) = stack.pop() {
-			if node.kind() == Kind::Agent {
-				if let Some(found) = row(doc, node) {
-					match out.iter_mut().find(|f| f.id == found.id) {
-						Some(f) => *f = found,
-						None => out.push(found),
-					}
-				}
-				continue;
-			}
-			let at = stack.len();
-			stack.extend(doc.children(node));
-			stack[at..].reverse();
+	let mut by_id = HashMap::<String, usize>::default();
+	let rows = doc.get("main").map_or_default(|main| doc.agents_in(main));
+	for found in rows.into_iter().filter_map(|node| row(doc, node)) {
+		if let Some(&i) = by_id.get(&found.id) {
+			out[i] = found;
+		} else {
+			by_id.insert(found.id.clone(), out.len());
+			out.push(found);
 		}
 	}
-	let tray = doc
-		.get("dock")
-		.and_then(|dock| doc.children(dock).find(|n| role(n) == Some("omp.tray")));
-	for card in tray.into_iter().flat_map(|t| doc.children(t)) {
+	for card in tray(doc).into_iter().flat_map(|t| doc.children(t)) {
 		if role(card) != Some("omp.tray.card") || str_of(card, "item") != Some("agent") {
 			continue;
 		}
 		let Some(id) = str_of(card, "ref").filter(|r| !r.is_empty()) else {
 			continue;
 		};
-		if out.iter().any(|f| f.id == id) {
+		if by_id.insert(id.to_owned(), out.len()).is_some() {
 			continue;
 		}
 		out.push(Found {
@@ -106,6 +97,12 @@ pub(super) fn discover(doc: &Document) -> Vec<Found> {
 		});
 	}
 	out
+}
+
+/// omp's tray (`omp.tray`) in the document's dock.
+pub(in crate::view) fn tray(doc: &Document) -> Option<&Node> {
+	doc.get("dock")
+		.and_then(|dock| doc.children(dock).find(|n| role(n) == Some("omp.tray")))
 }
 
 /// The subagent an `agent` row shows; `None` without a name.
@@ -162,18 +159,22 @@ fn parent_of(id: &str) -> Option<String> {
 }
 
 /// A node's `role`.
-fn role(node: &Node) -> Option<&str> {
+pub(in crate::view) fn role(node: &Node) -> Option<&str> {
 	str_of(node, "role")
 }
 
 /// A node's string prop `key`.
-fn str_of<'a>(node: &'a Node, key: &str) -> Option<&'a str> {
+pub(in crate::view) fn str_of<'a>(node: &'a Node, key: &str) -> Option<&'a str> {
 	node.prop(key).and_then(Value::as_str)
 }
 
 /// The first node under `node` (itself excluded), depth first, that `pick`
 /// takes.
-fn first<'a>(doc: &'a Document, node: &'a Node, pick: impl Fn(&Node) -> bool) -> Option<&'a Node> {
+pub(in crate::view) fn first<'a>(
+	doc: &'a Document,
+	node: &'a Node,
+	pick: impl Fn(&Node) -> bool,
+) -> Option<&'a Node> {
 	let mut stack: Vec<&Node> = doc.children(node).collect();
 	stack.reverse();
 	while let Some(n) = stack.pop() {
@@ -188,7 +189,7 @@ fn first<'a>(doc: &'a Document, node: &'a Node, pick: impl Fn(&Node) -> bool) ->
 }
 
 /// The text a node and what it holds show, on one line.
-fn leaf_text(doc: &Document, node: &Node) -> String {
+pub(in crate::view) fn leaf_text(doc: &Document, node: &Node) -> String {
 	let own = node
 		.prop("spans")
 		.map(plain)
@@ -209,7 +210,7 @@ fn leaf_text(doc: &Document, node: &Node) -> String {
 }
 
 /// A text prop as plain text: a string, or spans (`{ t }` each).
-fn plain(v: &Value) -> String {
+pub(in crate::view) fn plain(v: &Value) -> String {
 	match v {
 		Value::String(s) => s.split_whitespace().collect::<Vec<_>>().join(" "),
 		Value::Array(spans) => spans

@@ -259,6 +259,13 @@ struct OpenMenu {
 	anchor: Option<NodeId>,
 }
 
+/// The panels' scrolling lists, which take kit's shared scrollbar
+/// ([`stencil_kit::Scrollbar::adopt`]).
+const LISTS: &str = ".an-rows, .dt-app-sec, .dt-ax-tree, .dt-ax-pane, .dt-au-body, .dc-list, \
+                     .dt-el-tree, .dt-lay, .dt-ls, .dt-props, .perf-body, .perf-scroll, \
+                     .mem-body, .lyr-tree, .lyr-side, .dt-rendering, .dt-rec-list, .dt-film-code, \
+                     .dt-chg-list, .dt-st-body, .dt-cp-body";
+
 impl Front {
 	/// Mounts the devtools document over `link`.
 	pub(crate) fn new(link: Shared) -> Self {
@@ -271,6 +278,7 @@ impl Front {
 		ui.set_state(root, Rc::clone(&link));
 		let (shell, hosts) = mount_shell(&mut ui);
 		let panels = Panels::mount(&mut ui, &hosts);
+		stencil_kit::Scrollbar::adopt(&mut ui, root, LISTS);
 		// Listen on the document root so keys also work with nothing focused.
 		ui.on(root, EventKind::KeyDown, |doc, ev| with_front(doc, |doc, dt| dt.key(doc, ev)));
 		let state = Rc::new(RefCell::new(FrontState {
@@ -776,7 +784,11 @@ impl FrontState {
 				MenuItemSpec::Row(MenuRow {
 					key: close_key,
 					label: tr!("shell.close").into_owned(),
-					keys: Some("⌥⌘I".to_owned()),
+					keys: Some(stencil_kit::named_chord(if cfg!(target_os = "macos") {
+						&["alt", "cmd", "i"]
+					} else {
+						&["cmd", "shift", "i"]
+					})),
 					..Default::default()
 				}),
 			],
@@ -1010,13 +1022,13 @@ fn mount_shell(ui: &mut Document) -> (Shell, Hosts) {
 	ui!(patch ui, root =>
 		<div id="dt" class="dt" role="application">
 			<header class="dt-bar" role="toolbar" aria-label={tr!("shell.name")}>
-				<button ref={&mut pick} class="dt-tool" title={tr!("shell.inspection_hint")}
+				<button ref={&mut pick} class="dt-tool" title={tr!("shell.inspection_hint", shortcut = stencil_kit::named_chord(&["shift", "cmd", "c"]))}
 					aria-label={tr!("shell.inspection")} aria-pressed="false"
 					on:click={|doc, _| with_front(doc, |_, dt| {
 						let picking = dt.model().picking;
 						dt.send(Request::Pick(!picking));
 					})}><i:cursor/></button>
-				<button ref={&mut device} class="dt-tool" title={tr!("shell.device_hint")}
+				<button ref={&mut device} class="dt-tool" title={tr!("shell.device_hint", shortcut = stencil_kit::named_chord(&["shift", "cmd", "m"]))}
 					aria-label={tr!("shell.device")}
 					on:click={|doc, _| with_front(doc, |doc, dt| {
 						let on = !dt.view().device;

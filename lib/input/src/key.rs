@@ -414,6 +414,13 @@ impl Code {
 			.map(|&(_, base, _)| base)
 	}
 
+	/// What the key types with Shift on a US ANSI keyboard (`%` for `Digit5`).
+	pub fn us_shifted(self) -> Option<char> {
+		US.iter()
+			.find(|&&(code, ..)| code == self)
+			.map(|&(_, _, shifted)| shifted)
+	}
+
 	/// The US ANSI key typing `ch`, shifted or not, and what it types alone
 	/// (`@` is `(Digit2, '2')`).
 	pub fn us_key(ch: char) -> Option<(Self, char)> {

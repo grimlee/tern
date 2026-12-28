@@ -1146,10 +1146,11 @@ fn mount_bar(
 	verb: &str,
 ) -> BarNodes {
 	let placeholder = format!("{verb}…");
-	let start = format!("{verb} (⏎)");
+	let enter = stencil_kit::named_chord(&["enter"]);
+	let start = format!("{verb} ({enter})");
 	let stop = format!("Interrupt {verb}: the changes so far stay");
-	let restart = format!("Restart {verb} (⏎)");
-	let accept = format!("Accept {verb} (⌘⏎)");
+	let restart = format!("Restart {verb} ({enter})");
+	let accept = format!("Accept {verb} ({})", stencil_kit::primary_chord("Enter"));
 	let (mut gutter, mut close, mut input, mut provider, mut go, mut go_label) = (
 		NodeId::default(),
 		NodeId::default(),

@@ -1166,7 +1166,7 @@ fn key(doc: &mut Document, root: NodeId, ev: &mut Event) {
 				true
 			})
 		},
-		Key::Char('n') if mods.primary => {
+		key if super::add_key(key, mods) => {
 			add_dep(doc, root);
 			true
 		},

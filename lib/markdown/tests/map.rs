@@ -33,7 +33,8 @@ const CORPUS: &[&str] = &[
 	"::::tabs\n:::tab One\n# a\n\nbody\n:::\n:::tab Two\n\n- x\n\n  \
 	 y\n::::\n\n:::column\nl\n:::\n\n:::column Right\nr\n:::\n",
 	"> [!tip] Obsidian *title*\n> body\n\n:::details\nfolded\n\n:::insight\nnested\n:::\n\nPill \
-	 [INFERENCE] here.\n",
+	 [INFERENCE] here.\n\nNoted [INFERENCE: a *note* with `code`], `[INFERENCE]`, [INFERENCE: \
+	 x](/y) and [INFERENCE: *open\n",
 	"- item\n  :::note\n  in a list\n\n  still\n  :::\n- next\n\n:::fold Unclosed\ntext\n\nmore\n",
 	":::steps\nDone so far:\n\n1. ✓ Reproduced with `bun test`\n2. [!] Suite: *two* failures\n3. [ \
 	 ] Benchmark\n   not run\n\nThat's all.\n:::\n",
@@ -115,6 +116,13 @@ fn drawn(doc: &Document<'_>) -> Vec<(&'static str, Option<String>)> {
 				| Inline::Strong(content)
 				| Inline::Em(content)
 				| Inline::Del(content) => inlines(out, content),
+				Inline::Note { tag, content, closed, .. } => {
+					out.push_str(tag);
+					inlines(out, content);
+					if *closed {
+						out.push(']');
+					}
+				},
 				Inline::Break
 				| Inline::Html(_)
 				| Inline::Image { .. }

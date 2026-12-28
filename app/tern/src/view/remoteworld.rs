@@ -80,6 +80,9 @@ pub enum Remote {
 	/// trusted.
 	#[op("remote stage {address} [{fingerprint}]")]
 	Stage(String, Option<String>),
+	/// Stages a disconnected saved host for the switcher in a headless run.
+	#[op("remote saved {address} [{name}]")]
+	Saved(String, Option<String>),
 	/// Sets the Add remote host dialog's tailnet peers.
 	#[op("remote peers {names...}")]
 	Peers(Names),
@@ -426,6 +429,17 @@ impl Remote {
 					hosts::open_dialog(app, address);
 				}
 				hosts::follow(app, id);
+			},
+			Self::Saved(address, name) => {
+				if !app.session.is_ephemeral() {
+					return Err(failed("saved host fixtures require a headless run".into()));
+				}
+				let spec = address
+					.parse::<crate::daemon::remote::HostSpec>()
+					.map_err(|error| failed(error.to_string()))?;
+				app.hosts
+					.saved
+					.push(crate::daemon::remote::SavedHost { spec, name: name.clone() });
 			},
 			Self::Peers(Names(names)) => {
 				let peers = names

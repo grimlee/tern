@@ -85,12 +85,14 @@ that doesn't parse is skipped and logged with its file and line number.
 
 The daemon runs every plugin's `spawn` filter, in plugin id order, on each
 shell pane it is about to start. The `SpawnSpec` holds `program`, `args`,
-`cwd` (always set) and `env`, and `env` is only what the
-daemon itself sets on top of the pane's base environment:
+`cwd` and `env`. If an earlier filter omitted `cwd`, `dirvars` sees `nil`
+and skips that pane. `env` holds the extra variables, including changes
+from earlier filters. Initially it contains only what the daemon sets on
+top of the pane's base environment:
 
 | In `spec.env` | Not in `spec.env` |
 | --- | --- |
-| `TERN_PANE`, `TERN_IDENTITY`, `TERN_PANE_SOCKET`, `TERN_WINDOW_KEY`, `TERN_WINDOW_SOCKET`, `TERN_EXE`, `TERN_LENSES`, `TERN_COMPLETE`, `TERN_BLOB_DIR` | `HOME`, `PATH`, `USER`, `SHELL`, anything from your profile |
+| `TERN_PANE`, `TERN_IDENTITY`, `TERN_PANE_SOCKET`, `TERN_WINDOW_KEY`, `TERN_WINDOW_SOCKET`, `TERN_EXE`, `TERN_LENSES`, `TERN_LENSES_OFF`, `TERN_COMPLETE`, `TERN_BLOB_DIR` | `HOME`, `PATH`, `USER`, `SHELL`, anything from your profile |
 
 A local pane starts from a fresh login's environment (your account's
 `HOME`, `USER`, `SHELL` and a `PATH` the login shell builds; on Windows the

@@ -26,7 +26,7 @@ which size a node inside its parent `col` or `row`, and `hidden`. They go on the
 | --- | --- | --- |
 | `grow` | number | Inline `flex-grow` |
 | `shrink` | number | Inline `flex-shrink` |
-| `basis` | number or `"content"` | A number is a fraction of the parent (`0.5` → `flex-basis: 50%`). `"content"` sets `flex-basis: auto` and `flex-shrink: 0`: the node keeps its content size. Other values are ignored |
+| `basis` | number, `"<n>ch"`, `"<n>lines"` or `"content"` | A number is a fraction of the parent (`0.5` → `flex-basis: 50%`). `"60ch"` is 60 character cells and `"10lines"` ten text lines, in each viewer's own font. `"content"` sets `flex-basis: auto` and `flex-shrink: 0`: the node keeps its content size. Negative or other values are ignored |
 | `min` | `{ w?, h? }` | Inline `min-width` / `min-height` |
 | `max` | `{ w?, h? }` | Inline `max-width` / `max-height`. A `max.h` also adds class `sf-clip` (`overflow: hidden`), and `sf-clipped` while it cuts something, whose last two lines then fade out. To keep what runs past reachable, use [`scroll`](#scroll) |
 | `hidden` | boolean | Adds `sf-hidden` (`display: none !important`) |
@@ -140,6 +140,10 @@ return {
 A horizontal flex row (`display: flex; flex-direction: row; align-items: center; min-width: 0`). Every direct child
 gets `min-width: 0`, so long text shrinks and truncates instead of pushing the row wider. Children are vertically
 centered unless `align` says otherwise.
+
+With `wrap = true`, children that don't fit on a line move to the next. Give each a `basis` such as `"60ch"` and
+`grow = 1` for columns that stack where the pane is narrow: a child alone on its line shrinks below its basis when there
+is less room. Each window showing the surface wraps by its own width.
 
 A row's children are always laid out. Empty rows get `sf-void` exactly like columns (see [`col`](#col)); a `row` with `grow > 0`
 and no children stays as a spacer, which is the usual way to push the following children to the far end.
@@ -702,17 +706,17 @@ it under Tern's thin overlay scrollbar. A `max.h` on any other node clips what r
 
 Two behaviours make it a message scroller too. `stick = "end"` keeps it at its end while content grows, whether
 children arrive or the last one streams (a `text` [append](text.md#text-kinds-and-text-ops)), until the user scrolls
-up; then a floating **↓ N new** pill counts the children that arrived out of sight and jumps back, following the end
-again. `variant = "fade"` fades the edges where content continues and counts what is left below on a **N more ↓**
-chip.
+up or opens a fold that runs past the end; then a floating **↓ N new** pill counts the children that arrived out of
+sight and jumps back, following the end again. `variant = "fade"` fades the edges where content continues and counts
+what is left below on a **N more ↓** chip.
 
 **Build it:** `tern.ui.node("scroll", { stick = "end", max = { h = "14lines" } }, children)` (no dedicated builder).
 
 | Prop | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `variant` | `"bar"` \| `"fade"` | `"bar"` | The look (below). Other values read as `bar` |
-| `stick` | `"end"` | none | Keep to the end while content grows, until the user scrolls up from it; then show the **↓ N new** pill |
-| `pinned` | boolean | `true` with `stick` | Whether a stuck view follows its end. The user's scrolling changes it locally; a value that changes from the one last drawn wins (`false` opens a log at its start, still offering the pill) |
+| `stick` | `"end"` | none | Keep to the end while content grows, until the user scrolls up from it or opens a fold in it; then show the **↓ N new** pill. After a fold has settled with the end in view, the view keeps to the end again |
+| `pinned` | boolean | `true` with `stick` | Whether a stuck view follows its end. The user's scrolling, or opening a fold, changes it locally; a value that changes from the one last drawn wins (`false` opens a log at its start, still offering the pill) |
 | `bar` | `"auto"` \| `"always"` | `"auto"` | When the thumb shows: while the user scrolls (not for a `scroll` op), as the pointer comes in and once when there first is something to scroll, or always while there is something to scroll |
 | `gap` | `"none"` \| `"xs"` \| `"sm"` \| `"md"` \| `"lg"` | `"none"` | Space between the children, as a [`col`](#col)'s |
 | `noun` | string or `{ string, string }` | none | What the counts name: `"line"` (plural with an `s`) or `{ "entry", "entries" }`: "4 more lines", "2 new entries". Without it: "4 more", "2 new" |
@@ -729,10 +733,11 @@ flex props.
 
 `stick = "end"` works with either variant. While pinned, the view takes every new child and every growth of the last
 one (streamed `text` appends) without moving off its end. Scrolling up lets go; scrolling back to the end, a click on
-the pill, or the program's `scroll` op to `"end"` pins it again. While let go, the pill reads **↓ N new** with the
-number of children that arrived below and have not been in view yet (it goes down as the user scrolls over them), or
-shows a round arrow alone when nothing new came; the bottom edge fades under it. With `fade`, the pill stands in for
-the chip.
+the pill, or the program's `scroll` op to `"end"` pins it again. A fold the user opens also lets go, so its heading
+stays where it was clicked; once the fold has settled, the view is pinned again if the end is in view. A fold the
+program opens does not let go. While let go, the pill reads **↓ N new** with the number of children that arrived below
+and have not been in view yet (it goes down as the user scrolls over them), or shows a round arrow alone when nothing
+new came; the bottom edge fades under it. With `fade`, the pill stands in for the chip.
 
 ```lua
 local ui = tern.ui

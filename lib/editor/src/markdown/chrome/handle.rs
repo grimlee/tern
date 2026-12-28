@@ -63,6 +63,7 @@ use super::{slash, source};
 use crate::markdown::{
 	MarkdownEditor, MarkdownHandle, heading_slug, hooks,
 	input::{Did, report, with},
+	keys::Chord,
 };
 
 /// How far a grip press moves before it drags (px).
@@ -1104,15 +1105,31 @@ fn open_menu(ed: &mut MarkdownEditor, ui: &mut UiDoc, unit: (usize, usize)) {
 				}),
 		);
 	}
-	let op = |label: std::borrow::Cow<'static, str>, sub: &'static str, op: Op| {
+	let keys = ui
+		.context::<crate::EditorPolicy>(root)
+		.map(|p| p.markdown_keys)
+		.unwrap_or(crate::host::default_markdown_keys);
+	let op = |label: std::borrow::Cow<'static, str>, keys: &str, op: Op| {
 		MenuItem::new(label)
-			.sub(sub)
+			.keys(keys)
 			.disabled(!can(op))
 			.on_click(move |ui| run_op(ui, root, unit, op))
 	};
-	items.push(op(stencil_i18n::tr!("markdown_handle.duplicate"), "⌘D", Op::Duplicate));
-	items.push(op(stencil_i18n::tr!("markdown_handle.move_up"), "⌥↑", Op::Move(false)));
-	items.push(op(stencil_i18n::tr!("markdown_handle.move_down"), "⌥↓", Op::Move(true)));
+	items.push(op(
+		stencil_i18n::tr!("markdown_handle.duplicate"),
+		&keys(ui, Chord::Duplicate),
+		Op::Duplicate,
+	));
+	items.push(op(
+		stencil_i18n::tr!("markdown_handle.move_up"),
+		&keys(ui, Chord::MoveBlock(false)),
+		Op::Move(false),
+	));
+	items.push(op(
+		stencil_i18n::tr!("markdown_handle.move_down"),
+		&keys(ui, Chord::MoveBlock(true)),
+		Op::Move(true),
+	));
 	if let Some(node) = doc
 		.resolve(unit.0)
 		.node_after()
@@ -1133,7 +1150,14 @@ fn open_menu(ed: &mut MarkdownEditor, ui: &mut UiDoc, unit: (usize, usize)) {
 		);
 	}
 	items.push(MenuItem::separator());
-	items.push(op(stencil_i18n::tr!("markdown_handle.delete"), "⌫", Op::Delete).danger());
+	items.push(
+		op(
+			stencil_i18n::tr!("markdown_handle.delete"),
+			&stencil_kit::named_chord(&["backspace"]),
+			Op::Delete,
+		)
+		.danger(),
+	);
 	show_menu(
 		ed,
 		ui,

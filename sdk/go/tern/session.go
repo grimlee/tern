@@ -34,6 +34,9 @@ const (
 	DefaultTimeout = time.Second
 	// FlushDelay is the pause in input after which undecided bytes are keys.
 	FlushDelay = 30 * time.Millisecond
+	// packetDelay is the pause in input after which an unterminated
+	// clipboard packet is dropped.
+	packetDelay = 2 * time.Second
 	// DrainDelay is how long Close keeps reading input so late replies
 	// never reach the shell.
 	DrainDelay = 50 * time.Millisecond
@@ -317,24 +320,33 @@ func Connect(ctx context.Context, opts Options) (*Session, error) {
 		s.abort()
 		return nil, ErrUnsupported
 	}
-	s.mu.Lock()
-	var modes string
-	if !opts.NoPaste {
-		modes += pasteModeOn
-	}
-	if !opts.NoKitty {
-		modes += kittyPush
-	}
-	if modes != "" {
-		s.modesArmed = true
-		err = s.writeModes(modes)
-	}
-	s.mu.Unlock()
-	if err != nil {
+	if err := s.armModes(); err != nil {
 		s.abort()
 		return nil, err
 	}
 	return s, nil
+}
+
+// armModes turns on the terminal modes the options ask for, unless a signal
+// closed the session meanwhile: Close would never undo them.
+func (s *Session) armModes() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return ErrClosed
+	}
+	var modes string
+	if !s.opts.NoPaste {
+		modes += pasteModeOn
+	}
+	if !s.opts.NoKitty {
+		modes += kittyPush
+	}
+	if modes == "" {
+		return nil
+	}
+	s.modesArmed = true
+	return s.writeModes(modes)
 }
 
 // capsOf is the capabilities a hello reply gives, with defaults for what it
@@ -401,8 +413,17 @@ func (s *Session) process(chunks <-chan readResult) {
 	flush := time.NewTimer(time.Hour)
 	flush.Stop()
 	defer flush.Stop()
+	releaseKeys := func() {
+		for _, k := range keys.Flush() {
+			s.push(k)
+		}
+	}
 	handle := func(items []Item, flushKeys bool) {
 		for _, it := range items {
+			// A message after a held ESC proves the ESC starts no sequence.
+			if it.Keys == nil {
+				releaseKeys()
+			}
 			switch {
 			case it.Keys != nil:
 				for _, k := range keys.Feed(it.Keys) {
@@ -424,14 +445,16 @@ func (s *Session) process(chunks <-chan readResult) {
 			case it.DA1 && !handshakeDone && s.tmuxPane == "":
 				handshakeDone = true
 				s.handshake <- nil
+			case it.Clipboard != nil:
+				s.push(Clipboard(it.Clipboard))
 			}
 		}
 		if flushKeys {
-			for _, k := range keys.Flush() {
-				s.push(k)
-			}
+			releaseKeys()
 		}
 	}
+	// flushed: the timer now waits out an unterminated clipboard packet.
+	flushed := false
 	for {
 		select {
 		case <-s.done:
@@ -443,9 +466,18 @@ func (s *Session) process(chunks <-chan readResult) {
 				s.failInput(result.err)
 				return
 			}
+			flushed = false
 			flush.Reset(FlushDelay)
 		case <-flush.C:
+			if flushed {
+				handle(parser.abandon(), true)
+				continue
+			}
 			handle(parser.Flush(), true)
+			if parser.inPacket() {
+				flushed = true
+				flush.Reset(packetDelay - FlushDelay)
+			}
 		}
 	}
 }
@@ -564,9 +596,9 @@ func (s *Session) dispatch(ev Event) bool {
 	return b != nil && b.route(ev)
 }
 
-// Next returns the next key or unhandled event, running node handlers for
-// the events they handle on the calling goroutine. It returns io.EOF when
-// input ends and ErrClosed after Close.
+// Next returns the next key, unhandled event or clipboard packet, running
+// node handlers for the events they handle on the calling goroutine. It
+// returns io.EOF when input ends and ErrClosed after Close.
 func (s *Session) Next(ctx context.Context) (Input, error) {
 	for {
 		in, err := s.pop(ctx)
@@ -580,9 +612,9 @@ func (s *Session) Next(ctx context.Context) (Input, error) {
 	}
 }
 
-// Run calls fn with each key and unhandled event until fn returns an error
-// (ErrStop ends it with nil), ctx is done or input ends. Handlers run on
-// Run's goroutine.
+// Run calls fn with each key, unhandled event or clipboard packet until fn
+// returns an error (ErrStop ends it with nil), ctx is done or input ends.
+// Handlers run on Run's goroutine.
 func (s *Session) Run(ctx context.Context, fn func(Input) error) error {
 	for {
 		in, err := s.Next(ctx)
@@ -614,7 +646,10 @@ func (s *Session) sendLocked(verb string, params []Param, body []byte, trailer s
 	if len(body) > s.caps.APC {
 		s.chunks++
 	}
-	out := Encode(verb, params, body, s.caps.APC, chunkID(s.chunks))
+	out, err := encode(verb, params, body, s.caps.APC, chunkID(s.chunks))
+	if err != nil {
+		return err
+	}
 	out = append(out, trailer...)
 	if verb == VerbBlob {
 		s.rec.recordString("out", verb, params, string(body))

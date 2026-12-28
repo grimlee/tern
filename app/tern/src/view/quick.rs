@@ -56,7 +56,10 @@ use stencil_ui::ui;
 use tern_icons::Icon;
 
 use super::{Tern, commands::Command, keymap};
-use crate::{layout::Node, settings::QuickStyle};
+use crate::{
+	layout::Node,
+	settings::{FilesLayout, QuickStyle, WindowChrome},
+};
 
 /// The control protocol's `target` name of the quick terminal's window.
 pub const TARGET: &str = "quick";
@@ -186,7 +189,11 @@ pub fn options() -> WindowOptions {
 /// Makes window `app` the quick terminal: its state, Summon's foot and
 /// earlier pill, and a Files pane of its own, hidden.
 pub fn mount(app: &mut Tern) {
-	app.tree.own = Some(false);
+	let chrome = app.session.window_chrome().clone();
+	app.session.land_window_chrome(WindowChrome {
+		files: FilesLayout { open: false, ..chrome.files },
+		..chrome
+	});
 	let ui = &mut app.ui;
 	let root = ui.root();
 	ui.attach_component_sheets(root, "tn-quick", &[QUICK]);
@@ -316,8 +323,7 @@ pub fn keep(app: &mut Tern) {
 }
 
 /// Brings the quick terminal's window in step, after every event, wake and
-/// frame ([`super::window`]'s turn). Returns whether its window closed (the
-/// last other window did: it keeps its sessions).
+/// frame ([`super::window`]'s turn).
 ///
 /// It shows or hides as its hotkey, `tern quick`, Keep as a tab or the
 /// focus ask, and hides once its last tab closed, a fresh shell taking its
@@ -325,14 +331,9 @@ pub fn keep(app: &mut Tern) {
 /// sizes Summon's card to its content; pushes the reveal's shape to the
 /// window's vibrancy, and orders the window out once a dismissal settles,
 /// keeping Drop's size as its user left it.
-pub fn sync(app: &mut Tern, host: &mut Host) -> bool {
+pub fn sync(app: &mut Tern, host: &mut Host) {
 	if app.desktop.quick.is_none() {
-		return false;
-	}
-	if super::windows::take_quick_closing(app) {
-		super::window::quit(app, false);
-		host.close();
-		return true;
+		return;
 	}
 	refill(app);
 	let place = (!quick(app).placed).then(|| app.session.take_open_place());
@@ -351,6 +352,8 @@ pub fn sync(app: &mut Tern, host: &mut Host) -> bool {
 	}
 	match q.want.take() {
 		Some(true) => show(app, host, style),
+		// Its question about quitting takes the focus from it, not the screen.
+		Some(false) if super::windows::quit::asks(app) => {},
 		Some(false) => hide(app, host),
 		None => {},
 	}
@@ -369,7 +372,6 @@ pub fn sync(app: &mut Tern, host: &mut Host) -> bool {
 	if q.hiding && !unrolling(app) {
 		settle_hidden(app, host);
 	}
-	false
 }
 
 /// Puts the quick terminal in window `app` away once its session's last tab
@@ -1020,7 +1022,9 @@ mod tests {
 		assert!(!files::is_open(&app));
 		files::toggle(&mut app);
 		assert!(files::is_open(&app));
-		assert!(app.session.settings.file_tree.open, "the other windows' setting");
+		files::toggle(&mut app);
+		assert!(!files::is_open(&app));
+		assert!(app.session.settings.file_tree.open, "what other windows start with");
 	}
 
 	fn display(frame: Rect, work_area: Rect, primary: bool) -> Display {

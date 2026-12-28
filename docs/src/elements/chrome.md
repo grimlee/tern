@@ -306,6 +306,9 @@ sheet's width or the drawer's height, and may be a fraction of the layer
 the layer, Tern adds `.sf-covered` to the `main` and `dock` regions: every
 animation under it pauses (`animation-play-state: paused`) so the backdrop
 under the dim and blur stays as rendered. The class goes when the sheet does.
+omp's console (`role` `omp.overlay.console`) is the exception: a black terminal
+that floats without a backdrop, so the view under it stays live and takes the
+pointer.
 
 **Keys.** An overlay never takes the keyboard. Keys keep going to your block's
 `key` handler, so route them by your own state (an open dialog in state means

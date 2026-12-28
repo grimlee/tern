@@ -336,7 +336,8 @@ impl Entry {
 		self.ui.iter().find(|b| b.name == name)
 	}
 
-	/// The UI entry block type `block` renders with.
+	/// The UI entry block type `block` renders with; `None` for one its host
+	/// half draws with `view`.
 	#[must_use]
 	pub fn block_ui(&self, block: &BlockType) -> Option<&UiBundle> {
 		self.ui(block.ui.as_deref().unwrap_or(MAIN_UI))
@@ -399,7 +400,8 @@ pub struct BlockType {
 	/// have none).
 	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
 	pub fullscreen: bool,
-	/// The UI entry its panes mount ([`MAIN_UI`] when `None`).
+	/// The UI entry its panes mount (when `None`, [`MAIN_UI`] if the plugin
+	/// has one; see [`Entry::block_ui`]).
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub ui:         Option<String>,
 	/// Localized titles by canonical language tag.
@@ -745,6 +747,13 @@ mod tests {
 		let back = Catalog::from_json(&catalog.to_json()).unwrap();
 		let (e, x) = back.block("a.x").unwrap();
 		assert_eq!(e.block_ui(x).map(|b| &*b.name), Some("main"));
+		let (e, y) = back.block("a.y").unwrap();
+		assert_eq!(e.block_ui(y).map(|b| &*b.name), Some("side"));
+		let mut mixed = catalog.clone();
+		mixed.plugins[0].ui.remove(0);
+		let back = Catalog::from_json(&mixed.to_json()).unwrap();
+		let (e, x) = back.block("a.x").expect("a view block beside a UI entry");
+		assert_eq!(e.block_ui(x), None);
 		let (e, y) = back.block("a.y").unwrap();
 		assert_eq!(e.block_ui(y).map(|b| &*b.name), Some("side"));
 

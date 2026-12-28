@@ -699,6 +699,22 @@ pub(crate) fn find_accelerator(
 	})
 }
 
+/// The shortcuts the app gave `entries`, submenus' and disabled items'
+/// included: the keys a menu bar holds that are the app's own, not the
+/// system's or the user's (System Settings › Keyboard › App Shortcuts).
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn accelerators(entries: &[Entry]) -> Vec<Accelerator> {
+	let mut found = Vec::new();
+	for entry in entries {
+		match entry {
+			Entry::Item(item) => found.extend(item.accelerator),
+			Entry::Branch(branch) => found.extend(accelerators(&branch.entries)),
+			_ => {},
+		}
+	}
+	found
+}
+
 /// `text` for `target`: Windows keeps `&` access-key marks, other hosts show
 /// the text without them (`&&` is a literal `&`).
 fn label(text: &str, target: Target) -> String {
@@ -898,6 +914,28 @@ mod tests {
 			Some(Command::Id("on".into()))
 		);
 		assert_eq!(find(Key::Char('a'), cmd), Some(Command::Role(Role::SelectAll)));
+	}
+
+	/// macOS keeps menu items' own keys (⌘A, ⌘Z) for the app to hand to a
+	/// terminal program, wherever and however disabled the item is; keys it
+	/// never gave an item (⌃⌥⌘↑ set for Zoom in System Settings) are not
+	/// among them.
+	#[test]
+	fn the_apps_own_menu_keys_are_told_from_the_systems() {
+		let menu = Menu::new()
+			.item(Action::new("off", "Off").keys("CmdOrCtrl+D").enabled(false))
+			.item(Submenu::edit_menu())
+			.item(Submenu::window_menu());
+		let own = accelerators(&resolve(&menu, Target::Mac, "App"));
+		let owns = |key, mods| own.iter().any(|a| a.matches(key, mods, Keymap::Apple));
+		let cmd = Modifiers { primary: true, ..Modifiers::default() };
+		for c in ['d', 'a', 'z', 'm'] {
+			assert!(owns(Key::Char(c), cmd), "{c}");
+		}
+		let all = Modifiers { secondary: true, alt: true, ..cmd };
+		assert!(!owns(Key::Up, all));
+		assert!(!owns(Key::Char('m'), all));
+		assert!(!owns(Key::Char('f'), Modifiers { secondary: true, ..Modifiers::default() }));
 	}
 
 	/// A terminal's ⌃A (tmux's prefix), ⌃E, ⌃K, ⌃U, ⌃W, … must reach the

@@ -307,11 +307,11 @@ fn folders(
 		// An absolute path replaces `home`.
 		None => home.join(dir),
 	};
-	let leaf = leaf.to_lowercase();
+	let leaf = stencil_i18n::search_key(leaf);
 	list(&path)
 		.into_iter()
 		.filter(|name| {
-			let lower = name.to_lowercase();
+			let lower = stencil_i18n::search_key(name);
 			lower.starts_with(&leaf) && (leaf.starts_with('.') || !name.starts_with('.'))
 		})
 		.take(FOLDERS)

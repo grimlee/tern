@@ -19,6 +19,7 @@ use crate::{
 		Value,
 	},
 	gfx,
+	tree::{FragmentReads, FragmentUse},
 };
 
 /// Gradient geometry for a `w`×`h` box, relative to its top-left.
@@ -507,6 +508,7 @@ fn tile_layout(
 pub fn paint_background(e: &mut Emitter<'_>, node: NodeId, style: &ComputedStyle, g: &BoxGeom) {
 	let list = images(style, Property::BackgroundImage);
 	paint_color_with(e, style, g, 1.0, list.len().max(1) - 1);
+	let mut reads = None;
 	for (i, image) in list.iter().enumerate().rev() {
 		if *image == Image::None {
 			continue;
@@ -515,7 +517,16 @@ pub fn paint_background(e: &mut Emitter<'_>, node: NodeId, style: &ComputedStyle
 		if clip == Keyword::Text {
 			continue;
 		}
+		if let Image::Url(url) = image {
+			reads
+				.get_or_insert_with(FragmentReads::default)
+				.url(e.doc, url);
+		}
 		paint_layer(e, node, style, g, i, image, clip);
+	}
+	if let Some(reads) = reads {
+		e.doc
+			.record_fragment_reads(node, FragmentUse::Background, reads);
 	}
 }
 
@@ -616,10 +627,7 @@ fn paint_layer(
 	}
 	let (area, _) = g.area(keyword_at(style, Property::BackgroundOrigin, i, Keyword::PaddingBox));
 	if let Image::Url(url) = image {
-		let Some(image) = e
-			.urls
-			.get(url, Some(node), e.fonts, e.gpu, e.renderer, e.frame)
-		else {
+		let Some(image) = e.urls.get(url, None, e.fonts, e.gpu, e.renderer, e.frame) else {
 			return;
 		};
 		let Some(tile) = tile_layout(style, Tiling::Background, i, &area, Some(image.size())) else {
@@ -960,8 +968,6 @@ pub fn layer_mask(style: &ComputedStyle, g: &BoxGeom) -> Option<gfx::Mask> {
 /// source and the already combined images below it are the destination.
 pub(super) fn apply_mask(e: &mut Emitter<'_>, node: NodeId, g: &BoxGeom, bounds: gfx::Rect) {
 	use gfx::BlendMode;
-
-	use crate::tree::{FragmentReads, FragmentUse};
 
 	let reads = FragmentReads::default();
 	let style = &*e.doc.node(node).style.computed;

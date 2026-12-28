@@ -269,6 +269,7 @@ impl Pane {
 			let n =
 				natural(screen.cols(), screen.rows(), grid.cell().map(stencil_termview::Cell::size));
 			size_el(doc, self.el, &mut self.sized, n);
+			self.views.hold_folds(doc, grid);
 			if remeasured || !grid.laid_out(doc) || fit.draw {
 				grid.draw(doc, term);
 			}
@@ -276,6 +277,11 @@ impl Pane {
 			let mut rounds = 0;
 			loop {
 				if grid.laid_out(doc) && !draw {
+					for m in &self.views.mounted {
+						if m.view.take_fold_settled() && !m.cover {
+							grid.follow_at_end(doc, term);
+						}
+					}
 					break;
 				}
 				// Still settling: the next frame goes on from here.
@@ -499,8 +505,17 @@ impl Views {
 				[floor, slot] = parts;
 			}
 		}
+		self.hold_folds(ui, grid);
 		grid.set_floor(floor);
 		grid.set_slot(slot);
+	}
+
+	/// Lets the grid go of the content's end where the user opened a fold
+	/// ([`View::hold_fold`]). A cover scrolls itself.
+	fn hold_folds(&self, ui: &mut Document, grid: &mut Grid) {
+		for m in self.mounted.iter().filter(|m| !m.cover) {
+			m.view.hold_fold(ui, grid);
+		}
 	}
 
 	/// Fits the views to the laid-out frame: every view, or with `moved`

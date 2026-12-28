@@ -1017,10 +1017,10 @@ fn menu(doc: &mut Document, root: NodeId, x: f32, y: f32, invoker: NodeId) {
 		return;
 	};
 	let item =
-		|label: std::borrow::Cow<'static, str>, keys: &str, a: Act, danger: bool| PopupItem::Row {
+		|label: std::borrow::Cow<'static, str>, keys: &[&str], a: Act, danger: bool| PopupItem::Row {
 			label: label.into_owned(),
 			detail: None,
-			keys: (!keys.is_empty()).then(|| keys.to_owned()),
+			keys: (!keys.is_empty()).then(|| stencil_kit::named_chord(keys)),
 			icon: None,
 			checked: None,
 			radio: false,
@@ -1029,22 +1029,23 @@ fn menu(doc: &mut Document, root: NodeId, x: f32, y: f32, invoker: NodeId) {
 			on_click: Rc::new(move |doc| act(doc, root, a)),
 		};
 	let mut items = Vec::new();
+	let keys = super::KeyClaims::get(doc, root).rules;
 	if editable && fix {
-		items.push(item(tr!("data_rules.menu_fix"), "⌘.", Act::Fix, false));
+		items.push(item(tr!("data_rules.menu_fix"), keys.fix_keys(), Act::Fix, false));
 		items.push(PopupItem::Separator);
 	}
 	if editable {
-		items.push(item(tr!("data_rules.menu_edit"), "⏎", Act::Edit, false));
-		items.push(item(tr!("data_rules.menu_insert"), "⌘⏎", Act::Insert, false));
-		items.push(item(tr!("data_rules.menu_comment"), "⌥⏎", Act::Comment, false));
-		items.push(item(tr!("data_rules.menu_move_up"), "⌘↑", Act::MoveBy(-1), false));
-		items.push(item(tr!("data_rules.menu_move_down"), "⌘↓", Act::MoveBy(1), false));
+		items.push(item(tr!("data_rules.menu_edit"), &["enter"], Act::Edit, false));
+		items.push(item(tr!("data_rules.menu_insert"), keys.insert_keys(), Act::Insert, false));
+		items.push(item(tr!("data_rules.menu_comment"), &["alt", "enter"], Act::Comment, false));
+		items.push(item(tr!("data_rules.menu_move_up"), &["cmd", "up"], Act::MoveBy(-1), false));
+		items.push(item(tr!("data_rules.menu_move_down"), &["cmd", "down"], Act::MoveBy(1), false));
 		items.push(PopupItem::Separator);
 	}
-	items.push(item(tr!("data_rules.menu_copy"), "⌘C", Act::Copy, false));
+	items.push(item(tr!("data_rules.menu_copy"), &["cmd", "c"], Act::Copy, false));
 	if editable {
 		items.push(PopupItem::Separator);
-		items.push(item(tr!("data_rules.menu_delete"), "⌫", Act::Delete, true));
+		items.push(item(tr!("data_rules.menu_delete"), &["backspace"], Act::Delete, true));
 	}
 	open_popup(doc, root, x, y, Some(invoker), items);
 }

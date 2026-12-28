@@ -1422,6 +1422,88 @@ mod tests {
 		app.render();
 	}
 
+	#[cfg(desktop)]
+	#[test]
+	fn push_swaps_the_glyph_in_place_until_the_worker_answers() {
+		use stencil_ui::css::{Property, PseudoElement};
+
+		for (phone, selector, count_selector) in
+			[(false, ".gb-tb.sy:last-child", ".gb-tb.sy .n"), (true, ".gp-push", ".gp-push .gp-c")]
+		{
+			let dir = tempfile::tempdir().expect("a directory");
+			let work = stencil_git::fixture::repo(dir.path()).expect("orbit with a local origin");
+			let mut app = Tern::new(Session::new(Settings::default(), work.clone(), true));
+			app.session.set_wake(stencil_thread::Wake::Noop);
+			if phone {
+				app.ui.set_viewport(390.0, 844.0, 3.0);
+				app.ui.set_reduced_motion(true);
+				crate::view::phone::Script::Phone(None)
+					.run(&mut app)
+					.expect("phone");
+			} else {
+				app.ui.set_viewport(1440.0, 900.0, 1.0);
+			}
+			let id = app.session.open_git(Place::local(work));
+			app.render();
+			settle(&mut app, |app| git::repo(app, id).is_some_and(|r| r.ready));
+			app.ui.update(1000.0);
+
+			let push = all(&app, selector)[0];
+			let glyph = all(&app, &format!("{selector} .ico"))[0];
+			let spinner = |app: &Tern| {
+				app.ui
+					.node(push)
+					.children
+					.iter()
+					.copied()
+					.find(|&child| app.ui.node(child).pseudo == Some(PseudoElement::Before))
+			};
+			let count = |app: &Tern| {
+				let n = all(app, count_selector)[0];
+				assert!(app.ui.visible(n));
+				assert_eq!(app.ui.text_content(n), "2");
+				(app.ui.offset_in(n, app.ui.root()), app.ui.box_size(n))
+			};
+			assert!(app.ui.visible(glyph));
+			assert!(spinner(&app).is_none());
+			let slot = app.ui.box_size(glyph);
+			let offset = app.ui.offset_in(glyph, push);
+			let before = count(&app);
+
+			// Only poll after inspecting the pending frame, even if the local push
+			// already finished.
+			assert!(app.ui.click(push));
+			app.drain_deferred();
+			app.render();
+			app.ui.update(1100.0);
+			let ring = spinner(&app).expect("busy Push shows a spinner");
+			assert!(app.ui.visible(ring) && !app.ui.visible(glyph));
+			assert_eq!(app.ui.box_size(ring), slot);
+			assert_eq!(app.ui.offset_in(ring, push), offset);
+			assert_eq!(count(&app), before);
+			assert!(app.ui.client_size(ring).w < slot.w, "the ring has a border");
+			let effects = app.ui.animations();
+			if phone {
+				assert!(
+					!effects
+						.iter()
+						.any(|a| a.node == ring && a.properties.contains(&Property::Opacity))
+				);
+			} else {
+				assert!(
+					effects
+						.iter()
+						.any(|a| a.node == ring && a.properties.contains(&Property::Transform))
+				);
+			}
+
+			settle(&mut app, |app| git::repo(app, id).is_some_and(|r| r.running.is_empty()));
+			app.ui.update(1200.0);
+			assert!(spinner(&app).is_none());
+			assert!(app.ui.visible(glyph));
+		}
+	}
+
 	/// A plugin's button ends the toolbar and its items end the menus of a
 	/// changed file and of picked lines. A click hands it the repository, the
 	/// file and the lines: on the new side when one is there, on the old side

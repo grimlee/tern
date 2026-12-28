@@ -31,7 +31,7 @@ pub(crate) fn register_shaders() {
 	name = "tern",
 	id = "so.stencil.tern",
 	display_name = "Tern",
-	icon = "assets/icon/tern",
+	icon = "../../assets/icon/tern",
 	world = super::world::World,
 	window = super::window::options,
 	help = super::world::HELP,
@@ -46,6 +46,7 @@ pub(crate) fn register_shaders() {
 		stencil_kit::chrome::Chrome,
 		#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 		super::clawdi::Commands,
+		super::termlinks::Interrupts,
 		#[cfg(native)]
 		stencil_webview::WebViews,
 		#[cfg(all(feature = "devtools", native))]

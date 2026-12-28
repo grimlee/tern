@@ -18,12 +18,23 @@ pub(super) struct Restart {
 	pub(super) typed:       Option<String>,
 	/// The one-time resume file its login shell runs at its first prompt.
 	pub(super) resume_file: Option<PathBuf>,
+	/// The folder its program waits for ([`Launch::awaits`]).
+	awaits:                 Option<PathBuf>,
 }
 
 impl Restart {
 	/// Whether it runs the pane's program again rather than a bare shell.
 	const fn resumes(&self) -> bool {
 		self.relaunched || self.typed.is_some() || self.resume_file.is_some()
+	}
+
+	/// The folder the pane's program would start in when that is not there
+	/// now; `None` when it is, or when nothing of the pane's runs again.
+	fn missing_dir(&self) -> Option<PathBuf> {
+		self
+			.awaits
+			.clone()
+			.or_else(|| self.resumes().then(|| unavailable(&self.cwd)).flatten())
 	}
 }
 
@@ -139,6 +150,10 @@ pub(super) struct Launch {
 	/// The OSC 7577 command its login shell runs from a one-time
 	/// `TERN_RESUME_FILE` ([`Daemon::resume_file_for`]).
 	pub(super) resume_argv: Option<Vec<String>>,
+	/// The folder its OSC 7577 record names, when that is not there now
+	/// ([`state::ResumePlan::Blocked`]): the program runs again only once it
+	/// is, and this launch is a login shell alone.
+	awaits:                 Option<PathBuf>,
 }
 
 impl Launch {
@@ -156,6 +171,11 @@ impl Daemon {
 		let now = Instant::now();
 		let pane_due = self.saves.panes_due(now);
 		if !pane_due && !self.saves.layout_due(now) {
+			return;
+		}
+		// Coalesce before copying screens or consuming dirty flags and retired
+		// files. Only this loop sends saves, so a free slot stays free.
+		if self.saves.store.pending() {
 			return;
 		}
 		if self.windows.layouts.is_empty() {
@@ -456,21 +476,21 @@ impl Daemon {
 		// Its program runs again in its own folder or nowhere: while that is
 		// not there, a login shell at home stands in for it.
 		let awaits = restart
-			.resumes()
-			.then(|| unavailable(&restart.cwd))
-			.flatten()
+			.missing_dir()
 			.map(|dir| Awaiting { dir, saved: pane.clone() });
 		if awaits.is_some() {
 			if let Some(path) = restart.resume_file.take() {
 				let _ = std::fs::remove_file(path);
 			}
+			let shell = state::stand_in(&pane);
 			restart = Restart {
-				program:     pane.program.clone(),
-				args:        profile::login_args(&pane.program),
+				program:     shell.to_owned(),
+				args:        profile::login_args(shell),
 				cwd:         crate::session::home_dir().to_string_lossy().into_owned(),
 				relaunched:  false,
 				typed:       None,
 				resume_file: None,
+				awaits:      None,
 			};
 		}
 		let relaunched = restart.relaunched;
@@ -491,7 +511,7 @@ impl Daemon {
 			limits:    pane.limits,
 			reopens:   None,
 		};
-		if let Err(error) = self.start_restart(spawn, restart, pane.identity, window) {
+		if let Err(error) = self.start_restart(spawn, restart, pane.identity, window, None) {
 			tracing::warn!(id = pane.pane, error = %error, "cannot restore daemon pane");
 			return false;
 		}
@@ -587,12 +607,12 @@ impl Daemon {
 	/// How saved pane `pane` starts again: as [`Self::plan_launch`] says,
 	/// materializing any one-time `TERN_RESUME_FILE` for its shell.
 	pub(super) fn restart_plan(&self, pane: &PaneState, running: bool) -> Restart {
-		let Launch { program, args, cwd, relaunched, typed, resume_argv } =
+		let Launch { program, args, cwd, relaunched, typed, resume_argv, awaits } =
 			self.plan_launch(pane, running);
 		let resume_file = resume_argv
 			.as_deref()
 			.and_then(|argv| self.resume_file_for(pane.pane, argv));
-		Restart { program, args, cwd, relaunched, typed, resume_file }
+		Restart { program, args, cwd, relaunched, typed, resume_file, awaits }
 	}
 
 	/// Starts `spawn`'s pane (its size, looks and limits) for `identity` in
@@ -608,10 +628,13 @@ impl Daemon {
 		restart: Restart,
 		identity: Identity,
 		window: String,
+		session_env: Option<&[(String, String)]>,
 	) -> Result<(), String> {
 		let Restart { program, args, cwd, typed, resume_file, .. } = restart;
 		let spawn = Spawn { program, args, cwd, ..spawn };
-		if let Err(error) = self.start_with(&spawn, identity, window, resume_file.as_deref()) {
+		if let Err(error) =
+			self.start_with(&spawn, identity, window, resume_file.as_deref(), session_env)
+		{
 			if let Some(path) = resume_file {
 				let _ = std::fs::remove_file(path);
 			}
@@ -642,7 +665,15 @@ impl Daemon {
 			Some(
 				state::ResumePlan::Direct { program, args, cwd }
 				| state::ResumePlan::ShellExec { program, args, cwd },
-			) => Launch { program, args, cwd, relaunched: true, typed: None, resume_argv: None },
+			) => Launch {
+				program,
+				args,
+				cwd,
+				relaunched: true,
+				typed: None,
+				resume_argv: None,
+				awaits: None,
+			},
 			Some(state::ResumePlan::ShellFile { argv, cwd }) => Launch {
 				program: pane.program.clone(),
 				args: login(),
@@ -650,14 +681,16 @@ impl Daemon {
 				relaunched: false,
 				typed: None,
 				resume_argv: Some(argv),
+				awaits: None,
 			},
-			Some(state::ResumePlan::Blocked) => Launch {
+			Some(state::ResumePlan::Blocked { dir }) => Launch {
 				program:     pane.program.clone(),
 				args:        login(),
 				cwd:         pane.cwd.clone(),
 				relaunched:  false,
 				typed:       None,
 				resume_argv: None,
+				awaits:      Some(dir),
 			},
 			None => {
 				let handle = pane
@@ -671,19 +704,20 @@ impl Daemon {
 					let line = pane.command.as_deref();
 					self.filter_reopen(pane.pane, &pane.cwd, &pane.program, line, opening)
 				};
-				let relaunch = state::relaunch(&pane.program, &pane.args, handle, reopen, filter)
-					.or_else(|| {
-						pane
-							.exited
-							.is_none()
-							.then(|| state::rerun(&pane.program, &pane.args))
-							.flatten()
-					});
+				let relaunch =
+					state::relaunch(&pane.program, &pane.args, &pane.cwd, handle, reopen, filter)
+						.or_else(|| {
+							pane
+								.exited
+								.is_none()
+								.then(|| state::rerun(&pane.program, &pane.args))
+								.flatten()
+						});
 				let relaunched = relaunch.is_some();
 				let args = relaunch.unwrap_or_else(login);
 				let typed = (pane.cut_off || running)
 					.then(|| {
-						state::typed_reopen(&pane.program, &pane.args, handle, reopen, filter)
+						state::typed_reopen(&pane.program, &pane.args, &pane.cwd, handle, reopen, filter)
 							.or_else(|| state::typed_rerun(&pane.args, pane.command.as_deref()))
 					})
 					.flatten();
@@ -694,6 +728,7 @@ impl Daemon {
 					relaunched,
 					typed,
 					resume_argv: None,
+					awaits: None,
 				}
 			},
 		}

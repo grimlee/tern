@@ -216,7 +216,8 @@
 			font: 500 16px/20px var(--sans);
 			color: var(--t1);
 			white-space: nowrap;
-			svg {
+			svg,
+			&.busy::before {
 				width: 17px;
 				height: 17px;
 			}
@@ -248,9 +249,8 @@
 					transition: none;
 				}
 			}
-			/* busy: the glyph spins in its slot */
-			&.busy .gp-ic svg {
-				animation: gpSpin 0.8s linear infinite;
+			&.busy .gp-ic {
+				display: none;
 			}
 		}
 		.gp-branch {
@@ -1851,11 +1851,6 @@
 		}
 	}
 
-	@keyframes gpSpin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
 	@keyframes gpFade {
 		from {
 			opacity: 0;
@@ -1892,9 +1887,6 @@
 			}
 			.gb.gp .kg-row.gp-lift {
 				transform: none;
-			}
-			.gp-b.busy .gp-ic svg {
-				animation: gpFade 0.8s linear infinite alternate;
 			}
 		}
 	}

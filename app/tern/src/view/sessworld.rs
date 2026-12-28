@@ -2,11 +2,13 @@
 
 use stencil_harness::{CommandError, Settle};
 use stencil_i18n::tr;
+use stencil_thread::{Qos, blocking};
 use stencil_window::grammar::Grammar;
 
 use super::{Tern, palette, world};
 use crate::{
 	plugins::cx::agents,
+	session::hosts,
 	settings::{BlockKind, ConfirmClose, NewBlocks},
 };
 
@@ -80,6 +82,14 @@ pub enum Sess {
 	/// a program name. Fails when it names no agent.
 	#[op("agents get {agent}")]
 	Agent(String),
+	/// Answers as `settled` whether no question in block `pane` waits for an
+	/// answer, as its host's daemon knows: `false` while one does, `null`
+	/// when the host is out of reach.
+	///
+	/// `ask` is a number the caller uses once. `tern agents wait` asks it of
+	/// a window.
+	#[op("agents settled {pane} {ask}")]
+	Settled(u64, u64),
 	/// Answers the last messages of an agent's conversation as `messages`
 	/// (50 unless a count is given, at most 1000), as `cx.agents:transcript`
 	/// gives a plugin.
@@ -143,6 +153,13 @@ impl Sess {
 				.clone_into(&mut s.settings.agent_command),
 			Self::NewBlocks(kind) => s.settings.new_blocks = *kind,
 			Self::Agents => return Ok(Settle::NONE),
+			&Self::Settled(pane, ask) => {
+				return Ok(if settled(app, pane, ask) {
+					Settle::NONE
+				} else {
+					Settle::Retry(|app| app.settled.answered())
+				});
+			},
 			Self::Agent(agent) | Self::Transcript(agent, _) => {
 				agents::named(app, agent).map_err(CommandError::Failed)?;
 				return Ok(Settle::NONE);
@@ -162,6 +179,7 @@ impl Sess {
 				let pane = agents::named(app, agent).ok()?;
 				Some(agents::wait_row(app, pane))
 			},
+			Self::Settled(..) => Some(serde_json::json!({ "settled": app.settled.told })),
 			Self::Transcript(agent, last) => {
 				let pane = agents::named(app, agent).ok()?;
 				let messages = agents::recent(pane, last.map(usize::from));
@@ -169,5 +187,157 @@ impl Sess {
 			},
 			_ => None,
 		}
+	}
+}
+
+/// What [`Sess::Settled`] asked the daemons of blocks' hosts.
+#[derive(Default)]
+pub(super) struct Settled {
+	/// The questions on their way or not told yet, by their caller's number.
+	asked: Vec<(u64, flume::Receiver<Option<bool>>)>,
+	/// The answer the command run last tells.
+	told:  Option<bool>,
+}
+
+impl Settled {
+	/// Whether an answer came that was not told yet.
+	fn answered(&self) -> bool {
+		self
+			.asked
+			.iter()
+			.any(|(_, answer)| !answer.is_empty() || answer.is_disconnected())
+	}
+}
+
+/// Whether `app` can tell the answer to question `ask` about block `pane`
+/// ([`Settled::told`]); asks the block's host when the question is new.
+fn settled(app: &mut Tern, pane: u64, ask: u64) -> bool {
+	let settled = &mut app.settled;
+	if let Some(at) = settled.asked.iter().position(|&(asked, _)| asked == ask) {
+		let answer = &settled.asked[at].1;
+		if answer.is_empty() && !answer.is_disconnected() {
+			return false;
+		}
+		settled.told = answer.try_recv().unwrap_or_default();
+		settled.asked.swap_remove(at);
+		return true;
+	}
+	// An answer nobody took was for a wait that ended; one still wanted is
+	// asked for again.
+	settled
+		.asked
+		.retain(|(_, answer)| answer.is_empty() && !answer.is_disconnected());
+	let client = app
+		.session
+		.host(hosts::host_of(pane))
+		.and_then(|host| host.link.client().cloned());
+	let Some(client) = client else {
+		app.settled.told = None;
+		return true;
+	};
+	let (tx, rx) = flume::bounded(1);
+	let query = move || {
+		let native = hosts::native(pane);
+		let settled = client.inspect().ok().and_then(|inspect| {
+			let info = inspect.panes.iter().find(|info| info.pane == native)?;
+			Some(info.settled)
+		});
+		// The window may have closed meanwhile.
+		let _ = tx.send(settled);
+	};
+	if let Err(error) = blocking::run(Qos::User, query) {
+		tracing::warn!(%error, "cannot ask a block's host about its question");
+	}
+	app.settled.asked.push((ask, rx));
+	false
+}
+
+#[cfg(test)]
+mod tests {
+	use std::time::{Duration, Instant};
+
+	use super::*;
+	use crate::{
+		daemon::{
+			client::Client,
+			wire::{ClientKind, Spawn},
+		},
+		session::Session,
+		settings::Settings,
+	};
+
+	/// Runs `agents settled` for `pane` as question `ask` until it answers.
+	fn ask(app: &mut Tern, pane: u64, ask: u64) -> serde_json::Value {
+		let command = Sess::Settled(pane, ask);
+		let deadline = Instant::now() + Duration::from_secs(5);
+		while let Settle::Retry(ready) = command.run(app).expect("it runs") {
+			while !ready(app) {
+				assert!(Instant::now() < deadline, "no answer");
+				std::thread::sleep(Duration::from_millis(5));
+			}
+		}
+		command.answer(app).expect("an answer")["settled"].clone()
+	}
+
+	/// A block of another host: its own daemon tells that its question was
+	/// answered, and an answer nobody took goes to no later question.
+	#[test]
+	fn the_daemon_of_a_blocks_host_tells_whether_its_question_was_answered() {
+		let dir = tempfile::tempdir().expect("tmp");
+		let socket = crate::daemon::private_socket(dir.path());
+		let served = socket.clone();
+		stencil_thread::Builder::new("tern-test-daemon", Qos::User)
+			.spawn(move || crate::daemon::serve(&served))
+			.expect("daemon thread");
+		let deadline = Instant::now() + Duration::from_secs(5);
+		let (client, welcome) = loop {
+			match Client::connect_as(&socket, ClientKind::Window, "2") {
+				Ok(attached) => break attached,
+				Err(error) => assert!(Instant::now() < deadline, "no daemon: {error}"),
+			}
+			std::thread::sleep(Duration::from_millis(5));
+		};
+		let native = welcome.ids + 2;
+		let program = r"printf '\033]7501;state=blocked:msg=T25lPw==\007'; read a; read b";
+		client.start(Spawn {
+			pane:      native,
+			cwd:       dir.path().to_string_lossy().into_owned(),
+			program:   String::from("/bin/sh"),
+			args:      vec![String::from("-c"), String::from(program)],
+			cols:      80,
+			rows:      24,
+			theme:     None,
+			keep_open: false,
+			prompt:    None,
+			plugin:    None,
+			limits:    None,
+			reopens:   None,
+		});
+		let settings = Settings { shell: String::from("/bin/sh"), ..Settings::default() };
+		let mut app = Tern::new(Session::new(settings, dir.path().to_path_buf(), true));
+		let host = app
+			.session
+			.attach_client("box", client.clone(), welcome)
+			.expect("attached");
+		let pane = hosts::tagged(host, native);
+
+		let mut asks = 0;
+		while ask(&mut app, pane, asks) != false {
+			assert!(Instant::now() < deadline, "it never asked");
+			asks += 1;
+		}
+
+		// Its wait ended before it took this answer.
+		let Settle::Retry(ready) = Sess::Settled(pane, 1000).run(&mut app).expect("it runs") else {
+			panic!("the host was not asked");
+		};
+		while !ready(&app) {
+			assert!(Instant::now() < deadline, "no answer");
+			std::thread::sleep(Duration::from_millis(5));
+		}
+
+		client.input(native, b"\r");
+		assert_eq!(ask(&mut app, pane, 1001), true);
+		assert_eq!(ask(&mut app, hosts::tagged(host + 1, native), 1002), serde_json::Value::Null);
 	}
 }

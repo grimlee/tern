@@ -23,7 +23,7 @@ pub mod world;
 use std::path::PathBuf;
 
 use stencil_code::Mode;
-use stencil_editor::FileView;
+use stencil_editor::{FileHandle, FileView};
 use stencil_files::model::Load;
 use stencil_hash::HashSet;
 use stencil_ui::{Document, EventKind, NodeId};
@@ -307,7 +307,7 @@ pub fn poll(app: &mut Tern) -> bool {
 		}
 		for done in ops_done {
 			changed = true;
-			ops::handle_op_done(app, done);
+			ops::handle_op_done(app, id, done);
 		}
 		if preview::tick(app, id, true) {
 			changed = true;
@@ -355,13 +355,17 @@ pub fn hosts_preview(app: &Tern, pane_id: u64) -> bool {
 		.is_some_and(|v| v.preview.view.is_some())
 }
 
-/// Returns the embedded preview `FileView` for Explorer block `pane_id`.
-pub fn editor(app: &Tern, pane_id: u64) -> Option<&FileView> {
+/// Returns the embedded preview's `FileHandle` for Explorer block `pane_id`.
+pub fn preview_handle(app: &Tern, pane_id: u64) -> Option<FileHandle> {
 	app.stage
 		.registered::<crate::view::explorer::ExplorerView>(pane_id)?
 		.preview
-		.view?
-		.view(&app.ui)
+		.view
+}
+
+/// Returns the embedded preview `FileView` for Explorer block `pane_id`.
+pub fn editor(app: &Tern, pane_id: u64) -> Option<&FileView> {
+	preview_handle(app, pane_id)?.view(&app.ui)
 }
 
 /// Switches the preview mode (e.g. Rendered ↔ Source ↔ Hex) for Explorer block

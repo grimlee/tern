@@ -124,6 +124,13 @@
 			left: 0;
 			right: 0;
 			bottom: 0;
+			/* Spine and Console reach past the terminal padding to the pane's edges.
+			   There is none here, and their bars end above the home indicator. */
+			> :is(.sf-chat-spine, .sf-chat-console) {
+				--tv-px: 0px;
+				--tv-py: 0px;
+				padding-bottom: calc(var(--tn-home) / var(--sf-zoom, 1));
+			}
 		}
 		.sf-chat-reader .sf-col[data-role^='omp.editor'] {
 			align-self: stretch;
@@ -391,6 +398,19 @@
 		body > .pop:is([role='menu'], .tn-rename) {
 			zoom: 1;
 		}
+		body > .pop.tn-rename {
+			width: calc(100vw - 16px);
+			.tn-rename-row,
+			.tn-rename-offer {
+				height: var(--tp-row);
+				padding: 0 12px;
+				font-size: var(--tp-text);
+				line-height: var(--tp-text-lh);
+			}
+			.tn-rename-in {
+				height: 100%;
+			}
+		}
 		/* the composer's + menu (attach.rs `menu`): rows a thumb takes */
 		body > .pop.tn-attach-menu {
 			min-width: 220px;
@@ -533,6 +553,7 @@
 				.mdl-go {
 					font-weight: 600;
 					&.bad {
+						color: var(--bad-ink);
 						background: var(--bad-tint);
 						&:active {
 							background: var(--bad-tint-strong);

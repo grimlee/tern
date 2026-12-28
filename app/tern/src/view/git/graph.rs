@@ -53,7 +53,7 @@ use stencil_ui::{
 };
 use tern_icons::Icon;
 
-use super::{Origin, avatar::AuthorAvatar, fmt, menus, menus::RefTarget, ref_label, refdrag};
+use super::{Origin, avatar::AuthorAvatar, code, fmt, menus, menus::RefTarget, ref_label, refdrag};
 use crate::view::{Tern, stage::Stage, touch::Haptic};
 
 /// Row height (px).
@@ -816,6 +816,7 @@ fn history_view(
 	let mut scroller = NodeId::default();
 	let mut rows = NodeId::default();
 	let mut foot = NodeId::default();
+	let mut bar_host = NodeId::default();
 	ui!(patch ui, root =>
 		<div class="kg" class:searching={search.is_some()}>
 			<button class="kg-find"
@@ -850,6 +851,7 @@ fn history_view(
 				<div ref={&mut rows} class="kg-rows"/>
 				<div ref={&mut foot} class="kg-foot"/>
 			</div>
+			<div ref={&mut bar_host} class="kit-bar-host"/>
 		</div>
 	);
 	if opening && let Some(s) = search {
@@ -861,6 +863,7 @@ fn history_view(
 	if !mount {
 		return handle;
 	}
+	let _ = stencil_kit::Scrollbar::attach(ui, bar_host, scroller).observe_content(ui, rows);
 
 	let mut track = NodeId::default();
 	let mut g_refs = NodeId::default();
@@ -1712,6 +1715,9 @@ fn fill(doc: &mut Document, src: &RowSource, root: NodeId, item: usize) -> Optio
 		(None, Some(fill), paint, row_title, commit.local, want)
 	};
 	let mut lanes_cell = NodeId::default();
+	let mut subject_cell = NodeId::default();
+	let mut summary_cell = NodeId::default();
+	let commit = commit_fill.as_ref().map(|c| c.commit);
 	let wip_row = wip_fill.is_some();
 	// One site for both kinds: a slot whose item turns from a working-tree
 	// row into a commit (or back) drops the other kind's cells.
@@ -1835,9 +1841,9 @@ fn fill(doc: &mut Document, src: &RowSource, root: NodeId, item: usize) -> Optio
 				</div>
 				<div class="kg-c kg-msg">
 					<span class={format!("kg-bar l{}", c.color)}/>
-					<span class="kg-subj">{c.commit.subject.clone()}</span>
+					<span ref={&mut subject_cell} class="kg-subj"/>
 					if !c.commit.summary.is_empty() {
-						<span class="kg-sum">{c.commit.summary.clone()}</span>
+						<span ref={&mut summary_cell} class="kg-sum"/>
 					}
 				</div>
 				<div class="kg-c kg-author">
@@ -1852,6 +1858,12 @@ fn fill(doc: &mut Document, src: &RowSource, root: NodeId, item: usize) -> Optio
 			}
 		</div>
 	);
+	if let Some(commit) = commit {
+		code::set_text(doc, subject_cell, &commit.subject);
+		if !commit.summary.is_empty() {
+			code::set_text(doc, summary_cell, &commit.summary);
+		}
+	}
 	doc.set_painted(lanes_cell, Lanes {
 		paint,
 		dark: Rc::clone(&src.dark),

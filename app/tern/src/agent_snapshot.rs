@@ -6,6 +6,8 @@
 //! (`view/push/live.rs`, `view/clawdi/watch.rs`) call this module so they
 //! read one truth from the same terminal screen and TSP chat surface.
 
+use std::ops::ControlFlow;
+
 use serde_json::Value;
 use stencil_hash::HashSet;
 use stencil_term::{
@@ -16,6 +18,8 @@ use stencil_term::{
 		part::{self, Chat},
 	},
 };
+
+use crate::attention::OneLine;
 
 /// Finished-turn receipt metrics aggregated from an agent's last turn.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -179,11 +183,19 @@ pub fn chat_surface(screen: &Screen) -> Option<&Surface> {
 #[must_use]
 pub fn node_text(doc: &Document, node: &Node) -> String {
 	let mut out = String::new();
-	collect_text(doc, node, &mut out);
+	let _ = each_text(doc, node, &mut |text: &str| {
+		out.push_str(text);
+		ControlFlow::Continue(())
+	});
 	out.trim().to_owned()
 }
 
-fn collect_text(doc: &Document, node: &Node, out: &mut String) {
+/// Hands `visit` the pieces of [`node_text`] in order until it breaks.
+fn each_text(
+	doc: &Document,
+	node: &Node,
+	visit: &mut impl FnMut(&str) -> ControlFlow<()>,
+) -> ControlFlow<()> {
 	let props = node.props();
 	if let Some(value) = props
 		.get("text")
@@ -191,25 +203,26 @@ fn collect_text(doc: &Document, node: &Node, out: &mut String) {
 		.and_then(Value::as_str)
 	{
 		if !value.is_empty() {
-			out.push_str(value);
-			out.push('\n');
+			visit(value)?;
+			visit("\n")?;
 		}
 	} else if let Some(spans) = props.get("spans").and_then(Value::as_array) {
 		for span in spans {
 			if let Some(t) = span.get("t").and_then(Value::as_str) {
-				out.push_str(t);
+				visit(t)?;
 			}
 		}
-		out.push('\n');
+		visit("\n")?;
 	} else if let Some(label) = props.get("label").and_then(Value::as_str)
 		&& !label.is_empty()
 	{
-		out.push_str(label);
-		out.push('\n');
+		visit(label)?;
+		visit("\n")?;
 	}
 	for child in doc.children(node) {
-		collect_text(doc, child, out);
+		each_text(doc, child, visit)?;
 	}
+	ControlFlow::Continue(())
 }
 
 /// First node depth-first at or below `node` matching `test`.
@@ -826,6 +839,19 @@ fn chat_subagent_count(doc: &Document) -> usize {
 	0
 }
 
+/// The step a chat's working row, over its composer, shows
+/// (`omp.working.label`), as [`OneLine`]; `None` without one, or while the row
+/// only says that the agent works (`Working…`).
+#[must_use]
+pub fn working_step(doc: &Document) -> Option<String> {
+	let label = find_node(doc, doc.get("dock")?, &|n| role(n) == "omp.working.label")?;
+	let mut line = OneLine::default();
+	let _ = each_text(doc, label, &mut |text: &str| line.push(text));
+	let step = line.finish();
+	let bare = step.trim_end_matches(['…', '.']);
+	(!bare.is_empty() && !bare.eq_ignore_ascii_case("working")).then_some(step)
+}
+
 fn current_step(records: &stencil_term::status::Records, doc: Option<&Document>) -> String {
 	// 1. Active child OSC 7501 record (most recently updated working child).
 	if let Some(child) = records
@@ -849,15 +875,9 @@ fn current_step(records: &stencil_term::status::Records, doc: Option<&Document>)
 		{
 			return truncate_words(&step, 48);
 		}
-		// 3. Working row label (`omp.working.label`).
-		if let Some(dock) = doc.get("dock")
-			&& let Some(label) = find_node(doc, dock, &|n| role(n) == "omp.working.label")
-		{
-			let text = node_text(doc, label);
-			let cleaned = collapse_spaces(&text);
-			if !cleaned.is_empty() && !cleaned.eq_ignore_ascii_case("working") {
-				return truncate_words(&cleaned, 48);
-			}
+		// 3. Working row label.
+		if let Some(step) = working_step(doc) {
+			return truncate_words(&step, 48);
 		}
 	}
 	// 4. Current OSC 7501 status message.

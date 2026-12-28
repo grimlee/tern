@@ -103,7 +103,7 @@ fn start(
 			stencil_kit::toast_level(
 				&mut app.ui,
 				stencil_kit::ToastLevel::Info,
-				"File is read-only",
+				&stencil_i18n::tr!("files_carly.editor.read_only"),
 				"",
 			);
 		}
@@ -172,7 +172,14 @@ pub(super) fn formatted(
 					stencil_textbuf::EditKind::Replace,
 				);
 				if !pending.quiet && !pending.save_after {
-					stencil_kit::toast(&mut app.ui, &format!("Formatted with {formatter}"), "");
+					stencil_kit::toast(
+						&mut app.ui,
+						&stencil_i18n::tr!(
+							"files_carly.editor.formatted",
+							formatter = formatter.as_str()
+						),
+						"",
+					);
 				}
 			}
 		},
@@ -182,7 +189,7 @@ pub(super) fn formatted(
 				stencil_kit::toast_level(
 					&mut app.ui,
 					stencil_kit::ToastLevel::Warning,
-					"Format failed",
+					&stencil_i18n::tr!("files_carly.editor.format_failed"),
 					&err,
 				);
 			}
@@ -205,7 +212,7 @@ pub(super) fn format_failed(app: &mut Tern, ticket: u64, error: &wire::Error) ->
 		stencil_kit::toast_level(
 			&mut app.ui,
 			stencil_kit::ToastLevel::Warning,
-			"Format failed",
+			&stencil_i18n::tr!("files_carly.editor.format_failed"),
 			&error.to_string(),
 		);
 	}

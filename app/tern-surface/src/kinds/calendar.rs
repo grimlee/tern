@@ -37,6 +37,7 @@ use jiff::{
 use serde_json::{Value, json};
 use stencil_i18n::tr;
 use stencil_term::{Kind, Node};
+use stencil_time::date;
 use stencil_ui::{
 	Document, Event, EventKind, NodeId, PointerButton, Tag,
 	top_layer::{InputTrap, LayerTier},
@@ -49,61 +50,15 @@ use crate::{
 	view::{self, Cx, Mounted, Pass, State},
 };
 
-fn weekday_name(index: usize) -> std::borrow::Cow<'static, str> {
-	match index {
-		0 => tr!("calendar.weekday_monday"),
-		1 => tr!("calendar.weekday_tuesday"),
-		2 => tr!("calendar.weekday_wednesday"),
-		3 => tr!("calendar.weekday_thursday"),
-		4 => tr!("calendar.weekday_friday"),
-		5 => tr!("calendar.weekday_saturday"),
-		_ => tr!("calendar.weekday_sunday"),
-	}
-}
-
-fn weekday_letter(index: usize) -> std::borrow::Cow<'static, str> {
-	match index {
-		0 => tr!("calendar.weekday_letter_monday"),
-		1 => tr!("calendar.weekday_letter_tuesday"),
-		2 => tr!("calendar.weekday_letter_wednesday"),
-		3 => tr!("calendar.weekday_letter_thursday"),
-		4 => tr!("calendar.weekday_letter_friday"),
-		5 => tr!("calendar.weekday_letter_saturday"),
-		_ => tr!("calendar.weekday_letter_sunday"),
-	}
-}
-
-fn month_name(date: Date) -> std::borrow::Cow<'static, str> {
-	match date.month() {
-		1 => tr!("calendar.month_january"),
-		2 => tr!("calendar.month_february"),
-		3 => tr!("calendar.month_march"),
-		4 => tr!("calendar.month_april"),
-		5 => tr!("calendar.month_may"),
-		6 => tr!("calendar.month_june"),
-		7 => tr!("calendar.month_july"),
-		8 => tr!("calendar.month_august"),
-		9 => tr!("calendar.month_september"),
-		10 => tr!("calendar.month_october"),
-		11 => tr!("calendar.month_november"),
-		_ => tr!("calendar.month_december"),
-	}
-}
-
-fn short_month(date: Date) -> std::borrow::Cow<'static, str> {
-	match date.month() {
-		1 => tr!("calendar.month_short_january"),
-		2 => tr!("calendar.month_short_february"),
-		3 => tr!("calendar.month_short_march"),
-		4 => tr!("calendar.month_short_april"),
-		5 => tr!("calendar.month_short_may"),
-		6 => tr!("calendar.month_short_june"),
-		7 => tr!("calendar.month_short_july"),
-		8 => tr!("calendar.month_short_august"),
-		9 => tr!("calendar.month_short_september"),
-		10 => tr!("calendar.month_short_october"),
-		11 => tr!("calendar.month_short_november"),
-		_ => tr!("calendar.month_short_december"),
+fn weekday_letter(day: Weekday) -> std::borrow::Cow<'static, str> {
+	match day {
+		Weekday::Monday => tr!("calendar.weekday_letter_monday"),
+		Weekday::Tuesday => tr!("calendar.weekday_letter_tuesday"),
+		Weekday::Wednesday => tr!("calendar.weekday_letter_wednesday"),
+		Weekday::Thursday => tr!("calendar.weekday_letter_thursday"),
+		Weekday::Friday => tr!("calendar.weekday_letter_friday"),
+		Weekday::Saturday => tr!("calendar.weekday_letter_saturday"),
+		Weekday::Sunday => tr!("calendar.weekday_letter_sunday"),
 	}
 }
 
@@ -350,14 +305,14 @@ fn selection(v: &Value, range: bool) -> Option<Sel> {
 
 /// `"Oct 30"`.
 fn short(d: Date) -> String {
-	tr!("calendar.short_date", month = short_month(d), day = d.day())
+	tr!("calendar.short_date", month = date::month_short(d), day = d.day())
 }
 
 /// `"Oct 30, 2026"`.
 fn long(d: Date) -> String {
 	tr!(
 		"calendar.long_date",
-		month = short_month(d),
+		month = date::month_short(d),
 		day = d.day(),
 		year = d.strftime("%Y").to_string()
 	)
@@ -576,11 +531,7 @@ fn draw(ui: &mut Document, cal: &mut Cal) {
 		} else {
 			wd_index(first.weekday())
 		};
-		let title = tr!(
-			"calendar.month_year",
-			month = month_name(first),
-			year = first.strftime("%Y").to_string()
-		);
+		let title = date::month_year(first);
 		ui.set_text(parts.title, &title);
 		ui.set_attr(parts.days, "aria-label", title);
 		if let Some((prev, next)) = parts.nav {
@@ -596,11 +547,15 @@ fn draw(ui: &mut Document, cal: &mut Cal) {
 			.collect()
 	};
 	// Weekday letters: the strip's own days, else the week from its start.
-	let letters: Vec<usize> = if cfg.week {
-		days.iter().map(|d| wd_index(d.weekday())).collect()
+	let letters: Vec<Weekday> = if cfg.week {
+		days.iter().map(|d| d.weekday()).collect()
 	} else {
-		let start = usize::from(cfg.sunday) * 6;
-		(0..7).map(|i| (start + i) % 7).collect()
+		let start = if cfg.sunday {
+			Weekday::Sunday
+		} else {
+			Weekday::Monday
+		};
+		start.cycle_forward().take(7).collect()
 	};
 	// By place: a letter keeps its element as the week turns.
 	let letters = view::keyed_rows(ui, parts.wds, letters.into_iter().enumerate(), |doc, _| {
@@ -608,9 +563,9 @@ fn draw(ui: &mut Document, cal: &mut Cal) {
 		doc.add_class(wd, "sf-cal-wd");
 		wd
 	});
-	for (wd, i) in letters {
-		ui.set_text(wd, &weekday_letter(i));
-		ui.set_attr(wd, "title", weekday_name(i));
+	for (wd, day) in letters {
+		ui.set_text(wd, &weekday_letter(day));
+		ui.set_attr(wd, "title", date::weekday(day));
 	}
 	// The month's lead pads by place, then the days by date: a day kept
 	// (the same month drawn again: new marks, a moved cursor) keeps its
@@ -633,8 +588,8 @@ fn draw(ui: &mut Document, cal: &mut Cal) {
 			"aria-label",
 			tr!(
 				"calendar.day_label",
-				weekday = weekday_name(wd_index(d.weekday())),
-				month = month_name(d),
+				weekday = date::weekday(d.weekday()),
+				month = date::month_of(d),
 				day = d.day(),
 				year = d.strftime("%Y").to_string()
 			),

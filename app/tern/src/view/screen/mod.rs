@@ -26,9 +26,10 @@
 //! draws the host's pointer: under the local pointer while that drives it (the
 //! local one hidden), else where the host reports it. Cards
 //! over it say it is connecting, the host is unreachable, or sharing
-//! failed, with what fixes it (try again; on this Mac, the System Settings
-//! pane that grants the permission); a banner says why input goes nowhere
-//! while the host refuses it.
+//! failed, with what fixes it (try again; a virtual display, on hosts that
+//! can make one; on this Mac, the System Settings pane that grants the
+//! permission); a banner says why input goes nowhere while the host refuses
+//! it.
 //!
 //! Input with control on ([`input`]): presses, moves and releases of every
 //! button (captured while dragging), the wheel (pixels from trackpads,
@@ -205,7 +206,18 @@ enum Note {
 		os:      Option<Os>,
 		/// It is this machine (its settings open from here).
 		here:    bool,
+		/// The display to offer instead of the one that failed.
+		instead: Option<Instead>,
 	},
+}
+
+/// A display a failure card offers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Instead {
+	/// The host's main one.
+	Main,
+	/// A virtual one the host makes ([`Display::VIRTUAL_ID`]).
+	Virtual,
 }
 
 /// Screen-specific context. Frame and pointer updates stay on the painter.
@@ -282,6 +294,7 @@ enum ScreenAction {
 	ToggleFull,
 	OpenUrl(&'static str),
 	MainDisplay,
+	VirtualDisplay,
 	Retry,
 }
 
@@ -532,7 +545,7 @@ impl RetainedComponent for ScreenPane {
 								}
 							</div>
 						},
-						Note::Failed { failure, host, os, here } => {
+						Note::Failed { failure, host, os, here, instead } => {
 							<div class="sc-card" role="alert">
 								<span class="sc-ring bad"><Icon props={match failure.kind {
 									FailureKind::CapturePermission | FailureKind::InputPermission => Icon::Shield,
@@ -565,10 +578,18 @@ impl RetainedComponent for ScreenPane {
 											_ => {},
 										}
 									}
-									if failure.kind == FailureKind::DisplayGone {
-										<button class="btn sm quiet" on:click={ScreenAction::MainDisplay}>
-											{tr!("widgets.screen.show_the_main_display")}
-										</button>
+									match instead {
+										Some(Instead::Main) => {
+											<button class="btn sm quiet" on:click={ScreenAction::MainDisplay}>
+												{tr!("widgets.screen.show_the_main_display")}
+											</button>
+										},
+										Some(Instead::Virtual) => {
+											<button class="btn sm quiet" on:click={ScreenAction::VirtualDisplay}>
+												{tr!("widgets.screen.use_a_virtual_display")}
+											</button>
+										},
+										None => {},
 									}
 									<button class="btn sm quiet" on:click={ScreenAction::Retry}>
 										{tr!("widgets.screen.try_again")}
@@ -821,6 +842,7 @@ pub fn mount(ui: &mut Document, body: NodeId, id: u64, block: &ScreenBlock) -> S
 			ScreenAction::ToggleFull => toggle_full(app, id),
 			ScreenAction::OpenUrl(url) => app.system.open_url(url),
 			ScreenAction::MainDisplay => main_display(app, id),
+			ScreenAction::VirtualDisplay => virtual_display(app, id),
 			ScreenAction::Retry => retry(app, id),
 		});
 		true
@@ -1453,7 +1475,8 @@ fn face(app: &Tern, view: &ScreenView, block: &ScreenBlock, reach: &Reach) -> Fa
 			None => d.primary,
 		})
 	});
-	let portal = selected.is_some_and(|d| d.id == stencil_screen::Display::PORTAL_ID);
+	let portal =
+		selected.is_some_and(|d| matches!(&*d.id, Display::PORTAL_ID | Display::VIRTUAL_ID));
 	let display =
 		selected.map_or_else(|| tr!("widgets.screen.display").into_owned(), |d| d.name.clone());
 	let mut status = name.clone();
@@ -1470,7 +1493,8 @@ fn face(app: &Tern, view: &ScreenView, block: &ScreenBlock, reach: &Reach) -> Fa
 			Note::Lost { host: name, detail: detail.clone() }
 		},
 		(_, Phase::Failed(failure)) => {
-			Note::Failed { failure: failure.clone(), host: name, os: view.os, here }
+			let instead = instead(block.display.as_deref(), &view.displays, failure.kind);
+			Note::Failed { failure: failure.clone(), host: name, os: view.os, here, instead }
 		},
 		// A frame from before stays while the session comes back.
 		(_, Phase::Connecting) if portal || view.scene.borrow().image.is_none() => {
@@ -1510,6 +1534,20 @@ fn face(app: &Tern, view: &ScreenView, block: &ScreenBlock, reach: &Reach) -> Fa
 		note,
 		banner,
 		release: keymap::shown_label(&Action::Run(Command::ReleaseScreen)),
+	}
+}
+
+/// The display to offer when sharing `chosen` (`None`: the main one) of the
+/// host's `displays` failed: a virtual one when the host makes them, else the
+/// main one if the shared one went away. A failed virtual one leads back to
+/// the main one.
+fn instead(chosen: Option<&str>, displays: &[Display], failure: FailureKind) -> Option<Instead> {
+	if chosen == Some(Display::VIRTUAL_ID) {
+		Some(Instead::Main)
+	} else if displays.iter().any(|d| d.id == Display::VIRTUAL_ID) {
+		Some(Instead::Virtual)
+	} else {
+		(failure == FailureKind::DisplayGone).then_some(Instead::Main)
 	}
 }
 
@@ -1629,6 +1667,13 @@ fn main_display(app: &mut Tern, id: u64) {
 	if block.display.is_none() {
 		retry(app, id);
 	}
+	app.render();
+}
+
+/// Shows a virtual display the host makes in block `id`.
+fn virtual_display(app: &mut Tern, id: u64) {
+	app.session
+		.set_screen_display(id, Some(Display::VIRTUAL_ID.to_owned()));
 	app.render();
 }
 
@@ -2044,7 +2089,12 @@ fn display_menu(app: &mut Tern, id: u64, anchor: NodeId) {
 		.displays
 		.iter()
 		.map(|d| {
-			let label = format!("{}  {}×{}", d.name, d.width, d.height);
+			// A portal's displays have no size until first shared.
+			let label = if d.width == 0 {
+				d.name.clone()
+			} else {
+				format!("{}  {}×{}", d.name, d.width, d.height)
+			};
 			let display = d.id.clone();
 			let item = MenuItem::new(label).on_click(move |doc: &mut Document| {
 				let display = display.clone();
@@ -2377,4 +2427,27 @@ pub fn state(app: &Tern) -> serde_json::Value {
 		})
 		.collect();
 	serde_json::json!(blocks)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn a_failure_card_offers_another_display_to_show() {
+		let display = |id: &str| Display { id: id.to_owned(), ..Display::default() };
+		let plain = [display("1"), display("2")];
+		let makes = [display(Display::PORTAL_ID), display(Display::VIRTUAL_ID)];
+		let (gone, other) = (FailureKind::DisplayGone, FailureKind::Other);
+		// A host that makes no virtual display: only a display gone has another.
+		assert_eq!(instead(Some("2"), &plain, gone), Some(Instead::Main));
+		assert_eq!(instead(None, &plain, other), None);
+		// One that does offers it however the screen failed, and the way back.
+		for kind in [gone, other, FailureKind::CapturePermission] {
+			assert_eq!(instead(None, &makes, kind), Some(Instead::Virtual));
+			assert_eq!(instead(Some(Display::VIRTUAL_ID), &makes, kind), Some(Instead::Main));
+		}
+		// The host no longer lists the one that failed.
+		assert_eq!(instead(Some(Display::VIRTUAL_ID), &plain, gone), Some(Instead::Main));
+	}
 }

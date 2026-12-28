@@ -91,7 +91,7 @@ pub fn provider_label(settings: &Settings) -> String {
 		if !ep.is_empty() || std::env::var("TERN_FIM_ENDPOINT").is_ok_and(|v| !v.trim().is_empty()) {
 			let model = settings.files.edit_prediction_model.trim();
 			return if model.is_empty() {
-				String::from("Custom AI")
+				stencil_i18n::tr!("files_carly.editor.custom_ai").into_owned()
 			} else {
 				model.to_owned()
 			};
@@ -106,12 +106,12 @@ pub fn provider_label(settings: &Settings) -> String {
 		if std::env::var("OPENAI_API_KEY").is_ok_and(|k| !k.trim().is_empty()) {
 			return String::from("OpenAI");
 		}
-		String::from("No provider")
+		stencil_i18n::tr!("files_carly.editor.no_provider").into_owned()
 	}
 	#[cfg(wasm)]
 	{
 		let _ = settings;
-		String::from("Unavailable on web")
+		stencil_i18n::tr!("files_carly.editor.unavailable_on_web").into_owned()
 	}
 }
 
@@ -131,8 +131,8 @@ pub fn open(app: &mut Tern) {
 		stencil_kit::toast_level(
 			&mut app.ui,
 			stencil_kit::ToastLevel::Warning,
-			"Inline AI blocked",
-			"Sensitive files are never sent to AI providers.",
+			&stencil_i18n::tr!("files_carly.editor.inline_blocked"),
+			&stencil_i18n::tr!("files_carly.editor.sensitive"),
 		);
 		return;
 	}
@@ -146,8 +146,8 @@ pub fn open(app: &mut Tern) {
 		stencil_kit::toast_level(
 			&mut app.ui,
 			stencil_kit::ToastLevel::Info,
-			"File is read-only",
-			"Inline AI edit requires an editable buffer.",
+			&stencil_i18n::tr!("files_carly.editor.read_only"),
+			&stencil_i18n::tr!("files_carly.editor.inline_read_only"),
 		);
 		return;
 	}
@@ -197,7 +197,7 @@ pub fn submit(app: &mut Tern, id: u64, slot: u32, request: InlineAiRequest) {
 				code.fail_inline_ai(
 					ui,
 					&doc_rc.borrow(),
-					"Sensitive files are never sent to AI providers.",
+					&stencil_i18n::tr!("files_carly.editor.sensitive"),
 				);
 			});
 		}
@@ -276,7 +276,10 @@ pub fn submit(app: &mut Tern, id: u64, slot: u32, request: InlineAiRequest) {
 			block_id: id,
 			slot,
 			stream: stream_id,
-			event: StreamEvent::Error(String::from("Inline AI requires a native Tern host.")),
+			event: StreamEvent::Error(
+				stencil_i18n::tr!("files_carly.editor.inline_ai_requires_a_native_tern_host")
+					.into_owned(),
+			),
 		});
 		wake.wake();
 	}
@@ -486,7 +489,9 @@ mod native_stream {
 			let text = reply
 				.pointer("/choices/0/message/content")
 				.and_then(Value::as_str)
-				.ok_or_else(|| String::from("AI returned an empty response"))?;
+				.ok_or_else(|| {
+					stencil_i18n::tr!("files_carly.editor.ai_returned_an_empty_response").into_owned()
+				})?;
 			on_chunk(text.to_owned());
 			return Ok(());
 		}
@@ -523,10 +528,7 @@ mod native_stream {
 			);
 		}
 
-		Err(String::from(
-			"No AI provider configured. Sign in with omp, set OPENAI_API_KEY / ANTHROPIC_API_KEY, or \
-			 configure a custom endpoint in Settings › Files.",
-		))
+		Err(stencil_i18n::tr!("files_carly.editor.ai_configure_provider").into_owned())
 	}
 
 	fn stream_openai_or_ollama(

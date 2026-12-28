@@ -34,6 +34,7 @@ use results::{At, Results, Row, snippet};
 use stencil_files::search::{
 	CaseMode, File as SearchFile, ReplaceFilter, SearchOptions, parse_globs,
 };
+use stencil_i18n::tr;
 use stencil_ui::{
 	Document, Event, ItemSelection, Key, NodeId, ScrollBlock,
 	top_layer::{InputTrap, LayerTier},
@@ -683,33 +684,26 @@ pub(super) fn replaced(
 		return false;
 	}
 	app.search.replacing = None;
-	let plural = |n: u32, one: &'static str, many: &'static str| if n == 1 { one } else { many };
-	let detail = if open_buffers_updated > 0 {
-		format!(
-			"{open_buffers_updated} open {} updated (undoable with ⌘Z)",
-			plural(open_buffers_updated, "file", "files")
-		)
+	let detail = if errors.is_empty() && open_buffers_updated > 0 {
+		let undo = keymap::shown_label(&keymap::Action::Code(stencil_code::keys::Chord::Undo));
+		if undo.is_empty() {
+			tr!("core.search.open_updated_unbound", count = open_buffers_updated)
+		} else {
+			tr!("core.search.open_updated", count = open_buffers_updated, shortcut = undo)
+		}
 	} else {
 		String::new()
 	};
 	match errors.first() {
 		None => stencil_kit::toast(
 			&mut app.ui,
-			&format!(
-				"Replaced {replacements} {} in {files_changed} {}",
-				plural(replacements, "match", "matches"),
-				plural(files_changed, "file", "files")
-			),
+			&tr!("core.search.replaced", count = replacements, files = files_changed),
 			&detail,
 		),
 		Some(first) => stencil_kit::toast_level(
 			&mut app.ui,
 			stencil_kit::ToastLevel::Warning,
-			&format!(
-				"Replaced {replacements} {}, {} failed",
-				plural(replacements, "match", "matches"),
-				errors.len()
-			),
+			&tr!("core.search.replace_failed", count = replacements, failed = errors.len()),
 			&first.message,
 		),
 	}
@@ -1046,15 +1040,15 @@ fn render_into(app: &mut Tern, root: NodeId, column: NodeId) {
 	let fields = &*search.fields;
 	let results = search.results.borrow();
 	let case_title = match fields.case_mode {
-		CaseMode::Sensitive => "Match Case: on",
+		CaseMode::Sensitive => tr!("core.search.case_on"),
 		CaseMode::Smart | CaseMode::Insensitive => {
-			"Match Case: off (an uppercase letter in the query still counts)"
+			tr!("core.search.case_off")
 		},
 	};
 	let placeholder = if search.place.is_empty() {
-		String::from("Search in project")
+		tr!("core.palette.search_in_project").into_owned()
 	} else {
-		format!("Search in {}", search.place)
+		tr!("core.search.search_in", place = search.place.as_str())
 	};
 	let asked = !fields.query.is_empty();
 	let listed = !results.files.is_empty();
@@ -1063,19 +1057,16 @@ fn render_into(app: &mut Tern, root: NodeId, column: NodeId) {
 	let live = pending || (search.held().is_some() && results.error.is_none());
 	let status = results.status();
 	let question = results.question();
-	let empty = format!(
-		"No matches in {}",
-		if search.place.is_empty() {
-			"the project"
-		} else {
-			&search.place
-		}
-	);
-	let replace_title = match Command::ReplaceInProject.shortcut() {
-		keys if keys.is_empty() => String::from("Replace"),
-		keys => format!("Replace  {keys}"),
+	let empty = if search.place.is_empty() {
+		tr!("core.search.empty_project").into_owned()
+	} else {
+		tr!("core.search.empty_folder", place = search.place.as_str())
 	};
-	let hint = format!("{} Open to the side", keymap::chord_label("cmd+enter"));
+	let replace_title = match Command::ReplaceInProject.shortcut() {
+		keys if keys.is_empty() => tr!("core.search.replace").into_owned(),
+		keys => tr!("core.search.replace_shortcut", keys = keys),
+	};
+	let hint = tr!("core.search.open_beside", keys = keymap::chord_label("cmd+enter"));
 	// The pinned folder's chip: its name, the whole path in its tooltip.
 	let pinned = search.pinned.is_some();
 	let folder = search
@@ -1088,7 +1079,7 @@ fn render_into(app: &mut Tern, root: NodeId, column: NodeId) {
 	let (mut list, mut cancel) = (None, None);
 	let (mut query, mut replace, mut include, mut exclude) = (None, None, None, None);
 	ui!(patch ui, column =>
-		<div class="ps-col" role="dialog" aria-label="Search in project"
+		<div class="ps-col" role="dialog" aria-label={tr!("core.palette.search_in_project")}
 			on:keydown={|doc, ev| keydown(doc, ev)}>
 			<div class="ps-bar" role="search">
 				<i:search/>
@@ -1101,54 +1092,54 @@ fn render_into(app: &mut Tern, root: NodeId, column: NodeId) {
 					</span>
 				}
 				<input class="ps-in" ref={&mut query} type="text" spellcheck="false"
-					placeholder={placeholder.as_str()} aria-label="Search in project"
+					placeholder={placeholder.as_str()} aria-label={tr!("core.palette.search_in_project")}
 					on:input={|doc, ev| edited(doc, ev, Field::Query)}/>
-				<span class="ps-opts" role="group" aria-label="Search options">
+				<span class="ps-opts" role="group" aria-label={tr!("core.search.options")}>
 					<button class="ps-opt" class:on={fields.case_mode == CaseMode::Sensitive}
-						title={case_title} aria-label="Match Case" on:click={Act::Case}>"Aa"</button>
+						title={case_title.as_ref()} aria-label={tr!("core.search.match_case")} on:click={Act::Case}>"Aa"</button>
 					<button class="ps-opt word" class:on={fields.whole_word}
-						title="Match Whole Word" aria-label="Match Whole Word" on:click={Act::Word}>"ab"</button>
+						title={tr!("core.search.whole_word")} aria-label={tr!("core.search.whole_word")} on:click={Act::Word}>"ab"</button>
 					<button class="ps-opt" class:on={fields.regex}
-						title="Use Regular Expression" aria-label="Use Regular Expression"
+						title={tr!("core.search.regex")} aria-label={tr!("core.search.regex")}
 						on:click={Act::Regex}>".*"</button>
 					<span class="ps-sep" aria-hidden="true"/>
 					<button class="ps-opt" class:on={fields.replace_open}
-						title={replace_title.as_str()} aria-label="Replace"
+						title={replace_title.as_str()} aria-label={tr!("core.search.replace")}
 						on:click={Act::ToggleReplace}><i:replace/></button>
 					<button class="ps-opt" class:on={fields.filtering()} class:open={fields.filters_open}
-						title="Files to Include and Exclude" aria-label="Files to Include and Exclude"
+						title={tr!("core.search.filters")} aria-label={tr!("core.search.filters")}
 						on:click={Act::ToggleFilters}><i:funnel/></button>
 				</span>
 			</div>
 			<div class="ps-bar ps-sub" class:off={!fields.replace_open}>
 				<i:replace/>
 				<input class="ps-in" ref={&mut replace} type="text" spellcheck="false"
-					placeholder="Replace with ($1 for a regex group)" aria-label="Replace with"
+					placeholder={tr!("core.search.replace_hint")} aria-label={tr!("core.search.replace_with")}
 					on:input={|doc, ev| edited(doc, ev, Field::Replace)}/>
 				<span class="ps-ask" class:off={!results.confirming}>{question.as_str()}</span>
 				<button class="ps-btn" ref={&mut cancel} class:off={!results.confirming}
-					on:click={Act::Cancel}>"Cancel"</button>
+					on:click={Act::Cancel}>{tr!("core.search.cancel")}</button>
 				<button class="ps-btn bad" class:off={!results.confirming}
-					on:click={Act::Confirm}>"Replace"</button>
+					on:click={Act::Confirm}>{tr!("core.search.replace")}</button>
 				<button class="ps-btn" class:off={results.confirming}
-					title="Replace every match listed" on:click={Act::ReplaceAll}>"Replace All"</button>
+					on:click={Act::ReplaceAll}>{tr!("core.search.replace_all")}</button>
 			</div>
 			<div class="ps-bar ps-sub" class:off={!fields.filters_open}>
 				<i:funnel/>
 				<input class="ps-in" ref={&mut include} type="text" spellcheck="false"
-					placeholder="Include: *.rs, crates/**" aria-label="Files to include"
+					placeholder={tr!("core.search.include_hint")} aria-label={tr!("core.search.include")}
 					on:input={|doc, ev| edited(doc, ev, Field::Include)}/>
 				<span class="ps-sep" aria-hidden="true"/>
 				<input class="ps-in" ref={&mut exclude} type="text" spellcheck="false"
-					placeholder="Exclude: target/**" aria-label="Files to exclude"
+					placeholder={tr!("core.search.exclude_hint")} aria-label={tr!("core.search.exclude")}
 					on:input={|doc, ev| edited(doc, ev, Field::Exclude)}/>
 				<button class="ps-opt" class:on={fields.every_file}
-					title="Search Hidden and Ignored Files" aria-label="Search Hidden and Ignored Files"
+					title={tr!("core.search.hidden")} aria-label={tr!("core.search.hidden")}
 					on:click={Act::EveryFile}><i:eye/></button>
 			</div>
 			<div class="ps-card" class:off={!asked}>
 				<div class="ps-list" class:off={!listed}>
-					<div ref={&mut list} role="tree" aria-label="Matches"/>
+					<div ref={&mut list} role="tree" aria-label={tr!("core.search.matches")}/>
 				</div>
 				<div class="ps-empty" class:off={listed || pending || results.error.is_some()}>
 					{empty.as_str()}
@@ -1218,11 +1209,11 @@ fn show_rows(ui: &mut Document, list: NodeId, search: &Search) {
 					<span class="ps-count">{group.matches}</span>
 					<span class="ps-acts">
 						if replacing {
-							<button class="ps-act" title="Replace the matches in this file"
-								aria-label="Replace in file"
+							<button class="ps-act" title={tr!("core.search.replace_file_hint")}
+								aria-label={tr!("core.search.replace_file")}
 								on:click={move |doc, ev| row_button(doc, ev, key, How::Replace)}><i:replace/></button>
 						}
-						<button class="ps-act" title="Remove from the results" aria-label="Remove from the results"
+						<button class="ps-act" title={tr!("core.search.remove")} aria-label={tr!("core.search.remove")}
 							on:click={move |doc, ev| row_button(doc, ev, key, How::Dismiss)}><i:x/></button>
 					</span>
 					<span class="ps-fold" aria-hidden="true"><i:chev/></span>
@@ -1240,11 +1231,11 @@ fn show_rows(ui: &mut Document, list: NodeId, search: &Search) {
 					<span class="ps-lno">{line.number}</span>
 					<span class="ps-acts">
 						if replacing {
-							<button class="ps-act" title="Replace the matches on this line"
-								aria-label="Replace on line"
+							<button class="ps-act" title={tr!("core.search.replace_line_hint")}
+								aria-label={tr!("core.search.replace_line")}
 								on:click={move |doc, ev| row_button(doc, ev, key, How::Replace)}><i:replace/></button>
 						}
-						<button class="ps-act" title="Remove from the results" aria-label="Remove from the results"
+						<button class="ps-act" title={tr!("core.search.remove")} aria-label={tr!("core.search.remove")}
 							on:click={move |doc, ev| row_button(doc, ev, key, How::Dismiss)}><i:x/></button>
 					</span>
 				</div>,

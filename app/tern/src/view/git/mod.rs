@@ -53,6 +53,7 @@
 
 pub mod avatar;
 pub mod changes;
+mod code;
 pub mod dialog;
 pub mod diff;
 pub mod editor;
@@ -101,19 +102,20 @@ use super::{
 };
 use crate::{
 	plugins::GitInput,
-	session::{Pane, Toast},
+	session::{Pane, Toast, git::annotations::Source},
 };
 
 const PANE: Sheet = sheet!("../../../styles/git.css");
 const GRAPH: Sheet = sheet!("../../../styles/git-graph.css");
 const INSPECTOR: Sheet = sheet!("../../../styles/git-inspector.css");
+const CODE: Sheet = sheet!("../../../styles/git-code.css");
 const DIFF: Sheet = sheet!("../../../styles/git-diff.css", rail);
 const REFS: Sheet = sheet!("../../../styles/git-refs.css");
 pub(in crate::view) const DIALOG: Sheet = sheet!("../../../styles/git-dialog.css");
 pub(in crate::view) const PREFS: Sheet = sheet!("../../../styles/git-prefs.css");
 const PHONE: Sheet = sheet!("../../../styles/git-phone.css");
 const REPO_PHONE: Sheet = sheet!("../../../styles/git-repo-phone.css");
-const PHONE_SKINS: &[Sheet] = &[PHONE, REPO_PHONE];
+const PHONE_SKINS: &[Sheet] = &[PHONE, REPO_PHONE, CODE];
 
 /// Narrowest inspector (px).
 const INSPECTOR_MIN: f32 = 280.0;
@@ -341,6 +343,7 @@ fn mount_block(ui: &mut Document, body: NodeId, id: u64, root: Place) -> GitView
 		DIFF,
 		PHONE,
 		REPO_PHONE,
+		CODE,
 	]);
 	pages::install(ui, root_node, id);
 	GitView {
@@ -569,6 +572,8 @@ impl Reaction for Git {
 		let mut retained = sheet_roots(app, &mounted(app));
 		retained.extend(super::prefs::git::retained_root(app));
 		app.session.retain_repos(&retained);
+		#[cfg(native)]
+		crate::plugins::reviews_rendered(app);
 	}
 }
 
@@ -1177,6 +1182,46 @@ pub fn repo(app: &Tern, id: u64) -> Option<&RepoSession> {
 	app.session.repos.get(&root(app, id)?)
 }
 
+/// The source against which a plugin submission is checked. A review's
+/// selection wins even while the old file remains open. Ordinary Git blocks
+/// use the open file's home diff, then the inspector's selection.
+pub(crate) fn annotation_selection(app: &Tern, id: u64) -> Option<Source<&str>> {
+	let block = app.session.pane(id)?.git()?;
+	if block.review {
+		return Some(review::annotation_selection(app, id, block.source.as_ref()));
+	}
+	let repo = repo(app, id)?;
+	if let Some(open) = &repo.open {
+		return Source::from_scope(&open.home);
+	}
+	match &repo.sel {
+		Selection::Wip => Some(Source::Worktree(None)),
+		Selection::Commits { ids, .. } => match ids.as_slice() {
+			[] => None,
+			[commit] => Some(Source::Commit(commit)),
+			[newest, .., oldest] => Some(Source::Range { oldest, newest }),
+		},
+		Selection::None | Selection::Worktree(_) => None,
+	}
+}
+
+/// The source actually shown by an ordinary diff or file list with `scope`.
+/// During a review switch an old scope may still be on screen; it must not
+/// inherit guarded annotations from either selection. History diffs should
+/// pass `None` to the annotation store instead of calling this helper.
+pub(crate) fn annotation_scope<'a>(
+	app: &'a Tern,
+	id: u64,
+	scope: &'a Scope,
+) -> Option<Source<&'a str>> {
+	let block = app.session.pane(id)?.git()?;
+	if block.review {
+		review::annotation_scope(app, id, block.source.as_ref(), scope)
+	} else {
+		Source::from_scope(scope)
+	}
+}
+
 /// The repository git block `id` shows, mutably.
 pub fn repo_mut(app: &mut Tern, id: u64) -> Option<&mut RepoSession> {
 	let root = root(app, id)?;
@@ -1619,5 +1664,163 @@ mod tests {
 			!app.session.repos.auto_fetch(),
 			"no repository is due to auto-fetch when none is open"
 		);
+	}
+
+	/// The window's `n`th element matching `selector`, once there is one.
+	fn shown(app: &mut Tern, selector: &str, n: usize) -> NodeId {
+		let start = std::time::Instant::now();
+		loop {
+			app.poll();
+			app.render();
+			// A frame mounts the list's rows.
+			app.ui.update(app.ui.now + 100.0);
+			app.ui.run_callbacks();
+			app.drain_deferred();
+			if let Some(&node) = app.ui.query_all(selector).expect("a selector").get(n) {
+				return node;
+			}
+			assert!(start.elapsed() < Duration::from_secs(20), "no {selector} shows");
+			std::thread::sleep(Duration::from_millis(10));
+		}
+	}
+
+	/// What element `node` shows: its text, each chip in brackets.
+	fn drawn(app: &Tern, node: NodeId) -> String {
+		app.ui
+			.children(node)
+			.iter()
+			.map(|&kid| {
+				let text = app.ui.text_content(kid);
+				if app.ui.has_class(kid, "git-code") {
+					format!("[{text}]")
+				} else {
+					text
+				}
+			})
+			.collect()
+	}
+
+	/// What `clicks` clicks at the start of element `node` copy.
+	fn copied(app: &mut Tern, node: NodeId, clicks: u32) -> String {
+		use stencil_ui::{InputEvent, Modifiers, Pointer, PointerButton};
+
+		let rect = app.ui.rect(node).raw();
+		// Past a chip's left padding.
+		let (x, y) = (rect.x + 6.0, rect.y + 6.0);
+		let (button, pointer, mods) = (PointerButton::Primary, Pointer::MOUSE, Modifiers::default());
+		app.ui
+			.handle_input(InputEvent::PointerDown { x, y, button, clicks, pointer, mods });
+		app.ui
+			.handle_input(InputEvent::PointerUp { x, y, button, pointer, mods });
+		stencil_ui::input::selection_text(&app.ui)
+	}
+
+	#[test]
+	fn a_commit_message_draws_code_spans_as_chips_that_copy_with_their_backticks() {
+		let dir = tempfile::tempdir().expect("a directory");
+		init(dir.path());
+		let commit = |message: &[&str], date: &str| {
+			let mut git = Command::new("git");
+			git.args(["-c", "user.name=T", "-c", "user.email=t@e.invalid", "commit", "-q"])
+				.args(["--allow-empty", "--no-gpg-sign"])
+				.env("GIT_COMMITTER_DATE", date)
+				.current_dir(dir.path());
+			for part in message {
+				git.args(["-m", part]);
+			}
+			assert!(git.status().expect("git runs").success());
+		};
+		commit(&["`init` the repository"], "2026-01-01T10:00:00Z");
+		commit(
+			&[
+				"fix: handle `None`",
+				"Calls `locate` once, not ` twice.",
+				"```\nlet a = `b`;\n```\nSpans `two\nlines`.",
+				"- Don't close `foo\n- bar `baz` here",
+				"- drop the ` key\n- add the ` key\n- a `wrapped\n  span`",
+			],
+			"2026-01-02T10:00:00Z",
+		);
+		let mut app = app_in(dir.path().to_path_buf());
+		app.session.set_wake(stencil_thread::Wake::Noop);
+		app.ui.set_viewport(1440.0, 900.0, 1.0);
+		open(&mut app);
+
+		let subject = shown(&mut app, ".kg-row .kg-subj", 0);
+		assert_eq!(drawn(&app, subject), "fix: handle [None]");
+		let summary = shown(&mut app, ".kg-row .kg-sum", 0);
+		assert_eq!(drawn(&app, summary), "Calls [locate] once, not ` twice.");
+
+		let root = Place::local(dunce::canonicalize(dir.path()).expect("its real path"));
+		let newest = app.session.repos.get(&root).expect("open").snap.commits[0]
+			.id
+			.clone();
+		app.session
+			.repos
+			.with(&root, |repo, _| repo.select_commit(&newest, false, false));
+		// The row's summary stands in until the whole message is read, which
+		// brings the second chip.
+		shown(&mut app, ".ki-body > .git-code", 3);
+		let body = shown(&mut app, ".ki-body", 0);
+		assert_eq!(
+			drawn(&app, body),
+			"Calls [locate] once, not ` twice.\n\n```\nlet a = `b`;\n```\nSpans [two\nlines].\n\n- \
+			 Don't close `foo\n- bar [baz] here\n\n- drop the ` key\n- add the ` key\n- a [wrapped\n  \
+			 span]"
+		);
+		let title = shown(&mut app, ".ki-subject", 0);
+		assert_eq!(drawn(&app, title), "fix: handle [None]");
+		app.ui.update(app.ui.now + 1000.0);
+		// A chip copies with its backticks, by itself too.
+		assert_eq!(copied(&mut app, title, 3), "fix: handle `None`");
+		let chip = app.ui.children(title)[1];
+		assert_eq!(copied(&mut app, chip, 2), "`None`");
+
+		let id = block_for(&app, &root).expect("its block");
+		let row = shown(&mut app, ".kg-row", 0);
+		assert!(peek::open(&mut app, id, &newest, row, 100.0), "the commit is loaded");
+		let card = shown(&mut app, ".kpk-subj", 0);
+		assert_eq!(drawn(&app, card), "fix: handle [None]");
+		peek::close(&mut app);
+
+		// Refilling a row with the text it shows keeps its nodes.
+		let nodes = app.ui.children(subject).to_vec();
+		app.session.repos.with(&root, |repo, _| {
+			repo.set_snapshot(std::rc::Rc::new((*repo.snap).clone()));
+		});
+		app.render();
+		assert_eq!(app.ui.children(subject), nodes);
+
+		// The row that showed the chips takes the next commit's plain text.
+		app.session.repos.with(&root, |repo, _| {
+			let mut snap = (*repo.snap).clone();
+			snap.commits[0].subject = "plain again".into();
+			snap.commits[0].summary = "no ticks".into();
+			repo.set_snapshot(std::rc::Rc::new(snap));
+		});
+		app.render();
+		assert_eq!(drawn(&app, subject), "plain again");
+		assert_eq!(drawn(&app, summary), "no ticks");
+		assert_eq!(app.ui.text_content(subject), "plain again");
+
+		let oldest = app.session.repos.get(&root).expect("open").snap.commits[1]
+			.id
+			.clone();
+		app.session
+			.repos
+			.with(&root, |repo, _| repo.select_commit(&oldest, false, false));
+		shown(&mut app, ".ki-subject > .git-code", 0);
+		let title = shown(&mut app, ".ki-subject", 0);
+		assert_eq!(drawn(&app, title), "[init] the repository");
+		app.ui.update(app.ui.now + 1000.0);
+		assert_eq!(copied(&mut app, title, 3), "`init` the repository");
+		assert_eq!(copied(&mut app, title, 2), "`init`");
+
+		// The range list draws them too.
+		app.session
+			.repos
+			.with(&root, |repo, _| repo.select_commit(&newest, true, false));
+		let row = shown(&mut app, ".ki-crow .s", 1);
+		assert_eq!(drawn(&app, row), "[init] the repository");
 	}
 }

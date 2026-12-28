@@ -30,9 +30,10 @@
 			color 0.15s var(--ease),
 			transform 0.3s var(--out);
 	}
-	/* in a column it keeps its width (a grown one fills its main axis only) */
+	/* in a column it keeps its width (a grown one fills its main axis only); a list stays as wide as
+	   the column makes it (`:where`, so the rule weighs no more than one class) */
 	:where(.sf-col, .sf-card-body, .sf-section-body, .sf-ov-body)
-		> :is(.sf-button, .sf-badge, .sf-act) {
+		> :is(.sf-button, .sf-badge, .sf-act:where(:not(.sf-list))) {
 		align-self: flex-start;
 	}
 	.sf-button:hover {

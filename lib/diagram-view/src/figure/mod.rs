@@ -5,8 +5,8 @@
 //! user pool (parsing lays text out as outlines, too slow for a frame: in the
 //! page fonts, characters they lack such as Chinese in the faces the text
 //! stack falls back to). The element's painter draws that geometry over its
-//! content box while streaming and samples a cached raster once the finished
-//! figure is fully revealed.
+//! content box while the surrounding markdown streams. Once the view settles,
+//! the drawing stays visible until its cached raster is ready.
 //!
 //! - Colors: the figure's `var(--token)` and `currentColor` take the theme
 //!   palette the element's style holds in `--fig-<token>` ([`TOKENS`]); the
@@ -154,37 +154,48 @@ impl PaletteVars {
 	}
 }
 
+/// A closed SVG can still be remounted on every append to its enclosing
+/// markdown block.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+	/// The fence is still arriving. Repair and reveal the partial source.
+	Open,
+	/// The source is complete, but the surrounding block is streaming.
+	Closed,
+	/// The block is stable enough to cache the drawing on its DOM node.
+	Settled,
+}
+
 /// One figure's state, shared by its painter and kept across rebuilds.
 pub struct State {
 	/// The fence text it was last built from.
-	text:    String,
+	text:   String,
 	/// What to draw (the repaired partial or the whole source) and its
 	/// hash; `None` until the root tag is complete.
-	source:  Option<(u64, Arc<str>)>,
-	/// The fence is still being written.
-	partial: bool,
+	source: Option<(u64, Arc<str>)>,
+	phase:  Phase,
 	/// The `figure` element drawing it.
-	fig:     Option<NodeId>,
+	fig:    Option<NodeId>,
 	/// The palette its element holds.
-	vars:    PaletteVars,
+	vars:   PaletteVars,
 	/// The drawing shown and its key.
-	shown:   Option<(u64, Arc<Drawing>)>,
+	shown:  Option<(u64, Arc<Drawing>)>,
 	/// How far the shown drawing is drawn on, once a build was partial;
 	/// `None` draws it whole.
-	pen:     Option<Pen>,
+	pen:    Option<Pen>,
 	/// When its fence text last changed (document ms).
-	built:   f64,
+	built:  f64,
 	/// When it last painted, and the latest paint before that time (a
 	/// capture paints twice at one time, around waiting for drawings).
-	paints:  [f64; 2],
+	paints: [f64; 2],
 	/// The drawing in preparation: its key, and whether it is a partial's
 	/// (not kept once shown).
-	flying:  Option<(u64, bool)>,
+	flying: Option<(u64, bool)>,
 	/// When the last drawing was requested (document ms).
-	sent:    f64,
+	sent:   f64,
 	/// The key this figure last asked for since its last build: a failure
 	/// cached for it is final only then.
-	tried:   Option<u64>,
+	tried:  Option<u64>,
 }
 
 impl State {
@@ -443,15 +454,15 @@ fn finished(text: &str) -> Option<(Arc<str>, Size)> {
 	Some((Arc::from(repaired), size))
 }
 
-/// The state of the figure fence `text` at position `at` of the markdown
-/// view rooted at `root` draws, `partial` while the fence is still being
-/// written.
+/// The drawing for fence `text` at position `at` of the markdown view rooted at
+/// `root`.
 ///
 /// A finished source is checked (parsed) here, once per source: its own
 /// text when it parses, else its [`repair`]ed form when that parses
 /// ([`finished`]), and its code when neither does.
-pub fn fence(doc: &Document, root: NodeId, at: usize, text: &str, partial: bool) -> Fence {
+pub fn fence(doc: &Document, root: NodeId, at: usize, text: &str, phase: Phase) -> Fence {
 	crate::adopt_fonts(&doc.fonts);
+	let partial = phase == Phase::Open;
 	let (source, size) = if partial {
 		let repaired = repair(text);
 		let size = repaired.as_deref().and_then(root_size);
@@ -490,7 +501,7 @@ pub fn fence(doc: &Document, root: NodeId, at: usize, text: &str, partial: bool)
 		}
 		text.clone_into(&mut st.text);
 		st.source = source;
-		st.partial = partial;
+		st.phase = phase;
 		if partial && st.pen.is_none() {
 			st.pen = Some(Pen::new());
 		}
@@ -508,18 +519,18 @@ pub fn bind(state: &RefCell<State>, fig: NodeId) {
 /// A state with nothing drawn.
 fn fresh() -> State {
 	State {
-		text:    String::new(),
-		source:  None,
-		partial: false,
-		fig:     None,
-		vars:    PaletteVars::default(),
-		shown:   None,
-		pen:     None,
-		built:   f64::NEG_INFINITY,
-		paints:  [f64::NEG_INFINITY; 2],
-		flying:  None,
-		sent:    f64::NEG_INFINITY,
-		tried:   None,
+		text:   String::new(),
+		source: None,
+		phase:  Phase::Settled,
+		fig:    None,
+		vars:   PaletteVars::default(),
+		shown:  None,
+		pen:    None,
+		built:  f64::NEG_INFINITY,
+		paints: [f64::NEG_INFINITY; 2],
+		flying: None,
+		sent:   f64::NEG_INFINITY,
+		tried:  None,
 	}
 }
 
@@ -567,7 +578,7 @@ impl Painted for FigurePaint {
 		if let Some(due) = due {
 			cx.request_frame_at(due);
 		}
-		let State { shown, pen, flying, partial, .. } = &mut *st;
+		let State { shown, pen, flying, phase, .. } = &mut *st;
 		let reveal = pen.as_mut().and_then(|pen| pen.at(cx.now));
 		if flying.is_some() || reveal.is_some() {
 			cx.request_frame();
@@ -575,10 +586,15 @@ impl Painted for FigurePaint {
 		if let Some((_, drawing)) = shown {
 			let look = Look { current: palette.fg().into(), ..Look::default() };
 			let rect = cx.content.raw();
-			match reveal {
-				Some(reveal) => drawing.draw_revealed(cx.scene, rect, &look, reveal),
-				None if *partial || flying.is_some() => drawing.draw(cx.scene, rect, &look),
-				None => cx.zoom_svg(drawing, look.current, rect, rect),
+			if let Some(reveal) = reveal {
+				drawing.draw_revealed(cx.scene, rect, &look, reveal);
+			} else if *phase != Phase::Settled
+				|| flying.is_some()
+				|| !cx.zoom_svg(drawing, look.current, rect, rect)
+			{
+				// A raster belongs to one node. Keep the vectors through remounts
+				// and the first paint of the final node, before its overview lands.
+				drawing.draw(cx.scene, rect, &look);
 			}
 		}
 	}
@@ -626,7 +642,8 @@ fn request(st: &mut State, f: &mut Figures, palette: Palette, now: f64) -> Optio
 		Some(None) => f.forget(key),
 		None => {},
 	}
-	let due = if st.partial && st.shown.is_some() {
+	let partial = st.phase == Phase::Open;
+	let due = if partial && st.shown.is_some() {
 		st.sent + STREAM_MS
 	} else {
 		now
@@ -635,7 +652,7 @@ fn request(st: &mut State, f: &mut Figures, palette: Palette, now: f64) -> Optio
 		return Some(due);
 	}
 	if f.send(key, source, palette) {
-		st.flying = Some((key, st.partial));
+		st.flying = Some((key, partial));
 		st.sent = now;
 		st.tried = Some(key);
 	}
@@ -1002,7 +1019,7 @@ mod tests {
 		let mut f = Figures::new();
 		let (mut st, key) = finished(BARS);
 		let palette = Palette::default();
-		st.partial = true;
+		st.phase = Phase::Open;
 		st.pen = Some(Pen::new());
 		st.built = 0.0;
 		st.paints = [100.0, 90.0];

@@ -216,7 +216,14 @@ fn load(url: &str, limits: ImageLimits, fonts: &SvgFonts) -> UrlResource {
 	decode(&bytes, limits, fonts)
 }
 
-/// The bytes `url` names; `None` (logged) when it cannot be read.
+/// The most bytes [`read`] takes from a file. An uncompressed file is larger
+/// than its pixels: the largest raster a document decodes ([`ImageLimits`],
+/// 4096² pixels) is 64 MiB and a header as a 32-bit BMP, and more with wider
+/// samples. Four times that leaves room for those.
+const MAX_FILE_BYTES: u64 = 256 << 20;
+
+/// The bytes `url` names; `None` (logged) when it cannot be read. A path
+/// is read with [`read_file`], up to [`MAX_FILE_BYTES`].
 fn read(url: &str) -> Option<Vec<u8>> {
 	if data_url::strip_scheme(url).is_some() {
 		let bytes = decode_image_url(url);
@@ -227,9 +234,57 @@ fn read(url: &str) -> Option<Vec<u8>> {
 	}
 	let path = url.strip_prefix("file://").unwrap_or(url);
 	let _span = tracing::debug_span!("css_image_read", path).entered();
-	std::fs::read(path)
+	read_file(path, MAX_FILE_BYTES)
 		.map_err(|error| tracing::debug!(path, %error, "cannot read CSS image"))
 		.ok()
+}
+
+/// The bytes of the regular file at `path`, which holds at most `limit`.
+///
+/// A device or pipe may never end (`/dev/zero`) or never answer, and the
+/// whole file is held in memory before [`ImageLimits`] bound what it decodes
+/// to.
+fn read_file(path: &str, limit: u64) -> std::io::Result<Vec<u8>> {
+	// Asked of the path first, so that what is not a regular file is not
+	// opened at all.
+	regular_within(&std::fs::metadata(path)?, limit)?;
+	read_opened(open(path)?, limit)
+}
+
+/// Opens `path` for reading without waiting: opening a pipe otherwise waits
+/// for a writer. On Unix the file is opened with `O_NONBLOCK`, which changes
+/// nothing for a regular file.
+fn open(path: &str) -> std::io::Result<std::fs::File> {
+	let mut options = std::fs::OpenOptions::new();
+	options.read(true);
+	#[cfg(unix)]
+	std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK);
+	options.open(path)
+}
+
+/// The bytes of the opened `file`, if it is a regular file of at most `limit`
+/// bytes.
+///
+/// The path may name another file by now than when [`read_file`] asked, so
+/// the handle is asked again: what it says is about the file that is read.
+fn read_opened(file: std::fs::File, limit: u64) -> std::io::Result<Vec<u8>> {
+	use std::io::Read;
+
+	let meta = file.metadata()?;
+	regular_within(&meta, limit)?;
+	let mut bytes = Vec::with_capacity(usize::try_from(meta.len()).unwrap_or_default());
+	// The file may still grow: the limit holds either way.
+	file.take(limit).read_to_end(&mut bytes)?;
+	Ok(bytes)
+}
+
+/// Fails unless `meta` is of a regular file of at most `limit` bytes.
+fn regular_within(meta: &std::fs::Metadata, limit: u64) -> std::io::Result<()> {
+	if meta.is_file() && meta.len() <= limit {
+		Ok(())
+	} else {
+		Err(std::io::Error::other("not a regular file within the size limit"))
+	}
 }
 
 /// `bytes` as a raster when `stencil-image` knows the format, else as SVG,
@@ -371,6 +426,70 @@ mod tests {
 		assert_eq!(reported, std::slice::from_ref(&url));
 		assert!(matches!(loader.load(&url, LIMITS, &fonts), UrlResource::Bitmap(_)));
 		assert!(!settle_files(), "nothing left to wait for");
+		std::fs::remove_dir_all(dir).unwrap();
+	}
+
+	/// Writes an uncompressed 32-bit BMP of `side`² zero pixels to `file`:
+	/// its header, then the pixels as a sparse run.
+	fn bmp(file: &Path, side: u32) {
+		use std::io::Write;
+
+		let pixels = side * side * 4;
+		let mut header = b"BM".to_vec();
+		// File size, reserved, pixel offset; then the 40-byte info header:
+		// its size, width, height, 1 plane of 32 bits, no compression, pixel
+		// bytes, 72 dpi both ways, no palette.
+		for field in [pixels + 54, 0, 54, 40, side, side, 1 | (32 << 16), 0, pixels, 2835, 2835, 0, 0]
+		{
+			header.extend_from_slice(&field.to_le_bytes());
+		}
+		let mut out = std::fs::File::create(file).unwrap();
+		out.write_all(&header).unwrap();
+		out.set_len(u64::from(pixels) + 54).unwrap();
+	}
+
+	#[test]
+	fn reads_only_regular_files_within_the_size_limit() {
+		let dir = files("limit");
+		let fonts = SvgFonts::of(&mut stencil_ui::text::FontSystem::new());
+		// The largest raster `LIMITS` allow, uncompressed: over 64 MiB.
+		bmp(&dir.join("max.bmp"), LIMITS.side);
+		assert!(
+			matches!(
+				load(&path(&dir, "max.bmp"), LIMITS, &fonts),
+				UrlResource::Bitmap(image) if image.width == LIMITS.side
+			),
+			"the largest image a document decodes is within the limit"
+		);
+		// Sparse: the size is all that is written.
+		let big = std::fs::File::create(dir.join("big.bin")).unwrap();
+		big.set_len(MAX_FILE_BYTES + 1).unwrap();
+		assert!(read(&path(&dir, "big.bin")).is_none(), "one byte over the limit");
+		// The limit counts the file's last byte in.
+		let svg = path(&dir, "a.svg");
+		let len = std::fs::metadata(&svg).unwrap().len();
+		assert_eq!(read_file(&svg, len).unwrap().len() as u64, len);
+		assert!(read_file(&svg, len - 1).is_err(), "one byte under the file's size");
+		// A device that ends at once, where `/dev/zero` never would; a link is
+		// followed to what it names.
+		#[cfg(unix)]
+		{
+			assert!(read("/dev/null").is_none(), "a device is not a regular file");
+			// The opened file is asked again, for a path that came to name
+			// something else after it was asked.
+			let device = std::fs::File::open("/dev/null").unwrap();
+			assert!(read_opened(device, MAX_FILE_BYTES).is_err(), "an opened device");
+			// A pipe with no writer: an open that waits would never return.
+			let pipe = path(&dir, "pipe");
+			let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+			assert!(made.is_ok_and(|status| status.success()), "mkfifo");
+			assert!(read(&pipe).is_none(), "a pipe is not a regular file");
+			assert!(read_opened(open(&pipe).unwrap(), MAX_FILE_BYTES).is_err(), "an opened pipe");
+			std::os::unix::fs::symlink("/dev/null", dir.join("to-device")).unwrap();
+			assert!(read(&path(&dir, "to-device")).is_none(), "a link to a device");
+			std::os::unix::fs::symlink(dir.join("a.svg"), dir.join("to-file")).unwrap();
+			assert_eq!(read(&path(&dir, "to-file")).map(|bytes| bytes.len() as u64), Some(len));
+		}
 		std::fs::remove_dir_all(dir).unwrap();
 	}
 }

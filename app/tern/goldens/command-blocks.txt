@@ -1,0 +1,28 @@
+# Settings › Terminal › Command blocks: a hairline divides each shell command and its output from
+# the next, pipelines and `&&` lists included. Under the pointer a block shows its toolbar at the
+# right end of its prompt's row: exit status and duration, Copy command, Copy output and, for output
+# longer than the screen, Fold (command-blocks-folded: its middle behind a marker, the button now
+# Unfold). With the prompt above the view the toolbar stays at the view's top
+# (command-blocks-pinned).
+ready
+carly tool lua {"code":"cx.settings:set_many({command_blocks = true}); return cx.settings:get('command_blocks')"}
+carly ok
+run "echo one && echo two | cat"
+run "sh -c 'echo broken >&2; exit 3'"
+run "true"
+wait 300
+shot command-blocks
+hover ".tv-cmd:not(.gone)"
+wait 300
+shot command-blocks-bar
+run "seq 1 120"
+wait 300
+hover ".tv-cmd:not(.gone):not(.bare)"
+wait 300
+shot command-blocks-pinned
+palette "Jump to previous prompt"
+key Enter
+wait 600
+click .tv-cmd-btn[title="Fold"]:not(.gone)
+wait 300
+shot command-blocks-folded

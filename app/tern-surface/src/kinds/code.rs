@@ -1582,8 +1582,10 @@ fn hook_more(cx: &mut Cx<'_>, id: &str, more: NodeId) {
 			return;
 		}
 		s.expanded = !s.expanded;
+		let open = s.expanded;
 		st.refit.push(key.clone());
 		st.dirty = true;
+		st.folded(ui, &key, open);
 	});
 }
 
@@ -1628,8 +1630,10 @@ fn toggle_at(st: &mut State, ui: &mut Document, key: &str, lines: NodeId, target
 		return false;
 	};
 	s.toggle(ui, &mut st.chrome.hover, f);
+	let open = s.folds[f].open;
 	st.refit.push(key.to_owned());
 	st.dirty = true;
+	st.folded(ui, key, open);
 	true
 }
 

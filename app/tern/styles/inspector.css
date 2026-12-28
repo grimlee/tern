@@ -1,0 +1,467 @@
+/* The stage owns the column's geometry. Inside, use the window's text zoom. */
+@scope (.ai) {
+	:scope {
+		zoom: var(--tn-zoom, 1);
+		container-type: inline-size;
+		container-name: agents;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		min-width: 0;
+		flex: 1;
+		color: var(--t2);
+		font: 12px/16px var(--sans);
+		font-variant-numeric: tabular-nums;
+	}
+	button {
+		min-width: 0;
+		color: inherit;
+	}
+	button:disabled {
+		opacity: 0.55;
+	}
+	button:focus-visible {
+		box-shadow: inset 0 0 0 1px var(--accent-ring);
+	}
+	.ai-head,
+	.ai-search,
+	.ai-filters,
+	.ai-filter,
+	.ai-line,
+	.ai-actions,
+	.ai-info,
+	.ai-context,
+	.ai-event,
+	.ai-foot {
+		display: flex;
+		align-items: center;
+		min-width: 0;
+	}
+	.ai-head,
+	.ai-filters,
+	.ai-foot {
+		flex: none;
+	}
+	.ai-head {
+		height: 37px;
+		padding: 0 9px 0 15px;
+		gap: 2px;
+		&:not(.searching) .ai-search,
+		&.searching .ai-title,
+		&.searching .ai-close {
+			display: none;
+		}
+		&.searching {
+			padding-left: 10px;
+		}
+	}
+	.ai-title {
+		flex: 1;
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--t1);
+	}
+	.ai-head .icon-btn {
+		width: 25px;
+		height: 25px;
+		flex: none;
+		border-radius: 6px;
+		color: var(--t3);
+	}
+	svg {
+		flex: none;
+		width: 14px;
+		height: 14px;
+	}
+	.ai-search {
+		height: 26px;
+		padding: 0 7px;
+		flex: 1;
+		gap: 5px;
+		border-radius: 7px;
+		background: var(--fill-2);
+		color: var(--t3);
+		&:focus-within {
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+		}
+		input {
+			all: unset;
+			min-width: 0;
+			flex: 1;
+			font-size: 12px;
+			color: var(--t1);
+			cursor: text;
+			&::placeholder {
+				color: var(--t3);
+			}
+		}
+		.ai-clear {
+			width: 20px;
+			height: 20px;
+		}
+	}
+	.ai-filters {
+		margin: 0 11px;
+		gap: 3px;
+		padding-bottom: 6px;
+		border-bottom: 1px solid var(--l1);
+	}
+	.ai-filter {
+		height: 23px;
+		flex: 1 1 auto;
+		justify-content: center;
+		gap: 4px;
+		padding: 0 4px;
+		font-weight: 500;
+		font-size: 11px;
+		color: var(--t3);
+		border-radius: 6px;
+		span {
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+		&:hover {
+			color: var(--t1);
+			background: var(--fill-1);
+		}
+		&.on {
+			color: var(--t1);
+			background: var(--fill-3);
+		}
+		.ai-n {
+			flex: none;
+			color: var(--t3);
+		}
+		&:nth-child(3) .ai-n {
+			color: var(--bad-ink);
+		}
+	}
+	.ai-list {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overflow-x: hidden;
+		padding: 6px 7px;
+		> * {
+			flex: none;
+		}
+	}
+	/* the house selection: a neutral plate, never accent (files.css), fainter once the keys are elsewhere */
+	.ai-entry {
+		border-radius: var(--row-r);
+		&:hover:not(.selected) {
+			background: var(--fill-2);
+		}
+		&.selected {
+			background: var(--fill-3);
+			.ai:focus-within & {
+				background: var(--row-cur);
+			}
+		}
+	}
+	/* the hit box reaches into the list's own inset, the chevron keeps its place */
+	.ai-row {
+		display: flex;
+		align-items: flex-start;
+		padding-left: calc(var(--depth) * 12px);
+	}
+	.ai-fold {
+		flex: none;
+		width: 20px;
+		height: 28px;
+		margin-left: -5px;
+		color: var(--t3);
+		border-radius: 5px;
+		svg {
+			width: 11px;
+			height: 11px;
+			transform: rotate(90deg);
+		}
+		&.folded svg {
+			transform: none;
+		}
+		&:hover {
+			color: var(--t1);
+		}
+	}
+	.ai-fold + .ai-item {
+		padding-left: 0;
+	}
+	.ai-item,
+	.ai-finished,
+	.ai-past {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		gap: 1px;
+		padding: 6px 9px;
+		width: 100%;
+		text-align: left;
+		border-radius: var(--row-r);
+		&:active:not(:disabled) {
+			background: var(--fill-2);
+		}
+		&:focus-visible {
+			box-shadow: var(--row-focus);
+		}
+	}
+	.ai-item {
+		flex: 1;
+		width: auto;
+	}
+	.ai-line {
+		gap: 8px;
+		height: 16px;
+	}
+	.ai-model {
+		flex: none;
+		max-width: 52%;
+		font-size: 11px;
+		color: var(--t3);
+	}
+	.ai-name,
+	.ai-model,
+	.ai-target,
+	.ai-sub,
+	.ai-title,
+	.ai-stats {
+		min-width: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.ai-name {
+		flex: 1;
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--t1);
+	}
+	.ai-time,
+	.ai-n,
+	.ai-stats,
+	.ai-context {
+		font-variant-numeric: tabular-nums;
+	}
+	.ai-time {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex: none;
+		font-size: 11px;
+		color: var(--t3);
+	}
+	.ai-sub {
+		display: block;
+		flex: 1;
+		color: var(--t3);
+	}
+	.selected .ai-sub {
+		color: var(--t2);
+	}
+	/* working: the accent (--live in the tray, omp-fleet.css); waiting on its own agents or jobs: the accent at rest;
+	   queued: an outline; failed: red; done: a grey tick */
+	.ai-mark {
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		&[data-state='working'] {
+			background: var(--accent);
+		}
+		&[data-state='waiting'] {
+			background: var(--accent-ring);
+		}
+		&[data-state='queued'] {
+			box-shadow: inset 0 0 0 1px var(--t3);
+		}
+		&[data-state='failed'] {
+			background: var(--bad);
+		}
+		&[data-state='done'] {
+			width: 10px;
+			height: 10px;
+			color: var(--t3);
+		}
+		&[data-state='done'] svg {
+			width: 10px;
+			height: 10px;
+		}
+	}
+	.ai-detail {
+		padding: 0 9px 6px;
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+	}
+	.ai-info,
+	.ai-stats,
+	.ai-event {
+		font-size: 11px;
+		line-height: 15px;
+		color: var(--t3);
+		gap: 5px;
+	}
+	.ai-info {
+		flex-wrap: wrap;
+	}
+	.ai-info:empty {
+		display: none;
+	}
+	.ai-task {
+		overflow-wrap: anywhere;
+		color: var(--t2);
+		max-height: 48px;
+		overflow-y: auto;
+	}
+	.ai-events {
+		padding: 3px 0;
+	}
+	.ai-event {
+		height: 17px;
+		color: var(--t2);
+		svg {
+			width: 11px;
+			height: 11px;
+			color: var(--t3);
+		}
+		&[data-state='err'] svg {
+			color: var(--bad-ink);
+		}
+	}
+	.ai-target {
+		color: var(--t3);
+	}
+	.ai-plus {
+		color: var(--ok-ink);
+	}
+	.ai-minus {
+		color: var(--bad-ink);
+	}
+	.ai-context {
+		margin-left: auto;
+		flex: none;
+		gap: 5px;
+	}
+	.ai-bar {
+		width: 36px;
+		height: 3px;
+		background: var(--fill-4);
+		border-radius: 2px;
+		i {
+			display: block;
+			height: 100%;
+			border-radius: 2px;
+			background: var(--t3);
+		}
+	}
+	.ai-actions,
+	.ai-foot {
+		gap: 2px;
+		button {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 4px;
+			min-width: 25px;
+			height: 24px;
+			padding: 0 6px;
+			font-size: 12px;
+			font-weight: 500;
+			border-radius: var(--ctl-r-sm);
+			color: var(--t2);
+			svg {
+				width: 13px;
+				height: 13px;
+			}
+			&:hover:not(:disabled) {
+				color: var(--t1);
+				background: var(--fill-3);
+			}
+			&:active:not(:disabled) {
+				background: var(--fill-4);
+			}
+		}
+	}
+	.ai-actions {
+		margin-left: -6px;
+		flex-wrap: wrap;
+		.ai-open,
+		.ai-peek[aria-expanded='true'] {
+			color: var(--accent-ink);
+		}
+		.ai-open svg {
+			width: 11px;
+			height: 11px;
+		}
+		.ai-stop {
+			margin-left: auto;
+			color: var(--bad-ink);
+		}
+		.ai-stop:hover:not(:disabled) {
+			color: var(--bad-ink);
+			background: var(--bad-tint);
+		}
+	}
+	.ai-foot {
+		margin: 0 10px;
+		border-top: 1px solid var(--l1);
+		padding: 5px 0;
+		justify-content: space-between;
+		button {
+			color: var(--t3);
+			gap: 6px;
+		}
+	}
+	.ai-finished {
+		color: var(--t3);
+		&[aria-expanded='true'] svg:last-child {
+			transform: rotate(180deg);
+		}
+	}
+	.ai-finished:hover,
+	.ai-past:hover:not(:disabled) {
+		background: var(--fill-1);
+	}
+	.ai-empty {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+		padding: 36px 8px;
+		color: var(--t3);
+	}
+	.ai-empty svg {
+		width: 20px;
+		height: 20px;
+	}
+	@container agents (width < 340px) {
+		.ai-bar {
+			display: none;
+		}
+	}
+	/* islands and tiles: the column lies on the window's glass like Files, so its rules give way to space */
+	.ai-filters,
+	.ai-foot {
+		html:is(.dense-islands, .lay-tiles) & {
+			border: 0;
+		}
+	}
+	@container agents (width < 264px) {
+		.ai-n {
+			display: none;
+		}
+		.ai-filter {
+			padding: 0 3px;
+		}
+		.ai-context-label {
+			display: none;
+		}
+	}
+}

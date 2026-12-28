@@ -42,7 +42,7 @@ use self::{
 	model::{Folds, Kind, ROW, Row, Rows, SegRef, step},
 	schema::SchemaState,
 };
-use super::{Net, Parsed, replace_children};
+use super::{KeyClaims, Net, Parsed, replace_children};
 use crate::host::{EditorPolicy, with_state};
 
 /// A structured string handed to the host's editor without a backing file.
@@ -255,70 +255,72 @@ impl OutlineHandle {
 
 /// A data file's outline (see the module docs).
 pub struct OutlineView {
-	root:      El,
-	find:      El,
-	find_in:   El,
-	find_n:    El,
-	find_x:    El,
-	ribbon:    El,
-	ribbon_t:  El,
-	ribbon_s:  El,
+	root:       El,
+	find:       El,
+	find_in:    El,
+	find_n:     El,
+	find_x:     El,
+	ribbon:     El,
+	ribbon_t:   El,
+	ribbon_s:   El,
 	/// The rows show what was read before the error (no version parsed).
-	partial:   bool,
-	ribbon_go: El,
-	card:      El,
-	card_t:    El,
-	card_msg:  El,
-	card_go:   El,
-	scroll:    El,
-	list:      El,
-	edit:      El,
-	edit_in:   El,
-	edit_hint: El,
-	edit_err:  El,
-	pop:       El,
-	pop_list:  El,
-	pop_desc:  El,
-	pop_link:  El,
-	drop:      El,
-	foot_t:    El,
-	foot_keys: El,
+	partial:    bool,
+	ribbon_go:  El,
+	card:       El,
+	card_t:     El,
+	card_msg:   El,
+	card_go:    El,
+	scroll:     El,
+	list:       El,
+	edit:       El,
+	edit_in:    El,
+	edit_hint:  El,
+	edit_err:   El,
+	pop:        El,
+	pop_list:   El,
+	pop_desc:   El,
+	pop_link:   El,
+	drop:       El,
+	foot_t:     El,
+	foot_keys:  El,
+	insert_tip: String,
+	fix_hint:   String,
 	/// Spare row elements.
-	pool:      Vec<El>,
+	pool:       Vec<El>,
 	/// Rows mounted now, with their elements.
-	mounted:   Vec<(usize, El)>,
-	state:     State,
+	mounted:    Vec<(usize, El)>,
+	state:      State,
 	/// The parse the rows come from.
-	shown:     Option<Parsed>,
+	shown:      Option<Parsed>,
 	/// The current text's first syntax error (byte offset, line, message)
 	/// while it does not parse.
-	error:     Option<(usize, usize, String)>,
-	format:    Option<Format>,
-	read_only: bool,
-	path:      String,
-	net:       Net,
-	rows:      Rows,
-	folds:     Folds,
+	error:      Option<(usize, usize, String)>,
+	format:     Option<Format>,
+	read_only:  bool,
+	path:       String,
+	net:        Net,
+	rows:       Rows,
+	folds:      Folds,
 	/// The filter, lower case.
-	query:     String,
-	sel:       Option<usize>,
+	query:      String,
+	sel:        Option<usize>,
 	/// The selected row's key: the selection follows it through edits.
-	sel_hash:  Option<u64>,
-	editing:   Option<Editing>,
+	sel_hash:   Option<u64>,
+	editing:    Option<Editing>,
 	/// An edit to start once the rows show the next version (⇥ after a
 	/// commit, a new record's first cell).
-	pending:   Option<Target>,
-	pop_items: Vec<PopItem>,
+	pending:    Option<Target>,
+	pop_items:  Vec<PopItem>,
 	/// The popover rows shown (indices into `pop_items`).
-	pop_shown: Vec<usize>,
-	pop_sel:   Option<usize>,
+	pop_shown:  Vec<usize>,
+	pop_sel:    Option<usize>,
 	/// An edit's error, shown in the foot until the selection moves.
-	status:    Option<String>,
-	schema:    SchemaState,
-	extends:   Extends,
-	drag:      Option<Drag>,
+	status:     Option<String>,
+	schema:     SchemaState,
+	extends:    Extends,
+	drag:       Option<Drag>,
 	/// Where the inline editor starts (CSS px from the scroller's left).
-	edit_x:    f32,
+	edit_x:     f32,
 }
 
 impl OutlineView {
@@ -423,8 +425,11 @@ impl OutlineView {
 			mount:   Box::new(move |doc, i| handlers::mount_row(doc, root, i)),
 			unmount: Box::new(move |doc, i, el| handlers::unmount_row(doc, root, i, el)),
 		});
+		let keys = KeyClaims::get(doc, root).outline;
 		let view = Self {
 			root,
+			insert_tip: insert_tip(keys),
+			fix_hint: fix_hint(keys),
 			find,
 			find_in,
 			find_n,
@@ -765,7 +770,10 @@ impl OutlineView {
 
 	/// A row element: a pooled one or a new one, filled with row `i`.
 	fn row_el(&mut self, doc: &mut Document, i: usize) -> El {
-		let el = self.pool.pop().unwrap_or_else(|| new_row(doc));
+		let el = self
+			.pool
+			.pop()
+			.unwrap_or_else(|| new_row(doc, &self.insert_tip));
 		self.mounted.push((i, el));
 		self.fill(doc, el, i);
 		el
@@ -1045,8 +1053,10 @@ impl OutlineView {
 			doc.set_text(code, &to);
 			let s = span(doc, chip, "");
 			doc.set_text(s, b);
-			let hint = span(doc, x, "fixk");
-			doc.set_text(hint, &tr!("data_outline.fixes"));
+			if !self.read_only && self.error.is_none() {
+				let hint = span(doc, x, "fixk");
+				doc.set_text(hint, &self.fix_hint);
+			}
 		} else if let Some(after) = &node.comments.after {
 			let c = span(doc, x, "ac");
 			doc.set_text(c, &format!("{} {}", self.marker(), after.text));
@@ -1139,6 +1149,28 @@ impl OutlineView {
 			doc.reveal_item(self.list, i, ScrollBlock::Nearest);
 		}
 		self.foot(doc);
+	}
+
+	/// The insert button survives recycling, unlike a row's fix hint.
+	pub(crate) fn refresh_keys(&mut self, doc: &mut Document) {
+		replace_children(doc, self.foot_keys, legend);
+		let keys = KeyClaims::get(doc, self.root).outline;
+		let tip = insert_tip(keys);
+		if self.insert_tip != tip {
+			self.insert_tip = tip;
+			for &row in self.mounted.iter().map(|(_, el)| el).chain(&self.pool) {
+				for button in doc.query_all_in(row, "[data-act=ins]").unwrap() {
+					doc.patch_attr(button, "title", self.insert_tip.as_str());
+				}
+			}
+		}
+		let hint = fix_hint(keys);
+		if self.fix_hint != hint {
+			self.fix_hint = hint;
+			for el in doc.query_all_in(self.list, ".fixk").unwrap() {
+				doc.set_text(el, &self.fix_hint);
+			}
+		}
 	}
 
 	/// The foot line: an edit's error, the selection's problem or schema
@@ -1812,9 +1844,24 @@ const ROW_STATES: [&str; 17] = [
 	"dt-record",
 ];
 
+fn insert_tip(keys: super::RowClaims) -> String {
+	crate::file::shortcut_title(
+		&tr!("data_outline.insert_tip"),
+		&stencil_kit::named_chord(keys.insert_keys()),
+	)
+}
+
+fn fix_hint(keys: super::RowClaims) -> String {
+	if keys.fix {
+		tr!("data_outline.menu_fix").into_owned()
+	} else {
+		tr!("data_outline.fixes", keys = stencil_kit::named_chord(keys.fix_keys()))
+	}
+}
+
 /// A new pooled row element: grip, chevron, key, value, note and the
 /// hover actions.
-fn new_row(doc: &mut Document) -> El {
+fn new_row(doc: &mut Document, insert_tip: &str) -> El {
 	let row = doc.create(Tag::Div);
 	let (mut grip, mut tw, mut ins, mut more) =
 		(El::default(), El::default(), El::default(), El::default());
@@ -1826,7 +1873,7 @@ fn new_row(doc: &mut Document) -> El {
 			<span class="ed-dt-v"/>
 			<span class="ed-dt-x"/>
 			<span class="ed-dt-acts">
-				<span ref={&mut ins} class="ed-dt-act" data-act="ins" role="button" title={tr!("data_outline.insert_tip")}/>
+				<span ref={&mut ins} class="ed-dt-act" data-act="ins" role="button" title={insert_tip}/>
 				<span ref={&mut more} class="ed-dt-act" data-act="more" role="button" title={tr!("data_outline.more")}/>
 			</span>
 		</div>
@@ -1977,7 +2024,51 @@ fn preview_line(value: &str, cols: usize) -> (&str, usize) {
 
 #[cfg(test)]
 mod tests {
-	use super::preview_line;
+	use super::*;
+
+	#[test]
+	fn insert_tooltip_tracks_host_claims_on_visible_and_recycled_rows() {
+		let mut doc = Document::new();
+		let parent = doc.body();
+		let outline = OutlineView::mount(&mut doc, parent, &Wake::Noop);
+		let parsed = Parsed::new(Format::Json, 1, r#"{"a":1,"b":2}"#.into());
+		let title = |doc: &Document, row| {
+			let insert = doc.query_all_in(row, "[data-act=ins]").unwrap()[0];
+			doc.attr(insert, "title")
+				.unwrap()
+				.text()
+				.unwrap()
+				.into_owned()
+		};
+		outline.with(&mut doc, |doc, view| {
+			view.show(doc, Some(&parsed), None, &Context {
+				path:      "data.json",
+				net:       &Net::default(),
+				format:    Some(Format::Json),
+				read_only: false,
+				pending:   false,
+			});
+			let first = view.row_el(doc, 0);
+			let second = view.row_el(doc, 1);
+			let bound = title(doc, first);
+			assert!(bound.ends_with(&stencil_kit::primary_chord("Enter")));
+			view.release(1, second);
+			doc.provide(parent, EditorPolicy {
+				data_keys: crate::data::KeyClaims::resolve(|_, press| {
+					press.key == stencil_ui::Key::Enter
+				}),
+				..EditorPolicy::default()
+			});
+			view.refresh_keys(doc);
+			let recycled = view.row_el(doc, 1);
+			for row in [first, recycled] {
+				assert_eq!(title(doc, row), tr!("data_outline.insert_tip"));
+			}
+			doc.provide(parent, EditorPolicy::default());
+			view.refresh_keys(doc);
+			assert_eq!(title(doc, first), bound);
+		});
+	}
 
 	#[test]
 	fn preview_reserves_room_for_spaced_breaks_and_counts_hidden_utf8_bytes() {
@@ -2034,14 +2125,20 @@ fn hint_label(hint: &str) -> std::borrow::Cow<'static, str> {
 /// The foot's key legend: the keys nobody guesses.
 fn legend(doc: &mut Document, foot: El) {
 	for (keys, label) in [
-		("⏎", tr!("data_outline.legend_edit")),
-		("⇥", tr!("data_outline.legend_next")),
-		("⌘↑↓", tr!("data_outline.legend_reorder")),
-		("⌘D", tr!("data_outline.legend_duplicate")),
-		("⌥⏎", tr!("data_outline.legend_comment")),
-		("⇧⌘C", tr!("data_outline.legend_copy_path")),
-		("⌘E", tr!("data_outline.legend_source")),
+		(stencil_kit::keycap("enter"), tr!("data_outline.legend_edit")),
+		(stencil_kit::keycap("tab"), tr!("data_outline.legend_next")),
+		(stencil_kit::primary_chord("↑↓"), tr!("data_outline.legend_reorder")),
+		(stencil_kit::primary_chord("D"), tr!("data_outline.legend_duplicate")),
+		(stencil_kit::named_chord(&["alt", "enter"]), tr!("data_outline.legend_comment")),
+		(
+			stencil_kit::named_chord(handlers::copy_path_keys(doc, foot)),
+			tr!("data_outline.legend_copy_path"),
+		),
+		(crate::host::policy_mode_keys(doc, foot).to_owned(), tr!("data_outline.legend_source")),
 	] {
+		if keys.is_empty() {
+			continue;
+		}
 		let k = doc.create(Tag::Span);
 		doc.append(foot, k);
 		ui!(patch doc, k => <span class="ed-dt-key"><span class="kc">{keys}</span><span>{label}</span></span>);

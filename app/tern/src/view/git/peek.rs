@@ -12,7 +12,7 @@ use stencil_i18n::tr;
 use stencil_ui::{Document, EventKind, NodeId, Tag, css::Property as P, top_layer::LayerTier, ui};
 use tern_icons::Icon;
 
-use super::{avatar::AuthorAvatar, fmt, ref_label};
+use super::{avatar::AuthorAvatar, code, fmt, ref_label};
 use crate::view::Tern;
 
 /// Gap between the card and the viewport edge (px).
@@ -46,6 +46,8 @@ pub fn open(app: &mut Tern, id: u64, commit: &str, row: NodeId, x: f32) -> bool 
 	let body = app.ui.body();
 	let pop = app.ui.create(Tag::Div);
 	app.ui.append(body, pop);
+	let mut subject = NodeId::default();
+	let mut summary = NodeId::default();
 	ui!(patch &mut app.ui, pop =>
 		<layer class="pop gb-peek" role="dialog" tier={LayerTier::Popover} dismiss={None}
 			aria-label={tr!("git.peek.commit_value", value = c.short())}>
@@ -59,9 +61,9 @@ pub fn open(app: &mut Tern, id: u64, commit: &str, row: NodeId, x: f32) -> bool 
 				</div>
 				<span class="kpk-date">{fmt::date(c.time)}</span>
 			</div>
-			<div class="kpk-subj">{c.subject.clone()}</div>
+			<div ref={&mut subject} class="kpk-subj"/>
 			if !c.summary.is_empty() {
-				<div class="kpk-sum">{c.summary.clone()}</div>
+				<div ref={&mut summary} class="kpk-sum"/>
 			}
 			if !c.refs.is_empty() {
 				<div class="kpk-refs">
@@ -79,8 +81,12 @@ pub fn open(app: &mut Tern, id: u64, commit: &str, row: NodeId, x: f32) -> bool 
 			</div>
 		</layer>
 	);
+	code::set_text(&mut app.ui, subject, &c.subject);
+	if !c.summary.is_empty() {
+		code::set_text(&mut app.ui, summary, &c.summary);
+	}
 	app.ui
-		.attach_component_sheets(pop, "tn-git-peek", &[super::GRAPH]);
+		.attach_component_sheets(pop, "tn-git-peek", &[super::GRAPH, super::CODE]);
 	app.git.peek.pop = Some(pop);
 	app.ui.on_layer_dismiss(pop, |doc| {
 		crate::view::defer(doc, |app| {
@@ -115,6 +121,7 @@ pub fn open_phone(app: &mut Tern, id: u64, commit: &str, row: NodeId) {
 		let card_node = app.ui.create(Tag::Div);
 		app.ui.append(stack, card_node);
 		let mut copy_btn = None;
+		let mut subject = NodeId::default();
 		ui!(patch &mut app.ui, card_node =>
 			<div class="gp-peek tp-press" role="button" tabindex="0"
 				aria-label={tr!("git.peek.open_commit_value", value = c.short())}>
@@ -128,7 +135,7 @@ pub fn open_phone(app: &mut Tern, id: u64, commit: &str, row: NodeId) {
 					</div>
 					<span class="kpk-date">{fmt::short_date(c.time, fmt::now())}</span>
 				</div>
-				<div class="kpk-subj">{c.subject.clone()}</div>
+				<div ref={&mut subject} class="kpk-subj"/>
 				if !c.refs.is_empty() || c.local {
 					<div class="kpk-refs">
 						for (i, (base, kind, text, icon)) in c.refs.iter()
@@ -146,6 +153,7 @@ pub fn open_phone(app: &mut Tern, id: u64, commit: &str, row: NodeId) {
 				</div>
 			</div>
 		);
+		code::set_text(&mut app.ui, subject, &c.subject);
 		let sha = c.id.clone();
 		if let Some(copy) = copy_btn {
 			app.ui.on(copy, EventKind::Click, move |doc, ev| {

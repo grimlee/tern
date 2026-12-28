@@ -26,6 +26,16 @@ Lenses](../guides/lenses.md)).
 
 In the same section:
 
+- **Command blocks** (off by default): a line divides each command and its
+  output from the next, whatever ran, pipelines and `&&` lists included.
+  Point at one for how it ended, how long it took, **Copy command**, **Copy
+  output** and, for output longer than the screen, **Fold**. With its
+  prompt scrolled away, they stay at the top of the view. The command
+  palette's **Copy command**, **Copy output** and **Fold or unfold long
+  output** take the last command in view, or the one at the top while
+  scrolled back. The status, duration and Copy command need Native prompt
+  on, and Copy command a command run since Command blocks was turned on.
+  Lens blocks keep their own toolbar.
 - **Fold output longer than**: a command's long output folds to its first
   and last lines once it finishes. **Fold or unfold long output** toggles
   it.
@@ -58,6 +68,11 @@ only: Settings › General › Links › Open links with. ⌘-click always opens
 one. **Open web links in** picks Tern (a browser block) or your default
 browser; ⌥ (Alt) with the click opens the other. File links always open in
 Tern.
+
+A file path needs a folder (`src/main.rs`, `./notes.txt`), a line
+(`main.rs:12`) or quotes to open with a click alone; ⌘-click also opens a
+bare name. In the command you are typing, a click moves the cursor instead,
+and a double-click always selects the path.
 
 Programs can also print links whose text hides the address (OSC 8):
 Settings › Terminal › Security › Program links sets whether they open, ask

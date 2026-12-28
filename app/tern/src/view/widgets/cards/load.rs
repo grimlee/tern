@@ -323,7 +323,7 @@ impl Card for LoadCard {
 							if let Some(n) = tasks.running {
 								<div class="wgc-row" title={tr!("widgets.cards_load.threads_on_a_core_or_ready_for_one_this_instant")}>
 									<span class="wgc-k">{tr!("widgets.cards_load.running_or_ready")}</span>
-									<span class="wgc-v">{format!("{} of {}", grouped(n), r.cores)}</span>
+									<span class="wgc-v">{tr!("widgets.cards_load.running_count", running = grouped(n), total = r.cores)}</span>
 								</div>
 							}
 						}
@@ -340,14 +340,14 @@ impl Card for LoadCard {
 									}
 								});
 							}}>
-							<i:activity/>"Show processes"
+							<i:activity/>{tr!("widgets.cards_load.show_processes")}
 						</button>
 					</div>
 				} else {
 					<div class="wgc-empty">{if matches!(model, Model::Waiting) {
 						tr!("widgets.cards_load.taking_the_first_sample")
 					} else {
-						"This system keeps no load average. The CPU widget shows how busy the processor is.".into()
+						tr!("widgets.cards_load.load_unavailable")
 					}}</div>
 				}
 			</div>

@@ -370,6 +370,10 @@ pub(crate) struct Inputs {
 	/// or clipped, whatever the style draws now.
 	#[serde(default)]
 	pub columns: Option<u16>,
+	/// The command line run at the prompt, once it started (`OSC 133;C`) and
+	/// if the shell said it: nothing the bar shows.
+	#[serde(default)]
+	pub command: Option<Box<str>>,
 }
 
 /// [`Inputs::shell`] from the payload snapshots store.
@@ -407,6 +411,9 @@ struct InputsRef<'a> {
 	/// [`Inputs::columns`].
 	#[serde(skip_serializing_if = "Option::is_none")]
 	columns: Option<u16>,
+	/// [`Inputs::command`].
+	#[serde(skip_serializing_if = "Option::is_none")]
+	command: Option<&'a str>,
 }
 
 /// A bar as a row carries it ([`crate::Screen::prompt_bar`]).
@@ -917,6 +924,7 @@ impl PromptBar {
 			term:    inputs.term,
 			shell:   inputs.shell.as_deref().map(Self::json),
 			columns: inputs.columns,
+			command: inputs.command.as_deref(),
 		};
 		bar.json = serde_json::json!({ "v": 1, "tern": stored })
 			.to_string()
@@ -962,6 +970,12 @@ impl PromptBar {
 		self.inputs.as_ref().map(|inputs| &inputs.state)
 	}
 
+	/// The command line run at the prompt, for a bar Tern drew whose shell
+	/// reported it.
+	pub(crate) fn command(&self) -> Option<&str> {
+		self.inputs.as_ref()?.command.as_deref()
+	}
+
 	/// The JSON the bar was parsed from (or, for a bar Tern drew, its inputs),
 	/// which snapshots store.
 	pub fn json(&self) -> &str {
@@ -1000,6 +1014,7 @@ impl PromptConfig {
 			term,
 			shell: None,
 			columns: None,
+			command: None,
 		}))
 	}
 }

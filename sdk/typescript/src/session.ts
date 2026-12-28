@@ -91,10 +91,12 @@ export interface Capabilities {
    readonly hour12: boolean;
 }
 
-/** One thing read from the session: a key, or an event no handler took. */
+/** One thing read from the session: a key, an event no handler took, or an OSC 5522 clipboard packet. */
 export type SessionInput =
    | { readonly type: 'key'; readonly key: Key }
-   | { readonly type: 'event'; readonly event: TspEvent };
+   | { readonly type: 'event'; readonly event: TspEvent }
+   /** An OSC 5522 clipboard packet: the bytes after `5522;` and before the terminator. */
+   | { readonly type: 'clipboard'; readonly bytes: Uint8Array };
 
 const encoder = new TextEncoder();
 const DA1_QUERY = '\x1b[c';
@@ -104,6 +106,8 @@ const KITTY_PUSH = '\x1b[>1u';
 const KITTY_POP = '\x1b[<u';
 /** Input idle this long releases undecided prefixes. */
 const FLUSH_MS = 30;
+/** An unterminated clipboard packet is dropped after this long without input. */
+const PACKET_MS = 2000;
 /** Input read and dropped after close, so late replies never reach the shell. */
 const DRAIN_MS = 50;
 /** How long a `tmux` command may run before it counts as failed. */
@@ -319,7 +323,7 @@ export class Session implements AsyncIterable<SessionInput>, AsyncDisposable {
       return promise;
    }
 
-   /** The next key or unhandled event; `null` once the session is closed. */
+   /** The next key, unhandled event or clipboard packet; `null` once the session is closed. */
    next(): Promise<SessionInput | null> {
       const input = this.#queue.shift();
       if (input) return Promise.resolve(input);
@@ -334,7 +338,7 @@ export class Session implements AsyncIterable<SessionInput>, AsyncDisposable {
       return promise;
    }
 
-   /** Keys and unhandled events until the session closes. */
+   /** Keys, unhandled events and clipboard packets until the session closes. */
    async *[Symbol.asyncIterator](): AsyncGenerator<SessionInput, void, undefined> {
       for (;;) {
          const input = await this.next();
@@ -524,11 +528,28 @@ export class Session implements AsyncIterable<SessionInput>, AsyncDisposable {
    #flush(): void {
       if (this.#draining) return;
       this.#items(this.#parser.flush());
+      this.#releaseKeys();
+      if (this.#attached && this.#parser.pending) {
+         this.#flushTimer = setTimeout(() => this.#abandon(), PACKET_MS - FLUSH_MS);
+      }
+   }
+
+   /** Drops an unterminated clipboard packet after a long pause. */
+   #abandon(): void {
+      if (this.#draining) return;
+      this.#items(this.#parser.abandon());
+      this.#releaseKeys();
+   }
+
+   /** Delivers the keys the decoder holds undecided. */
+   #releaseKeys(): void {
       for (const key of this.#keys.flush()) this.#deliver({ type: 'key', key });
    }
 
    #items(items: readonly InputItem[]): void {
       for (const item of items) {
+         // A message after a held ESC proves the ESC starts no sequence.
+         if (item.type !== 'keys') this.#releaseKeys();
          switch (item.type) {
             case 'keys':
                for (const key of this.#keys.feed(item.bytes)) this.#deliver({ type: 'key', key });
@@ -547,6 +568,9 @@ export class Session implements AsyncIterable<SessionInput>, AsyncDisposable {
             case 'event':
                this.#recordLine('in', 'e', {}, item.event.raw);
                this.#event(item.event);
+               break;
+            case 'clipboard':
+               this.#deliver({ type: 'clipboard', bytes: item.bytes });
                break;
          }
       }

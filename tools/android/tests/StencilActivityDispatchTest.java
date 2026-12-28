@@ -13,24 +13,26 @@ public final class StencilActivityDispatchTest {
     private StencilActivityDispatchTest() {}
 
     /**
-     * A terminal whose input takes no input method asks for raw keys (a visible
-     * password: keyboards commit each key, suggest nothing); otherwise it keeps
-     * plain text, still without suggestions.
+     * A terminal whose input takes no input method asks for raw keys: a visible
+     * password (keyboards commit each key, suggest nothing), or key events alone where
+     * a password opens Xiaomi's Secure Keyboard. Otherwise it keeps plain text, still
+     * without suggestions, on every system.
      */
     private static void checkInputTypes() {
-        int raw = StencilActivity.editorInputType(true);
-        int composing = StencilActivity.editorInputType(false);
-        int variation = InputType.TYPE_MASK_VARIATION;
-        int suggestions = InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
-        if ((raw & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT
-                || (raw & variation) != InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                || (raw & suggestions) == 0) {
-            throw new AssertionError("Raw keys are not a visible password: " + raw);
-        }
-        if ((composing & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT
-                || (composing & variation) != InputType.TYPE_TEXT_VARIATION_NORMAL
-                || (composing & suggestions) == 0) {
-            throw new AssertionError("Composing input is not plain text: " + composing);
+        int plain = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        checkInputType("raw keys", true, false,
+                plain | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+        checkInputType("raw keys beside the secure keyboard", true, true, InputType.TYPE_NULL);
+        checkInputType("composing", false, false, plain);
+        checkInputType("composing beside the secure keyboard", false, true, plain);
+    }
+
+    private static void checkInputType(String name, boolean raw, boolean secureKeyboard,
+            int expected) {
+        int type = StencilActivity.editorInputType(raw, secureKeyboard);
+        if (type != expected) {
+            throw new AssertionError(name + ": input type " + type + ", expected " + expected);
         }
     }
 

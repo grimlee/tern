@@ -68,11 +68,13 @@ mod ime;
 mod input;
 #[cfg(feature = "notifications")]
 mod live;
+mod moves;
 #[cfg(feature = "notifications")]
 mod notify;
 mod picker;
 #[cfg(feature = "notifications")]
 mod push;
+mod refresh;
 #[cfg(feature = "secrets")]
 pub mod secrets;
 #[cfg(feature = "share")]
@@ -100,6 +102,7 @@ use android_activity::{
 	ndk::native_window::NativeWindow,
 };
 pub use host::{Host, Proxy};
+pub(crate) use input::MULTI_CLICK;
 use jni::{JavaVM, jni_sig, jni_str, objects::JObject};
 use parking_lot::Mutex;
 
@@ -309,6 +312,8 @@ pub(crate) struct State {
 	starting:      Cell<bool>,
 	/// When a timed frame is due ([`now`]'s clock).
 	due:           Cell<Option<f64>>,
+	/// The activity is started: visible, whether or not it is resumed.
+	visible:       Cell<bool>,
 	/// The activity's window has input focus.
 	focused:       Cell<bool>,
 	/// The app owns this Back press; repeats and its release stay consumed.
@@ -345,6 +350,8 @@ pub(crate) struct State {
 	event_time:    Cell<Option<f64>>,
 	/// Touch contacts and their gestures.
 	fingers:       RefCell<gesture::Fingers>,
+	/// What a frame waits for while a finger moves.
+	moves:         moves::Moves,
 	/// The last mouse, touch or pen press (multi-click counting).
 	last_press:    Cell<Option<Press>>,
 	/// Where the mouse is, while over the view.
@@ -381,6 +388,7 @@ impl State {
 			frame_gate: crate::FrameGate::default(),
 			starting: Cell::new(true),
 			due: Cell::new(None),
+			visible: Cell::new(false),
 			focused: Cell::new(false),
 			back_taken: Cell::new(false),
 			edge_touch: RefCell::new(None),
@@ -392,6 +400,7 @@ impl State {
 			posted: RefCell::new(Vec::new()),
 			event_time: Cell::new(None),
 			fingers: RefCell::new(gesture::Fingers::default()),
+			moves: moves::Moves::default(),
 			last_press: Cell::new(None),
 			mouse: Cell::new(None),
 			buttons: Cell::new(0),
@@ -459,6 +468,11 @@ impl State {
 		}
 	}
 
+	/// Only a visible activity with visible content runs animation frames.
+	fn drawable(&self) -> bool {
+		self.visible.get() && self.window.borrow().is_some() && !self.content.get()[2..].contains(&0)
+	}
+
 	/// Publishes content and surface geometry before app callbacks. A raw
 	/// resize can arrive before the matching content rectangle: wait for
 	/// that callback rather than showing the old viewport at the new size.
@@ -522,8 +536,6 @@ struct Looper {
 	/// The main thread's performance hint session, where the system has
 	/// hints.
 	hints:    Option<hint::Hints>,
-	/// The activity is started: visible, whether or not it is resumed.
-	visible:  bool,
 	/// The app's handle.
 	host:     Host,
 	/// [`App::attached`] ran.
@@ -533,6 +545,8 @@ struct Looper {
 	phase:    Option<AppPhase>,
 	/// The surface, content rectangle and scale last reported.
 	reported: Option<([u32; 2], [u32; 4], f64)>,
+	/// The vsync whose frame waits for a finger's moves ([`moves`]).
+	held:     Option<crate::FrameTime>,
 	/// The activity was not destroyed.
 	running:  bool,
 }
@@ -553,10 +567,10 @@ pub fn run(options: WindowOptions, app: Box<dyn App>) -> ! {
 		state,
 		app,
 		hints,
-		visible: false,
 		attached: false,
 		phase: None,
 		reported: None,
+		held: None,
 		running: true,
 	};
 	while looper.running {
@@ -596,14 +610,18 @@ impl Looper {
 		self.push_tokens();
 		self.deliver_posted();
 		if !self.drawable() {
-			self.state.frames.take();
+			self.take_vsync();
 			return;
 		}
 		if self.state.due.get().is_some_and(|due| due <= now()) {
 			self.state.due.set(None);
 			self.state.frame.set(true);
 		}
-		if let Some(time) = self.state.frames.take()
+		let vsync = self.take_vsync();
+		if vsync.is_some_and(|time| self.awaited(time).is_some()) {
+			self.state.frames.request();
+			self.held = vsync;
+		} else if let Some(time) = vsync
 			&& self.state.frame.get()
 			&& self
 				.state
@@ -621,9 +639,24 @@ impl Looper {
 		}
 	}
 
+	/// The vsync to draw for, consumed: a new one replaces the one held.
+	fn take_vsync(&mut self) -> Option<crate::FrameTime> {
+		let held = self.held.take();
+		self.state.frames.take().or(held)
+	}
+
+	/// How long the frame of the vsync `time` still waits for a finger's moves
+	/// ([`moves::Moves::wait`]).
+	fn awaited(&self, time: crate::FrameTime) -> Option<f64> {
+		let period = self.state.frames.period() as f64 / 1e9;
+		let asked = self.state.frame.get();
+		self.state.moves.wait(time.now, period, asked, now())
+	}
+
 	/// No zero-timeout loop while a display callback is pending: the looper
 	/// wakes for that callback or input. Timers only arm another display frame;
-	/// a resting edge touch is released on time, frame pending or not.
+	/// a resting edge touch is released on time, frame pending or not, and so
+	/// is a frame held for a finger's moves.
 	fn timeout(&self) -> Option<Duration> {
 		if !self.state.posted.borrow().is_empty() {
 			return Some(Duration::ZERO);
@@ -633,10 +666,14 @@ impl Looper {
 			.due
 			.get()
 			.filter(|_| self.drawable() && !self.state.frame.get());
-		let wake = match (due, input::edge_due(&self.state)) {
-			(Some(due), Some(edge)) => Some(due.min(edge)),
-			(due, edge) => due.or(edge),
-		};
+		// Due now if its wait ran out since the last turn looked.
+		let held = self
+			.held
+			.map(|time| now() + self.awaited(time).unwrap_or(0.0));
+		let wake = [due, input::edge_due(&self.state), held]
+			.into_iter()
+			.flatten()
+			.reduce(f64::min);
 		// The looper waits whole milliseconds and android-activity truncates:
 		// a wait under one would poll without blocking, spinning a core until
 		// it is due. Round up instead.
@@ -653,12 +690,10 @@ impl Looper {
 		self.state.event_time.set(None);
 	}
 
-	/// Only a visible activity with visible content runs animation frames.
+	/// Whether animation frames run ([`State::drawable`]) for an app attached
+	/// to its window.
 	fn drawable(&self) -> bool {
-		self.visible
-			&& self.attached
-			&& self.state.window.borrow().is_some()
-			&& !self.state.content.get()[2..].contains(&0)
+		self.attached && self.state.drawable()
 	}
 
 	/// Handles one event of the activity's looper.
@@ -679,7 +714,14 @@ impl Looper {
 				let dark = self.state.dark.get();
 				let screen = *SCREEN_DP.lock();
 				self.state.read_config();
-				self.state.frames.read_refresh(&self.state.activity);
+				// Folding or another resolution may keep the surface.
+				if let Some(window) = self.state.window.borrow().as_ref() {
+					self.state.frames.configure(
+						&self.state.activity,
+						window,
+						self.state.frame_gate.limit(),
+					);
+				}
 				if self.attached && self.state.dark.get() != dark {
 					let dark = self.state.dark.get();
 					self.dispatch(Event::Appearance { dark });
@@ -707,14 +749,14 @@ impl Looper {
 			MainEvent::LowMemory => self.low_memory(),
 			MainEvent::Start => {
 				tracing::debug!("activity started");
-				self.visible = true;
+				self.state.visible.set(true);
 				self.state.frames.read_refresh(&self.state.activity);
 				self.host.request_frame();
 			},
 			MainEvent::Stop => {
 				tracing::debug!("activity stopped");
-				self.visible = false;
-				self.state.frames.take();
+				self.state.visible.set(false);
+				self.take_vsync();
 				self.app_phase(AppPhase::Background);
 			},
 			MainEvent::Pause => {
@@ -787,7 +829,7 @@ impl Looper {
 			self.app.surface_destroyed(&mut self.host);
 		}
 		self.state.window.replace(None);
-		self.state.frames.take();
+		self.take_vsync();
 	}
 
 	/// Reports changed content, backing surface or density, then draws the
@@ -807,7 +849,7 @@ impl Looper {
 
 	/// Lifecycle redraws are synchronous; animation frames use Choreographer.
 	fn frame(&mut self) {
-		self.state.frames.take();
+		self.take_vsync();
 		let now = now();
 		self.draw(crate::FrameTime { now, target: now });
 	}
@@ -993,8 +1035,11 @@ impl Looper {
 		self.text_input();
 		let taken = match event {
 			InputEvent::MotionEvent(motion) => {
-				if motion.action() == MotionAction::Down {
-					self.state.hide_edit_menu();
+				match motion.action() {
+					MotionAction::Down => self.state.hide_edit_menu(),
+					MotionAction::Move => self.state.moves.moved(now()),
+					MotionAction::Up | MotionAction::Cancel => self.state.moves.ended(),
+					_ => {},
 				}
 				for (event, time) in input::motion(&self.state, motion) {
 					self.state.event_time.set(Some(time));

@@ -110,6 +110,7 @@ command nor the new-block kind is exposed directly in `tern ctl state`.
 | --- | --- |
 | `agents list` | Answers the window's agents as `agents`: the rows `cx.agents:list()` gives a plugin, whatever their session. |
 | `agents get <agent>` | Answers one agent's row as `agent`, along with `wait` facts about its queued prompt and last reply. |
+| `agents settled <pane> <ask>` | Answers as `settled` whether no question in the block waits for an answer: `false` while one does, `null` when its host is out of reach. `ask` is a number you use once. |
 | `agents transcript <agent> [<last>]` | Answers the last messages of the agent's conversation as `messages`: 50 unless a count is given, at most 1000. |
 
 An agent is named by its block id as `tern ls` shows it, `@focused`, a title
@@ -133,8 +134,39 @@ answer. `tern agents wait AGENT --timeout SECONDS` gives the whole wait,
 including every window reply, 30 seconds by default; expiry exits with 124.
 It keeps waiting for the same block if its title changes, and fails if the
 block closes. If the agent has a queued chat prompt, an idle snapshot with
-the previous reply does not finish the wait. If Tern reports an old daemon,
-run **Restart session daemon** from the command palette.
+the previous reply does not finish the wait. `--until idle,waiting_input` also
+returns when the agent needs input. With `--until`, the first line printed is
+the state that ended the wait and the last message follows; `--json` has it as
+`state`:
+
+```text
+$ tern agents wait 7 --until idle,waiting_input
+waiting_input
+I can delete the old build or keep it.
+```
+
+A question already open counts, since a queued prompt waits behind it. One you
+just answered does not, even while the agent still shows it: after `tern send`
+answers a question, the next wait returns for the agent's next question or once
+it is idle. A key, paste, click or button press in the block is an answer; if
+the same question is still open 10 seconds after the last one, it counts again.
+On a host with an older Tern, any question shown counts, answered or not.
+
+If Tern reports an old daemon, run **Restart session daemon** from the command
+palette.
+
+### Agent states
+
+`tern agents`, `--until`, `cx.agents:list()`, the plugin event `agent_state` and
+the [`status_changed`](terminal.md#status-changes-from-a-shell) event name states
+alike:
+
+| State | Meaning |
+| --- | --- |
+| `working` | It works on a prompt. |
+| `waiting_input` | A question or permission prompt waits for you, or a prompt could not be delivered. |
+| `idle` | It rests: it finished, failed or never started. |
+| `exited` | Its program exited. `status_changed` never says this; `pane_exited` does. |
 ## Parking blocks from a shell
 
 `tern park BLOCK` parks a block as Park pane does: it leaves its tab, its

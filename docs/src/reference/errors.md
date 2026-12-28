@@ -99,7 +99,7 @@ plugin) or from a handler.
 | Message | Cause |
 | --- | --- |
 | `tern.block.define: block "<id>" is not declared in plugin.toml` | Declare the block in a `[[blocks]]` table first |
-| ``tern.block.define: <id>: `<init\|view>` must be a function`` | A required handler is missing or not a function |
+| ``tern.block.define: <id>: `<init\|view\|model>` must be a function`` | A required handler is missing or not a function |
 | `tern.block.define: <id>: unknown font "<x>" (mono, sans)` | `font` is neither `"sans"` nor `"mono"` |
 | `tern.lens.define: lens "<id>" is not declared in plugin.toml` | Declare the lens in a `[[lenses]]` table first |
 | ``tern.lens.define: <id>: `<open\|line\|finish\|view>` must be a function`` | A required handler is missing or not a function |

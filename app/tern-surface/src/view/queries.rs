@@ -401,6 +401,24 @@ impl View {
 		crate::tray::enterable(&self.st.borrow(), ui)
 	}
 
+	/// The mounted row's elapsed time, including quiet time since its last
+	/// frame. A second view of the row can join that clock mid-turn.
+	pub fn elapsed_ms(&self, id: &str, now: f64) -> Option<f64> {
+		self
+			.st
+			.borrow()
+			.clocks
+			.timers
+			.get(id)
+			.map(|(_, t)| t.value(now))
+	}
+
+	/// While the host displays agents elsewhere, keep the tray at its dots
+	/// until the user calls the cards up explicitly.
+	pub fn compact_tray(&mut self, ui: &mut stencil_ui::Document, compact: bool) {
+		crate::tray::compact(&mut self.st.borrow_mut(), ui, compact);
+	}
+
 	/// ←← from the host, or its glance key: brings the tray's cards in with
 	/// the keyboard on them ([`crate::tray::enter_keys`]); whether it did.
 	pub fn enter_tray(&mut self, ui: &mut stencil_ui::Document) -> bool {

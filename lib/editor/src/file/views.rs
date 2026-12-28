@@ -280,7 +280,7 @@ impl FileView {
 				let sep =
 					crate::table::separator(self.disk.shown.as_ref().map_or("", |s| s.path.as_str()));
 				let body = self.frame.body;
-				let end = ui.parent(self.touch.parts.save).unwrap_or(self.head.bar);
+				let end = self.touch.parts.end;
 				let fresh = self.views.csv.is_none();
 				let table = *self
 					.views
@@ -293,7 +293,7 @@ impl FileView {
 					table.show(ui, doc, sep);
 				});
 				if fresh {
-					// The pill's Find now has a view to search.
+					// The pill's Find now has a view to search, its end a `+`.
 					self.sync_touch(ui);
 				}
 			},
@@ -696,6 +696,7 @@ impl FileView {
 	/// The block now shows another file: drops the views and what they
 	/// showed (the status follows from the host).
 	pub fn reset(&mut self, ui: &mut UiDocument) {
+		self.close_contents(ui);
 		if let Some(code) = self.views.code.take() {
 			ui.remove(code.root());
 		}
@@ -778,6 +779,7 @@ impl FileView {
 		self.git.blame.clear();
 		self.git.shown = None;
 		ui.remove_class(self.head.git_chip, "on");
+		ui.remove_class(self.head.bar, "has-changes");
 	}
 
 	/// Starts over as a view just mounted ([`Self::mount`]) for a `kind`
@@ -853,22 +855,23 @@ impl FileView {
 	}
 
 	/// Whether keyboard focus is where typing goes in this block: the shown
-	/// view (or Compare), or a field of the block (location, find). A
-	/// toolbar button that took focus with a click does not count: the
-	/// keys go back to the text.
+	/// view (or Compare), its Contents list, or a field of the block
+	/// (location, find), or a toolbar button the keyboard moved to. One that
+	/// took focus with a click does not count: the keys go back to the text.
 	pub fn holds_focus(&self, ui: &UiDocument) -> bool {
 		let Some(f) = ui.focused() else {
 			return false;
 		};
 		let within = |root: NodeId| f == root || ui.ancestors(f).any(|a| a == root);
-		// The toolbar's fields hold focus; its buttons do not.
+		// The toolbar's fields hold focus; its buttons only while Tab walks
+		// them, or a render between two presses would end the walk.
 		if within(self.head.bar) {
-			return ui.closest(f, "input,textarea").is_some();
+			return ui.closest(f, "input,textarea").is_some() || ui.matches(f, ":focus-visible");
 		}
 		if !within(self.root) {
 			return false;
 		}
-		if ui.closest(f, "input,textarea").is_some() {
+		if ui.closest(f, "input,textarea").is_some() || self.contents_focused(ui) {
 			return true;
 		}
 		let shown = match self.mode {

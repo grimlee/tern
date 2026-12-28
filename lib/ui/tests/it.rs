@@ -14,6 +14,7 @@ mod markup;
 mod registered_function;
 mod registered_property;
 mod render;
+mod scoped_urls;
 mod size_observer;
 mod svg;
 mod transform_chrome;

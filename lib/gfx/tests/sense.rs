@@ -181,6 +181,32 @@ fn stripes_are_busy_and_halfway_bright() {
 	assert!(sense(&mut renderer, &gpu, &stripes, false).is_empty(), "an unchanged backdrop");
 }
 
+/// A process about to exit waits for readbacks still under way, even after
+/// their renderer and device handle are gone.
+#[cfg_attr(not(target_os = "macos"), test)]
+fn finishing_waits_for_readbacks_under_way() {
+	let gpu = test_gpu::device().unwrap();
+	let (release, held) = flume::bounded::<()>(1);
+	let sink = SenseSink::new(move |_| {
+		let _ = held.recv();
+		std::thread::sleep(std::time::Duration::from_millis(50));
+	});
+	let mut scene = Scene::new(stencil_color::Rgba8::TRANSPARENT);
+	let at = Rect::new(0.0, 0.0, 64.0, 64.0);
+	scene.fill(at, Radii::ZERO, &Paint::Solid(Rgba::WHITE));
+	let mut layer = Layer::new(at);
+	layer.sense = Some(Sense { id: 7, revision: 0, sink: sink.clone() });
+	scene.push_layer(layer);
+	scene.pop_layer();
+	let _ =
+		Renderer::new(&gpu).render_to_image(&gpu, &scene, &mut NoGlyphs, 64, 64, 1.0, Rgba::BLACK);
+	drop(gpu);
+	assert_eq!(sink.pending(), 1, "the readback is under way");
+	release.send(()).unwrap();
+	stencil_gfx::finish_device_uses();
+	assert_eq!(sink.pending(), 0);
+}
+
 /// A scene builder handed the closure that places the sensing chip.
 type Build<'a> = dyn Fn(&mut Scene, &dyn Fn(&mut Scene)) + 'a;
 
@@ -410,6 +436,7 @@ fn probe_glass_tone() {
 test_gpu::batch!(shared_device_regressions:
 	a_flat_backdrop_is_calm_and_tells_its_color,
 	stripes_are_busy_and_halfway_bright,
+	finishing_waits_for_readbacks_under_way,
 	glyphs_on_a_white_window_read_light_through_a_backdrop_root,
 	glyphs_in_a_fragment_read_light_on_a_window_filling_its_own_ground,
 	glyphs_in_a_fragment_read_light_on_a_translucent_light_glass_window,

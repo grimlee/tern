@@ -2153,7 +2153,7 @@ pub fn ask_save(app: &mut Tern, id: u64) {
 			filter("PDF (*.pdf)", &["pdf"]),
 			filter("BMP (*.bmp)", &["bmp"]),
 			filter("SVG (*.svg)", &["svg"]),
-			filter("All Files (*)", &["*"]),
+			filter(&tr!("sqlite.database.all_files"), &["*"]),
 		],
 		..SaveDialog::default()
 	};

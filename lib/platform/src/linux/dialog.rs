@@ -315,8 +315,13 @@ fn zenity_message(
 	buttons: &[String],
 	default: usize,
 ) -> Vec<String> {
-	let mut args =
-		vec![String::from("--question"), String::from("--switch"), format!("--text={text}")];
+	let mut args = vec![
+		String::from("--question"),
+		String::from("--switch"),
+		// A file name's `&` or `<` would otherwise blank the whole text.
+		String::from("--no-markup"),
+		format!("--text={text}"),
+	];
 	if let Some(title) = title {
 		args.push(format!("--title={title}"));
 	}
@@ -449,6 +454,7 @@ mod tests {
 		assert_eq!(args, [
 			"--question",
 			"--switch",
+			"--no-markup",
 			"--text=Save?",
 			"--extra-button=Cancel",
 			"--extra-button=Save",

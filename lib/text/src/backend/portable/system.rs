@@ -19,6 +19,7 @@ use parking_lot::Mutex;
 use skrifa::{
 	FontRef, MetadataProvider,
 	raw::{TableProvider, collections::int_set::U32Set},
+	string::{LocalizedString, StringId},
 };
 use smallvec::SmallVec;
 use stencil_hash::{HashMap, HashSet};
@@ -30,7 +31,7 @@ use crate::{
 	fonts::{
 		Face, FaceData, FaceId, FaceStyle, FamilyInfo, FontSystem, Presentation, SYSTEM_MONO,
 		SYSTEM_UI, cjk_shared, emoji_presentation, family_key, has_color_tables, match_face,
-		symbolic, width_axis_range, width_percent,
+		pick_localized_name, symbolic, width_axis_range, width_percent,
 	},
 };
 
@@ -110,8 +111,62 @@ struct Index {
 	scan:     Vec<(ID, OnceLock<Coverage>)>,
 	/// Width ranges read on first use, shared across family/name aliases.
 	widths:   Mutex<HashMap<ID, (f32, f32)>>,
-	/// Every family once, as [`Index::families`] lists it on first use.
-	families: OnceLock<Vec<FamilyInfo>>,
+	/// Every family once with its localized names, as [`Index::families`] lists
+	/// it on first use.
+	families: OnceLock<Vec<IndexedFamily>>,
+}
+
+/// Family metadata indexed from font files before resolving a locale-specific
+/// display name.
+struct IndexedFamily {
+	name:      String,
+	localized: Vec<(String, String)>,
+	mono:      bool,
+	symbol:    bool,
+}
+
+/// The name `face`'s family is listed by: its English one, else its first.
+fn canonical(face: &FaceInfo) -> Option<&str> {
+	face
+		.families
+		.iter()
+		.find(|(_, language)| language.primary_language() == "English")
+		.or_else(|| face.families.first())
+		.map(|(name, _)| name.as_str())
+}
+
+/// `font`'s family names with their BCP 47 tags: the typographic ones, else
+/// the plain ones, as fontdb picks them. fontdb's own language list lacks
+/// Persian, so the `name` table is read here.
+fn localized_names(font: &FontRef) -> Vec<(String, String)> {
+	/// Windows' language id for Hong Kong, which skrifa tags `zh-Hant`: a
+	/// Taiwanese name must win over it in Traditional Chinese.
+	const HONG_KONG: u16 = 0x0c04;
+	let Ok(table) = font.name() else {
+		return Vec::new();
+	};
+	let names = |id: StringId| -> Vec<(String, String)> {
+		table
+			.name_record()
+			.iter()
+			.filter(|record| record.name_id() == id && record.is_unicode())
+			.filter_map(|record| {
+				let name = LocalizedString::new(&table, record);
+				let tag = if record.language_id() == HONG_KONG {
+					"zh-HK"
+				} else {
+					name.language()?
+				};
+				Some((tag.to_owned(), name.to_string()))
+			})
+			.collect()
+	};
+	let typographic = names(StringId::TYPOGRAPHIC_FAMILY_NAME);
+	if typographic.is_empty() {
+		names(StringId::FAMILY_NAME)
+	} else {
+		typographic
+	}
 }
 
 impl Index {
@@ -123,6 +178,7 @@ impl Index {
 		for dir in dirs {
 			db.load_fonts_dir(dir);
 		}
+		let listed: HashSet<String> = db.faces().filter_map(canonical).map(family_key).collect();
 		let mut names: HashMap<String, SmallVec<[ID; 4]>> = HashMap::default();
 		let mut seen = HashSet::default();
 		let mut order = Vec::new();
@@ -131,13 +187,17 @@ impl Index {
 			if !seen.insert((file(face), face.index)) {
 				continue;
 			}
+			// The name a family is listed by wins over another family's
+			// localized one.
+			let own = canonical(face).map(family_key);
 			let keys = face
 				.families
 				.iter()
-				.map(|(name, _)| name.as_str())
-				.chain([face.post_script_name.as_str()]);
+				.map(|(name, _)| family_key(name))
+				.filter(|key| own.as_ref() == Some(key) || !listed.contains(key))
+				.chain([family_key(&face.post_script_name)]);
 			for key in keys {
-				let ids = names.entry(family_key(key)).or_default();
+				let ids = names.entry(key).or_default();
 				if !ids.contains(&face.id) {
 					ids.push(face.id);
 				}
@@ -155,17 +215,18 @@ impl Index {
 		Self { db, names, scan, widths: Mutex::default(), families: OnceLock::new() }
 	}
 
-	/// Every family once (by [`family_key`] of its first name): fixed-pitch
-	/// when a face of it is, symbolic when its most regular face is.
-	fn families(&self) -> &[FamilyInfo] {
+	/// Every family once (by [`family_key`] of its [`canonical`] name):
+	/// fixed-pitch when a face of it is, symbolic and localized as its most
+	/// regular face is.
+	fn families(&self) -> &[IndexedFamily] {
 		self.families.get_or_init(|| {
 			let mut at: HashMap<String, usize> = HashMap::default();
-			let mut families: Vec<FamilyInfo> = Vec::new();
+			let mut families: Vec<IndexedFamily> = Vec::new();
 			for &(id, _) in &self.scan {
 				let Some(face) = self.db.face(id) else {
 					continue;
 				};
-				let Some((name, _)) = face.families.first() else {
+				let Some(name) = canonical(face) else {
 					continue;
 				};
 				let key = family_key(name);
@@ -173,18 +234,20 @@ impl Index {
 					families[i].mono |= face.monospaced;
 					continue;
 				}
-				let symbol = self
+				let (symbol, localized) = self
 					.db
 					.with_face_data(id, |data, index| {
-						FontRef::from_index(data, index).is_ok_and(|font| symbolic(&font))
+						let font = FontRef::from_index(data, index).ok()?;
+						Some((symbolic(&font), localized_names(&font)))
 					})
-					.unwrap_or(false);
+					.flatten()
+					.unwrap_or_default();
 				at.insert(key, families.len());
-				families.push(FamilyInfo {
-					name: name.clone(),
+				families.push(IndexedFamily {
+					name: name.to_owned(),
+					localized,
 					mono: face.monospaced,
 					symbol,
-					registered: false,
 				});
 			}
 			families
@@ -392,9 +455,11 @@ impl Installed {
 	}
 }
 
-/// The installed families (the added directories' first), each once, with
-/// whether each is fixed-pitch.
+/// The installed families (the added directories' first), each once, with a
+/// localized display name for the active locale when available, and whether
+/// each is fixed-pitch.
 pub fn installed_families(fonts: &FontSystem) -> Arc<[FamilyInfo]> {
+	let locale = stencil_i18n::active_locale();
 	let mut seen = HashSet::default();
 	let registered = registered();
 	fonts
@@ -402,7 +467,20 @@ pub fn installed_families(fonts: &FontSystem) -> Arc<[FamilyInfo]> {
 		.indexes(registered.as_deref())
 		.flat_map(Index::families)
 		.filter(|family| seen.insert(family_key(&family.name)))
-		.cloned()
+		.map(|family| FamilyInfo {
+			name:         family.name.clone(),
+			display_name: pick_localized_name(
+				family
+					.localized
+					.iter()
+					.map(|(tag, name)| (tag.as_str(), name.as_str())),
+				&family.name,
+				&locale,
+			),
+			mono:         family.mono,
+			symbol:       family.symbol,
+			registered:   false,
+		})
 		.collect()
 }
 
@@ -795,4 +873,133 @@ fn dedupe(dirs: Vec<PathBuf>) -> Vec<PathBuf> {
 		out.push(dir);
 	}
 	out
+}
+
+#[cfg(test)]
+mod tests {
+	use std::{env, fs, process};
+
+	use stencil_i18n::Locale;
+
+	use super::*;
+
+	/// A font file with nothing but a `name` table: the PostScript name and
+	/// `families` by Windows language id, in ascending order.
+	fn named_font(postscript: &str, families: &[(u16, &str)]) -> Vec<u8> {
+		let records: Vec<(u16, u16, &str)> = families
+			.iter()
+			.map(|&(language, name)| (language, 1, name))
+			.chain([(0x0409, 6, postscript)])
+			.collect();
+		let storage = 6 + 12 * records.len();
+		let mut strings: Vec<u8> = Vec::new();
+		let mut name: Vec<u8> = [0, records.len() as u16, storage as u16]
+			.into_iter()
+			.flat_map(u16::to_be_bytes)
+			.collect();
+		for (language, id, text) in records {
+			let start = strings.len();
+			strings.extend(text.encode_utf16().flat_map(u16::to_be_bytes));
+			let length = strings.len() - start;
+			name.extend(
+				[3, 1, language, id, length as u16, start as u16]
+					.into_iter()
+					.flat_map(u16::to_be_bytes),
+			);
+		}
+		name.extend(strings);
+		let mut font = vec![0, 1, 0, 0, 0, 1, 0, 16, 0, 0, 0, 0];
+		font.extend(b"name");
+		for word in [0, 28, name.len() as u32] {
+			font.extend(word.to_be_bytes());
+		}
+		font.extend(name);
+		font
+	}
+
+	#[test]
+	fn every_shipped_language_finds_its_localized_family_name() {
+		const NAMES: &[(u16, &str)] = &[
+			(0x0401, "ar"),
+			(0x0402, "bg"),
+			(0x0404, "zh-Hant"),
+			(0x0405, "cs"),
+			(0x0406, "da"),
+			(0x0407, "de"),
+			(0x0408, "el"),
+			(0x0409, "Canonical"),
+			(0x040a, "es"),
+			(0x040b, "fi"),
+			(0x040c, "fr"),
+			(0x040d, "he"),
+			(0x040e, "hu"),
+			(0x0410, "it"),
+			(0x0411, "ja"),
+			(0x0412, "ko"),
+			(0x0413, "nl"),
+			(0x0414, "nb"),
+			(0x0415, "pl"),
+			(0x0416, "pt-BR"),
+			(0x0418, "ro"),
+			(0x0419, "ru"),
+			(0x041a, "hr"),
+			(0x041b, "sk"),
+			(0x041d, "sv"),
+			(0x041e, "th"),
+			(0x041f, "tr"),
+			(0x0420, "ur"),
+			(0x0421, "id"),
+			(0x0422, "uk"),
+			(0x0425, "et"),
+			(0x0427, "lt"),
+			(0x0429, "fa"),
+			(0x042a, "vi"),
+			(0x0439, "hi"),
+			(0x043e, "ms"),
+			(0x043f, "kk"),
+			(0x045b, "si"),
+			(0x0464, "fil"),
+			(0x0804, "zh-Hans"),
+			(0x0816, "pt-PT"),
+			(0x081a, "Serbian in Latin"),
+			(0x0845, "bn"),
+			(0x0c04, "Hong Kong"),
+			(0x0c1a, "sr"),
+		];
+		let data = named_font("Canonical", NAMES);
+		let names = localized_names(&FontRef::new(&data).unwrap());
+		for locale in crate::i18n::CATALOG.locales() {
+			if locale == Locale::EN {
+				continue;
+			}
+			let entries = names
+				.iter()
+				.map(|(tag, name)| (tag.as_str(), name.as_str()));
+			assert_eq!(
+				pick_localized_name(entries, "Canonical", &locale).as_deref(),
+				Some(locale.tag())
+			);
+		}
+	}
+
+	#[test]
+	fn a_family_wins_over_another_one_localized_to_its_name() {
+		let dir = env::temp_dir().join(format!("stencil-text-canonical-{}", process::id()));
+		fs::create_dir_all(&dir).unwrap();
+		fs::write(dir.join("a.ttf"), named_font("A", &[(0x0409, "Old Song"), (0x0411, "Song")]))
+			.unwrap();
+		fs::write(dir.join("b.ttf"), named_font("B", &[(0x0409, "Song"), (0x0411, "Uta")])).unwrap();
+		let index = Index::scan(std::slice::from_ref(&dir));
+		let files = |name: &str| -> Vec<&std::ffi::OsStr> {
+			index.names[&family_key(name)]
+				.iter()
+				.map(|&id| file(index.db.face(id).unwrap()).file_name().unwrap())
+				.collect()
+		};
+		let (song, old, localized) = (files("Song"), files("Old Song"), files("Uta"));
+		fs::remove_dir_all(&dir).unwrap();
+		assert_eq!(song, ["b.ttf"]);
+		assert_eq!(old, ["a.ttf"]);
+		assert_eq!(localized, ["b.ttf"]);
+	}
 }

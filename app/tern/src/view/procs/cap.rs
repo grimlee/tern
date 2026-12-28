@@ -1040,4 +1040,141 @@ mod tests {
 		assert!(svg.contains(r#"d="M235.9 13.0L240.0 1.0" fill="none""#), "{svg}");
 		assert!(svg.contains(r#"vector-effect="non-scaling-stroke""#), "{svg}");
 	}
+
+	#[cfg(native)]
+	#[test]
+	fn footer_keycaps_follow_host_provided_keys() {
+		use tern_plugins::replica::{Script, UiOp, cap::Caps};
+
+		let shared = shared(false, None);
+		let snap = Arc::new(Snapshot {
+			seq:    1,
+			procs:  vec![proc(1, None, "init", 0.0)],
+			totals: Totals::default(),
+			took:   Duration::ZERO,
+		});
+		shared.borrow_mut().sample(Some(&snap));
+		shared.borrow_mut().refresh();
+
+		let caps = Caps::default();
+		caps.grant("procs", Rc::new(ProcsCap::new(shared, Signal::default())));
+		let access = Access::new("procs.ui", "ui.luau", 0, Some(1), vec!["procs".into()]);
+		let script = Script::with_caps(super::super::UI.script(), caps.lease(access)).unwrap();
+		let labels = super::super::labels();
+		let ops = script.model(true, &labels).unwrap();
+
+		let texts_under = |ops: &[UiOp], prefix: &str| -> Vec<String> {
+			ops.iter()
+				.filter_map(|op| match op {
+					UiOp::Text(k, v) if k.starts_with(prefix) => Some(v.clone()),
+					_ => None,
+				})
+				.collect()
+		};
+		let quit_caps = texts_under(&ops, "root/foot/quit/k");
+		let force_caps = texts_under(&ops, "root/foot/force/k");
+		if cfg!(any(target_os = "windows", target_os = "linux", target_os = "android")) {
+			assert!(quit_caps.contains(&String::from("Backspace")), "{quit_caps:?}");
+			assert!(!quit_caps.contains(&String::from("⌫")), "{quit_caps:?}");
+			assert!(force_caps.contains(&String::from("Ctrl")), "{force_caps:?}");
+			assert!(force_caps.contains(&String::from("Backspace")), "{force_caps:?}");
+			assert!(!force_caps.contains(&String::from("⌘")), "{force_caps:?}");
+		} else {
+			assert!(quit_caps.contains(&String::from("⌫")), "{quit_caps:?}");
+			assert!(force_caps.contains(&String::from("⌘")), "{force_caps:?}");
+		}
+
+		let updated = script
+			.model(false, &json!({ "keys": { "quit": ["Del"], "forceQuit": ["Alt", "Del"] } }))
+			.unwrap();
+		let quit_updated = texts_under(&updated, "root/foot/quit/k");
+		let force_updated = texts_under(&updated, "root/foot/force/k");
+		assert!(quit_updated.contains(&String::from("Del")), "{quit_updated:?}");
+		assert!(force_updated.contains(&String::from("Alt")), "{force_updated:?}");
+		assert!(force_updated.contains(&String::from("Del")), "{force_updated:?}");
+	}
+
+	/// `%` is special in the replacement of Luau's `string.gsub`: a label, name
+	/// or filter holding one must land in its template as written.
+	#[cfg(native)]
+	#[test]
+	fn percent_signs_in_labels_names_and_filters_draw_as_written() {
+		use tern_plugins::replica::{Script, UiEvent, UiOp, cap::Caps};
+
+		let shared = shared(false, None);
+		{
+			let mut s = shared.borrow_mut();
+			s.settings.block.sort = Column::Cpu;
+			s.settings.block.descending = true;
+			s.settings.phone = true;
+			s.sample(Some(&snapshot(1, vec![
+				proc(1, None, "100%", 0.0),
+				proc(2, Some(1), "zsh", 0.0),
+			])));
+			s.refresh();
+		}
+		let caps = Caps::default();
+		caps.grant("procs", Rc::new(ProcsCap::new(shared, Signal::default())));
+		let access = Access::new("procs.ui", "ui.luau", 0, Some(1), vec!["procs".into()]);
+		let script = Script::with_caps(super::super::UI.script(), caps.lease(access)).unwrap();
+		let ja = stencil_i18n::Locale::parse("ja").unwrap();
+		let labels = stencil_i18n::with_locale(ja, super::super::labels);
+		let cpu = labels["columns"]
+			.as_array()
+			.and_then(|columns| columns.iter().find(|c| c["code"] == "cpu"))
+			.and_then(|c| c["label"].as_str())
+			.expect("the CPU column");
+		assert!(cpu.contains('%') && !cpu.starts_with("% "), "{cpu}");
+
+		let filled = |template: &str, slots: &[(&str, &str)]| {
+			let template = labels["labels"][template].as_str().expect("a template");
+			slots
+				.iter()
+				.fold(template.to_owned(), |text, (slot, value)| {
+					assert!(text.contains(slot), "{text} holds {slot}");
+					text.replace(slot, value)
+				})
+		};
+		let attr = |ops: &[UiOp], key: &str, name: &str| {
+			ops.iter().rev().find_map(|op| match op {
+				UiOp::Attr(k, n, v) if k == key && n == name => Some(v.clone()),
+				_ => None,
+			})
+		};
+		let host = |msg: serde_json::Value| {
+			script
+				.event(&UiEvent {
+					key: String::from("procs"),
+					name: String::from("click"),
+					value: msg.to_string(),
+					..UiEvent::default()
+				})
+				.unwrap()
+		};
+		let ops = script.model(true, &labels).unwrap();
+		let order = labels["labels"]["biggestFirst"].as_str().expect("an order");
+		assert_eq!(
+			attr(&ops, "root/chips/row/sort", "aria-label"),
+			Some(filled("sortByTitle", &[("__BY__", cpu), ("__ORD__", order)]))
+		);
+		assert_eq!(
+			attr(&ops, "root/bar/meters/cpu", "aria-label"),
+			Some(filled("sortByCard", &[("__VAL__", cpu)]))
+		);
+
+		let ops = host(json!({ "cmd": "page", "pid": 2 }));
+		let facts = attr(&ops, "root/page2", "title").expect("the process's facts");
+		let parent = filled("factParent", &[("__P__", "1"), ("__N__", " (100%)")]);
+		assert!(facts.split(" · ").any(|fact| fact == parent), "{facts}");
+		host(json!({ "cmd": "pop_page" }));
+
+		// Luau refuses the first in a replacement and reads `%1` as the match.
+		for query in ["50%", "50%1"] {
+			let ops = host(json!({ "cmd": "filter", "text": query }));
+			assert_eq!(
+				attr(&ops, "root/chips/row/filter", "aria-label"),
+				Some(filled("filterOf", &[("__VAL__", query)]))
+			);
+		}
+	}
 }

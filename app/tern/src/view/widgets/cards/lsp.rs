@@ -1,5 +1,6 @@
 //! Language Server widget: the focused file's server and its controls.
 
+use stencil_i18n::tr;
 use stencil_ui::{Document, NodeId, ui};
 use tern_icons::Icon;
 
@@ -52,16 +53,18 @@ impl Card for ServerCard {
 		self.state = Some(s.state);
 		self.enabled = s.enabled;
 		self.online = s.online;
+		let not_reported = tr!("widgets.cards_lsp.not_reported");
+		let unknown_host = tr!("widgets.cards_lsp.unknown_host");
 		let host = cx
 			.app
 			.session
 			.host(s.host)
-			.map_or("Unknown host", |h| h.name.as_str());
+			.map_or(unknown_host.as_ref(), |h| h.name.as_str());
 		for (slot, text) in self.facts.iter_mut().zip([
 			host,
 			s.language,
-			s.server.unwrap_or("Not reported"),
-			s.workspace.unwrap_or("Not reported"),
+			s.server.unwrap_or(not_reported.as_ref()),
+			s.workspace.unwrap_or(not_reported.as_ref()),
 		]) {
 			changed |= update(slot, text);
 		}
@@ -72,18 +75,23 @@ impl Card for ServerCard {
 		let Some(state) = self.state else { return };
 		let hint = match state {
 			Status::Off if self.enabled => {
-				"Disabled in server overrides. Change the override in Settings."
+				tr!("widgets.cards_lsp.overrides_disabled")
 			},
-			_ if !self.online => "Reconnect the host to manage this server.",
-			Status::Waiting => "Waiting for the host to report server status.",
-			_ => "",
+			_ if !self.online => tr!("widgets.cards_lsp.reconnect"),
+			Status::Waiting => tr!("widgets.cards_lsp.wait_for_status"),
+			_ => std::borrow::Cow::Borrowed(""),
 		};
 		let restart_label = match state {
-			Status::Stopped => "Start server",
-			Status::Waiting | Status::Error => "Retry server",
-			_ => "Restart server",
+			Status::Stopped => tr!("widgets.cards_lsp.start"),
+			Status::Waiting | Status::Error => tr!("widgets.cards_lsp.retry"),
+			_ => tr!("widgets.cards_lsp.restart"),
 		};
-		let labels = ["Host", "Language", "Server", "Workspace"];
+		let labels = [
+			tr!("widgets.cards_lsp.host"),
+			tr!("language.label"),
+			tr!("widgets.cards_lsp.server"),
+			tr!("widgets.cards_lsp.workspace"),
+		];
 		doc.memo::<ServerAction, _>(body, (), |doc, body| {
 			doc.on_action::<ServerAction>(body, |doc, &action| {
 				crate::view::defer(doc, move |app| match action {
@@ -120,30 +128,30 @@ impl Card for ServerCard {
 			<div>
 				<div class="wgc-head">
 					<span class="wgc-ico" aria-hidden="true"><i:code/></span>
-					<span class="wgc-title">"Language server"</span>
+					<span class="wgc-title">{tr!("widgets.cards_lsp.title")}</span>
 					<span class="wgc-meta wgc-lsp-state" role="status">{state.label()}</span>
 				</div>
 				<div class="wgc-sec wgc-lsp-facts">
-					for (label, text) in labels.into_iter().zip(&self.facts), key = label {
+					for (index, (label, text)) in labels.into_iter().zip(&self.facts).enumerate(), key = index {
 						<div class="wgc-row"><span class="wgc-k">{label}</span><span class="wgc-v" title={text}>{text.as_str()}</span></div>
 					}
 				</div>
 				<div class="wgc-empty" hidden={hint.is_empty()}>{hint}</div>
 				<div class="wgc-sec" hidden={self.error.is_empty()}>
-					<div class="wgc-row"><span class="wgc-k">"Server error"</span>
-						<button class="wgc-btn wgc-lsp-copy" on:click={|doc, ev| { ev.stop(); doc.emit(ev.current, ServerAction::CopyError); }}><i:copy/>"Copy error"</button>
+					<div class="wgc-row"><span class="wgc-k">{tr!("widgets.cards_lsp.server_error")}</span>
+						<button class="wgc-btn wgc-lsp-copy" on:click={|doc, ev| { ev.stop(); doc.emit(ev.current, ServerAction::CopyError); }}><i:copy/>{tr!("widgets.cards_lsp.copy_error")}</button>
 					</div>
 					<div class="wgc-lsp-error">{self.error.as_str()}</div>
 				</div>
 				<div class="wgc-foot">
-					<button class="wgc-btn wgc-lsp-enable" hidden={self.enabled} title="Enable language servers for all files"
-						on:click={|doc, ev| { ev.stop(); doc.emit(ev.current, ServerAction::Enable(true)); }}>"Enable servers"</button>
+					<button class="wgc-btn wgc-lsp-enable" hidden={self.enabled} title={tr!("widgets.cards_lsp.enable_all")}
+						on:click={|doc, ev| { ev.stop(); doc.emit(ev.current, ServerAction::Enable(true)); }}>{tr!("widgets.cards_lsp.enable")}</button>
 					<button class="wgc-btn wgc-lsp-restart" hidden={!self.online || !self.enabled || state == Status::Off}
 						on:click={|doc, ev| { ev.stop(); doc.emit(ev.current, ServerAction::Restart); }}>{restart_label}</button>
-					<button class="wgc-btn wgc-lsp-settings" title="Open language server settings"
-						on:click={|doc, ev| { ev.stop(); doc.emit(ev.current, ServerAction::Settings); }}>"Settings…"</button>
-					<button class="wgc-btn wgc-lsp-disable" hidden={!self.enabled} title="Disable language servers for all files"
-						on:click={|doc, ev| { ev.stop(); doc.emit(ev.current, ServerAction::Enable(false)); }}>"Disable servers"</button>
+					<button class="wgc-btn wgc-lsp-settings" title={tr!("widgets.cards_lsp.settings")}
+						on:click={|doc, ev| { ev.stop(); doc.emit(ev.current, ServerAction::Settings); }}>{tr!("core.commands.preferences")}</button>
+					<button class="wgc-btn wgc-lsp-disable" hidden={!self.enabled} title={tr!("widgets.cards_lsp.disable_all")}
+						on:click={|doc, ev| { ev.stop(); doc.emit(ev.current, ServerAction::Enable(false)); }}>{tr!("widgets.cards_lsp.disable")}</button>
 				</div>
 			</div>
 		);

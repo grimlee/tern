@@ -83,7 +83,8 @@ pub(super) fn updatable(exe: &Path) -> Option<Install> {
 /// Installs `build`, which a window resolved for this service's target,
 /// over `install`, reporting bytes downloaded and the build's size:
 /// `Ok(true)` once it is in place (the caller starts it in this one's
-/// stead), `Ok(false)` when `running` — the commit this service runs — is
+/// stead), with nothing downloaded when this user's Tern already installed
+/// it there; `Ok(false)` when `running` — the commit this service runs — is
 /// already that build.
 ///
 /// # Errors
@@ -98,6 +99,10 @@ pub(super) fn over_link(
 	let _span = tracing::debug_span!("remote_update_over_link").entered();
 	if running == Some(build.commit.as_str()) {
 		return Ok(false);
+	}
+	if update::awaits_restart(install, &build.commit) {
+		tracing::info!(commit = %build.commit, "the build asked for is installed already");
+		return Ok(true);
 	}
 	let offer = update::Offer::from(build);
 	tracing::info!(build = %offer.release.label(), bytes = offer.size, "update over the link started");

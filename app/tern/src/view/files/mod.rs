@@ -12,8 +12,8 @@
 //! lists and commit composer, [`crate::view::git::changes`]) and **Refs**
 //! (the ref digest, [`crate::view::git::refs`]). They show only while the
 //! pane follows a git checkout ([`crate::view::git::focused_root`]): as
-//! one-click tabs in the title bar over the pane where it has room
-//! ([`band`]), else dropping down from the header's title ([`switch`]);
+//! one-click tabs in the title bar over the pane or in its header where
+//! they have room ([`band`]), else dropping down from the title ([`switch`]);
 //! the chosen tab is kept ([`filetree::FilesTab`]). A git tab's body lies
 //! over the tree, which stays laid out (hidden, not removed), so coming
 //! back finds its rows and scroll as they were; the tree's keys apply on
@@ -22,11 +22,12 @@
 //! DOM:
 //!
 //! ```text
-//! nav.ft[aria-label=Files]   (.t-changes / .t-refs: that tab shows; .tabs: the title bar shows
-//!                            the views, [`band`])
+//! nav.ft[aria-label=Files]   (.t-changes / .t-refs: that tab shows; .tabs: the segmented switcher
+//!                            shows the views, [`band`])
 //!   header.ft-head
 //!     button.ft-title  glyph · root name · host chip · chevron (the views' door, [`switch`])
-//!     div.ft-tools     pin · plugins · more (new file, collapse all, …) · hide
+//!     div.ft-tools     pin · plugins · more (new file, collapse all, …) · div.ft-fv (the views as
+//!                      segments, with Side tabs, [`band::Segments`]) · hide
 //!     div.ft-views[role=tablist]  Files · Changes · Branches & tags, dropped from the title
 //!   div.ft-filter   funnel · input · count (shown on ⌘F or /)
 //!   div.ft-main                 a retained fragment ([`sync_retention`])
@@ -144,32 +145,33 @@ struct Slide {
 #[derive(Clone, Debug, Default, PartialEq)]
 struct HeadProps {
 	/// A root is open.
-	has_root:   bool,
+	has_root:    bool,
 	/// Root name (or resolving folder name when pending).
-	name:       String,
+	name:        String,
 	/// Resolving a root directory.
-	pending:    bool,
+	pending:     bool,
 	/// Remote host's name.
-	host:       String,
+	host:        String,
 	/// Pinned.
-	pinned:     bool,
+	pinned:      bool,
 	/// Selected count (> 1: the foot counts it).
-	selected:   usize,
+	selected:    usize,
 	/// Live.
-	live:       bool,
+	live:        bool,
 	/// The host is reconnecting.
-	offline:    bool,
+	offline:     bool,
 	/// The block doesn't report its directory.
-	unreported: bool,
+	unreported:  bool,
 	/// Plugin header buttons.
-	plugins:    Vec<crate::plugins::PaneButton>,
+	plugins:     Vec<crate::plugins::PaneButton>,
 	/// Active tab.
-	tab:        FilesTab,
+	tab:         FilesTab,
 	/// Whether the pane follows a git checkout.
-	in_repo:    bool,
-	/// The title bar over the pane shows the views as one-click tabs, which
-	/// no longer drop out of the title ([`band::holds`]).
-	view_tabs:  bool,
+	in_repo:     bool,
+	/// The header offers the segments with Side tabs.
+	header_tabs: bool,
+	/// One-click tabs replace the title's dropdown ([`band::holds`]).
+	view_tabs:   bool,
 }
 
 /// The state card shown over the body.
@@ -283,6 +285,7 @@ impl RetainedComponent for FilesPane {
 				class:t-refs={head.tab == FilesTab::Refs}
 				aria-label={stencil_i18n::tr!("files_carly.files_mod.files")}>
 				<header class="ft-head" class:pinned={head.pinned}
+					class:segmented={head.header_tabs && head.view_tabs}
 					style:--ft-pb={head.plugins.len()}>
 					<button class="ft-title" type="button" disabled={(!head.in_repo).then_some(true)}
 						title={head.has_root.then_some(head.name.as_str())}
@@ -326,6 +329,9 @@ impl RetainedComponent for FilesPane {
 							on:click={|doc, ev| { doc.emit(ev.current, TreeAction::MoreMenu(ev.current)); }}>
 							<i:more/>
 						</button>
+						if head.header_tabs {
+							<band::Segments props={(band::Placement::Header, head.view_tabs.then_some(head.tab))}/>
+						}
 						<button class="icon-btn ft-hb ft-hide"
 							title={toggle_title(true)}
 							aria-label={stencil_i18n::tr!("files_carly.files_mod.hide_files")}
@@ -363,6 +369,7 @@ impl RetainedComponent for FilesPane {
 						aria-multiselectable="true" aria-label={body_aria}>
 						<div class="rows" style="position:relative;flex:none;width:100%"/>
 					</div>
+					<div class="kit-bar-host"/>
 					<div class="ft-path" aria-hidden="true"/>
 					<div class="ft-ta" class:on={!props.ta_text.is_empty()} class:miss={props.ta_miss}
 						aria-hidden="true">{props.ta_text.as_str()}</div>
@@ -452,10 +459,6 @@ pub struct TreeView {
 	width:        Option<(u16, bool)>,
 	/// Shown (the stage's margin changes at once: [`sync_width`]).
 	open:         bool,
-	/// The pane's on state when this window keeps its own apart from the
-	/// setting: the quick terminal's, hidden as it opens whatever the other
-	/// windows show ([`super::quick::mount`]).
-	pub own:      Option<bool>,
 	/// The pane's views in the title bar over it.
 	pub band:     band::Band,
 	/// The slide in or out under way.
@@ -463,8 +466,8 @@ pub struct TreeView {
 	/// The pane left with a tab sliding out on the carousel and is out of
 	/// its room until the carousel settles ([`depart`], [`land`]).
 	away:         bool,
-	/// The grip being dragged: pointer x and width at the press.
-	grip:         Option<(f32, f32)>,
+	/// The drag of the pane's edge under way.
+	grip:         Option<Grip>,
 	/// Type-to-select.
 	pub ta_buf:   TypeAhead,
 	/// Whether the type-ahead buffer missed.
@@ -571,14 +574,10 @@ pub fn has_focus(app: &Tern) -> bool {
 			.is_some_and(|f| f == app.tree.root || app.ui.ancestors(f).any(|a| a == app.tree.root))
 }
 
-/// Whether the pane is on (what the toggles show: the window's own state
-/// when it keeps one, [`TreeView::own`], else the setting); it shows unless
-/// [`unreadable`].
+/// Whether the pane is on in this window (what the toggles show); it shows
+/// unless [`unreadable`].
 pub const fn is_open(app: &Tern) -> bool {
-	match app.tree.own {
-		Some(open) => open,
-		None => app.session.settings.file_tree.open,
-	}
+	app.session.window_chrome().files.open
 }
 
 /// Whether the Files tab follows a folder it can't show
@@ -659,10 +658,11 @@ fn sync_tabs(app: &mut Tern) {
 	switch::offer(app, menu);
 	// Focus stays in the pane, on the tab now shown (on the views while
 	// their arrows move through them).
-	let on_views = app
-		.ui
-		.focused()
-		.is_some_and(|f| app.ui.ancestors(f).any(|a| a == tabs));
+	let on_views = app.ui.focused().is_some_and(|f| {
+		app.ui
+			.ancestors(f)
+			.any(|a| a == tabs || (!menu && app.ui.has_class(a, "ft-fv")))
+	});
 	if had_focus && !on_views {
 		focus_tab(app);
 	}
@@ -716,6 +716,11 @@ fn on_tree_action(app: &mut Tern, action: &TreeAction) -> bool {
 
 /// Mounts the pane beside the stage (first show only).
 fn mount(app: &mut Tern) {
+	if let Some(tab) = app.session.window_chrome().files_tab {
+		app.session.files.tab = tab;
+	} else {
+		filetree::restore_tab(&mut app.session);
+	}
 	let stage = app.stage.root();
 	let stride = rows::stride(app);
 	let props = pane_props(app, in_repo(app));
@@ -723,6 +728,11 @@ fn mount(app: &mut Tern) {
 	app.tree.root = root;
 	let tabs = part(&app.ui, root, &["ft-head", "ft-views"]).expect("mounted Files pane tabs");
 	let items = items(app).expect("mounted Files pane items");
+	let body = part(&app.ui, root, &["ft-main", "ft-body"]).expect("mounted Files pane body");
+	// Beside the scroller, not in it: the body's edge fades would cut the bar.
+	let bar_host =
+		part(&app.ui, root, &["ft-main", "kit-bar-host"]).expect("mounted Files pane bar host");
+	stencil_kit::Scrollbar::attach(&mut app.ui, bar_host, body).observe_content(&mut app.ui, items);
 	app.ui
 		.set_uniform_items(items, stencil_ui::ItemSelection::Widget, 0, stride);
 	app.ui.on_item_demand(items, |doc, items| {
@@ -743,7 +753,6 @@ fn mount(app: &mut Tern) {
 	switch::attach(app);
 	input::attach(app);
 	drag::attach(app);
-	filetree::restore_tab(&mut app.session);
 	// The git tabs' bodies, filled at once (the git views synced before
 	// the pane mounted in this render).
 	super::git::changes::mount(app);
@@ -803,16 +812,9 @@ pub fn toggle(app: &mut Tern) {
 	app.render();
 }
 
-/// Shows or hides the pane, keeping the setting (a window with a state of its
-/// own keeps that instead: [`TreeView::own`]).
+/// Shows or hides this window's pane.
 pub fn set_open(app: &mut Tern, open: bool) {
-	if let Some(own) = &mut app.tree.own {
-		*own = open;
-		app.render();
-	} else if app.session.settings.file_tree.open != open {
-		app.session.settings.file_tree.open = open;
-		app.session.save_settings();
-	}
+	app.change_chrome(|c| c.files.open = open);
 }
 
 /// ⇧⌘E: hidden → show and focus; shown, unfocused → focus; focused →
@@ -1081,11 +1083,10 @@ fn remember_scroll(app: &mut Tern) {
 	app.tree.segment = None;
 }
 
-/// Rebuilds the rows when a view setting changed (hidden, ignored, compact,
-/// searching ignored files).
+/// Rebuilds the rows when the sort or a view setting changed (hidden,
+/// ignored, compact, searching ignored files).
 fn sync_view(app: &mut Tern) {
-	let settings = &app.session.settings.file_tree;
-	let wanted = (filetree::view_of(settings), settings.search_ignored);
+	let wanted = (filetree::view_of(&app.session), app.session.settings.file_tree.search_ignored);
 	if app.tree.view_key.is_some_and(|k| k != wanted) {
 		filetree::rebuild_rows(&mut app.session);
 	}
@@ -1100,7 +1101,7 @@ fn sync_view(app: &mut Tern) {
 /// them on their spring. A slide under way turns around from where it
 /// shows.
 fn sync_width(app: &mut Tern, open: bool) {
-	let width = clamp_width(app, app.session.settings.file_tree.width);
+	let width = clamp_width(app, width(app));
 	let panel = app.ui.viewport.w;
 	let over = open && panel - f32::from(width) < NARROW;
 	let want = (if open && !over { width } else { 0 }, over);
@@ -1108,6 +1109,11 @@ fn sync_width(app: &mut Tern, open: bool) {
 	app.ui
 		.style(root)
 		.var("--ft-w", Length::Px(f32::from(width)));
+	if app.session.take_files_landing() {
+		// As if the window had opened this way: no old place to slide from.
+		app.tree.width = None;
+		app.tree.open = open;
+	}
 	if app.tree.width == Some(want) && app.tree.open == open {
 		return;
 	}
@@ -1323,41 +1329,58 @@ fn clamp_width(app: &Tern, width: u16) -> u16 {
 	width.clamp(MIN_TREE_WIDTH, MAX_TREE_WIDTH.min(max))
 }
 
+/// The pane's width in this window (px): where a drag of its edge has it,
+/// else the one kept.
+pub fn width(app: &Tern) -> u16 {
+	app.tree
+		.grip
+		.map_or(app.session.window_chrome().files.width, |grip| grip.width)
+}
+
 /// Keeps a new width.
 fn set_width(app: &mut Tern, width: u16) {
 	let width = clamp_width(app, width);
-	if app.session.settings.file_tree.width != width {
-		app.session.settings.file_tree.width = width;
-		app.session.save_settings();
-	}
+	app.change_chrome(|c| c.files.width = width);
 	app.render();
+}
+
+/// A drag of the pane's edge, whose width is kept on release.
+#[derive(Clone, Copy)]
+struct Grip {
+	/// Where the pointer took the edge (viewport px).
+	x:     f32,
+	/// The width it started from.
+	from:  u16,
+	/// The width now.
+	width: u16,
 }
 
 /// Starts dragging the pane's edge.
 fn grip_down(app: &mut Tern, current: NodeId, x: f32) {
 	app.ui.add_class(current, "dragging");
-	app.tree.grip = Some((x, f32::from(app.session.settings.file_tree.width)));
+	let from = app.session.window_chrome().files.width;
+	app.tree.grip = Some(Grip { x, from, width: from });
 }
 
 /// Follows the pointer with the pane's edge.
 fn grip_move(app: &mut Tern, x: f32) {
-	let Some((x0, w0)) = app.tree.grip else {
+	let Some(grip) = app.tree.grip else {
 		return;
 	};
-	let raw = w0 + x - x0;
+	let raw = f32::from(grip.from) + x - grip.x;
 	// Past half the minimum the edge lets go (Finder, VS Code): the pane
 	// dims at its minimum and hides on release; dragging back keeps it.
 	let collapsing = raw < f32::from(MIN_TREE_WIDTH) / 2.0;
 	let root = app.tree.root;
 	app.ui.toggle_class(root, "collapsing", collapsing);
 	let width = clamp_width(app, raw.round().max(0.0) as u16);
-	app.session.settings.file_tree.width = width;
+	app.tree.grip = Some(Grip { width, ..grip });
 	sync_width(app, true);
 }
 
 /// Ends the drag and keeps the width.
 fn grip_up(app: &mut Tern, current: NodeId) {
-	let Some((_, w0)) = app.tree.grip.take() else {
+	let Some(grip) = app.tree.grip.take() else {
 		return;
 	};
 	app.ui.remove_class(current, "dragging");
@@ -1365,17 +1388,17 @@ fn grip_up(app: &mut Tern, current: NodeId) {
 	if app.ui.has_class(root, "collapsing") {
 		app.ui.remove_class(root, "collapsing");
 		// Reopening brings back the width the drag started from.
-		app.session.settings.file_tree.width = w0 as u16;
 		toggle(app);
 		return;
 	}
-	app.session.save_settings();
+	app.change_chrome(|c| c.files.width = grip.width);
 	app.render();
 }
 
 /// The header (root name, host chip, pin) and footer props.
 fn head_props(app: &Tern, in_repo: bool) -> HeadProps {
 	let files = &app.session.files;
+	let header_tabs = band::in_header(app);
 	let view_tabs = band::holds(app);
 	let plugins = app.plugins.files_buttons().to_vec();
 	let tab = tab(app);
@@ -1391,6 +1414,7 @@ fn head_props(app: &Tern, in_repo: bool) -> HeadProps {
 			plugins,
 			tab,
 			in_repo,
+			header_tabs,
 			view_tabs,
 			..HeadProps::default()
 		};
@@ -1423,6 +1447,7 @@ fn head_props(app: &Tern, in_repo: bool) -> HeadProps {
 		plugins,
 		tab,
 		in_repo,
+		header_tabs,
 		view_tabs,
 	}
 }
@@ -1606,11 +1631,12 @@ pub(super) fn scroll_to_focus(app: &mut Tern, i: usize, center: bool, focus: boo
 	});
 }
 
-/// Finishes a layout-deferred scroll: clears the pinned path line, updates it,
-/// and optionally moves focus to the revealed row.
+/// Finishes a layout-deferred scroll: clears the pinned path line, updates it
+/// and the name field, and optionally moves focus to the revealed row.
 fn reveal_done(app: &mut Tern, i: usize, focus: bool) {
 	clear_path(app, i);
 	rows::scrolled(app);
+	ops::place(app);
 	if focus {
 		app.ui.settle_items();
 		if let Some(node) = items(app).and_then(|items| app.ui.item_element(items, i)) {
@@ -1633,7 +1659,7 @@ fn clear_path(app: &mut Tern, i: usize) {
 	let z = zoom::factor(app);
 	for _ in 0..3 {
 		let scroll = app.ui.node(body).scroll[1] / z;
-		let named = rows::folders(flat, scroll, row_h);
+		let named = rows::folders(flat, scroll, row_h, app.tree.ops.naming());
 		let bottom = if named.is_empty() { 0.0 } else { row_h };
 		if named.contains(&i) || top >= scroll + bottom - 0.5 {
 			return;
@@ -1711,7 +1737,7 @@ pub fn toggle_pin(app: &mut Tern) {
 
 /// Collapses every folder (⌘←).
 pub fn collapse_all(app: &mut Tern) {
-	let view = filetree::view_of(&app.session.settings.file_tree);
+	let view = filetree::view_of(&app.session);
 	if let Some(root) = app.session.files.root_mut() {
 		root.filter = None;
 		let mut stack = vec![root.tree.root()];
@@ -1731,7 +1757,9 @@ pub fn collapse_all(app: &mut Tern) {
 	app.render();
 }
 
-/// Picks a local folder and pins it (Open folder…).
+/// Picks a local folder and pins it (Open folder…). An empty session shows
+/// the folder itself, even one inside the shown tree, and its next tab starts
+/// there.
 pub fn open_folder(app: &mut Tern) {
 	let dialog = stencil_window::system::OpenDialog {
 		title: Some(stencil_i18n::tr!("files_carly.files_mod.open_folder_2").into_owned()),
@@ -1744,7 +1772,13 @@ pub fn open_folder(app: &mut Tern) {
 			if let stencil_window::system::DialogResult::Open { files, .. } = result
 				&& let Some(path) = files.into_iter().next()
 			{
-				open_dir(app, &FileRef { host: hosts::LOCAL, path });
+				let dir = FileRef { host: hosts::LOCAL, path };
+				if app.session.tab().is_none() {
+					app.session.start_empty_in(&dir.path);
+					let key = RootKey { host: dir.host, path: dir.path.clone() };
+					filetree::pin(&mut app.session, Some(key));
+				}
+				open_dir(app, &dir);
 			}
 		});
 }
@@ -1935,7 +1969,90 @@ pub fn prefetch(app: &mut Tern, node: NodeIx) {
 #[cfg(all(test, native))]
 mod tests {
 	use super::*;
-	use crate::{session::Session, settings::Settings};
+	use crate::{
+		session::Session,
+		settings::{FilesLayout, FilesSort, Settings},
+	};
+
+	#[test]
+	fn each_window_shows_or_hides_its_own_pane() {
+		let window =
+			|settings: Settings| Tern::new(Session::new(settings, std::env::temp_dir(), true));
+		// Headless sessions don't publish their saves: do it for them.
+		let toggled = |app: &mut Tern, other: &mut Tern| {
+			toggle(app);
+			crate::settings::publish(&app.session.settings);
+			assert!(other.session.follow_saved().is_some(), "the other window takes the save on");
+		};
+		let (mut a, mut b) = (window(Settings::default()), window(Settings::default()));
+
+		filetree::set_tab(&mut a.session, FilesTab::Refs);
+		toggled(&mut a, &mut b);
+		assert_eq!((is_open(&a), is_open(&b)), (true, false));
+		assert_eq!(a.session.window_chrome().files_tab, Some(FilesTab::Refs));
+		assert_eq!(b.session.window_chrome().files_tab, None);
+		let fresh = window(a.session.settings.clone());
+		assert!(is_open(&fresh), "a new window starts open");
+		assert_eq!(fresh.session.window_chrome().files_tab, None);
+
+		toggled(&mut b, &mut a);
+		toggled(&mut a, &mut b);
+		assert_eq!((is_open(&a), is_open(&b)), (false, true));
+	}
+
+	#[test]
+	fn each_window_sizes_and_sorts_its_own_pane() {
+		let window = || {
+			let mut settings = Settings::default();
+			settings.file_tree.open = true;
+			let mut app = Tern::new(Session::new(settings, std::env::temp_dir(), true));
+			app.ui.set_viewport(1280.0, 800.0, 1.0);
+			app.render();
+			app.ui.update(0.0);
+			app
+		};
+		let drag = |app: &mut Tern, by: f32| {
+			let pane = app.tree.root;
+			grip_down(app, pane, 500.0);
+			grip_move(app, 500.0 + by);
+			grip_up(app, pane);
+			app.ui.update(0.0);
+		};
+		let pane_width = |app: &mut Tern| app.ui.rect(app.tree.root).raw().w;
+		let (mut a, mut b) = (window(), window());
+		let (kept, sorted) = (b.session.window_chrome().files, filetree::view_of(&b.session));
+		let shown = pane_width(&mut b);
+
+		drag(&mut a, 60.0);
+		a.change_chrome(|c| {
+			(c.files.sort, c.files.descending) = (FilesSort::Modified, true);
+		});
+		crate::settings::publish(&a.session.settings);
+		assert!(b.session.follow_saved().is_some(), "the other window takes the save on");
+		b.render();
+		b.ui.update(0.0);
+		assert_eq!(a.session.window_chrome().files, FilesLayout {
+			width: kept.width + 60,
+			sort: FilesSort::Modified,
+			descending: true,
+			..kept
+		});
+		assert_eq!((pane_width(&mut a), pane_width(&mut b)), (shown + 60.0, shown));
+		assert_eq!((b.session.window_chrome().files, filetree::view_of(&b.session)), (kept, sorted));
+
+		toggle(&mut b);
+		let fresh = Tern::new(Session::new(b.session.settings.clone(), std::env::temp_dir(), true));
+		assert!(!is_open(&fresh));
+		assert_eq!(fresh.session.window_chrome().files, FilesLayout {
+			open: false,
+			..a.session.window_chrome().files
+		});
+
+		// Dragged shut, it comes back as wide as it was.
+		drag(&mut a, -500.0);
+		assert!(!is_open(&a));
+		assert_eq!(a.session.window_chrome().files.width, kept.width + 60);
+	}
 
 	#[test]
 	fn first_open_slides_but_restoring_an_open_pane_does_not() {
@@ -1964,6 +2081,45 @@ mod tests {
 					"Files should slide: {start:?} → {mid:?} → {end:?}"
 				);
 			}
+		}
+	}
+
+	/// A launch draws the window before its saved structure comes: what that
+	/// says of the pane shows in one frame, and only toggles slide.
+	#[test]
+	fn a_saved_pane_that_comes_after_the_first_frame_lands_at_once() {
+		for open in [true, false] {
+			let mut settings = Settings::default();
+			settings.file_tree.open = !open;
+			let mut app = Tern::new(Session::new(settings, std::env::temp_dir(), true));
+			app.ui.update(0.0);
+			app.ui.update(1000.0);
+			let place = |app: &mut Tern| {
+				let pane = app.tree.root;
+				let shown = mounted(app) && app.ui.rendered(pane);
+				let stage = app.ui.rect(app.stage.root()).raw();
+				(shown.then(|| app.ui.rect(pane).raw().x), stage.x, stage.w)
+			};
+			let before = place(&mut app);
+
+			let mut chrome = app.session.window_chrome().clone();
+			chrome.files.open = open;
+			chrome.files_tab = Some(FilesTab::Refs);
+			app.session.land_window_chrome(chrome);
+			app.render();
+			app.ui.update(1000.0);
+			assert_eq!(app.session.files.tab, FilesTab::Refs);
+			let landed = place(&mut app);
+			assert_ne!(landed, before);
+			assert_eq!(landed.0.is_some(), open);
+			for now in [1100.0, 2000.0] {
+				app.ui.update(now);
+				assert_eq!(place(&mut app), landed, "open: {open}, at {now} ms");
+			}
+
+			toggle(&mut app);
+			app.ui.update(2000.0);
+			assert!(app.tree.slide.is_some(), "a toggle still slides");
 		}
 	}
 }

@@ -103,8 +103,9 @@ pub struct Phone {
 }
 
 fn header(ui: &mut Document, root: NodeId, id: u64, sub: &str) {
+	let menu_label = tr!("sqlite.execute.sql_menu");
 	let head = ui!(retain ui, root =>
-		<PageHead title="SQL" sub={sub} log menu="SQL menu"
+		<PageHead title="SQL" sub={sub} log menu={menu_label.as_ref()}
 			on:action={move |doc, _, action: &HeadAction| {
 				let action = *action;
 				crate::view::defer(doc, move |app| match action {

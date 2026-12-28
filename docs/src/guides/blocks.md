@@ -40,8 +40,8 @@ The service entry implements it with `tern.block.define(id, def)`:
 | Field | Required | Called |
 | --- | --- | --- |
 | `init(cx, args, saved) -> state` | yes | When the block starts, and when it restarts after a reload or a daemon restart |
-| `view(state, cx) -> {main?, dock?, layer?}` | without `ui` | After a handler or `cx:render()` updates the view |
-| `model(state, cx) -> any` | with `ui` | Instead of `view`; returns the bundle's serializable data |
+| `view(state, cx) -> {main?, dock?, layer?}` | without a UI entry | After a handler or `cx:render()` updates the view |
+| `model(state, cx) -> any` | with a UI entry (its `ui`, or `[ui.main]`) | Instead of `view`; returns the bundle's serializable data |
 | `title(state) -> string?` | no | After rendering |
 | `unmount(state, cx)` | no | When the block closes, exits, or moves to a reloaded package |
 | `key(state, key, cx) -> boolean?` | no | For each key press and paste while the pane has focus; return exactly `false` for a key that changed nothing |
@@ -66,7 +66,8 @@ plugin. Every service call has the host's 2 s budget.
 
 Set `service = "host.luau"` and add a `[ui.main]` table with
 `entry = "ui.luau"` to the manifest (a block type with `ui = "<name>"` mounts
-another entry). The service keeps `init`, `event` and `save`, and returns
+another entry; without a `[ui.main]`, a block type that names none keeps
+drawing with `view`). The service keeps `init`, `event` and `save`, and returns
 serializable data from `model` instead of constructing a surface from `view`.
 The entry's `styles` supplies optional CSS confined to its mounts.
 
@@ -294,7 +295,7 @@ and can still affect the windows after the block ends.
 | --- | --- |
 | `cx.pane` | The pane's id on its host |
 | `cx.cwd` | The pane's working directory when the block started, or `nil` |
-| `cx.cols`, `cx.rows` | The pane's size in cells, updated before `resize` runs |
+| `cx.cols`, `cx.rows` | The pane's size in cells in the window used last, updated before `resize` runs |
 | `cx:render()` | Re-renders: `view`, title and `save`, as after a handler |
 | `cx:save()` | Runs `save` and stores the result now if it changed |
 | `cx:exit(code)` | Ends the block with exit status `code` |
@@ -410,10 +411,31 @@ return value doesn't route keys: a key `key` ignores is not passed anywhere
 else.
 
 When the pane resizes, `cx.cols` and `cx.rows` change and the block
-re-renders, so a `view` that lays out by `cx.cols` follows the pane with no
-`resize` handler. A `resize` handler runs first when there is one (to
-recompute something from the new size), then the block renders and saves;
-without one it only renders.
+re-renders. A `resize` handler runs first when there is one (to recompute
+something from the new size), then the block renders and saves; without one
+it only renders.
+
+### Lay out by each viewer's width
+
+A block open on a computer and a phone at once has one `view` and one
+`cx.cols`, that of the window used last, so a view that branches on
+`cx.cols` changes on both screens. For columns, use a wrapping `row`
+instead, which each window lays out by its own width:
+
+```lua
+local ui = tern.ui
+return {
+	main = ui.node("row", { wrap = true, gap = "md", align = "start" }, {
+		ui.node("col", { basis = "60ch", grow = 1 }, { ui.text("Before") }),
+		ui.node("col", { basis = "60ch", grow = 1 }, { ui.text("After") }),
+	}),
+}
+```
+
+The columns share a line where 120 cells and the gap fit, and stack where
+they don't. `grow = 1` fills the line, and a column alone on a line narrower
+than 60 cells shrinks to fit, which `min.w` would not let it do. Keep
+`cx.cols` for what has to be cut or drawn in cells.
 
 ## Events from the view
 

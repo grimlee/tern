@@ -48,7 +48,7 @@ pub use self::{
 };
 use crate::fonts::{
 	Face, FaceData, FaceId, FaceStyle, FamilyInfo, FontSystem, SYSTEM_MONO, SYSTEM_UI, family_key,
-	match_face, width_percent,
+	match_face, pick_localized_name, width_percent,
 };
 
 /// A DirectWrite object kept across threads.
@@ -141,8 +141,20 @@ struct Collection {
 	/// `fonts`' families by localized [`family_key`], then the typographic
 	/// families of names `fonts` lacks.
 	families:    HashMap<String, FamilyAt>,
-	/// `fonts`' families as [`installed_families`] lists them.
-	listing:     OnceLock<Arc<[FamilyInfo]>>,
+	/// `fonts`' families with their localized name pairs, read once per
+	/// DirectWrite collection snapshot.
+	listed:      OnceLock<Vec<ListedFamily>>,
+	/// Cached [`installed_families`] view for the last requested locale.
+	listing:     Mutex<Option<(stencil_i18n::Locale, Arc<[FamilyInfo]>)>>,
+}
+
+/// Raw family metadata read from a DirectWrite collection snapshot before
+/// resolving a locale-specific display name.
+struct ListedFamily {
+	name:      String,
+	localized: Vec<(String, String)>,
+	mono:      bool,
+	symbol:    bool,
 }
 
 /// Where a family is: its collection and index there.
@@ -194,11 +206,42 @@ impl Collection {
 			list_families(typographic, true, &mut families);
 		}
 		tracing::info!(count = families.len(), elapsed = ?start.elapsed(), "font database loaded");
-		Self { fonts: Com(fonts), typographic, set, families, listing: OnceLock::new() }
+		Self {
+			fonts: Com(fonts),
+			typographic,
+			set,
+			families,
+			listed: OnceLock::new(),
+			listing: Mutex::new(None),
+		}
 	}
 
-	fn listing(&self) -> &Arc<[FamilyInfo]> {
-		self.listing.get_or_init(|| list_installed(&self.fonts))
+	fn listing(&self, locale: &stencil_i18n::Locale) -> Arc<[FamilyInfo]> {
+		if let Some((cached_locale, cached)) = self.listing.lock().as_ref()
+			&& cached_locale == locale
+		{
+			return Arc::clone(cached);
+		}
+		let raw = self.listed.get_or_init(|| list_installed(&self.fonts));
+		let built: Arc<[FamilyInfo]> = raw
+			.iter()
+			.map(|family| FamilyInfo {
+				name:         family.name.clone(),
+				display_name: pick_localized_name(
+					family
+						.localized
+						.iter()
+						.map(|(tag, name)| (tag.as_str(), name.as_str())),
+					&family.name,
+					locale,
+				),
+				mono:         family.mono,
+				symbol:       family.symbol,
+				registered:   false,
+			})
+			.collect();
+		*self.listing.lock() = Some((locale.clone(), Arc::clone(&built)));
+		built
 	}
 
 	fn family(&self, key: &str) -> Option<IDWriteFontFamily> {
@@ -269,19 +312,21 @@ pub fn installed_generation() -> u64 {
 }
 
 /// The installed families (those of the weight-stretch-style model, as
-/// Chrome lists them), each once by its English name, with whether each is
+/// Chrome lists them), each once by its English name, with a localized
+/// display name for the active locale when available, and whether each is
 /// fixed-pitch.
 pub fn installed_families(_fonts: &FontSystem) -> Arc<[FamilyInfo]> {
 	let Some(collection) = collection() else {
 		return Arc::from([]);
 	};
-	Arc::clone(collection.listing())
+	collection.listing(&stencil_i18n::active_locale())
 }
 
-/// Every family of `fonts` by its English name (its first one without),
-/// fixed-pitch (`IDWriteFont1::IsMonospacedFont`) and symbolic
+/// Every family of `fonts` by its English name (its first one without) along
+/// with non-English localized name pairs, fixed-pitch
+/// (`IDWriteFont1::IsMonospacedFont`) and symbolic
 /// (`IDWriteFont::IsSymbolFont`) as its first face is.
-fn list_installed(fonts: &IDWriteFontCollection) -> Arc<[FamilyInfo]> {
+fn list_installed(fonts: &IDWriteFontCollection) -> Vec<ListedFamily> {
 	let _span = tracing::debug_span!("font_family_listing").entered();
 	// SAFETY: plain getter on a live collection.
 	let count = unsafe { fonts.GetFontFamilyCount() };
@@ -293,10 +338,10 @@ fn list_installed(fonts: &IDWriteFontCollection) -> Arc<[FamilyInfo]> {
 			continue;
 		};
 		// SAFETY: plain getter on a live family.
-		let Some(name) = unsafe { family.GetFamilyNames() }
-			.ok()
-			.and_then(|names| english(&names))
-		else {
+		let Ok(names) = (unsafe { family.GetFamilyNames() }) else {
+			continue;
+		};
+		let Some(name) = english(&names) else {
 			continue;
 		};
 		// SAFETY: plain getter on a live family.
@@ -313,11 +358,48 @@ fn list_installed(fonts: &IDWriteFontCollection) -> Arc<[FamilyInfo]> {
 			)
 		};
 		if seen.insert(family_key(&name)) {
-			families.push(FamilyInfo { name, mono, symbol, registered: false });
+			families.push(ListedFamily { name, localized: localized_pairs(&names), mono, symbol });
 		}
 	}
 	tracing::debug!(count = families.len(), "font families listed");
-	Arc::from(families)
+	families
+}
+
+/// Non-English `(locale_tag, name)` entries from DirectWrite localized strings.
+fn localized_pairs(strings: &IDWriteLocalizedStrings) -> Vec<(String, String)> {
+	// SAFETY: plain getter on live strings.
+	let count = unsafe { strings.GetCount() };
+	let mut pairs = Vec::new();
+	for index in 0..count {
+		// SAFETY: `index` is below the count; each buffer holds the string and
+		// its terminating NUL.
+		unsafe {
+			let Ok(loc_len) = strings.GetLocaleNameLength(index) else {
+				continue;
+			};
+			let mut loc_buf = vec![0u16; loc_len as usize + 1];
+			if strings.GetLocaleName(index, &mut loc_buf).is_err() {
+				continue;
+			}
+			let locale = String::from_utf16_lossy(&loc_buf[..loc_len as usize]);
+			let lower = locale.to_ascii_lowercase();
+			if lower.is_empty() || lower == "en" || lower.starts_with("en-") {
+				continue;
+			}
+			let Ok(len) = strings.GetStringLength(index) else {
+				continue;
+			};
+			let mut buffer = vec![0u16; len as usize + 1];
+			if strings.GetString(index, &mut buffer).is_err() {
+				continue;
+			}
+			let name = String::from_utf16_lossy(&buffer[..len as usize]);
+			if !name.trim().is_empty() {
+				pairs.push((locale, name));
+			}
+		}
+	}
+	pairs
 }
 
 /// The `en-us` string of `strings`, else its first.
@@ -343,7 +425,8 @@ fn english(strings: &IDWriteLocalizedStrings) -> Option<String> {
 
 /// Adds every family of `fonts` (the typographic collection or not) to
 /// `families` under the [`family_key`] of each of its localized names, for
-/// the keys no family listed before has.
+/// the keys no family listed before has. The name a family is listed by
+/// ([`english`]) wins over another family's localized one.
 fn list_families(
 	fonts: &IDWriteFontCollection,
 	typographic: bool,
@@ -351,6 +434,7 @@ fn list_families(
 ) {
 	// SAFETY: plain getter on a live collection.
 	let count = unsafe { fonts.GetFontFamilyCount() };
+	let mut aliases = Vec::new();
 	for index in 0..count {
 		// SAFETY: `index` is below the family count.
 		let Ok(names) = (unsafe {
@@ -360,11 +444,14 @@ fn list_families(
 		}) else {
 			continue;
 		};
-		for name in localized(&names) {
-			families
-				.entry(family_key(&name))
-				.or_insert(FamilyAt { typographic, index });
+		let at = FamilyAt { typographic, index };
+		if let Some(name) = english(&names) {
+			families.entry(family_key(&name)).or_insert(at);
 		}
+		aliases.extend(localized(&names).map(|name| (family_key(&name), at)));
+	}
+	for (key, at) in aliases {
+		families.entry(key).or_insert(at);
 	}
 }
 
@@ -802,7 +889,8 @@ mod tests {
 		let before = Arc::new(snapshot(&["GeistVariable.ttf"]));
 		let mut catalog =
 			Catalog { current: Some(Arc::clone(&before)), generation: 0, checked: None };
-		assert!(!before.listing().iter().any(|family| family.name == name));
+		let en = stencil_i18n::Locale::EN;
+		assert!(!before.listing(&en).iter().any(|family| family.name == name));
 		assert!(before.family(&key).is_none());
 		assert!(named_faces(before.set.as_ref().unwrap(), name).all(|faces| faces.is_empty()));
 
@@ -811,7 +899,7 @@ mod tests {
 		catalog.publish(Some(snapshot(&["GeistVariable.ttf", "IoskeleyMonoTerm-Regular.ttf"])));
 		assert_ne!(catalog.generation, 0, "family misses must be retried");
 		let after = catalog.current.unwrap();
-		assert!(after.listing().iter().any(|family| family.name == name));
+		assert!(after.listing(&en).iter().any(|family| family.name == name));
 		let family = after.family(&key).unwrap();
 		let mut fonts = FontSystem::new();
 		let (id, _) = pick(&mut fonts, family_faces(&family), 400.0, false, 100.0).unwrap();
@@ -839,5 +927,18 @@ mod tests {
 		let style = TextStyle::default();
 		assert!(fonts.face_for_char(&style, 'a').is_some());
 		assert!(fonts.drawable_face_for_char(&style, '가').is_some());
+	}
+
+	#[test]
+	fn installed_families_localize_under_zh_hans() {
+		use stencil_i18n::{Locale, with_locale};
+
+		let fonts = FontSystem::new();
+		let english = with_locale(Locale::EN, || super::installed_families(&fonts));
+		assert!(english.iter().all(|f| f.display_name.is_none()));
+		let zh = with_locale(Locale::parse("zh-Hans").unwrap(), || super::installed_families(&fonts));
+		if let Some(yahei) = zh.iter().find(|f| f.name == "Microsoft YaHei") {
+			assert_eq!(yahei.display_name.as_deref(), Some("微软雅黑"));
+		}
 	}
 }

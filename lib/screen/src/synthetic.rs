@@ -78,6 +78,21 @@ pub fn displays() -> Vec<Display> {
 	}]
 }
 
+/// The stand-in's displays with every monitor off: its own, which cannot be
+/// shared then, and a virtual one.
+pub fn displays_without_monitor() -> Vec<Display> {
+	let mut displays = displays();
+	displays.push(Display {
+		id:      Display::VIRTUAL_ID.into(),
+		name:    stencil_i18n::tr!("virtual.display_name").into_owned(),
+		width:   WIDTH,
+		height:  HEIGHT,
+		scale:   1.0,
+		primary: false,
+	});
+	displays
+}
+
 /// Shares the test pattern into `sink` (whichever display was asked for).
 pub fn open(display: &Display, sink: Sink) -> Box<dyn Source> {
 	let _ = display;

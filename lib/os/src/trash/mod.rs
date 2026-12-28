@@ -44,8 +44,10 @@ pub struct Trashed {
 /// macOS `NSFileManager trashItemAtURL:resultingItemURL:`, Linux XDG trash
 /// spec (`$XDG_DATA_HOME/Trash` or `$topdir/.Trash-$uid` with
 /// `.trashinfo`), Windows `IFileOperation` with a progress sink for the
-/// recycled item's location. Relative paths are resolved against the
-/// current directory.
+/// recycled item's location. On Linux an item in another Btrfs subvolume of
+/// the home mount is copied to the home trash; what cannot be copied exactly
+/// goes to the subvolume's own trash. Relative paths are resolved against
+/// the current directory.
 #[cfg(native)]
 #[must_use]
 pub fn trash(paths: &[PathBuf]) -> Vec<io::Result<Trashed>> {
@@ -97,17 +99,23 @@ pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
 
 /// Puts a trashed item back where it was.
 ///
-/// Also drops the trash's record of it. Fails with
-/// [`io::ErrorKind::AlreadyExists`] when something now occupies the
-/// original path, and with the rename's error when the item left the trash
-/// or its folder is gone.
+/// Also drops the trash's record of it. On Linux an item that a rename
+/// cannot take back to another Btrfs subvolume is copied, then removed from
+/// the trash. Fails with [`io::ErrorKind::AlreadyExists`] when something now
+/// occupies the original path, and with the move's error when the item left
+/// the trash or its folder is gone.
 #[cfg(native)]
 pub fn untrash(trashed: &Trashed) -> io::Result<()> {
 	let _span = tracing::debug_span!("untrash").entered();
 	if fs::symlink_metadata(&trashed.from).is_ok() {
 		return Err(occupied(&trashed.from));
 	}
-	if let Err(error) = imp::rename_new(&trashed.to, &trashed.from) {
+	#[cfg(target_os = "linux")]
+	let moved = linux::relocate::move_new(&trashed.to, &trashed.from)
+		.map_err(linux::relocate::MoveError::into_error);
+	#[cfg(not(target_os = "linux"))]
+	let moved = imp::rename_new(&trashed.to, &trashed.from);
+	if let Err(error) = moved {
 		tracing::warn!(path = %trashed.from.display(), error = %error, "cannot put back");
 		return Err(error);
 	}

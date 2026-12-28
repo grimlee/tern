@@ -21,13 +21,15 @@
 //!   apply in order) and the folders they touched are re-listed at once,
 //!   without waiting for the watcher.
 //! - The platform watcher ([`stencil_os::watch::tree`]) reports folders; a
-//!   change in a folder the front end hasn't listed is dropped at once, a
-//!   listed one is re-read at most four times a second. Without a live watcher,
-//!   listed folders are re-read every 5 s while shown. Hidden for 10 s, the
-//!   watcher and status stop; shown again, listed folders are re-read (as
-//!   deltas) and status runs once. Root switches keep up to four inactive roots
-//!   and their watchers for the same grace period, without listing or running
-//!   status while inactive; rapid switches replay cached results.
+//!   change in a folder the front end hasn't listed re-reads no folder, a
+//!   listed one is re-read at most four times a second. Where it sees listed
+//!   folders only (Linux), a [`watch::RepoWatch`] beside it schedules status
+//!   runs, or a 5 s poll where that can't cover the repository. Without a live
+//!   watcher, listed folders are re-read every 5 s while shown. Hidden for 10
+//!   s, the watchers and status stop; shown again, listed folders are re-read
+//!   (as deltas) and status runs once. Root switches keep up to four inactive
+//!   roots and their watchers for the same grace period, without listing or
+//!   running status while inactive; rapid switches replay cached results.
 //!
 //! Nothing here touches the front end's thread.
 
@@ -36,7 +38,7 @@ use std::{
 	collections::BinaryHeap,
 	path::{Path, PathBuf},
 	sync::{
-		Arc,
+		Arc, OnceLock,
 		atomic::{AtomicBool, AtomicU64, Ordering},
 	},
 	thread::JoinHandle,
@@ -276,6 +278,8 @@ enum Msg {
 		/// What changed.
 		events:  Vec<watch::Event>,
 	},
+	/// The repository watch attached or saw a change outside the listing watch.
+	RepoChanged { session: u64 },
 	/// A status run of nested checkouts finished.
 	Nested {
 		/// The root it belongs to.
@@ -599,7 +603,10 @@ struct Root {
 	last_read:           HashMap<RelPath, Instant>,
 	/// The watcher.
 	watch:               Option<watch::TreeWatch>,
-	/// Whether the watcher is live.
+	/// Shallow watches miss collapsed folders and `.git`. Poll only status
+	/// until the repository watch is ready or if it cannot cover the tree.
+	repo_watch:          Option<Arc<OnceLock<watch::RepoWatch>>>,
+	/// Whether the listing watcher is live.
 	live:                bool,
 	/// The root's own repository's last status (its reader's, when lent).
 	status:              StatusMap,
@@ -636,6 +643,57 @@ struct Root {
 }
 
 impl Root {
+	fn stop_watch(&mut self) {
+		self.watch = None;
+		self.repo_watch = None;
+	}
+
+	fn poll_status(&self) -> bool {
+		self
+			.repo_watch
+			.as_ref()
+			.is_some_and(|slot| !slot.get().is_some_and(watch::RepoWatch::live))
+	}
+
+	/// Installing inotify watches walks the worktree. Don't hold up listings
+	/// or keep a retired root alive while that runs.
+	fn watch_repo(&mut self, tx: &flume::Sender<Msg>, config: &Config) {
+		let Some(repo) = &self.repo else {
+			return;
+		};
+		let slot = Arc::new(OnceLock::new());
+		let target = Arc::downgrade(&slot);
+		self.repo_watch = Some(slot);
+		let path = repo.git.root().to_owned();
+		// The repository may reach above the Files root, and so may its quiet
+		// folders.
+		let quiet = quiet_in(&path, &config.quiet);
+		let latency = config.latency;
+		let (tx, session) = (tx.clone(), self.session);
+		let notify = move || {
+			let _ = tx.send(Msg::RepoChanged { session });
+		};
+		let start = move || {
+			if target.strong_count() == 0 {
+				return;
+			}
+			let watch = watch::RepoWatch::start_except(&path, latency, &quiet, notify.clone());
+			// One that cannot cover the tree is dropped: polling stands in, and
+			// its inotify watches go back to the user's other programs.
+			if let Ok(watch) = watch
+				&& watch.live()
+				&& let Some(slot) = target.upgrade()
+			{
+				let _ = slot.set(watch);
+				// Catch writes during the walk, after the first status read.
+				notify();
+			}
+		};
+		if let Err(error) = stencil_thread::blocking::run(Qos::Utility, start) {
+			tracing::warn!(%error, "cannot start repository watch; polling status");
+		}
+	}
+
 	/// What the front end shows.
 	fn displayed(&self) -> &StatusMap {
 		self.overlay.as_ref().unwrap_or(&self.status)
@@ -912,6 +970,7 @@ impl Main {
 		let session = match &msg {
 			Msg::Listed { session, .. }
 			| Msg::Watch { session, .. }
+			| Msg::RepoChanged { session }
 			| Msg::Status { session, .. }
 			| Msg::Nested { session, .. }
 			| Msg::Found { session, .. }
@@ -956,6 +1015,15 @@ impl Main {
 				self.emit(Event::Resolved { dir, root });
 			},
 			Msg::Watch { session, events } => self.watched(session, events),
+			Msg::RepoChanged { session } => {
+				if self
+					.root
+					.as_ref()
+					.is_some_and(|r| r.session == session && r.repo_watch.is_some())
+				{
+					self.status_soon(STATUS_DEBOUNCE);
+				}
+			},
 			Msg::Status { session, result, took } => self.status_done(session, result, took),
 			Msg::Lend(repo) => self.lend(repo),
 			Msg::Supply { repo, result, took } => self.supplied(&repo, result, took),
@@ -1054,13 +1122,13 @@ impl Main {
 				self.polling = !on;
 				if !on {
 					for warm in &mut self.warm {
-						warm.root.watch = None;
+						warm.root.stop_watch();
 						warm.root.live = false;
 					}
 				}
 				if let Some(root) = self.root.as_mut() {
 					if !on {
-						root.watch = None;
+						root.stop_watch();
 						root.live = false;
 					}
 					root.polled = Instant::now();
@@ -1190,6 +1258,7 @@ impl Main {
 			due: HashMap::default(),
 			last_read: HashMap::default(),
 			watch: None,
+			repo_watch: None,
 			live: true,
 			status: StatusMap::default(),
 			nested: HashMap::default(),
@@ -1249,6 +1318,9 @@ impl Main {
 				if !w.recursive() {
 					for dir in root.cache.keys() {
 						w.add(&join(&root.path, dir));
+					}
+					if w.live() {
+						root.watch_repo(&self.tx, &self.config);
 					}
 				}
 				root.watch = Some(w);
@@ -1800,7 +1872,7 @@ impl Main {
 				.map(|at| at + HIDDEN_GRACE)
 				.filter(|_| root.watch.is_some()),
 		);
-		if self.shown && !root.live && !root.cache.is_empty() {
+		if self.shown && ((!root.live && !root.cache.is_empty()) || root.poll_status()) {
 			take(Some(root.polled + POLL));
 		}
 		take(root.index.as_ref().map(|_| root.index_used + INDEX_DROP));
@@ -1814,7 +1886,7 @@ impl Main {
 		if let (Some(at), Some(root)) = (self.hidden_at, self.root.as_mut())
 			&& now >= at + HIDDEN_GRACE
 		{
-			root.watch = None;
+			root.stop_watch();
 			root.status_due = None;
 		}
 		let Some(root) = self.root.as_mut() else {
@@ -1827,11 +1899,13 @@ impl Main {
 		let Some(root) = self.root.as_mut() else {
 			return;
 		};
-		let poll = self.shown && !root.live && now >= root.polled + POLL;
+		let poll = self.shown && (!root.live || root.poll_status()) && now >= root.polled + POLL;
 		if poll {
 			root.polled = now;
-			for dir in root.cache.keys() {
-				root.due.entry(dir.clone()).or_insert(now);
+			if !root.live {
+				for dir in root.cache.keys() {
+					root.due.entry(dir.clone()).or_insert(now);
+				}
 			}
 		}
 		if root.index.is_some() && now >= root.index_used + INDEX_DROP {
@@ -1849,7 +1923,9 @@ impl Main {
 			.map(|(d, _)| d.clone())
 			.collect();
 		if poll {
-			self.refresh_nested(Duration::ZERO);
+			if !root.live {
+				self.refresh_nested(Duration::ZERO);
+			}
 			self.status_soon(Duration::ZERO);
 		}
 		for dir in due {
@@ -2250,6 +2326,82 @@ mod tests {
 		};
 		map.apply(&delta);
 		assert!(map.is_empty());
+	}
+
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn an_external_git_directory_polls_marks_without_relisting() {
+		let dir = tempfile::tempdir().unwrap();
+		let root = dir.path().join("tree");
+		assert!(
+			Command::new("git")
+				.args(["init", "-q", "--separate-git-dir"])
+				.arg(dir.path().join("git"))
+				.arg(&root)
+				.status()
+				.unwrap()
+				.success()
+		);
+		let (mut main, _) = state();
+		main.open(root.clone(), Opts::default());
+		main.lend(Some(root));
+		let tree = main.root.as_mut().unwrap();
+		tree.status_due = None;
+		tree.cache.insert(Vec::new(), Listing::default());
+		tree.polled = Instant::now().checked_sub(POLL).unwrap();
+		// The poll schedules a status run for the next turn of the loop.
+		assert!(main.next_deadline().is_some_and(|at| at <= Instant::now()));
+		main.timers();
+		main.timers();
+		assert_eq!(main.asks.load(Ordering::Acquire), 1);
+		assert!(main.root.as_ref().unwrap().reading.is_empty());
+		main.stop();
+	}
+
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn external_edits_staging_and_commits_update_a_collapsed_tree() {
+		let dir = tempfile::tempdir().unwrap();
+		let root = dir.path();
+		let git = |args: &[&str]| {
+			let result = Command::new("git")
+				.current_dir(root)
+				.args(["-c", "user.name=test", "-c", "user.email=test@example.org"])
+				.args(args)
+				.output()
+				.unwrap();
+			assert!(result.status.success(), "git {args:?}: {result:?}");
+		};
+		git(&["init", "-q"]);
+		std::fs::create_dir_all(root.join("dir/sub")).unwrap();
+		std::fs::write(root.join("dir/sub/deep.txt"), "deep").unwrap();
+		std::fs::write(root.join("top.txt"), "top").unwrap();
+		git(&["add", "."]);
+		git(&["commit", "-qm", "first"]);
+
+		let (tx, woke) = flume::unbounded();
+		let worker = Worker::start(Config::default(), Wake::Channel(tx)).unwrap();
+		worker.send(Request::Open { root: root.to_owned(), opts: Opts::default() });
+		worker.send(Request::List { dir: Vec::new(), prio: Prio::Visible });
+		let mut marks = StatusMap::default();
+		let mut wait_marks = |folder, top| {
+			wait_for(&worker, &woke, |event| {
+				let Event::Status { delta, .. } = event else {
+					return false;
+				};
+				marks.apply(delta);
+				marks.aggregate(b"dir") == folder && marks.own(b"top.txt") == top
+			});
+		};
+		wait_marks(Status::Clean, Status::Clean);
+		std::fs::write(root.join("dir/sub/deep.txt"), "deep edit").unwrap();
+		wait_marks(Status::Modified, Status::Clean);
+		std::fs::write(root.join("top.txt"), "top edit").unwrap();
+		wait_marks(Status::Modified, Status::Modified);
+		git(&["add", "top.txt"]);
+		wait_marks(Status::Modified, Status::Staged);
+		git(&["commit", "-qam", "second"]);
+		wait_marks(Status::Clean, Status::Clean);
 	}
 
 	#[test]

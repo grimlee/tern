@@ -89,6 +89,14 @@ editor and extensions.
 
 The screen block's toolbar:
 
+- **Display** picks which of the machine's displays to show. On Linux with
+  GNOME or KDE on Wayland, the list also has **Virtual display**: a temporary
+  monitor the desktop adds for the block, so you can use a machine whose
+  monitors are off or unplugged. The block offers it too when the usual
+  screen can't be shared. Pick another display to go back; the virtual one
+  goes away then, and when the block closes or is hidden. The desktop asks
+  for approval the first time, so pick it once while someone can answer at
+  the machine; the desktop may remember the answer.
 - **Zoom**: − and + step the zoom; the zoom's menu picks **Fit to block**,
   **Actual size (100%)** or a zoom. A pinch zooms at the pointer. A zoomed
   screen pans with a drag or the scroll wheel while view only, and with the

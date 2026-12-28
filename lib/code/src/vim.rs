@@ -268,6 +268,17 @@ pub const fn key_press_to_vim(press: &KeyPress) -> Option<KeyStroke> {
 	Some(KeyStroke { key, mods })
 }
 
+/// Whether the code view at `root` is in a Vim mode that has no command for
+/// `press` and would only keep it from the text ([`VimState::swallows`]), so
+/// the app may run its own ([`CodePolicy::keeps`]).
+#[must_use]
+pub fn swallows(ui: &stencil_ui::Document, root: NodeId, press: &KeyPress) -> bool {
+	key_press_to_vim(press).is_some_and(|stroke| {
+		ui.state::<host::CodeNode>(root)
+			.is_some_and(|node| node.view.vim.enabled && node.view.vim.state.swallows(stroke))
+	})
+}
+
 /// Handles a `KeyDown` event through Vim when Vim mode is enabled on the code
 /// view.
 ///

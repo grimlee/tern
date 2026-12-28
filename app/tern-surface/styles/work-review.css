@@ -1,6 +1,6 @@
 /* The recorded review uses the git glimpse's frame: a solid terminal surface
    (in a glass window over the popovers' opaque face) under a compact header,
-   with the diff and the file list edge to edge. */
+   the diff edge to edge, with the file list sliding over it. */
 @scope (.sf-region, .sf-work-review) {
 	.sf-work-review {
 		position: absolute;
@@ -35,18 +35,19 @@
 			display: flex;
 			flex: none;
 			align-items: center;
-			height: 30px;
+			height: 36px;
 			gap: 8px;
-			padding: 0 5px 0 12px;
+			padding: 0 6px 0 12px;
 			box-shadow: inset 0 -1px 0 var(--l1);
 			> .ico {
 				width: 13px;
 				height: 13px;
 				color: var(--t3);
 			}
-			> button {
+			button {
 				display: grid;
 				place-items: center;
+				flex: none;
 				width: 24px;
 				height: 24px;
 				border-radius: var(--ctl-r-sm, 5px);
@@ -62,9 +63,116 @@
 				&:active {
 					background: var(--row-press);
 				}
-				&:focus-visible {
-					box-shadow: var(--row-focus);
+				&[disabled] {
+					opacity: 0.35;
+					pointer-events: none;
 				}
+				&.on,
+				&[aria-expanded='true'] {
+					background: var(--fill-2);
+					color: var(--t1);
+				}
+			}
+			.kd-grp {
+				display: flex;
+				flex: none;
+				align-items: center;
+			}
+			/* the controls after the title keep to the right */
+			.sf-wr-layout {
+				margin-left: auto;
+			}
+			.kd-hn {
+				min-width: 28px;
+				padding: 0 2px;
+				text-align: center;
+				color: var(--t2);
+				font: 500 11px/1 var(--sans);
+				font-variant-numeric: tabular-nums;
+			}
+			.kd-lay-u,
+			.kd-lay-s {
+				width: 26px;
+				box-shadow: inset 0 0 0 1px var(--l2);
+			}
+			.kd-lay-u {
+				border-radius: var(--ctl-r-sm, 4px) 0 0 var(--ctl-r-sm, 4px);
+				box-shadow:
+					inset 1px 0 0 var(--l2),
+					inset 0 1px 0 var(--l2),
+					inset 0 -1px 0 var(--l2);
+			}
+			.kd-lay-s {
+				border-radius: 0 var(--ctl-r-sm, 4px) var(--ctl-r-sm, 4px) 0;
+			}
+			button:focus-visible {
+				box-shadow: var(--row-focus);
+			}
+		}
+		/* A file's operation, its line counts and its reviewed tick: on its header in the diff and on its row in
+		   the list. */
+		.ki-st {
+			display: grid;
+			place-items: center;
+			flex: none;
+			width: 15px;
+			height: 15px;
+			border-radius: 4px;
+			font: 600 10px/1 var(--sans);
+			&.modified {
+				color: var(--warn-ink);
+				background: var(--warn-tint);
+			}
+			&.added {
+				color: var(--ok-ink);
+				background: var(--ok-tint);
+			}
+			&.deleted {
+				color: var(--bad-ink);
+				background: var(--bad-tint);
+			}
+			&.renamed {
+				color: var(--accent-ink);
+				background: var(--accent-tint);
+			}
+		}
+		.ki-stat {
+			flex: none;
+			display: inline-flex;
+			gap: 6px;
+			font: 500 11px var(--sans);
+			font-variant-numeric: tabular-nums;
+			.a {
+				color: var(--ok-ink);
+			}
+			.d {
+				color: var(--bad-ink);
+			}
+		}
+		.gr-rv {
+			flex: none;
+			display: grid;
+			place-items: center;
+			width: 18px;
+			height: 18px;
+			padding: 0;
+			border-radius: 5px;
+			color: var(--t4);
+			transition:
+				background-color 0.15s var(--ease),
+				color 0.15s var(--ease);
+			.ico {
+				width: 12px;
+				height: 12px;
+				stroke-width: 2.2;
+			}
+			&:hover {
+				color: var(--t2);
+				background-color: var(--fill-2);
+				transition: none;
+			}
+			&.on {
+				color: var(--ok-ink);
 			}
 		}
 		.sf-wr-title,
@@ -84,13 +192,9 @@
 			flex: 0 100 auto;
 			color: var(--t3);
 		}
-		.sf-wr-files {
-			margin-left: auto;
-		}
 		.gb,
 		.sf-wr-body,
-		.sf-wr-patch,
-		.sf-wr-side {
+		.sf-wr-patch {
 			position: relative;
 			display: flex;
 			flex: 1;
@@ -98,94 +202,93 @@
 			min-height: 0;
 		}
 		.gb,
-		.sf-wr-patch,
-		.sf-wr-side {
+		.sf-wr-patch {
 			flex-direction: column;
 		}
-		/* its own stacking context: the git sheet lifts .gb-surface (the diff inside) to z-index 20, which would
-		   otherwise paint it over the file list peeking from the edge */
+		/* its own stacking context: the files' sticky headers inside stay under the file list */
 		.sf-wr-patch {
 			z-index: 0;
-		}
-		.sf-wr-side {
-			flex: none;
-			width: min(360px, 36%);
-			background: var(--bg-4);
-			box-shadow: inset 1px 0 0 var(--l2);
-		}
-		.sf-wr-lip {
-			display: none;
 		}
 		&.narrow .sf-wr-card {
 			width: calc(100% - 12px);
 			height: calc(100% - 16px);
 		}
-		&.narrow:not(.side-hidden) {
-			.sf-wr-body {
-				flex-direction: column;
-			}
-			.sf-wr-side {
-				width: 100%;
-				height: 37%;
-				box-shadow: inset 0 1px 0 var(--l2);
-			}
+		/* The file list waits past the right edge behind a 6px lip. It slides over the diff while its button holds it
+		   open (.files-open, work_review.rs), while the pointer rests on the lip or on it, and while the keyboard is
+		   in it. Left, it lingers a moment before it goes. Selectors name .sf-wr-body to outrank the git sheet's
+		   .gb.insp-open .gb-inspector, whose entrance would slide a hidden list in. */
+		.sf-wr-body {
+			padding-right: 6px;
 		}
-		/* The file list hidden (a review too narrow to dock it, or its toggle, work_review.rs): it waits past the right
-		   edge behind a 6px lip and slides over the diff while the pointer rests on the lip or on it, or while the
-		   keyboard is in it. Left, it lingers a moment before it goes. Selectors name .sf-wr-body to outrank the git
-		   sheet's .gb.insp-open .gb-inspector, whose entrance would slide a hidden list in. */
-		&.side-hidden {
-			.sf-wr-body {
-				padding-right: 6px;
-			}
-			.sf-wr-lip {
-				display: block;
-				position: absolute;
-				top: 0;
-				right: 0;
-				bottom: 0;
-				z-index: 1;
-				width: 6px;
-				background: var(--bg-4);
-				box-shadow: inset 1px 0 0 var(--l2);
-			}
-			.sf-wr-body > .sf-wr-side {
-				position: absolute;
-				top: 0;
-				right: 0;
-				bottom: 0;
-				z-index: 2;
-				width: min(320px, 85%);
-				height: auto;
-				transform: translateX(100%);
-				animation: none;
-				transition:
-					transform 0.2s var(--ease) 0.25s,
-					box-shadow 0.2s var(--ease) 0.25s;
-				background: var(--bg-4);
-			}
-			.sf-wr-body > .sf-wr-lip:hover + .sf-wr-side,
-			.sf-wr-body > .sf-wr-side:hover,
-			.sf-wr-body > .sf-wr-side:has(:focus-visible) {
-				transform: none;
-				box-shadow:
-					inset 1px 0 0 var(--l2),
-					var(--pop-shadow);
-				transition-delay: 0.04s;
-			}
+		.sf-wr-lip {
+			position: absolute;
+			top: 0;
+			right: 0;
+			bottom: 0;
+			z-index: 1;
+			width: 6px;
+			background: var(--bg-4);
+			box-shadow: inset 1px 0 0 var(--l2);
+		}
+		.sf-wr-body > .sf-wr-side {
+			position: absolute;
+			top: 0;
+			right: 0;
+			bottom: 0;
+			z-index: 2;
+			display: flex;
+			flex-direction: column;
+			width: min(320px, 85%);
+			height: auto;
+			min-height: 0;
+			transform: translateX(100%);
+			animation: none;
+			transition:
+				transform 0.2s var(--ease) 0.25s,
+				box-shadow 0.2s var(--ease) 0.25s;
+			background: var(--bg-4);
+		}
+		&.files-open .sf-wr-body > .sf-wr-side,
+		.sf-wr-body > .sf-wr-lip:hover + .sf-wr-side,
+		.sf-wr-body > .sf-wr-side:hover,
+		.sf-wr-body > .sf-wr-side:has(:focus-visible) {
+			transform: none;
+			box-shadow:
+				inset 1px 0 0 var(--l2),
+				var(--pop-shadow);
+			transition-delay: 0.04s;
+		}
+		&.files-open .sf-wr-body > .sf-wr-side {
+			transition-delay: 0s;
 		}
 		&.zoomed .sf-wr-card {
 			width: 100%;
 			height: 100%;
 			border-radius: 0;
 		}
+		/* No pointer rests on a phone's lip, its card fills the screen already and halves of it hold no line. */
 		&.touch {
 			.sf-wr-head,
-			.sf-wr-head > button {
+			.sf-wr-head button {
 				height: 44px;
 			}
-			.sf-wr-head > button {
+			.sf-wr-head button,
+			.gr-rv {
 				width: 44px;
+			}
+			.gr-rv {
+				height: 44px;
+			}
+			.sf-wr-body {
+				padding-right: 0;
+			}
+			.sf-wr-lip,
+			.sf-wr-zoom,
+			.sf-wr-layout {
+				display: none;
+			}
+			.sf-wr-layout + .kd-grp {
+				margin-left: auto;
 			}
 		}
 	}

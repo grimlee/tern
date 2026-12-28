@@ -263,8 +263,8 @@ impl RetainedComponent for PseudoPane {
 						if p.in_split {
 							<button
 								class="btn sm quiet da-pane-act da-pane-close"
-								title="Close split view"
-								aria-label="Close split view"
+								title={stencil_i18n::tr!("disasm.close_split_view")}
+								aria-label={stencil_i18n::tr!("disasm.close_split_view")}
 								on:click={PseudoAct::CloseSplit}
 							><i:x/></button>
 						}
@@ -284,7 +284,7 @@ impl RetainedComponent for PseudoPane {
 							</div>,
 							PseudoEmptyKind::Waiting => <div class="da-pseudo-empty">
 								<span class="da-spinner"/>
-								<span class="da-pseudo-empty-msg">{"Waiting for backend analysis…"}</span>
+								<span class="da-pseudo-empty-msg">{stencil_i18n::tr!("disasm.waiting_for_backend_analysis")}</span>
 							</div>,
 							PseudoEmptyKind::ReadyFunc { fea, label, il } => <div class="da-pseudo-empty">
 								<span class="da-pseudo-empty-msg">{format!("Ready to decompile {label}")}</span>

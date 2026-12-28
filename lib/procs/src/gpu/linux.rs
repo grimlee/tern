@@ -1,13 +1,15 @@
 //! GPU accounting from DRM fdinfo: a process's DRM fds (`/dev/dri/*` links in
 //! `/proc/<pid>/fd`) carry per-client engine and memory counters in
 //! `/proc/<pid>/fdinfo/<fd>` (see [`super::fdinfo`]); amdgpu cards publish
-//! `device/gpu_busy_percent`.
+//! `device/gpu_busy_percent`. NVIDIA cards report device utilization via NVML.
 //!
 //! Only DRM fds are read every tick: each process's fd table is listed, new fds
 //! are resolved once and remembered until the process (pid and start time)
 //! changes, with a rolling full re-resolve against fd number reuse. Processes
 //! holding NVIDIA proprietary device fds (`/dev/nvidia*`), which have no
 //! fdinfo counters, and processes whose fds we may not list are unknown.
+
+mod nvml;
 
 use std::{
 	collections::HashMap,
@@ -28,6 +30,7 @@ pub struct Gpu {
 	devices:    bool,
 	/// `gpu_busy_percent` files of the cards that publish one.
 	busy_files: Vec<PathBuf>,
+	nvml:       nvml::Nvml,
 	procs:      HashMap<u32, Fds>,
 	/// When the previous reading was taken.
 	at:         Option<Instant>,
@@ -75,6 +78,10 @@ impl Gpu {
 		Self {
 			devices: Path::new("/dev/dri").exists() || Path::new("/dev/nvidiactl").exists(),
 			busy_files,
+			nvml: nvml::Nvml::new(
+				Path::new("/sys/bus/pci/drivers/nvidia"),
+				&fs::read_to_string("/proc/driver/nvidia/params").unwrap_or_default(),
+			),
 			procs: HashMap::new(),
 			at: None,
 			tick: 0,
@@ -121,29 +128,22 @@ impl Gpu {
 	}
 
 	/// Reads the GPU busy percent from the cards that publish it.
-	fn device_busy(&self) -> Option<f32> {
-		self
-			.busy_files
-			.iter()
-			.filter_map(|p| match fs::read_to_string(p) {
-				Ok(text) => text.trim().parse::<f32>().ok(),
-				Err(error) => {
-					tracing::debug!(
-						path = %p.display(),
-						error = %error,
-						"cannot read gpu_busy_percent"
-					);
-					None
-				},
-			})
-			.reduce(f32::max)
+	fn device_busy(&mut self) -> Option<f32> {
+		let drm = self.busy_files.iter().map(|p| match fs::read_to_string(p) {
+			Ok(text) => text.trim().parse::<f32>().ok(),
+			Err(error) => {
+				tracing::debug!(
+					path = %p.display(),
+					error = %error,
+					"cannot read gpu_busy_percent"
+				);
+				None
+			},
+		});
+		peak(drm, self.nvml.readings())
 	}
 
 	/// Reads only the device utilization, without per-process accounts.
-	#[expect(
-		clippy::needless_pass_by_ref_mut,
-		reason = "one signature with the other platforms' samplers, which update state"
-	)]
 	pub fn sample_device(&mut self) -> Reading {
 		Reading { device: self.device_busy(), ..Reading::default() }
 	}
@@ -243,5 +243,31 @@ fn classify(link: &Path) -> Kind {
 			Kind::Nvidia
 		},
 		_ => Kind::Other,
+	}
+}
+
+/// The busiest readable card across both sources. Idle is distinct from
+/// unknown.
+fn peak(
+	drm: impl IntoIterator<Item = Option<f32>>,
+	nvidia: impl IntoIterator<Item = Option<f32>>,
+) -> Option<f32> {
+	drm.into_iter().chain(nvidia).flatten().reduce(f32::max)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::peak;
+
+	#[test]
+	fn busiest_readable_card() {
+		assert_eq!(peak([Some(0.0)], [Some(32.0)]), Some(32.0));
+		assert_eq!(peak([Some(80.0)], [Some(32.0)]), Some(80.0));
+		assert_eq!(peak([], [Some(32.0), None, Some(60.0)]), Some(60.0));
+		assert_eq!(peak([Some(15.0)], [None]), Some(15.0));
+		assert_eq!(peak([Some(20.0)], []), Some(20.0));
+		assert_eq!(peak([], [Some(0.0)]), Some(0.0));
+		assert_eq!(peak([None], [None]), None);
+		assert_eq!(peak([], []), None);
 	}
 }

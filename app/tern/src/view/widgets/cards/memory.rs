@@ -361,8 +361,8 @@ fn label(part: &'static str) -> std::borrow::Cow<'static, str> {
 		"wired" => tr!("widgets.cards_memory.wired"),
 		"compressed" => tr!("widgets.cards_memory.compressed"),
 		"cached" => tr!("widgets.cards_memory.cached_files"),
-		"used" => "Used".into(),
-		_ => "Free".into(),
+		"used" => tr!("widgets.cards_memory.used"),
+		_ => tr!("widgets.disk.free"),
 	}
 }
 

@@ -97,9 +97,9 @@ pub(crate) fn plugin_hover_replies(app: &mut Tern) {
 /// its host binds: it no longer accepts the pane, so the stage retires it.
 pub(in crate::view) static FACTORY: super::block::Factory = super::block::Factory {
 	accepts: |_, pane| pane.file().is_some(),
-	prepare: Some(|app, _| Box::new(editor_host::waker(app)) as Box<dyn std::any::Any>),
+	prepare: Some(|app, id| Box::new(editor_host::policy(app, id))),
 	mount:   |mut cx| {
-		let waker: stencil_thread::Wake = cx.prepared();
+		let policy: stencil_editor::EditorPolicy = cx.prepared();
 		let id = cx.pane.id;
 		let block = cx.pane.file().expect("a file block");
 		cx.chrome(block.glyph().icon(), "file");
@@ -107,7 +107,7 @@ pub(in crate::view) static FACTORY: super::block::Factory = super::block::Factor
 		let ui = cx.ui;
 		// FileView reads its policy when mounting and lends the same source
 		// to every editor it creates, including after a mode switch.
-		ui.provide(cx.slots.body, editor_host::policy(id, waker));
+		ui.provide(cx.slots.body, policy);
 		let source = Rc::new(editor_host::SharedEditorSource::default());
 		let handle =
 			FileHandle::mount(ui, cx.slots.body, block.kind, block.mode, rendered, source.clone());
@@ -367,6 +367,8 @@ pub struct Files {
 	/// New notes waiting for their (empty) text to load, and what they
 	/// start out holding ([`seeded_note`]).
 	seeds:                Vec<(FileRef, String)>,
+	/// Texts to open as notes of their own ([`FileEvent::Draft`]).
+	drafts:               Vec<(HostId, Rope)>,
 	/// Wikilinks' walks for notes and the notes they create ([`wiki`]).
 	wiki:                 wiki::Wiki,
 	/// A recording of where the views stand is due ([`record_soon`]).

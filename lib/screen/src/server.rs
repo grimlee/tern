@@ -196,6 +196,12 @@ impl Shared {
 		}
 	}
 
+	/// Shares no session looks at, for tests of a backend alone.
+	#[cfg(test)]
+	pub fn detached() -> Self {
+		Self::new(flume::unbounded().0)
+	}
+
 	/// Copies what changed in `frame` ([`Sink::frame`]).
 	pub fn frame(&self, frame: &Frame<'_>) {
 		let (w, h) = (frame.width, frame.height);
@@ -1320,9 +1326,8 @@ mod tests {
 		let bitrate = NonZeroU32::new(96);
 		h.open(Open { audio: bitrate, ..Open::default() });
 
-		let channels = usize::from(proto::AUDIO_CHANNELS);
-		let mut decoder = opus_rs::OpusDecoder::new(proto::AUDIO_RATE.cast_signed(), channels)
-			.expect("Opus decoder");
+		let mut decoder =
+			etude::Decoder::new(proto::AUDIO_RATE, etude::Channels::Stereo).expect("Opus decoder");
 		let mut pcm = [0.0; proto::AUDIO_FRAME * proto::AUDIO_CHANNELS as usize];
 		let (mut frames, mut seq, mut packets, mut peak) = (0, 0, 0, 0.0_f32);
 		h.wait_for(|event| {
@@ -1336,7 +1341,7 @@ mod tests {
 					assert_eq!(*next, seq + 1);
 					seq = *next;
 					let n = decoder
-						.decode(data, proto::AUDIO_FRAME, &mut pcm)
+						.decode_float(data, &mut pcm, false)
 						.expect("Opus packet");
 					assert_eq!(n, proto::AUDIO_FRAME);
 					for sample in &pcm {

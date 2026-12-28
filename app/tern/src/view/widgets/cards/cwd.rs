@@ -710,7 +710,7 @@ fn age(now: Timestamp, then: Timestamp) -> String {
 	let mins = secs / 60;
 	let (hours, days) = (mins / 60, mins / 1440);
 	if mins < 1 {
-		String::from("now")
+		tr!("widgets.cards_gpu.now").into_owned()
 	} else if hours < 1 {
 		tr!("widgets.cards_cwd.m", mins = stencil_i18n::Arg::display(&mins))
 	} else if days < 1 {

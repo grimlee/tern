@@ -70,6 +70,13 @@ pub fn active_locale() -> Locale {
 	with_active(|locale, _| locale.clone())
 }
 
+/// Returns the active locale every thread shares, whatever [`with_locale`]
+/// scope the caller runs in. It changes only along with [`revision`], so
+/// values cached by that revision may depend on it.
+pub fn process_locale() -> Locale {
+	STATE.read().active().clone()
+}
+
 /// Returns the reading direction of the active locale.
 pub fn direction() -> Direction {
 	with_active(|locale, _| locale.direction())
@@ -431,6 +438,7 @@ mod tests {
 				std::panic::catch_unwind(|| with_locale(Locale::EN, || panic!("restore on unwind")));
 			assert!(panic.is_err());
 			assert_eq!(active_locale(), Locale::EN_XA);
+			assert_eq!(process_locale(), Locale::AR_XB);
 		});
 		assert_eq!(revision(), scoped);
 		assert_eq!(active_locale(), Locale::AR_XB);

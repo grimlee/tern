@@ -187,7 +187,7 @@ impl Card for Status {
 					<div class="wgc-foot">
 						<span class="wgc-hint">{hint}</span>
 						<button class="wgc-btn" title={tr!("widgets.cards_status.settings_plugins")}
-							on:click={|doc, ev| { ev.stop(); crate::view::defer(doc, settings); }}>"Plugins"<i:chev-r/></button>
+							on:click={|doc, ev| { ev.stop(); crate::view::defer(doc, settings); }}>{tr!("widgets.editor_groups.plugins")}<i:chev-r/></button>
 					</div>
 				</div>
 			</div>

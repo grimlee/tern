@@ -333,6 +333,7 @@ fn run_chat(
 		mcp_servers,
 		add_dirs,
 		show_thinking: settings.show_claude_thinking,
+		whats_new: settings.whats_new,
 		host_tools,
 		state_dir,
 		forward: chat.forward,

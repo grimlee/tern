@@ -1,4 +1,8 @@
-# Sourced by the tools/ios scripts: the Xcode they run. The iOS SDKs, simctl,
+# Sourced by the tools/ios scripts: the oldest iOS Tern runs on ($ios_target)
+# and, on a Mac, the Xcode they run.
+ios_target=16.0
+
+# The iOS SDKs, simctl,
 # actool, symbols and altool come with Xcode, not the Command Line Tools
 # xcode-select may point at; then $DEVELOPER_DIR, when set, names the Xcode,
 # else the first in /Applications is taken.

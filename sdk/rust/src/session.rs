@@ -63,6 +63,8 @@ use crate::{
 
 /// Undecided input is released as keys after this long without input.
 const FLUSH_AFTER: Duration = Duration::from_millis(30);
+/// An unterminated clipboard packet is dropped after this long without input.
+const PACKET_AFTER: Duration = Duration::from_secs(2);
 /// How long close drains input so late replies never reach the shell.
 const DRAIN: Duration = Duration::from_millis(50);
 /// How long [`Session::blobs`] waits for its reply.
@@ -705,6 +707,7 @@ impl<M> Session<M> {
 			for item in self.parser.feed(&buf[..n]) {
 				match item {
 					Item::Reply(Reply::Hello(hello)) if !accepted => {
+						self.release_keys();
 						self.record_in("r", hello.raw.clone());
 						self.caps = Capabilities {
 							term:          hello.term,
@@ -1027,13 +1030,18 @@ impl<M> Session<M> {
 	}
 
 	/// Reads once, waiting at most `timeout` but releasing undecided input
-	/// after [`FLUSH_AFTER`] of quiet. Whether any input was handled.
+	/// after [`FLUSH_AFTER`] of quiet and dropping an unterminated clipboard
+	/// packet after [`PACKET_AFTER`]. Whether any input was handled.
 	fn read(&mut self, timeout: Option<Duration>) -> Result<bool, Error> {
 		if !self.parsed.is_empty() {
 			return self.dispatch_parsed();
 		}
-		let held = self.parser.pending() || self.keys.pending();
-		let flush_in = held.then(|| FLUSH_AFTER.saturating_sub(self.last_in.elapsed()));
+		let quiet = if self.parser.pending() || self.keys.pending() {
+			Some(FLUSH_AFTER)
+		} else {
+			self.parser.in_packet().then_some(PACKET_AFTER)
+		};
+		let flush_in = quiet.map(|q| q.saturating_sub(self.last_in.elapsed()));
 		let wait = match (timeout, flush_in) {
 			(Some(t), Some(f)) => Some(t.min(f)),
 			(t, f) => t.or(f),
@@ -1047,16 +1055,20 @@ impl<M> Session<M> {
 				self.dispatch_parsed()
 			},
 			None => {
-				if held && self.last_in.elapsed() >= FLUSH_AFTER {
-					for item in self.parser.flush() {
-						self.item(item)?;
-					}
-					for key in self.keys.flush() {
-						self.inbox.push_back(Input::Key(key));
-					}
-					return Ok(true);
+				let idle = self.last_in.elapsed();
+				if quiet.is_none_or(|q| idle < q) {
+					return Ok(false);
 				}
-				Ok(false)
+				let items = if idle >= PACKET_AFTER {
+					self.parser.abandon()
+				} else {
+					self.parser.flush()
+				};
+				for item in items {
+					self.item(item)?;
+				}
+				self.release_keys();
+				Ok(true)
 			},
 		}
 	}
@@ -1069,8 +1081,19 @@ impl<M> Session<M> {
 		Ok(true)
 	}
 
+	/// Queues the keys the decoder holds undecided.
+	fn release_keys(&mut self) {
+		for key in self.keys.flush() {
+			self.inbox.push_back(Input::Key(key));
+		}
+	}
+
 	/// Handles one parsed input item.
 	fn item(&mut self, item: Item) -> Result<(), Error> {
+		// A message after a held ESC proves the ESC starts no sequence.
+		if !matches!(item, Item::Keys(_)) {
+			self.release_keys();
+		}
 		match item {
 			Item::Keys(bytes) => {
 				for key in self.keys.feed(&bytes) {

@@ -150,10 +150,12 @@ struct Top {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Chip {
 	/// Its name (`Apple M3 Pro`); empty when unknown.
-	brand: String,
+	brand:    String,
 	/// How its cores divide (`6 performance · 6 efficiency`, `8 physical`);
 	/// empty when it tells nothing more than their count.
-	kinds: String,
+	kinds:    String,
+	/// Physical core count, when it differs from the logical count.
+	physical: Option<usize>,
 }
 
 impl Card for CpuCard {
@@ -166,11 +168,12 @@ impl Card for CpuCard {
 		let load = latest.and_then(|v| v.load);
 		let chip = if feeds.fixed() {
 			Cow::Owned(Chip {
-				brand: tr!("widgets.cards_cpu.apple_m3_pro").into_owned(),
-				kinds: tr!("widgets.cards_cpu.label_6_performance_6_efficiency").into_owned(),
+				brand:    tr!("widgets.cards_cpu.apple_m3_pro").into_owned(),
+				kinds:    tr!("widgets.cards_cpu.label_6_performance_6_efficiency").into_owned(),
+				physical: None,
 			})
 		} else if let Some(host) = super::super::feeds::remote(cx.app) {
-			Cow::Owned(Chip { brand: host.to_owned(), kinds: String::new() })
+			Cow::Owned(Chip { brand: host.to_owned(), ..Chip::default() })
 		} else {
 			Cow::Borrowed(&*CHIP)
 		};
@@ -261,11 +264,15 @@ impl Card for CpuCard {
 				<div class="wgc-sec wgc-cpu-cores">
 					<div class="wgc-sh">
 						<span>{match self.cores {
-							0 => String::from("Cores"),
+							0 => tr!("widgets.skins_load.cores").into_owned(),
 							1 => tr!("widgets.cards_cpu.label_1_core").into_owned(),
 							n => tr!("widgets.cards_cpu.cores", n = stencil_i18n::Arg::display(&n)),
 						}}</span>
-						<span class="wgc-cpu-kinds">{&chip.kinds}</span>
+						<span class="wgc-cpu-kinds">{if let Some(n) = chip.physical {
+							tr!("widgets.cards_cpu.physical_cores", n = n).into()
+						} else {
+							std::borrow::Cow::Borrowed(chip.kinds.as_str())
+						}}</span>
 					</div>
 					<div class={if columns > 24 { "wgc-cpu-bars many" } else { "wgc-cpu-bars" }} aria-hidden="true">
 						for (core, v) in shares, key = core {
@@ -501,6 +508,7 @@ static CHIP: LazyLock<Chip> = LazyLock::new(read_chip);
 /// Reads the processor's name and how its cores divide.
 #[cfg(desktop)]
 fn read_chip() -> Chip {
+	#[cfg(target_os = "macos")]
 	use std::fmt::Write as _;
 
 	use sysinfo::{CpuRefreshKind, RefreshKind, System};
@@ -513,21 +521,25 @@ fn read_chip() -> Chip {
 			(brand.unwrap_or_default(), s.cpus().len())
 		},
 	);
-	let mut kinds = String::new();
 	#[cfg(target_os = "macos")]
-	for (level, count) in perf_levels() {
-		if !kinds.is_empty() {
-			kinds.push_str(" · ");
+	let kinds = {
+		let mut kinds = String::new();
+		for (level, count) in perf_levels() {
+			if !kinds.is_empty() {
+				kinds.push_str(" · ");
+			}
+			let _ = write!(kinds, "{count} {}", level.to_lowercase());
 		}
-		let _ = write!(kinds, "{count} {}", level.to_lowercase());
-	}
-	if kinds.is_empty()
-		&& let Ok(physical) = System::physical_core_count()
-		&& physical != logical
-	{
-		let _ = write!(kinds, "{physical} physical");
-	}
-	Chip { brand, kinds }
+		kinds
+	};
+	#[cfg(not(target_os = "macos"))]
+	let kinds = String::new();
+	let physical = kinds
+		.is_empty()
+		.then(|| System::physical_core_count().ok())
+		.flatten()
+		.filter(|&count| count != logical);
+	Chip { brand, kinds, physical }
 }
 
 /// Nothing to read here.

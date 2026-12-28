@@ -60,7 +60,7 @@ use crate::daemon::{
 	client::{Client, GitLink, LinkState},
 	identity::Identity,
 	remote::{Service, Upgrade},
-	wire::SharedHost,
+	wire::{SharedHost, Viewers},
 };
 
 /// The longest wait between two tries to close a window on a remote host
@@ -365,6 +365,29 @@ pub struct Host {
 	/// The hosts its machine saved and shares, as its daemon last said
 	/// them (remote hosts; [`Session::shared_hosts`]).
 	pub(super) shared: Vec<SharedHost>,
+}
+
+/// What closing the window for good does to the programs of each host it
+/// shows blocks of ([`Session::close_fate`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CloseFate {
+	/// The hosts whose programs end.
+	pub ends:    Vec<HostId>,
+	/// The hosts whose programs run on: another window holds them there.
+	pub stays:   Vec<HostId>,
+	/// Who holds them, by name ([`Viewers::keeping`]).
+	pub keeping: Vec<String>,
+	/// Who has some that end on screen, by name ([`Viewers::losing`]).
+	pub losing:  Vec<String>,
+}
+
+impl CloseFate {
+	/// Whether it ends programs, or takes them from someone, that `said`
+	/// did not.
+	pub fn exceeds(&self, said: &Self) -> bool {
+		self.ends.iter().any(|host| !said.ends.contains(host))
+			|| self.losing.iter().any(|who| !said.losing.contains(who))
+	}
 }
 
 /// What to show once a host attaches.
@@ -766,12 +789,34 @@ pub struct Offered {
 	pub name:    String,
 }
 
+/// Why a window asks to reconnect saved remote hosts once its local daemon
+/// settles.
+#[cfg(native)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum RestoreIntent {
+	/// A launch's primary window (`attach_daemon` without predecessor keys).
+	#[default]
+	Launch,
+	/// An explicitly restored window (restart replacement or `Open::Restore`).
+	Restore,
+	/// An explicitly fresh desktop window (`Open::New`, Linux `Open::Launch`).
+	Fresh,
+	/// Quick Terminal (`Open::Quick`): local-only unless it had a saved remote
+	/// foreground session.
+	Quick,
+}
+
 /// Remote hosts to reconnect to at the next wake (a relaunch).
 #[cfg(native)]
 #[derive(Clone, Debug, Default)]
 pub(super) struct Restore {
+	/// Why this window asks to restore remote hosts.
+	pub intent: RestoreIntent,
 	/// The remote session the window showed last, to show again.
-	pub shown: Option<Shown>,
+	pub shown:  Option<Shown>,
+	/// Narrow restoration to one saved host address (e.g. a Quick Terminal
+	/// resuming its saved remote foreground).
+	pub only:   Option<String>,
 }
 
 /// How long a remote client waits before reconnect attempt `attempt`
@@ -938,6 +983,36 @@ impl Session {
 	/// Host `id`.
 	pub fn host(&self, id: HostId) -> Option<&Host> {
 		self.hosts.iter().find(|h| h.id == id)
+	}
+
+	/// What closing this window for good ([`Self::close_window`]) does now:
+	/// a host's programs end unless another window holds them, as its
+	/// daemon last said ([`Client::viewers`]), or the user picked that
+	/// window of the host to show here.
+	pub fn close_fate(&self) -> CloseFate {
+		let mut fate = CloseFate::default();
+		for host in &self.hosts {
+			if !self.panes.iter().any(|p| host_of(p.id) == host.id) {
+				continue;
+			}
+			let viewers: Viewers = host.link.client().map(Client::viewers).unwrap_or_default();
+			#[cfg(native)]
+			let picked = host.picked.is_some();
+			#[cfg(not(native))]
+			let picked = false;
+			if picked || !viewers.keeping.is_empty() {
+				fate.stays.push(host.id);
+				fate.keeping.extend(viewers.keeping);
+			} else {
+				fate.ends.push(host.id);
+				fate.losing.extend(viewers.losing);
+			}
+		}
+		for names in [&mut fate.keeping, &mut fate.losing] {
+			names.sort_unstable();
+			names.dedup();
+		}
+		fate
 	}
 
 	/// Where host `id` moves one place up (`up`) or down among the remote
@@ -1161,6 +1236,14 @@ impl Session {
 		self.host(host).and_then(|h| h.link.client())
 	}
 
+	/// Whether `host` answers now: it is this process, or connected and live.
+	pub fn reaches(&self, host: HostId) -> bool {
+		on_this_machine(host)
+			|| self
+				.host(host)
+				.is_some_and(|h| h.link.state == HostState::Connected)
+	}
+
 	/// Makes this machine's next fresh ids start at `next`, as a daemon
 	/// past many id blocks hands them out.
 	#[cfg(test)]
@@ -1217,6 +1300,7 @@ impl Session {
 		self.spaces.push(Space {
 			id,
 			name,
+			shared_tab: None,
 			key: super::webdata::space_key(),
 			locked: false,
 			protected: Vec::new(),
@@ -1231,6 +1315,7 @@ impl Session {
 			remote_home()
 		};
 		self.open_tab(id, cwd);
+		self.share_first_tab_name(id);
 		id
 	}
 
@@ -1262,17 +1347,19 @@ impl Session {
 		if self.spaces.is_empty() {
 			let space = self.id_on(LOCAL);
 			self.spaces.push(Space {
-				id:        space,
-				name:      String::from(DEFAULT_SPACE),
-				key:       super::webdata::space_key(),
-				locked:    false,
-				protected: Vec::new(),
-				folded:    false,
-				note:      None,
-				park:      Park::default(),
+				id:         space,
+				name:       String::from(DEFAULT_SPACE),
+				shared_tab: None,
+				key:        super::webdata::space_key(),
+				locked:     false,
+				protected:  Vec::new(),
+				folded:     false,
+				note:       None,
+				park:       Park::default(),
 			});
 			self.space = space;
 			self.open_tab(space, self.local_home());
+			self.share_first_tab_name(space);
 		}
 		if current {
 			let local = self
@@ -1412,6 +1499,17 @@ impl Session {
 	/// When the address does not parse, or every host slot is taken.
 	pub fn add_shared_host(&mut self, offered: &Offered) -> Result<HostId, String> {
 		self.add_named(&offered.address, Some(offered.name.clone()))
+	}
+
+	/// Shows the demo computer ([`HostSpec::demo`]), adding it the first
+	/// time.
+	///
+	/// # Errors
+	/// When every host slot is taken.
+	#[cfg(unix)]
+	pub fn open_demo(&mut self) -> Result<HostId, String> {
+		let name = stencil_i18n::tr!("cli.session_hosts.demo_computer").into_owned();
+		self.add_named(&HostSpec::demo().to_string(), Some(name))
 	}
 
 	/// [`Self::add_host`], called `name` unless the hosts file names it.
@@ -2423,6 +2521,9 @@ impl Session {
 		};
 		for (i, remote::SavedHost { spec, name }) in saved.into_iter().enumerate() {
 			let address = spec.to_string();
+			if restore.only.as_deref().is_some_and(|only| only != address) {
+				continue;
+			}
 			if self.hosts.iter().any(|h| h.address() == address) {
 				continue;
 			}

@@ -52,7 +52,7 @@ fn sine_wav_440hz() -> Vec<u8> {
 fn three_frame_avi() -> Vec<u8> {
 	let width = 64u32;
 	let height = 48u32;
-	let fps = 15u32;
+	let fps = 1u32;
 	let colors_rgb: [[u8; 3]; 3] = [[30, 220, 60], [30, 80, 230], [30, 220, 60]];
 	let frame_bytes = (width * height * 3) as usize;
 
@@ -272,4 +272,47 @@ fn video_opens_natively_and_renders_frame_without_webview() {
 		0,
 		"still no platform webview after video mode switch"
 	);
+
+	for line in ["size 384 832 1", "phone", "home-indicator 34", "wait 300"] {
+		run(&mut session, line);
+	}
+	// The bar is the round Info alone, in the corner: the rest of the video
+	// takes taps.
+	let ui = &session.app().ui;
+	let rect = |selector: &str| {
+		let nodes = ui.query_all(selector).expect("selector");
+		assert_eq!(nodes.len(), 1, "expected one {selector}");
+		ui.rect_now(nodes[0]).raw()
+	};
+	let view = rect(".ed.touch");
+	let bar = rect(".ed.touch > .ed-bar");
+	let info = rect(".ed-info-btn:not(.ed-off)");
+	assert!((info.w - 44.0).abs() < 0.5 && (info.h - 44.0).abs() < 0.5, "{info:?}");
+	assert!(
+		(bar.w - info.w).abs() < 0.5 && (bar.h - info.h).abs() < 0.5,
+		"the bar {bar:?} is larger than Info {info:?}"
+	);
+	assert!((view.right() - bar.right() - 12.0).abs() < 0.5, "{bar:?} in {view:?}");
+	let tap = |session: &mut Session<Tern>, selector: &str| {
+		let ui = &session.app().ui;
+		let nodes = ui.query_all(selector).expect("selector");
+		assert_eq!(nodes.len(), 1, "expected one {selector}");
+		let node = nodes[0];
+		let at = ui.rect_now(node).raw().center();
+		assert!(
+			ui.hit_test(at.x, at.y)
+				.is_some_and(|hit| ui.inclusive_ancestors(hit).any(|n| n == node)),
+			"{selector} covered at {at:?}"
+		);
+		run(session, &format!("touch tap 1 {} {}", at.x, at.y));
+	};
+	assert_eq!(count(&mut session, ".ed-video.hud"), 0);
+	tap(&mut session, ".ed.touch .ed-video-stage");
+	run(&mut session, "wait 200");
+	assert_eq!(count(&mut session, ".ed-video.hud:not(.playing)"), 1);
+	tap(&mut session, ".ed-video .ed-av-play");
+	run(&mut session, "wait 100");
+	assert_eq!(count(&mut session, ".ed-video.playing"), 1);
+	tap(&mut session, ".ed-info-btn:not(.ed-off)");
+	assert_eq!(count(&mut session, ".ed-facts-info"), 1);
 }

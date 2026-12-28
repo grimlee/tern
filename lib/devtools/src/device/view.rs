@@ -73,7 +73,11 @@ impl Panel {
 				<label ref={&mut dpr} class="dt-dev-dpr">{tr!("device.dpr")}<span ref={&mut scale_host}/></label>
 				<span class="dt-sep" aria-hidden="true"/>
 				<button ref={&mut touch} class="dt-tool"
-					title={tr!("device.touch_tip")}
+					title={tr!(
+						"device.touch_tip",
+						pinch = stencil_kit::keycap("alt"),
+						pan = stencil_kit::named_chord(&["alt", "shift"])
+					)}
 					aria-label={tr!("device.touch")} aria-pressed="false"
 					on:click={|doc, _| with_front(doc, |_, dt| {
 						let on = !dt.model().device.touch;

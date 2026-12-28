@@ -82,11 +82,11 @@ pub fn note(app: &Tern, id: u64) -> Option<(String, String)> {
 	if client.runs_notebooks() {
 		return None;
 	}
-	let name = app
-		.session
-		.host(host)
-		.map_or("The host", |h| h.name.as_str());
-	let old = crate::view::hosts::too_old(name, &tr!("blocks.notebook.run_notebooks_there"));
+	let name = app.session.host(host).map_or_else(
+		|| tr!("blocks.notebook.the_host"),
+		|h| std::borrow::Cow::Borrowed(h.name.as_str()),
+	);
+	let old = crate::view::hosts::too_old(&name, &tr!("blocks.notebook.run_notebooks_there"));
 	Some((old.title, old.detail))
 }
 
@@ -104,10 +104,10 @@ fn cant_start(app: &Tern, id: u64) -> Option<String> {
 	if runs_here(host) || app.session.screen_client(host).is_some() {
 		return None;
 	}
-	let name = app
-		.session
-		.host(host)
-		.map_or("The host", |h| h.name.as_str());
+	let name = app.session.host(host).map_or_else(
+		|| tr!("blocks.notebook.the_host"),
+		|h| std::borrow::Cow::Borrowed(h.name.as_str()),
+	);
 	Some(tr!(
 		"blocks.notebook.name_isn_t_connected_cells_run_there_once_it",
 		name = stencil_i18n::Arg::display(&name)

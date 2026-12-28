@@ -75,7 +75,8 @@
 		#tn-ph-top.lk-on {
 			/* room for "reconnecting · 59s" under a short title */
 			.ph-head {
-				min-width: 136px;
+				/* the rest is Back's glyph and the bar's three tools */
+				min-width: min(136px, calc(100% - 190px));
 			}
 			.ph-head .ph-sub,
 			.ph-head.quiet .ph-sub {
@@ -506,6 +507,9 @@
 		/* Clear leads the header; Chat and ⋯ sit before Done on their pages */
 		.at-clear,
 		.at-hb {
+			&[hidden] {
+				display: none;
+			}
 			flex: none;
 			display: inline-flex;
 			align-items: center;
@@ -904,6 +908,9 @@
 
 		/* Carly is the sheet's only footer. */
 		.at-dock {
+			&[hidden] {
+				display: none;
+			}
 			flex: 1;
 			min-width: 0;
 			display: flex;

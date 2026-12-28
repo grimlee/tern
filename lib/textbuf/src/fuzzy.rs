@@ -124,7 +124,12 @@ pub fn rank<T>(
 ) -> Vec<Ranked<T>> {
 	let words: Vec<Vec<char>> = query
 		.split_whitespace()
-		.map(|word| word.chars().flat_map(char::to_lowercase).collect())
+		.map(|word| {
+			word
+				.chars()
+				.flat_map(stencil_i18n::search_lowercase)
+				.collect()
+		})
 		.collect();
 	let mut scored: Vec<_> = items
 		.into_iter()
@@ -132,7 +137,7 @@ pub fn rank<T>(
 			let text = text_of(&item);
 			let mut lower = Vec::new();
 			for (index, c) in text.chars().enumerate() {
-				lower.extend(c.to_lowercase().map(|ch| (ch, index)));
+				lower.extend(stencil_i18n::search_lowercase(c).map(|ch| (ch, index)));
 			}
 			let mut hits = Vec::new();
 			let mut score = 0;
@@ -218,12 +223,25 @@ pub fn long_match(q: &str, s: &str) -> Option<Match> {
 
 /// `c` lowercased to a single char, keeping indices aligned with the label.
 fn lower(c: char) -> char {
-	c.to_lowercase().next().unwrap_or(c)
+	stencil_i18n::search_lowercase(c).next().unwrap_or(c)
 }
 
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn turkish_case_matching_keeps_original_highlight_positions() {
+		stencil_i18n::with_locale(stencil_i18n::Locale::parse("tr").unwrap(), || {
+			let label = "🎨 Yazı tipi";
+			assert_eq!(fuzzy("YAZI TİPİ", label).unwrap().hits, [2, 3, 4, 5, 7, 8, 9, 10]);
+			assert_eq!(long_match("YAZI", label).unwrap().hits, [2, 3, 4, 5]);
+			assert_eq!(rank([label], "TİPİ", |s| s)[0].hits, [7, 8, 9, 10]);
+		});
+		stencil_i18n::with_locale(stencil_i18n::Locale::EN, || {
+			assert!(fuzzy("i", "ı").is_none());
+		});
+	}
 
 	#[test]
 	fn rank_prefers_contiguous_early_and_word_boundary_matches() {

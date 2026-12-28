@@ -237,16 +237,16 @@ fn external(app: &Tern) -> bool {
 		})
 }
 
-/// Whether the user put the bar away ([`toggle`]), or `None` with no bar
-/// to put away: none in this window ([`has_bar`]), or no widget in it.
+/// Whether the user put the bar away in this window ([`toggle`]), or `None`
+/// with no bar to put away: none in this window ([`has_bar`]), or no widget
+/// in it.
 pub fn hidden(app: &Tern) -> Option<bool> {
 	let settings = &app.session.settings;
 	(has_bar(app) && (!settings.widgets.is_empty() || external(app)))
-		.then_some(settings.widgets_hidden)
+		.then_some(app.session.window_chrome().widgets_hidden)
 }
 
-/// Puts the bar away, keeping its widgets, or shows it again, and saves it
-/// ([`Settings::widgets_hidden`](crate::settings::Settings::widgets_hidden)).
+/// Puts this window's widget bar away, keeping its widgets, or shows it again.
 /// The editor closes first; a toast names the keys that bring the bar back.
 pub fn toggle(app: &mut Tern) {
 	let Some(hidden) = hidden(app) else {
@@ -255,7 +255,7 @@ pub fn toggle(app: &mut Tern) {
 	if editing(app) {
 		done(app);
 	}
-	app.session.set_widgets_hidden(!hidden);
+	app.change_chrome(|c| c.widgets_hidden = !hidden);
 	if !hidden {
 		let keys = super::commands::Command::WidgetBar.shortcut();
 		let sub = if keys.is_empty() {
@@ -287,6 +287,9 @@ pub fn tick(app: &mut Tern) {
 /// element per widget, and redraws those whose face changed.
 pub fn sync(app: &mut Tern) {
 	let _span = tracing::trace_span!("widgets_sync").entered();
+	// Record a chat's last reading even before its widget is placed.
+	#[cfg(desktop)]
+	feeds::observe(app);
 	let bar = has_bar(app);
 	// A window narrowed into the phone shell has none left to edit.
 	if !bar && editing(app) {
@@ -482,11 +485,9 @@ fn draw_all(app: &mut Tern, editing: bool) {
 	};
 	let mut card = cards::take(app);
 	let cx = Cx { app, facts: facts.as_ref(), decls: &decls, pane, now };
-	let previous = app
-		.widgets
-		.drawn
-		.as_ref()
-		.filter(|d| d.locale == drawn.locale);
+	let previous = app.widgets.drawn.as_ref();
+	let locale_changed = previous.is_some_and(|d| d.locale != drawn.locale);
+	let previous = previous.filter(|_| !locale_changed);
 	let mut after = false;
 	let mut patches = Vec::new();
 	for root in slots(app) {
@@ -517,7 +518,9 @@ fn draw_all(app: &mut Tern, editing: bool) {
 			patches.push((root, at, preview, face.filter(|_| patch), next, label));
 		}
 	}
-	let read = card.as_mut().is_some_and(|c| c.read(&cx));
+	let read = card
+		.as_mut()
+		.is_some_and(|c| c.read(&cx) || previous.is_none());
 	let pane = cx.pane;
 	let ui = &mut app.ui;
 	for (root, at, preview, face, next, name) in patches {
@@ -533,7 +536,7 @@ fn draw_all(app: &mut Tern, editing: bool) {
 		}
 	}
 	ui.set_attr(app.widgets.empty, "hidden", !(editing && app.session.settings.widgets.is_empty()));
-	cards::give(app, card, read);
+	cards::give(app, card, read || locale_changed);
 	if editing {
 		edit::sync(app, &Seen { facts: facts.as_ref(), decls: &decls, pane, now });
 	}
@@ -949,6 +952,31 @@ mod tests {
 		assert_eq!(app.ui.query_all("#widgetbar .wg-usage-f").unwrap(), fills);
 	}
 
+	/// The logo's name is no text to translate, and a provider without one
+	/// (an agent of the user's own) shows a generic mark, not a gap.
+	#[test]
+	fn usage_widgets_have_a_logo_in_every_language_and_for_every_agent() {
+		let chinese = stencil_i18n::Locale::parse("zh-Hans").unwrap();
+		stencil_i18n::with_locale(chinese, || {
+			for id in ["anthropic", "acp-atlas"] {
+				for style in ["stack", "text"] {
+					let mut app = app(&[]);
+					app.session.settings.widgets =
+						vec![Placed { id: format!("usage:{id}"), style: Some(style.to_owned()) }];
+					let now = stencil_time::clock::now();
+					app.widgets.feeds.fixture(now);
+					let mut report = crate::usage::fixture(now);
+					report.providers.truncate(1);
+					report.providers[0].id = id.to_owned();
+					app.widgets.feeds.usage = Some(report);
+					sync(&mut app);
+					let logos = app.ui.query_all("#widgetbar .wg-ico svg").unwrap();
+					assert_eq!(logos.len(), 1, "{id} as {style}");
+				}
+			}
+		});
+	}
+
 	/// A plugin's status segment draws a brand logo (`provider:openai`, a
 	/// 24-unit mark) as large as any other icon, not at its own 24 px.
 	#[test]
@@ -1005,5 +1033,47 @@ mod tests {
 		done(&mut app);
 		assert_eq!(hidden(&app), Some(false));
 		assert!(app.ui.has_class(html, "tn-widgets") && app.ui.has_class(html, "tn-w-cwd"));
+	}
+
+	#[test]
+	fn each_window_hides_or_shows_its_own_widget_bar() {
+		let window = |settings: Settings| {
+			let mut app = Tern::new(Session::new(settings, std::env::temp_dir(), true));
+			app.ui.set_viewport(1280.0, 800.0, 1.0);
+			app.render();
+			app.ui.update(0.0);
+			app
+		};
+		let mut base = Settings::default();
+		base.widgets = vec![Placed::new("cwd"), Placed::new("clock")];
+		let (mut a, mut b) = (window(base.clone()), window(base));
+
+		toggle(&mut a);
+		crate::settings::publish(&a.session.settings);
+		assert!(b.session.follow_saved().is_some(), "the other window takes the save on");
+		sync(&mut b);
+		assert_eq!((hidden(&a), hidden(&b)), (Some(true), Some(false)));
+		assert_eq!(
+			hidden(&window(a.session.settings.clone())),
+			Some(true),
+			"a new window starts hidden"
+		);
+
+		toggle(&mut b);
+		crate::settings::publish(&b.session.settings);
+		assert_eq!(hidden(&b), Some(true));
+
+		// Opening the widget editor in window A unhides only A's bar.
+		edit(&mut a);
+		done(&mut a);
+		crate::settings::publish(&a.session.settings);
+		assert!(b.session.follow_saved().is_some(), "the other window takes the save on");
+		sync(&mut b);
+		assert_eq!((hidden(&a), hidden(&b)), (Some(false), Some(true)));
+		assert_eq!(
+			hidden(&window(a.session.settings.clone())),
+			Some(false),
+			"a new window starts shown"
+		);
 	}
 }

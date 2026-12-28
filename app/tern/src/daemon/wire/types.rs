@@ -302,7 +302,7 @@ pub struct Events(pub(super) u32);
 
 impl Events {
 	/// Every kind.
-	pub const ALL: Self = Self((1 << 12) - 1);
+	pub const ALL: Self = Self((1 << 13) - 1);
 	/// The name of every kind at once.
 	const ALL_NAME: &str = "all";
 	/// [`Event::Bell`].
@@ -316,7 +316,7 @@ impl Events {
 	/// [`Event::LayoutChanged`].
 	pub const LAYOUT_CHANGED: Self = Self(1 << 6);
 	/// Every kind with its name, as [`Event`] serializes it.
-	const NAMED: [(&str, Self); 12] = [
+	const NAMED: [(&str, Self); 13] = [
 		("client_connected", Self::CLIENT_CONNECTED),
 		("client_left", Self::CLIENT_LEFT),
 		("pane_spawned", Self::PANE_SPAWNED),
@@ -329,6 +329,7 @@ impl Events {
 		("bell", Self::BELL),
 		("pane_hibernated", Self::PANE_HIBERNATED),
 		("pane_woke", Self::PANE_WOKE),
+		("status_changed", Self::STATUS_CHANGED),
 	];
 	/// No kind.
 	pub const NONE: Self = Self(0);
@@ -344,6 +345,8 @@ impl Events {
 	pub const PANE_SPAWNED: Self = Self(1 << 2);
 	/// [`Event::PaneWoke`].
 	pub const PANE_WOKE: Self = Self(1 << 11);
+	/// [`Event::StatusChanged`].
+	pub const STATUS_CHANGED: Self = Self(1 << 12);
 	/// [`Event::TitleChanged`].
 	pub const TITLE_CHANGED: Self = Self(1 << 7);
 
@@ -462,6 +465,17 @@ pub enum Event {
 		/// The pane.
 		pane: u64,
 	},
+	/// The state of pane `pane`'s program status reports (OSC 7501, or the
+	/// progress standing in for them) changed; its notifications do not
+	/// count. A new subscriber hears first how every running pane stands.
+	StatusChanged {
+		/// The pane.
+		pane:  u64,
+		/// The state its most urgent report is in now; serialized as an
+		/// agent's `state` and the `outcome` of finished work.
+		#[serde(flatten, serialize_with = "agent_state")]
+		state: AttentionState,
+	},
 }
 
 impl Event {
@@ -480,6 +494,7 @@ impl Event {
 			Self::Bell { .. } => Events::BELL,
 			Self::PaneHibernated { .. } => Events::PANE_HIBERNATED,
 			Self::PaneWoke { .. } => Events::PANE_WOKE,
+			Self::StatusChanged { .. } => Events::STATUS_CHANGED,
 		}
 	}
 }
@@ -495,9 +510,9 @@ pub struct Inspect {
 	/// Every client that said hello.
 	pub clients:  Vec<ClientInfo>,
 	/// The revision of `layout`, which changes with each structure the
-	/// daemon keeps for the window key: the `base` of a
-	/// [`Request::SwapLayout`] editing it. 0: none kept, or a daemon before
-	/// [`SWAP_LEVEL`].
+	/// daemon takes for the window key, one it keeps nothing of included:
+	/// the `base` of a [`Request::SwapLayout`] editing it. 0: none taken
+	/// yet, or a daemon before [`SWAP_LEVEL`].
 	pub revision: u64,
 }
 
@@ -548,6 +563,11 @@ pub struct PaneInfo {
 	pub keep_awake:       bool,
 	/// The daemon can stop and resume its program ([`HIBERNATE_LEVEL`]).
 	pub can_sleep:        bool,
+	/// No question of its program waits for an answer: it asks nothing, or
+	/// its user acted in it a moment ago and it did not ask anew. `false`
+	/// from daemons that don't say and while it sleeps.
+	#[serde(skip)]
+	pub settled:          bool,
 }
 
 /// One chunk matching a [`Request::SurfaceSearch`].
@@ -670,6 +690,19 @@ pub struct TmuxOverlay {
 	pub active: bool,
 }
 
+/// Who else views a window's sessions ([`Reply::Viewers`]), each named as
+/// its daemon knows the person behind it; an empty name is a window of the
+/// daemon's own user, or a person it has no name for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Viewers {
+	/// Those whose window keeps the programs running once this one closes
+	/// for good ([`Request::CloseWindow`]); empty: they end.
+	pub keeping: Vec<String>,
+	/// Those with a pane of it on screen who keep nothing (phones, which
+	/// show every window): they lose what ends.
+	pub losing:  Vec<String>,
+}
+
 /// What a daemon's panes ask of their user and who looks at them
 /// ([`Reply::Attention`]): what a tray icon or a phone's notifications
 /// show without a window.
@@ -789,6 +822,22 @@ pub struct Proc {
 	pub argv: Vec<String>,
 	/// Its working directory, when readable.
 	pub cwd:  Option<String>,
+}
+
+/// Serializes a status as the `state` an agent has
+/// ([`AttentionState::agent_state`]), with the `outcome` it ended work with.
+#[allow(
+	clippy::trivially_copy_pass_by_ref,
+	reason = "serde's `serialize_with` passes the field by reference"
+)]
+fn agent_state<S: Serializer>(state: &AttentionState, s: S) -> Result<S::Ok, S::Error> {
+	#[derive(Serialize)]
+	struct Stands {
+		state:   &'static str,
+		#[serde(skip_serializing_if = "Option::is_none")]
+		outcome: Option<&'static str>,
+	}
+	Stands { state: state.agent_state(), outcome: state.outcome() }.serialize(s)
 }
 
 /// Serializes published structure JSON as JSON rather than as a string.
@@ -965,9 +1014,10 @@ pub struct Spawn {
 	/// Its tab's resource ceilings: the program runs in the tab's sandbox
 	/// ([`crate::limits`]); `None`: unconfined.
 	pub limits:    Option<TabLimits>,
-	/// The block closed with its tab that this one reopens: the daemon
-	/// starts it as a restart would bring that block back, resuming the chat
-	/// or program it ran when [`Request::Kill`] closed it; `None`, or a block
+	/// The block closed with its tab that this one reopens, or, in a
+	/// [`Request::RestartPane`], the pane itself: the daemon starts it as a
+	/// restart would bring that block back, resuming the chat or program it
+	/// ran when [`Request::Kill`] closed it, or runs now; `None`, or a block
 	/// the daemon no longer keeps: the program afresh.
 	pub reopens:   Option<u64>,
 }

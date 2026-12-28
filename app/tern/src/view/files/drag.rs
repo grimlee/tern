@@ -4,7 +4,7 @@
 //! of travel the rows leave as a system drag carrying the selection when
 //! the pressed row is selected, else that row. A Files block's items leave
 //! the same way ([`arm_paths`]). A local root's drag carries
-//! the absolute paths as files, `file://` URLs and shell-quoted text; a
+//! the absolute paths as files and shell-quoted text; a
 //! remote root's only the text. [`DragState::session`] records what is
 //! dragged until `DragEnd`, so drops inside the window know a Files drag
 //! (and its host) from a Finder one.
@@ -456,14 +456,7 @@ fn pointermove(app: &mut Tern, pt: Vec2) {
 		.collect::<Vec<_>>()
 		.join(" ");
 	let (data, allowed) = if hosts::on_this_machine(host) {
-		let urls = paths
-			.iter()
-			.filter_map(|p| stencil_os::path::file_url(p))
-			.collect();
-		(
-			DragData { files: paths.clone(), text: Some(text), urls, ..DragData::default() },
-			DragOps::ALL,
-		)
+		(DragData { files: paths.clone(), text: Some(text), ..DragData::default() }, DragOps::ALL)
 	} else {
 		(DragData { text: Some(text), ..DragData::default() }, DragOps::COPY.with(DropOp::Move))
 	};
@@ -1460,6 +1453,25 @@ mod tests {
 
 	/// A remote host's slot.
 	const BOX: HostId = 2;
+
+	/// Receivers read a `file://` URL as one more file: a drop outside this
+	/// window's own drag session would land each file twice.
+	#[test]
+	fn a_drag_out_carries_each_file_once() {
+		let dir = tempfile::tempdir().expect("tmp");
+		let session = crate::session::Session::new(
+			crate::settings::Settings::default(),
+			dir.path().to_path_buf(),
+			true,
+		);
+		let mut app = Tern::new(session);
+		let paths = vec![dir.path().join("my notes.md"), dir.path().join("b.png")];
+		arm_paths(&mut app, hosts::LOCAL, paths.clone(), Vec2::new(0.0, 0.0), None);
+		pointermove(&mut app, Vec2::new(THRESHOLD * 2.0, 0.0));
+		let data = &app.ui.input().drag_out().expect("a drag").data;
+		assert_eq!(data.files, paths);
+		assert_eq!(data.urls, Vec::<String>::new());
+	}
 
 	#[test]
 	fn this_machines_files_reach_another_hosts_terminal_by_upload() {

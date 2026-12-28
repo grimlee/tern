@@ -336,6 +336,13 @@ fn inlines(out: &mut String, nodes: &[Inline]) {
 				esc(out, pill.label());
 				out.push_str("</mark>");
 			},
+			Inline::Note { pill, content, .. } => {
+				let _ = write!(out, "<mark data-pill=\"{}\"><b>", pill.name());
+				esc(out, pill.label());
+				out.push_str("</b>");
+				inlines(out, content);
+				out.push_str("</mark>");
+			},
 			Inline::Link { content, href, title, .. } => {
 				out.push_str("<a href=\"");
 				esc(out, href);
@@ -413,6 +420,12 @@ mod tests {
 			"<table><thead><tr><th style=\"text-align:right\">a</th></tr></thead><tbody><tr><td \
 			 style=\"text-align:right\">1</td></tr></tbody></table>"
 		);
+	}
+
+	#[test]
+	fn copied_links_check_the_decoded_scheme() {
+		assert_eq!(render("[a](f&#9;tp:x) [b](< ftp:x>) [c](&#1;ftp:x)"), "<p>a b c</p>");
+		assert_eq!(render("[d](docs/a:b)"), "<p><a href=\"docs/a:b\">d</a></p>");
 	}
 
 	#[test]

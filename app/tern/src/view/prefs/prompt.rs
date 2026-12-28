@@ -303,7 +303,7 @@ fn build_presets(
 	if let Some(holder) = holder {
 		// Search finds the presets by name too.
 		let names = PromptStyle::ALL.map(localized_prompt_style_label).join(" ");
-		let q = format!("prompt preset style {hint} {names}").to_lowercase();
+		let q = stencil_i18n::search_key(&format!("prompt preset style {hint} {names}"));
 		doc.set_attr(holder, "data-q", q);
 		design.bind(doc, holder, |doc, row, d| doc.toggle_class(row, "off", !d.enabled));
 	}
@@ -397,7 +397,7 @@ fn build_part(
 	if let Some(holder) = holder {
 		let names: Vec<_> = picks.iter().map(Pick::title).collect();
 		let q = format!("prompt {title} {hint} {}", names.join(" "));
-		doc.set_attr(holder, "data-q", q.to_lowercase());
+		doc.set_attr(holder, "data-q", stencil_i18n::search_key(&q));
 		doc.set_attr(holder, "data-part", part.name());
 		input.bind(doc, holder, move |doc, row, d| {
 			doc.toggle_class(row, "off", !d.editable() || !part.applies(&d.current));
@@ -423,7 +423,7 @@ fn build_part(
 				on:focus={move |doc: &mut Document, ev: &mut Event| hover_option(doc, prefs, ev.current, true)}
 				on:click={move |doc: &mut Document, ev: &mut Event| choose(doc, prefs, ev.current)}>
 				<span class="tn-ps-h">
-					<span class="nm">{label.as_ref()}</span><span class="own">"preset"</span><i:check/>
+					<span class="nm">{label.as_ref()}</span><span class="own">{stencil_i18n::tr!("prefs.keyboard.preset")}</span><i:check/>
 				</span>
 				<span ref={&mut sw} class="tn-ps-sw"/>
 			</button>

@@ -405,7 +405,8 @@ impl Tree {
 					.rows
 					.clone()
 					.ok_or("reveal needs a virtual list")?;
-				rows::reveal(doc, n, &live.borrow().window, *index, block)?;
+				let window = live.borrow().window.clone();
+				rows::reveal(doc, n, &window, *index, block)?;
 			},
 			UiOp::Drag(_, spec) => {
 				if spec.payload.len() > 4096 {

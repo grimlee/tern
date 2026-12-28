@@ -13,10 +13,11 @@
 //! user can't enforce is said on the pane; no user manager is an error.
 
 use std::{
+	ffi::OsStr,
 	fs, io,
 	os::{
-		fd::{AsRawFd as _, FromRawFd as _, OwnedFd},
-		unix::process::CommandExt as _,
+		fd::AsRawFd as _,
+		unix::{fs::MetadataExt as _, process::CommandExt as _},
 	},
 	path::{Path, PathBuf},
 	process::{Command, ExitCode, Stdio},
@@ -76,20 +77,33 @@ const fn io(what: &'static str) -> impl FnOnce(io::Error) -> Error {
 	move |source| Error::Io { what, source }
 }
 
+/// Keep the lock through the scope check, releasing it on exec or exit.
+/// A command-line number alone cannot grant ownership of a descriptor.
+fn close_lock_on_exec(dir: &Path, fd: i32) -> io::Result<()> {
+	let passed = fs::metadata(format!("/proc/self/fd/{fd}"))?;
+	let lock = fs::metadata(dir.join("lock"))?;
+	if !passed.is_file() || (passed.dev(), passed.ino()) != (lock.dev(), lock.ino()) {
+		return Err(io::ErrorKind::InvalidInput.into());
+	}
+	// SAFETY: F_SETFD takes an integer flag, no pointers. A closed fd
+	// returns EBADF; no borrowed or owned descriptor is constructed.
+	if unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) } < 0 {
+		return Err(io::Error::last_os_error());
+	}
+	Ok(())
+}
+
 /// Runs `args`' program in its tab's scope, made first when there is none;
 /// returns only when it can't.
 pub(super) fn run(args: Args) -> Result<ExitCode, Error> {
+	let dir = super::state_dir(&args.name).ok_or(Error::NoCache)?;
 	if let Some(fd) = args.joined {
-		// SAFETY: the launcher that ran this one left its lock open at `fd`
-		// for this run alone, which owns it from here.
-		let lock = unsafe { OwnedFd::from_raw_fd(fd) };
+		close_lock_on_exec(&dir, fd).map_err(io("can't verify the sandbox's lock"))?;
 		check(&args.name, args.limits)?;
-		drop(lock);
 		return Err(exec(Command::new(&args.program).args(&args.arguments)));
 	}
 	let unit = format!("{}.scope", args.name);
-	let lock = super::lock(&super::state_dir(&args.name).ok_or(Error::NoCache)?)
-		.map_err(io("can't lock the sandbox's state"))?;
+	let lock = super::lock(&dir).map_err(io("can't lock the sandbox's state"))?;
 	let state = systemctl(&["show", "--property=ActiveState", "--value", &unit])?;
 	if state.trim() != "active" {
 		// Kept open across `systemd-run`'s exec into the joined run, which
@@ -97,7 +111,7 @@ pub(super) fn run(args: Args) -> Result<ExitCode, Error> {
 		stencil_os::fd::set_on_exec(&lock, stencil_os::fd::OnExec::Inherit)
 			.map_err(io("can't pass the sandbox's lock on"))?;
 		let exe = std::env::current_exe().map_err(io("can't find this tern executable"))?;
-		let mut command = Command::new("systemd-run");
+		let mut command = Command::new(tool("systemd-run")?);
 		with_runtime_dir(&mut command);
 		command
 			.args(["--user", "--scope", "--quiet", "--collect"])
@@ -115,12 +129,7 @@ pub(super) fn run(args: Args) -> Result<ExitCode, Error> {
 			.arg("--")
 			.arg(&args.program)
 			.args(&args.arguments);
-		let error = command.exec();
-		return Err(if error.kind() == io::ErrorKind::NotFound {
-			Error::NoSystemd("systemd-run")
-		} else {
-			io("systemd-run didn't start")(error)
-		});
+		return Err(io("systemd-run didn't start")(command.exec()));
 	}
 	let mut set = vec![String::from("set-property"), String::from("--runtime"), unit.clone()];
 	set.extend(properties(args.limits, true));
@@ -169,22 +178,32 @@ fn properties(limits: Limits, reset: bool) -> Vec<String> {
 	properties
 }
 
+/// Where systemd's `name` is: on this process's `PATH`, else in the
+/// directories programs get before the login shell answers. A login shell's
+/// pane starts with the system's default `PATH`, which holds no programs on
+/// NixOS.
+fn tool(name: &'static str) -> Result<PathBuf, Error> {
+	let path = std::env::var_os("PATH").unwrap_or_default();
+	find(name, &path, OsStr::new(stencil_login::env::fallback_path())).ok_or(Error::NoSystemd(name))
+}
+
+/// The executable `name` in the directories of `path`, else of `fallback`.
+fn find(name: &str, path: &OsStr, fallback: &OsStr) -> Option<PathBuf> {
+	[path, fallback]
+		.into_iter()
+		.find_map(|dirs| stencil_os::path::which(name, dirs, None))
+}
+
 /// Runs `systemctl --user ARGS…` and returns what it printed.
 fn systemctl(args: &[&str]) -> Result<String, Error> {
-	let mut command = Command::new("systemctl");
+	let mut command = Command::new(tool("systemctl")?);
 	with_runtime_dir(&mut command);
 	let output = command
 		.arg("--user")
 		.args(args)
 		.stdin(Stdio::null())
 		.output()
-		.map_err(|error| {
-			if error.kind() == io::ErrorKind::NotFound {
-				Error::NoSystemd("systemctl")
-			} else {
-				io("systemctl didn't start")(error)
-			}
-		})?;
+		.map_err(io("systemctl didn't start"))?;
 	let said = || String::from_utf8_lossy(&output.stderr).trim().to_owned();
 	if output.status.success() {
 		return Ok(String::from_utf8_lossy_owned(output.stdout));
@@ -265,5 +284,53 @@ fn exec(command: &mut Command) -> Error {
 	Error::Step {
 		what: "the program didn't start",
 		why:  format!("{}: {error}", command.get_program().display()),
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use std::os::unix::fs::PermissionsExt as _;
+
+	use super::*;
+
+	/// A number in range need not be open or name this sandbox's lock.
+	#[test]
+	fn joined_checks_the_lock_of_the_named_sandbox() {
+		let dir = tempfile::tempdir().expect("tmp");
+		let lock = super::super::lock(dir.path()).expect("lock");
+		let other = super::super::lock(&dir.path().join("other")).expect("other lock");
+		assert!(close_lock_on_exec(dir.path(), i32::MAX).is_err());
+		assert_eq!(
+			close_lock_on_exec(dir.path(), other.as_raw_fd())
+				.unwrap_err()
+				.kind(),
+			io::ErrorKind::InvalidInput,
+		);
+		close_lock_on_exec(dir.path(), lock.as_raw_fd()).expect("the launcher's lock");
+	}
+
+	/// A pane whose `PATH` lacks systemd's tools finds them in the fallback
+	/// directories; one on its `PATH` goes first.
+	#[test]
+	fn systemd_is_found_past_a_path_without_it() {
+		let dir = tempfile::tempdir().expect("tmp");
+		let bin = |name: &str| {
+			let bin = dir.path().join(name);
+			fs::create_dir(&bin).expect("bin");
+			bin
+		};
+		let install = |bin: &Path| {
+			let file = bin.join("systemctl");
+			fs::write(&file, "").expect("write");
+			fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).expect("executable");
+			file
+		};
+		let (path, fallback) = (bin("path"), bin("fallback"));
+		let look = || find("systemctl", path.as_os_str(), fallback.as_os_str());
+		assert_eq!(look(), None);
+		let theirs = install(&fallback);
+		assert_eq!(look(), Some(theirs));
+		let own = install(&path);
+		assert_eq!(look(), Some(own));
 	}
 }

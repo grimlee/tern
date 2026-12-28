@@ -15,8 +15,8 @@ use tern_sdk::ui::{self, Actions, Node, Span};
 use super::{Action, Context, attachment, compact, duration, grouped, money, tools};
 use crate::{
 	model::{
-		Block, CardAction, Compaction, CompactionStatus, Entry, Notice, SetupState, Thinking, Tone,
-		Tool, Turn, TurnStatus, User,
+		Block, CardAction, Compaction, CompactionStatus, Entry, Notice, SetupState, Tone, Tool, Turn,
+		TurnStatus, User,
 	},
 	msg::Msg,
 	transcript::{Item, Transcript},
@@ -100,10 +100,13 @@ pub fn entry(
 	item: &Item,
 	key: &str,
 	cx: &Context<'_>,
+	assignments: impl Iterator<Item = (usize, Node<Msg>)>,
 ) -> Vec<Node<Msg>> {
 	let node = match &item.entry {
-		Entry::Turn(turn) => return self::turn(transcript, turn, item.id, key, cx),
+		Entry::Turn(turn) => return self::turn(transcript, turn, item.id, key, cx, assignments),
 		Entry::Welcome => super::welcome::node(key, cx),
+		Entry::News(None) => return assignments.map(|(_, node)| node).collect(),
+		Entry::News(Some(notes)) => super::news::node(transcript, notes, item.id, key),
 		Entry::User(user) => user_node(user, index, key),
 		Entry::Notice { tone, text, href } => {
 			let mut span = Span::new(text.as_str());
@@ -117,7 +120,10 @@ pub fn entry(
 		},
 		Entry::Setup { name, step, output, state } => setup_card(key, name, step, output, *state),
 	};
-	vec![node]
+	assignments
+		.map(|(_, node)| node)
+		.chain(std::iter::once(node))
+		.collect()
 }
 
 /// A prompt's card offers Edit (rewinding to it) beside Copy.
@@ -220,6 +226,7 @@ fn turn(
 	entry: u64,
 	key: &str,
 	cx: &Context<'_>,
+	assignments: impl Iterator<Item = (usize, Node<Msg>)>,
 ) -> Vec<Node<Msg>> {
 	let live = turn.status == TurnStatus::Live;
 	let tcx = tools::Cx { view: cx, transcript, folds: &transcript.folds };
@@ -241,11 +248,26 @@ fn turn(
 				.into(),
 		);
 	}
+	let mut assignments = assignments.peekable();
 	let mut i = 0;
 	while i < turn.blocks.len() {
 		let at = i;
+		if assignments.peek().is_some_and(|(block, _)| *block == at) {
+			// A tool-first answer needs an assistant row for cx.agents. Reuse
+			// the empty opening reply at zero, before any blocks were laid out.
+			if at != 0 {
+				out.close();
+			}
+			while let Some((_, node)) = assignments.next_if(|(block, _)| *block == at) {
+				out.blocks.push(node);
+			}
+			out.reply(at);
+		}
 		// A run of file reads draws as one group (omp's read group).
-		let run = read_run(&turn.blocks[i..]);
+		let end = assignments
+			.peek()
+			.map_or(turn.blocks.len(), |(block, _)| *block);
+		let run = read_run(&turn.blocks[i..end]);
 		if run.len() > 1 {
 			i += run.len();
 			out.block(tools::reads(&run, &tcx));
@@ -267,7 +289,8 @@ fn turn(
 				if reply.parts.is_empty() {
 					reply.at = Some(t.started);
 				}
-				let node = thinking(t, live, &format!("{}.{block_key}", reply.id()), &block_key, cx);
+				let id = format!("{}.{block_key}", reply.id());
+				let node = thinking(&t.text, t.started, t.took, live, &id, &block_key, cx);
 				out.part(at, node);
 			},
 			Block::Image(blob) => out.part(at, ui::image().key(block_key).blob(blob.as_str()).into()),
@@ -283,6 +306,9 @@ fn turn(
 			Block::Notice(n) => out.block(notice(n, &format!("{key}-n{at}"))),
 			Block::Compaction(c) => out.block(compaction(transcript, c, cx)),
 		}
+	}
+	for (_, node) in assignments {
+		out.block(node);
 	}
 	let end = turn.blocks.len();
 	match turn.status {
@@ -412,9 +438,17 @@ impl Reply {
 
 /// A thought: `omp.thinking.live` while it streams, else a folded
 /// `omp.thinking` carrying `took` (Tern chains consecutive thoughts by it).
-fn thinking(t: &Thinking, live: bool, id: &str, key: &str, cx: &Context<'_>) -> Node<Msg> {
+pub(super) fn thinking(
+	text: &str,
+	started: u64,
+	took: Option<u64>,
+	live: bool,
+	id: &str,
+	key: &str,
+	cx: &Context<'_>,
+) -> Node<Msg> {
 	let head = format!("{id}.head");
-	match t.took {
+	match took {
 		None if live => ui::section()
 			.key(key)
 			.role("omp.thinking.live")
@@ -442,10 +476,10 @@ fn thinking(t: &Thinking, live: bool, id: &str, key: &str, cx: &Context<'_>) -> 
 						ui::elapsed()
 							.key("age")
 							.format("short")
-							.age(i64::try_from(cx.now.saturating_sub(t.started)).unwrap_or(i64::MAX)),
+							.age(i64::try_from(cx.now.saturating_sub(started)).unwrap_or(i64::MAX)),
 					),
 			)
-			.child(ui::md(t.text.as_str()).key("body").stream(true))
+			.child(ui::md(text).key("body").stream(true))
 			.into(),
 		took => {
 			let took = took.unwrap_or(0);
@@ -461,7 +495,7 @@ fn thinking(t: &Thinking, live: bool, id: &str, key: &str, cx: &Context<'_>) -> 
 				.collapsed(true)
 				.head(head)
 				.child(ui::text(Span::new(label).style("muted")).key("head"))
-				.child(ui::md(t.text.as_str()).key("body"));
+				.child(ui::md(text).key("body"));
 			if took > 0 {
 				section = section.prop("took", took);
 			}

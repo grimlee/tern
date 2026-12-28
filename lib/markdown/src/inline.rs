@@ -4,7 +4,8 @@
 //! brackets), resolving links when their `]` arrives and emphasis with the
 //! CommonMark "process emphasis" algorithm over a linked delimiter stack. The
 //! flat entry list is then folded into the node tree. A `[NAME]` of a pill
-//! tag ([`Pill`]) is an atom before it could open a bracket.
+//! tag ([`Pill`]) is an atom before it could open a bracket; the `[NAME:` of
+//! a `[NAME: note]` is a bracket that opens the note.
 //!
 //! A mapped parse ([`parse_mapped`]) also records, per entry, its range of
 //! the leaf text and how it renders ([`Hint`]); folding then emits the
@@ -84,6 +85,10 @@ fn each_plain(nodes: &[Inline<'_>], f: &mut impl FnMut(&str)) {
 			Inline::Math { tex, .. } => f(tex),
 			Inline::Swatch { text, .. } => f(text),
 			Inline::Pill { pill, .. } => f(pill.label()),
+			Inline::Note { pill, content, .. } => {
+				f(pill.label());
+				each_plain(content, f);
+			},
 			Inline::Image { alt, .. } => f(alt),
 			Inline::SoftBreak | Inline::Break => f(" "),
 			Inline::Link { content, .. }
@@ -99,9 +104,22 @@ fn each_plain(nodes: &[Inline<'_>], f: &mut impl FnMut(&str)) {
 const KEPT: [&str; 4] = ["http", "https", "mailto", "file"];
 
 /// Whether a link to `href` is kept: `http:`, `https:`, `mailto:`, `file:`
-/// or no scheme at all.
+/// or no scheme at all. Rejects C0 control bytes and applies WHATWG URL
+/// preprocessing (trimming leading/trailing `<= 0x20` and stripping ASCII
+/// `\t`/`\n`/`\r`) before scheme inspection so obfuscated `javascript:` URLs
+/// cannot bypass the filter.
 pub fn allowed(href: &str) -> bool {
-	scheme(href).is_none_or(kept)
+	if href.bytes().any(|b| b <= 0x1f) {
+		return false;
+	}
+	let trimmed = href.trim_matches(|c: char| c <= ' ');
+	if let Some(colon) = trimmed.find(':') {
+		let prefix = &trimmed[..colon];
+		if !prefix.bytes().any(|b| matches!(b, b'/' | b'?' | b'#')) {
+			return is_scheme(prefix) && kept(prefix);
+		}
+	}
+	true
 }
 
 /// Whether links of `scheme` are always kept ([`KEPT`]).
@@ -556,15 +574,31 @@ struct Run {
 	opens:      Vec<Emph>,
 }
 
-/// A `[` or `![` in the entry list.
+/// A `[`, `![` or `[NAME:` in the entry list.
 #[derive(Debug)]
 struct Open<'a> {
-	/// Image opener.
-	image:  bool,
-	/// Source offset of the opener.
-	start:  usize,
-	/// The target once its `]` resolved it.
-	target: Option<Target<'a>>,
+	/// The opener's range.
+	src:  Range<usize>,
+	/// What it opens, once its end is found.
+	role: Role<'a>,
+}
+
+/// What a bracket opens.
+#[derive(Debug)]
+enum Role<'a> {
+	/// Nothing: it is text.
+	Text,
+	/// A link.
+	Link(Target<'a>),
+	/// An image.
+	Image(Target<'a>),
+	/// A pill tag's note.
+	Note {
+		/// The tag.
+		pill:   Pill,
+		/// Its `]` came.
+		closed: bool,
+	},
 }
 
 /// One scanned piece of inline content.
@@ -583,7 +617,7 @@ enum Entry<'a> {
 	},
 	/// An emphasis delimiter run.
 	Run(Run),
-	/// A link or image opener.
+	/// A link, image or note opener.
 	Open(Open<'a>),
 	/// The `]…` that closed the innermost resolved opener.
 	Close,
@@ -659,6 +693,8 @@ struct Bracket {
 	bottom: usize,
 	/// Offset of the link text.
 	text:   usize,
+	/// The pill tag whose note it opens, unless a link takes it.
+	note:   Option<Pill>,
 }
 
 /// Backtick runs seen, so unmatched code-span openers do not rescan.
@@ -688,6 +724,8 @@ struct Scanner<'s, 'a> {
 	top:      Option<usize>,
 	/// Open brackets.
 	brackets: Vec<Bracket>,
+	/// One of them opens a note.
+	noted:    bool,
 	/// Start of the text not yet emitted.
 	pending:  usize,
 	/// Backtick cache.
@@ -736,6 +774,7 @@ impl<'s, 'a> Scanner<'s, 'a> {
 			delims: Vec::new(),
 			top: None,
 			brackets: Vec::new(),
+			noted: false,
 			pending: 0,
 			ticks: Ticks::default(),
 			last: Last::default(),
@@ -762,8 +801,10 @@ impl<'s, 'a> Scanner<'s, 'a> {
 				b'`' => self.code_span(pos),
 				b'_' | b'~' if let Some(end) = self.bare_location(pos) => end,
 				b'*' | b'_' | b'~' => self.delim_run(pos),
-				b'[' => self.pill(pos).unwrap_or_else(|| self.open_bracket(pos, 1)),
-				b'!' if b.get(pos + 1) == Some(&b'[') => self.open_bracket(pos, 2),
+				b'[' => self
+					.pill(pos)
+					.unwrap_or_else(|| self.open_bracket(pos..pos + 1, None)),
+				b'!' if b.get(pos + 1) == Some(&b'[') => self.open_bracket(pos..pos + 2, None),
 				b']' => self.close_bracket(pos),
 				b'<' => self.angle(pos),
 				b'&' => self.entity(pos),
@@ -772,7 +813,16 @@ impl<'s, 'a> Scanner<'s, 'a> {
 				c => self.word(pos, c),
 			};
 		}
-		self.flush(b.len(), false);
+		// A note still open runs to the end, so a streamed one is a pill from
+		// its first word on.
+		let open = self
+			.brackets
+			.iter()
+			.find_map(|bracket| Some((bracket.note?, bracket.entry, bracket.bottom)));
+		match open {
+			Some((pill, entry, bottom)) => self.end_note(pill, entry, bottom, b.len()..b.len()),
+			None => self.flush(b.len(), false),
+		}
 	}
 
 	/// Emits the pending text up to `end`, trimming trailing spaces and tabs
@@ -872,17 +922,17 @@ impl<'s, 'a> Scanner<'s, 'a> {
 		Some(self.emit(pos, span.end, node, Hint::Atom(AtomKind::Math)))
 	}
 
-	/// `[NAME]` of a pill tag at `pos` (ASCII case-insensitively), emitted as
-	/// a pill; `None` when there is none or a link takes it: `(` or `[`
-	/// follows it, or a reference definition names it.
+	/// The pill tag at `pos` ([`Pill::tag`]): a `[NAME]` emitted as a pill, a
+	/// `[NAME:` as the bracket that opens its note. `None` when there is
+	/// none, a link takes the `[NAME]` (`(` or `[` follows it, or a reference
+	/// definition names it), or the `[NAME:` is inside a note.
 	fn pill(&mut self, pos: usize) -> Option<usize> {
 		let b = self.s.as_bytes();
-		let (pill, end) = Pill::TABLE.into_iter().find_map(|(name, pill)| {
-			let close = pos + 1 + name.len();
-			let tag = b.get(pos + 1..close)?;
-			(tag.eq_ignore_ascii_case(name.as_bytes()) && b.get(close) == Some(&b']'))
-				.then_some((pill, close + 1))
-		})?;
+		let (pill, len) = Pill::tag(&self.s[pos..])?;
+		let end = pos + len;
+		if b[end - 1] == b':' {
+			return (!self.noted).then(|| self.open_bracket(pos..end, Some(pill)));
+		}
 		if matches!(b.get(end), Some(b'(' | b'['))
 			|| self.refs.get(&self.s[pos + 1..end - 1]).is_some()
 		{
@@ -1007,40 +1057,55 @@ impl<'s, 'a> Scanner<'s, 'a> {
 		end
 	}
 
-	/// `[` (`width` 1) or `![` (`width` 2).
-	fn open_bracket(&mut self, pos: usize, width: usize) -> usize {
-		let image = width == 2;
-		let open = Entry::Open(Open { image, start: pos, target: None });
-		self.emit(pos, pos + width, open, Hint::Syntax);
+	/// The opener `src`: `[`, `![`, or the `[NAME:` of the pill tag `note`.
+	fn open_bracket(&mut self, src: Range<usize>, note: Option<Pill>) -> usize {
+		let Range { start, end } = src;
+		let image = self.s.as_bytes()[start] == b'!';
+		let open = Entry::Open(Open { src, role: Role::Text });
+		self.emit(start, end, open, Hint::Syntax);
+		self.noted |= note.is_some();
 		self.brackets.push(Bracket {
 			entry: self.entries.len() - 1,
 			image,
 			active: true,
 			bottom: self.delims.len(),
-			text: pos + width,
+			text: start + if image { 2 } else { 1 },
+			note,
 		});
-		pos + width
+		end
 	}
 
 	/// `]`: closes the innermost bracket as a link or image when an inline
-	/// target or a matching reference follows; otherwise literal.
+	/// target or a matching reference follows, else as the note it opens;
+	/// otherwise literal.
 	fn close_bracket(&mut self, pos: usize) -> usize {
 		let Some(bracket) = self.brackets.pop() else {
 			return pos + 1;
 		};
-		if !bracket.active {
-			return pos + 1;
+		if bracket.note.is_some() {
+			self.noted = false;
 		}
-		let resolved = self
-			.inline_target(pos + 1)
-			.or_else(|| self.reference_target(bracket.text, pos));
+		let resolved = if bracket.active {
+			self
+				.inline_target(pos + 1)
+				.or_else(|| self.reference_target(bracket.text, pos))
+		} else {
+			None
+		};
 		let Some((target, end)) = resolved else {
+			if let Some(pill) = bracket.note {
+				self.end_note(pill, bracket.entry, bracket.bottom, pos..pos + 1);
+			}
 			return pos + 1;
 		};
 		self.flush(pos, false);
 		self.process_emphasis(bracket.bottom);
 		if let Entry::Open(open) = &mut self.entries[bracket.entry] {
-			open.target = Some(target);
+			open.role = if bracket.image {
+				Role::Image(target)
+			} else {
+				Role::Link(target)
+			};
 		}
 		self.push(Entry::Close, pos..end, Hint::Syntax);
 		self.pending = end;
@@ -1052,6 +1117,19 @@ impl<'s, 'a> Scanner<'s, 'a> {
 			}
 		}
 		end
+	}
+
+	/// Ends the note of `pill` that the opener at `entry` opens, with the
+	/// delimiters from `bottom` on inside it, at its `]` (`close`, empty at
+	/// the end of the text when none came).
+	fn end_note(&mut self, pill: Pill, entry: usize, bottom: usize, close: Range<usize>) {
+		self.flush(close.start, false);
+		self.process_emphasis(bottom);
+		if let Entry::Open(open) = &mut self.entries[entry] {
+			open.role = Role::Note { pill, closed: !close.is_empty() };
+		}
+		self.pending = close.end;
+		self.push(Entry::Close, close, Hint::Text);
 	}
 
 	/// An inline target `(dest "title")` at `at`.
@@ -1318,6 +1396,9 @@ impl<'s, 'a> Scanner<'s, 'a> {
 	/// A bare file location (`src/foo.ts:42`, [`location`]) at `pos`, between
 	/// its boundaries: an in-app link to it (text inside another link).
 	fn bare_location(&mut self, pos: usize) -> Option<usize> {
+		if self.opts.skip_bare_locations {
+			return None;
+		}
 		let (loc, end) = location::bare(self.s, pos)?;
 		let text = self.content.cow(pos..end);
 		let href = Cow::Owned(loc.href(self.s));
@@ -1329,6 +1410,9 @@ impl<'s, 'a> Scanner<'s, 'a> {
 	/// boundary (start, whitespace, `*`, `_`, `~`, `(`), trimmed of trailing
 	/// punctuation and quotes, unbalanced `)` and an entity-like `&name;`.
 	/// Inside link text it ends before `]`, so the enclosing link still closes.
+	///
+	/// Unlike GFM, it also ends before an unbalanced `)` that non-ASCII text
+	/// follows: Korean attaches particles to it (`PR(https://x/1)은`).
 	fn bare_url(&mut self, pos: usize) -> Option<usize> {
 		let b = &self.s.as_bytes()[pos..];
 		let www = starts_with_ci(b, "www.");
@@ -1349,8 +1433,27 @@ impl<'s, 'a> Scanner<'s, 'a> {
 		}
 		let rest = &self.s[pos..];
 		let in_brackets = !self.brackets.is_empty();
+		// One pass, so unspaced text with many URLs stays linear. The trim
+		// below drops the unbalanced `)` it stops after.
+		let mut depth = 0usize;
+		let mut unbalanced = false;
 		let mut end = rest
-			.find(|c: char| c.is_whitespace() || c == '<' || (in_brackets && c == ']'))
+			.find(|c: char| {
+				if c.is_whitespace()
+					|| c == '<'
+					|| (in_brackets && c == ']')
+					|| (unbalanced && !c.is_ascii())
+				{
+					return true;
+				}
+				unbalanced = c == ')' && depth == 0;
+				match c {
+					'(' => depth += 1,
+					')' => depth = depth.saturating_sub(1),
+					_ => {},
+				}
+				false
+			})
 			.unwrap_or(rest.len());
 		let opens = xutf::UnitSet::new(b"(").count::<xutf::Utf8>(&rest.as_bytes()[..end]);
 		let mut closes = xutf::UnitSet::new(b")").count::<xutf::Utf8>(&rest.as_bytes()[..end]);
@@ -1558,14 +1661,20 @@ impl<'s, 'a> Scanner<'s, 'a> {
 						tree.open(Frame::Emph(emph));
 					}
 				},
-				Entry::Open(Open { image, target: Some(target), .. }) => tree.open(if image {
-					Frame::Image(target)
-				} else {
-					Frame::Link(target)
-				}),
-				Entry::Open(Open { image, start, target: None }) => {
-					let width = if image { 2 } else { 1 };
-					tree.push(Inline::Text(content.cow(start..start + width)));
+				Entry::Open(Open { src, role }) => match role {
+					Role::Text => tree.push(Inline::Text(content.cow(src))),
+					Role::Link(target) => {
+						tree.open(Frame::Link(target));
+						// A tag the link took is text in it.
+						let tag = src.start + 1..src.end;
+						if !tag.is_empty() {
+							tree.push(Inline::Text(content.cow(tag)));
+						}
+					},
+					Role::Image(target) => tree.open(Frame::Image(target)),
+					Role::Note { pill, closed } => {
+						tree.open(Frame::Note { pill, tag: content.cow(src), closed });
+					},
 				},
 				Entry::Close => tree.close(),
 			}
@@ -1737,19 +1846,22 @@ impl Emit<'_> {
 					at += emph.width();
 				}
 			},
-			(Entry::Open(Open { image: true, target: Some(_), start }), Hint::Syntax) => {
+			(Entry::Open(Open { role: Role::Image(_), src }), Hint::Syntax) => {
 				if self.image.is_none() {
-					self.image = Some((self.frames.len(), *start));
+					self.image = Some((self.frames.len(), src.start));
 				}
 				self.open(Marks::NONE, None, false);
 			},
-			(Entry::Open(Open { image: false, target: Some(target), .. }), Hint::Syntax) => {
-				let open = self.put(range, RunKind::Marker);
+			(Entry::Open(Open { role: Role::Link(target), .. }), Hint::Syntax) => {
+				let text = range.start + 1;
+				let open = self.put(range.start..text, RunKind::Marker);
 				let link = self.schemes.keeps(&target.href);
 				let mark = if link { Marks::LINK } else { Marks::NONE };
 				self.open(mark, open, link);
+				self.put(text..range.end, RunKind::Text(self.marks()));
 			},
-			(Entry::Open(Open { target: None, .. }), Hint::Syntax) => {
+			// A mapped view shows a note's source, its closing `]` a text hint.
+			(Entry::Open(Open { role: Role::Text | Role::Note { .. }, .. }), Hint::Syntax) => {
 				self.put(range, RunKind::Text(marks));
 			},
 			(Entry::Close, Hint::Syntax) => match self.image {
@@ -1791,6 +1903,15 @@ enum Frame<'a> {
 	Link(Target<'a>),
 	/// Image.
 	Image(Target<'a>),
+	/// Pill tag with a note.
+	Note {
+		/// The tag.
+		pill:   Pill,
+		/// The tag as written.
+		tag:    Cow<'a, str>,
+		/// The note's `]` came.
+		closed: bool,
+	},
 }
 
 /// The tree under construction.
@@ -1859,6 +1980,7 @@ impl<'a> Tree<'a> {
 				let internal = is_artifact_path(&href);
 				Inline::Link { content: children, href, title, internal }
 			},
+			Frame::Note { pill, tag, closed } => Inline::Note { pill, tag, content: children, closed },
 		};
 		self.push(node);
 	}

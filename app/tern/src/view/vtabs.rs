@@ -34,7 +34,8 @@
 //! A press on another session's row switches to it, unless
 //! [`crate::settings::CrossSessionClick::Stay`] holds it: then the row
 //! flashes and the current session stays; a double click still switches.
-//! Dragging a row moves its tab within its session's group, and dragging a
+//! Dragging a row moves its tab within its session's group or onto another
+//! session's on the same host, and dragging a
 //! group's head moves the whole session among its host's: the switcher
 //! order, which restarts keep ([`super::tabdrag`]). ⌥↑↓ on a focused head
 //! moves its session too.
@@ -130,33 +131,32 @@ const WHEEL_STEP: f32 = 24.0;
 /// Borrowed by the retained row for one layout pass.
 struct Row {
 	/// Tab id.
-	tab:      u64,
+	tab:    u64,
 	/// Title.
-	title:    String,
+	title:  String,
 	/// Its color label.
-	color:    Option<TabColor>,
+	color:  Option<TabColor>,
 	/// Its resource limits (a gauge shows while it has any).
-	limits:   Limits,
+	limits: Limits,
 	/// Filter hits in the title.
-	hits:     Vec<usize>,
+	hits:   Vec<usize>,
 	/// The active tab of the current session.
-	on:       bool,
+	on:     bool,
 	/// Picked with other tabs ([`tabbar::picked`]).
-	picked:   bool,
+	picked: bool,
 	/// Its deck.
-	deck:     Deck,
+	deck:   Deck,
 	/// Its title is a name ([`tabbar::tab_name`]): its `title` heads its
 	/// blocks with it ([`tabbar::tooltip`]).
-	named:    bool,
+	named:  bool,
 	/// Its blocks' labels ([`Session::tab_labels`]): its `title`'s lines.
-	labels:   Vec<String>,
+	labels: Vec<String>,
 	/// Its place among the numbered tabs ([`Session::numbered_tabs`]: what
 	/// its shortcut and number pick); `None` for a tab they leave out
 	/// (another session's, unless the numbers run through every session).
-	nth:      Option<usize>,
-	/// What its focused pane's agent says it is doing, while
-	/// [`Settings::tab_activity`](crate::settings::Settings) shows it.
-	activity: Option<String>,
+	nth:    Option<usize>,
+	/// Its second line.
+	line:   Option<tabrow::Line>,
 }
 
 /// One host's head ([`heads`]).
@@ -339,8 +339,13 @@ fn listed_indices(app: &Tern) -> impl Iterator<Item = usize> + '_ {
 		.filter_map(|(id, _)| app.session.tab_index(id))
 }
 
+/// Session `space`'s mounted group.
+pub fn group(app: &Tern, space: u64) -> Option<NavGroupHandle> {
+	mounted(&app.ui, list(app)).find_map(|(id, h)| (id == space).then_some(h))
+}
+
 fn group_head(app: &Tern, space: u64) -> Option<NodeId> {
-	mounted(&app.ui, list(app)).find_map(|(id, h)| (id == space).then_some(h.head))
+	group(app, space).map(|h| h.head)
 }
 
 /// Mounted tab rows in a session, in drag order.
@@ -356,6 +361,25 @@ pub fn groups_of(app: &Tern, host: HostId) -> Vec<(u64, NodeId)> {
 	mounted(&app.ui, list(app))
 		.filter_map(|(space, h)| (host_of(space) == host).then_some((space, h.root)))
 		.collect()
+}
+
+/// The session whose group shows at `at` (window px), and the group's head.
+/// Heads and rows still moving to a new place count where they show, but
+/// for a held tab's.
+pub fn group_at(app: &Tern, at: Vec2) -> Option<(u64, NodeId)> {
+	let (ui, list) = (&app.ui, list(app));
+	if !ui.rect_now(list).raw().contains(at) {
+		return None;
+	}
+	let shows = |node| ui.rect_now(node).raw().contains(at);
+	mounted(ui, list)
+		.find(|&(_, h)| {
+			shows(h.head)
+				|| !h.collapsed(ui)
+					&& group_rows(ui, h).any(|(_, row)| !ui.has_class(row, "lifted") && shows(row))
+		})
+		.or_else(|| mounted(ui, list).find(|(_, h)| shows(h.root)))
+		.map(|(space, h)| (space, h.head))
 }
 
 /// The sidebar row for a tab, if visible in the current filter.
@@ -431,6 +455,7 @@ fn groups(
 					let title = deck.beside(title);
 					let option = ListboxRow { label: title, ..ListboxRow::default() };
 					let hits = option.matches(query)?.hits;
+					let line = tabrow::Line::of(s, &deck);
 					Some(Row {
 						tab: tab.id,
 						title: option.label,
@@ -443,11 +468,7 @@ fn groups(
 						named,
 						labels: s.tab_labels(tab),
 						nth: (global || current).then_some(first + nth),
-						activity: s
-							.settings
-							.tab_activity
-							.then(|| s.pane(tab.focused_leaf())?.activity().map(str::to_owned))
-							.flatten(),
+						line,
 					})
 				})
 				.collect();
@@ -484,6 +505,10 @@ fn sync(app: &mut Tern) {
 	}
 	app.ui.toggle_class(html, "tabs-v", vertical);
 	app.ui.toggle_class(html, "tabs-h", !vertical);
+	if was_vertical != vertical {
+		// Toggle Sidebar claims its keys only in the vertical layout.
+		super::keys::refresh_editor_keys(app);
+	}
 	if !vertical {
 		return;
 	}
@@ -734,10 +759,7 @@ fn patch_row(doc: &mut Document, root: NodeId, row: &Row) {
 		on:      row.on,
 		picked:  row.picked,
 		nth:     row.nth,
-		content: tabrow::Content::Vertical {
-			hits:     &row.hits,
-			activity: row.activity.as_deref().unwrap_or_default(),
-		},
+		content: tabrow::Content::Vertical { hits: &row.hits, line: row.line.as_ref() },
 	});
 }
 
@@ -763,8 +785,7 @@ fn mount_group(ui: &mut Document, parent: NodeId, group: &Group) -> NodeId {
 				if space != app.session.space {
 					app.session.switch_space(space);
 				}
-				app.session.new_tab();
-				app.render();
+				super::commands::Command::NewTab.run(app);
 			},
 			NavGroupAction::Toggle(folded) => app.session.set_folded(space, folded),
 		});
@@ -1264,6 +1285,220 @@ pub(in crate::view) mod tests {
 		);
 	}
 
+	/// omp reports that it works without saying at what; the step on its
+	/// working row, over its composer, stands in under the tab's name. The
+	/// row's default label and a step left up while it waits do not, and
+	/// text it does report comes first.
+	#[test]
+	fn a_silent_omp_tab_says_the_step_over_its_composer() {
+		let settings =
+			Settings { tabs: TabOrientation::Vertical, tab_activity: true, ..Settings::default() };
+		let mut app = Tern::new(Session::new(settings, PathBuf::from("/tmp"), true));
+		let id = app.session.focus_id().expect("a pane");
+		let (inbox, _written) = crate::session::tests::heard_pane(&mut app.session, id);
+		let play = |app: &mut Tern, output: &str| {
+			inbox.push(output.as_bytes());
+			app.session.poll();
+			app.render();
+			activity_lines(app)
+		};
+		let tsp = |verb: &str, body: serde_json::Value| format!("\x1b_tsp;{verb};{body}\x1b\\");
+		let label = |seq: u64, text: &str| {
+			let ops = serde_json::json!([["set", "label", {"spans": [{"t": text}]}]]);
+			tsp("f", serde_json::json!({"sf": "s1", "s": seq, "ops": ops}))
+		};
+		let open = tsp("o", serde_json::json!({"id": "s1", "mode": "inline", "role": "omp.session"}));
+		let dock = serde_json::json!([["add", "dock", "s1", null, {"id": "dock", "k": "col", "c": [
+			{"id": "working", "k": "row", "p": {"role": "omp.working"}, "c": [
+				{"id": "label", "k": "shimmer", "p": {
+					"role": "omp.working.label",
+					"spans": [{"t": "Working…"}],
+				}},
+			]},
+		]}]]);
+		let dock = tsp("f", serde_json::json!({"sf": "s1", "s": 1, "ops": dock}));
+		let working = "\x1b]7501;state=working:app=omp\x07";
+		assert_eq!(play(&mut app, &format!("{open}{dock}{working}")), ["Working"], "no step yet");
+
+		assert_eq!(play(&mut app, &label(2, "Reading the parser")), ["Reading the parser"]);
+		assert_eq!(play(&mut app, &label(3, "Running the tests")), ["Running the tests"]);
+
+		app.session.settings.tabs = TabOrientation::Horizontal;
+		app.session.settings.layout = Layout::Rail;
+		app.render();
+		let (sub, spoken) = bar_tab(&app);
+		assert_eq!(sub, "Running the tests");
+		assert!(spoken.ends_with(", Running the tests"), "{spoken:?}");
+		inbox.push(b"output");
+		app.session.poll();
+		app.render_screens();
+		assert_eq!(bar_tab(&app), (sub, spoken), "output alone changes no line");
+		app.session.settings.tabs = TabOrientation::Vertical;
+
+		let blocked = "\x1b]7501;state=blocked:kind=permission:app=omp\x07";
+		assert_eq!(play(&mut app, blocked), ["Needs approval"]);
+		// "Build the docs"
+		let said = "\x1b]7501;state=working:app=omp:msg=QnVpbGQgdGhlIGRvY3M=\x07";
+		assert_eq!(play(&mut app, said), ["Build the docs"]);
+		assert_eq!(play(&mut app, working), ["Running the tests"]);
+		let close = tsp("x", serde_json::json!({"id": "s1", "keep": true}));
+		assert_eq!(
+			play(&mut app, &close),
+			["Working"],
+			"a closed chat's step is not the next program's"
+		);
+	}
+
+	/// The step speaks for the agent: after its own text, before its jobs'
+	/// and for whichever block of a split says the tab's line.
+	#[test]
+	fn a_step_speaks_before_a_job_and_from_an_unfocused_block() {
+		let settings =
+			Settings { tabs: TabOrientation::Vertical, tab_activity: true, ..Settings::default() };
+		let mut app = Tern::new(Session::new(settings, PathBuf::from("/tmp"), true));
+		let id = app.session.focus_id().expect("a pane");
+		app.session.split(crate::layout::Axis::Row);
+		assert_ne!(app.session.focus_id(), Some(id));
+		let (inbox, _written) = crate::session::tests::heard_pane(&mut app.session, id);
+		let play = |app: &mut Tern, output: &str| {
+			inbox.push(output.as_bytes());
+			app.session.poll();
+			app.render();
+			activity_lines(app)
+		};
+		let tsp = |verb: &str, body: serde_json::Value| format!("\x1b_tsp;{verb};{body}\x1b\\");
+		let open = tsp("o", serde_json::json!({"id": "s1", "mode": "inline", "role": "omp.session"}));
+		let dock = serde_json::json!([["add", "dock", "s1", null, {"id": "dock", "k": "col", "c": [
+			{"id": "label", "k": "shimmer", "p": {"role": "omp.working.label", "text": "Reading"}},
+		]}]]);
+		let dock = tsp("f", serde_json::json!({"sf": "s1", "s": 1, "ops": dock}));
+		play(&mut app, &format!("{open}{dock}"));
+		// "Job", "Own"
+		let job = "\x1b]7501;id=jobs/1:state=working:msg=Sm9i\x07";
+		assert_eq!(play(&mut app, "\x1b]7501;state=working:app=omp\x07"), ["Reading"]);
+		assert_eq!(play(&mut app, job), ["Reading"], "the agent before its job");
+		assert_eq!(play(&mut app, "\x1b]7501;state=working:msg=T3du\x07"), ["Own"]);
+		assert_eq!(play(&mut app, "\x1b]7501;state=idle\x07"), ["Job"], "only the job works");
+		assert_eq!(play(&mut app, "\x1b]7501;state=error\x07"), ["Failed"]);
+	}
+
+	/// The one side tab's label.
+	fn row_label(app: &Tern) -> String {
+		let [row] = app.ui.query_all(".tn-vt .nav-row").expect("parses")[..] else {
+			panic!("one side tab")
+		};
+		let label = app.ui.attr(row, "aria-label").expect("a label");
+		label.text().expect("text").into_owned()
+	}
+
+	/// A step or a notification of any length, whatever it hides, reaches
+	/// the side tab and its label as one clean line of a bounded length.
+	#[test]
+	fn a_long_disguised_step_or_notification_is_cut_and_cleaned() {
+		let settings =
+			Settings { tabs: TabOrientation::Vertical, tab_activity: true, ..Settings::default() };
+		let mut app = Tern::new(Session::new(settings, PathBuf::from("/tmp"), true));
+		let id = app.session.focus_id().expect("a pane");
+		app.session.split(crate::layout::Axis::Row);
+		let (inbox, _written) = crate::session::tests::heard_pane(&mut app.session, id);
+		let disguised =
+			|lead: &str| format!("{lead}\u{202e}\u{2066}\r\n\u{7}{}", "long words ".repeat(1000));
+		let check = |app: &Tern, lead: &str| {
+			let lines = activity_lines(app);
+			let [line] = &lines[..] else {
+				panic!("one line, not {}", lines.len())
+			};
+			assert!(line.starts_with(&format!("{lead} long words long")), "{line:?}");
+			assert!(line.ends_with('…'), "{line:?}");
+			assert!(line.len() <= crate::attention::LINE_LIMIT, "{} bytes", line.len());
+			let hidden = |c: char| c.is_control() || stencil_term::status::invisible(c);
+			assert!(!line.contains(hidden), "{line:?}");
+			let label = row_label(app);
+			assert!(label.ends_with(&format!(", {line}")), "{label:?}");
+			assert!(!label.contains(hidden), "{label:?}");
+		};
+
+		let tsp = |verb: &str, body: serde_json::Value| format!("\x1b_tsp;{verb};{body}\x1b\\");
+		let open = tsp("o", serde_json::json!({"id": "s1", "mode": "inline", "role": "omp.session"}));
+		let step = disguised("Reading");
+		let dock = serde_json::json!([["add", "dock", "s1", null, {"id": "dock", "k": "col", "c": [
+			{"id": "label", "k": "shimmer", "p": {"role": "omp.working.label", "text": step}},
+		]}]]);
+		let dock = tsp("f", serde_json::json!({"sf": "s1", "s": 1, "ops": dock}));
+		inbox.push(format!("{open}{dock}\x1b]7501;state=working:app=omp\x07").as_bytes());
+		app.session.poll();
+		app.render();
+		check(&app, "Reading");
+
+		let notice = disguised("Allow edit?");
+		app.session
+			.record(id, crate::session::Alert::Waiting, notice);
+		app.render();
+		check(&app, "Allow edit?");
+	}
+
+	/// With no text from the agent the side tab words its state, which its
+	/// label speaks once; Rail keeps its state and directory.
+	#[test]
+	fn a_silent_agents_tab_says_its_state() {
+		let settings =
+			Settings { tabs: TabOrientation::Vertical, tab_activity: true, ..Settings::default() };
+		let mut app = Tern::new(Session::new(settings, PathBuf::from("/tmp"), true));
+		app.session.rename_tab(Some("build"));
+
+		print(&mut app, b"\x1b]7501;state=blocked:kind=permission:app=omp\x07");
+		assert_eq!(activity_lines(&app), ["Needs approval"]);
+		assert_eq!(row_label(&app), "build · Needs approval");
+		print(&mut app, b"\x1b]7501;state=error:app=omp:msg=QnVpbGQgZmFpbGVk\x07");
+		assert_eq!(activity_lines(&app), ["Build failed"]);
+		assert_eq!(row_label(&app), "build · failed, Build failed");
+
+		app.session.settings.tabs = TabOrientation::Horizontal;
+		app.session.settings.layout = Layout::Rail;
+		app.render();
+		assert_eq!(bar_tab(&app).0, "Build failed");
+		print(&mut app, b"\x1b]7501;state=blocked:kind=permission:app=omp\x07");
+		let (sub, label) = bar_tab(&app);
+		assert!(sub.starts_with("Waiting for you · "), "{sub:?}");
+		assert_eq!(label, "build · waiting for you");
+	}
+
+	/// In a split, the most pressing block that has a line speaks for the
+	/// tab, the focused one among equals.
+	#[test]
+	fn the_most_pressing_block_of_a_split_speaks_for_its_tab() {
+		let settings =
+			Settings { tabs: TabOrientation::Vertical, tab_activity: true, ..Settings::default() };
+		let mut app = Tern::new(Session::new(settings, PathBuf::from("/tmp"), true));
+		app.session.rename_tab(Some("build"));
+		let other = app.session.focus_id().expect("a pane");
+		app.session.split(crate::layout::Axis::Row);
+		let focused = app.session.focus_id().expect("a pane");
+		assert_ne!(other, focused);
+		// "Focused", "Other"
+		let working = b"\x1b]7501;state=working:msg=Rm9jdXNlZA==\x07";
+		print_to(&mut app, focused, working);
+		print_to(&mut app, other, b"\x1b]7501;state=working:msg=T3RoZXI=\x07");
+		assert_eq!(activity_lines(&app), ["Focused"]);
+
+		print_to(&mut app, other, b"\x1b]7501;state=blocked:kind=question\x07");
+		assert_eq!(activity_lines(&app), ["Has a question"]);
+
+		// Progress (OSC 9;4) that paused marks the tab but asks nothing.
+		print_to(&mut app, other, b"\x1b]9;4;4;50\x07");
+		assert_eq!(activity_lines(&app), ["Focused"]);
+
+		// A plain command's failure marks the tab but has nothing to say.
+		print_to(&mut app, other, b"");
+		app.session
+			.record(other, crate::session::Alert::Done(1), String::from("make · exit 1"));
+		app.render();
+		assert_eq!(activity_lines(&app), ["Focused"]);
+		print_to(&mut app, focused, b"\x1b]7501;state=working\x07");
+		assert_eq!(activity_lines(&app), ["Working"]);
+		assert_eq!(row_label(&app), "build · failed, Working");
+	}
+
 	/// A window with tabs down the side and twelve more sessions of four
 	/// tabs each, more than the column shows; the last one made is current.
 	fn long_list() -> Tern {
@@ -1543,5 +1778,78 @@ pub(in crate::view) mod tests {
 			app.render();
 		}
 		assert!(super::super::menus::editing(&app), "a double click opens the rename field");
+	}
+
+	#[test]
+	fn a_session_heads_plus_button_runs_the_new_tab_override() {
+		let settings = Settings { tabs: TabOrientation::Vertical, ..Settings::default() };
+		let mut app = Tern::new(Session::new(settings, PathBuf::from("/tmp"), true));
+		app.ui.set_viewport(1280.0, 800.0, 1.0);
+		app.session.set_wake(stencil_thread::Wake::Noop);
+		let first = app.session.space;
+		let second = app.session.new_space(Some(String::from("second")));
+		assert_eq!(app.session.space, second);
+
+		let click_plus = |app: &mut Tern, space: u64| {
+			app.render();
+			let button = app
+				.ui
+				.query_all("[part=action]")
+				.expect("action buttons")
+				.into_iter()
+				.find(|&b| {
+					app.ui.inclusive_ancestors(b).any(|n| {
+						app.ui
+							.state::<SpaceKey>(n)
+							.is_some_and(|key| key.0 == space)
+					})
+				})
+				.expect("the session head's + button");
+			assert!(app.ui.click(button));
+			app.drain_deferred();
+			app.render();
+		};
+		let toasts = |app: &Tern| {
+			app.ui
+				.children(app.ui.body())
+				.iter()
+				.copied()
+				.filter(|&n| app.ui.has_class(n, "toast"))
+				.map(|n| app.ui.text_content(n))
+				.collect::<Vec<_>>()
+		};
+
+		// With no override, the button opens a tab in its own session.
+		click_plus(&mut app, first);
+		assert_eq!(app.session.space, first);
+		assert_eq!(app.session.space_tabs(first).len(), 2);
+		assert_eq!(app.session.space_tabs(second).len(), 1);
+		assert!(toasts(&app).is_empty());
+
+		let dir = tempfile::tempdir().expect("tmp");
+		crate::plugins::load_entry(
+			&mut app,
+			dir.path(),
+			"probe",
+			r#"
+			local tern = require("tern")
+			local calls = 0
+			tern.override("new_tab", function(cx)
+				calls = calls + 1
+				cx:toast("info", "override " .. calls)
+				return calls == 1
+			end)
+			"#,
+		);
+
+		// Returning true runs the override instead of the built-in.
+		click_plus(&mut app, first);
+		assert!(toasts(&app).iter().any(|t| t.contains("override 1")));
+		assert_eq!(app.session.space_tabs(first).len(), 2);
+
+		// Returning false falls through to the built-in.
+		click_plus(&mut app, first);
+		assert!(toasts(&app).iter().any(|t| t.contains("override 2")));
+		assert_eq!(app.session.space_tabs(first).len(), 3);
 	}
 }

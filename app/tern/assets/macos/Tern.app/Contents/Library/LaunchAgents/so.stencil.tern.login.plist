@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>so.stencil.tern.login</string>
+	<key>BundleProgram</key>
+	<string>Contents/MacOS/tern</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>tern</string>
+		<string>daemon</string>
+		<string>--login</string>
+	</array>
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>so.stencil.tern</string>
+	</array>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+	<key>AbandonProcessGroup</key>
+	<true/>
+	<key>MaterializeDatalessFiles</key>
+	<true/>
+	<key>RunAtLoad</key>
+	<true/>
+</dict>
+</plist>

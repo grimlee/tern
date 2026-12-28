@@ -1,0 +1,13 @@
+schema = 1
+id = "mixed"
+name = "Mixed"
+version = "0.1.0"
+host = "host.luau"
+window = "window.luau"
+
+[ui.rail]
+entry = "rail.luau"
+
+[[blocks]]
+id = "dash"
+title = "Dashboard"

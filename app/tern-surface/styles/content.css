@@ -208,11 +208,11 @@
 	.sf-md .md ul,
 	.sf-md .md ol {
 		margin: 0 0 calc(0.5 * var(--sf-lh));
-		padding-left: calc(2 * var(--sf-cw));
+		padding-inline-start: calc(2 * var(--sf-cw));
 	}
 	.sf-md .md li {
 		margin: 0 0 4px;
-		padding-left: 2px;
+		padding-inline-start: 2px;
 	}
 	.sf-md .md li::marker {
 		color: var(--omp-mdListBullet, var(--t3));
@@ -238,11 +238,10 @@
 		margin: calc(0.5 * var(--sf-lh)) 0;
 	}
 	/* a table wider than the text scrolls sideways under its first column, which stays: once anything
-	   is under it, it covers it with the pane's fill (at rest the pane shows through, whatever paints
-	   it); while columns hide past the right edge, that edge fades. Both timelines are inactive while
-	   everything fits */
+	   is under it, it takes the composer's veil and masks out what scrolls there, so a glass window
+	   shows through (at rest the pane does, whatever paints it); while columns hide past the right
+	   edge, that edge fades. Both timelines are inactive while everything fits */
 	.sf-md .md .tbl {
-		--tbl-bg: var(--bg-3);
 		margin: 12px 0;
 		/* Keep the pinned column above its neighbours, inside the table. */
 		isolation: isolate;
@@ -268,7 +267,9 @@
 @keyframes sf-tbl-pin {
 	1%,
 	to {
-		background-color: var(--tbl-bg);
+		background-color: var(--composer-face);
+		/* not the composer's blur: under the veil it looks the same and costs a blur pass per row */
+		backdrop-filter: opacity(0);
 		box-shadow: 1px 0 0 var(--l1);
 	}
 }
@@ -277,6 +278,11 @@
 	from,
 	96% {
 		mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+	}
+	/* opaque, never `none`: the mask makes the table the backdrop root, so the pinned column's
+	   knockout (sf-tbl-pin) erases the table's columns and not the pane behind them */
+	to {
+		mask-image: linear-gradient(90deg, #000 calc(100% - 32px), #000);
 	}
 }
 
@@ -304,7 +310,11 @@
 		font-size: inherit;
 		line-height: inherit;
 		-stencil-table-break: 16em;
-		-stencil-table-floor: min(14em, 45%);
+		/* prose never reads narrower than this: the table scrolls instead */
+		-stencil-table-floor: min(22em, 45%);
+		/* what prose gets before other columns unwrap, and any column once the table scrolls: with the
+		   floor of the pinned column it fills the view */
+		-stencil-table-measure: min(28em, 55%);
 	}
 	/* cells keep their words whole: `anywhere` (from .md) drops a column's min-content to one letter, so auto
 	   layout split "Before" to fund the wide column. `break-word` breaks only a word longer than 16em (an
@@ -312,7 +322,7 @@
 	   while the prose beside it is squeezed to a word a line and the table scrolls */
 	.sf-md .md th,
 	.sf-md .md td {
-		padding: 3px 16px 3px 0;
+		padding: 6px 12px;
 		background: none;
 		border-bottom: 1px solid var(--l1);
 		overflow-wrap: break-word;
@@ -380,7 +390,22 @@
 	.sf-md .md .code.head-shown > .code-head {
 		opacity: 1;
 	}
-	/* an icon head (an `md` node's icons): square buttons, their words in title and aria-label */
+	/* an icon head (an `md` node's icons, Reader and Spine chats): the language's glyph and square
+	   buttons, their words in title and aria-label. The glyph wears the language's GitHub color
+	   (--lang) at a lightness that reads on the card; plain text keeps the head's ink */
+	.sf-md .md .code-head > .code-lang {
+		display: flex;
+	}
+	.sf-md .md .code-head > .code-lang.tinted {
+		color: light-dark(
+			oklch(from var(--lang) min(l, 0.62) c h),
+			oklch(from var(--lang) max(l, 0.7) c h)
+		);
+	}
+	.sf-md .md .code-head > .code-lang .ico {
+		width: 14px;
+		height: 14px;
+	}
 	.sf-md .md .code-head > .code-icon {
 		justify-content: center;
 		width: 22px;
@@ -401,12 +426,11 @@
 		--md-tab: var(--sf-tab);
 		--md-split-at: calc(112 * var(--sf-cw));
 	}
-	/* and are code: the terminal's thickening and cell width (a sheet setting its own size resets the
-	   spacing, which fits --sf-fs only) */
+	/* and are code: the terminal's cell width (a sheet setting its own size resets the spacing, which
+	   fits --sf-fs only); its thickening is markdown.css's */
 	.sf-md .md .code pre,
 	.sf-md .md :is(.mfig-src, .mmd-fallback) {
 		letter-spacing: var(--sf-ls, 0);
-		-stencil-font-thicken: var(--tv-thicken, none);
 	}
 	.sf-md .md .code pre {
 		padding: 10px 12px;

@@ -1001,15 +1001,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cmake"
-version = "0.1.58"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678"
-dependencies = [
- "cc",
-]
-
-[[package]]
 name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1444,23 +1435,10 @@ version = "0.36.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dae61cf9c0abb83bd659dab65b7e4e38d8236824c85f0f804f173567bda257d2"
 dependencies = [
- "cssparser-macros 0.6.1",
+ "cssparser-macros",
  "dtoa-short",
  "itoa",
- "phf 0.13.1",
- "smallvec",
-]
-
-[[package]]
-name = "cssparser"
-version = "0.38.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "11119743ad110e8c1bdccd930d7f5c30c99e5fc76a7b63ec9807e84eef0c5f59"
-dependencies = [
- "cssparser-macros 0.7.1",
- "dtoa-short",
- "itoa",
- "phf 0.14.0",
+ "phf",
  "smallvec",
 ]
 
@@ -1472,16 +1450,6 @@ checksum = "13b588ba4ac1a99f7f2964d24b3d896ddc6bf847ee3855dbd4366f058cfcd331"
 dependencies = [
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "cssparser-macros"
-version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
-dependencies = [
- "quote",
- "syn 3.0.9",
 ]
 
 [[package]]
@@ -2011,6 +1979,11 @@ dependencies = [
  "libc",
  "windows-sys 0.61.2",
 ]
+
+[[package]]
+name = "etude"
+version = "0.1.0"
+source = "git+https://github.com/stencil-hq/etude#d874059b3b8987a55eafe3aa2089470c62dadd43"
 
 [[package]]
 name = "euclid"
@@ -3491,7 +3464,7 @@ checksum = "2e815d50d9e411ba2690d730e6ec139c08260dddb756df315dbd16d01a587226"
 dependencies = [
  "memchr",
  "pastey",
- "phf 0.13.1",
+ "phf",
  "phf_codegen",
  "serde_json",
 ]
@@ -3662,6 +3635,18 @@ checksum = "cb68373c0d6620ef8105e855e7745e18b0d00d3bdb07fb532e434244cdb9a714"
 dependencies = [
  "icu_normalizer",
  "icu_properties",
+]
+
+[[package]]
+name = "image"
+version = "0.25.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
+dependencies = [
+ "bytemuck",
+ "byteorder-lite",
+ "moxcms",
+ "num-traits",
 ]
 
 [[package]]
@@ -4237,7 +4222,7 @@ checksum = "691b898297b684292c8808d0285769fc05fb721a36ee5b62c75c8da83e60d350"
 dependencies = [
  "bitflags 2.13.2",
  "cfg-if",
- "cssparser 0.36.0",
+ "cssparser",
  "encoding_rs",
  "foldhash 0.2.0",
  "hashbrown 0.17.1",
@@ -4395,10 +4380,7 @@ dependencies = [
 [[package]]
 name = "merman-core"
 version = "0.9.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f1d2afe2084c0223b772756489a5da51ad0ecbd195aef90268f3037648738796"
 dependencies = [
- "cssparser 0.38.0",
  "euclid",
  "granit-parser",
  "htmlize",
@@ -4410,6 +4392,7 @@ dependencies = [
  "ryu-js",
  "serde",
  "serde_json",
+ "stencil-css",
  "thiserror 2.0.21",
  "unicode-general-category",
  "unicode-segmentation",
@@ -4433,7 +4416,6 @@ name = "merman-render"
 version = "0.9.2"
 dependencies = [
  "base64 0.23.1",
- "cssparser 0.38.0",
  "dugong",
  "indexmap 2.14.2",
  "kurbo",
@@ -4447,6 +4429,8 @@ dependencies = [
  "ryu-js",
  "serde",
  "serde_json",
+ "stencil-color",
+ "stencil-css",
  "stencil-encoding",
  "stencil-xml",
  "svgtypes",
@@ -4598,6 +4582,16 @@ dependencies = [
  "ctutils",
  "hybrid-array",
  "num-traits",
+]
+
+[[package]]
+name = "moxcms"
+version = "0.8.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c43bc72de2af4ccf9054523f29f90a5d5358c7fa55b10cbed92de2208ba71191"
+dependencies = [
+ "num-traits",
+ "pxfm",
 ]
 
 [[package]]
@@ -4998,6 +4992,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-cf-network"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4b4c9e30e636e2cd7d7414f320af2e0aa86f686adfc6f1bbe50b92366e4309c8"
+dependencies = [
+ "objc2-core-foundation",
+]
+
+[[package]]
 name = "objc2-cloud-kit"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5342,14 +5345,14 @@ dependencies = [
 
 [[package]]
 name = "omp-voice"
-version = "19.8.3"
-source = "git+https://github.com/can1357/oh-my-pi#15fa4caa8e0e0d6ac55de904a615846b316f1ab0"
+version = "19.8.15"
+source = "git+https://github.com/can1357/oh-my-pi#ef700f5d19f1ce9d7e23f553002a7c27f246ed2e"
 dependencies = [
  "async-trait",
  "bytes",
+ "etude",
  "flume",
  "libc",
- "opus",
  "parking_lot",
  "rtc",
  "sonora",
@@ -5404,31 +5407,6 @@ name = "openssl-probe"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
-
-[[package]]
-name = "opus"
-version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "33718946cc77d4032911d4efe03a66dbcbfbd2bb16c3da06aaeadcc637c32216"
-dependencies = [
- "opusic-sys",
-]
-
-[[package]]
-name = "opus-rs"
-version = "0.1.42"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bafbcaf2ed381cdf68ced4ed8d16517de90ffd7424e36f0b9e45d67fbe30b1f9"
-
-[[package]]
-name = "opusic-sys"
-version = "0.7.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7c7b752cb64088a92cecccb3de3a6f23db8c237faa3ed2191f3ba4479af91532"
-dependencies = [
- "cmake",
- "pkg-config",
-]
 
 [[package]]
 name = "ordered-float"
@@ -5650,19 +5628,8 @@ version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c1562dc717473dbaa4c1f85a36410e03c047b2e7df7f45ee938fbef64ae7fadf"
 dependencies = [
- "phf_macros 0.13.1",
- "phf_shared 0.13.1",
- "serde",
-]
-
-[[package]]
-name = "phf"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "010378780309880b08997fae13be7834dba947d36393bd372f2b1556deb2a2f6"
-dependencies = [
- "phf_macros 0.14.0",
- "phf_shared 0.14.0",
+ "phf_macros",
+ "phf_shared",
  "serde",
 ]
 
@@ -5672,8 +5639,8 @@ version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "49aa7f9d80421bca176ca8dbfebe668cc7a2684708594ec9f3c0db0805d5d6e1"
 dependencies = [
- "phf_generator 0.13.1",
- "phf_shared 0.13.1",
+ "phf_generator",
+ "phf_shared",
 ]
 
 [[package]]
@@ -5683,17 +5650,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "135ace3a761e564ec88c03a77317a7c6b80bb7f7135ef2544dbe054243b89737"
 dependencies = [
  "fastrand",
- "phf_shared 0.13.1",
-]
-
-[[package]]
-name = "phf_generator"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aeb62e0959d5a1bebc965f4d15d9e2b7cea002b6b0f5ba8cde6cc26738467100"
-dependencies = [
- "fastrand",
- "phf_shared 0.14.0",
+ "phf_shared",
 ]
 
 [[package]]
@@ -5702,21 +5659,8 @@ version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "812f032b54b1e759ccd5f8b6677695d5268c588701effba24601f6932f8269ef"
 dependencies = [
- "phf_generator 0.13.1",
- "phf_shared 0.13.1",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "phf_macros"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5fa8d0ca26d424d27630da600c6624696e7dec8bf7b3b492b383c5dc49e5e085"
-dependencies = [
- "phf_generator 0.14.0",
- "phf_shared 0.14.0",
+ "phf_generator",
+ "phf_shared",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -5727,15 +5671,6 @@ name = "phf_shared"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e57fef6bc5981e38c2ce2d63bfa546861309f875b8a75f092d1d54ae2d64f266"
-dependencies = [
- "siphasher",
-]
-
-[[package]]
-name = "phf_shared"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c6fd9027e2d9319be6349febd1db4e8d02aa544921200c9b777720ac34a3aa89"
 dependencies = [
  "siphasher",
 ]
@@ -6138,6 +6073,12 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "pxfm"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d5207175643fe365c695fd1305b42d6092df342c55a9e9468fed7f65b6ad54f"
 
 [[package]]
 name = "qrcodegen"
@@ -7049,11 +6990,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cfaaa6035167f0e604e42723c7650d59ee269ef220d7bbe0565602c8a0173b9"
 dependencies = [
  "bitflags 2.13.2",
- "cssparser 0.36.0",
+ "cssparser",
  "derive_more",
  "log",
  "new_debug_unreachable",
- "phf 0.13.1",
+ "phf",
  "phf_codegen",
  "precomputed-hash",
  "rustc-hash 2.1.3",
@@ -7608,6 +7549,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
+ "stencil-deps",
  "stencil-i18n",
  "stencil-os",
  "stencil-thread",
@@ -7649,7 +7591,7 @@ version = "0.1.0"
 dependencies = [
  "flume",
  "parking_lot",
- "phf 0.13.1",
+ "phf",
  "ruzstd",
  "serde",
  "sha2 0.11.1",
@@ -7690,6 +7632,7 @@ name = "stencil-av"
 version = "0.1.0"
 dependencies = [
  "block2",
+ "etude",
  "flume",
  "libloading",
  "ndk",
@@ -7712,7 +7655,6 @@ dependencies = [
  "stencil-platform",
  "stencil-thread",
  "symphonia",
- "symphonia-opus",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -7784,6 +7726,30 @@ name = "stencil-checkout"
 version = "0.1.0"
 
 [[package]]
+name = "stencil-clipboard"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "flume",
+ "libc",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "parking_lot",
+ "stencil-color",
+ "stencil-filetype",
+ "stencil-image",
+ "stencil-thread",
+ "tracing",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "windows-sys 0.61.2",
+ "x11rb",
+]
+
+[[package]]
 name = "stencil-code"
 version = "0.1.0"
 dependencies = [
@@ -7819,7 +7785,6 @@ name = "stencil-color"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
- "cssparser 0.38.0",
  "stencil-math",
 ]
 
@@ -7827,7 +7792,6 @@ dependencies = [
 name = "stencil-css"
 version = "0.1.0"
 dependencies = [
- "cssparser 0.38.0",
  "parking_lot",
  "serde",
  "servo_arc",
@@ -7838,6 +7802,7 @@ dependencies = [
  "stencil-path",
  "thiserror 2.0.21",
  "tracing",
+ "xutf",
 ]
 
 [[package]]
@@ -7955,7 +7920,7 @@ version = "0.1.0"
 dependencies = [
  "merman",
  "parking_lot",
- "phf_shared 0.13.1",
+ "phf_shared",
  "serde_json",
  "skrifa",
  "stencil-checkout",
@@ -8012,6 +7977,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "flume",
+ "getrandom 0.4.3",
  "libc",
  "parking_lot",
  "serde",
@@ -8063,6 +8029,7 @@ dependencies = [
  "stencil-av",
  "stencil-cache",
  "stencil-cfg",
+ "stencil-checkout",
  "stencil-code",
  "stencil-color",
  "stencil-data",
@@ -8184,6 +8151,7 @@ dependencies = [
  "smallvec",
  "stencil-color",
  "stencil-encoding",
+ "stencil-fonts-geist",
  "stencil-gfx",
  "stencil-hash",
  "stencil-image",
@@ -8196,6 +8164,10 @@ dependencies = [
  "tempfile",
  "zstd",
 ]
+
+[[package]]
+name = "stencil-fonts-geist"
+version = "0.1.0"
 
 [[package]]
 name = "stencil-fonts-symbols"
@@ -8252,6 +8224,7 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "flume",
+ "gix",
  "jiff",
  "parking_lot",
  "regex",
@@ -8328,20 +8301,18 @@ dependencies = [
  "crc32fast",
  "flume",
  "parking_lot",
- "phf 0.13.1",
- "phf_shared 0.14.0",
+ "phf",
  "serde",
  "serde_json",
  "simd-adler32",
  "stencil-cfg",
  "stencil-filetype",
  "stencil-hash",
+ "stencil-syntax",
  "stencil-thread",
  "stencil-ui",
- "syntect",
  "tempfile",
  "tracing",
- "two-face",
  "wasm-bindgen",
  "wasm-bindgen-test",
  "web-sys",
@@ -8530,6 +8501,7 @@ dependencies = [
  "stencil-ui",
  "thiserror 2.0.21",
  "tracing",
+ "unicode-bidi",
  "web-time",
  "xutf",
 ]
@@ -8538,6 +8510,7 @@ dependencies = [
 name = "stencil-markdown-view"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "parking_lot",
  "serde_json",
  "stencil-color",
@@ -8574,6 +8547,7 @@ name = "stencil-media"
 version = "0.1.0"
 dependencies = [
  "parking_lot",
+ "stencil-checkout",
  "stencil-color",
  "stencil-css",
  "stencil-gfx",
@@ -8724,6 +8698,7 @@ dependencies = [
  "flume",
  "libc",
  "objc2",
+ "objc2-cf-network",
  "objc2-core-foundation",
  "objc2-foundation",
  "objc2-system-configuration",
@@ -8833,10 +8808,12 @@ dependencies = [
  "parking_lot",
  "pollster",
  "quick-xml 0.42.0",
+ "regex",
  "rustls-platform-verifier",
  "serde",
  "serde_json",
  "stencil-cfg",
+ "stencil-clipboard",
  "stencil-color",
  "stencil-encoding",
  "stencil-filetype",
@@ -8853,8 +8830,10 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+ "url",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "wasm-bindgen-test",
  "wayland-backend",
  "wayland-client",
  "wayland-cursor",
@@ -8878,6 +8857,7 @@ version = "0.1.0"
 dependencies = [
  "flume",
  "libc",
+ "libloading",
  "objc2-core-foundation",
  "objc2-io-kit",
  "parking_lot",
@@ -8887,8 +8867,27 @@ dependencies = [
  "stencil-os",
  "stencil-thread",
  "sysinfo",
+ "tempfile",
  "tracing",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "stencil-raster"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "stencil-color",
+ "stencil-fonts-geist",
+ "stencil-image",
+ "stencil-math",
+ "stencil-media",
+ "stencil-path",
+ "stencil-pdf",
+ "stencil-svg",
+ "stencil-text",
+ "thiserror 2.0.21",
+ "tiny-skia",
 ]
 
 [[package]]
@@ -8897,6 +8896,7 @@ version = "0.1.0"
 dependencies = [
  "block2",
  "dispatch2",
+ "etude",
  "flume",
  "futures-core",
  "libc",
@@ -8910,7 +8910,6 @@ dependencies = [
  "objc2-core-video",
  "objc2-foundation",
  "objc2-screen-capture-kit",
- "opus-rs",
  "parking_lot",
  "pollster",
  "prost",
@@ -8944,6 +8943,7 @@ dependencies = [
  "stencil-i18n",
  "stencil-os",
  "stencil-platform",
+ "stencil-thread",
  "stencil-ui",
  "stencil-window",
  "tempfile",
@@ -8955,6 +8955,18 @@ name = "stencil-settings"
 version = "0.1.0"
 dependencies = [
  "stencil-macros",
+]
+
+[[package]]
+name = "stencil-sixel"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "image",
+ "stencil-color",
+ "stencil-filetype",
+ "stencil-image",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -9022,6 +9034,14 @@ dependencies = [
  "stencil-path",
  "stencil-svg",
  "tracing",
+]
+
+[[package]]
+name = "stencil-syntax"
+version = "0.1.0"
+dependencies = [
+ "syntect",
+ "two-face",
 ]
 
 [[package]]
@@ -9167,6 +9187,7 @@ name = "stencil-theme-geist"
 version = "0.1.0"
 dependencies = [
  "stencil-cfg",
+ "stencil-fonts-geist",
  "stencil-kit",
  "stencil-ui",
 ]
@@ -9279,6 +9300,7 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "flume",
+ "libc",
  "stencil-cfg",
  "stencil-color",
  "stencil-encoding",
@@ -9674,17 +9696,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "symphonia-opus"
-version = "0.1.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5af6bc6d58f41f4f5107f0b58c2f128fd24531b104bc3ef13e1e50785994c63c"
-dependencies = [
- "log",
- "symphonia-core",
- "thiserror 1.0.69",
-]
-
-[[package]]
 name = "syn"
 version = "2.0.119"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9808,6 +9819,7 @@ dependencies = [
  "flate2",
  "flume",
  "getrandom 0.4.3",
+ "indexmap 2.14.2",
  "jiff",
  "js-sys",
  "libc",
@@ -9817,7 +9829,6 @@ dependencies = [
  "mlua",
  "noq",
  "omp-voice",
- "opusic-sys",
  "parking_lot",
  "prost",
  "prost-build",
@@ -9834,6 +9845,7 @@ dependencies = [
  "sha1 0.11.0",
  "sha2 0.11.1",
  "smallvec",
+ "socket2",
  "stencil-acp",
  "stencil-archive",
  "stencil-ast",
@@ -9905,6 +9917,7 @@ dependencies = [
  "tern-ask",
  "tern-carly",
  "tern-clawdi",
+ "tern-demo",
  "tern-docs",
  "tern-icons",
  "tern-lens",
@@ -9956,6 +9969,7 @@ dependencies = [
  "tern-icons",
  "tern-sdk",
  "thiserror 2.0.21",
+ "tokio",
  "tracing",
  "xutf",
 ]
@@ -10042,7 +10056,39 @@ version = "0.1.0"
 dependencies = [
  "embed-resource",
  "stencil-i18n",
+ "stencil-os",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "tern-demo"
+version = "0.1.0"
+dependencies = [
+ "flume",
+ "hashbrown 0.17.1",
+ "indexmap 2.14.2",
+ "jiff",
+ "num-bigint 0.5.1",
+ "num-traits",
+ "parking_lot",
+ "png",
+ "regex",
+ "rusqlite",
+ "serde_json",
+ "stencil-diff",
+ "stencil-encoding",
+ "stencil-filetype",
+ "stencil-git",
+ "stencil-hash",
+ "stencil-os",
+ "stencil-term",
+ "stencil-textbuf",
+ "stencil-thread",
+ "stencil-time",
+ "tempfile",
+ "tern-sdk",
+ "tracing",
+ "xutf",
 ]
 
 [[package]]
@@ -10067,6 +10113,7 @@ dependencies = [
  "regex",
  "regex-automata",
  "serde_json",
+ "stencil-diff",
  "stencil-filetype",
  "stencil-i18n",
  "stencil-os",
@@ -10117,6 +10164,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "stencil-cfg",
+ "stencil-checkout",
  "stencil-diagram-view",
  "stencil-encoding",
  "stencil-hash",
@@ -10171,7 +10219,7 @@ dependencies = [
 
 [[package]]
 name = "tern-sdk"
-version = "1.0.2"
+version = "1.0.6"
 dependencies = [
  "base64 0.23.1",
  "libc",

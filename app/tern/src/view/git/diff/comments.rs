@@ -81,9 +81,16 @@ fn notes(app: &Tern, id: u64) -> Option<&Notes> {
 /// C, the picked-lines bar's Comment: writes a comment in review `id` on
 /// the picked lines, else on the line cursor's line.
 pub fn comment(app: &mut Tern, id: u64) {
-	if let Some(target) = body::comment_target(app, id, None) {
+	if let Some(target) = target(app, id) {
 		open(app, id, Some(target), None);
 	}
+}
+
+/// The lines [`comment`] writes on in block `id` (none in a file's history,
+/// whose lines are another commit's).
+pub fn target(app: &Tern, id: u64) -> Option<Lines> {
+	owner(app, id)?;
+	body::comment_target(app, id, None)
 }
 
 /// A line's comment button in review `id`, on visual row `idx` (`old`: a
@@ -314,7 +321,7 @@ fn ask_about(app: &mut Tern, id: u64, target: Option<Lines>, question: &str) {
 	let (Some(open), Some(root)) = (super::open(app, id), git::root(app, id)) else {
 		return;
 	};
-	let file = root.root.join(&open.request.path);
+	let file = stencil_files::proto::join(&root.root, open.request.path.as_bytes());
 	let snippet = target
 		.as_ref()
 		.and_then(|l| super::hunk_snippet(app, id, l.side, l.start, l.end));

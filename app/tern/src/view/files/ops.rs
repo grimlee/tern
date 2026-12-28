@@ -7,24 +7,30 @@
 //! The rename field is one `input.ft-rename` floating over the row's label
 //! inside `.ft-main` (never in the row pool, so recycling can't destroy
 //! it), with `div.ft-rename-msg` under it for validation; a new entry is the
-//! same field at the row where the item will sort, with `.phantom`.
+//! same field at the row where the item will sort, with `.phantom`. The
+//! rows make room ([`Naming`]): the field's fill lets a glass window's
+//! desktop through, and would let them through too.
 
 use std::path::{Path, PathBuf};
 
-use stencil_files::ops::{Op, validate_name};
+use stencil_files::{
+	model::{Flat, Tree, View},
+	ops::{Op, validate_name},
+	proto,
+};
 use stencil_kit::{InlineEdit, InlineEditAction, InlineSelection, TREE_ROW, ToastLevel};
-use stencil_ui::{EventKind, NodeId, Tag, css::Property as P};
+use stencil_ui::{EventKind, NodeId, ScrollBehavior, Tag, css::Property as P};
 use stencil_window::{
 	ClipboardData,
 	system::{DialogResult, MessageBox, MessageKind},
 };
 
-use super::{Tern, file, input};
+use super::{Tern, TreeAction, file, input};
 use crate::{
 	filetree,
 	session::{file::FileRef, hosts},
 	view::{
-		phone_sheet,
+		keymap, phone_sheet,
 		touch::{self, Haptic},
 	},
 };
@@ -51,18 +57,45 @@ impl OpsState {
 	pub(super) const fn is_renaming(&self) -> bool {
 		self.field.is_some()
 	}
+
+	/// What the open field asks of the rows.
+	pub(super) fn naming(&self) -> Option<Naming> {
+		self.field.as_ref().map(|f| {
+			if f.gap {
+				Naming::New(f.row, f.depth)
+			} else {
+				Naming::Rename(f.row)
+			}
+		})
+	}
+}
+
+/// Which rows give way to the open name field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Naming {
+	/// The field stands in for this row's label.
+	Rename(usize),
+	/// The field inserts a row at this index and depth.
+	New(usize, u16),
 }
 
 /// The inline name field.
 struct Field {
 	/// `input.ft-rename`.
-	input: NodeId,
+	input:    NodeId,
 	/// `div.ft-rename-msg`.
-	msg:   NodeId,
-	/// The row it floats over (a phantom: the row it pushes down).
-	row:   usize,
+	msg:      NodeId,
+	/// The row it stands at in the tree shown now ([`follow`]).
+	row:      usize,
+	/// The indentation also determines the path over a new entry.
+	depth:    u16,
+	/// Tree and row generations at which the entry's place was found.
+	revision: (u64, u64),
+	/// Whether it has a row of its own there, pushing the others down: a new
+	/// entry's, or a renamed one's that no longer shows.
+	gap:      bool,
 	/// What committing does.
-	edit:  Edit,
+	edit:     Edit,
 }
 
 /// What the field edits.
@@ -78,15 +111,36 @@ enum Edit {
 		parent: PathBuf,
 		/// A folder rather than a file.
 		dir:    bool,
+		/// The name it opened with, which places it among the rows.
+		name:   String,
 	},
 }
 
 /// A question asked by a message box.
 enum Ask {
 	/// Trash these although some are dirty in an editor block.
-	TrashDirty(Vec<PathBuf>),
-	/// Delete these permanently (the host has no trash).
-	Delete(Vec<PathBuf>),
+	TrashDirty {
+		/// Where they are.
+		host:  hosts::HostId,
+		/// What to trash.
+		items: Vec<PathBuf>,
+	},
+	/// Delete these permanently.
+	Delete {
+		/// Where they are.
+		host:  hosts::HostId,
+		/// What to delete.
+		items: Vec<PathBuf>,
+	},
+}
+
+/// Why [`confirm_delete`] asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Why {
+	/// The host could not trash the items.
+	NoTrash,
+	/// The user asked to delete them permanently.
+	Asked,
 }
 
 /// Shows an operation's toast: errors in `--bad`, successes offering
@@ -98,8 +152,7 @@ pub fn toast(app: &mut Tern, text: &str, sub: &str, error: bool, undo: bool) {
 		&& sub.to_lowercase().contains("trash")
 	{
 		// The host has no trash: offer the permanent delete instead.
-		let _ = host;
-		confirm_delete(app, items);
+		confirm_delete(app, host, items, Why::NoTrash);
 		return;
 	}
 	if super::super::phone::on(app) {
@@ -123,7 +176,7 @@ pub fn toast(app: &mut Tern, text: &str, sub: &str, error: bool, undo: bool) {
 			text,
 			sub,
 			&stencil_i18n::tr!("files_carly.files_ops.undo"),
-			"⌘Z",
+			&keymap::chord_label("cmd+z"),
 			|doc| {
 				crate::view::defer(doc, |app| {
 					self::undo(app, false);
@@ -185,17 +238,41 @@ pub fn new_entry(app: &mut Tern, dir: bool) {
 	let Some(root) = app.session.files.root() else {
 		return;
 	};
-	let view = filetree::view_of(&app.session.settings.file_tree);
+	let view = filetree::view_of(&app.session);
 	let (tree, flat, _) = root.shown();
-	let (dir_node, start, end, depth) = match folder.and_then(|f| flat.get(f).map(|r| (f, r))) {
-		Some((f, row)) => (row.tail, f + 1, flat.subtree_end(f), row.depth + 1),
-		None => (tree.root(), 0, flat.len(), 0),
-	};
+	let dir_node = folder
+		.and_then(|f| flat.get(f))
+		.map_or_else(|| tree.root(), |r| r.tail);
 	let base = if dir { "untitled folder" } else { "untitled" };
 	let name = free_name(base, |n| {
 		tree.child(dir_node, n.as_bytes(), true).is_some()
 			|| tree.child(dir_node, n.as_bytes(), false).is_some()
 	});
+	let (row, depth) = new_place(tree, flat, view, folder, dir, &name);
+	let label = if dir {
+		stencil_i18n::tr!("files_carly.files_ops.new_folder_name")
+	} else {
+		stencil_i18n::tr!("files_carly.files_ops.new_file_name")
+	};
+	let edit = Edit::New { parent, dir, name: name.clone() };
+	show_field(app, row, depth, &name, &label, dir, edit);
+	reveal(app);
+}
+
+/// The row and depth at which a new entry `name` sorts in the folder on row
+/// `folder` (the root for none).
+fn new_place(
+	tree: &Tree,
+	flat: &Flat,
+	view: View,
+	folder: Option<usize>,
+	dir: bool,
+	name: &str,
+) -> (usize, u16) {
+	let (start, end, depth) = match folder.and_then(|f| flat.get(f).map(|r| (f, r))) {
+		Some((f, row)) => (f + 1, flat.subtree_end(f), row.depth + 1),
+		None => (0, flat.len(), 0),
+	};
 	let row = (start..end)
 		.find(|&k| {
 			flat.get(k).is_some_and(|r| {
@@ -203,12 +280,7 @@ pub fn new_entry(app: &mut Tern, dir: bool) {
 			})
 		})
 		.unwrap_or(end);
-	let label = if dir {
-		stencil_i18n::tr!("files_carly.files_ops.new_folder_name")
-	} else {
-		stencil_i18n::tr!("files_carly.files_ops.new_file_name")
-	};
-	show_field(app, row, depth, &name, &label, dir, Edit::New { parent, dir });
+	(row, depth)
 }
 
 /// `base`, else `base 2`, `base 3`… until `taken` says no.
@@ -297,9 +369,11 @@ fn show_field(
 	edit: Edit,
 ) {
 	let body = super::body(app);
-	let Some(main) = app.ui.parent(body) else {
+	let (Some(main), Some(root)) = (app.ui.parent(body), app.session.files.root()) else {
 		return;
 	};
+	let (tree, flat, _) = root.shown();
+	let revision = (tree.generation(), flat.generation());
 	let phantom = matches!(edit, Edit::New { .. });
 	let doc = &mut app.ui;
 	let input = doc.mount_component::<InlineEdit>(
@@ -344,13 +418,95 @@ fn show_field(
 		app.ui
 			.on(body, EventKind::Scroll, |doc, _| crate::view::defer(doc, place));
 	}
-	app.tree.ops.field = Some(Field { input, msg, row, edit });
+	app.tree.ops.field = Some(Field { input, msg, row, depth, revision, gap: phantom, edit });
+	app.ui.toggle_class(body, "naming", phantom);
 	place(app);
+	super::rows::fill(app, None);
+}
+
+/// Keeps the field at its entry as the tree changes around it, in view if it
+/// was. A renamed entry that no longer shows leaves the field a row of its
+/// own, so what was typed stays.
+pub(super) fn follow(app: &mut Tern) {
+	let (Some(field), Some(root)) = (app.tree.ops.field.as_mut(), app.session.files.root()) else {
+		return;
+	};
+	let (tree, flat, _) = root.shown();
+	// Scrolling refills the viewport too. Only a changed model needs a search.
+	let revision = (tree.generation(), flat.generation());
+	if field.revision == revision {
+		return;
+	}
+	field.revision = revision;
+	let node = |path: &Path| tree.resolve(&filetree::under_root(root, root.key.host, path)?);
+	let (at, phantom) = match &field.edit {
+		Edit::Rename { from } => {
+			let row = node(from).and_then(|n| flat.find(tree, n));
+			(row.and_then(|i| Some((i, flat.get(i)?.depth))), false)
+		},
+		Edit::New { parent, dir, name } => {
+			let view = filetree::view_of(&app.session);
+			let at = node(parent).and_then(|n| {
+				let folder = if n == tree.root() {
+					None
+				} else {
+					Some(flat.find(tree, n)?)
+				};
+				Some(new_place(tree, flat, view, folder, *dir, name))
+			});
+			(at, true)
+		},
+	};
+	let gap = phantom || at.is_none();
+	let row = at.map_or_else(|| field.row.min(flat.len()), |(row, _)| row);
+	let depth = at.map_or(field.depth, |(_, depth)| depth);
+	if (row, gap, depth) == (field.row, field.gap, field.depth) {
+		return;
+	}
+	let (input, msg, old) = (field.input, field.msg, field.row);
+	field.row = row;
+	field.gap = gap;
+	field.depth = depth;
+	let body = super::body(app);
+	let stride = super::rows::stride(app);
+	let top = old as f32 * stride - app.ui.node(body).scroll[1];
+	let shown = top > -stride && top < app.ui.client_size(body).h;
+	app.ui.style(input).var("--d", u32::from(depth));
+	app.ui.style(msg).var("--d", u32::from(depth));
+	app.ui.toggle_class(body, "naming", gap);
+	place(app);
+	if shown {
+		reveal(app);
+	}
+}
+
+/// Scrolls the field into view once the rows are laid out. A new entry's can
+/// stand past the last row, where [`super::scroll_to`] has no row to reveal.
+fn reveal(app: &mut Tern) {
+	let (Some(row), Some(items)) = (app.tree.ops.field.as_ref().map(|f| f.row), super::items(app))
+	else {
+		return;
+	};
+	let body = super::body(app);
+	let stride = super::rows::stride(app);
+	app.ui.after_layout(items, move |doc| {
+		let scroll = doc.node(body).scroll[1];
+		let top = row as f32 * stride;
+		let height = doc.client_size(body).h;
+		let inset = doc
+			.node(body)
+			.style()
+			.computed
+			.px(P::ScrollPaddingBottom, height);
+		let to = scroll.max(top + stride + inset - height).min(top);
+		doc.scroll_to(body, 0.0, to, ScrollBehavior::Instant);
+		doc.emit(items, TreeAction::RevealDone { row, focus: false });
+	});
 }
 
 /// Keeps the field over its row as the body scrolls (the field's px are the
 /// sheet's: the scroll offset goes over the zoom).
-fn place(app: &mut Tern) {
+pub(super) fn place(app: &mut Tern) {
 	let Some(f) = app.tree.ops.field.as_ref() else {
 		return;
 	};
@@ -377,7 +533,7 @@ fn problem(app: &Tern) -> Option<String> {
 				return Some(e.to_string());
 			}
 			let old = from.file_name().map_or_default(|n| n.to_string_lossy());
-			let to = from.with_file_name(name);
+			let to = crate::pathlink::with_file_name(from, name);
 			(!old.eq_ignore_ascii_case(name) && taken(&to)).then(|| {
 				stencil_i18n::tr!(
 					"files_carly.files_ops.name_already_exists",
@@ -391,7 +547,7 @@ fn problem(app: &Tern) -> Option<String> {
 					return Some(e.to_string());
 				}
 			}
-			taken(&parent.join(name)).then(|| {
+			taken(&proto::join(parent, name.as_bytes())).then(|| {
 				stencil_i18n::tr!(
 					"files_carly.files_ops.name_already_exists",
 					name = stencil_i18n::Arg::display(&name)
@@ -438,7 +594,7 @@ fn commit(app: &mut Tern) {
 				.file_name()
 				.map_or_default(|n| n.to_string_lossy().into_owned());
 			if old != name {
-				let to = from.with_file_name(&name);
+				let to = crate::pathlink::with_file_name(&from, &name);
 				filetree::run_op(
 					&mut app.session,
 					Op::Rename { from, to },
@@ -451,8 +607,8 @@ fn commit(app: &mut Tern) {
 				);
 			}
 		},
-		Edit::New { parent, dir } => {
-			let path = parent.join(&name);
+		Edit::New { parent, dir, .. } => {
+			let path = proto::join(&parent, name.as_bytes());
 			let what = if dir { "folder" } else { "file" };
 			filetree::run_op(
 				&mut app.session,
@@ -478,6 +634,9 @@ fn close(app: &mut Tern) -> Option<Field> {
 	let field = app.tree.ops.field.take()?;
 	app.ui.remove(field.input);
 	app.ui.remove(field.msg);
+	let body = super::body(app);
+	app.ui.remove_class(body, "naming");
+	super::rows::fill(app, None);
 	Some(field)
 }
 
@@ -515,15 +674,50 @@ fn count_label(paths: &[PathBuf]) -> String {
 	}
 }
 
-/// ⌘⌫: moves the selection to the trash, asking first when some of it is
-/// dirty in an editor block.
+/// ⌘⌫ / ⌦: moves the selection to the trash, asking first when some of it
+/// is dirty in an editor block.
 pub fn trash_selection(app: &mut Tern) {
 	let Some((host, paths)) = selection(app) else {
 		app.system.beep();
 		return;
 	};
-	let dirty: Vec<String> = app
-		.session
+	let dirty = unsaved(app, host, &paths);
+	if dirty.is_empty() {
+		trash(app, host, paths);
+		return;
+	}
+	let message = MessageBox {
+		kind:     MessageKind::Warning,
+		title:    Some(stencil_i18n::tr!("files_carly.files_ops.move_to_trash").into_owned()),
+		message:  stencil_i18n::tr!("files_carly.files_ops.trash_files_with_unsaved_changes")
+			.into_owned(),
+		detail:   Some(unsaved_warning(&dirty)),
+		buttons:  vec![
+			stencil_i18n::tr!("files_carly.files_ops.move_to_trash").into_owned(),
+			stencil_i18n::tr!("files_carly.files_ops.cancel").into_owned(),
+		],
+		default:  0,
+		cancel:   Some(1),
+		checkbox: None,
+	};
+	crate::view::ask::message_box_then(app, message, move |app: &mut Tern, result| {
+		answer(app, Ask::TrashDirty { host, items: paths }, &result);
+	});
+}
+
+/// ⇧⌦: deletes the selection permanently, once confirmed.
+pub fn delete_selection(app: &mut Tern) {
+	let Some((host, paths)) = selection(app) else {
+		app.system.beep();
+		return;
+	};
+	confirm_delete(app, host, paths, Why::Asked);
+}
+
+/// The names of the files at or under `paths` on `host` that are dirty in an
+/// editor block.
+fn unsaved(app: &Tern, host: hosts::HostId, paths: &[PathBuf]) -> Vec<String> {
+	app.session
 		.file_block_ids()
 		.into_iter()
 		.filter_map(|id| app.session.pane(id).and_then(|p| p.file()))
@@ -536,28 +730,16 @@ pub fn trash_selection(app: &mut Tern) {
 				.file_name()
 				.map_or_default(|n| n.to_string_lossy().into_owned())
 		})
-		.collect();
-	if dirty.is_empty() {
-		trash(app, host, paths);
-		return;
-	}
-	let message = MessageBox {
-		kind:     MessageKind::Warning,
-		title:    Some(stencil_i18n::tr!("files_carly.files_ops.move_to_trash").into_owned()),
-		message:  stencil_i18n::tr!("files_carly.files_ops.trash_files_with_unsaved_changes")
-			.into_owned(),
-		detail:   Some(format!("{}\n\nTheir unsaved changes are lost.", dirty.join("\n"))),
-		buttons:  vec![
-			stencil_i18n::tr!("files_carly.files_ops.move_to_trash").into_owned(),
-			stencil_i18n::tr!("files_carly.files_ops.cancel").into_owned(),
-		],
-		default:  0,
-		cancel:   Some(1),
-		checkbox: None,
-	};
-	crate::view::ask::message_box_then(app, message, move |app: &mut Tern, result| {
-		answer(app, Ask::TrashDirty(paths), &result);
-	});
+		.collect()
+}
+
+/// Names the `dirty` files and says their editors hold unsaved changes.
+fn unsaved_warning(dirty: &[String]) -> String {
+	format!(
+		"{}\n\n{}",
+		dirty.join("\n"),
+		stencil_i18n::tr!("files_carly.files_ops.there_are_unsaved_changes_in_an_editor")
+	)
 }
 
 /// Moves `items` on `host` to the Trash, asking nothing (the phone's
@@ -571,15 +753,16 @@ fn trash(app: &mut Tern, host: hosts::HostId, items: Vec<PathBuf>) {
 	let label =
 		stencil_i18n::tr!("files_carly.files_ops.moved_items_to_trash", items = count_label(&items));
 	app.tree.ops.trashing = (host != hosts::LOCAL).then(|| (host, items.clone()));
-	filetree::run_op(&mut app.session, Op::Trash { items }, label, false, false);
+	filetree::run_op_on(&mut app.session, host, Op::Trash { items }, label, false, false);
 	super::sync(app);
 }
 
-/// Asks before deleting `items` permanently (on the phone, in a sheet that
-/// names them, a warning tick as it asks).
-fn confirm_delete(app: &mut Tern, items: Vec<PathBuf>) {
+/// Asks before deleting `items` on `host` permanently (on the phone, in a
+/// sheet that names them, a warning tick as it asks).
+fn confirm_delete(app: &mut Tern, host: hosts::HostId, items: Vec<PathBuf>, why: Why) {
+	let what = count_label(&items);
+	let dirty = unsaved(app, host, &items);
 	if super::super::phone::on(app) {
-		let what = count_label(&items);
 		let spec = phone_sheet::Spec::new(stencil_i18n::tr!(
 			"files_carly.files_ops.delete_what_permanently",
 			what = stencil_i18n::Arg::display(&what)
@@ -589,9 +772,22 @@ fn confirm_delete(app: &mut Tern, items: Vec<PathBuf>) {
 		.class("fb-confirm");
 		phone_sheet::open(app, spec, move |app: &mut Tern, parts| {
 			let ui = &mut app.ui;
-			stencil_ui::ui!(retain ui, parts.page =>
-				<p class="fb-cf-body">{stencil_i18n::tr!("files_carly.files_ops.this_host_has_no_trash_so_this_can_t_be_undone")}</p>
-			);
+			let body = if why == Why::NoTrash {
+				stencil_i18n::tr!(
+					"files_carly.files_ops.this_host_has_no_trash_so_this_can_t_be_undone"
+				)
+			} else {
+				stencil_i18n::tr!("files_carly.files_ops.this_can_t_be_undone")
+			};
+			stencil_ui::ui!(retain ui, parts.page => <p class="fb-cf-body">{body}</p>);
+			if !dirty.is_empty() {
+				for line in unsaved_warning(&dirty).lines().filter(|l| !l.is_empty()) {
+					// One `<p>` each: a retained template would reuse one node.
+					let p = ui.create(Tag::P);
+					ui.append(parts.page, p);
+					stencil_ui::ui!(patch ui, p => <p class="fb-cf-body">{line.to_owned()}</p>);
+				}
+			}
 			let group =
 				phone_sheet::group(ui, parts.page, &stencil_i18n::tr!("files_carly.files_ops.delete"));
 			phone_sheet::Row::new(stencil_i18n::tr!(
@@ -604,7 +800,7 @@ fn confirm_delete(app: &mut Tern, items: Vec<PathBuf>) {
 				let items = items.clone();
 				crate::view::defer(doc, move |app| {
 					phone_sheet::close(app);
-					answer(app, Ask::Delete(items), &DialogResult::Message {
+					answer(app, Ask::Delete { host, items }, &DialogResult::Message {
 						button:  0,
 						checked: false,
 					});
@@ -615,15 +811,26 @@ fn confirm_delete(app: &mut Tern, items: Vec<PathBuf>) {
 		touch::haptic(app, Haptic::Warning);
 		return;
 	}
+	let mut detail = if why == Why::NoTrash {
+		stencil_i18n::tr!("files_carly.files_ops.this_host_has_no_trash_items", items = what)
+	} else if dirty == [what.as_str()] {
+		// The warning below names the one item.
+		String::new()
+	} else {
+		what
+	};
+	if !dirty.is_empty() {
+		if !detail.is_empty() {
+			detail.push_str("\n\n");
+		}
+		detail.push_str(&unsaved_warning(&dirty));
+	}
 	let message = MessageBox {
 		kind:     MessageKind::Warning,
 		title:    Some(stencil_i18n::tr!("files_carly.files_ops.delete").into_owned()),
 		message:  stencil_i18n::tr!("files_carly.files_ops.delete_permanently_this_can_t_be_undone")
 			.into_owned(),
-		detail:   Some(stencil_i18n::tr!(
-			"files_carly.files_ops.this_host_has_no_trash_items",
-			items = count_label(&items)
-		)),
+		detail:   Some(detail),
 		buttons:  vec![
 			stencil_i18n::tr!("files_carly.files_ops.delete").into_owned(),
 			stencil_i18n::tr!("files_carly.files_ops.cancel").into_owned(),
@@ -633,22 +840,19 @@ fn confirm_delete(app: &mut Tern, items: Vec<PathBuf>) {
 		checkbox: None,
 	};
 	crate::view::ask::message_box_then(app, message, move |app: &mut Tern, result| {
-		answer(app, Ask::Delete(items), &result);
+		answer(app, Ask::Delete { host, items }, &result);
 	});
 }
 
 /// Message box `ask` answered `result`.
 fn answer(app: &mut Tern, ask: Ask, result: &DialogResult) {
 	let yes = matches!(result, DialogResult::Message { button: 0, .. });
-	let Some(host) = app.session.files.root().map(|r| r.key.host) else {
-		return;
-	};
 	match ask {
-		Ask::TrashDirty(items) if yes => trash(app, host, items),
-		Ask::Delete(items) if yes => {
+		Ask::TrashDirty { host, items } if yes => trash(app, host, items),
+		Ask::Delete { host, items } if yes => {
 			let label =
 				stencil_i18n::tr!("files_carly.files_ops.deleted_items", items = count_label(&items));
-			filetree::run_op(&mut app.session, Op::Delete { items }, label, false, false);
+			filetree::run_op_on(&mut app.session, host, Op::Delete { items }, label, false, false);
 			super::sync(app);
 		},
 		_ => {},
@@ -760,7 +964,10 @@ pub fn paste_copied(app: &mut Tern, into: PathBuf) {
 /// Copies `items` into `into`; a single copy whose name was taken (the
 /// engine suffixes it) opens rename.
 fn copy_into(app: &mut Tern, items: Vec<PathBuf>, into: PathBuf) {
-	let rename = matches!(items.as_slice(), [one] if one.parent() == Some(into.as_path()) || exists(app, &into.join(one.file_name().unwrap_or_default())));
+	let rename = matches!(items.as_slice(), [one] if one.parent() == Some(into.as_path())
+	|| one.file_name().is_some_and(|name| {
+		exists(app, &proto::join(&into, &proto::path_bytes(Path::new(name))))
+	}));
 	let label = stencil_i18n::tr!("files_carly.files_ops.copied_items", items = count_label(&items));
 	filetree::run_op(&mut app.session, Op::Copy { items, into }, label, false, rename);
 	super::sync(app);
@@ -878,7 +1085,10 @@ pub fn cd_here(app: &mut Tern) {
 		stencil_kit::toast_level(
 			&mut app.ui,
 			ToastLevel::Info,
-			&stencil_i18n::tr!("files_carly.files_ops.busy_inserts_the_path_instead"),
+			&stencil_i18n::tr!(
+				"files_carly.files_ops.busy_inserts_the_path_instead",
+				keys = stencil_kit::named_chord(&["alt", "enter"])
+			),
 			"",
 		);
 		return;

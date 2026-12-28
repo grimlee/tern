@@ -31,7 +31,7 @@ use super::{
 };
 use crate::{
 	DRect, DSize, ImageEncoding, WebAnswer, WebViewSnapshot, WebWorld,
-	webdrive::{EXTENT, MAX_PIXELS},
+	webdrive::{EXTENT, MAX_PIXELS, web_scratch},
 };
 
 /// How long a WPE page may take to draw a capture's frame (ms).
@@ -52,6 +52,17 @@ struct Still {
 	image: WebViewSnapshot,
 	/// Device px per CSS px.
 	scale: f64,
+}
+
+/// Whether the rounded output and `resample`'s output-width × source-height
+/// rows fit.
+fn capture_fits(width: f64, height: f64, source_height: u32) -> bool {
+	// Bound both weights tables, but allow a document at 1× even when
+	// WPE draws its frame at the lowest scale.
+	const MAX_EDGE: f64 = MAX_FRAME / SCALES.0;
+	(1.0..=MAX_EDGE).contains(&width)
+		&& (1.0..=MAX_EDGE).contains(&height)
+		&& width * height.max(f64::from(source_height)) <= MAX_PIXELS
 }
 
 /// Captures `rect` of the page (the viewport for `None`) or its whole
@@ -94,7 +105,7 @@ pub fn capture(
 		};
 		let width = (area.w * scale).round();
 		let height = (area.h * scale).round();
-		if width < 1.0 || height < 1.0 || width * height > MAX_PIXELS {
+		if !capture_fits(width, height, still.image.height) {
 			tracing::debug!(width, height, "capture refused: the image is out of range");
 			inner.answer(call, Err(format!("capture: a {width}×{height} px image is out of range")));
 			return;
@@ -172,18 +183,19 @@ pub fn pdf(inner: &Rc<Inner>, call: u64) -> Option<Result<WebAnswer, String>> {
 		});
 		return None;
 	}
-	static PRINTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-	let n = PRINTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-	let path = std::env::temp_dir().join(format!("stencil-print-{}-{n}.pdf", std::process::id()));
+	let dir = match web_scratch() {
+		Ok(dir) => dir,
+		Err(e) => return Some(Err(format!("pdf: {e}"))),
+	};
+	let path = dir.path().join("page.pdf");
 	let file = path.clone();
 	page.print_pdf(&path, move |result| {
 		let result = result.and_then(|()| {
-			let data = std::fs::read(&file).map_err(|e| format!("pdf: {e}"));
-			if let Err(e) = std::fs::remove_file(&file) {
-				tracing::debug!(error = %e, "cannot remove the printed pdf");
-			}
-			data.map(WebAnswer::Pdf)
+			std::fs::read(&file)
+				.map(WebAnswer::Pdf)
+				.map_err(|e| format!("pdf: {e}"))
 		});
+		drop(dir);
 		if let Err(e) = &result {
 			tracing::warn!(error = %e, "web pdf failed");
 		}
@@ -611,6 +623,18 @@ mod tests {
 		split.image.rgba[..8].copy_from_slice(&[255, 255, 255, 255, 255, 255, 255, 255]);
 		let out = resample(&split, DRect { x: 0.0, y: 0.0, w: 4.0, h: 1.0 }, 2, 1);
 		assert!((out[0].0[0] - 255.0).abs() < 0.5 && out[1].0[0].abs() < 0.5);
+	}
+
+	#[test]
+	fn capture_limits_cover_skinny_images_and_resampling_rows() {
+		for edge in [MAX_PIXELS, f64::NAN, f64::INFINITY, 0.0] {
+			assert!(!capture_fits(edge, 1.0, 1));
+			assert!(!capture_fits(1.0, edge, 1));
+		}
+		assert!(capture_fits(16_384.0, 16_384.0, 16_384));
+		assert!(!capture_fits(16_384.0, 16_385.0, 1));
+		assert!(!capture_fits(16_384.0, 1.0, 16_385));
+		assert!(capture_fits(2500.0, 40_000.0, 16_384), "a tall document at 2×");
 	}
 
 	#[test]

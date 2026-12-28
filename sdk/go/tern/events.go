@@ -77,10 +77,15 @@ func isObject(body []byte) bool {
 	return len(t) > 0 && t[0] == '{' && json.Valid(body)
 }
 
-// Input is what a session's input loop yields: a Key or an Event.
+// Input is what a session's input loop yields: a Key, an Event or a Clipboard.
 type Input interface {
 	isInput()
 }
+
+// Clipboard is an OSC 5522 clipboard packet: the bytes after "5522;" and before the terminator.
+type Clipboard []byte
+
+func (Clipboard) isInput() {}
 
 // Event is a terminal → program e message. Switch on its concrete type:
 // *Ack, *Resize, *Theme, *Motion, *Features, *Visible, *Checkout, *Toggle, *Select, *Activate,

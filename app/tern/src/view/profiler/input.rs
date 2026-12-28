@@ -511,15 +511,16 @@ fn node_menu(app: &mut Tern, id: u64, node: u32, x: f32, y: f32) {
 	// The zooms that move the graph, on one row: into the box (not the one
 	// shown whole), out a level and out to everything (when that is not
 	// the same as out a level).
-	let mut zooms: Vec<(Icon, std::borrow::Cow<'static, str>, &'static str, u32)> = Vec::new();
+	let mut zooms: Vec<(Icon, std::borrow::Cow<'static, str>, String, u32)> = Vec::new();
 	if node != focus {
-		zooms.push((Icon::ZoomIn, tr!("widgets.profiler_input.zoom_in"), "⏎", node));
+		let enter = stencil_kit::named_chord(&["enter"]);
+		zooms.push((Icon::ZoomIn, tr!("widgets.profiler_input.zoom_in"), enter, node));
 	}
 	if focus != 0 {
 		let parent = tree.nodes[focus as usize].parent;
-		zooms.push((Icon::ZoomOut, tr!("widgets.profiler_input.zoom_out"), "esc", parent));
+		zooms.push((Icon::ZoomOut, tr!("widgets.profiler_input.zoom_out"), "esc".into(), parent));
 		if parent != 0 {
-			zooms.push((Icon::Fit, tr!("widgets.profiler_input.show_everything"), "0", 0));
+			zooms.push((Icon::Fit, tr!("widgets.profiler_input.show_everything"), "0".into(), 0));
 		}
 	}
 	let mut items = Vec::new();
@@ -527,14 +528,11 @@ fn node_menu(app: &mut Tern, id: u64, node: u32, x: f32, y: f32) {
 		0 => {},
 		1 => {
 			let (icon, text, keys, to) = zooms.remove(0);
-			items.push(
-				MenuItem::new(text)
-					.lead(icon)
-					.sub(crate::view::menus::glyphs(keys))
-					.on_click(move |doc: &mut Document| {
-						crate::view::defer(doc, move |app| zoom(app, id, to));
-					}),
-			);
+			items.push(MenuItem::new(text).lead(icon).keys(&keys).on_click(
+				move |doc: &mut Document| {
+					crate::view::defer(doc, move |app| zoom(app, id, to));
+				},
+			));
 		},
 		_ => {
 			let buttons = zooms
@@ -564,7 +562,7 @@ fn node_menu(app: &mut Tern, id: u64, node: u32, x: f32, y: f32) {
 	items.push(
 		MenuItem::new(tr!("widgets.profiler_input.copy_name"))
 			.lead(Icon::Copy)
-			.sub(crate::view::menus::glyphs("⌘C"))
+			.sub(menus::keycaps(crate::view::commands::Command::Copy))
 			.on_click(move |doc: &mut Document| doc.copy(name.clone())),
 	);
 	items.push(

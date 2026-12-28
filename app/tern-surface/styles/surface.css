@@ -102,8 +102,8 @@
 	   keep the terminal's face, size and line (--sf-grid-lh) whole, so their own px estimates
 	   (code, diff, editor, json rows, the mini terminals) hold. Zero specificity on the region, so a
 	   program sheet restyling one of them wins. Their machine lines (and the md fences') take the
-	   terminal's Thicken text and Cell width (--tv-thicken, --sf-ls: content.css, data.css), set on
-	   the lines themselves so headers and sans chrome never inherit them. */
+	   terminal's Thicken text and Cell width (--tv-thicken, --sf-ls: content.css, data.css,
+	   markdown.css), set on the lines themselves so headers and sans chrome never inherit them. */
 	.sf-region.sf-sans {
 		font: 400 13px/18px var(--sans);
 		letter-spacing: -0.003em;
@@ -448,6 +448,9 @@
 	}
 	.sf-t-em {
 		font-style: italic;
+	}
+	.sf-t-strike {
+		text-decoration: line-through;
 	}
 	.sf-t-accent {
 		color: var(--sf-c-accent);

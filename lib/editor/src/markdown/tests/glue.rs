@@ -310,6 +310,55 @@ fn git_changes_mark_the_margin_and_the_caret_steps_between_them() {
 }
 
 #[test]
+fn marks_and_caret_follow_the_text_an_image_load_moves() {
+	// 4x300 px, one colour.
+	const PNG: &[u8] = b"\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x04\x00\x00\x01\x2c\x08\x02\x00\x00\x00\x6b\x1b\x85\xc6\x00\x00\x00\x24\x49\x44\x41\x54\x48\xc7\xed\xc7\xb1\x0d\x00\x00\x08\x03\xa0\xea\xff\x3f\xeb\x68\xe2\x0d\xb0\x51\x93\xd3\x11\x11\x11\x11\x11\x11\x11\x91\x97\x05\x17\x40\x03\x57\xf2\xce\xcd\x3f\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60\x82";
+	let text = "![tall](tall.png)\n\nBelow, edited.\n";
+	let mut app = app(text);
+	let index = Some(Rope::from(text.replace("edited", "as it was").as_str()));
+	app.with(|md, _, _| md.set_git_bases(Some(git::Bases { index, head: None, stage: false })));
+	while !app.with(|md, _, doc| md.changes().settled(doc)) {
+		after(&mut app, 16.0);
+		std::thread::yield_now();
+	}
+	goto(&mut app, text.find("edited").expect("in the text"));
+	after(&mut app, 16.0);
+
+	let block = app.ui.query_all("p").expect("selector");
+	let block = block
+		.into_iter()
+		.find(|&p| app.ui.text_content(p) == "Below, edited.")
+		.expect("the changed paragraph");
+	let unloaded = app.ui.rect(block).raw().y;
+	app.with(|md, ui, _| md.asset(ui, "tall.png", Ok(PNG.into())));
+	// The decode runs on a worker; a later frame's tick shows the image.
+	let shown = |app: &mut App| app.ui.rect(block).raw().y > unloaded + 100.0;
+	let start = std::time::Instant::now();
+	while !shown(&mut app) {
+		assert!(start.elapsed().as_secs() < 10, "the image never showed");
+		after(&mut app, 16.0);
+		std::thread::yield_now();
+	}
+
+	let block = app.ui.rect(block).raw();
+	let col = app.md().col;
+	let col = app.ui.rect(col).raw().origin();
+	let (mark, cell) = {
+		let o = app.md().overlay.borrow();
+		let [(mark, Kind::Modified)] = o.marks[..] else {
+			panic!("one changed block: {:?}", o.marks.len());
+		};
+		(mark.translate(col.x, col.y), o.caret.expect("a caret").translate(col.x, col.y))
+	};
+	assert!(
+		(mark.y - block.y).abs() < 0.5 && (mark.h - block.h).abs() < 0.5,
+		"the mark draws at {mark:?}, its block is at {block:?}"
+	);
+	let caret = app.caret().expect("a caret");
+	assert!((cell.y - caret.y).abs() < 0.5, "the caret draws at {cell:?}, its text is at {caret:?}");
+}
+
+#[test]
 fn the_status_summary_names_the_block_and_the_place() {
 	let text = "# Title\n\n## Sub\n\nPlain text.\n\n- item\n- [ ] task\n\n> \
 	            quoted\n\n```\ncode\n```\n\n| a | b |\n| - | - |\n| c | d |\n";

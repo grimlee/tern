@@ -2,7 +2,7 @@
 
 use stencil_filetype::{clipboard::Text, mime};
 
-use super::*;
+use super::{exits::Exit, *};
 
 /// What [`Session::poll`] changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,6 +16,20 @@ pub enum Polled {
 }
 
 impl Session {
+	/// Whether pane `pane`'s program failed unseen, by its mark or, with a
+	/// newer one over it, its inbox entry (a pane from another window brings
+	/// its mark without entries).
+	pub(crate) fn failed_unseen(&self, pane: u64) -> bool {
+		self
+			.pane(pane)
+			.is_some_and(|p| p.signals.alert == Some(Alert::Failed))
+			|| self
+				.inbox
+				.entries()
+				.iter()
+				.any(|e| e.pane == pane && e.alert == Alert::Failed)
+	}
+
 	/// A worker can be inside one large frame or a disk-backed blob read.
 	/// Don't wait for it in the loop over every pane. Starting a parser
 	/// releases the initial lease, so take it again before touching the
@@ -70,6 +84,14 @@ impl Session {
 		enum AlertChange {
 			New(u64, Alert, Option<String>),
 			StatusWait(u64, Option<String>),
+			/// `reported`: by the program itself, not its progress alone.
+			Failed {
+				pane:     u64,
+				detail:   Option<String>,
+				reported: bool,
+			},
+			/// The program now says itself what its progress did.
+			SaidFailed(u64),
 			RefreshStatus(u64, Alert, String),
 			ResolveStatusWait(u64),
 		}
@@ -77,6 +99,7 @@ impl Session {
 		let held = self.held_hosts();
 		let clipboard_policy = self.settings.clipboard_policy();
 		let hyperlinks = self.settings.hyperlinks != Permission::Deny;
+		let tab_activity = self.settings.tab_activity;
 		#[cfg(native)]
 		let parsed = self.parse_wake();
 		for pane in &mut self.panes {
@@ -160,7 +183,7 @@ impl Session {
 							.prompts
 							.observe(pane.id, &pane.dir.path, Some(state), new_prompt);
 					},
-					ShellEvent::CommandStarted { cmdline } => {
+					ShellEvent::CommandStarted { cmdline, cwd } => {
 						pane.commands.handles.command_started();
 						self.out.completions.push(Completing::Moved(pane.id));
 						self
@@ -169,6 +192,7 @@ impl Session {
 							.push(crate::plugins::Event::CommandStarted {
 								pane: pane.id,
 								line: cmdline.clone(),
+								cwd,
 							});
 						pane.commands.generation = pane
 							.commands
@@ -279,7 +303,7 @@ impl Session {
 						pane.commands.reports = true;
 					},
 					ShellEvent::Resume(_) => {},
-					ShellEvent::Status(Update { record, entered }) => {
+					ShellEvent::Status(Update { record, entered, mapped }) => {
 						pane.commands.reports |= record.is_some();
 						let (state, msg) = record.map_or_default(|r| {
 							let state = r.state;
@@ -287,6 +311,9 @@ impl Session {
 							(Some(state), (!text.is_empty()).then_some(text))
 						});
 						if !entered {
+							if state == Some(State::Error) && !mapped {
+								alerts.push(AlertChange::SaidFailed(pane.id));
+							}
 							if let Some(alert) = AttentionState::of(state).alert().filter(|_| !seen) {
 								alerts.push(AlertChange::RefreshStatus(
 									pane.id,
@@ -339,6 +366,11 @@ impl Session {
 						}
 						match AttentionState::of(state).alert().filter(|_| !seen) {
 							Some(Alert::Waiting) => alerts.push(AlertChange::StatusWait(pane.id, msg)),
+							Some(Alert::Failed) => alerts.push(AlertChange::Failed {
+								pane:     pane.id,
+								detail:   msg,
+								reported: !mapped,
+							}),
 							Some(alert) => alerts.push(AlertChange::New(pane.id, alert, msg)),
 							None => {},
 						}
@@ -421,15 +453,31 @@ impl Session {
 					| ShellEvent::Other(_) => {},
 				}
 			}
+			// `Event::Status` follows the current record alone; a tab's line
+			// can be another one's (`attention::read_first`).
+			let records = term.screen().status();
+			if tab_activity && pane.signals.records != records.revision() {
+				pane.signals.records = records.revision();
+				let line = attention::line_hash(records);
+				changed |= std::mem::replace(&mut pane.signals.line, line) != line;
+			}
 			if streamed {
-				if pane.surface_facts.as_ref().is_some_and(|f| f.holds(term)) {
+				if pane
+					.surface_facts
+					.as_ref()
+					.is_some_and(|f| f.holds(term, tab_activity))
+				{
 					screens = true;
 				} else {
-					pane.surface_facts = Some(SurfaceFacts::of(term));
+					pane.surface_facts = Some(SurfaceFacts::of(term, tab_activity));
 					changed = true;
 				}
 			}
 			if let Some(status) = term.exit_status() {
+				// A chat surface or the shell's running command can be
+				// the only sign this was an agent. Both go away below.
+				exits.push((pane.id, status, pane.is_agent()));
+				let term = pane.term.as_mut().expect("the exiting terminal");
 				term.screen_mut().close_live_surfaces();
 				term.screen_mut().program_exited();
 				if pane.handing_over() {
@@ -440,7 +488,6 @@ impl Session {
 				pane.title.clear();
 				pane.signals.progress = None;
 				alerts.push(AlertChange::ResolveStatusWait(pane.id));
-				exits.push((pane.id, status));
 				changed = true;
 			} else {
 				changed |= pane.replay_wake_input();
@@ -461,9 +508,9 @@ impl Session {
 		changed |= crate::plugins::ops::agents::poll(self);
 		self.hook_here(heard, &exits);
 		screens |= self.retry_lens_views(Instant::now());
-		for (id, status) in exits {
+		for (id, status, was_agent) in exits {
 			tracing::debug!(id, status, "pane program exited");
-			if self.pane(id).is_some_and(Pane::is_agent) {
+			if was_agent {
 				self
 					.plugin
 					.events
@@ -477,6 +524,19 @@ impl Session {
 			// In sight (drawn in the window that has the keys), the pane's own
 			// card says how it ended: a toast would say it twice.
 			let in_sight = status != 0 && self.window_focused && self.drawn(id);
+			// A reconnect or a launch hears of an old failure again. The
+			// window that started a pane never hears its first instance.
+			let news = status != 0
+				&& self
+					.client_of(id)
+					.and_then(crate::daemon::client::Client::run)
+					.zip(self.pane(id))
+					.map(|(run, pane)| Exit {
+						run,
+						pane: hosts::native(id),
+						instance: pane.instance.max(1),
+					})
+					.is_none_or(|exit| self.exits.tell(exit));
 			if status == 0 && !kept {
 				self.close_pane(id);
 			} else if let Some(place) = self.pane(id).map(|p| self.place(p).label)
@@ -488,7 +548,7 @@ impl Session {
 				pane.agent.error = None;
 				pane.agent.carly_turn = false;
 				// A kept-open pane whose program succeeded just stays to be read.
-				if status == 0 {
+				if !news {
 					continue;
 				}
 				if focus != Some(id) {
@@ -527,12 +587,29 @@ impl Session {
 					self.record(id, alert, detail);
 				},
 				AlertChange::StatusWait(id, detail) => self.record_status_wait(id, detail),
+				AlertChange::Failed { pane: id, detail, reported } => {
+					let unseen = self.failed_unseen(id);
+					let Some(pane) = self.pane_mut(id) else {
+						continue;
+					};
+					// Progress failing does not unsay a report still unseen.
+					let signals = &mut pane.signals;
+					signals.said_failed = reported || (unseen && signals.said_failed);
+					let detail = detail.unwrap_or_else(|| pane.label());
+					self.record(id, Alert::Failed, detail);
+				},
+				AlertChange::SaidFailed(id) => {
+					if let Some(pane) = self.pane_mut(id) {
+						pane.signals.said_failed = true;
+					}
+				},
 				AlertChange::RefreshStatus(id, alert, detail) => {
 					self.inbox.refresh_status(id, alert, detail);
 				},
 				AlertChange::ResolveStatusWait(id) => self.resolve_status_wait(id),
 			}
 		}
+		self.exits.save();
 		if clipboard.is_some() {
 			self.out.clipboard = clipboard;
 		}

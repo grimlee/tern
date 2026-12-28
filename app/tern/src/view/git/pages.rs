@@ -48,6 +48,7 @@ use tern_icons::Icon;
 use super::{
 	Origin,
 	avatar::{AuthorAvatar, Images},
+	code,
 	dialog::Form,
 	fmt, menus,
 };
@@ -1707,7 +1708,7 @@ fn patch_page(doc: &mut Document, page: NodeId, pill: NodeId, images: &Images, m
 													class="md" images={images.clone()}/>
 											</span>
 											<span class="gp-two">
-												<span class="gp-nm">{c.subject.clone()}</span>
+												<code::Subject props={("gp-nm", c.subject.as_str())}/>
 												<span class="gp-sub">{format!("{} · {} · {}", short(&c.id), c.author, fmt::short_date(c.time, now))}</span>
 											</span>
 											<span class="gp-chev"><i:chev-r/></span>

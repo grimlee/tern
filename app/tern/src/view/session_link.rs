@@ -666,6 +666,7 @@ mod tests {
 			hibernated: false,
 			can_sleep: false,
 			keep_awake: false,
+			settled: false,
 		};
 		let file = "/s/1.jsonl";
 		let link = Link { pane: 3, session: Some(file.to_owned()), host: None };

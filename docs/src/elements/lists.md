@@ -424,7 +424,7 @@ local state is kept per node), `tone` and the flex props.
 | `id` | `string` | required | What the `action` event sends as `act` |
 | `label` | `string` | from `id` | The row's text |
 | `icon` | `string` | none | A leading icon |
-| `keys` | `string` \| `{ string }` | none | Shortcut keys, drawn as keycap glyphs at the right (`{"cmd","shift","C"}` → ⌘⇧C). Only shown: your program binds them |
+| `keys` | `string` \| `{ string }` | none | Shortcut keys, drawn at the right and named as in [`kbd`](data.md#kbd) (`{"cmd","shift","C"}` → `⌘⇧C`, `Ctrl` `⇧` `C` on PCs). Only shown: your program binds them |
 | `detail` | `string` | none | A second line under the label; the row draws as a rich row (icon in a tile) |
 | `checked` | `boolean` | none | Makes the row a check row (`menuitemcheckbox`) showing a check while `true` |
 | `radio` | `string` | none | Makes the row a radio row of this group (`menuitemradio`): a dot while `checked`; choosing it turns the group's others off |
@@ -1512,7 +1512,7 @@ builder.
 | `disabled` | `true` \| `string` | Dims the row (`.off`); a string is its tooltip reason. A disabled row still selects but never activates |
 | `hits` | `{ {from, to} }` | Match ranges in the label: positional pairs (JSON `[[0, 2]]`), UTF-16 `[from, to)` offsets, marked with `mark.sf-mark` |
 | `node` | `string` | `timeline`: node style `n-<node>` (`user`, `tool` with its icon, default `assistant`); also `data-node` |
-| `depth` | `number` | `tree`: indent guides |
+| `depth` | `number` | `tree`: indent guides (up to 32 per row) |
 | `open` | `boolean` | `tree`: chevron, rotated when `true`; unset is a leaf |
 | `title` | `string` | Row tooltip (also on a `bar` fact) |
 

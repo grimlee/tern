@@ -333,7 +333,7 @@ impl Shell {
 					<span class="wgc-fill" style:--v={width}/>
 				</div>
 				<div class="wgc-sec wgc-run-earlier" hidden={earlier.is_empty()}>
-					<div class="wgc-sh"><span>{"Earlier in this pane"}</span><span class="wgc-run-count">{earlier.len()}</span></div>
+					<div class="wgc-sh"><span>{tr!("widgets.cards_run.earlier_in_pane")}</span><span class="wgc-run-count">{earlier.len()}</span></div>
 					<div class="wgc-run-list" role="list">
 						for (i, past) in earlier.iter().enumerate(), key = (self.pane, past.at, earlier[..i].iter().filter(|p| p.at == past.at).count()) {
 							<div class="wgc-run-row" role="listitem" memo={(past.clone(), self.ready)}
@@ -357,9 +357,9 @@ impl Shell {
 					<button class="wgc-act" aria-label={tr!("widgets.cards_run.copy_command")} title={tr!("widgets.cards_run.copy_command")} on:click={RunAction::CopyCurrent}><i:copy/></button>
 					<button class="wgc-act" hidden={running} aria-label={tr!("widgets.cards_run.copy_output")} title={tr!("widgets.cards_run.copy_output")} on:click={RunAction::CopyOutput}><i:clipboard/></button>
 					<span class="wgc-hint"/>
-					<button class="wgc-btn" hidden={output.is_none()} title={tr!("widgets.cards_run.scroll_the_pane_to_where_its_output_starts")} on:click={RunAction::Show(output)}><i:corner-down-right/><span>{"Show output"}</span></button>
-					<button class="wgc-btn" hidden={!self.ready || line.is_empty()} title={tr!("widgets.cards_run.type_the_command_on_the_prompt_again_and_run_it")} on:click={RunAction::Repeat}><i:repeat/><span>{"Run again"}</span></button>
-					<button class="wgc-btn danger" hidden={!running} title={tr!("widgets.cards_run.send_c_to_the_program")} on:click={RunAction::Interrupt}><i:stop/><span>{"Interrupt"}</span><span class="wgc-run-kbd">{"⌃C"}</span></button>
+					<button class="wgc-btn" hidden={output.is_none()} title={tr!("widgets.cards_run.scroll_the_pane_to_where_its_output_starts")} on:click={RunAction::Show(output)}><i:corner-down-right/><span>{tr!("widgets.cards_run.show_output")}</span></button>
+					<button class="wgc-btn" hidden={!self.ready || line.is_empty()} title={tr!("widgets.cards_run.type_the_command_on_the_prompt_again_and_run_it")} on:click={RunAction::Repeat}><i:repeat/><span>{tr!("widgets.cards_run.run_again")}</span></button>
+					<button class="wgc-btn danger" hidden={!running} title={tr!("widgets.cards_run.send_c_to_the_program")} on:click={RunAction::Interrupt}><i:stop/><span>{tr!("widgets.cards_run.interrupt")}</span><span class="wgc-run-kbd">{stencil_kit::named_chord(&["ctrl", "c"])}</span></button>
 				</div>
 			</div>
 		);
@@ -599,7 +599,7 @@ impl Age {
 
 	fn label(self) -> String {
 		match self {
-			Self::Now => String::from("now"),
+			Self::Now => tr!("widgets.cards_gpu.now").into_owned(),
 			Self::Minutes(n) => tr!("widgets.cards_run.m", value = stencil_i18n::Arg::display(&n)),
 			Self::Hours(n) => tr!("widgets.cards_run.h", value = stencil_i18n::Arg::display(&n)),
 			Self::Days(n) => tr!("widgets.cards_run.d", value = stencil_i18n::Arg::display(&n)),

@@ -253,6 +253,10 @@ pub trait Link: Send {
 	/// Resizes the program's pseudoterminal to `cols`×`rows` cells covering
 	/// `width`×`height` pixels.
 	fn resize(&mut self, cols: u16, rows: u16, width: u16, height: u16);
+	/// Says, right before [`Self::resize`], that this mirror fitted the
+	/// alternate screen to the new size: cells it cut come back only as the
+	/// program repaints or the far end sends its screen again.
+	fn refitted(&mut self) {}
 	/// Pastes `text` and the clipboard's other `flavors` into the program
 	/// ([`Terminal::paste`] there): the far end's screen answers a paste
 	/// event's follow-up read, so it must hold the data.
@@ -310,6 +314,15 @@ pub trait Link: Send {
 	fn tell_checkout(&mut self, _shown: bool) -> bool {
 		false
 	}
+}
+
+/// Whether resizing `screen` to `cols`×`rows` fits a full-screen program's
+/// cells without rewrapping them ([`Link::refitted`]). A live surface draws
+/// from its document, which no size cuts.
+fn refits(screen: &Screen, cols: u16, rows: u16) -> bool {
+	(cols, rows) != (screen.cols(), screen.rows())
+		&& screen.alt_screen()
+		&& screen.surfaces().live().is_none()
 }
 
 /// Who tells a program's live surface whether anyone sees its pane (TSP
@@ -630,49 +643,90 @@ impl SurfaceClock {
 }
 
 /// The surface and status facts a window can inspect without taking a
-/// background parser's screen. `S` holds the program's `hello` name.
+/// background parser's screen. `S` holds shared string fields (`app`,
+/// `live_title`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ScreenSummary<S> {
 	/// The program named by a listening surface.
-	pub app:       Option<S>,
+	pub app:          Option<S>,
+	/// Some open surface's program listens for host events.
+	pub listening:    bool,
 	/// The active buffer has a live surface.
-	pub live:      bool,
+	pub live:         bool,
 	/// That live surface is a chat (not just one kept in history).
-	pub live_chat: bool,
+	pub live_chat:    bool,
+	/// The handle of the live surface, if any.
+	pub live_id:      Option<crate::SurfaceId>,
+	/// The title `o` gave the live surface, if any.
+	pub live_title:   Option<S>,
+	/// Whether the live surface flows inline (inline mode, or a stand-in
+	/// screen surface) and is not suspended.
+	pub live_flows:   bool,
+	/// The surface currently taking edits: the live surface, or the active
+	/// inline surface when hibernated with no live surface.
+	pub editing_id:   Option<crate::SurfaceId>,
+	/// Whether the program requested paste events (`Screen::paste_events`).
+	pub paste_events: bool,
+	/// Only an outline of its program's screen ([`Screen::outline`]).
+	pub outline:      bool,
 	/// The running command draws its frames in the cells
 	/// ([`Screen::command_drew`]).
-	pub drew:      bool,
+	pub drew:         bool,
 	/// The newest chat, including a closed transcript, and its document epoch.
-	pub chat_doc:  Option<(crate::SurfaceId, crate::surface::EpochId)>,
+	pub chat_doc:     Option<(crate::SurfaceId, crate::surface::EpochId)>,
 	/// The state and blocker of the current status record.
-	pub status:    Option<(crate::status::State, Option<crate::status::Blocker>)>,
+	pub status:       Option<(crate::status::State, Option<crate::status::Blocker>)>,
 }
 
 impl<'a> ScreenSummary<&'a str> {
 	fn of(screen: &'a Screen) -> Self {
 		let surfaces = screen.surfaces();
 		let live = surfaces.live();
+		let live_id = live.map(crate::Surface::key);
+		let live_flows = live.is_some_and(|s| {
+			matches!(s.mode(), crate::SurfaceMode::Inline)
+				|| (s.mode() == crate::SurfaceMode::Screen && !surfaces.covers(s))
+		}) && live.is_some_and(|s| !s.doc().suspended());
+		let editing_id = if live_id.is_none() && surfaces.hibernated().is_some() {
+			surfaces.active_inline_id()
+		} else {
+			live_id
+		};
 		Self {
-			app:       surfaces.app(),
-			live:      live.is_some(),
+			app: surfaces.app(),
+			listening: surfaces.listening(),
+			live: live.is_some(),
 			live_chat: live.is_some_and(crate::Surface::chat),
-			drew:      screen.command_drew(),
-			chat_doc:  surfaces
+			live_id,
+			live_title: live.and_then(crate::Surface::title),
+			live_flows,
+			editing_id,
+			paste_events: screen.paste_events(),
+			outline: screen.is_outline(),
+			drew: screen.command_drew(),
+			chat_doc: surfaces
 				.iter()
 				.rfind(|s| s.chat())
 				.map(|s| (s.key(), s.doc().epoch())),
-			status:    screen.status().current().map(|r| (r.state, r.blocker)),
+			status: screen.status().current().map(|r| (r.state, r.blocker)),
 		}
 	}
 }
 
 #[cfg(native)]
 impl<S> ScreenSummary<S> {
-	const fn with_app<T>(&self, app: Option<T>) -> ScreenSummary<T> {
+	const fn with_strings<T>(&self, app: Option<T>, live_title: Option<T>) -> ScreenSummary<T> {
 		ScreenSummary {
 			app,
+			listening: self.listening,
 			live: self.live,
 			live_chat: self.live_chat,
+			live_id: self.live_id,
+			live_title,
+			live_flows: self.live_flows,
+			editing_id: self.editing_id,
+			paste_events: self.paste_events,
+			outline: self.outline,
 			drew: self.drew,
 			chat_doc: self.chat_doc,
 			status: self.status,
@@ -751,7 +805,9 @@ impl Terminal {
 	/// (`$SHELL -l`, else `/bin/zsh` or `/bin/sh`; `%COMSPEC%` or `cmd.exe` on
 	/// Windows), like kitty's default child. `wake` runs on the reader thread
 	/// when output arrives (once until a [`Terminal::pump`] takes it) and
-	/// when the program's output ends (on Windows when the program exits).
+	/// when the program's output ends (on Windows when the program exits),
+	/// and on the scrollback packer's when it is through with pages a pump or
+	/// resize left packing, which the next pump collects.
 	///
 	/// # Errors
 	/// When the pseudoterminal, the shell or the reader thread cannot start.
@@ -871,6 +927,8 @@ impl Terminal {
 		let mut env = Env::new(base_env);
 		child_env(&mut env, cwd, &shell_integration, config.term_program.as_ref());
 		env.overlay(extra);
+		#[cfg(windows)]
+		shell::share_identity_with_wsl(&mut env);
 		// Never allow callers or inherited environments to supply the token;
 		// generate a fresh random one only when armed and non-elevated.
 		env.remove(&[crate::resume::TOKEN_ENV]);
@@ -1008,9 +1066,10 @@ impl Terminal {
 	/// was held. Sent sooner, it would reach a pseudoterminal that still
 	/// echoes input itself, above where the prompt goes (zsh marks such a
 	/// partial line with an inverse `%` and starts its prompt below it).
-	/// Output that rules the prompt out there (text on or below the cursor's
-	/// row, the cursor off a row's start, the alternate screen) sends what
-	/// was held at once, as does a startup file asking a question. ^C
+	/// Output that rules the prompt out there (a command starts, text on or
+	/// below the cursor's row, the cursor off a row's start, the alternate
+	/// screen) sends what was held at once, as does a startup file asking a
+	/// question. ^C
 	/// discards what was typed, as at a prompt; with nothing typed it reaches
 	/// the program, interrupting a startup that hangs. Nothing happens on a
 	/// screen that shows anything from the cursor on, or a prompt.
@@ -1249,6 +1308,7 @@ impl Terminal {
 		if changed {
 			self.release_held();
 		}
+		self.poll_history();
 		// A lens view the tick held back shows though no more output comes.
 		changed |= self.state.screen_mut().lens_fed();
 		self.lens_at = self
@@ -1292,6 +1352,27 @@ impl Terminal {
 		changed
 	}
 
+	/// Collects what packing the scrollback left behind, unless more output
+	/// is on its way and with it another pump: after a program's last output,
+	/// or a resize it ignores, nothing else would. Jobs still running by then
+	/// wake the host for one more pump.
+	fn poll_history(&mut self) {
+		match &self.backend {
+			#[cfg(native)]
+			Backend::Pty(local) => {
+				let out = local.out();
+				if !out.pending() {
+					self.state.screen_mut().poll_history(out.waker());
+				}
+			},
+			Backend::Remote { .. } => {
+				if !self.state.backlogged() {
+					self.state.poll_history();
+				}
+			},
+		}
+	}
+
 	/// Whether user actions currently belong to a handover queue.
 	#[must_use]
 	pub const fn deferring_input(&self) -> bool {
@@ -1305,9 +1386,11 @@ impl Terminal {
 	}
 
 	/// Writes raw input and returns the viewport to the live screen. Writes to
-	/// an exited program are dropped. While the terminal asks a question for
-	/// `kitten ssh` (a password, say), input answers it instead of reaching
-	/// the program.
+	/// an exited program are dropped, and so are host TSP events for a
+	/// surface the program has closed since the writer saw it
+	/// ([`Screen::heard_surface_input`]). While the terminal asks a question
+	/// for `kitten ssh` (a password, say), input answers it instead of
+	/// reaching the program.
 	pub fn write(&mut self, bytes: &[u8]) {
 		self.state.screen_mut().scroll_display(i32::MIN);
 		if let Some(input) = &mut self.deferred {
@@ -1321,10 +1404,11 @@ impl Terminal {
 		if self.hold(bytes) {
 			return;
 		}
+		let bytes = self.state.screen().heard_surface_input(bytes);
 		// An Enter on an empty native prompt shows the next prompt's bar as
 		// soon as the shell accepts it.
-		self.state.screen_mut().prompt_bar_keys(bytes);
-		self.send(bytes);
+		self.state.screen_mut().prompt_bar_keys(&bytes);
+		self.send(&bytes);
 	}
 
 	/// Pastes `text` into the program from the clipboard, with the
@@ -1383,8 +1467,13 @@ impl Terminal {
 			}
 			return;
 		}
+		// Not through `write`: the user's text is no host event to drop, and
+		// what is left around one could close the bracket early.
 		let bytes = crate::encode_paste(text, self.screen().bracketed_paste());
-		self.write(&bytes);
+		let screen = self.state.screen_mut();
+		screen.scroll_display(i32::MIN);
+		screen.prompt_bar_keys(&bytes);
+		self.send(&bytes);
 	}
 
 	/// Encodes `event` with the program's current keyboard flags and
@@ -1629,6 +1718,7 @@ impl Terminal {
 		{
 			return;
 		}
+		let refits = refits(screen, cols, rows);
 		screen.resize_interactive(cols, rows);
 		if tell {
 			self.untold = false;
@@ -1638,7 +1728,12 @@ impl Terminal {
 			match &mut self.backend {
 				#[cfg(native)]
 				Backend::Pty(local) => local.resize(cols, rows, pixels.0, pixels.1),
-				Backend::Remote { link, .. } => link.resize(cols, rows, pixels.0, pixels.1),
+				Backend::Remote { link, .. } => {
+					if refits {
+						link.refitted();
+					}
+					link.resize(cols, rows, pixels.0, pixels.1);
+				},
 			}
 			self.respond(Screen::send_inband_resize);
 		} else {
@@ -1656,6 +1751,7 @@ impl Terminal {
 	/// Rewraps any deferred cold scrollback pages at the current width.
 	pub fn settle_reflow(&mut self) {
 		self.state.screen_mut().settle_reflow();
+		self.poll_history();
 	}
 
 	/// Whether the screen has a size the program has not been told
@@ -1690,6 +1786,14 @@ impl Terminal {
 	/// The screen model, for selection changes.
 	pub fn screen_mut(&mut self) -> &mut Screen {
 		self.state.screen_mut()
+	}
+
+	/// Frees the screen and its history, leaving an empty one, and keeps the
+	/// program running: for a process that handed the terminal on and only
+	/// waits for the program to end.
+	#[cfg(target_os = "macos")]
+	pub fn discard_screen(&mut self) {
+		self.state = parse::Lease::new(Screen::new(1, 1));
 	}
 
 	/// Sets the host's surface clock, as [`Screen::set_surface_clock`].
@@ -1827,6 +1931,7 @@ impl Terminal {
 		tracing::trace!(cols, rows, "resizing pty");
 		self.untold = false;
 		let screen = self.state.screen_mut();
+		let refits = refits(screen, cols, rows);
 		screen.resize(cols, rows);
 		let (width, height) = screen.text_area_px();
 		let pixels =
@@ -1836,9 +1941,15 @@ impl Terminal {
 		match &mut self.backend {
 			#[cfg(native)]
 			Backend::Pty(local) => local.resize(cols, rows, pixels.0, pixels.1),
-			Backend::Remote { link, .. } => link.resize(cols, rows, pixels.0, pixels.1),
+			Backend::Remote { link, .. } => {
+				if refits {
+					link.refitted();
+				}
+				link.resize(cols, rows, pixels.0, pixels.1);
+			},
 		}
 		self.respond(Screen::send_inband_resize);
+		self.poll_history();
 	}
 
 	/// Updates the held button from a press or release.

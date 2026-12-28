@@ -96,6 +96,8 @@ impl FieldLine {
 pub struct HostText {
 	/// The text.
 	pub text:      String,
+	/// Publish composing revisions as edits for the current completion token.
+	pub live:      bool,
 	/// The selection as `(anchor, focus)` byte offsets into `text` (equal
 	/// for a caret); clamped to character boundaries.
 	pub selection: (usize, usize),
@@ -136,6 +138,7 @@ impl Document {
 					lines,
 					lines
 						|| old.selection != new.selection
+						|| old.live != new.live
 						|| old.caret != new.caret
 						|| old.frame != new.frame,
 				)

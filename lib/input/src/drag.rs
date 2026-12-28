@@ -11,7 +11,8 @@ pub struct DragData {
 	pub blobs: Vec<Blob>,
 	/// Plain text.
 	pub text:  Option<String>,
-	/// URLs (links, `text/uri-list`).
+	/// URLs (links, `text/uri-list`), never those of `files`: hosts write
+	/// both as URLs, so a receiver would read such a file twice.
 	pub urls:  Vec<String>,
 }
 

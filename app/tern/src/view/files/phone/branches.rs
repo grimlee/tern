@@ -30,7 +30,7 @@ use crate::view::{
 
 /// Whether `name` matches the filter `q` (lowercased).
 fn matches(name: &str, q: &str) -> bool {
-	q.is_empty() || name.to_lowercase().contains(q)
+	q.is_empty() || stencil_i18n::search_key(name).contains(q)
 }
 
 /// One titled group of rows in [`BranchesView`].
@@ -114,7 +114,7 @@ pub(super) fn view(app: &Tern, repo: Option<&Place>) -> BranchesView {
 		return BranchesView::default();
 	};
 	let snap = &r.snap;
-	let q = app.tree.phone.refs_q.to_lowercase();
+	let q = stencil_i18n::search_key(&app.tree.phone.refs_q);
 	let branches = &snap.branches;
 	let remotes = &snap.remotes;
 	let mut tags: Vec<String> = snap

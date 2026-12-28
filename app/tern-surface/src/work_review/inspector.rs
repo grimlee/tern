@@ -1,5 +1,6 @@
-//! The review's file inspector. Paths are labels from the frozen transcript;
-//! directory disclosure and reviewed marks live only for this review.
+//! The review's file list, for an overview and to jump by. Paths are labels
+//! from the frozen transcript; directory disclosure and reviewed marks live
+//! only for this review.
 
 use stencil_i18n::tr;
 use stencil_ui::{Document, Key, NodeId, ScrollBlock, Tag, css::Property, ui};
@@ -24,7 +25,7 @@ struct Row {
 
 struct Tree {
 	rows:    Vec<Row>,
-	leaves:  Vec<usize>, // file index -> row; also the full-path list in path order
+	leaves:  Vec<usize>, // file index -> row; also the full-path list
 	visible: Vec<usize>,
 }
 
@@ -36,24 +37,20 @@ impl Tree {
 			visible: Vec::new(),
 		};
 		let mut pending = Vec::new();
-		let mut folders = Vec::new();
 		let mut group = Some((0..changes.files.len(), 0, None, 0));
 		loop {
 			if let Some((files, offset, parent, depth)) = group.take() {
-				// Folder siblings precede loose files, both in path order. Put
-				// them on a stack rather than recursing on captured path depth.
+				// A stack rather than recursing on captured path depth.
 				let start = pending.len();
-				for branch in changes.branches(files, offset) {
-					let folder = branch.slash.is_some();
-					let row = Row { branch, offset, parent, depth, end: 0, closed: false };
-					if folder {
-						folders.push(row);
-					} else {
-						pending.push(row);
-					}
-				}
+				pending.extend(changes.branches(files, offset).map(|branch| Row {
+					branch,
+					offset,
+					parent,
+					depth,
+					end: 0,
+					closed: false,
+				}));
 				pending[start..].reverse();
-				pending.extend(folders.drain(..).rev());
 			}
 			let Some(mut row) = pending.pop() else { break };
 			let id = model.rows.len();
@@ -93,6 +90,14 @@ impl Tree {
 		}
 		changed
 	}
+}
+
+/// What a click or a key in the list asks of the review.
+pub(super) enum Pick {
+	/// Go to this file.
+	File(usize),
+	/// Toggle this file's reviewed mark.
+	Mark(usize),
 }
 
 pub(super) struct Inspector {
@@ -329,12 +334,13 @@ impl Inspector {
 		self.active_descendant(ui);
 	}
 
-	fn toggle_reviewed(&mut self, ui: &mut Document, id: usize) {
-		let at = &self.model.rows[id].branch;
-		if at.slash.is_some() {
-			return;
-		}
-		let file = at.files.start;
+	/// The first file from `file` on that is not reviewed.
+	pub(super) fn unread_from(&self, file: usize) -> Option<usize> {
+		(file..self.reviewed.len()).find(|&i| !self.reviewed[i])
+	}
+
+	/// Toggles file `file`'s reviewed mark; whether it is reviewed now.
+	pub(super) fn toggle_reviewed(&mut self, ui: &mut Document, file: usize) -> bool {
 		let on = !self.reviewed[file];
 		self.reviewed[file] = on;
 		if on {
@@ -348,7 +354,7 @@ impl Inspector {
 			&tr!("work_inspector.progress", value = self.read, value2 = total),
 		);
 		ui.toggle_class(self.progress, "all", self.read == total);
-		if let Some(i) = self.index(id)
+		if let Some(i) = self.index(self.model.leaves[file])
 			&& let Some(row) = ui.item_element(self.items, i)
 		{
 			ui.toggle_class(row, "read", on);
@@ -362,6 +368,7 @@ impl Inspector {
 				ui.set_attr(button, "aria-pressed", if on { "true" } else { "false" });
 			}
 		}
+		on
 	}
 
 	fn toggle_folder(&mut self, ui: &mut Document, changes: &Changes, id: usize) {
@@ -398,7 +405,7 @@ impl Inspector {
 		ui: &mut Document,
 		changes: &Changes,
 		target: NodeId,
-	) -> Option<usize> {
+	) -> Option<Pick> {
 		let mode = ui
 			.inclusive_ancestors(target)
 			.find_map(|el| self.modes.iter().position(|&mode| mode == el));
@@ -409,30 +416,29 @@ impl Inspector {
 		let i = ui.item_index(self.items, target)?;
 		let id = self.order()[i];
 		ui.focus(self.list);
-		if self.model.rows[id].branch.slash.is_some() {
+		let branch = &self.model.rows[id].branch;
+		let file = branch.files.start;
+		if branch.slash.is_some() {
 			self.toggle_folder(ui, changes, id);
-		} else if ui
-			.inclusive_ancestors(target)
-			.any(|el| ui.has_class(el, "gr-rv"))
-		{
-			self.toggle_reviewed(ui, id);
-		} else {
-			let file = self.model.rows[id].branch.files.start;
-			if self.selected != Some(file) {
-				return Some(file);
-			}
-			self.set_cursor(ui, id);
+			return None;
 		}
-		None
+		let mark = ui
+			.inclusive_ancestors(target)
+			.any(|el| ui.has_class(el, "gr-rv"));
+		Some(if mark {
+			Pick::Mark(file)
+		} else {
+			Pick::File(file)
+		})
 	}
 
-	pub(super) fn enter_file(&self) -> bool {
-		self
-			.cursor
-			.is_some_and(|id| self.model.rows[id].branch.slash.is_none())
+	/// The file the keyboard is on; `None` on a folder.
+	pub(super) fn cursor_file(&self) -> Option<usize> {
+		let branch = &self.model.rows[self.cursor?].branch;
+		branch.slash.is_none().then_some(branch.files.start)
 	}
 
-	pub(super) fn key(&mut self, ui: &mut Document, changes: &Changes, key: &Key) -> Option<usize> {
+	pub(super) fn key(&mut self, ui: &mut Document, changes: &Changes, key: &Key) -> Option<Pick> {
 		let id = self.cursor?;
 		let i = self.index(id)?;
 		let order = self.order();
@@ -462,16 +468,16 @@ impl Inspector {
 				return None;
 			},
 			Key::Char('v' | 'V') | Key::Space if !folder => {
-				self.toggle_reviewed(ui, id);
-				return None;
+				return Some(Pick::Mark(row.branch.files.start));
 			},
 			_ => return None,
 		};
 		let branch = &self.model.rows[next].branch;
 		if branch.slash.is_none() && self.selected != Some(branch.files.start) {
-			return Some(branch.files.start);
+			return Some(Pick::File(branch.files.start));
 		}
-		// Moving onto a folder (or back to the open file) only moves list focus.
+		// Moving onto a folder (or back to the current file) only moves list
+		// focus.
 		self.set_cursor(ui, next);
 		None
 	}

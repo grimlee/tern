@@ -53,7 +53,11 @@ pub use self::state::{
 	InspectorState, LINEAR_PAGE_ROWS, LinearState, PendingKind, PseudoState, ReplEntry, ResizeDrag,
 	ResizeTarget, SidebarState, TopMenuKind,
 };
-use super::{Tern, keymap::DisasmChord, services::Capability};
+use super::{
+	Tern,
+	keymap::{self, Action, DisasmChord},
+	services::Capability,
+};
 use crate::session::{
 	Pane,
 	disasm::{
@@ -64,6 +68,44 @@ use crate::session::{
 	file::{FileRef, Open, Where},
 	hosts,
 };
+
+/// Prefer configured keys, but a local Shift gesture runs before the keymap
+/// and can't start a global sequence, even one bound to the same action.
+fn chord_label(chord: DisasmChord) -> String {
+	let shift = stencil_ui::Modifiers { shift: true, ..Default::default() };
+	let map = keymap::current();
+	let action = Action::Disasm(chord);
+	if let Some(binding) = map.keys(&action).find(|binding| {
+		let [first, rest @ ..] = *binding else {
+			return false;
+		};
+		if first.mods != shift {
+			return true;
+		}
+		let key = super::keys::binding_press(first).latin_key().lowercase();
+		keys::SHIFT_GESTURES
+			.iter()
+			.find(|(k, _)| *k == key)
+			.is_none_or(|(_, local)| rest.is_empty() && *local == chord)
+	}) {
+		return keymap::label(&keymap::caps(binding));
+	}
+	keys::SHIFT_GESTURES
+		.iter()
+		.find(|(_, local)| *local == chord)
+		.map_or_else(String::new, |&(key, _)| {
+			keymap::label(&keymap::caps(&[stencil_ui::Shortcut { key, mods: shift }]))
+		})
+}
+
+fn chord_title(title: &str, chord: DisasmChord) -> String {
+	let keys = chord_label(chord);
+	if keys.is_empty() {
+		title.to_owned()
+	} else {
+		format!("{title}  {keys}")
+	}
+}
 
 /// Opens `file` in a new (or reused) `DisasmBlock` pane at `how`.
 pub fn open_file(app: &mut Tern, file: FileRef, how: Where) -> Option<u64> {
@@ -245,9 +287,9 @@ impl RetainedComponent for DisasmPane {
 			.as_deref()
 			.map_or_else(String::new, |s| format!("{s} › "));
 		let save_title = if p.dirty {
-			"Save database (unsaved changes)  ⌘S"
+			stencil_i18n::tr!("disasm.save_database_unsaved")
 		} else {
-			"Save database  ⌘S"
+			stencil_i18n::tr!("disasm.save_database")
 		};
 
 		let slice_pills: Vec<(String, bool)> = p
@@ -281,15 +323,15 @@ impl RetainedComponent for DisasmPane {
 				class:has-inspector={inspector_open}
 				class:has-drawer={drawer_open}
 				tabindex=0>
-				<div class="da-head" role="toolbar" aria-label="Disassembler toolbar">
+				<div class="da-head" role="toolbar" aria-label={stencil_i18n::tr!("disasm.disassembler_toolbar")}>
 					<div class="da-head-left">
 						<button class="da-ic-btn da-side-toggle"
 							class:on={!side_hidden}
 							aria-pressed={bool_str(!side_hidden)}
-							title="Toggle navigator  ["
-							aria-label="Toggle navigator"
+							title={stencil_i18n::tr!("disasm.toggle_navigator_shortcut")}
+							aria-label={stencil_i18n::tr!("disasm.toggle_navigator")}
 							on:click={DisasmAct::CycleSidebar}><i:sidebar/></button>
-						<div class="da-seg" role="tablist" aria-label="Primary view">
+						<div class="da-seg" role="tablist" aria-label={stencil_i18n::tr!("disasm.primary_view")}>
 							<button class="da-seg-btn da-seg-ic"
 								class:on={mode == PrimaryMode::Linear}
 								role="tab"
@@ -323,7 +365,7 @@ impl RetainedComponent for DisasmPane {
 					<div class="da-head-crumb">
 						<button class="da-crumb-btn"
 							title={crumb_tip}
-							aria-label="Jump to address or symbol"
+							aria-label={stencil_i18n::tr!("disasm.jump_to_address_or_symbol")}
 							on:click={DisasmAct::OpenJump}>
 							<span class="da-crumb-seg" class:hidden={crumb_seg_none}>{crumb_seg_txt}</span>
 							<span class="da-crumb-sym">{crumb_sym}</span>
@@ -346,47 +388,47 @@ impl RetainedComponent for DisasmPane {
 						<button class="da-ic-btn da-btn-split"
 							class:on={show_split}
 							aria-pressed={bool_str(show_split)}
-							title="Toggle split view"
-							aria-label="Toggle split view"
+							title={stencil_i18n::tr!("disasm.toggle_split_view")}
+							aria-label={stencil_i18n::tr!("disasm.toggle_split_view")}
 							on:click={DisasmAct::ToggleSplit}><i:split/></button>
 						<button class="da-ic-btn da-btn-split-dir"
 							class:hidden={!show_split}
 							class:on={show_split && split_vertical}
 							aria-pressed={bool_str(show_split && split_vertical)}
-							title="Toggle horizontal / vertical split"
-							aria-label="Toggle horizontal or vertical split"
+							title={stencil_i18n::tr!("disasm.toggle_horizontal_vertical_split")}
+							aria-label={stencil_i18n::tr!("disasm.toggle_horizontal_or_vertical_split")}
 							on:click={DisasmAct::ToggleSplitDir}><i:split-down/></button>
 						<button class="da-ic-btn da-btn-swap"
 							class:hidden={!show_split}
 							class:on={show_split && split_swapped}
 							aria-pressed={bool_str(show_split && split_swapped)}
-							title="Swap split panes"
-							aria-label="Swap split panes"
+							title={stencil_i18n::tr!("disasm.swap_split_panes")}
+							aria-label={stencil_i18n::tr!("disasm.swap_split_panes")}
 							on:click={DisasmAct::SwapPanes}><i:swap/></button>
 						<button class="da-ic-btn da-btn-insp"
 							class:on={inspector_open}
 							aria-pressed={bool_str(inspector_open)}
-							title="Toggle inspector  ]"
-							aria-label="Toggle inspector"
+							title={stencil_i18n::tr!("disasm.toggle_inspector_shortcut")}
+							aria-label={stencil_i18n::tr!("disasm.toggle_inspector")}
 							on:click={DisasmAct::ToggleInspector}><i:info/></button>
 						<button class="da-ic-btn da-btn-repl"
 							class:on={drawer_open}
 							aria-pressed={bool_str(drawer_open)}
-							title="Toggle console & tools  ⌘J"
-							aria-label="Toggle console and tools"
+							title={stencil_i18n::tr!("disasm.toggle_console_tools_shortcut", shortcut = keymap::chord_label("cmd+j"))}
+							aria-label={stencil_i18n::tr!("disasm.toggle_console_and_tools")}
 							on:click={DisasmAct::ToggleDrawer}><i:terminal/></button>
 						<button class="da-ic-btn da-btn-save"
 							class:is-dirty={dirty}
-							title={save_title}
-							aria-label="Save database"
+							title={chord_title(&save_title, DisasmChord::Save)}
+							aria-label={stencil_i18n::tr!("disasm.save_database")}
 							on:click={DisasmAct::SaveDb}>
 							<i:save/>
 							<span class="da-dirty-dot" class:hidden={!dirty} aria-hidden="true"/>
 						</button>
 						<button class="da-ic-btn da-actions-btn"
 							aria-haspopup="menu"
-							title="Actions & menus"
-							aria-label="Actions and menus"
+							title={stencil_i18n::tr!("disasm.actions_menus")}
+							aria-label={stencil_i18n::tr!("disasm.actions_and_menus")}
 							on:pointerdown={move |doc, ev| {
 								if ev.button != PointerButton::Primary {
 									return;

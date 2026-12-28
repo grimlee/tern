@@ -2,18 +2,19 @@
 
 use std::rc::Rc;
 
+use stencil_i18n::tr;
 use stencil_kit::MenuItem;
 use stencil_ui::{Document, NodeId};
 use tern_icons::Icon;
 
-use super::{model::EntryItem, ops};
+use super::{input, model::EntryItem, ops};
 use crate::{
 	session::{
 		explorer::{GroupBy, SortKey},
 		file::{FileRef, Where},
 		hosts,
 	},
-	view::{Tern, menus},
+	view::{Tern, keymap, menus},
 };
 
 /// Shows the context menu for a clicked entry (or current multi-selection),
@@ -47,7 +48,7 @@ pub fn show_entry_menu(app: &mut Tern, pane_id: u64, entry: EntryItem, x: f32, y
 			);
 			let p_tab = path.clone();
 			open.push(
-				MenuItem::new("Open in New Files Block")
+				MenuItem::new(tr!("files_carly.explorer.open_in_new_files_block"))
 					.lead(Icon::Split)
 					.on_click(move |doc: &mut Document| {
 						let p_tab = p_tab.clone();
@@ -59,7 +60,7 @@ pub fn show_entry_menu(app: &mut Tern, pane_id: u64, entry: EntryItem, x: f32, y
 			);
 			let p_term = path.clone();
 			open.push(
-				MenuItem::new("Open Terminal Here")
+				MenuItem::new(tr!("files_carly.file_context_menu.terminal_here"))
 					.lead(Icon::Terminal)
 					.on_click(move |doc: &mut Document| {
 						let p_term = p_term.clone();
@@ -69,14 +70,17 @@ pub fn show_entry_menu(app: &mut Tern, pane_id: u64, entry: EntryItem, x: f32, y
 					}),
 			);
 		} else {
-			open.push(MenuItem::new("Open").lead(Icon::Open).keys("⏎").on_click(
-				move |doc: &mut Document| {
-					let e = e.clone();
-					crate::view::defer(doc, move |app| {
-						ops::activate_entry(app, pane_id, &e, false);
-					});
-				},
-			));
+			open.push(
+				MenuItem::new(tr!("files_carly.files_menu.open"))
+					.lead(Icon::Open)
+					.keys(&stencil_kit::named_chord(&["enter"]))
+					.on_click(move |doc: &mut Document| {
+						let e = e.clone();
+						crate::view::defer(doc, move |app| {
+							ops::activate_entry(app, pane_id, &e, false);
+						});
+					}),
+			);
 			let (p_beside, p_tab) = (path.clone(), path.clone());
 			open.push(menus::icon_row(
 				stencil_i18n::tr!("files_carly.files_menu.open_in"),
@@ -84,7 +88,10 @@ pub fn show_entry_menu(app: &mut Tern, pane_id: u64, entry: EntryItem, x: f32, y
 				vec![
 					menus::RowButton {
 						icon:  Icon::Split,
-						title: String::from("Open Beside  ⌥⏎"),
+						title: tr!(
+							"files_carly.explorer.open_beside_key",
+							shortcut = stencil_kit::named_chord(&["alt", "enter"]),
+						),
 						on:    false,
 						run:   Rc::new(move |app: &mut Tern| {
 							ops::open_file(app, host, p_beside.clone(), Where::Beside);
@@ -92,7 +99,7 @@ pub fn show_entry_menu(app: &mut Tern, pane_id: u64, entry: EntryItem, x: f32, y
 					},
 					menus::RowButton {
 						icon:  Icon::Plus,
-						title: String::from("Open in New Tab"),
+						title: tr!("files_carly.files_menu.open_in_new_tab").into_owned(),
 						on:    false,
 						run:   Rc::new(move |app: &mut Tern| {
 							ops::open_file(app, host, p_tab.clone(), Where::Tab);
@@ -101,7 +108,7 @@ pub fn show_entry_menu(app: &mut Tern, pane_id: u64, entry: EntryItem, x: f32, y
 				],
 			));
 			open.push(
-				MenuItem::new("Quick Look")
+				MenuItem::new(tr!("files_carly.explorer.quick_look"))
 					.lead(Icon::Eye)
 					.keys("Space")
 					.on_click(move |doc: &mut Document| {
@@ -129,17 +136,16 @@ pub fn show_entry_menu(app: &mut Tern, pane_id: u64, entry: EntryItem, x: f32, y
 	} else {
 		vec![path.clone()]
 	};
-	let mut places =
-		vec![
-			MenuItem::new("Copy Path")
-				.lead(Icon::Link)
-				.on_click(move |doc: &mut Document| {
-					let cp_paths = cp_paths.clone();
-					crate::view::defer(doc, move |app| {
-						ops::copy_paths_to_clipboard(app, pane_id, cp_paths);
-					});
-				}),
-		];
+	let mut places = vec![
+		MenuItem::new(tr!("files_carly.file_context_menu.copy_path"))
+			.lead(Icon::Link)
+			.on_click(move |doc: &mut Document| {
+				let cp_paths = cp_paths.clone();
+				crate::view::defer(doc, move |app| {
+					ops::copy_paths_to_clipboard(app, pane_id, cp_paths);
+				});
+			}),
+	];
 	if local && !multi {
 		let p_rev = path.clone();
 		places.push(
@@ -155,37 +161,40 @@ pub fn show_entry_menu(app: &mut Tern, pane_id: u64, entry: EntryItem, x: f32, y
 	let mut edit: Vec<MenuItem> = Vec::new();
 	if !multi {
 		let p_ren = path.clone();
-		edit.push(MenuItem::new("Rename").lead(Icon::Pen).keys("F2").on_click(
-			move |doc: &mut Document| {
-				let p_ren = p_ren.clone();
-				crate::view::defer(doc, move |app| ops::start_rename(app, pane_id, Some(p_ren)));
-			},
-		));
+		edit.push(
+			MenuItem::new(tr!("files_carly.files_phone_acts.rename"))
+				.lead(Icon::Pen)
+				.keys("F2")
+				.on_click(move |doc: &mut Document| {
+					let p_ren = p_ren.clone();
+					crate::view::defer(doc, move |app| ops::start_rename(app, pane_id, Some(p_ren)));
+				}),
+		);
 	}
 	edit.extend([
-		MenuItem::new("Duplicate")
+		MenuItem::new(tr!("files_carly.files_menu.duplicate"))
 			.lead(Icon::Stack)
-			.keys("⌘D")
+			.sub(menus::spelled("cmd+d"))
 			.on_click(move |doc: &mut Document| {
 				crate::view::defer(doc, move |app| ops::duplicate_selected(app, pane_id));
 			}),
 		MenuItem::new(if multi {
-			format!("Cut {} Items", selected.len())
+			tr!("files_carly.explorer.cut_items", count = selected.len())
 		} else {
-			String::from("Cut")
+			tr!("files_carly.files_menu.cut").into_owned()
 		})
 		.lead(Icon::Scissors)
-		.keys("⌘X")
+		.sub(menus::spelled("cmd+x"))
 		.on_click(move |doc: &mut Document| {
 			crate::view::defer(doc, move |app| ops::cut_selected(app, pane_id));
 		}),
 		MenuItem::new(if multi {
-			format!("Copy {} Items", selected.len())
+			tr!("files_carly.explorer.copy_items", count = selected.len())
 		} else {
-			String::from("Copy")
+			tr!("files_carly.files_menu.copy").into_owned()
 		})
 		.lead(Icon::Copy)
-		.keys("⌘C")
+		.sub(menus::spelled("cmd+c"))
 		.on_click(move |doc: &mut Document| {
 			crate::view::defer(doc, move |app| ops::copy_selected(app, pane_id));
 		}),
@@ -193,9 +202,8 @@ pub fn show_entry_menu(app: &mut Tern, pane_id: u64, entry: EntryItem, x: f32, y
 	if is_dir && !multi && can_paste {
 		let into = path.clone();
 		edit.push(
-			MenuItem::new("Paste into Folder")
+			MenuItem::new(tr!("files_carly.explorer.paste_into_folder"))
 				.lead(Icon::Clipboard)
-				.keys("⌘V")
 				.on_click(move |doc: &mut Document| {
 					let into = into.clone();
 					crate::view::defer(doc, move |app| ops::paste_into(app, pane_id, Some(into)));
@@ -205,12 +213,12 @@ pub fn show_entry_menu(app: &mut Tern, pane_id: u64, entry: EntryItem, x: f32, y
 
 	let trash = vec![
 		MenuItem::new(if multi {
-			format!("Move {} Items to Trash", selected.len())
+			tr!("files_carly.explorer.trash_items", count = selected.len())
 		} else {
-			String::from("Move to Trash")
+			tr!("files_carly.files_menu.move_to_trash").into_owned()
 		})
 		.lead(Icon::Trash)
-		.keys("⌘⌫")
+		.sub(menus::spelled(input::trash_key()))
 		.danger()
 		.on_click(move |doc: &mut Document| {
 			crate::view::defer(doc, move |app| ops::trash_selected(app, pane_id));
@@ -257,13 +265,16 @@ pub fn show_background_menu(app: &mut Tern, pane_id: u64, x: f32, y: f32) {
 		vec![
 			menus::RowButton {
 				icon:  Icon::FilePlus,
-				title: String::from("New File"),
+				title: tr!("files_carly.files_menu.new_file").into_owned(),
 				on:    false,
 				run:   Rc::new(move |app: &mut Tern| ops::create_new(app, pane_id, false)),
 			},
 			menus::RowButton {
 				icon:  Icon::FolderPlus,
-				title: String::from("New Folder  ⇧⌘N"),
+				title: tr!(
+					"files_carly.explorer.new_folder_key",
+					shortcut = keymap::chord_label("shift+cmd+n"),
+				),
 				on:    false,
 				run:   Rc::new(move |app: &mut Tern| ops::create_new(app, pane_id, true)),
 			},
@@ -271,9 +282,9 @@ pub fn show_background_menu(app: &mut Tern, pane_id: u64, x: f32, y: f32) {
 	)];
 	if can_paste {
 		make.push(
-			MenuItem::new("Paste")
+			MenuItem::new(tr!("files_carly.files_menu.paste"))
 				.lead(Icon::Clipboard)
-				.keys("⌘V")
+				.sub(menus::spelled("cmd+v"))
 				.on_click(move |doc: &mut Document| {
 					crate::view::defer(doc, move |app| ops::paste_into(app, pane_id, None));
 				}),
@@ -282,23 +293,29 @@ pub fn show_background_menu(app: &mut Tern, pane_id: u64, x: f32, y: f32) {
 
 	let mut history: Vec<MenuItem> = Vec::new();
 	if can_undo {
-		history.push(MenuItem::new("Undo").lead(Icon::Undo).keys("⌘Z").on_click(
-			move |doc: &mut Document| {
-				crate::view::defer(doc, move |app| ops::undo(app, pane_id));
-			},
-		));
+		history.push(
+			MenuItem::new(tr!("files_carly.files_ops.undo"))
+				.lead(Icon::Undo)
+				.sub(menus::spelled("cmd+z"))
+				.on_click(move |doc: &mut Document| {
+					crate::view::defer(doc, move |app| ops::undo(app, pane_id));
+				}),
+		);
 	}
 	if can_redo {
-		history.push(MenuItem::new("Redo").lead(Icon::Redo).keys("⇧⌘Z").on_click(
-			move |doc: &mut Document| {
-				crate::view::defer(doc, move |app| ops::redo(app, pane_id));
-			},
-		));
+		history.push(
+			MenuItem::new(tr!("files_carly.file_phone.redo"))
+				.lead(Icon::Redo)
+				.sub(menus::spelled("shift+cmd+z"))
+				.on_click(move |doc: &mut Document| {
+					crate::view::defer(doc, move |app| ops::redo(app, pane_id));
+				}),
+		);
 	}
 
 	let d_term = dir.clone();
 	let mut places = vec![
-		MenuItem::new("Open Terminal Here")
+		MenuItem::new(tr!("files_carly.file_context_menu.terminal_here"))
 			.lead(Icon::Terminal)
 			.on_click(move |doc: &mut Document| {
 				let d_term = d_term.clone();
@@ -308,16 +325,18 @@ pub fn show_background_menu(app: &mut Tern, pane_id: u64, x: f32, y: f32) {
 			}),
 	];
 	if let Some(repo) = repo {
-		places.push(MenuItem::new("Open Git Block").lead(Icon::Branch).on_click(
-			move |doc: &mut Document| {
-				let repo = repo.clone();
-				crate::view::defer(doc, move |app| ops::open_git_block(app, pane_id, repo));
-			},
-		));
+		places.push(
+			MenuItem::new(tr!("files_carly.explorer.open_git_block"))
+				.lead(Icon::Branch)
+				.on_click(move |doc: &mut Document| {
+					let repo = repo.clone();
+					crate::view::defer(doc, move |app| ops::open_git_block(app, pane_id, repo));
+				}),
+		);
 	}
 	let d_cp = dir.clone();
 	places.push(
-		MenuItem::new("Copy Path")
+		MenuItem::new(tr!("files_carly.file_context_menu.copy_path"))
 			.lead(Icon::Link)
 			.on_click(move |doc: &mut Document| {
 				let d_cp = d_cp.clone();
@@ -338,9 +357,9 @@ pub fn show_background_menu(app: &mut Tern, pane_id: u64, x: f32, y: f32) {
 		);
 	}
 	let refresh = vec![
-		MenuItem::new("Refresh")
+		MenuItem::new(tr!("files_carly.explorer.refresh"))
 			.lead(Icon::Refresh)
-			.keys("⌘R")
+			.sub(menus::spelled("cmd+r"))
 			.on_click(move |doc: &mut Document| {
 				crate::view::defer(doc, move |app| {
 					if let Some(view) = app
@@ -369,7 +388,7 @@ pub fn show_sort_menu(app: &mut Tern, pane_id: u64, button: NodeId) {
 		return;
 	};
 	let mut items: Vec<MenuItem> = Vec::new();
-	items.push(MenuItem::section("Sort By"));
+	items.push(MenuItem::section(tr!("files_carly.files_menu.sort_by")));
 	for key in SortKey::ALL {
 		let checked = block.sort == key;
 		let label = if checked {
@@ -379,7 +398,7 @@ pub fn show_sort_menu(app: &mut Tern, pane_id: u64, button: NodeId) {
 				format!("{}  ↑", key.label())
 			}
 		} else {
-			key.label().to_owned()
+			key.label().into_owned()
 		};
 		items.push(
 			MenuItem::new(label)
@@ -395,7 +414,7 @@ pub fn show_sort_menu(app: &mut Tern, pane_id: u64, button: NodeId) {
 
 	items.push(MenuItem::separator());
 	items.push(
-		MenuItem::new("Keep Folders on Top")
+		MenuItem::new(tr!("files_carly.explorer.keep_folders_on_top"))
 			.checked(block.folders_first)
 			.on_click(move |doc: &mut Document| {
 				crate::view::defer(doc, move |app| {
@@ -406,7 +425,7 @@ pub fn show_sort_menu(app: &mut Tern, pane_id: u64, button: NodeId) {
 			}),
 	);
 	items.push(
-		MenuItem::new("Show Git-Ignored Files")
+		MenuItem::new(tr!("files_carly.files_menu.show_ignored_files"))
 			.checked(block.show_ignored)
 			.on_click(move |doc: &mut Document| {
 				crate::view::defer(doc, move |app| {
@@ -418,7 +437,7 @@ pub fn show_sort_menu(app: &mut Tern, pane_id: u64, button: NodeId) {
 	);
 
 	items.push(MenuItem::separator());
-	items.push(MenuItem::section("Group By"));
+	items.push(MenuItem::section(tr!("files_carly.explorer.group_by")));
 	for group in GroupBy::ALL {
 		items.push(
 			MenuItem::new(group.label())

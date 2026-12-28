@@ -656,14 +656,14 @@ pub fn menu(app: &mut Tern, x: f32, y: f32, pixel: bool) {
 	let mut items = vec![
 		MenuItem::new(tr!("stage.lightbox.copy_image"))
 			.lead(tern_icons::Icon::Copy)
-			.sub(crate::view::menus::glyphs("⌘C"))
+			.sub(super::menus::spelled("cmd+c"))
 			.on_click(move |doc| copy_image(doc, view_root)),
 	];
 	if pixel {
 		items.push(
 			MenuItem::new(tr!("stage.lightbox.copy_color"))
 				.lead(tern_icons::Icon::Image)
-				.sub(crate::view::menus::glyphs("⇧⌘C"))
+				.sub(super::menus::spelled("shift+cmd+c"))
 				.on_click(move |doc| copy_color(doc, view_root)),
 		);
 	}

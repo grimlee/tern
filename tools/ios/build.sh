@@ -4,7 +4,7 @@
 # Live Activity's WidgetKit extension in PlugIns/TernActivity.appex and its
 # Share Extension in PlugIns/TernShare.appex.
 #
-#   tools/ios/build.sh [sim|device] [--release | --profile NAME] [-- CARGO_ARGS...]
+#   tools/ios/build.sh [sim|device] [--release | --profile NAME] [--objects DIR | -- CARGO_ARGS...]
 #
 # sim: aarch64-apple-ios-sim, ad-hoc signed, the extensions first. As Xcode
 # does for the simulator, each executable's entitlements
@@ -41,7 +41,10 @@
 # of the activity need Metadata.appintents in the app, which
 # appintentsmetadataprocessor makes from the bridge.
 # Cargo builds the dev profile, --release's or the one named (TestFlight
-# builds `ci`), handing it CARGO_ARGS. Profiles but dev ship the app's and
+# builds `ci`), handing it CARGO_ARGS. With --objects cargo builds nothing:
+# DIR is the unpacked link of a device build compiled on Linux
+# (tools/ios/compile.sh), done here with what this script adds to it.
+# Profiles but dev ship the app's and
 # the extensions' executables without their symbol tables or dyld export
 # tries, as macOS packages do (tools/build/package-tern.sh); the app's
 # unstripped one stays at target/<target>/<profile>/tern, which `atos -o`
@@ -64,6 +67,7 @@ shift || true
 profile=debug
 flags=()
 cargo_args=()
+objects=
 while (($#)); do
 	case $1 in
 	--release) profile=release flags=(--release) ;;
@@ -74,6 +78,14 @@ while (($#)); do
 		fi
 		profile=$2 flags=(--profile "$2")
 		[[ $profile == dev ]] && profile=debug
+		shift
+		;;
+	--objects)
+		if [[ ! -f ${2:-}/args ]]; then
+			echo "build.sh: --objects needs a directory tools/ios/compile.sh packed" >&2
+			exit 2
+		fi
+		objects=$(cd "$2" && pwd)
 		shift
 		;;
 	--)
@@ -90,6 +102,10 @@ sim) target=aarch64-apple-ios-sim platform=iPhoneSimulator sdk=iphonesimulator ;
 device) target=aarch64-apple-ios platform=iPhoneOS sdk=iphoneos ;;
 *) echo "build.sh: expected sim or device, got $kind" >&2; exit 2 ;;
 esac
+if [[ -n $objects && $kind != device ]]; then
+	echo "build.sh: --objects links for a device" >&2
+	exit 2
+fi
 
 for tool in swiftc appintentsmetadataprocessor; do
 	xcrun --sdk "$sdk" --find "$tool" >/dev/null 2>&1 || {
@@ -99,8 +115,7 @@ for tool in swiftc appintentsmetadataprocessor; do
 	}
 done
 
-rustup target add "$target" >/dev/null
-export IPHONEOS_DEPLOYMENT_TARGET=16.0
+export IPHONEOS_DEPLOYMENT_TARGET=$ios_target
 sdk_path=$(xcrun --sdk "$sdk" --show-sdk-path)
 toolchain=$(dirname "$(dirname "$(dirname "$(xcrun --sdk "$sdk" --find swiftc)")")")
 extensions=$PWD/tools/ios/extensions
@@ -145,7 +160,7 @@ if [[ ! -f $bridge/libTernActivityBridge.a || $(cat "$bridge/stamp" 2>/dev/null)
 		-o "$bridge/libTernActivityBridge.a" "${bridge_sources[@]}"
 	echo "$stamp" >"$bridge/stamp"
 fi
-if [[ ! -f $bridge/$profile.dependency_info || $(cat "$bridge/linked-$profile" 2>/dev/null) != "$stamp" ]]; then
+if [[ -z $objects && (! -f $bridge/$profile.dependency_info || $(cat "$bridge/linked-$profile" 2>/dev/null) != "$stamp") ]]; then
 	rm -f "$bridge/linked-$profile"
 	cargo clean -p tern --target "$target" ${flags[@]+"${flags[@]}"}
 fi
@@ -175,27 +190,43 @@ link_args=(
 if [[ $kind == sim ]]; then
 	link_args+=("-Wl,-sectcreate,__TEXT,__entitlements,$PWD/tools/ios/Tern.entitlements")
 fi
-rustflags=
-for arg in "${link_args[@]}"; do
-	if [[ $arg == *[[:space:]]* ]]; then
-		echo "build.sh: a space in a path cannot be passed to the linker through RUSTFLAGS: $arg" >&2
-		exit 1
-	fi
-	rustflags+="${rustflags:+ }-Clink-arg=$arg"
-done
-if [[ $kind == sim ]]; then
-	export CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUSTFLAGS=$rustflags
+if [[ -n $objects ]]; then
+	exe=target/$target/$profile/tern
+	link=()
+	while IFS= read -r arg; do
+		link+=("${arg//@LINK@/$objects}")
+	done <"$objects/args"
+	mkdir -p "${exe%/*}"
+	rm -rf "$exe" "$exe.dSYM"
+	xcrun --sdk "$sdk" clang "${link[@]}" "${link_args[@]}" -o "$exe"
+	# While the objects are there: the executable's debug map names them.
+	xcrun dsymutil "$exe"
+	# Cargo's next build here links its own.
+	rm -f "$bridge/linked-$profile"
 else
-	export CARGO_TARGET_AARCH64_APPLE_IOS_RUSTFLAGS=$rustflags
+	rustflags=
+	for arg in "${link_args[@]}"; do
+		if [[ $arg == *[[:space:]]* ]]; then
+			echo "build.sh: a space in a path cannot be passed to the linker through RUSTFLAGS: $arg" >&2
+			exit 1
+		fi
+		rustflags+="${rustflags:+ }-Clink-arg=$arg"
+	done
+	if [[ $kind == sim ]]; then
+		export CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUSTFLAGS=$rustflags
+	else
+		export CARGO_TARGET_AARCH64_APPLE_IOS_RUSTFLAGS=$rustflags
+	fi
+	# Without exports (app/tern/build.rs), strip can drop the weak C++
+	# definitions (Luau's) dyld would otherwise need to coalesce.
+	if [[ $profile != debug ]]; then
+		export TERN_NO_EXPORTS=1
+	fi
+	rustup target add "$target" >/dev/null
+	cargo build -p tern --bin tern --target "$target" ${flags[@]+"${flags[@]}"} \
+		${cargo_args[@]+"${cargo_args[@]}"}
+	echo "$stamp" >"$bridge/linked-$profile"
 fi
-# Without exports (app/tern/build.rs), strip can drop the weak C++
-# definitions (Luau's) dyld would otherwise need to coalesce.
-if [[ $profile != debug ]]; then
-	export TERN_NO_EXPORTS=1
-fi
-cargo build -p tern --bin tern --target "$target" ${flags[@]+"${flags[@]}"} \
-	${cargo_args[@]+"${cargo_args[@]}"}
-echo "$stamp" >"$bridge/linked-$profile"
 
 app="target/ios/$kind/Tern.app"
 rm -rf "$app"

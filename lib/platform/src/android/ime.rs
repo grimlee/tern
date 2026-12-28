@@ -342,7 +342,7 @@ impl Ime {
 				env.call_method(
 					activity,
 					jni_str!("setTextField"),
-					jni_sig!("(JJLjava/lang/String;IIZ)V"),
+					jni_sig!("(JJLjava/lang/String;IIZZ)V"),
 					&[
 						JValue::Long(report.generation),
 						JValue::Long(report.ack),
@@ -350,6 +350,7 @@ impl Ime {
 						JValue::Int(offset(anchor)),
 						JValue::Int(offset(focus)),
 						JValue::Bool(report.autocorrect),
+						JValue::Bool(report.live),
 					],
 				)?;
 			}

@@ -31,7 +31,7 @@ through a bound chord, clicked as a status segment, or named in the user's
 | `description` | no | A hint under the command in Settings › Keyboard. |
 | `icon` | no | A Tern icon name (`file`, `terminal`, `sparkle`, `branch`, …), or one of the package's own ([`[icons]`](../reference/manifest.md#icons)), which wins. Absent or unknown: `puzzle`. |
 | `group` | no | The group in the palette and Settings › Keyboard. Default: the localized manifest `name`. |
-| `block` | no | One of your blocks as `<plugin>.<block>`. The command runs and appears in the palette only when this block has focus and no text field in it has the caret. |
+| `block` | no | One of your blocks as `<plugin>.<block>`, or a built-in one: `git` or `file`. The command runs and appears in the palette only when this block has focus and no text field in it has the caret. |
 | `keys` | no | Default chords, added to the plugin bind layer exactly as `tern.bind` adds them. |
 | `available` | no | `fn(cx) -> boolean`: whether the row shows now. |
 | `run` | yes | `fn(cx)`: what the command does. |
@@ -135,6 +135,16 @@ commands to a single chord also keeps the fallbacks. Tern ignores overrides
 that name only unloaded plugin actions. Any other entry replaces
 the bindings on those keys, including plugin defaults; `"unbind"` or `[]`
 removes them all.
+
+In the built-in `git` and `file` blocks, Tern's keys come first. A command's
+default key there needs `cmd` on Apple keyboards and `ctrl` on PC keyboards, so
+list one of each: `keys = { "cmd+alt+shift+z", "ctrl+alt+shift+z" }`. The other
+keyboard's is left out, with a warning, and so is a key that Tern binds or that
+edits text there. A key the block handles itself, such as `cmd+alt+0`
+(`ctrl+alt+0`) for a paragraph in rendered Markdown, runs the block's own
+command. A user can still record any key for the command in Settings › Keyboard,
+and that one comes before the block's own. A single character is still typed in
+a file's editor, so there it runs nothing.
 
 Choose chords the defaults leave free: the hello fixture uses
 `ctrl+alt+shift+h`. The binds are rebuilt on every reload and whenever a

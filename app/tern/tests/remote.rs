@@ -57,7 +57,7 @@ use tern::{
 		hosts::{self, HostId, host_of},
 	},
 	settings::Settings,
-	view::{self, Tern},
+	view::{self, Tern, file::Where},
 };
 
 use crate::{
@@ -525,6 +525,38 @@ fn has_network_address() -> bool {
 			.is_ok_and(|addr| !addr.ip().is_loopback() && !addr.ip().is_unspecified())
 }
 
+/// The service's standard error says when its relay link is back after a
+/// loss, and, once it has been gone for a while, that clients cannot reach
+/// the host.
+#[test]
+fn a_host_says_when_its_relay_link_comes_back_and_when_it_stays_down() {
+	let (_tmp, dir) = scratch();
+	authorize(&dir, &[&key(&dir.join("id_me"))]);
+	let runtime = tokio::runtime::Runtime::new().expect("runtime");
+	let relay = runtime
+		.block_on(LoopbackRelay::start())
+		.expect("the relay starts");
+	let server = serve_env(&dir, 0, &["--relay", relay.url().as_str()], &[]);
+	server.logged("its relay link up", |l| l.contains("relay link up"));
+	server.log.lock().clear();
+	let node = server.endpoint_id.parse().expect("an endpoint id");
+	assert!(relay.disconnect(&node), "the host had a link");
+	server.logged("its relay link up again", |l| l.contains("relay link up"));
+	drop(relay);
+	drop(runtime);
+	server.logged("its relay link down", |l| l.contains("until the link is up"));
+}
+
+/// A server on every address, linked to `relay`, that offers only its own
+/// addresses: what public STUN servers and the router say depends on the
+/// network the tests run in.
+fn serve_punching(dir: &Path, relay: &SharedRelay) -> Server {
+	let server =
+		serve_at(dir, "0.0.0.0:0", &["--relay", &relay.url, "--no-stun", "--no-portmap"], &[]);
+	server.logged("its relay link up", |l| l.contains("relay link up"));
+	server
+}
+
 /// A client that knows the host only by its endpoint id signals over the
 /// v3 relay and punches straight onto a direct path at connect time,
 /// without relaying the login.
@@ -538,8 +570,7 @@ fn a_host_reached_by_endpoint_id_punches_directly() {
 	let me = key(&dir.join("id_me"));
 	authorize(&dir, &[&me]);
 	let relay = &*RELAY;
-	let server = serve_at(&dir, "0.0.0.0:0", &["--relay", &relay.url], &[]);
-	server.logged("its relay link up", |l| l.contains("relay link up"));
+	let server = serve_punching(&dir, relay);
 	let spec: HostSpec = server.endpoint_id.parse().expect("an endpoint id");
 	let opts = options(&dir, &dir.join("id_me"));
 	let (client, welcome) = connect_with(&spec, &opts).expect("punches directly");
@@ -579,8 +610,7 @@ fn a_direct_address_one_process_learned_is_dialed_first_by_the_next() {
 	let (_tmp, dir) = scratch();
 	let me = key(&dir.join("id_me"));
 	authorize(&dir, &[&me]);
-	let server = serve_at(&dir, "0.0.0.0:0", &["--relay", &relay.url], &[]);
-	server.logged("its relay link up", |l| l.contains("relay link up"));
+	let server = serve_punching(&dir, relay);
 	let spec: HostSpec = server.endpoint_id.parse().expect("an endpoint id");
 	let (client, welcome) =
 		connect_with(&spec, &options(&dir, &dir.join("id_me"))).expect("punches directly");
@@ -815,6 +845,99 @@ fn two_people_on_two_connections_share_one_session_live() {
 	mine.kill(pane);
 	mine.detach();
 	theirs.detach();
+}
+
+#[test]
+fn closing_the_last_remote_tab_removes_it_from_the_other_window() {
+	let (_tmp, dir) = scratch();
+	let me = key(&dir.join("id_me"));
+	authorize(&dir, &[&me]);
+	let server = serve(&dir, 0);
+
+	let mut closing = window(&dir);
+	let host = attach(&mut closing, &dir, &server);
+	let writer = closing
+		.session
+		.screen_client(host)
+		.expect("remote connection")
+		.clone();
+	let space = closing.session.current_space().id;
+	let first = hosts::native(closing.session.tab().expect("first remote tab").id);
+	closing.session.new_tab();
+	let second = closing.session.tab().expect("second remote tab").id;
+	closing.session.publish();
+	let layout = writer.inspect().expect("host layout").layout;
+	assert_eq!(session_names(layout.as_deref()).len(), 1);
+
+	let mut watching = window(&dir);
+	let observer = attach(&mut watching, &dir, &server);
+	let reader = watching
+		.session
+		.screen_client(observer)
+		.expect("remote connection")
+		.clone();
+	let old = watching.session.current_space().id;
+	watching.session.switch_host(hosts::LOCAL);
+	let local = watching.session.current_space().id;
+	watching.session.publish();
+	reader.inspect().expect("viewer layout");
+	writer.inspect().expect("writer sees it");
+	closing.session.poll();
+
+	let index = closing
+		.session
+		.tabs
+		.iter()
+		.position(|tab| tab.id == second)
+		.expect("second tab");
+	closing.session.close_tab(index);
+	closing.session.publish();
+	writer.inspect().expect("host has the first close");
+	reader.inspect().expect("viewer has the first close");
+	watching.session.poll();
+	let remote_tabs = |app: &Tern| {
+		app.session
+			.tabs
+			.iter()
+			.filter(|tab| host_of(tab.id) == observer)
+			.map(|tab| hosts::native(tab.id))
+			.collect::<Vec<_>>()
+	};
+	assert_eq!(remote_tabs(&watching), [first]);
+
+	closing.session.close_space(space);
+	closing.session.publish();
+	let closed = writer.inspect().expect("host has the last close");
+	assert!(
+		session_names(closed.layout.as_deref()).is_empty(),
+		"the last session closed on the host"
+	);
+	reader.inspect().expect("viewer has the last close");
+	watching.session.poll();
+	let remaining = remote_tabs(&watching);
+	let shown = watching.session.current_space().id;
+
+	// Selecting the old session id must not republish a dead tab.
+	watching.session.switch_space(old);
+	watching.session.publish();
+	let after = reader.inspect().expect("host layout after selection");
+	assert!(
+		remaining.is_empty() && session_names(after.layout.as_deref()).is_empty(),
+		"viewer still lists {remaining:?}; host sessions after selection: {:?}",
+		session_names(after.layout.as_deref())
+	);
+	assert_eq!(shown, local);
+	assert_eq!(watching.session.current_space().id, local);
+
+	watching.session.switch_host(observer);
+	assert_ne!(watching.session.current_space().id, old, "a new session, not the closed one");
+	view_until(&mut watching, "a live shell in the new session", |app| {
+		app.session
+			.pane(app.session.focus_id()?)?
+			.term
+			.as_ref()
+			.map(|_| ())
+	});
 }
 
 /// A phone asking for every window, through the network service, is
@@ -1163,6 +1286,96 @@ fn a_pasted_image_reaches_a_program_there_that_reads_no_pastes_as_a_file_on_the_
 	);
 }
 
+/// Writes the `hello` plugin into `dir`'s served config, its block's UI
+/// showing `text`.
+fn write_hello(dir: &Path, text: &str) {
+	let plugin = dir.join("server/plugins/hello");
+	std::fs::create_dir_all(&plugin).expect("the plugin directory");
+	let manifest = r#"
+schema = 1
+id = "hello"
+name = "Hello"
+version = "1.0.0"
+service = "host.luau"
+
+[ui.main]
+entry = "ui.luau"
+
+[[blocks]]
+id = "hello"
+title = "Hello"
+ui = "main"
+"#;
+	let service = r#"
+tern.block.define("hello", {
+	init = function(_cx) return {} end,
+	model = function(_state) return {} end,
+})
+"#;
+	let ui = format!(
+		r#"
+return {{
+	mount = function(ui, _model)
+		ui.el("text", "", "p")
+		ui.text("text", "{text}")
+	end,
+}}
+"#
+	);
+	for (name, content) in [("plugin.toml", manifest), ("host.luau", service), ("ui.luau", &ui)] {
+		std::fs::write(plugin.join(name), content).expect("a plugin file");
+	}
+}
+
+/// A plugin updated while the link was down: the host's catalog comes with
+/// the reconnect, so its blocks, open and new, draw its current UI.
+#[test]
+fn a_plugin_updated_while_the_link_was_down_shows_its_new_ui_after_the_reconnect() {
+	let (_tmp, dir) = scratch();
+	let me = key(&dir.join("id_me"));
+	authorize(&dir, &[&me]);
+	write_hello(&dir, "version 1");
+	let (mut server, home) = serve_home(&dir);
+	let mut app = window(&dir);
+	let host = attach(&mut app, &dir, &server);
+	let open = |app: &mut Tern| {
+		app.session
+			.new_plugin_block(host, "hello.hello", Vec::new(), None, Where::Beside)
+			.expect("the host's plugin defines the block")
+	};
+	let draws = |app: &mut Tern, pane: u64, text: &str| {
+		view_until(app, &format!("block {pane} drawing {text:?}"), |app| {
+			let (bundle, _) = app.session.plugin_ui(pane)?;
+			bundle.source.contains(text).then_some(())
+		});
+	};
+	let kept = open(&mut app);
+	draws(&mut app, kept, "version 1");
+
+	// The service goes; the daemon behind it runs on and reloads the plugin.
+	let port = server.port;
+	stencil_os::process::signal(server.child.id(), stencil_os::process::Signal::Terminate)
+		.expect("the service is asked to stop");
+	server.child.wait().expect("the service stops");
+	drop(server);
+	write_hello(&dir, "version 2");
+	let reloaded = Command::new(checkout::tern())
+		.args(["plugin", "reload"])
+		.env("TERN_CONFIG_DIR", dir.join("server"))
+		.env("TERN_DAEMON_SOCKET", dir.join(DAEMON_SOCKET))
+		.output()
+		.expect("tern plugin reload");
+	assert!(reloaded.status.success(), "{reloaded:?}");
+	let _server = serve_env(&dir, port, &["--relay", "none"], &[(
+		"HOME",
+		home.to_str().expect("a UTF-8 path"),
+	)]);
+
+	draws(&mut app, kept, "version 2");
+	let new = open(&mut app);
+	draws(&mut app, new, "version 2");
+}
+
 #[test]
 fn a_files_pane_open_before_a_host_attaches_lists_its_folder_once_the_shell_there_reports_one() {
 	let (_tmp, dir) = scratch();
@@ -1334,6 +1547,44 @@ fn a_host_whose_udp_never_answers_is_unreachable_naming_the_way_tried_and_the_wa
 		},
 		other => panic!("a silent host got {other:?}"),
 	}
+	drop(silent);
+}
+
+/// What a reconnect attempt sent while the app was away went nowhere: the
+/// app coming back to the front starts a fresh one instead of waiting for it.
+#[test]
+fn the_app_back_in_front_replaces_an_attempt_in_flight() {
+	let (_tmp, dir) = scratch();
+	let me = key(&dir.join("id_me"));
+	authorize(&dir, &[&me]);
+	let server = serve(&dir, 0);
+	let spec = pinned(&dir, &server, None);
+	let (client, _) = connect_with(&spec, &options(&dir, &dir.join("id_me"))).expect("logs in");
+	let first_attempt =
+		|u: &Update| matches!(u, Update::Link(LinkState::Reconnecting { attempt: 1, .. }));
+	let port = server.port;
+	drop(server);
+	// A socket in the host's place that swallows every packet, like the
+	// network of an app that left the front.
+	let silent = std::net::UdpSocket::bind(("127.0.0.1", port)).expect("bind");
+	client.check_link();
+	wait_update(&client, "the link noticing", first_attempt);
+	// Reconnecting is announced before the backoff. Wait for the handshake's
+	// long header, ignoring short headers from the old connection.
+	silent.set_read_timeout(Some(WAIT)).expect("read timeout");
+	let mut header = [0];
+	loop {
+		let (len, _) = silent.recv_from(&mut header).expect("a handshake packet");
+		if len != 0 && header[0] & 0x80 != 0 {
+			break;
+		}
+	}
+	let back = Instant::now();
+	client.check_link();
+	wait_update(&client, "a fresh attempt", first_attempt);
+	// Left alone, the first attempt waits four seconds for an answer.
+	assert!(back.elapsed() < Duration::from_secs(2), "it came after {:?}", back.elapsed());
+	client.detach();
 	drop(silent);
 }
 
@@ -1709,4 +1960,464 @@ fn a_host_halfs_widget_shows_in_a_remote_windows_bar_and_follows_the_host() {
 	});
 	let view = tern::plugins::widget(&app, "kata", "held", None).expect("a view");
 	assert_eq!(view.tone.as_deref(), Some("accent"));
+}
+
+#[test]
+fn switch_host_uses_the_keyboard_for_saved_and_attached_hosts() {
+	use stencil_ui::{InputEvent, Key, Modifiers};
+	use tern::view::commands::Command as Action;
+
+	const FIXTURE: &str = "TERN_TEST_SWITCH_HOST_FIXTURE";
+	let Some(root) = std::env::var_os(FIXTURE).map(PathBuf::from) else {
+		// Keep the real hosts file private to the child process.
+		let root = tempfile::tempdir().expect("a private config directory");
+		std::fs::write(
+			root.path().join("hosts"),
+			"me@devbox\n127.0.0.1:1\tBuild runner\n127.0.0.1:2\tStaging runner\n",
+		)
+		.expect("a hosts file");
+		let output = Command::new(std::env::current_exe().expect("the test binary"))
+			.args(["--exact", "remote::switch_host_uses_the_keyboard_for_saved_and_attached_hosts"])
+			.env(FIXTURE, root.path())
+			.env(tern::settings::CONFIG_DIR_ENV, root.path())
+			.output()
+			.expect("run in a private profile");
+		assert!(
+			output.status.success() && String::from_utf8_lossy(&output.stdout).contains("1 passed"),
+			"{}\n{}",
+			String::from_utf8_lossy(&output.stdout),
+			String::from_utf8_lossy(&output.stderr)
+		);
+		return;
+	};
+
+	let settings = Settings { reconnect_hosts: false, ..Settings::default() };
+	let mut app = Tern::new(Session::new(settings, root, false));
+	app.ui.set_viewport(1280.0, 800.0, 1.0);
+	let local = app.session.space;
+	let devbox = app
+		.session
+		.stage_host("me@devbox")
+		.expect("an attached host");
+	let work = app.session.new_space_on(devbox, Some(String::from("Work")));
+	app.session.switch_space(local);
+
+	let choose = |app: &mut Tern, name: &str| {
+		let now = app.ui.now;
+		Action::SwitchHost.run(app);
+		app.ui.handle_input(InputEvent::Text(name.into()));
+		stencil_window::update(app, now);
+		app.ui.handle_input(InputEvent::KeyDown {
+			key:      Key::Enter,
+			mods:     Modifiers::default(),
+			repeat:   false,
+			physical: Default::default(),
+		});
+		stencil_window::update(app, now);
+	};
+	choose(&mut app, "devbox");
+	assert_eq!(app.session.space, work, "attached hosts still switch sessions");
+
+	app.session.switch_space(local);
+	choose(&mut app, "build runner");
+	let added = |address| app.session.hosts().iter().any(|h| h.address() == address);
+	assert!(added("127.0.0.1:1"), "Enter connects the matching saved host");
+	assert!(!added("127.0.0.1:2"), "unselected hosts stay disconnected");
+	assert!(!app.session.settings.reconnect_hosts);
+}
+
+#[test]
+fn phone_renames_connected_and_saved_hosts_sharing_an_ip_without_reconnecting() {
+	use stencil_ui::{InputEvent, Key, Modifiers, NodeId, Pointer, PointerButton};
+	use stencil_window::App as _;
+	use tern::{daemon::remote, session::hosts::HostState, settings};
+
+	// The hosts store uses process-wide configuration. Give just this test a
+	// private directory, even when libtest runs its siblings concurrently.
+	const CHILD_DIR: &str = "TERN_TEST_PHONE_RENAME_DIR";
+	let Some(dir) = std::env::var_os(CHILD_DIR) else {
+		let (_tmp, dir) = scratch();
+		let status = Command::new(std::env::current_exe().expect("the test binary"))
+			.args([
+				"--exact",
+				"remote::phone_renames_connected_and_saved_hosts_sharing_an_ip_without_reconnecting",
+				"--nocapture",
+			])
+			.env(CHILD_DIR, &dir)
+			.env(settings::CONFIG_DIR_ENV, dir.join("client"))
+			.status()
+			.expect("run phone rename in isolation");
+		assert!(status.success(), "phone rename child exited with {status}");
+		assert!(dir.join("client/hosts").is_file(), "child saved the hosts");
+		return;
+	};
+	let dir = PathBuf::from(dir);
+	stencil_platform::set_app_identity(Tern::identity());
+	let config_dir = dir.join("client");
+	std::fs::create_dir_all(&config_dir).expect("client config directory");
+
+	// Two remote host entries sharing the same IP (10.0.0.5) on distinct ports:
+	// before renaming, both default to the identical name "10.0.0.5".
+	let connected_spec: HostSpec = "deploy@10.0.0.5:8376".parse().expect("connected spec");
+	let saved_spec: HostSpec = "deploy@10.0.0.5:8377".parse().expect("saved spec");
+	assert_eq!(connected_spec.name(), "10.0.0.5");
+	assert_eq!(saved_spec.name(), "10.0.0.5");
+
+	// Pin both host keys in client known_hosts and save both entries in `hosts`.
+	let connected_fp = "SHA256:staging-pinned-host-key";
+	let saved_fp = "SHA256:production-pinned-host-key";
+	let known = KnownHosts::at(config_dir.join("known_hosts"));
+	known
+		.trust(&connected_spec.authority(), connected_fp)
+		.expect("pin connected host");
+	known
+		.trust(&saved_spec.authority(), saved_fp)
+		.expect("pin saved host");
+	remote::add_host(&connected_spec).expect("save connected host");
+	remote::add_host(&saved_spec).expect("save disconnected host");
+
+	// Attach an in-process session daemon as the live connected remote host so
+	// the test exercises a real attached client without depending on host OS
+	// user-directory lookup.
+	let socket = dir.join(DAEMON_SOCKET);
+	let serve_socket = socket.clone();
+	stencil_thread::Builder::new("tern-remote-rename-test", stencil_thread::Qos::User)
+		.spawn(move || {
+			let _ = tern::daemon::serve(&serve_socket);
+		})
+		.expect("spawn loopback daemon");
+	let deadline = Instant::now() + WAIT;
+	let (client, welcome) = loop {
+		match Client::connect_to(&socket) {
+			Ok(attached) => break attached,
+			Err(error) if Instant::now() >= deadline => {
+				panic!("loopback daemon did not answer: {error}");
+			},
+			Err(_) => thread::sleep(Duration::from_millis(10)),
+		}
+	};
+
+	let mut app = Tern::new(Session::new(Settings::default(), dir.clone(), false));
+	app.ui.set_viewport(390.0, 844.0, 3.0);
+	view::phone::Script::Phone(None)
+		.run(&mut app)
+		.expect("phone client");
+	let host_id = app
+		.session
+		.attach_client(&connected_spec.to_string(), client, welcome)
+		.expect("attaches remote host");
+	app.session.set_wake(stencil_thread::Wake::Noop);
+	let initial_conn = app
+		.session
+		.host(host_id)
+		.and_then(|h| h.link.client())
+		.map(|c| (c.conn_id(), c.nonce()))
+		.expect("connected host has an attached daemon client");
+
+	let pump = |app: &mut Tern, now: &mut f64| {
+		for _ in 0..2 {
+			*now += 100.0;
+			Doc::tick(app, *now);
+			stencil_window::update(app, *now);
+		}
+	};
+	let click = |app: &mut Tern, node: NodeId, button: PointerButton, now: &mut f64| {
+		let at = app.ui.rect(node).raw().center();
+		let mods = Modifiers::default();
+		app.ui.handle_input(InputEvent::PointerDown {
+			x: at.x,
+			y: at.y,
+			button,
+			clicks: 1,
+			pointer: Pointer::MOUSE,
+			mods,
+		});
+		if button == PointerButton::Primary {
+			app.ui.handle_input(InputEvent::PointerUp {
+				x: at.x,
+				y: at.y,
+				button,
+				pointer: Pointer::MOUSE,
+				mods,
+			});
+		}
+		pump(app, now);
+	};
+	let commit_rename = |app: &mut Tern, expected_current: &str, next_name: &str, now: &mut f64| {
+		assert!(view::menus::editing(app), "rename popover opened");
+		let pops = app.ui.query_all(".pop.tn-rename").expect("selector");
+		assert_eq!(pops.len(), 1, "one rename popover");
+		let pop = pops[0];
+		let check_in_bounds = |app: &Tern, label: &str| {
+			let r = app.ui.rect_now(pop).raw();
+			let vp = app.ui.viewport;
+			assert!(
+				r.w > 0.0
+					&& r.h > 0.0
+					&& r.x >= 0.0
+					&& r.y >= 0.0
+					&& r.x + r.w <= vp.w + 0.5
+					&& r.y + r.h <= vp.h + 0.5,
+				"{label}: rename popover {r:?} out of viewport {vp:?}"
+			);
+		};
+		check_in_bounds(app, "full phone viewport");
+		// Short keyboard viewport (390x470@3) keeps the popover visible on
+		// screen.
+		app.ui.set_viewport(390.0, 470.0, 3.0);
+		pump(app, now);
+		check_in_bounds(app, "keyboard phone viewport");
+		app.ui.set_viewport(390.0, 844.0, 3.0);
+		pump(app, now);
+
+		let input = app
+			.ui
+			.query_all(".pop.tn-rename .tn-rename-in")
+			.expect("selector")[0];
+		assert_eq!(app.ui.focused(), Some(input), "rename input is focused");
+		assert_eq!(app.ui.input_value(input), expected_current, "prefilled with current name");
+		let in_settings = view::prefs::is_open(app);
+		app.ui.set_input_value(input, next_name);
+		app.ui.handle_input(InputEvent::KeyDown {
+			key:      Key::Enter,
+			mods:     Modifiers::default(),
+			repeat:   false,
+			physical: Default::default(),
+		});
+		pump(app, now);
+		assert!(!view::menus::editing(app), "rename popover closed after Enter");
+		if in_settings {
+			assert!(
+				view::prefs::has_focus(app),
+				"focus returned to Settings after saving {next_name}"
+			);
+		}
+	};
+	let host_row_by_addr = |app: &Tern, selector: &str, addr: &str| -> NodeId {
+		app.ui
+			.query_all(selector)
+			.expect("selector")
+			.into_iter()
+			.find(|&n| app.ui.text_content(n).contains(addr))
+			.unwrap_or_else(|| panic!("no row matching {selector:?} with {addr:?}"))
+	};
+
+	let mut now = 1000.0;
+	// 1. Phone Hosts list (#tn-ph-hosts): rename connected and saved
+	//    disconnected hosts.
+	view::phone_hosts::open(&mut app);
+	pump(&mut app, &mut now);
+
+	let conn_addr = connected_spec.to_string();
+	let saved_addr = saved_spec.to_string();
+	let conn_row = host_row_by_addr(&app, "#tn-ph-hosts .hp-host", &conn_addr);
+	let saved_row = host_row_by_addr(&app, "#tn-ph-hosts .hp-host", &saved_addr);
+	assert!(app.ui.text_content(conn_row).contains("10.0.0.5"));
+	assert!(app.ui.text_content(saved_row).contains("10.0.0.5"));
+
+	// Long-press connected host -> Rename… -> "Staging".
+	click(&mut app, conn_row, PointerButton::Secondary, &mut now);
+	let rename_row = app
+		.ui
+		.query_all(".ps-sheet.hp-menu [data-key='rename']")
+		.expect("selector")[0];
+	click(&mut app, rename_row, PointerButton::Primary, &mut now);
+	commit_rename(&mut app, "10.0.0.5", "Staging", &mut now);
+
+	let conn_row = host_row_by_addr(&app, "#tn-ph-hosts .hp-host", &conn_addr);
+	assert!(
+		app.ui.text_content(conn_row).contains("Staging"),
+		"connected row updated immediately in #tn-ph-hosts: {}",
+		app.ui.text_content(conn_row)
+	);
+	let host = app.session.host(host_id).expect("host still attached");
+	assert_eq!(host.name, "Staging");
+	assert_eq!(host.address(), conn_addr);
+	assert_eq!(host.link.state, HostState::Connected);
+	assert_eq!(
+		host.link.client().map(|c| (c.conn_id(), c.nonce())),
+		Some(initial_conn),
+		"renaming kept the exact live connection without reconnecting"
+	);
+
+	// Long-press saved disconnected host -> verify Connect, Rename…, Forget…
+	// order -> "Production".
+	click(&mut app, saved_row, PointerButton::Secondary, &mut now);
+	let sheet_keys: Vec<String> = app
+		.ui
+		.query_all(".ps-sheet.hp-menu [data-key]")
+		.expect("selector")
+		.into_iter()
+		.filter_map(|n| match app.ui.attr(n, "data-key") {
+			Some(stencil_ui::AttrValue::Str(s)) => Some(s.clone().into_owned()),
+			_ => None,
+		})
+		.collect();
+	assert_eq!(sheet_keys, ["connect", "rename", "forget"], "saved menu row order");
+	let rename_row = app
+		.ui
+		.query_all(".ps-sheet.hp-menu [data-key='rename']")
+		.expect("selector")[0];
+	click(&mut app, rename_row, PointerButton::Primary, &mut now);
+	commit_rename(&mut app, "10.0.0.5", "Production", &mut now);
+
+	// Saved disconnected host must refresh immediately in #tn-ph-hosts without
+	// reopening it.
+	let saved_row = host_row_by_addr(&app, "#tn-ph-hosts .hp-host", &saved_addr);
+	assert!(
+		app.ui.text_content(saved_row).contains("Production"),
+		"saved row updated immediately in #tn-ph-hosts: {}",
+		app.ui.text_content(saved_row)
+	);
+
+	click(&mut app, saved_row, PointerButton::Secondary, &mut now);
+	let title = app.ui.query_all(".hp-menu .ps-title").expect("selector")[0];
+	assert_eq!(app.ui.text_content(title), "Production");
+	view::phone_sheet::close(&mut app);
+	pump(&mut app, &mut now);
+
+	// 2. Settings › Computers and hosts: rename saved host inline & via
+	//    long-press, and rename connected host from its subpage & via
+	//    long-press.
+	view::phone_hosts::close(&mut app);
+	view::prefs::open(&mut app, Some(view::prefs::Page::Hosts));
+	pump(&mut app, &mut now);
+
+	let saved_prefs_row = host_row_by_addr(&app, ".tn-hr.off", &saved_addr);
+	assert!(app.ui.text_content(saved_prefs_row).contains("Production"));
+	let inline_rename = app
+		.ui
+		.query_all(".tn-hr.off button[data-key='rename']")
+		.expect("selector")[0];
+	let connect_btn = app
+		.ui
+		.query_all(".tn-hr.off button.tn-hr-act")
+		.expect("selector")[0];
+	let (rr, cr, row_r) = (
+		app.ui.rect_now(inline_rename).raw(),
+		app.ui.rect_now(connect_btn).raw(),
+		app.ui.rect_now(saved_prefs_row).raw(),
+	);
+	assert!(
+		rr.w >= 44.0
+			&& rr.h >= 44.0
+			&& rr.x + rr.w <= cr.x + 0.5
+			&& cr.x + cr.w <= row_r.x + row_r.w + 0.5,
+		"saved row inline rename {rr:?} and connect {cr:?} fit cleanly in {row_r:?}"
+	);
+	click(&mut app, inline_rename, PointerButton::Primary, &mut now);
+	commit_rename(&mut app, "Production", "Production EU", &mut now);
+	let saved_prefs_row = host_row_by_addr(&app, ".tn-hr.off", &saved_addr);
+	assert!(
+		app.ui
+			.text_content(saved_prefs_row)
+			.contains("Production EU"),
+		"saved row updated immediately in Settings without reopening: {}",
+		app.ui.text_content(saved_prefs_row)
+	);
+
+	// Long-press saved row in Settings -> Rename… back to "Production".
+	click(&mut app, saved_prefs_row, PointerButton::Secondary, &mut now);
+	let menu_rename = app
+		.ui
+		.query_all(".pop .mi")
+		.expect("selector")
+		.into_iter()
+		.find(|&n| app.ui.text_content(n).contains("Rename"))
+		.expect("Rename item in saved host Settings menu");
+	click(&mut app, menu_rename, PointerButton::Primary, &mut now);
+	commit_rename(&mut app, "Production EU", "Production", &mut now);
+	let saved_prefs_row = host_row_by_addr(&app, ".tn-hr.off", &saved_addr);
+	assert!(app.ui.text_content(saved_prefs_row).contains("Production"));
+
+	// Long-press connected host row in Settings -> Rename… -> "Staging East".
+	let conn_prefs_row = host_row_by_addr(&app, ".tn-hr:not(.off)", "Staging");
+	click(&mut app, conn_prefs_row, PointerButton::Secondary, &mut now);
+	let menu_rename = app
+		.ui
+		.query_all(".pop .mi")
+		.expect("selector")
+		.into_iter()
+		.find(|&n| app.ui.text_content(n).contains("Rename"))
+		.expect("Rename item in connected host Settings menu");
+	click(&mut app, menu_rename, PointerButton::Primary, &mut now);
+	commit_rename(&mut app, "Staging", "Staging East", &mut now);
+	let conn_prefs_row = host_row_by_addr(&app, ".tn-hr:not(.off)", "Staging East");
+
+	// Tap connected host row in Settings -> subpage -> Rename… -> "Staging".
+	click(&mut app, conn_prefs_row, PointerButton::Primary, &mut now);
+	let subpage_rename = app
+		.ui
+		.query_all(".pf-doc [data-key='rename']")
+		.expect("selector")[0];
+	let move_up = app
+		.ui
+		.query_all(".pf-doc [data-key='move-up']")
+		.expect("selector")[0];
+	let (ren_r, up_r) = (app.ui.rect_now(subpage_rename).raw(), app.ui.rect_now(move_up).raw());
+	assert!(
+		ren_r.w >= 340.0 && ren_r.h >= 44.0 && up_r.y >= ren_r.y + ren_r.h - 0.5,
+		"host subpage Rename row {ren_r:?} stacks full-width above Move up {up_r:?}"
+	);
+	click(&mut app, subpage_rename, PointerButton::Primary, &mut now);
+	commit_rename(&mut app, "Staging East", "Staging", &mut now);
+	assert!(
+		app.ui
+			.text_content(view::prefs::root(&app))
+			.contains("Staging"),
+		"connected host subpage updated immediately"
+	);
+
+	// 3. Persistence on disk, intact pinned keys, and zero reconnects.
+	let persisted = remote::hosts();
+	assert_eq!(persisted.len(), 2, "two distinct saved entries: {persisted:?}");
+	assert_eq!(persisted[0].spec, connected_spec);
+	assert_eq!(persisted[0].name.as_deref(), Some("Staging"));
+	assert_eq!(persisted[1].spec, saved_spec);
+	assert_eq!(persisted[1].name.as_deref(), Some("Production"));
+
+	let known = KnownHosts::at(config_dir.join("known_hosts"));
+	assert_eq!(
+		known.pinned(&connected_spec.authority()),
+		Some(connected_fp.to_owned()),
+		"connected host pinned key untouched"
+	);
+	assert_eq!(
+		known.pinned(&saved_spec.authority()),
+		Some(saved_fp.to_owned()),
+		"saved host pinned key untouched"
+	);
+	let host = app.session.host(host_id).expect("host still connected");
+	assert_eq!(
+		host.link.client().map(|c| (c.conn_id(), c.nonce())),
+		Some(initial_conn),
+		"still the exact live connection — zero reconnects"
+	);
+	assert_eq!(host.link.state, HostState::Connected);
+
+	// 4. Reload in a fresh phone window: distinct names persist for both entries
+	//    sharing 10.0.0.5.
+	drop(app);
+	let mut reloaded = Tern::new(Session::new(Settings::default(), dir, false));
+	reloaded.ui.set_viewport(390.0, 844.0, 3.0);
+	view::phone::Script::Phone(None)
+		.run(&mut reloaded)
+		.expect("phone client");
+	view::phone_hosts::open(&mut reloaded);
+	pump(&mut reloaded, &mut now);
+
+	let reloaded_conn = host_row_by_addr(&reloaded, "#tn-ph-hosts .hp-host", &conn_addr);
+	let reloaded_saved = host_row_by_addr(&reloaded, "#tn-ph-hosts .hp-host", &saved_addr);
+	assert!(
+		app_row_name(&reloaded, reloaded_conn).contains("Staging"),
+		"reloaded Staging name persisted"
+	);
+	assert!(
+		app_row_name(&reloaded, reloaded_saved).contains("Production"),
+		"reloaded Production name persisted"
+	);
+}
+
+fn app_row_name(app: &Tern, node: stencil_ui::NodeId) -> String {
+	app.ui.text_content(node)
 }

@@ -17,7 +17,7 @@ use stencil_ui::{
 
 pub use self::{
 	audio::{AudioHandle, AudioView},
-	video::{Handoff, VideoHandle, VideoView, copy_video_frame},
+	video::{Handoff, VideoHandle, VideoTexture, VideoView, copy_video_frame},
 };
 
 /// Playback speed steps cycled by the transport speed button.

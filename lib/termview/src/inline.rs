@@ -306,7 +306,7 @@ fn failed(above: (i64, Option<i32>), next: i64, bar: &RowBar) -> Option<Failed> 
 }
 
 /// `ms` as a command's duration: `840ms`, `1.4s`, `2m 05s`.
-fn duration(ms: u64) -> String {
+pub fn duration(ms: u64) -> String {
 	if ms < 1000 {
 		stencil_i18n::tr!("duration.milliseconds", ms = ms)
 	} else if ms < 60_000 {

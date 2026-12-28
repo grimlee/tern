@@ -16,8 +16,9 @@
 //! of the day; the card (`cards::clock`) tells the rest. Every style keeps
 //! one shape, so a minute's turn updates the text and hands in place.
 
-use jiff::{Zoned, tz::TimeZone};
+use jiff::tz::TimeZone;
 use stencil_i18n::tr;
+use stencil_time::date;
 use stencil_ui::{InlineStyle, SvgElement, Tag};
 
 use super::{Cx, Face, StyleDef, reading};
@@ -36,13 +37,13 @@ pub const STYLES: &[StyleDef] = &[
 pub fn face(cx: &Cx<'_>, style: &str) -> Face {
 	let at = cx.now.to_zoned(zone());
 	let (h, m) = (at.hour(), at.minute());
-	let date = at.strftime("%A %-d %B %Y").to_string();
+	let date = date::weekday_date_year(at.date());
 	let time = format!("{h:02}:{m:02}");
 	let (els, title) = match style {
 		"text" => (vec![clock(&format!("{h:02}"), m, None)], format!("{time} · {date}")),
 		"twelve" => {
 			let (h12, meridiem) = twelve(h);
-			let els = vec![clock(&h12.to_string(), m, Some(meridiem))];
+			let els = vec![clock(&h12.to_string(), m, Some(meridiem.as_ref()))];
 			(els, format!("{h12}:{m:02} {meridiem} · {date}"))
 		},
 		"analog" => (vec![dial(h, m)], format!("{time} · {date}")),
@@ -64,7 +65,7 @@ pub fn face(cx: &Cx<'_>, style: &str) -> Face {
 			(vec![el], title)
 		},
 		_ => {
-			let day = reading("wg-clock-date", weekday_day(&at), "Wed 28");
+			let day = El::span("wg-clock-date").text(date::weekday_day(at.date()));
 			(vec![day, clock(&format!("{h:02}"), m, None)], format!("{time} · {date}"))
 		},
 	};
@@ -81,16 +82,18 @@ fn zone() -> TimeZone {
 	}
 }
 
-/// `Sun 27`.
-fn weekday_day(at: &Zoned) -> String {
-	at.strftime("%a %-d").to_string()
-}
-
 /// Hour `h` (0–23) on a 12-hour clock, and its meridiem: 0 is `12 AM`, 12
 /// is `12 PM`.
-const fn twelve(h: i8) -> (i8, &'static str) {
+fn twelve(h: i8) -> (i8, std::borrow::Cow<'static, str>) {
 	let h12 = if h % 12 == 0 { 12 } else { h % 12 };
-	(h12, if h < 12 { "AM" } else { "PM" })
+	(
+		h12,
+		if h < 12 {
+			tr!("widgets.skins_clock.am")
+		} else {
+			tr!("widgets.skins_clock.pm")
+		},
+	)
 }
 
 /// The time as hours `hours` (in the room of two digits: `9:05` lines up
@@ -166,9 +169,13 @@ mod tests {
 
 	#[test]
 	fn twelve_hours() {
-		assert_eq!(twelve(0), (12, "AM"));
-		assert_eq!(twelve(9), (9, "AM"));
-		assert_eq!(twelve(12), (12, "PM"));
-		assert_eq!(twelve(23), (11, "PM"));
+		let (hour, period) = twelve(0);
+		assert_eq!((hour, period.as_ref()), (12, "AM"));
+		let (hour, period) = twelve(9);
+		assert_eq!((hour, period.as_ref()), (9, "AM"));
+		let (hour, period) = twelve(12);
+		assert_eq!((hour, period.as_ref()), (12, "PM"));
+		let (hour, period) = twelve(23);
+		assert_eq!((hour, period.as_ref()), (11, "PM"));
 	}
 }

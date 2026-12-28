@@ -859,13 +859,20 @@ fn rests_at_end(timing: &Timing) -> bool {
 }
 
 /// Parses keyframe text for `property` (shorthands expand) after substituting
-/// `var()` and picking `light-dark()` from the element's `style`.
+/// `var()` and picking `light-dark()` from the element's `style`. `None` too
+/// when a scoped sheet gave it a `url()`: `confined` says whether the text
+/// is a scoped sheet's own ([`crate::style::confinement_allows`]).
 pub fn resolve(
 	property: Property,
 	text: &str,
 	style: &ComputedStyle,
+	confined: bool,
 ) -> Option<Vec<(Property, Value)>> {
-	let vars = &style.vars;
-	let lookup = |name: &str| vars.get(name).map(|v| String::from(&**v));
-	css::resolve_unresolved(property, text, &lookup, style.scheme()).ok()
+	let under = |vars: &crate::style::Vars| {
+		let lookup = |name: &str| vars.get(name).map(|v| String::from(&**v));
+		css::resolve_unresolved(property, text, &lookup, style.scheme()).ok()
+	};
+	under(&style.vars).filter(|list| {
+		crate::style::confinement_allows(confined, list, &style.vars, |trusted| under(trusted))
+	})
 }

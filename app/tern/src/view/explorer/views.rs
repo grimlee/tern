@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use stencil_files::model::Load;
+use stencil_i18n::tr;
 use stencil_ui::{Document, Key, NodeId, PointerButton, RetainedComponent, Tag, ui};
 use tern_icons::Icon;
 
@@ -27,7 +28,7 @@ use crate::{
 		file::FileRef,
 		hosts,
 	},
-	view::Tern,
+	view::{Tern, keymap::chord_label},
 };
 
 /// Typed actions emitted by the Explorer pane's toolbar, grips and footer
@@ -126,11 +127,11 @@ enum InspMetaData {
 		size:      String,
 	},
 	Item {
-		kind:     &'static str,
+		kind:     String,
 		size:     String,
 		modified: String,
 		perms:    String,
-		git_tone: Option<(&'static str, &'static str)>,
+		git_tone: Option<(String, &'static str)>,
 		path:     String,
 		is_dir:   bool,
 		local:    bool,
@@ -319,20 +320,20 @@ impl RetainedComponent for ExplorerPane {
 		let larger_grid = p.grid_size.saturating_add(16).min(MAX_GRID_SIZE);
 
 		ui!(patch doc, root =>
-			<div class={root_cls} tabindex="-1" role="region" aria-label="Files">
+			<div class={root_cls} tabindex="-1" role="region" aria-label={tr!("files_carly.explorer.files")}>
 				<div class="ex-bar">
 					<div class="ex-nav-grp">
 						<button class="icon-btn sm ex-tbtn" class:dis={p.at_home} type="button"
-							title={format!("Home: {}", p.home)} aria-label="Home"
+							title={tr!("files_carly.explorer.home_path", path = p.home.as_str())} aria-label={tr!("files_carly.explorer.home")}
 							on:click={PaneAct::GoHome}><i:home/></button>
 						<button class="icon-btn sm ex-tbtn" class:dis={!p.can_back} type="button"
-							title="Back (⌘[)" aria-label="Back"
+							title={tr!("files_carly.explorer.back_shortcut", shortcut = chord_label("cmd+["))} aria-label={tr!("files_carly.explorer.back")}
 							on:click={PaneAct::GoBack}><i:back/></button>
 						<button class="icon-btn sm ex-tbtn" class:dis={!p.can_forward} type="button"
-							title="Forward (⌘])" aria-label="Forward"
+							title={tr!("files_carly.explorer.forward_shortcut", shortcut = chord_label("cmd+]"))} aria-label={tr!("files_carly.explorer.forward")}
 							on:click={PaneAct::GoForward}><i:forward/></button>
 						<button class="icon-btn sm ex-tbtn" class:dis={!p.can_up} type="button"
-							title="Enclosing folder (⌘↑)" aria-label="Up"
+							title={tr!("files_carly.explorer.enclosing_folder", shortcut = chord_label("cmd+up"))} aria-label={tr!("files_carly.explorer.parent_folder")}
 							on:click={PaneAct::GoUp}><i:arrow-up/></button>
 					</div>
 
@@ -364,14 +365,14 @@ impl RetainedComponent for ExplorerPane {
 									</button>
 								}
 								if let Some(ref branch) = p.branch {
-									<span class="ex-git-pill" title="Git branch">
+									<span class="ex-git-pill" title={tr!("files_carly.explorer.git_branch")}>
 										<span class="ex-git-ico" aria-hidden="true"><i:branch/></span>
 										<span class="ex-git-lbl">{branch.clone()}</span>
 									</span>
 								}
 							</div>
 						</div>
-						<input class="ex-path-in" type="text" placeholder="Enter path…"
+						<input class="ex-path-in" type="text" placeholder={tr!("files_carly.explorer.enter_path")}
 							on:click={|_, ev| ev.stop()}
 							on:keydown={|doc, ev| {
 								match ev.key {
@@ -394,7 +395,7 @@ impl RetainedComponent for ExplorerPane {
 
 					<div class="ex-search-box">
 						<span class="ex-search-ico" aria-hidden="true"><i:search/></span>
-						<input class="ex-search-in" type="text" placeholder="Filter…"
+						<input class="ex-search-in" type="text" placeholder={tr!("files_carly.explorer.filter")}
 							on:input={|doc, ev| {
 								let q = doc.input_value(ev.current).to_owned();
 								doc.emit(ev.current, PaneAct::SetFilter(q));
@@ -403,40 +404,40 @@ impl RetainedComponent for ExplorerPane {
 							{p.filter_count.map_or(String::new(), |n| n.to_string())}
 						</span>
 						<button class="icon-btn sm ex-rec-btn" class:on={p.recursive_search} type="button"
-							title="Search subfolders recursively" aria-label="Recursive search"
+							title={tr!("files_carly.explorer.search_subfolders_recursively")} aria-label={tr!("files_carly.explorer.recursive_search")}
 							on:click={PaneAct::ToggleRecursive}><i:list-tree/></button>
 						<button class="icon-btn sm ex-clr-btn" class:off={p.filter_empty} type="button"
-							title="Clear filter" aria-label="Clear filter"
+							title={tr!("files_carly.explorer.clear_filter")} aria-label={tr!("files_carly.explorer.clear_filter")}
 							on:click={PaneAct::ClearFilter}><i:x/></button>
 					</div>
 
-					<div class="ex-seg" role="group" aria-label="View mode">
+					<div class="ex-seg" role="group" aria-label={tr!("files_carly.explorer.view_mode")}>
 						<button class="ex-seg-btn" class:on={p.mode == ViewMode::Grid} type="button"
-							title="Grid view (⌘1)" aria-label="Grid view"
+							title={tr!("files_carly.explorer.grid_view_shortcut", shortcut = chord_label("cmd+1"))} aria-label={tr!("files_carly.explorer.grid_view")}
 							on:click={PaneAct::SetMode(ViewMode::Grid)}><i:grid/></button>
 						<button class="ex-seg-btn" class:on={p.mode == ViewMode::List} type="button"
-							title="List view (⌘2)" aria-label="List view"
+							title={tr!("files_carly.explorer.list_view_shortcut", shortcut = chord_label("cmd+2"))} aria-label={tr!("files_carly.explorer.list_view")}
 							on:click={PaneAct::SetMode(ViewMode::List)}><i:list/></button>
 						<button class="ex-seg-btn" class:on={p.mode == ViewMode::Columns} type="button"
-							title="Columns view (⌘3)" aria-label="Columns view"
+							title={tr!("files_carly.explorer.columns_view_shortcut", shortcut = chord_label("cmd+3"))} aria-label={tr!("files_carly.explorer.columns_view")}
 							on:click={PaneAct::SetMode(ViewMode::Columns)}><i:columns/></button>
 						<button class="ex-seg-btn" class:on={p.mode == ViewMode::Gallery} type="button"
-							title="Gallery view (⌘4)" aria-label="Gallery view"
+							title={tr!("files_carly.explorer.gallery_view_shortcut", shortcut = chord_label("cmd+4"))} aria-label={tr!("files_carly.explorer.gallery_view")}
 							on:click={PaneAct::SetMode(ViewMode::Gallery)}><i:cards/></button>
 					</div>
 
 					<div class="ex-tools-grp">
 						<button class="icon-btn sm ex-tbtn" type="button"
-							title="Sort & group" aria-label="Sort and group"
+							title={tr!("files_carly.explorer.sort_group")} aria-label={tr!("files_carly.explorer.sort_group")}
 							on:click={|doc, ev| doc.emit(ev.current, PaneAct::ShowSortMenu(ev.current))}><i:sliders/></button>
 						<button class="icon-btn sm ex-tbtn" class:on={p.show_hidden} type="button"
-							title="Show hidden files (⌘.)" aria-label="Show hidden files"
+							title={tr!("files_carly.explorer.show_hidden_files_shortcut", shortcut = chord_label("cmd+."))} aria-label={tr!("files_carly.files_menu.show_hidden_files")}
 							on:click={PaneAct::ToggleHidden}><i:eye/></button>
 						<button class="icon-btn sm ex-tbtn" type="button"
-							title="New folder (⇧⌘N)" aria-label="New folder"
+							title={tr!("files_carly.explorer.new_folder_shortcut", shortcut = chord_label("shift+cmd+n"))} aria-label={tr!("files_carly.files_menu.new_folder")}
 							on:click={PaneAct::NewFolder}><i:folder-plus/></button>
 						<button class="icon-btn sm ex-tbtn" class:on={p.preview_open} type="button"
-							title="Toggle preview & inspector (⌥⌘P)" aria-label="Toggle preview"
+							title={tr!("files_carly.explorer.toggle_preview_inspector_shortcut", shortcut = chord_label("alt+cmd+p"))} aria-label={tr!("files_carly.explorer.toggle_preview")}
 							on:click={PaneAct::TogglePreview}><i:dock-right/></button>
 					</div>
 				</div>
@@ -448,24 +449,24 @@ impl RetainedComponent for ExplorerPane {
 						<Divider props={Grip::Inspector}/>
 					}
 					<aside class="ex-insp" class:off={!p.insp_open}
-						style:width={(!p.dock).then_some(p.preview_width)} aria-label="Preview and Inspector">
+						style:width={(!p.dock).then_some(p.preview_width)} aria-label={tr!("files_carly.explorer.preview_and_inspector")}>
 						<div class="ex-insp-head">
 							match &p.insp_head {
 								InspHeadData::Empty => {},
 								InspHeadData::Multi(n) => {
-									<span class="ex-insp-title">{format!("{n} items selected")}</span>
+									<span class="ex-insp-title">{tr!("files_carly.explorer.items_selected", n = *n)}</span>
 								},
 								InspHeadData::Item { icon, name, is_dir } => {
 									<span class="ex-row-ico" aria-hidden="true"><i:{*icon}/></span>
 									<span class="ex-insp-title" title={name.clone()}>{name.clone()}</span>
 									if !*is_dir {
-										<button class="icon-btn sm" type="button" title="Full-pane preview (Space)"
+										<button class="icon-btn sm" type="button" title={tr!("files_carly.explorer.full_pane_preview_shortcut")}
 											on:click={DetailAct::ToggleQuickLook}><i:full-screen/></button>
 									}
-									<button class="btn sm accent" type="button" title="Open (⏎)"
+									<button class="btn sm accent" type="button" title={tr!("files_carly.explorer.open_shortcut", shortcut = stencil_kit::named_chord(&["enter"]))}
 										on:click={|doc, ev| {
 											doc.emit(ev.current, DetailAct::Open { beside: false, alt: ev.mods.alt });
-										}}>"Open"</button>
+										}}>{tr!("files_carly.files_menu.open")}</button>
 								},
 								InspHeadData::Folder(name) => {
 									<span class="ex-row-ico" aria-hidden="true"><i:folder/></span>
@@ -473,8 +474,8 @@ impl RetainedComponent for ExplorerPane {
 								},
 							}
 							if p.dock {
-								<button class="icon-btn sm" type="button" title="Close preview"
-									aria-label="Close preview"
+								<button class="icon-btn sm" type="button" title={tr!("files_carly.explorer.close_preview")}
+									aria-label={tr!("files_carly.explorer.close_preview")}
 									on:click={PaneAct::TogglePreview}><i:x/></button>
 							}
 						</div>
@@ -484,42 +485,42 @@ impl RetainedComponent for ExplorerPane {
 								InspMetaData::Empty => {},
 								InspMetaData::Multi { breakdown, size } => {
 									<div class="ex-kv">
-										<div class="ex-k">"Selection"</div><div class="ex-v">{breakdown.clone()}</div>
-										<div class="ex-k">"Total Size"</div><div class="ex-v tab">{size.clone()}</div>
+										<div class="ex-k">{tr!("files_carly.explorer.selection")}</div><div class="ex-v">{breakdown.clone()}</div>
+										<div class="ex-k">{tr!("files_carly.explorer.total_size")}</div><div class="ex-v tab">{size.clone()}</div>
 									</div>
 									<div class="ex-insp-acts">
-										<button class="icon-btn sm" type="button" title="Copy (⌘C)" aria-label="Copy"
+										<button class="icon-btn sm" type="button" title={tr!("files_carly.explorer.copy_shortcut", shortcut = chord_label("cmd+c"))} aria-label={tr!("files_carly.files_menu.copy")}
 											on:click={DetailAct::Copy}><i:copy/></button>
-										<button class="icon-btn sm" type="button" title="Cut (⌘X)" aria-label="Cut"
+										<button class="icon-btn sm" type="button" title={tr!("files_carly.explorer.cut_shortcut", shortcut = chord_label("cmd+x"))} aria-label={tr!("files_carly.files_menu.cut")}
 											on:click={DetailAct::Cut}><i:scissors/></button>
-										<button class="icon-btn sm" type="button" title="Duplicate (⌘D)" aria-label="Duplicate"
+										<button class="icon-btn sm" type="button" title={tr!("files_carly.explorer.duplicate_shortcut", shortcut = chord_label("cmd+d"))} aria-label={tr!("files_carly.files_menu.duplicate")}
 											on:click={DetailAct::Duplicate}><i:stack/></button>
-										<button class="icon-btn sm bad" type="button" title="Move to Trash (⌘⌫)" aria-label="Move to Trash"
+										<button class="icon-btn sm bad" type="button" title={tr!("files_carly.explorer.move_to_trash_shortcut", shortcut = chord_label(super::input::trash_key()))} aria-label={tr!("files_carly.files_menu.move_to_trash")}
 											on:click={DetailAct::Trash}><i:trash/></button>
 									</div>
 								},
 								InspMetaData::Item { kind, size, modified, perms, git_tone, path, is_dir, local } => {
 									<div class="ex-kv">
-										<div class="ex-k">"Kind"</div><div class="ex-v">{*kind}</div>
-										<div class="ex-k">"Size"</div><div class="ex-v tab">{size.clone()}</div>
-										<div class="ex-k">"Modified"</div><div class="ex-v tab">{modified.clone()}</div>
+										<div class="ex-k">{tr!("files_carly.explorer.kind")}</div><div class="ex-v">{kind.as_str()}</div>
+										<div class="ex-k">{tr!("files_carly.explorer.size")}</div><div class="ex-v tab">{size.clone()}</div>
+										<div class="ex-k">{tr!("files_carly.files_menu.sort_modified")}</div><div class="ex-v tab">{modified.clone()}</div>
 										if !perms.is_empty() {
-											<div class="ex-k">"Permissions"</div><div class="ex-v mono">{perms.clone()}</div>
+											<div class="ex-k">{tr!("files_carly.explorer.permissions")}</div><div class="ex-v mono">{perms.clone()}</div>
 										}
-										if let Some((label, tone)) = *git_tone {
+										if let Some((label, tone)) = git_tone {
 											<div class="ex-k">"Git"</div>
-											<div class={format!("ex-v {tone}")}>{label}</div>
+											<div class={format!("ex-v {tone}")}>{label.as_str()}</div>
 										}
-										<div class="ex-k">"Path"</div><div class="ex-v ex-v-path" title={path.clone()}>{path.clone()}</div>
+										<div class="ex-k">{tr!("files_carly.explorer.path")}</div><div class="ex-v ex-v-path" title={path.clone()}>{path.clone()}</div>
 									</div>
 									<div class="ex-insp-acts">
 										if !*is_dir {
-											<button class="icon-btn sm" type="button" title="Open Beside" aria-label="Open Beside"
+											<button class="icon-btn sm" type="button" title={tr!("files_carly.explorer.open_beside")} aria-label={tr!("files_carly.explorer.open_beside")}
 												on:click={DetailAct::Open { beside: true, alt: false }}><i:split/></button>
 										}
-										<button class="icon-btn sm" type="button" title="Open Terminal Here" aria-label="Open Terminal Here"
+										<button class="icon-btn sm" type="button" title={tr!("files_carly.file_context_menu.terminal_here")} aria-label={tr!("files_carly.file_context_menu.terminal_here")}
 											on:click={DetailAct::Terminal}><i:terminal/></button>
-										<button class="icon-btn sm" type="button" title="Copy Path" aria-label="Copy Path"
+										<button class="icon-btn sm" type="button" title={tr!("files_carly.file_context_menu.copy_path")} aria-label={tr!("files_carly.file_context_menu.copy_path")}
 											on:click={DetailAct::CopyPath}><i:link/></button>
 										if *local {
 											<button class="icon-btn sm" type="button" title={stencil_platform::reveal_label()}
@@ -530,17 +531,17 @@ impl RetainedComponent for ExplorerPane {
 								},
 								InspMetaData::Folder { items_summary, files_size, location, has_repo } => {
 									<div class="ex-kv">
-										<div class="ex-k">"Items"</div><div class="ex-v tab">{items_summary.clone()}</div>
-										<div class="ex-k">"Files Size"</div><div class="ex-v tab">{files_size.clone()}</div>
-										<div class="ex-k">"Location"</div><div class="ex-v ex-v-path" title={location.clone()}>{location.clone()}</div>
+										<div class="ex-k">{tr!("files_carly.explorer.items")}</div><div class="ex-v tab">{items_summary.clone()}</div>
+										<div class="ex-k">{tr!("files_carly.explorer.files_size")}</div><div class="ex-v tab">{files_size.clone()}</div>
+										<div class="ex-k">{tr!("files_carly.explorer.location")}</div><div class="ex-v ex-v-path" title={location.clone()}>{location.clone()}</div>
 									</div>
 									<div class="ex-insp-acts">
-										<button class="icon-btn sm" type="button" title="New Folder (⇧⌘N)" aria-label="New Folder"
+										<button class="icon-btn sm" type="button" title={tr!("files_carly.explorer.new_folder_shortcut", shortcut = chord_label("shift+cmd+n"))} aria-label={tr!("files_carly.files_menu.new_folder")}
 											on:click={DetailAct::NewFolder}><i:folder-plus/></button>
-										<button class="icon-btn sm" type="button" title="Open Terminal Here" aria-label="Open Terminal Here"
+										<button class="icon-btn sm" type="button" title={tr!("files_carly.file_context_menu.terminal_here")} aria-label={tr!("files_carly.file_context_menu.terminal_here")}
 											on:click={DetailAct::TerminalHere}><i:terminal/></button>
 										if *has_repo {
-											<button class="icon-btn sm" type="button" title="Open Git Block" aria-label="Open Git Block"
+											<button class="icon-btn sm" type="button" title={tr!("files_carly.explorer.open_git_block")} aria-label={tr!("files_carly.explorer.open_git_block")}
 												on:click={DetailAct::OpenGit}><i:branch/></button>
 										}
 									</div>
@@ -557,15 +558,15 @@ impl RetainedComponent for ExplorerPane {
 								<span class="ex-ql-meta">{meta.clone()}</span>
 								<span class="ex-spacer"/>
 								<span class="ex-ql-pos">{pos.clone()}</span>
-								<button class="icon-btn sm" type="button" title="Previous (↑)"
+								<button class="icon-btn sm" type="button" title={tr!("files_carly.explorer.previous_shortcut")}
 									on:click={DetailAct::Step(-1)}><i:arrow-up/></button>
-								<button class="icon-btn sm" type="button" title="Next (↓)"
+								<button class="icon-btn sm" type="button" title={tr!("files_carly.explorer.next_shortcut")}
 									on:click={DetailAct::Step(1)}><i:arrow-down/></button>
 								<button class="btn sm" type="button"
-									on:click={DetailAct::OpenQuickLook { beside: true }}>"Open Beside"</button>
+									on:click={DetailAct::OpenQuickLook { beside: true }}>{tr!("files_carly.explorer.open_beside")}</button>
 								<button class="btn sm accent" type="button"
-									on:click={DetailAct::OpenQuickLook { beside: false }}>"Open"</button>
-								<button class="icon-btn sm" type="button" title="Close preview (Space / Esc)"
+									on:click={DetailAct::OpenQuickLook { beside: false }}>{tr!("files_carly.files_menu.open")}</button>
+								<button class="icon-btn sm" type="button" title={tr!("files_carly.explorer.close_preview_shortcut")}
 									on:click={DetailAct::ToggleQuickLook}><i:x/></button>
 							}
 						</div>
@@ -577,24 +578,24 @@ impl RetainedComponent for ExplorerPane {
 					<div class="ex-foot-l">
 						<span class="ex-foot-txt">{p.foot_text.clone()}</span>
 						if !p.live {
-							<span class="ex-foot-chip">"Polling"</span>
+							<span class="ex-foot-chip">{tr!("files_carly.explorer.polling")}</span>
 						}
 					</div>
 					<div class="ex-foot-r">
 						if p.can_undo {
-							<button class="ex-foot-btn" type="button" title="Undo file operation (⌘Z)"
-								on:click={PaneAct::Undo}>"Undo"</button>
+							<button class="ex-foot-btn" type="button" title={tr!("files_carly.explorer.undo_file_operation_shortcut", shortcut = chord_label("cmd+z"))}
+								on:click={PaneAct::Undo}>{tr!("files_carly.files_ops.undo")}</button>
 						}
 						if p.can_redo {
-							<button class="ex-foot-btn" type="button" title="Redo file operation (⇧⌘Z)"
-								on:click={PaneAct::Redo}>"Redo"</button>
+							<button class="ex-foot-btn" type="button" title={tr!("files_carly.explorer.redo_file_operation_shortcut", shortcut = chord_label("shift+cmd+z"))}
+								on:click={PaneAct::Redo}>{tr!("files_carly.file_phone.redo")}</button>
 						}
 						if p.mode == ViewMode::Grid {
-							<div class="ex-size-ctl" title="Grid icon size">
-								<button class="ex-foot-btn" type="button" title="Smaller icons"
+							<div class="ex-size-ctl" title={tr!("files_carly.explorer.grid_icon_size")}>
+								<button class="ex-foot-btn" type="button" title={tr!("files_carly.explorer.smaller_icons")}
 									on:click={PaneAct::SetGridSize(smaller_grid)}>"−"</button>
 								<span class="ex-foot-txt tab">{format!("{}px", p.grid_size)}</span>
-								<button class="ex-foot-btn" type="button" title="Larger icons"
+								<button class="ex-foot-btn" type="button" title={tr!("files_carly.explorer.larger_icons")}
 									on:click={PaneAct::SetGridSize(larger_grid)}>"+"</button>
 							</div>
 						}
@@ -1079,18 +1080,16 @@ pub fn sync_pane(app: &mut Tern, pane_id: u64, block: &ExplorerBlock) {
 			QlHeadData::default()
 		};
 
-		let foot_text = match (n_sel, sel_bytes) {
-			(0, _) => format!(
-				"{} {}",
-				view.visible.len(),
-				if view.visible.len() == 1 {
-					"item"
-				} else {
-					"items"
-				}
-			),
-			(n, 0) => format!("{n} of {} selected", view.visible.len()),
-			(n, b) => format!("{n} of {} selected · {}", view.visible.len(), format_size(b)),
+		let total = view.visible.len();
+		let foot_text = if n_sel == 0 {
+			tr!("files_carly.explorer.items_count", total = total)
+		} else {
+			let selected = tr!("files_carly.explorer.selection_count", n = n_sel, total = total);
+			if sel_bytes == 0 {
+				selected
+			} else {
+				format!("{selected} · {}", format_size(sel_bytes))
+			}
 		};
 
 		let stage_card = items::card(view, block, rec);
@@ -1117,7 +1116,7 @@ pub fn sync_pane(app: &mut Tern, pane_id: u64, block: &ExplorerBlock) {
 					GalFolderProps {
 						icon: e.icon,
 						name: e.name.clone(),
-						sub:  format!("Folder · {mtime}"),
+						sub:  format!("{} · {mtime}", tr!("files_carly.files_phone_acts.folder")),
 					}
 				})
 			})
@@ -1219,9 +1218,9 @@ fn build_inspector(
 			.map(|e| e.size)
 			.sum();
 		let breakdown = match (folders, files) {
-			(0, f) => format!("{f} files"),
-			(d, 0) => format!("{d} folders"),
-			(d, f) => format!("{d} folders, {f} files"),
+			(0, f) => tr!("files_carly.explorer.files_count", f = f),
+			(d, 0) => tr!("files_carly.explorer.folders_count", d = d),
+			(d, f) => tr!("files_carly.explorer.folders_and_files_count", d = d, f = f),
 		};
 		return (InspHeadData::Multi(selected.len()), InspMetaData::Multi {
 			breakdown,
@@ -1234,16 +1233,8 @@ fn build_inspector(
 		} else {
 			format_size(entry.size)
 		};
-		let git_tone = git_badge(entry.status).map(|(letter, tone)| {
-			let label = match letter {
-				"M" => "Modified",
-				"A" => "Staged",
-				"U" => "Untracked",
-				"!" => "Conflicted",
-				_ => "Clean",
-			};
-			(label, tone)
-		});
+		let git_tone = git_badge(entry.status)
+			.map(|(_, tone)| (super::model::status_label(entry.status).into_owned(), tone));
 		return (
 			InspHeadData::Item {
 				icon:   entry.icon,
@@ -1251,7 +1242,7 @@ fn build_inspector(
 				is_dir: entry.is_dir(),
 			},
 			InspMetaData::Item {
-				kind: entry.kind_label,
+				kind: entry.display_kind().into_owned(),
 				size,
 				modified: format_mtime(entry.mtime, entry.has_meta, cx.now_secs),
 				perms: format_mode(entry.mode, entry.is_dir(), entry.is_link()),
@@ -1266,7 +1257,12 @@ fn build_inspector(
 	let folder_files = entries.len() - folder_dirs;
 	let folder_bytes: u64 = entries.iter().filter(|e| !e.is_dir()).map(|e| e.size).sum();
 	(InspHeadData::Folder(cx.block.name().to_owned()), InspMetaData::Folder {
-		items_summary: format!("{} ({folder_dirs} folders, {folder_files} files)", entries.len()),
+		items_summary: tr!(
+			"files_carly.explorer.items_summary",
+			total = entries.len(),
+			dirs = folder_dirs,
+			files = folder_files
+		),
 		files_size:    format_size(folder_bytes),
 		location:      cx.block.dir.display().to_string(),
 		has_repo:      repo.is_some(),
@@ -1283,7 +1279,7 @@ fn build_quicklook(entry: Option<&EntryItem>, cursor: Option<usize>, total: usiz
 	} else {
 		String::from("—")
 	};
-	let meta = format!("{} · {size}", entry.kind_label);
+	let meta = format!("{} · {size}", entry.display_kind());
 	QlHeadData { icon: Some((entry.icon, entry.name.clone(), meta, pos)) }
 }
 
@@ -1295,7 +1291,7 @@ fn summary(cx: &Cx, entry: &EntryItem) -> String {
 		format_size(entry.size)
 	};
 	let mtime = format_mtime(entry.mtime, entry.has_meta, cx.now_secs);
-	format!("{} · {size} · {mtime}", entry.kind_label)
+	format!("{} · {size} · {mtime}", entry.display_kind())
 }
 
 /// Recomputes [`ExplorerView::visible`] when the listing, filter or order
@@ -1314,6 +1310,7 @@ fn refresh_visible(ui: &mut Document, view: &mut ExplorerView, cx: &Cx, today: j
 		(block.sort, block.descending, block.folders_first),
 		(block.show_hidden, block.show_ignored),
 		grouped.then_some((block.group, today)),
+		stencil_i18n::revision(),
 	));
 	ui.memo::<ExplorerView, _>(view.root, listing, |_, _| {
 		let (load, error, items) = if rec {
@@ -1327,12 +1324,11 @@ fn refresh_visible(ui: &mut Document, view: &mut ExplorerView, cx: &Cx, today: j
 			let (load, error, mut items) = view
 				.backend
 				.current_entries(block.show_hidden, block.show_ignored);
+			// Turkish I folding covers this current-folder filter only: the
+			// recursive index (`PathMatcher`) keeps `I` and `ı` distinct.
 			if !view.filter.is_empty() {
-				let needle = view.filter.to_ascii_lowercase();
-				items.retain(|e| {
-					e.name.to_ascii_lowercase().contains(&needle)
-						|| e.kind_label.to_ascii_lowercase().contains(&needle)
-				});
+				let needle = stencil_i18n::search_key(&view.filter);
+				items.retain(|entry| entry.matches_filter(&needle));
 			}
 			sort_entries(&mut items, block.sort, block.descending, block.folders_first);
 			if grouped {

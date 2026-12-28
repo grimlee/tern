@@ -123,6 +123,39 @@ impl Document {
 			.map_or([false; 2], |s| std::array::from_fn(|axis| s.user[axis] && s.max[axis] > 0.0))
 	}
 
+	/// Destination of a running programmatic or snap scroll, if any.
+	pub fn scroll_target(&self, node: NodeId) -> Option<gfx::Vec2> {
+		smooth::target(self, node)
+	}
+
+	/// Keeps an existing scroller on its content when a virtual item model
+	/// changes. `delta` follows the visible content and `target_delta` follows
+	/// the content a smooth scroll is heading for, both in window px. A
+	/// wheel glide and snap tracking follow the visible content.
+	///
+	/// Call immediately after changing the item model, before any layout
+	/// reads that flush it. The shift does not flush: when layout is pending,
+	/// the next layout clamps the offset against the new extent.
+	pub fn shift_scroll_ends(&mut self, node: NodeId, delta: gfx::Vec2, target_delta: gfx::Vec2) {
+		if !self.contains(node) || !self.is_attached(node) || !programmatic_scroller(self, node) {
+			return;
+		}
+		let current = self.node(node).scroll;
+		let mut next = current + delta;
+		for axis in 0..2 {
+			if !next[axis].is_finite() {
+				next[axis] = current[axis];
+			}
+		}
+		next = next.max(gfx::Vec2::ZERO);
+		if !self.needs_flush() {
+			next = next.min(max_scroll(self, node));
+		}
+		self.set_scroll_offset(node, next.x, next.y);
+		super::anchored_ends(self, node, next - current, target_delta);
+		smooth::relimit(self, node);
+	}
+
 	/// Scrolls scroll container `node` to `[left, top]` (DOM
 	/// `el.scrollTo({ left, top, behavior })`): brings layout up to date,
 	/// clamps to [`Document::max_scroll`] (non-finite values count as 0) and,

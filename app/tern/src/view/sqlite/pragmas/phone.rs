@@ -161,9 +161,10 @@ fn page(ui: &mut Document, root: NodeId, p: &PragmasView, writable: bool, find: 
 			Control::Choice(choices) => Some((pr, (pr.label)(), choices)),
 			_ => None,
 		});
+	let page_title = tr!("sqlite.pragmas.pragmas");
 	ui!(patch ui, root =>
 		<div class="sqq-pr" class:picking={picker.is_some()}>
-			<PageHead title="Pragmas" sub="main"/>
+			<PageHead title={page_title.as_ref()} sub="main"/>
 			<div class="sqq-pr-list">
 				<label class="sqp-filter sqq-pr-find">
 					<i:search/>

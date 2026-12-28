@@ -308,9 +308,9 @@ impl TypeAhead {
 	/// each press moves on to the next row starting with it.
 	pub fn is_cycle(&self) -> bool {
 		let mut chars = self.buffer.chars();
-		chars
-			.next()
-			.is_some_and(|c| chars.all(|d| d.to_lowercase().eq(c.to_lowercase())))
+		chars.next().is_some_and(|c| {
+			chars.all(|d| stencil_i18n::search_lowercase(d).eq(stencil_i18n::search_lowercase(c)))
+		})
 	}
 
 	/// The next of `rows` rows whose name (`name_of(row)`) starts with the
@@ -343,10 +343,10 @@ impl TypeAhead {
 
 /// Whether `name` starts with `prefix`, comparing lowercase forms.
 fn starts_with_folded(name: &str, prefix: &str) -> bool {
-	let mut name = name.chars().flat_map(char::to_lowercase);
+	let mut name = name.chars().flat_map(stencil_i18n::search_lowercase);
 	prefix
 		.chars()
-		.flat_map(char::to_lowercase)
+		.flat_map(stencil_i18n::search_lowercase)
 		.all(|p| name.next() == Some(p))
 }
 
@@ -388,6 +388,21 @@ mod tests {
 		s.extend_to("a", &["a", "c"]);
 		assert_eq!(s.anchor(), Some(&"a"));
 		assert_eq!(s.iter_ordered(&["a", "c"]).copied().collect::<Vec<_>>(), vec!["a"]);
+	}
+
+	#[test]
+	fn turkish_type_ahead_cycles_and_matches_prefixes() {
+		stencil_i18n::with_locale(stencil_i18n::Locale::parse("tr").unwrap(), || {
+			let names = ["İzmir", "Ankara", "Işık"];
+			let mut typed = TypeAhead::new();
+			typed.push('ı', 0.0);
+			assert_eq!(typed.find(names.len(), 0, |i| names[i]), Some(2));
+			typed.push('ş', 50.0);
+			assert_eq!(typed.find(names.len(), 0, |i| names[i]), Some(2));
+			typed.push('i', 2000.0);
+			typed.push('İ', 2010.0);
+			assert_eq!(typed.find(names.len(), 2, |i| names[i]), Some(0));
+		});
 	}
 
 	#[test]

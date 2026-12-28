@@ -572,6 +572,7 @@ fn flip(st: &mut State, ui: &mut Document, id: &str, item: Option<&str>) {
 	st.event(ev);
 	st.refit.push(id.to_owned());
 	st.dirty = true;
+	st.folded(ui, id, open);
 }
 
 /// Fills glyph holder `g`: the status's own glyph (running ring, error

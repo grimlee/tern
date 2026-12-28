@@ -54,7 +54,8 @@
 //! closes. Callouts ([`Block::Callout`], also GitHub's and Obsidian's
 //! `> [!KIND] Title`), folds ([`Block::Details`]), tab groups
 //! ([`Block::Tabs`]) and column groups ([`Block::Columns`]); any other name
-//! stays text. `[INFERENCE]` in prose is an [`Inline::Pill`].
+//! stays text. `[INFERENCE]` in prose is an [`Inline::Pill`],
+//! `[INFERENCE: note]` an [`Inline::Note`].
 //!
 //! Link fragments name headings by GitHub's anchors ([`anchor`]).
 //!
@@ -67,10 +68,12 @@
 mod i18n;
 
 pub mod anchor;
+mod backticks;
 mod block;
 mod chunk;
 mod content;
 mod diffs;
+mod direction;
 mod directive;
 #[cfg(feature = "editor")]
 pub mod edit;
@@ -90,6 +93,7 @@ use std::borrow::Cow;
 use stencil_color::Rgba8;
 
 pub use self::{
+	backticks::{BacktickRun, backtick_runs, code_paragraphs, escaped},
 	chunk::{ChunkIter, Definitions, chunk_iter, chunks, definitions},
 	diffs::{DiffFile, DiffHunk, DiffLine, DiffLineKind, diff_files},
 	inline::{InlineMark, InlineMarks, Schemes, plain},
@@ -109,26 +113,28 @@ const MAX_DEPTH: usize = 32;
 pub struct Options {
 	/// Drop the first `#` heading when it is the first block (the doc view
 	/// shows the title separately).
-	pub skip_title:      bool,
+	pub skip_title:          bool,
+	/// Leave bare file locations in prose when its renderer detects paths.
+	pub skip_bare_locations: bool,
 	/// Keep the spaces and tabs ending a paragraph's or heading's lines as
 	/// text, as typed (CommonMark drops them; an editor draws them so a
 	/// typed space shows). Two or more before a line ending stay a hard
 	/// break.
-	pub trailing_spaces: bool,
+	pub trailing_spaces:     bool,
 	/// Make every line ending inside a paragraph or heading a hard break,
 	/// as omp draws Markdown in a terminal and GitHub draws comments
 	/// (CommonMark joins the lines with a space).
-	pub breaks:          bool,
+	pub breaks:              bool,
 	/// In generated replies only, resume Markdown after a complete SVG
 	/// whose closing fence is missing. Use [`Options::chunk_iter`] and
 	/// [`Options::definitions`] with the same options for incremental views.
-	pub recover_svg:     bool,
+	pub recover_svg:         bool,
 	/// The math read: `$…$` and `\(…\)` inline, `$$…$$`, `\[…\]` and
 	/// `\begin{env}` blocks ([`Math::On`] by default).
-	pub math:            Math,
+	pub math:                Math,
 	/// Link schemes kept beyond the usual ones ([`Inline::Link`]), for the
 	/// reader to act on.
-	pub schemes:         Schemes,
+	pub schemes:             Schemes,
 }
 
 /// A parsed markdown document, borrowing from its source.
@@ -300,6 +306,13 @@ pub enum Block<'a> {
 }
 
 impl<'a> Block<'a> {
+	/// Whether the block's prose reads right to left: the side a list hangs its
+	/// markers on. Its first strong letter tells, passing over what is not
+	/// prose, such as code, math and image names.
+	pub fn reads_rtl(&self) -> bool {
+		direction::block(self).unwrap_or(false)
+	}
+
 	/// Calls `f` with each run of blocks nested in this one, in document
 	/// order: list items', a quote's, callout's or fold's body, every pane's,
 	/// step's and tile's blocks, a tree's nodes' blocks (nested nodes after
@@ -599,7 +612,8 @@ impl CalloutKind {
 	}
 }
 
-/// An inline tag drawn as a pill ([`Inline::Pill`]): `[NAME]` in prose.
+/// An inline tag drawn as a pill: `[NAME]` ([`Inline::Pill`]), or
+/// `[NAME: note]` with what it says ([`Inline::Note`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Pill {
 	/// `[INFERENCE]`: a claim the agent did not observe.
@@ -626,13 +640,38 @@ impl Pill {
 	/// The tags read, by name (matched ASCII case-insensitively).
 	const TABLE: [(&str, Self); 1] = [("INFERENCE", Self::Inference)];
 
-	/// The pill tag `name` writes (`INFERENCE` for `[INFERENCE]`), ASCII
-	/// case-insensitively.
-	pub fn from_name(name: &str) -> Option<Self> {
-		Self::TABLE
-			.into_iter()
-			.find(|(n, _)| name.eq_ignore_ascii_case(n))
-			.map(|(_, pill)| pill)
+	/// The tag `s` opens with and its length: a `[NAME]`, or the `[NAME:` of
+	/// a `[NAME: note]`.
+	fn tag(s: &str) -> Option<(Self, usize)> {
+		let inner = s.strip_prefix('[')?;
+		Self::TABLE.into_iter().find_map(|(name, pill)| {
+			let (head, rest) = inner.split_at_checked(name.len())?;
+			if !head.eq_ignore_ascii_case(name) {
+				return None;
+			}
+			matches!(rest.as_bytes(), [b']', ..] | [b':', b' ' | b'\t' | b'\n', ..])
+				.then_some((pill, 1 + name.len() + 1))
+		})
+	}
+
+	/// What a view draws for the code span text `text` when it is nothing but
+	/// a tag: an [`Inline::Pill`], or an [`Inline::Note`] with the note as
+	/// written.
+	pub fn in_code(text: &str) -> Option<Inline<'_>> {
+		let (pill, len) = Self::tag(text)?;
+		let (tag, note) = text.split_at(len);
+		if tag.ends_with(']') {
+			return note
+				.is_empty()
+				.then_some(Inline::Pill { pill, text: Cow::Borrowed(tag) });
+		}
+		let note = note.strip_suffix(']')?;
+		Some(Inline::Note {
+			pill,
+			tag: Cow::Borrowed(tag),
+			content: vec![Inline::Text(Cow::Borrowed(note))],
+			closed: true,
+		})
 	}
 
 	/// The tag's name as the table writes it (`INFERENCE`).
@@ -742,12 +781,27 @@ pub enum Inline<'a> {
 	Html(Cow<'a, str>),
 	/// An inline tag drawn as a pill: `[INFERENCE]` (any ASCII case), unless
 	/// a link takes it (it is followed by `(` or `[`, or a reference
-	/// definition names it); never in code.
+	/// definition names it). Code keeps its text; views find a tag there with
+	/// [`Pill::in_code`].
 	Pill {
 		/// Which tag.
 		pill: Pill,
 		/// The tag as written, brackets included.
 		text: Cow<'a, str>,
+	},
+	/// An inline tag and what it says, drawn as one pill:
+	/// `[INFERENCE: note]`, unless a link takes it. A note holds no other
+	/// note.
+	Note {
+		/// Which tag.
+		pill:    Pill,
+		/// The tag as written (`[INFERENCE:`).
+		tag:     Cow<'a, str>,
+		/// The note, with the space before it.
+		content: Vec<Self>,
+		/// Whether its `]` came; `false` when the text ends inside the note,
+		/// as a streamed one does.
+		closed:  bool,
 	},
 }
 

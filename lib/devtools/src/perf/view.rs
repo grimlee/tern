@@ -311,10 +311,10 @@ impl Panel {
 		let root = ui!(retain ui, host =>
 			<div class="dt-perf">
 				<div class="dt-toolbar perf-bar" role="toolbar" aria-label={tr!("perf.performance")}>
-					<button ref={&mut record} class="dt-tool perf-rec" title={tr!("perf.record_e")} aria-label={tr!("perf.record")}
+					<button ref={&mut record} class="dt-tool perf-rec" title={tr!("perf.record_e", shortcut = stencil_kit::primary_chord("E"))} aria-label={tr!("perf.record")}
 						aria-pressed="false"
 						on:click={|doc, _| with_front(doc, |_, dt| toggle_recording(dt))}><i:record/></button>
-					<button class="dt-tool" title={tr!("perf.clear_e")} aria-label={tr!("perf.clear")}
+					<button class="dt-tool" title={tr!("perf.clear_e", shortcut = stencil_kit::named_chord(&["shift", "cmd", "e"]))} aria-label={tr!("perf.clear")}
 						on:click={|doc, _| with_front(doc, |_, dt| dt.send(Top::Perf(Request::Clear)))}><i:trash/></button>
 					<span class="dt-sep" aria-hidden="true"/>
 					<button ref={&mut trace} class="perf-trace" aria-pressed="false"

@@ -230,7 +230,7 @@ fn space<'scope>(
 		"db" => expiring(lua, scope, db::DbCx { app }),
 		"settings" => expiring(lua, scope, settings::SettingsCx { app }),
 		#[cfg(desktop)]
-		"git" => expiring(lua, scope, git::GitCx { app }),
+		"git" => expiring(lua, scope, git::GitCx { app, caller }),
 		"notebook" => expiring(lua, scope, notebook::NotebookCx { app }),
 		"screen" => expiring(lua, scope, screen::ScreenCx { app }),
 		"actions" => expiring(lua, scope, actions::ActionsCx { app }),
@@ -567,6 +567,35 @@ mod tests {
 			assert(#cx.agents:list() == 0)
 		",
 		);
+	}
+
+	#[test]
+	fn agents_list_returns_only_a_live_local_pty_pid() {
+		let cwd = std::env::temp_dir();
+		let mut app = Tern::new(Session::new(Settings::default(), cwd.clone(), true));
+		let id = app.session.new_agent(cwd.clone(), String::from("sh"), None);
+		let lua = mlua::Lua::new();
+		let list_pid = |app: &mut Tern| {
+			scoped(&lua, app, &Caller::Plugin(String::from("test")), |cx| {
+				lua.globals().set("cx", cx)?;
+				lua.load("return cx.agents:list()[1].pid")
+					.eval::<Option<u32>>()
+			})
+			.expect("inspect agent")
+		};
+		assert_eq!(list_pid(&mut app), None);
+		let term = stencil_term::Terminal::spawn_command(
+			"/bin/sh",
+			&["-c", "read -r line"],
+			&cwd,
+			80,
+			24,
+			stencil_thread::Wake::Noop,
+		)
+		.expect("start PTY child");
+		let pid = term.child_pid().expect("PTY PID");
+		app.session.pane_mut(id).expect("agent").term = Some(term);
+		assert_eq!(list_pid(&mut app), Some(pid));
 	}
 
 	/// A window makes a call per timer, event and line of output: the `cx`

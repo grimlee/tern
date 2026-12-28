@@ -26,6 +26,8 @@ use stencil_thread::Later;
 
 use super::{Body, Pane};
 
+pub mod annotations;
+
 /// Commands can finish faster than a checkout on a network drive can be
 /// located. Run one lookup batch at a time; a completion while it runs
 /// schedules a fresh look, once per directory. Agent turns only refresh
@@ -343,6 +345,7 @@ impl super::Session {
 		tracing::debug!(id, path = %root.display(), depth, "git block navigated");
 		let was = std::mem::replace(&mut block.root, root.clone());
 		block.back.push(was);
+		pane.git_annotations = annotations::Annotations::default();
 		pane.dir.path = root;
 		self.touch();
 	}
@@ -379,6 +382,7 @@ impl super::Session {
 		};
 		tracing::debug!(id, path = %root.display(), depth = block.back.len(), "git block went back");
 		block.root.clone_from(&root);
+		pane.git_annotations = annotations::Annotations::default();
 		pane.dir.path = root;
 		self.touch();
 	}

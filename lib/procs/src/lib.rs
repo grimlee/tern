@@ -12,8 +12,8 @@
 //! samples them on its own thread like [`Monitor`].
 //!
 //! GPU figures come from the platform's own accounting: the `IOAccelerator`
-//! registry on macOS, DRM fdinfo on Linux, PDH GPU counters on Windows. Values
-//! a platform cannot tell are `None`, never zero.
+//! registry on macOS, DRM and NVML on Linux, PDH GPU counters on Windows.
+//! Values a platform cannot tell are `None`, never zero.
 //!
 //! Headless runs sample a synthetic table instead of the machine
 //! ([`force_synthetic`], `STENCIL_PROCS_SOURCE=synthetic`): the same processes
@@ -55,10 +55,6 @@ mod hub;
 mod monitor;
 #[cfg(desktop)]
 mod sampler;
-#[cfg_attr(
-	not(desktop),
-	expect(dead_code, reason = "no monitor samples the table on these targets")
-)]
 mod synthetic;
 #[cfg(desktop)]
 mod threads;
@@ -74,7 +70,10 @@ pub use hub::{Hub, Lease};
 pub use monitor::Monitor;
 #[cfg(desktop)]
 pub use sampler::Sampler;
-pub use synthetic::{force_synthetic, is_synthetic, own_pid, synthetic};
+pub use synthetic::{
+	force_synthetic, is_synthetic, own_pid, snapshot as synthetic_snapshot, synthetic,
+	vitals as synthetic_vitals,
+};
 #[cfg(desktop)]
 pub use vitals::VitalsMonitor;
 pub use vitals::{MemoryParts, Pressure, Tasks, Vitals};

@@ -32,7 +32,8 @@
 //!   with [`MarkdownView::fences`] each render records the blocks it drew
 //!   ([`MarkdownHandle::take_fences`]) for a host adding its own controls. With
 //!   [`MarkdownView::code_icons`] their Copy is an icon (`button.code-icon`, a
-//!   check once copied) named by its word.
+//!   check once copied) named by its word, and so is a language with an icon
+//!   (`span.code-lang`, `.tinted` with its GitHub color in `--lang`).
 //! - Code spans: newlines shown as spaces; `code.ref[data-go]` for artifact
 //!   paths; a `span.chip` color chip before a hex color; a commit hash (7 to 40
 //!   lowercase hex digits, digits and letters both, outside a link) a commit
@@ -94,7 +95,9 @@
 //!   `div.md-columns > div.md-column`, side by side until the column is too
 //!   narrow. What the reader chose in a [`MarkdownView`]'s tab groups and folds
 //!   survives its renders (a streamed source re-rendering). `[INFERENCE]` is a
-//!   `span.sev.md-pill.warning` pill.
+//!   `span.md-pill.warning` pill, its face (`i`) and label in a `b`, and
+//!   `[INFERENCE: note]` one that goes on with the note and wraps; each in
+//!   prose or as a whole code span.
 //! - Other raw HTML stays literal source text, its markup colored by the
 //!   `.tk-*` classes ([`stencil_markdown::html_tokens`]): blocks are
 //!   `div.md-html`, inline tags and comments `span.md-ihtml`.
@@ -156,17 +159,18 @@ mod drawing;
 mod embed;
 mod estimate;
 mod figure;
+mod thinking;
 
 use stencil_color::{Rgba, Rgba8};
 use stencil_diagram_view::attach_fence;
 use stencil_diff::layout;
 use stencil_highlight::{self as highlight, Grammar};
-use stencil_icons::{Icon, IconSet};
+use stencil_icons::{Icon, IconSet, language_color};
 use stencil_kit::{Button, ButtonHandle, IconButton, Tabs, decorative_icon, lazy_box};
 use stencil_markdown::{
 	Align, Block, CalloutKind, Cell, Definitions, DiffFile, DiffLine, DiffLineKind,
-	Document as MarkdownDocument, ImageSize, Inline, LengthUnit, ListItem, Options, Pane, RunKind,
-	SourceMap, StepsPart, Tile, TreeNode,
+	Document as MarkdownDocument, ImageSize, Inline, LengthUnit, ListItem, Options, Pane, Pill,
+	RunKind, SourceMap, StepsPart, Tile, TreeNode,
 	markup::{self, Element},
 	plain,
 };
@@ -598,9 +602,10 @@ pub struct Hooks {
 	/// their tools, Open too, are titled with their words, so a host's sheet
 	/// may draw them as their icons.
 	pub sources:       bool,
-	/// Code blocks' Copy is an icon (a check once copied), its word its
-	/// tooltip and accessible name, for a compact head
-	/// ([`MarkdownView::code_icons`]).
+	/// Code blocks' language and Copy are icons (Copy a check once copied),
+	/// their words their tooltips and accessible names, for a compact head
+	/// ([`MarkdownView::code_icons`]). A language without an icon keeps its
+	/// word.
 	pub code_icons:    bool,
 	/// A plain click on a code span copies its text through
 	/// [`Self::on_copy`] ([`MarkdownView::copy_code`]).
@@ -834,6 +839,7 @@ struct RenderState {
 	code:     usize,
 	task:     u32,
 	fence:    u32,
+	figure:   usize,
 	mermaid:  usize,
 	scan:     usize,
 	held:     bool,
@@ -1379,7 +1385,7 @@ impl MarkdownView {
 		self
 	}
 
-	/// Draws code blocks' Copy as an icon ([`Hooks::code_icons`]).
+	/// Draws code blocks' language and Copy as icons ([`Hooks::code_icons`]).
 	#[must_use]
 	pub const fn code_icons(mut self, icons: bool) -> Self {
 		self.hooks.code_icons = icons;
@@ -1539,7 +1545,10 @@ pub fn refresh_locale(doc: &mut Document, root: NodeId) {
 /// Localized chrome only; user text and explicitly labeled figures are not
 /// marked.
 enum LocalText {
+	/// The label of a fence without a language.
 	Fence,
+	/// The same drawn as an icon: its tooltip and accessible name.
+	FenceIcon,
 	/// A Copy button: "Copy", "Copied" while `copied`.
 	Copy {
 		label:  NodeId,
@@ -1587,12 +1596,20 @@ fn show_word(doc: &mut Document, node: NodeId, label: NodeId, word: Word, text: 
 	if word != Word::Tip {
 		doc.set_text(label, text);
 	}
-	if word != Word::Label {
-		doc.set_attr(node, "title", text.to_owned());
+	match word {
+		Word::Label => {},
+		Word::Tip => name_icon(doc, node, text),
+		Word::Both => {
+			doc.set_attr(node, "title", text.to_owned());
+		},
 	}
-	if word == Word::Tip {
-		doc.set_attr(node, "aria-label", text.to_owned());
-	}
+}
+
+/// Names `node`, drawn as an icon alone, `text`: its tooltip and accessible
+/// name.
+fn name_icon(doc: &mut Document, node: NodeId, text: &str) {
+	doc.set_attr(node, "title", text.to_owned());
+	doc.set_attr(node, "aria-label", text.to_owned());
 }
 
 fn set_local_text(doc: &mut Document, node: NodeId, text: LocalText) {
@@ -1603,6 +1620,7 @@ fn set_local_text(doc: &mut Document, node: NodeId, text: LocalText) {
 fn update_local_text(doc: &mut Document, node: NodeId) {
 	match doc.state::<LocalText>(node) {
 		Some(LocalText::Fence) => doc.set_text(node, &stencil_i18n::tr!("fence.text")),
+		Some(LocalText::FenceIcon) => name_icon(doc, node, &stencil_i18n::tr!("fence.text")),
 		Some(&LocalText::Copy { label, word, copied }) => {
 			let text = if copied {
 				stencil_i18n::tr!("controls.copied")
@@ -1703,7 +1721,7 @@ impl MarkdownHandle {
 		self.opts = opts;
 	}
 
-	/// Sets whether code blocks' Copy is an icon (see
+	/// Sets whether code blocks' language and Copy are icons (see
 	/// [`MarkdownView::code_icons`]) for the next [`Self::set_source`].
 	pub const fn set_code_icons(&mut self, icons: bool) {
 		self.dirty |= self.hooks.code_icons != icons;
@@ -2025,6 +2043,7 @@ impl MarkdownHandle {
 		builder.code_index = state.code;
 		builder.task = state.task;
 		builder.fence = state.fence;
+		builder.figure = state.figure;
 		builder.mermaid = state.mermaid;
 		builder.wraps = state.wraps;
 		builder.groups = state.groups;
@@ -2177,6 +2196,8 @@ pub struct Builder<'b> {
 	task:        u32,
 	/// The next source code block ([`Fence::index`]).
 	fence:       u32,
+	/// The next SVG or embedded figure, including those nested in cards.
+	figure:      usize,
 	/// The next mermaid index.
 	mermaid:     usize,
 	/// Renderer state before each top-level block, when requested.
@@ -2227,6 +2248,7 @@ impl<'b> Builder<'b> {
 			run: 0,
 			task: 0,
 			fence: 0,
+			figure: 0,
 			mermaid: 0,
 			states: None,
 			lazy: false,
@@ -2296,6 +2318,7 @@ impl<'b> Builder<'b> {
 				code:     self.code_index,
 				task:     self.task,
 				fence:    self.fence,
+				figure:   self.figure,
 				mermaid:  self.mermaid,
 				scan:     self.scan,
 				held:     self.out.held,
@@ -2697,8 +2720,8 @@ impl<'b> Builder<'b> {
 	/// ([`Hooks::copy_code`]): one press with no modifier that left nothing
 	/// selected (a drag selects instead; a double click's second press
 	/// selects the span), on a span outside a link that did not land on one
-	/// a host drew in it (`[href]`, `[data-href]`: a file path that opens).
-	/// It reads `.copied` for [`COPIED_MS`].
+	/// a host drew in it (`[href]`, `[data-href]`: a file path or URL that
+	/// opens). It reads `.copied` for [`COPIED_MS`].
 	fn copyable(&mut self, code: NodeId, text: String) {
 		self.doc.add_class(code, "copyable");
 		let on_copy = self.hooks.on_copy.clone();
@@ -3387,7 +3410,9 @@ impl<'b> Builder<'b> {
 				p
 			},
 			Block::List { start, tight, tasks, items } => {
-				self.list(parent, *start, ListShape { tight: *tight, tasks: *tasks }, items)
+				let list = self.list(parent, *start, ListShape { tight: *tight, tasks: *tasks }, items);
+				self.doc.toggle_class(list, "rtl", block.reads_rtl());
+				list
 			},
 			Block::Callout { kind, title, blocks } => {
 				let callout = self.el(parent, Tag::Div, &["callout", kind.class()]);
@@ -3507,6 +3532,14 @@ impl<'b> Builder<'b> {
 		let first = start.filter(|&n| n != 1);
 		if let Some(n) = first {
 			self.doc.set_attr(list, "start", n.to_string());
+		}
+		if let Some(extra) = start.and_then(|n| extra_digits(n, items.len())) {
+			// Markers hang to the left of their items: the margin keeps the
+			// longest number starting where a single digit does.
+			self
+				.doc
+				.style(list)
+				.set(P::MarginInlineStart, Length::Ch(extra as f32));
 		}
 		// A long list's items are lazy one by one, like a long code block's
 		// line groups: its block alone would lay out every item once shown.
@@ -3778,12 +3811,7 @@ impl<'b> Builder<'b> {
 		let head = self.el(wrap, Tag::Div, &["code-head"]);
 		let label = self.el(head, Tag::Span, &[]);
 		let lang = lang.to_ascii_lowercase();
-		if lang.is_empty() {
-			let text = self.doc.append_text(label, "");
-			set_local_text(self.doc, text, LocalText::Fence);
-		} else {
-			self.text(label, &lang);
-		}
+		self.language(label, &lang);
 		let source_range = self.backing.and_then(|source| source.substr_range(text));
 		let full: Arc<str> = Arc::from(text);
 		let copied = 0..text.len();
@@ -3868,6 +3896,38 @@ impl<'b> Builder<'b> {
 			self.highlight(Grammar::Name(lang), lines);
 		}
 		wrap
+	}
+
+	/// Draws code block language `lang` (lowercased; empty for none) in its
+	/// head's `label`: its word, or its icon with [`Hooks::code_icons`] when it
+	/// has one.
+	fn language(&mut self, label: NodeId, lang: &str) {
+		let icon = self
+			.hooks
+			.code_icons
+			.then(|| Icon::for_language(if lang.is_empty() { "text" } else { lang }))
+			.flatten();
+		let Some(icon) = icon else {
+			if lang.is_empty() {
+				let text = self.doc.append_text(label, "");
+				set_local_text(self.doc, text, LocalText::Fence);
+			} else {
+				self.text(label, lang);
+			}
+			return;
+		};
+		self.doc.add_class(label, "code-lang");
+		self.doc.set_attr(label, "role", "img");
+		if let Some(color) = language_color(lang) {
+			self.doc.add_class(label, "tinted");
+			self.doc.style(label).var("--lang", &color.to_string());
+		}
+		self.icon(label, icon, &[]);
+		if lang.is_empty() {
+			set_local_text(self.doc, label, LocalText::FenceIcon);
+		} else {
+			name_icon(self.doc, label, lang);
+		}
 	}
 
 	/// Mounts a Copy button in `head` that hands `text[range]` to
@@ -4114,6 +4174,18 @@ impl<'b> Builder<'b> {
 		}
 	}
 
+	/// A pill for the tag `pill`: a thinking face and the label, tinted in its
+	/// tone. Returns the pill and its label.
+	fn pill(&mut self, parent: NodeId, pill: Pill) -> (NodeId, NodeId) {
+		let span = self.el(parent, Tag::Span, &["md-pill", pill.tone().class()]);
+		let label = self.el(span, Tag::B, &[]);
+		let face = self.el(label, Tag::I, &[]);
+		self.doc.set_attr(face, "aria-hidden", "true");
+		thinking::attach(self.doc, face);
+		self.text(label, pill.label());
+		(span, label)
+	}
+
 	/// Inline nodes.
 	fn inlines(&mut self, parent: NodeId, nodes: &[Inline]) {
 		for node in nodes {
@@ -4123,7 +4195,7 @@ impl<'b> Builder<'b> {
 				| Inline::Code { text: t, .. }
 				| Inline::Math { tex: t, .. } => self.visible_text(t),
 				Inline::Swatch { text, .. } => self.visible_text(text),
-				Inline::Pill { text, .. } => self.visible_text(text),
+				Inline::Pill { text, .. } | Inline::Note { tag: text, .. } => self.visible_text(text),
 				_ => {},
 			}
 			match node {
@@ -4149,6 +4221,14 @@ impl<'b> Builder<'b> {
 					let br = self.el(parent, Tag::Span, &["br"]);
 					self.doc.set_attr(br, "aria-hidden", "true");
 					self.unit(br);
+				},
+				// A code span that is only a pill tag draws as the tag in prose
+				// does (a mapped editor keeps its source).
+				Inline::Code { text, .. }
+					if self.sink.is_none()
+						&& let Some(tag) = Pill::in_code(text) =>
+				{
+					self.inlines(parent, &[tag]);
 				},
 				Inline::Code { text, path, swatch } => {
 					let reference = *path && !self.inline_only;
@@ -4202,14 +4282,24 @@ impl<'b> Builder<'b> {
 					self.origin(&[swatch], src, true);
 				},
 				Inline::Pill { pill, text } => {
-					// A severity pill's dot and word, tinted in its tone.
-					let span = self.el(parent, Tag::Span, &["sev", "md-pill", pill.tone().class()]);
-					let dot = self.el(span, Tag::I, &[]);
-					self.doc.set_attr(dot, "aria-hidden", "true");
-					self.text(span, pill.label());
+					let (span, _) = self.pill(parent, *pill);
 					self.unit(span);
 					let src = self.source_of(text);
 					self.origin(&[span], src, false);
+				},
+				// A mapped editor keeps a note's source.
+				Inline::Note { tag, content, closed, .. } if self.sink.is_some() => {
+					self.source_text(parent, tag);
+					self.inlines(parent, content);
+					if *closed {
+						self.source_text(parent, "]");
+					}
+				},
+				Inline::Note { pill, tag, content, .. } => {
+					let (span, label) = self.pill(parent, *pill);
+					let src = self.source_of(tag);
+					self.origin(&[label], src, false);
+					self.inlines(span, &join_lines(content));
 				},
 				Inline::Link { content, href, title, .. } if self.inline_only => {
 					let span = self.el(parent, Tag::Span, &[]);
@@ -4591,6 +4681,13 @@ struct ListShape {
 	tasks: bool,
 }
 
+/// Digits past the first in the last number of an ordered list of `items`
+/// counting from `start`; `None` when every number has one digit.
+fn extra_digits(start: u64, items: usize) -> Option<u32> {
+	let last = start.saturating_add((items as u64).saturating_sub(1));
+	last.checked_ilog10().filter(|&extra| extra > 0)
+}
+
 /// The inline children of a container node.
 const fn children<'n, 'a>(node: &'n Inline<'a>) -> Option<&'n [Inline<'a>]> {
 	match node {
@@ -4629,6 +4726,25 @@ fn hoist_breaks<'a>(nodes: &[Inline<'a>]) -> Vec<Inline<'a>> {
 		}
 	}
 	out
+}
+
+/// `nodes` with every hard break a soft one: a note is one run of text in its
+/// pill.
+fn join_lines<'n, 'a>(nodes: &'n [Inline<'a>]) -> Cow<'n, [Inline<'a>]> {
+	if !nodes
+		.iter()
+		.any(|n| matches!(n, Inline::Break) || nested_break(n))
+	{
+		return Cow::Borrowed(nodes);
+	}
+	nodes
+		.iter()
+		.map(|node| match (node, children(node)) {
+			(Inline::Break, _) => Inline::SoftBreak,
+			(_, Some(inner)) => with_children(node, join_lines(inner).into_owned()),
+			_ => node.clone(),
+		})
+		.collect()
 }
 
 /// A copy of container `node` holding `children` instead.
@@ -4881,8 +4997,10 @@ mod tests {
 
 			let doc: &Document = &doc;
 			assert_eq!(doc.text_content(labels[0]), fence);
-			assert_eq!(doc.text_content(labels[1]), fence);
-			assert_eq!(doc.text_content(labels[2]), "text");
+			for name in ["title", "aria-label"] {
+				assert_eq!(attr(doc, labels[1], name), fence);
+				assert_eq!(attr(doc, labels[2], name), "text");
+			}
 			assert_eq!(doc.text_content(copy), copied);
 			assert!(doc.text_content(icon_copy).is_empty());
 			for name in ["title", "aria-label"] {

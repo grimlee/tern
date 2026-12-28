@@ -21,6 +21,8 @@
 //! [`Screen::toggle_fold_in_view`], puts them back after it and takes them
 //! out again. Folded lines still count against the scrollback cap, as if
 //! they were shown; markers among them (an overflow) fold with them.
+//! [`Screen::toggle_command_fold`] folds a finished command's shorter output
+//! the same way on request.
 //!
 //! Markers are ordinary dim lines that the screen indexes by absolute line,
 //! as it indexes prompt bars: the index follows lines leaving either end, a
@@ -32,7 +34,7 @@
 
 use std::{collections::VecDeque, fmt::Write as _};
 
-use super::{Screen, marks::Marker as SearchMarker, pack, packer::Packed, scrollback::PAGE};
+use super::{Screen, marks::Marker as SearchMarker, packer::Packed, scrollback::PAGE};
 use crate::{
 	cell::{Attrs, Color, Line, Pen, Prompt, Style},
 	prompt_bar::RowBar,
@@ -67,6 +69,16 @@ pub enum MarkerClick {
 	Output(String),
 }
 
+/// How a finished command's output shows, when it folds or can
+/// ([`Screen::toggle_command_fold`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OutputFold {
+	/// Every line shows.
+	Open,
+	/// Its middle is folded away behind a marker.
+	Folded,
+}
+
 /// Lines out of the scrollback, oldest first, packed a run at a time.
 #[derive(Debug, Default)]
 struct Store {
@@ -86,24 +98,24 @@ impl Store {
 		Self { cols, ..Self::default() }
 	}
 
-	/// Appends `lines`, packed on this thread.
+	/// Appends `lines`, packed and compressed on this thread.
 	fn push(&mut self, lines: Vec<Line>) {
 		if lines.is_empty() {
 			return;
 		}
 		let n = lines.len();
-		let mut packed = Packed::here(lines);
-		// Nothing here reuses the cells' buffers.
-		let _ = packed.poll();
+		// Nothing here reuses the cells' buffers; compress so bounded overflow
+		// stores retain as much output as possible.
+		let packed = Packed::here(lines).into_compressed();
 		self.bytes += packed.bytes().len();
 		self.runs.push_back((packed, n));
 		self.len += n;
 	}
 
 	/// Appends a page as the scrollback packed it (waiting for a packer
-	/// still at it).
-	fn push_page(&mut self, mut packed: Packed) {
-		let _ = packed.poll();
+	/// still at it, releasing its buffers and compressing uncompressed pages).
+	fn push_page(&mut self, packed: Packed) {
+		let packed = packed.into_compressed();
 		self.bytes += packed.bytes().len();
 		self.runs.push_back((packed, PAGE));
 		self.len += PAGE;
@@ -134,8 +146,7 @@ impl Store {
 				.iter_mut()
 				.fold(false, |changed, line| f(line) | changed)
 			{
-				let mut again = Packed::here(lines);
-				let _ = again.poll();
+				let again = Packed::here(lines).into_compressed();
 				self.bytes = self.bytes - packed.bytes().len() + again.bytes().len();
 				*packed = again;
 			}
@@ -146,9 +157,8 @@ impl Store {
 /// The `n` lines `packed` holds (blank ones if it does not decode).
 fn decode(packed: &Packed, n: usize) -> Vec<Line> {
 	packed
-		.raw()
+		.decode_lines()
 		.ok()
-		.and_then(|raw| pack::decode_lines(&raw).ok())
 		.filter(|lines| lines.len() == n)
 		.unwrap_or_else(|| vec![Line::default(); n])
 }
@@ -747,6 +757,88 @@ impl Screen {
 		self.fold(lo, hi);
 	}
 
+	/// How the finished output starting on range row `output` shows; `None`
+	/// when it can't fold: too few of its lines are in the scrollback, or
+	/// images are placed, whose placements would not follow the lines.
+	pub(super) fn output_fold(&self, output: i64) -> Option<OutputFold> {
+		if !self.config.fold_long_output || self.gfx.main.has_any_images() {
+			return None;
+		}
+		if let Some(i) = self.output_marker(output) {
+			return match self.shell.elided.markers[i].kind {
+				Kind::Fold { open: false, .. } => Some(OutputFold::Folded),
+				_ => Some(OutputFold::Open),
+			};
+		}
+		// Reads only the rows the least output that folds takes: this is
+		// asked for every command a draw shows. With them there,
+		// [`Screen::toggle_output_fold`] has lines to fold whatever follows.
+		let least = FOLD_HEAD + FOLD_TAIL + 2;
+		let end = output + least as i64;
+		let in_history = self.scroll.pushed >= self.abs_of_range(output) + FOLD_HEAD as u64 + 2;
+		(in_history
+			&& end <= self.output_limit()
+			&& (output + 1..end).all(|row| {
+				self
+					.line_at_range(row)
+					.is_some_and(|line| line.prompt != Prompt::Start && line.surface.is_none())
+			}))
+		.then_some(OutputFold::Open)
+	}
+
+	/// The range row the newest output ends before while no prompt follows
+	/// it: the cursor's, or the one below when that holds text.
+	fn output_limit(&self) -> i64 {
+		self.cursor.row as i64 + i64::from(self.cursor.col > 0)
+	}
+
+	/// Folds the finished output starting on range row `output`, or unfolds
+	/// it; how it shows then, `None` when nothing changed. A surface among
+	/// its lines can't go behind a marker: it stays, the lines before it fold.
+	pub(super) fn toggle_output_fold(&mut self, output: i64) -> Option<OutputFold> {
+		if let Some(i) = self.output_marker(output) {
+			return match self.activate(i)? {
+				MarkerClick::Unfolded => Some(OutputFold::Open),
+				MarkerClick::Folded => Some(OutputFold::Folded),
+				MarkerClick::Output(_) => None,
+			};
+		}
+		let start = self.abs_of_range(output);
+		let limit = self.output_limit();
+		let end = (output + 1..limit)
+			.find(|&row| self.starts_prompt(row))
+			.unwrap_or(limit);
+		let lo = start + FOLD_HEAD as u64;
+		let anchors = &self.tsp.anchors;
+		let surface = anchors
+			.get(anchors.partition_point(|&(abs, _)| abs < lo))
+			.map_or(u64::MAX, |&(abs, _)| abs);
+		let hi = self
+			.abs_of_range(end)
+			.saturating_sub(FOLD_TAIL as u64)
+			.min(self.scroll.pushed)
+			.min(surface);
+		if hi < lo + 2 {
+			return None;
+		}
+		self.fold(lo, hi);
+		Some(OutputFold::Folded)
+	}
+
+	/// The index of the fold of the output starting on range row `output`:
+	/// its first marker, near its start and before the next prompt.
+	fn output_marker(&self, output: i64) -> Option<usize> {
+		/// Rows the lines above a fold's marker may take, wrapped.
+		const REACH: u64 = 512;
+		let start = self.abs_of_range(output);
+		let markers = &self.shell.elided.markers;
+		let i = markers.partition_point(|m| m.abs < start);
+		let rows = markers.get(i).filter(|m| is_fold(m))?.abs - start;
+		(rows <= REACH
+			&& !(output + 1..output + rows.cast_signed()).any(|row| self.starts_prompt(row)))
+		.then_some(i)
+	}
+
 	/// Folds scrollback lines `lo..hi` (absolute) away behind a marker.
 	fn fold(&mut self, lo: u64, hi: u64) {
 		let len = self.scroll.history.len();
@@ -987,6 +1079,9 @@ impl Screen {
 		if let Some(run) = &mut self.shell.elided.running {
 			shift(&mut run.start);
 		}
+		if let Some(row) = &mut self.shell.command_row {
+			shift(row);
+		}
 		if self.selection.extent().is_some_and(|(_, last)| last >= at) {
 			self.set_selection(None);
 		}
@@ -1126,7 +1221,7 @@ impl Screen {
 	/// The whole output of the command around the marker on absolute line
 	/// `abs`: from the row it started on (or the oldest line) to the next
 	/// prompt (or the cursor), every marker among it by what it stands for.
-	fn whole_output(&self, abs: u64) -> String {
+	pub(super) fn whole_output(&self, abs: u64) -> String {
 		let oldest = self.scroll.pushed - self.scroll.history.len() as u64;
 		let prompt = |line: &Line| matches!(line.prompt, Prompt::Start | Prompt::Secondary);
 		let mut start = abs;
@@ -1396,5 +1491,41 @@ mod tests {
 		let row = show(&mut s, fold);
 		assert_eq!(s.click_marker(row), Some(MarkerClick::Unfolded));
 		assert_eq!(text(&s, fold + 1), "line 11");
+	}
+
+	#[test]
+	fn overflow_store_compresses_repetitive_output_and_recovers_it_whole() {
+		let mut s = screen(8_000);
+		let line = "repeated-overflow-log-payload-012345";
+		let total = 4_000usize;
+		run(&mut s, "yes", (0..total).map(|_| line.to_owned()));
+		let fold = s.shell.elided.markers.front().expect("fold").abs;
+		let row = show(&mut s, fold);
+		assert_eq!(s.click_marker(row), Some(MarkerClick::Unfolded));
+		let overflow = s
+			.shell
+			.elided
+			.markers
+			.iter()
+			.find(|m| matches!(m.kind, Kind::Overflow { .. }))
+			.expect("overflow marker");
+		let Kind::Overflow { store, dropped } = &overflow.kind else {
+			unreachable!();
+		};
+		assert_eq!(*dropped, 0);
+		let raw_bytes = store.len * line.len();
+		assert!(
+			store.bytes * 4 < raw_bytes,
+			"expected repetitive overflow store ({} B) to compress well below raw ({raw_bytes} B)",
+			store.bytes
+		);
+		let overflow_abs = overflow.abs;
+		let row = show(&mut s, overflow_abs);
+		let Some(MarkerClick::Output(output)) = s.click_marker(row) else {
+			panic!("overflow marker gives output");
+		};
+		let recovered: Vec<&str> = output.lines().collect();
+		assert_eq!(recovered.len(), total);
+		assert!(recovered.iter().all(|&l| l == line));
 	}
 }

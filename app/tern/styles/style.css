@@ -41,8 +41,8 @@
 	   its top corners (zoomed: divided by the zoom), its body the bottom ones. The body's right corners go to the
 	   terminal's scrollbar too (--tv-corner-tr/-br, termview.css), so its track's ends clear them */
 		.tn-body {
-			--tv-corner-tr: 0px;
-			--tv-corner-br: 0px;
+			--bar-corner-tr: 0px;
+			--bar-corner-br: 0px;
 			border-radius: 0;
 		}
 		&.edge-t.edge-l {
@@ -59,22 +59,22 @@
 				border-top-right-radius: var(--tn-card-r);
 			}
 			.tn-body {
-				--tv-corner-tr: var(--tn-card-r);
+				--bar-corner-tr: var(--tn-card-r);
 			}
 		}
 		&.foot.edge-r {
 			&::before,
 			.tn-body {
-				border-bottom-right-radius: var(--tn-card-r);
+				border-bottom-right-radius: var(--tn-card-br, var(--tn-card-r));
 			}
 			.tn-body {
-				--tv-corner-br: var(--tn-card-r);
+				--bar-corner-br: var(--tn-card-br, var(--tn-card-r));
 			}
 		}
 		&.foot.edge-l {
 			&::before,
 			.tn-body {
-				border-bottom-left-radius: var(--tn-card-r);
+				border-bottom-left-radius: var(--tn-card-bl, var(--tn-card-r));
 			}
 		}
 		&.headed {
@@ -91,10 +91,23 @@
 			}
 			&.edge-t .tn-body,
 			.tn-body {
-				--tv-corner-tr: 0px;
+				--bar-corner-tr: 0px;
 				border-top-left-radius: 0;
 				border-top-right-radius: 0;
 			}
+		}
+	}
+
+	/* ---------- a window whose corners the system leaves square (html.win-square, csd.rs: Windows 10): a card
+   against its frame is square in them too (.win-bl, .win-br: stage.rs window_corners), or the window shows as a
+   wedge behind the card's round corner. A card an edge gap holds off the frame keeps its own corners */
+	:scope.win-square:is(.lay-tiles, .dense-islands) .tn-stage {
+		--tn-square-r: clamp(0px, calc((var(--tn-inset) - 1px) * 10), var(--tn-card-r));
+		&.win-bl {
+			--tn-card-bl: var(--tn-square-r);
+		}
+		&.win-br {
+			--tn-card-br: var(--tn-square-r);
 		}
 	}
 
@@ -102,12 +115,12 @@
    stage.rs window_corners), the pane there keeps its scrollbar's ends clear of the window's rounded corner as a
    card keeps them clear of its own (--tv-corner-tr/-br, termview.css); a card's body sets its own corners over
    these. Not under a pane header, nor on a phone, whose screen corners and home indicator are its own */
-	:scope:not(.tn-phone) {
+	:scope:not(.tn-phone, .win-square) {
 		.tn-stage.win-tr > .tn-pane.edge-t.edge-r:not(.headed) {
-			--tv-corner-tr: var(--win-r, 16px);
+			--bar-corner-tr: var(--win-r, 16px);
 		}
 		.tn-stage.win-br > .tn-pane.foot.edge-r {
-			--tv-corner-br: var(--win-r, 16px);
+			--bar-corner-br: var(--win-r, 16px);
 		}
 	}
 

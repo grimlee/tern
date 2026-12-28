@@ -7,7 +7,7 @@
 //! Nothing here blocks the event loop on something that waits for the user.
 
 #[cfg(feature = "notifications")]
-use std::collections::HashMap;
+use std::{borrow::Cow, collections::HashMap};
 use std::{
 	future::{Future, poll_fn},
 	io::ErrorKind,
@@ -27,13 +27,15 @@ use zbus::{
 	connection::Builder as BusBuilder, message::Type as MessageType,
 };
 
+#[cfg(feature = "notifications")]
+use super::associations::is_theme_icon_size;
 use super::{
 	payload::file_uri,
 	shared::{DesktopSettings, Message, Waker},
 };
 use crate::HostError;
 #[cfg(feature = "notifications")]
-use crate::{Event, Notification, app_identity};
+use crate::{AppIdentity, Event, Notification, app_identity};
 
 /// The settings portal's bus name.
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
@@ -470,26 +472,7 @@ impl State {
 	#[cfg(feature = "notifications")]
 	fn notify(&mut self, conn: &Connection, window: u64, notification: &Notification) {
 		let replaces = self.server_id(&notification.id).unwrap_or(0);
-		let title = match &notification.subtitle {
-			Some(subtitle) => format!("{} — {subtitle}", notification.title),
-			None => notification.title.clone(),
-		};
-		let open = stencil_i18n::tr!("notification.open");
-		let mut actions = vec!["default", open.as_ref()];
-		for action in &notification.actions {
-			actions.extend([action.id.as_str(), action.label.as_str()]);
-		}
-		let mut hints = HashMap::from([
-			("urgency", Variant::from(1_u8)),
-			("sender-pid", Variant::from(i64::from(std::process::id()))),
-		]);
-		if notification.silent {
-			hints.insert("suppress-sound", Variant::from(true));
-		}
-		let app = app_identity().name.as_str();
-		let (summary, text) = (title.as_str(), notification.body.as_str());
-		// No icon, and the server's own expiry (-1).
-		let body = (app, replaces, "", summary, text, actions, hints, -1_i32);
+		let body = notify_body(app_identity(), replaces, notification);
 		let posted = wait(conn.call_method(
 			Some(NOTIFICATIONS),
 			NOTIFICATIONS_PATH,
@@ -530,6 +513,66 @@ impl State {
 			tracing::debug!(%error, "cannot close a notification");
 		}
 	}
+}
+
+/// Wire arguments of `org.freedesktop.Notifications.Notify`:
+/// `(app_name, replaces_id, app_icon, summary, body, actions, hints,
+/// expire_timeout)`.
+#[cfg(feature = "notifications")]
+type NotifyBody<'a> = (
+	&'a str,
+	u32,
+	&'a str,
+	String,
+	&'a str,
+	Vec<Cow<'a, str>>,
+	HashMap<&'static str, Variant<'a>>,
+	i32,
+);
+
+/// Builds the `org.freedesktop.Notifications.Notify` payload for `notification`
+/// posted by `app` (replacing `replaces`, or `0` for a new one).
+///
+/// The `desktop-entry` hint links the notification to `<app.id>.desktop`, and
+/// `app_icon` names the themed icon installed under `app.id` when `app` ships
+/// an installable theme-size PNG; expiry is left to the server (`-1`).
+#[cfg(feature = "notifications")]
+fn notify_body<'a>(
+	app: &'a AppIdentity,
+	replaces: u32,
+	notification: &'a Notification,
+) -> NotifyBody<'a> {
+	let summary = match &notification.subtitle {
+		Some(subtitle) => format!("{} — {subtitle}", notification.title),
+		None => notification.title.clone(),
+	};
+	let open = stencil_i18n::tr!("notification.open");
+	let mut actions = Vec::with_capacity(2 + notification.actions.len() * 2);
+	actions.push(Cow::Borrowed("default"));
+	actions.push(open);
+	for action in &notification.actions {
+		actions.push(Cow::Borrowed(action.id.as_str()));
+		actions.push(Cow::Borrowed(action.label.as_str()));
+	}
+	let mut hints = HashMap::from([
+		("urgency", Variant::from(1_u8)),
+		("sender-pid", Variant::from(i64::from(std::process::id()))),
+	]);
+	if !app.id.is_empty() {
+		hints.insert("desktop-entry", Variant::from(app.id.as_str()));
+	}
+	if notification.silent {
+		hints.insert("suppress-sound", Variant::from(true));
+	}
+	let has_theme_icon = app
+		.icon
+		.is_some_and(|icon| icon.png.iter().any(|&(size, _)| is_theme_icon_size(size)));
+	let icon = if has_theme_icon && !app.id.is_empty() {
+		app.id.as_str()
+	} else {
+		""
+	};
+	(app.name.as_str(), replaces, icon, summary, notification.body.as_str(), actions, hints, -1_i32)
 }
 
 /// Applies one portal setting's `value` (inside as many variants as the
@@ -612,5 +655,120 @@ mod tests {
 	fn only_urls_with_a_scheme_open() {
 		assert!(matches!(open_url("/etc/passwd"), Err(HostError::Failed(_))));
 		assert!(matches!(open_url(":nothing"), Err(HostError::Failed(_))));
+	}
+
+	#[cfg(feature = "notifications")]
+	mod notify_tests {
+		use super::*;
+		use crate::{AppIcon, BundleConfig, NotificationAction};
+
+		const ICON: AppIcon = AppIcon { png: &[(64, b"png")], icns: &[], ico: &[] };
+
+		type WireNotify =
+			(String, u32, String, String, String, Vec<String>, HashMap<String, OwnedVariant>, i32);
+
+		fn identity(id: &str, icon: Option<&'static AppIcon>) -> AppIdentity {
+			AppIdentity {
+				id: id.to_owned(),
+				name: "Example".to_owned(),
+				icon,
+				bundle: BundleConfig::DEFAULT,
+			}
+		}
+
+		fn round_trip(body: &NotifyBody<'_>) -> WireNotify {
+			let msg = BusMessage::method_call(NOTIFICATIONS_PATH, "Notify")
+				.interface(NOTIFICATIONS)
+				.build(body)
+				.expect("Notify payload serializes");
+			assert_eq!(msg.body().signature(), "susssasa{sv}i");
+			msg.body()
+				.deserialize::<WireNotify>()
+				.expect("Notify payload deserializes")
+		}
+
+		#[test]
+		fn notify_carries_app_icon_and_desktop_entry_over_dbus() {
+			let app = identity("com.example.app", Some(&ICON));
+			let notification = Notification {
+				id:       "pane:1".to_owned(),
+				title:    "Build failed".to_owned(),
+				subtitle: Some("workspace".to_owned()),
+				body:     "Exit code 1".to_owned(),
+				actions:  vec![NotificationAction {
+					id:     "retry".to_owned(),
+					label:  "Retry".to_owned(),
+					unlock: false,
+				}],
+				silent:   true,
+				channel:  None,
+			};
+			let (app_name, replaces, app_icon, summary, text, actions, hints, expiry) =
+				round_trip(&notify_body(&app, 7, &notification));
+			assert_eq!(app_name, "Example");
+			assert_eq!(replaces, 7);
+			assert_eq!(app_icon, "com.example.app");
+			assert_eq!(summary, "Build failed — workspace");
+			assert_eq!(text, "Exit code 1");
+			assert_eq!(actions, [
+				"default",
+				stencil_i18n::tr!("notification.open").as_ref(),
+				"retry",
+				"Retry",
+			]);
+			assert_eq!(
+				hints
+					.get("desktop-entry")
+					.and_then(|v| <&str>::try_from(v).ok()),
+				Some("com.example.app")
+			);
+			assert_eq!(hints.get("urgency").and_then(|v| u8::try_from(v).ok()), Some(1));
+			assert_eq!(
+				hints.get("sender-pid").and_then(|v| i64::try_from(v).ok()),
+				Some(i64::from(std::process::id()))
+			);
+			assert_eq!(
+				hints
+					.get("suppress-sound")
+					.and_then(|v| bool::try_from(v).ok()),
+				Some(true)
+			);
+			assert_eq!(expiry, -1);
+		}
+
+		#[test]
+		fn notify_omits_icon_without_installable_png_and_desktop_entry_without_id() {
+			const EMPTY_ICON: AppIcon = AppIcon { png: &[], icns: &[], ico: &[] };
+			const UNINSTALLABLE_ICON: AppIcon =
+				AppIcon { png: &[(1024, b"png")], icns: &[], ico: &[] };
+
+			let notification = Notification {
+				id: "pane:2".to_owned(),
+				title: "Done".to_owned(),
+				body: "Finished".to_owned(),
+				..Notification::default()
+			};
+
+			for icon in [None, Some(&EMPTY_ICON), Some(&UNINSTALLABLE_ICON)] {
+				let app = identity("com.example.tool", icon);
+				let (_, _, app_icon, summary, _, _, hints, _) =
+					round_trip(&notify_body(&app, 0, &notification));
+				assert_eq!(app_icon, "");
+				assert_eq!(summary, "Done");
+				assert_eq!(
+					hints
+						.get("desktop-entry")
+						.and_then(|v| <&str>::try_from(v).ok()),
+					Some("com.example.tool")
+				);
+				assert!(!hints.contains_key("suppress-sound"));
+			}
+
+			let no_id = identity("", Some(&ICON));
+			let (_, _, app_icon, _, _, _, hints, _) =
+				round_trip(&notify_body(&no_id, 0, &notification));
+			assert_eq!(app_icon, "");
+			assert!(!hints.contains_key("desktop-entry"));
+		}
 	}
 }

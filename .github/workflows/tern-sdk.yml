@@ -10,29 +10,28 @@ name: Tern SDK
 # and @stencil-hq/tern to npm. Each only where its registry lacks the
 # version, so re-running a run retries what failed.
 #
-# Run by hand on any ref it checks the versions and runs the suites a release
-# would, and publishes nothing.
+# Dispatch without a release run to test any ref without publishing. To
+# resume an interrupted release, dispatch on main with its Tern run ID.
 #
-# Credentials: crates.io, PyPI and npm trust this workflow by its file name
-# (Trusted Publishing) and take the job's OIDC token instead of a secret, npm
-# only on GitHub-hosted runners; the job's GITHUB_TOKEN creates the Go tag.
+# Configure Trusted Publishing on crates.io, PyPI and npm for stencil-hq/tern
+# and tern-sdk.yml, without an environment. Only npm requires a GitHub-hosted
+# runner. The Go tag needs repository write access, not an OIDC token.
 on:
    workflow_run:
       workflows: [Tern]
       types: [completed]
    workflow_dispatch:
+      inputs:
+         release_run:
+            description: Successful Tern release run ID (leave empty to test only)
+            type: string
+            required: false
 
 permissions:
    contents: read
 
-# The release's commit and tag; a hand run's own commit.
-env:
-   SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-   TAG: ${{ github.event.workflow_run.head_branch }}
-
-# Serialize a release's runs without letting a hand run displace a queued one.
 concurrency:
-   group: tern-sdk-${{ github.event.workflow_run.head_branch || github.ref }}
+   group: tern-sdk-${{ github.event_name }}-${{ inputs.release_run || github.ref }}
    cancel-in-progress: false
 
 defaults:
@@ -40,13 +39,30 @@ defaults:
       shell: bash
 
 jobs:
-   check:
-      # Hand runs, and Tern runs that shipped a release: a `v<version>` tag's.
+   # crates.io accepts workflow_dispatch but not workflow_run. The completion
+   # event only schedules the release; it cannot publish or mint an ID token.
+   dispatch:
       if: >-
-         github.repository == 'stencil-hq/tern' && (github.event_name == 'workflow_dispatch' ||
-         (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v')))
-      runs-on: vmon-large/from=stencil-ci
+         github.repository == 'stencil-hq/tern' && github.event_name == 'workflow_run' &&
+         github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v')
+      runs-on: ubuntu-24.04
+      permissions:
+         actions: write
+      steps:
+         - name: Dispatch the shipped SDK
+           env:
+              GH_TOKEN: ${{ github.token }}
+              RUN_ID: ${{ github.event.workflow_run.id }}
+           run: gh workflow run tern-sdk.yml --repo "$GITHUB_REPOSITORY" --ref main -f release_run="$RUN_ID"
+
+   check:
+      if: github.repository == 'stencil-hq/tern' && github.event_name == 'workflow_dispatch'
+      runs-on: namespace-profile-tern-linux-large
+      permissions:
+         actions: read
+         contents: read
       outputs:
+         sha: ${{ steps.source.outputs.sha }}
          publish: ${{ steps.version.outputs.publish }}
          version: ${{ steps.version.outputs.version }}
          crate: ${{ steps.version.outputs.crate }}
@@ -54,21 +70,53 @@ jobs:
          npm: ${{ steps.version.outputs.npm }}
          go: ${{ steps.version.outputs.go }}
       steps:
-         - &checkout
-           uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+         - name: Select the tested commit or verify a shipped release
+           id: source
+           env:
+              GH_TOKEN: ${{ github.token }}
+              RUN_ID: ${{ inputs.release_run }}
+           run: |
+              if [[ -z $RUN_ID ]]; then
+                 echo "sha=$GITHUB_SHA" >>"$GITHUB_OUTPUT"
+                 exit 0
+              fi
+              [[ $GITHUB_REF == refs/heads/main && $RUN_ID =~ ^[0-9]+$ ]] ||
+                 { echo "::error::dispatch on main with a numeric Tern run ID"; exit 1; }
+              run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")
+              jq -e --arg repo "$GITHUB_REPOSITORY" '
+                 .head_repository.full_name == $repo and .path == ".github/workflows/tern.yml" and
+                 .conclusion == "success" and (.event == "push" or .event == "workflow_dispatch")
+              ' <<<"$run" >/dev/null || { echo "::error::not a successful Tern run"; exit 1; }
+              tag=$(jq -r .head_branch <<<"$run")
+              sha=$(jq -r .head_sha <<<"$run")
+              [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$ ]] ||
+                 { echo "::error::not a release tag"; exit 1; }
+              # Compare resolves lightweight and annotated tags alike, the
+              # latter only by their full ref. A moved tag must not publish
+              # the prior build's SDK.
+              status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...refs/tags/$tag?per_page=1" --jq .status)
+              [[ $status == identical ]] || { echo "::error::release tag moved"; exit 1; }
+              echo "sha=$sha" >>"$GITHUB_OUTPUT"
+              echo "tag=$tag" >>"$GITHUB_OUTPUT"
+
+         - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
            with:
-              ref: ${{ env.SHA }}
+              ref: ${{ steps.source.outputs.sha }}
               persist-credentials: false
-              clean: false
+
+         - name: Check the runner image
+           run: tools/ci/namespace/check.sh
 
          # Which registries lack the SDK version (`true` for each that does);
          # `test` when this run tests it (a hand run always does), `publish`
          # when it may publish (a shipped release only).
          - name: Version
            id: version
+           env:
+              TAG: ${{ steps.source.outputs.tag }}
            run: |
               version=$(bun tools/build/sdk-version.ts)
-              if [[ $GITHUB_EVENT_NAME == workflow_run && $TAG != "v$version" ]]; then
+              if [[ -n $TAG && $TAG != "v$version" ]]; then
                  echo "::error::the SDK at $TAG is $version; tools/build/release.sh writes the tag's version into it"
                  exit 1
               fi
@@ -93,13 +141,13 @@ jobs:
               2) go=true ;;
               *) exit "$tagged" ;;
               esac
-              release=false
-              [[ "$crate$pypi$npm$go" == *true* ]] && release=true
-              test=$release publish=false
-              case $GITHUB_EVENT_NAME in
-              workflow_dispatch) test=true ;;
-              workflow_run) publish=$release ;;
-              esac
+              test=true publish=false
+              if [[ -n $TAG ]]; then
+                 test=false
+                 if [[ "$crate$pypi$npm$go" == *true* ]]; then
+                    test=true publish=true
+                 fi
+              fi
               echo "SDK $version: crates.io missing=$crate, PyPI missing=$pypi, npm missing=$npm, Go tag missing=$go"
               {
                  echo "version=$version"
@@ -110,18 +158,6 @@ jobs:
                  echo "test=$test"
                  echo "publish=$publish"
               } >>"$GITHUB_OUTPUT"
-
-         # The pinned nightly of rust-toolchain.toml, which .cargo/config.toml
-         # needs.
-         - name: Install Rust
-           if: steps.version.outputs.test == 'true'
-           run: rustup toolchain install
-
-         - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
-           if: steps.version.outputs.test == 'true'
-           with: &uv
-              version: latest-known
-              enable-cache: false
 
          - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
            if: steps.version.outputs.test == 'true'
@@ -138,49 +174,57 @@ jobs:
               bun install --frozen-lockfile
               (cd sdk/typescript && bun run typecheck && bun test)
 
-   # Only a shipped release can sign in to the registries or create the tag.
-   # Start fresh so the SDK tests never share a runner with either credential.
-   publish:
+   # Each destination publishes independently. Only the Go tag needs write
+   # access to the repository.
+   go:
       needs: check
-      if: needs.check.outputs.publish == 'true'
-      runs-on: vmon-large/from=stencil-ci
+      if: needs.check.outputs.publish == 'true' && needs.check.outputs.go == 'true'
+      runs-on: ubuntu-24.04
       permissions:
          contents: write
-         id-token: write
       steps:
-         - *checkout
-
-         # A lightweight tag on the release commit, which the Go module proxy
-         # resolves as github.com/stencil-hq/tern/sdk/go/tern@v<version>.
          - name: Tag the Go module
-           if: needs.check.outputs.go == 'true'
            env:
               GH_TOKEN: ${{ github.token }}
               VERSION: ${{ needs.check.outputs.version }}
+              SHA: ${{ needs.check.outputs.sha }}
            run: |
               gh api "repos/$GITHUB_REPOSITORY/git/refs" \
                  -f "ref=refs/tags/sdk/go/tern/v$VERSION" -f "sha=$SHA" >/dev/null
 
+   crate:
+      needs: check
+      if: needs.check.outputs.publish == 'true' && needs.check.outputs.crate == 'true'
+      runs-on: namespace-profile-tern-linux-large
+      permissions: &publisher
+         contents: read
+         id-token: write
+      steps:
+         - &checkout
+           uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+           with:
+              ref: ${{ needs.check.outputs.sha }}
+              persist-credentials: false
+
          - name: Install Rust
-           if: needs.check.outputs.crate == 'true'
            run: rustup toolchain install
 
          - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1
            id: crates-io
-           if: needs.check.outputs.crate == 'true'
 
          - name: Publish to crates.io
-           if: needs.check.outputs.crate == 'true'
            env:
               CARGO_REGISTRY_TOKEN: ${{ steps.crates-io.outputs.token }}
            run: cargo publish -p tern-sdk
 
-         - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
-           if: needs.check.outputs.pypi == 'true'
-           with: *uv
-
+   pypi:
+      needs: check
+      if: needs.check.outputs.publish == 'true' && needs.check.outputs.pypi == 'true'
+      runs-on: namespace-profile-tern-linux-large
+      permissions: *publisher
+      steps:
+         - *checkout
          - name: Publish to PyPI
-           if: needs.check.outputs.pypi == 'true'
            working-directory: sdk/python
            run: |
               uv build --out-dir "$RUNNER_TEMP/dist"
@@ -191,9 +235,7 @@ jobs:
       needs: check
       if: needs.check.outputs.publish == 'true' && needs.check.outputs.npm == 'true'
       runs-on: ubuntu-24.04
-      permissions:
-         contents: read
-         id-token: write
+      permissions: *publisher
       steps:
          - *checkout
 

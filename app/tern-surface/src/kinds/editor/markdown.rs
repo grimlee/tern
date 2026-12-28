@@ -516,7 +516,8 @@ fn collect_inlines(inlines: &[Inline<'_>], out: &mut Vec<String>) {
 			Inline::Strong(inner)
 			| Inline::Em(inner)
 			| Inline::Del(inner)
-			| Inline::Link { content: inner, .. } => collect_inlines(inner, out),
+			| Inline::Link { content: inner, .. }
+			| Inline::Note { content: inner, .. } => collect_inlines(inner, out),
 			_ => {},
 		}
 	}

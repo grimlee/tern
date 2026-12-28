@@ -17,8 +17,7 @@
 //!
 //! Styles: `styles/skins/cpu.css`.
 
-use std::fmt::Write as _;
-
+use stencil_i18n::tr;
 use stencil_math::{DSize, DVec2};
 use stencil_ui::{
 	InlineStyle, SvgElement, Tag,
@@ -80,15 +79,21 @@ fn title(cx: &Cx<'_>, m: &Meter) -> String {
 	let mut title = m.title.clone();
 	if let Some((mean, peak)) = stats(&m.series) {
 		let secs = m.series.len().min(SPAN) * STEP_SECS;
-		let _ = write!(
-			title,
-			"\nPeak {:.0}%, average {:.0}% over the last {secs} s",
-			peak * 100.0,
-			mean * 100.0
-		);
+		let locale = stencil_i18n::active_locale();
+		title.push_str(&tr!(
+			"widgets.skins_cpu.peak_and_average",
+			peak = stencil_i18n::format_percent(&locale, f64::from(peak), Some(0)),
+			mean = stencil_i18n::format_percent(&locale, f64::from(mean), Some(0)),
+			secs = secs,
+		));
 	}
 	if let Some([one, five, fifteen]) = cx.app.widgets.feeds.latest().and_then(|v| v.load) {
-		let _ = write!(title, "\nLoad {one:.2} {five:.2} {fifteen:.2}");
+		title.push_str(&tr!(
+			"widgets.skins_cpu.load",
+			one = format!("{one:.2}"),
+			five = format!("{five:.2}"),
+			fifteen = format!("{fifteen:.2}")
+		));
 	}
 	title
 }

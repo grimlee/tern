@@ -951,7 +951,7 @@ fn select_view_add(ui: &mut Document, parent: NodeId, tag: Tag, classes: &str) -
 
 /// Draws the first whole-query match, or fuzzy hits, in `mark.sf-mark`.
 pub fn controlled_select_marked(ui: &mut Document, parent: NodeId, text: &str, query: &str) {
-	let lower = |c: char| c.to_lowercase().next().unwrap_or(c);
+	let lower = |c: char| stencil_i18n::search_lowercase(c).next().unwrap_or(c);
 	let query = query.trim();
 	let needle: Vec<char> = query.chars().map(lower).collect();
 	if needle.is_empty() {
@@ -1512,16 +1512,28 @@ fn close_list(doc: &mut Document, root: NodeId) {
 	doc.update_component::<Combo, _>(root, |doc, s| s.close(doc));
 }
 
+/// The key a combo compares typed text and labels by: ASCII case-insensitive,
+/// except in Turkish, where dotted and dotless I also fold together.
+fn combo_key(text: &str) -> String {
+	if stencil_i18n::active_locale().language() == "tr" {
+		stencil_i18n::search_key(text)
+	} else {
+		text.to_ascii_lowercase()
+	}
+}
+
 /// An exact value opens the full list of alternatives. Otherwise prefer
 /// prefixes, preserving source order within each group of matches.
 fn suggest(query: &str, rows: &[ListboxRow]) -> Vec<(usize, Match)> {
-	if query.is_empty() || rows.iter().any(|row| row.label.eq_ignore_ascii_case(query)) {
-		return (0..rows.len()).map(|i| (i, Match::default())).collect();
-	}
+	let query = combo_key(query);
 	let mut matches = Vec::new();
 	let mut infixes = Vec::new();
 	for (i, row) in rows.iter().enumerate() {
-		match match_at(&row.label, query) {
+		let label = combo_key(&row.label);
+		if query.is_empty() || label == query {
+			return (0..rows.len()).map(|i| (i, Match::default())).collect();
+		}
+		match label.find(&query) {
 			Some(0) => matches.push((i, Match::default())),
 			Some(_) => infixes.push(i),
 			None => {},
@@ -1529,13 +1541,6 @@ fn suggest(query: &str, rows: &[ListboxRow]) -> Vec<(usize, Match)> {
 	}
 	matches.extend(infixes.into_iter().map(|i| (i, Match::default())));
 	matches
-}
-
-fn match_at(label: &str, query: &str) -> Option<usize> {
-	label
-		.as_bytes()
-		.windows(query.len())
-		.position(|s| s.eq_ignore_ascii_case(query.as_bytes()))
 }
 
 /// Opens or refreshes the suggestions. The list is promoted in place so
@@ -1553,13 +1558,14 @@ fn show_list(doc: &mut Document, root: NodeId, query: &str) {
 		}
 		return;
 	}
+	let needle = combo_key(query);
 	if s.suggestions.is_empty()
 		|| doc.has_class(root, "dis")
 		|| (!query.is_empty()
 			&& !s
 				.suggestions
 				.iter()
-				.any(|label| match_at(label, query).is_some()))
+				.any(|label| combo_key(label).contains(&needle)))
 	{
 		return;
 	}
@@ -1938,6 +1944,40 @@ mod tests {
 		assert_eq!(indices(""), [0, 1, 2, 3]);
 		assert_eq!(indices("nocase"), [0, 1, 2, 3], "an exact value lists every alternative");
 		assert!(indices("zz").is_empty());
+	}
+
+	#[test]
+	fn turkish_suggestions_keep_the_original_labels_and_order() {
+		stencil_i18n::with_locale(stencil_i18n::Locale::parse("tr").unwrap(), || {
+			let rows = ["Kalın yazı", "Yazı tipi", "İmleç"]
+				.map(|label| super::ListboxRow { label: label.to_owned(), ..Default::default() });
+			let labels = |q| {
+				suggest(q, &rows)
+					.into_iter()
+					.map(|(i, _)| rows[i].label.as_str())
+					.collect::<Vec<_>>()
+			};
+			assert_eq!(labels("YAZI"), ["Yazı tipi", "Kalın yazı"]);
+			assert_eq!(labels("iml"), ["İmleç"]);
+			assert_eq!(labels("YAZI TİPİ").len(), rows.len());
+		});
+	}
+
+	#[test]
+	fn suggestions_outside_turkish_keep_ascii_case_folding() {
+		stencil_i18n::with_locale(stencil_i18n::Locale::EN, || {
+			let rows = ["Éditeur", "Editor", "ışık"]
+				.map(|label| super::ListboxRow { label: label.to_owned(), ..Default::default() });
+			let labels = |q| {
+				suggest(q, &rows)
+					.into_iter()
+					.map(|(i, _)| rows[i].label.as_str())
+					.collect::<Vec<_>>()
+			};
+			assert_eq!(labels("EDIT"), ["Editor"]);
+			assert_eq!(labels("é"), Vec::<&str>::new());
+			assert_eq!(labels("IŞ"), Vec::<&str>::new());
+		});
 	}
 
 	#[test]

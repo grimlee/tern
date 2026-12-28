@@ -214,6 +214,8 @@ cannot run Rust allocation, user handlers, or the normal session close from
 the signal context.
 
 Input idle flushes wait for 30 ms without input, not a poll's shorter timeout.
+A clipboard packet that never ends is dropped at the next control byte
+(Ctrl+C, the ESC of a key), which is read as a key, or after 2 s without input.
 Paste content and partial paste end markers remain held across idle flushes;
 other incomplete key sequences are dropped. Zero-timeout polling dispatches
 already-ready input, including acknowledgements.

@@ -91,14 +91,15 @@ impl SortKey {
 	/// Every sort key in menu order.
 	pub const ALL: [Self; 5] = [Self::Name, Self::Modified, Self::Size, Self::Kind, Self::Status];
 
-	/// Display label.
-	pub const fn label(self) -> &'static str {
+	/// Display label, in the active language.
+	pub fn label(self) -> std::borrow::Cow<'static, str> {
+		use stencil_i18n::tr;
 		match self {
-			Self::Name => "Name",
-			Self::Modified => "Date Modified",
-			Self::Size => "Size",
-			Self::Kind => "Kind",
-			Self::Status => "Git Status",
+			Self::Name => tr!("files_carly.files_menu.sort_name"),
+			Self::Modified => tr!("files_carly.files_menu.sort_modified"),
+			Self::Size => tr!("files_carly.explorer.size"),
+			Self::Kind => tr!("files_carly.explorer.kind"),
+			Self::Status => tr!("files_carly.explorer.git_status"),
 		}
 	}
 
@@ -128,13 +129,14 @@ impl GroupBy {
 	/// Every grouping option in menu order.
 	pub const ALL: [Self; 4] = [Self::None, Self::Kind, Self::Date, Self::Status];
 
-	/// Display label.
-	pub const fn label(self) -> &'static str {
+	/// Display label, in the active language.
+	pub fn label(self) -> std::borrow::Cow<'static, str> {
+		use stencil_i18n::tr;
 		match self {
-			Self::None => "None",
-			Self::Kind => "Kind",
-			Self::Date => "Date Modified",
-			Self::Status => "Git Status",
+			Self::None => tr!("files_carly.explorer.none"),
+			Self::Kind => tr!("files_carly.explorer.kind"),
+			Self::Date => tr!("files_carly.files_menu.sort_modified"),
+			Self::Status => tr!("files_carly.explorer.git_status"),
 		}
 	}
 }

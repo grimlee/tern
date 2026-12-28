@@ -8,7 +8,7 @@
 use stencil_disasm::{DisasmOp, ExportKind, FindNextKind, OperandRepr, SearchKind};
 use stencil_ui::{Key, KeyPress};
 
-use super::{ActiveModal, PendingKind, graph, linear, modals};
+use super::{ActiveModal, DisasmChord, PendingKind, graph, linear, modals};
 use crate::{
 	session::{
 		Pane,
@@ -16,6 +16,17 @@ use crate::{
 	},
 	view::Tern,
 };
+
+// These Shift gestures are claimed at the pane root, before the global keymap.
+const SHIFT_XREFS_TREE: Key = Key::Char('x');
+const SHIFT_POSTERIOR_COMMENT: Key = Key::Char('i');
+const SHIFT_EXPORT_FILE: Key = Key::Char('e');
+
+pub(super) const SHIFT_GESTURES: [(Key, DisasmChord); 3] = [
+	(SHIFT_XREFS_TREE, DisasmChord::XrefsTree),
+	(SHIFT_POSTERIOR_COMMENT, DisasmChord::PosteriorComment),
+	(SHIFT_EXPORT_FILE, DisasmChord::ExportFile),
+];
 
 /// Handles a key press inside disassembler block `id`.
 ///
@@ -242,15 +253,15 @@ pub fn handle_key(app: &mut Tern, id: u64, press: &KeyPress) -> bool {
 
 	if mods.shift {
 		return match key {
-			Key::Char('i') => {
+			SHIFT_POSTERIOR_COMMENT => {
 				super::open_comment_modal(app, id, ea, "posterior");
 				true
 			},
-			Key::Char('x') => {
+			SHIFT_XREFS_TREE => {
 				super::open_xrefs_tree(app, id, ea, "to");
 				true
 			},
-			Key::Char('e') => {
+			SHIFT_EXPORT_FILE => {
 				let path = super::default_export_path(app, id, ExportKind::C);
 				super::open_modal(app, id, ActiveModal::ExportFile { kind: ExportKind::C, path });
 				true
@@ -650,7 +661,10 @@ pub(super) fn claims(scope: &KeyScope, press: &KeyPress, in_field: bool) -> bool
 	}
 	if mods.shift {
 		return match key {
-			Key::Char('i' | 'x' | 'e') | Key::F(1 | 3 | 4 | 5 | 7 | 11 | 12) => true,
+			SHIFT_POSTERIOR_COMMENT
+			| SHIFT_XREFS_TREE
+			| SHIFT_EXPORT_FILE
+			| Key::F(1 | 3 | 4 | 5 | 7 | 11 | 12) => true,
 			Key::Up | Key::Down => in_linear,
 			_ => false,
 		};
@@ -820,4 +834,57 @@ fn follow_selected_linear_target(app: &mut Tern, id: u64) -> bool {
 	};
 	super::jump_to(app, id, dst);
 	true
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::{
+		plugins::PluginKeys,
+		settings::{Binding, Settings},
+		view::keymap::{self, Action},
+	};
+
+	#[test]
+	fn local_shift_hints_survive_global_unbinds_and_sequence_prefixes() {
+		let plugins = PluginKeys::default();
+		let mut settings = Settings::default();
+		settings
+			.keybinds
+			.insert("shift+x".into(), Binding::Many(Vec::new()));
+		settings
+			.keybinds
+			.insert("shift+i>g".into(), Binding::One("palette".into()));
+		settings.keybinds.insert(
+			"shift+e>g".into(),
+			Binding::One(Action::Disasm(DisasmChord::ExportFile).to_string()),
+		);
+		let errors = keymap::apply(&settings, &plugins);
+		assert!(errors.is_empty(), "{errors:?}");
+		let scope = KeyScope {
+			modal:   ModalKeys::None,
+			surface: StageSurface::Linear,
+			back:    false,
+			forward: false,
+			follow:  false,
+		};
+		for (chord, spelling) in [
+			(DisasmChord::XrefsTree, "shift+x"),
+			(DisasmChord::PosteriorComment, "shift+i"),
+			(DisasmChord::ExportFile, "shift+e"),
+		] {
+			let press = crate::view::keys::binding_press(&spelling.parse().unwrap());
+			assert!(claims(&scope, &press, false));
+			assert!(!claims(&scope, &press, true));
+			assert_eq!(super::super::chord_label(chord), keymap::chord_label(spelling));
+		}
+		settings
+			.keybinds
+			.insert("f8".into(), Binding::One(Action::Disasm(DisasmChord::XrefsTree).to_string()));
+		let errors = keymap::apply(&settings, &plugins);
+		let rebound = super::super::chord_label(DisasmChord::XrefsTree);
+		keymap::apply(&Settings::default(), &plugins);
+		assert!(errors.is_empty(), "{errors:?}");
+		assert_eq!(rebound, "F8");
+	}
 }

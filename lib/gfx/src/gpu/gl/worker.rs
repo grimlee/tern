@@ -2122,6 +2122,7 @@ unsafe fn probe(gl: &glow::Context, version: Version) -> (Caps, Features) {
 			fragment_storage,
 			timestamps: timer != Timer::None,
 			parallel_pipelines: false,
+			parallel_recording: true,
 		};
 		let features = Features {
 			dialect,

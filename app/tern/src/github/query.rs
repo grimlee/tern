@@ -629,6 +629,28 @@ fn pages<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<Vec<T>, Fail> {
 	Ok(out)
 }
 
+/// Reads issue `number` of `slug` through `call` (`gh`'s arguments and the
+/// fixture file). `gh` refuses an issue's projects when the number is a
+/// pull request's: then only its address is read, which tells the page to
+/// show the pull request ([`Issue::is_pull`]).
+fn issue(
+	call: impl Fn(&[&str], &str) -> Result<Vec<u8>, Fail>,
+	slug: &str,
+	number: u64,
+) -> Result<Issue, Fail> {
+	let n = number.to_string();
+	let file = format!("issue-{n}.json");
+	let view = |fields| call(&["issue", "view", &n, "-R", slug, "--json", fields], &file);
+	let out = match view(ISSUE_FIELDS) {
+		// A number that is neither reads "to an issue or pull request".
+		Err(Fail::Gh(why)) if why.contains("Could not resolve to an Issue with the number") => {
+			view("number,url")
+		},
+		out => out,
+	}?;
+	json(&out)
+}
+
 /// Asks `source` `query`.
 ///
 /// # Errors
@@ -681,14 +703,7 @@ pub fn fetch(source: &Source, query: &Query) -> Result<Data, Fail> {
 			)?;
 			Ok(Data::Pull(Box::new(json(&out)?)))
 		},
-		Query::Issue(_, number) => {
-			let n = number.to_string();
-			let out = call(
-				&["issue", "view", &n, "-R", &slug, "--json", ISSUE_FIELDS],
-				&format!("issue-{n}.json"),
-			)?;
-			Ok(Data::Issue(Box::new(json(&out)?)))
-		},
+		Query::Issue(_, number) => Ok(Data::Issue(Box::new(issue(call, &slug, *number)?))),
 		Query::Timeline(_, number) => {
 			let path = format!("repos/{slug}/issues/{number}/timeline?per_page=100");
 			let out = call(&["api", &path, "--paginate"], &format!("timeline-{number}.json"))?;
@@ -1272,5 +1287,33 @@ mod tests {
 		let events: Vec<Event> = pages(two).expect("reads");
 		let kinds: Vec<&str> = events.iter().map(|e| e.event.as_str()).collect();
 		assert_eq!(kinds, ["labeled", "closed", "reopened"]);
+	}
+
+	#[test]
+	fn an_issue_number_that_is_a_pull_requests_reads_its_address() {
+		let gh = |args: &[&str], _: &str| {
+			if args
+				.last()
+				.is_some_and(|fields| fields.contains("projectItems"))
+			{
+				return Err(Fail::Gh(String::from(
+					"exit status: 1: \"GraphQL: Could not resolve to an Issue with the number of 401. \
+					 (repository.issue)\"",
+				)));
+			}
+			Ok(br#"{"number":401,"url":"https://github.com/o/r/pull/401"}"#.to_vec())
+		};
+		assert!(issue(gh, "o/r", 401).expect("reads").is_pull());
+
+		let calls = std::cell::Cell::new(0);
+		let missing = Fail::Gh(String::from(
+			"GraphQL: Could not resolve to an issue or pull request with the number of 9.",
+		));
+		let gh = |_: &[&str], _: &str| {
+			calls.set(calls.get() + 1);
+			Err(missing.clone())
+		};
+		assert_eq!(issue(gh, "o/r", 9), Err(missing.clone()));
+		assert_eq!(calls.get(), 1, "asked once");
 	}
 }

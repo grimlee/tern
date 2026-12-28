@@ -24,7 +24,7 @@ use std::{
 	},
 };
 
-use stencil_code::Document;
+use stencil_code::{CodeView, Document};
 // The `omp auth-gateway stdio` handle edit predictions and inline edits
 // prefer over other providers.
 #[cfg(desktop)]
@@ -122,6 +122,11 @@ struct Pending {
 	due_ms:     f64,
 	/// Generation at schedule time.
 	generation: u64,
+	/// Caret byte the edit left behind, when it left a single caret.
+	///
+	/// The selection change every edit reports for that caret keeps the
+	/// pending request; any other selection change cancels it.
+	caret:      Option<usize>,
 }
 
 /// Abstraction over FIM / edit-prediction backends (mockable in tests).
@@ -427,10 +432,17 @@ impl PredictEngine {
 	}
 
 	/// Schedules a debounced prediction for `block_id` [`DEBOUNCE_MS`] after
-	/// `now`, cancelling any prior pending or in-flight request.
-	pub fn schedule(&mut self, block_id: u64, now: f64) {
+	/// `now`, cancelling any prior pending or in-flight request. `caret` is
+	/// the caret byte the edit left behind, if it left a single caret.
+	pub fn schedule(&mut self, block_id: u64, now: f64, caret: Option<usize>) {
 		let generation = self.cancel();
-		self.pending = Some(Pending { block_id, due_ms: now + DEBOUNCE_MS, generation });
+		self.pending = Some(Pending { block_id, due_ms: now + DEBOUNCE_MS, generation, caret });
+	}
+
+	/// Whether a debounced prediction is waiting for its pause to elapse.
+	#[cfg(all(test, unix))]
+	pub(super) const fn has_pending(&self) -> bool {
+		self.pending.is_some()
 	}
 
 	/// Returns the recent edit snippets as a sliceable Vec.
@@ -519,22 +531,54 @@ fn run_provider(
 
 /// Schedules a debounced edit prediction after a local edit on file block `id`.
 pub fn on_edited(app: &mut Tern, id: u64) {
+	let snapshot = snapshot_for_block(app, id);
 	// Always record cross-file context for non-sensitive text files.
-	if let Some((path, lang, rope, caret)) = snapshot_for_block(app, id) {
-		app.files.predict.note_edit(&path, &lang, &rope, caret);
+	if let Some((path, lang, rope, caret)) = &snapshot {
+		app.files.predict.note_edit(path, lang, rope, *caret);
 	}
-	if !app.session.settings.files.edit_predictions {
+	// An edit that keeps a suggestion on screen (accepting one word, typing
+	// through a ghost) leaves the remainder alone instead of replacing it
+	// after the pause.
+	let has_ghost = super::views::code_handle(app, id)
+		.and_then(|code| code.view(&app.ui))
+		.is_some_and(CodeView::has_ghost);
+	if !app.session.settings.files.edit_predictions || has_ghost {
 		app.files.predict.cancel();
 		return;
 	}
 	let now = app.ui.now;
-	app.files.predict.schedule(id, now);
+	let caret = snapshot.as_ref().map(|(_, _, _, caret)| *caret);
+	app.files.predict.schedule(id, now, caret);
 	app.ui.wake_at(now + DEBOUNCE_MS);
 }
 
 /// Cancels any pending or in-flight prediction when the selection moves.
-pub fn on_selection_changed(app: &mut Tern, _id: u64) {
+///
+/// Every edit reports the caret it left behind as a selection change right
+/// after the edit itself; that report keeps the debounce the edit scheduled.
+/// Any other selection change cancels it.
+pub fn on_selection_changed(app: &mut Tern, id: u64) {
+	if app.files.predict.pending.as_ref().is_some_and(|pending| {
+		pending.block_id == id
+			&& pending
+				.caret
+				.is_some_and(|caret| caret_of(app, id) == Some(caret))
+	}) {
+		return;
+	}
 	app.files.predict.cancel();
+}
+
+/// The caret byte of block `id`'s code view, when it has one empty selection.
+fn caret_of(app: &Tern, id: u64) -> Option<usize> {
+	let code = super::views::code_handle(app, id)?;
+	single_caret(code.view(&app.ui)?)
+}
+
+/// The caret byte of `view` when it has one empty selection.
+fn single_caret(view: &CodeView) -> Option<usize> {
+	let sels = view.selections();
+	(sels.len() == 1 && sels.primary().is_empty()).then_some(sels.primary().head)
 }
 
 /// Immediately triggers an edit prediction for the focused code view (`⌥\` or
@@ -571,11 +615,11 @@ pub fn toggle(app: &mut Tern) {
 		}
 	}
 	let title = if enabled {
-		"Edit predictions enabled"
+		stencil_i18n::tr!("files_carly.editor.prediction_enabled")
 	} else {
-		"Edit predictions disabled"
+		stencil_i18n::tr!("files_carly.editor.prediction_disabled")
 	};
-	stencil_kit::toast(&mut app.ui, title, "");
+	stencil_kit::toast(&mut app.ui, &title, "");
 }
 
 /// Advances the prediction engine each frame: fires due debounced requests and
@@ -650,8 +694,8 @@ fn dispatch_for_block(app: &mut Tern, id: u64, generation: u64, interactive: boo
 			stencil_kit::toast_level(
 				&mut app.ui,
 				stencil_kit::ToastLevel::Info,
-				"Edit prediction blocked",
-				"Sensitive files are never sent to AI providers.",
+				&stencil_i18n::tr!("files_carly.editor.prediction_blocked"),
+				&stencil_i18n::tr!("files_carly.editor.sensitive"),
 			);
 		}
 		return;
@@ -666,8 +710,8 @@ fn dispatch_for_block(app: &mut Tern, id: u64, generation: u64, interactive: boo
 			stencil_kit::toast_level(
 				&mut app.ui,
 				stencil_kit::ToastLevel::Info,
-				"No prediction provider configured",
-				"Configure an endpoint in Settings › Files or sign in with omp.",
+				&stencil_i18n::tr!("files_carly.editor.prediction_no_provider"),
+				&stencil_i18n::tr!("files_carly.editor.prediction_configure"),
 			);
 		}
 		return;
@@ -692,24 +736,16 @@ fn snapshot_with_version(app: &Tern, id: u64) -> Option<(PathBuf, String, Rope, 
 	let doc_rc = app.files.doc_of_block(id)?.text.clone()?;
 	let code = super::views::code_handle(app, id)?;
 	let view = code.view(&app.ui)?;
-	if view.has_inline_ai()
-		|| view.selections().len() != 1
-		|| !view.selections().primary().is_empty()
-	{
+	if view.has_inline_ai() {
 		return None;
 	}
+	let caret = single_caret(view)?;
 	let doc = doc_rc.borrow();
 	if doc.read_only() {
 		return None;
 	}
 	let lang = language_of(&doc);
-	Some((
-		block.file.path.clone(),
-		lang,
-		doc.text.snapshot(),
-		view.selections().primary().head,
-		doc.version,
-	))
+	Some((block.file.path.clone(), lang, doc.text.snapshot(), caret, doc.version))
 }
 
 fn language_of(doc: &Document) -> String {

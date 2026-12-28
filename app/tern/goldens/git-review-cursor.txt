@@ -1,0 +1,14 @@
+# The working tree's cursor lands on an added line with j/j/k, then on a removed line with k.
+# Both rows keep their code, line number, change sign and tint under the cursor ring.
+git open fixture
+git wait
+git review wip
+git wait
+key j
+key j
+key k
+wait 300
+shot cursor-added
+key k
+wait 300
+shot cursor-removed

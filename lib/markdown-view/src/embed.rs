@@ -29,9 +29,6 @@ pub struct EmbedFence<'a> {
 pub struct Embed {
 	/// The fence languages it draws (ASCII case-insensitive).
 	pub langs:  &'static [&'static str],
-	/// The class of the figures it draws, which fence positions count
-	/// ([`Builder::fence_at`]).
-	pub class:  &'static str,
 	/// Draws fence `fence` under `parent`; None: the fence shows as its
 	/// code block.
 	pub render: fn(&mut Builder<'_>, NodeId, &EmbedFence<'_>) -> Option<NodeId>,
@@ -78,11 +75,6 @@ pub fn embed(lang: &str) -> Option<Embed> {
 		.rev()
 		.find(|e| e.langs.iter().any(|l| l.eq_ignore_ascii_case(lang)))
 		.copied()
-}
-
-/// The figure classes of registered renderers.
-pub fn classes() -> Vec<&'static str> {
-	EMBEDS.lock().iter().map(|e| e.class).collect()
 }
 
 impl Builder<'_> {

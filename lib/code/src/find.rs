@@ -42,7 +42,9 @@ use stencil_thread::Wake;
 use stencil_ui::{Document, Event, EventKind, Key, NodeId, Tag, gfx, ui};
 
 use crate::{
-	CodeAction, CodeView, edit, host, limits,
+	CodeAction, CodeView, edit, host,
+	keys::Chord,
+	limits,
 	work::{self, Budget, Handle, Task},
 };
 
@@ -346,6 +348,8 @@ pub struct FindBar {
 	count:       NodeId,
 	/// Toggles: case, word, regex, within.
 	toggles:     [NodeId; 4],
+	/// The previous and next match buttons.
+	steps:       [NodeId; 2],
 	/// The replace field.
 	replace:     NodeId,
 	/// Open.
@@ -421,15 +425,15 @@ impl FindBar {
 					<button ref={&mut word} class="ed-tg word" aria-pressed="false" title={stencil_i18n::tr!("find.whole_word")}><span class="find-sym">"ab"</span></button>
 					<button ref={&mut regex} class="ed-tg" aria-pressed="false" title={stencil_i18n::tr!("find.regular_expression")}><span class="find-sym">".*"</span></button>
 					<button ref={&mut within} class="ed-tg within" aria-pressed="false" title={stencil_i18n::tr!("find.in_selection")}>"⌶"</button>
-					<button ref={&mut prev} class="ed-fb" title={stencil_i18n::tr!("find.previous_title")} aria-label={stencil_i18n::tr!("find.previous")}/>
-					<button ref={&mut next} class="ed-fb down" title={stencil_i18n::tr!("find.next_title")} aria-label={stencil_i18n::tr!("find.next")}/>
+					<button ref={&mut prev} class="ed-fb" aria-label={stencil_i18n::tr!("find.previous")}/>
+					<button ref={&mut next} class="ed-fb down" aria-label={stencil_i18n::tr!("find.next")}/>
 					<button ref={&mut close} class="ed-fb close" title={stencil_i18n::tr!("find.close_title")} aria-label={stencil_i18n::tr!("find.close")}/>
 				</div>
 				<div ref={&mut replace_row} class="ed-find-row ed-rep">
 					<input ref={&mut replace} class="ed-find-q" placeholder={stencil_i18n::tr!("find.replace")} aria-label={stencil_i18n::tr!("find.replace")} spellcheck="false"
 						autocomplete="off"/>
-					<button ref={&mut one} class="ed-rb" title={stencil_i18n::tr!("find.replace_title")}/>
-					<button ref={&mut all} class="ed-rb" title={stencil_i18n::tr!("find.replace_all_title")}/>
+					<button ref={&mut one} class="ed-rb" title={stencil_i18n::tr!("find.replace_title", shortcut = stencil_kit::named_chord(&["enter"]))}/>
+					<button ref={&mut all} class="ed-rb" title={stencil_i18n::tr!("find.replace_all_title", shortcut = stencil_kit::named_chord(&["alt", "cmd", "enter"]))}/>
 				</div>
 				<div ref={&mut park} class="find-opts">
 					<div ref={&mut rep_field} class="fld find-rfield" data-field=""/>
@@ -566,7 +570,7 @@ impl FindBar {
 			}
 		}
 		doc.set_attr(within, "disabled", true);
-		Self {
+		let bar = Self {
 			root,
 			row,
 			replace_row,
@@ -574,6 +578,7 @@ impl FindBar {
 			query_field,
 			count,
 			toggles: [case, word, regex, within],
+			steps: [prev, next],
 			replace,
 			open: false,
 			mode: Mode::Find,
@@ -592,7 +597,9 @@ impl FindBar {
 			stale: false,
 			marking: false,
 			inset: 0.0,
-		}
+		};
+		bar.refresh_keys(doc);
+		bar
 	}
 
 	/// Returns the bar's nodes for host styling and optional controls.
@@ -696,6 +703,7 @@ impl FindBar {
 		};
 		ui.set_attr(self.query, "placeholder", placeholder.clone());
 		ui.set_attr(self.query, "aria-label", placeholder);
+		self.refresh_keys(ui);
 		if mode == Mode::Goto && was != Mode::Goto {
 			self.query_field.set_value(ui, "");
 		}
@@ -704,6 +712,16 @@ impl FindBar {
 		}
 		ui.focus(self.query);
 		ui.select_input(self.query);
+	}
+
+	/// Names the step buttons with the keys the host binds now
+	/// ([`crate::CodePolicy::keys`]); [`FindBar::show`] does it too.
+	pub fn refresh_keys(&self, ui: &mut Document) {
+		let keys = |ui: &Document, back| host::chord_keys(ui, self.root, Chord::FindStep(back));
+		let previous = stencil_i18n::tr!("find.previous_title", shortcut = keys(ui, true));
+		let next = stencil_i18n::tr!("find.next_title", shortcut = keys(ui, false));
+		ui.set_attr(self.steps[0], "title", previous);
+		ui.set_attr(self.steps[1], "title", next);
 	}
 
 	/// Docks the bar at the view's foot under a finger (a `.touch`
@@ -1225,10 +1243,13 @@ impl CodeView {
 	/// first match at or after the caret becomes current (incremental
 	/// search).
 	pub fn find_changed(&mut self, ui: &mut Document, doc: &crate::Document) {
+		self.find_from(ui, doc, self.selections().primary().start());
+	}
+
+	fn find_from(&mut self, ui: &mut Document, doc: &crate::Document, from: usize) {
 		if self.search.find.mode() != Mode::Find {
 			return;
 		}
-		let from = self.selections().primary().start();
 		if let Some(r) = self.search.find.search(ui, &doc.text, from, waker(doc)) {
 			self.set_selections(ui, doc, Selections::single(Selection::new(r.start, r.end)));
 			self.avoid_bar(ui, doc);
@@ -1292,9 +1313,17 @@ impl CodeView {
 			}
 		};
 		self.apply(ui, doc, &tx);
-		self.find_changed(ui, doc);
-		if !all {
-			self.find_step(ui, doc, false);
+		if all {
+			self.find_changed(ui, doc);
+		} else {
+			let edit = &tx.changes.edits()[0];
+			let find = &mut self.search.find;
+			if find.opts.within
+				&& let Some(scope) = &mut find.within
+			{
+				scope.end = tx.changes.map(scope.end, stencil_textbuf::Bias::After);
+			}
+			self.find_from(ui, doc, edit.range.start + edit.text.len());
 		}
 		Some(tx)
 	}
@@ -1362,6 +1391,31 @@ fn waker(doc: &crate::Document) -> Wake {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn step_buttons_show_the_keys_the_host_binds_when_the_bar_opens() {
+		let mut ui = Document::new();
+		let body = ui.body();
+		let mut bar = FindBar::mount(&mut ui, body, FindSkin::EDITOR, false);
+		let titles = |ui: &Document, bar: &FindBar| {
+			bar.steps
+				.map(|b| ui.attr(b, "title").unwrap().text().unwrap().into_owned())
+		};
+		let next = stencil_i18n::tr!("find.next_title", shortcut = stencil_kit::primary_chord("G"));
+		assert_eq!(titles(&ui, &bar)[1], next);
+		ui.provide(body, crate::CodePolicy {
+			keys: |_, chord| match chord {
+				Chord::FindStep(true) => String::from("F6"),
+				_ => String::new(),
+			},
+			..crate::CodePolicy::default()
+		});
+		bar.show(&mut ui, Mode::Find, false, None);
+		assert_eq!(titles(&ui, &bar), [
+			stencil_i18n::tr!("find.previous_title", shortcut = "F6"),
+			stencil_i18n::tr!("find.next_title", shortcut = ""),
+		]);
+	}
 
 	#[test]
 	fn goto_accepts_absolute_relative_and_columns() {

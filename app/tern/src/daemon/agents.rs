@@ -10,7 +10,7 @@
 
 use std::{
 	fmt::{self, Write as _},
-	io,
+	io, process,
 	time::{Duration, Instant},
 };
 
@@ -126,17 +126,30 @@ fn wait_reply(mut reply: Value) -> io::Result<(i64, Value, WaitFacts<String>)> {
 	Ok((pane, row, facts))
 }
 
-/// Waits until `agent` is idle, at most `timeout`; its row then.
+/// The states of an agent that end a [`wait`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Until {
+	/// It is idle.
+	pub idle:          bool,
+	/// It needs the user's input.
+	pub waiting_input: bool,
+}
+
+/// Waits until `agent` is in one of the states `until` holds, at most
+/// `timeout`; its row then.
 ///
 /// The agent is found once: a title that changes while it works still
 /// names the block it named first.
 /// If its prompt was queued, an idle snapshot of the previous reply does
-/// not end the wait.
+/// not end the wait; a question does, as the prompt waits behind it. One
+/// already open counts too, unless its user just answered it and its
+/// program still shows it: the daemon of the agent's host, which sees every
+/// answer, tells the window.
 ///
 /// # Errors
 /// When `agent` names no agent, it exits or could not take its prompt, the
 /// window cannot answer, or the time runs out ([`io::ErrorKind::TimedOut`]).
-pub fn wait(script: &Script, agent: &str, timeout: Duration) -> io::Result<Value> {
+pub fn wait(script: &Script, agent: &str, until: Until, timeout: Duration) -> io::Result<Value> {
 	let start = Instant::now();
 	let timed_out = || {
 		io::Error::new(
@@ -145,7 +158,7 @@ pub fn wait(script: &Script, agent: &str, timeout: Duration) -> io::Result<Value
 		)
 	};
 	let remaining = || timeout.saturating_sub(start.elapsed());
-	let get = |line: &str| {
+	let reply = |line: &str| {
 		let budget = remaining();
 		if budget.is_zero() {
 			return Err(timed_out());
@@ -156,12 +169,22 @@ pub fn wait(script: &Script, agent: &str, timeout: Duration) -> io::Result<Value
 		{
 			return Err(timed_out());
 		}
-		wait_reply(reply?)
+		reply
 	};
+	let get = |line: &str| wait_reply(reply(line)?);
 	let line = format!("agents get {}", fmt::from_fn(|f| quoted(f, agent)));
 	let (pane, mut row, mut facts) = get(&line)?;
 	let baseline = facts.baseline();
 	let line = format!("agents get \"{pane}\"");
+	// The question was open when last looked: the row asked for after that
+	// shows it, not the one before it.
+	let mut open = false;
+	// After an early read, the budget the regular poll would have had.
+	// Zero means the next sleep runs out the clock.
+	let mut poll_reserve = None;
+	// Every question to the window has a number of its own, so that none
+	// gets the answer to an earlier one, of another `tern` either.
+	let mut asks = u64::from(process::id()) << 32;
 	loop {
 		if remaining().is_zero() {
 			return Err(timed_out());
@@ -170,17 +193,41 @@ pub fn wait(script: &Script, agent: &str, timeout: Duration) -> io::Result<Value
 			return Err(io::Error::other(error.to_owned()));
 		}
 		match row["state"].as_str() {
-			Some("idle") if facts.accepts_idle(&baseline, row["last_message"].is_string()) => {
+			Some("idle")
+				if until.idle && facts.accepts_idle(&baseline, row["last_message"].is_string()) =>
+			{
 				return Ok(keyed(script, row));
 			},
-			Some("exited") => {
-				return Err(io::Error::other(tr!(
-					"cli.plugins_cx_agents.agent_exited_before_becoming_idle"
-				)));
+			Some("waiting_input") if until.waiting_input => {
+				if open {
+					return Ok(keyed(script, row));
+				}
+				asks += 1;
+				let line = format!("agents settled {} {asks}", pane.cast_unsigned());
+				// Null while its host is out of reach: asked again.
+				open = reply(&line)?["settled"] == false;
 			},
-			_ => {},
+			Some("exited") => {
+				return Err(io::Error::other(tr!("daemon.cli.agents_wait_exited")));
+			},
+			_ => open = false,
 		}
-		std::thread::sleep(WAIT_POLL.min(remaining()));
+		if !open {
+			let budget = remaining();
+			let delay = if let Some(reserve) = poll_reserve {
+				// Keep the regular poll, counting time spent on the early read.
+				// Once out of polls, reply rejects a read at the deadline.
+				poll_reserve = Some(Duration::ZERO);
+				budget.saturating_sub(reserve)
+			} else if budget <= WAIT_POLL + WAIT_POLL / 4 {
+				// A full interval would leave little or no time for an answer.
+				poll_reserve = Some(budget.saturating_sub(WAIT_POLL));
+				budget.saturating_sub(budget / 4)
+			} else {
+				WAIT_POLL
+			};
+			std::thread::sleep(delay);
+		}
 		let (found, next, next_facts) = get(&line)?;
 		if found != pane {
 			return Err(io::Error::other(tr!("cli.plugins_cx_agents.agent_is_gone").into_owned()));

@@ -190,7 +190,13 @@ fn saving(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) {
 		model,
 		sec,
 		&stencil_i18n::tr!("prefs.notebooks.autosave_every"),
-		&stencil_i18n::tr!("prefs.notebooks.notebooks_with_changes_save_by_themselves_s"),
+		&stencil_i18n::tr!(
+			"prefs.notebooks.notebooks_with_changes_save_by_themselves_s",
+			shortcut = crate::view::keymap::action_label(
+				&crate::view::keymap::Action::Notebook(crate::view::keymap::NotebookChord::Save),
+				"cmd+s"
+			)
+		),
 		|s| wide(s.notebook.autosave_secs),
 		|s, v| s.notebook.autosave_secs = narrow(v),
 		Steps::new(0, i64::from(MAX_AUTOSAVE_SECS), 30)

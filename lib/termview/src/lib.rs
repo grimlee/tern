@@ -54,6 +54,9 @@
 //! that selection rather than scroll). A host on a touch screen draws touch
 //! controls over the cells ([`Grid::set_touch`]): pills on failed commands'
 //! prompt rows and on folds, and a prompt stepper for the back pill.
+//! With [`Options::command_blocks`] on, a line divides the shell's commands,
+//! each with a toolbar under the pointer (`commands.rs`), if its prompt is in
+//! view or above it.
 //!
 //! Profiling separates `grid_fit`, `grid_update`, `grid_paint` and
 //! `grid_images`; image uploads and evictions are debug diagnostics. No
@@ -116,7 +119,10 @@
 //! lies there ([`stencil_ui::Document::set_scroll_anchor`]: the box at it, or
 //! the item of the view's virtual list standing there), so content settling
 //! above it, a reflow or the view remounting its window never move what it
-//! shows, and at the end the view stays tail-locked above the dock. That
+//! shows, and at the end the view stays tail-locked above the dock. A fold
+//! the user opens there lets go of the end ([`Grid::hold_place`]), so its
+//! head stays put and its content opens below; once settled, the view
+//! follows again if it still shows the end ([`Grid::follow_at_end`]). That
 //! hold is the reading position: only the user's scrolling moves it; a draw
 //! places the view by it and never takes it again from geometry still
 //! settling, so a block shrinking for a moment clamps the view without
@@ -162,6 +168,7 @@ mod blocks;
 mod boxdraw;
 mod branch;
 mod cell;
+mod commands;
 mod compose;
 pub mod contrast;
 mod copy;
@@ -220,17 +227,8 @@ use stencil_ui::{
 	text, ui,
 };
 
-use self::{
-	compose::Composition,
-	keys::{Press, page_scrollback, press, send_key, term_mods},
-	look::cell_text,
-	paint::{Face, Frame, Row, Source},
-	pointer::{pointerdown, pointermove, pointerup},
-	segments::{Layout, Pos, Span},
-	track::{bar_move, bar_up},
-	wheel::wheel,
-};
 pub use self::{
+	commands::CommandPart,
 	copy::{CopyOutcome, PagedCopy},
 	inline::Control,
 	keys::{Keyboard, OptionAsAlt},
@@ -239,6 +237,16 @@ pub use self::{
 	surfaces::Cover,
 	track::bar_down,
 	typing::{keydown, release_held, release_ready},
+};
+use self::{
+	compose::Composition,
+	keys::{Press, page_scrollback, press, send_key, term_mods},
+	look::{cell_text, in_word},
+	paint::{Face, Frame, Row, Source},
+	pointer::{pointerdown, pointermove, pointerup},
+	segments::{Layout, Pos, Span},
+	track::{bar_move, bar_up},
+	wheel::wheel,
 };
 
 /// The grid stylesheet: palette tokens for both themes, rows, runs, cursor,
@@ -484,6 +492,8 @@ pub enum TermAction {
 	Typed,
 	/// A selection gesture finished with text selected.
 	Selected,
+	/// The current Native prompt's directory button was activated.
+	CopyPromptDirectory,
 	/// A detected or surface link was clicked.
 	OpenUrl {
 		/// Target URL or path.
@@ -770,6 +780,30 @@ pub struct Options {
 	pub pointer:        Pointer,
 	/// When the overlay scrollbar shows ([`Scrollbar`]).
 	pub scrollbar:      Scrollbar,
+	/// What a plain right-click over cells does on Windows
+	/// ([`Keyboard::Windows`]).
+	pub right_click:    RightClick,
+	/// Each shell command and its output read as one block, a line dividing
+	/// it from the next and a toolbar on it under the pointer (see
+	/// `commands.rs`; off by default).
+	pub command_blocks: bool,
+}
+
+/// What a plain right-click over cells does on Windows
+/// ([`Options::right_click`]).
+///
+/// Shift+right-click always opens the context menu.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RightClick {
+	/// Pastes from the system clipboard ([`TermAction::RequestPaste`]) when
+	/// there is no selection or link (even while a program tracks the mouse);
+	/// on a selection or link, falls through to mouse reporting or the context
+	/// menu.
+	#[default]
+	Paste,
+	/// Opens the context menu ([`TermAction::Menu`]), even while a program
+	/// tracks the mouse.
+	Menu,
 }
 
 /// When a grid's overlay scrollbar shows ([`Options::scrollbar`]).
@@ -812,6 +846,8 @@ impl Default for Options {
 			autocorrect:    true,
 			pointer:        Pointer::Text,
 			scrollbar:      Scrollbar::Auto,
+			right_click:    RightClick::Paste,
+			command_blocks: false,
 		}
 	}
 }
@@ -884,6 +920,9 @@ struct Caret {
 	at:    Option<(u16, u16)>,
 	/// The character under it (drawn inverted inside the block).
 	ch:    String,
+	/// The row of the cells that draws a word whose letters join there
+	/// ([`look::in_word`]).
+	word:  Option<usize>,
 	/// Columns it covers (2 over a wide character).
 	cols:  u16,
 	/// The cursor's shape: the program's, else the host's.
@@ -904,13 +943,16 @@ struct Caret {
 #[derive(Default)]
 struct Cells {
 	/// The rows.
-	frame: Frame,
+	frame:   Frame,
 	/// Their text window's caret and generation.
-	text:  a11y::Text,
+	text:    a11y::Text,
+	/// How far (px) their box moved onto whole device pixels when last painted.
+	snapped: Vec2,
 }
 
 impl Painted for Cells {
 	fn paint(&mut self, cx: &mut PaintCx<'_>) {
+		self.snapped = cx.content.raw().origin() - cx.origin;
 		paint::paint_retained(&mut self.frame, cx);
 	}
 
@@ -995,6 +1037,8 @@ pub struct Grid {
 	scrolling: Scrolling,
 	/// The surface blocks, the layer and the cover.
 	surfaces:  Surfaces,
+	/// The shell's commands as blocks ([`Options::command_blocks`]).
+	commands:  Option<commands::Commands>,
 	/// The dock and the scroll edge.
 	dock:      Dock,
 	/// The overlay scrollbar.
@@ -1014,10 +1058,9 @@ pub struct Grid {
 struct Cursor {
 	/// The cursor's element (`.tv-cursor`).
 	el:            NodeId,
-	/// The powerline separator or branch drawing glyph under a covering
-	/// cursor, which its element paints as the cells do rather than as its
-	/// text ([`paint::CursorSprite`]).
-	sprite:        Option<paint::Sprite>,
+	/// What the element of a covering cursor paints as the cells do rather
+	/// than as its text.
+	covered:       paint::Covered,
 	/// The covering cursor's font size (px) while the character under it
 	/// draws wider than its cell, shrunk as the cells shrink it
 	/// ([`paint::cell_fit`]); `None` keeps the grid's.
@@ -1222,8 +1265,9 @@ struct Viewport {
 	stale:     bool,
 	/// Where the viewport's top is held inside the block it falls in, which
 	/// places the viewport from layout to layout: the reading position,
-	/// chosen by the user's scrolling ([`Grid::place`]) and maintained by
-	/// the UI engine across layouts.
+	/// chosen by the user's scrolling ([`Grid::place`]) or opening a fold at
+	/// the end ([`Grid::hold_place`]), and maintained by the UI engine across
+	/// layouts.
 	spot:      Option<Hold>,
 	/// The last layout cut the position it wanted short at the content's
 	/// ends (the held content below what is laid out): the hold stays for
@@ -1371,7 +1415,8 @@ struct Mouse {
 	grabbed:       bool,
 	/// What the drag extends by (double-click: words, triple: lines).
 	mode:          SelectionMode,
-	/// The pointer during a selection drag (viewport px), for auto-scroll.
+	/// The pointer during a selection drag on the cells (viewport px), for
+	/// auto-scroll.
 	pointer:       Option<Vec2>,
 	/// An auto-scroll tick is scheduled.
 	auto:          bool,
@@ -1711,7 +1756,7 @@ impl Grid {
 			<div class="tv">
 				<div ref={&mut body} class="tv-grid">
 					<div ref={&mut rows} class="tv-rows" aria-label={stencil_i18n::tr!("grid.label")}/>
-					<div ref={&mut pbars} class="tv-pbars" aria-hidden="true"/>
+					<div ref={&mut pbars} class="tv-pbars"/>
 					<div ref={&mut blocks} class="tv-blocks"/>
 					<div ref={&mut flashes} class="tv-flashes" aria-hidden="true"/>
 					<span ref={&mut chip} class="tv-copied" aria-hidden="true"/>
@@ -1731,7 +1776,7 @@ impl Grid {
 				<div ref={&mut fx_top} class="tv-fx top" aria-hidden="true"/>
 				<div ref={&mut cover} class="tv-cover"/>
 				<div ref={&mut layer} class="tv-layer"/>
-				<div ref={&mut bar} class="tv-bar" aria-hidden="true">
+				<div ref={&mut bar} class="kit-bar tv-bar" aria-hidden="true">
 					<div ref={&mut grip} class="tv-grip">
 						<div class="tv-knob"/>
 						<div class="tv-bubble"><b ref={&mut grip_title}/><span ref={&mut grip_sub}/></div>
@@ -1743,6 +1788,7 @@ impl Grid {
 		doc.append_text(chip, &stencil_i18n::tr!("grid.copied"));
 		let pill_icon = IconHandle::mount(Icon::ArrowDown, doc, pill).root;
 		doc.insert_before(pill, pill_icon, Some(back));
+		prompt::wire_directory_copy(doc, pbars, root);
 		doc.on_event(root, EventKind::PointerDown, move |doc, ev| pointerdown(doc, root, ev));
 		doc.on_event(root, EventKind::PointerMove, move |doc, ev| pointermove(doc, root, ev));
 		doc.on_event(root, EventKind::PointerUp, move |doc, ev| pointerup(doc, root, ev));
@@ -1769,6 +1815,7 @@ impl Grid {
 		doc.on_event(bar, EventKind::PointerDown, move |doc, ev| bar_down(doc, root, ev));
 		doc.on_event(bar, EventKind::PointerMove, move |doc, ev| bar_move(doc, root, ev));
 		doc.on_event(bar, EventKind::PointerUp, move |doc, ev| bar_up(doc, root, ev));
+		stencil_kit::Scrollbar::register_edge(doc, bar, move |doc, ev| bar_down(doc, root, ev));
 		// The host's text system selecting in the text the app reports for
 		// the field ([`TermPolicy::select_text`]).
 		doc.on_event(input, EventKind::BeforeInput, move |doc, ev| {
@@ -1809,7 +1856,7 @@ impl Grid {
 		doc.set_painted(rows, Cells::default());
 		doc.set_painted(fx, Effects::default());
 		doc.set_painted(fx_top, Effects::default());
-		doc.set_painted(cursor, paint::CursorSprite(None));
+		doc.set_painted(cursor, paint::Covered::default());
 		doc.observe_size(root, resized);
 		let glyphs = policy(doc, root).prompt_glyphs;
 		let mut grid = Self {
@@ -1820,10 +1867,15 @@ impl Grid {
 			editor: Editor { fx_top, ..Editor::default() },
 			typing: Typing { input, ..Typing::default() },
 			sizing: Sizing { font: 12, ..Sizing::default() },
-			drawn: Drawn { rows_el: rows, bars: prompt::Bars::new(pbars, glyphs), ..Drawn::default() },
+			drawn: Drawn {
+				rows_el: rows,
+				bars: prompt::Bars::new(pbars, glyphs).with_directory_buttons(),
+				..Drawn::default()
+			},
 			view: Viewport::default(),
 			scrolling: Scrolling::default(),
 			surfaces: Surfaces { blocks_el: blocks, layer, cover, ..Surfaces::default() },
+			commands: None,
 			dock: Dock { el: dock, ..Dock::default() },
 			track: Track {
 				bar,
@@ -1870,6 +1922,13 @@ impl Grid {
 		ui.toggle_class(self.root, "arrow", options.pointer == Pointer::Arrow);
 		ui.toggle_class(self.track.bar, "always", options.scrollbar == Scrollbar::Always);
 		ui.toggle_class(self.track.bar, "never", options.scrollbar == Scrollbar::Never);
+		if options.command_blocks != self.commands.is_some() {
+			if let Some(commands) = self.commands.take() {
+				commands.unmount(ui);
+			} else {
+				self.commands = Some(commands::Commands::mount(ui, self.body, self.surfaces.blocks_el));
+			}
+		}
 		let (old, new) = (self.options.cursor, options.cursor);
 		self.cursor.restyled |=
 			(old.shape, old.programs, old.blink) != (new.shape, new.programs, new.blink);

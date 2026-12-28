@@ -242,7 +242,7 @@ fn effective_range(key: &str, range: Option<Value>) -> Result<Option<Value>, Str
 }
 
 fn replace(tree: &mut Value, key: &str, value: Value) -> Result<(), String> {
-	let mut slot = tree;
+	let mut slot = &mut *tree;
 	for part in key.split('.') {
 		slot = slot.get_mut(part).ok_or_else(|| {
 			stencil_i18n::tr!(
@@ -251,11 +251,14 @@ fn replace(tree: &mut Value, key: &str, value: Value) -> Result<(), String> {
 			)
 		})?;
 	}
+	// A tagged enum (e.g. background.source) changes variants as one
+	// value, not by merging the new tag into the old one.
 	if key != "keybinds"
 		&& let Some(incoming) = value.as_object().filter(|_| slot.is_object())
+		&& schema::shape(key).kind != "enum"
 	{
 		for (field, value) in incoming {
-			replace(slot, field, value.clone())?;
+			replace(tree, &format!("{key}.{field}"), value.clone())?;
 		}
 		return Ok(());
 	}
@@ -843,6 +846,20 @@ mod tests {
 	}
 
 	#[test]
+	fn a_background_source_switch_replaces_the_old_variant_and_keeps_sibling_preferences() {
+		let mut value = tree(&Settings::default()).expect("settings");
+		replace(&mut value, "background", json!({"source":{"file":"sky.mp4"},"opacity":17}))
+			.expect("video");
+		replace(&mut value, "background", json!({"source":{"folder":"sky"}})).expect("folder");
+		let settings: Settings = serde_json::from_value(value).expect("one source");
+		assert_eq!(
+			settings.background.source,
+			Some(crate::settings::BackgroundSource::Folder("sky".into()))
+		);
+		assert_eq!(settings.background.opacity, 17);
+	}
+
+	#[test]
 	fn overview_lists_values_marks_changes_and_describes_under_a_prefix() {
 		let settings =
 			Settings { font_size: 17, shell: String::from("/bin/zsh"), ..Settings::default() };
@@ -852,6 +869,8 @@ mod tests {
 		let font = overview(&settings, "terminal.font_size").expect("one setting");
 		assert_eq!(font["settings"]["font_size"]["value"], 17);
 		assert_eq!(font["settings"]["font_size"]["type"], "integer");
+		let background = overview(&settings, "background.source").expect("background source");
+		assert_eq!(background["settings"]["background.source"]["enum"], json!(["file", "folder"]));
 		let host = host_overview(&settings, "").expect("the host's settings");
 		assert!(host["settings"].get("font_size").is_none());
 		assert_eq!(host["changed"], json!(["shell"]));

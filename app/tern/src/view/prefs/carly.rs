@@ -114,7 +114,10 @@ fn voice(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) {
 		model,
 		sec,
 		&stencil_i18n::tr!("prefs.carly.start_with_voice"),
-		&stencil_i18n::tr!("prefs.carly.opening_carly_turns_the_microphone_on_so"),
+		&stencil_i18n::tr!(
+			"prefs.carly.opening_carly_turns_the_microphone_on_so",
+			shortcut = crate::view::keymap::chord_label("enter")
+		),
 		|s| s.carly.voice_on_open,
 		|s, v| s.carly.voice_on_open = v,
 	);

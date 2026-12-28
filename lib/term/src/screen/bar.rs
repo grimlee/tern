@@ -309,14 +309,15 @@ impl Screen {
 		let shell = self.shell.bars.next.take();
 		// A prompt in a fresh shell's state shows what a shell starting in
 		// its directory would.
-		let cwd = self.cwd_text();
 		self.shell.bars.fresh_up = false;
 		if let Some((bar, state)) = shell.as_ref().zip(self.shell.bars.next_state.as_ref())
 			&& looks_fresh(state)
-			&& !cwd.is_empty()
 		{
-			self.shell.bars.fresh = Some(FreshBar { cwd, bar: Arc::clone(bar) });
-			self.shell.bars.fresh_up = true;
+			let cwd = self.cwd_text();
+			if !cwd.is_empty() {
+				self.shell.bars.fresh = Some(FreshBar { cwd, bar: Arc::clone(bar) });
+				self.shell.bars.fresh_up = true;
+			}
 		}
 		let next = match self.shell.bars.next_state.take() {
 			Some(state) => Some(Arc::new(PromptBar::tern(Arc::new(Inputs {
@@ -328,6 +329,7 @@ impl Screen {
 				term: Some(self.term_colors()),
 				shell,
 				columns: None,
+				command: None,
 			})))),
 			None => shell,
 		};
@@ -556,6 +558,12 @@ impl Screen {
 	/// Tern drew in other colors are drawn again, every palette in its
 	/// variant for the background and `tern`'s tints from the new colors.
 	pub(super) fn prompt_bar_theme(&mut self) {
+		let has_bars = self.shell.bars.current.is_some()
+			|| !self.shell.bar_index.is_empty()
+			|| self.shell.ahead.is_some();
+		if !has_bars {
+			return;
+		}
 		let (dark, term) = (self.is_dark(), Some(self.term_colors()));
 		self.redraw_tern_bars(|inputs, _| {
 			inputs.dark = dark;
@@ -683,6 +691,24 @@ impl Screen {
 		self.shell.bars.fresh_up = false;
 		self.shell.bars.typed = false;
 		self.shell.bars.typed_ahead = false;
+	}
+
+	/// The command line the shell said it runs at the current prompt (after
+	/// [`Screen::prompt_bar_command`]): a bar Tern draws keeps it, so it
+	/// stays with the prompt's row ([`Screen::command_at`]), when the host
+	/// asks ([`crate::SurfaceEnv::keep_commands`]). A program's own marks
+	/// inside the command leave the first one.
+	pub(super) fn prompt_bar_command_line(&mut self, line: &str) {
+		if !self.tsp.surfaces.env.keep_commands {
+			return;
+		}
+		if let Some(inputs) = self.shell.bars.current.as_ref().and_then(|b| b.inputs())
+			&& inputs.command.is_none()
+			&& !line.is_empty()
+		{
+			let inputs = Inputs { command: Some(line.into()), ..Inputs::clone(inputs) };
+			self.replace_current(PromptBar::tern(Arc::new(inputs)));
+		}
 	}
 
 	/// The shell's own bar (`npp;p`, the imported style's) of this screen's

@@ -50,7 +50,7 @@ func (k Key) Is(chord string) bool { return k.String() == chord }
 type KeyDecoder struct {
 	buf     []byte
 	paste   bool
-	scanned int // Paste bytes already ruled out as the start of pasteOff.
+	scanned int // Bytes of buf already ruled out as the end of what it holds.
 	keys    []Key
 }
 
@@ -95,10 +95,12 @@ func (d *KeyDecoder) run(flush bool) {
 		if n == 0 {
 			if flush {
 				d.buf = nil
+				d.scanned = 0
 			}
 			return
 		}
 		d.buf = d.buf[n:]
+		d.scanned = 0
 		if ok {
 			d.keys = append(d.keys, key)
 		}
@@ -172,11 +174,12 @@ func (d *KeyDecoder) escape(b []byte, flush bool) (Key, int, bool) {
 	case 0x1b:
 		return alt(Key{Name: "escape"}), 2, true
 	case '_', ']', 'P', '^', 'X':
-		for i := 2; i < len(b); i++ {
+		for i := max(d.scanned, 2); i < len(b); i++ {
 			if b[i] == 0x07 || (b[i] == '\\' && b[i-1] == 0x1b) {
 				return Key{}, i + 1, false
 			}
 		}
+		d.scanned = len(b)
 		return Key{}, 0, false
 	case '[':
 		return d.csi(b, flush)
@@ -213,12 +216,13 @@ var csiFinalKeys = map[byte]string{
 var tildeKeys = map[int]string{
 	1: "home", 2: "insert", 3: "delete", 4: "end", 5: "page_up", 6: "page_down", 7: "home", 8: "end",
 	11: "f1", 12: "f2", 13: "f3", 14: "f4", 15: "f5", 17: "f6", 18: "f7", 19: "f8", 20: "f9",
-	21: "f10", 23: "f11", 24: "f12", 29: "menu",
+	21: "f10", 23: "f11", 24: "f12", 25: "f13", 26: "f14", 28: "f15", 29: "menu",
+	31: "f17", 32: "f18", 33: "f19", 34: "f20",
 }
 
 // kittyKeys names the kitty functional key codes that are not characters.
 var kittyKeys = map[int]string{
-	27: "escape", 13: "enter", 9: "tab", 127: "backspace",
+	27: "escape", 13: "enter", 9: "tab", 8: "backspace", 127: "backspace",
 	57358: "caps_lock", 57359: "scroll_lock", 57360: "num_lock", 57361: "print_screen",
 	57362: "pause", 57363: "menu", 57414: "enter", 57417: "left", 57418: "right", 57419: "up",
 	57420: "down", 57421: "page_up", 57422: "page_down", 57423: "home", 57424: "end",
@@ -232,17 +236,12 @@ var kittyKeypad = map[int]rune{
 
 // csi decodes a CSI key sequence.
 func (d *KeyDecoder) csi(b []byte, flush bool) (Key, int, bool) {
-	i := 2
-	for i < len(b) && b[i] >= 0x30 && b[i] <= 0x3f {
-		i++
-	}
-	for i < len(b) && b[i] >= 0x20 && b[i] <= 0x2f {
-		i++
-	}
+	i := csiFinal(b, d.scanned)
 	if i >= len(b) {
 		if flush {
 			return Key{}, len(b), false
 		}
+		d.scanned = len(b)
 		return Key{}, 0, false
 	}
 	final := b[i]
@@ -276,8 +275,25 @@ func (d *KeyDecoder) csi(b []byte, flush bool) (Key, int, bool) {
 			d.paste = true
 			return Key{}, n, false
 		}
+		if code == 27 {
+			if len(fields) < 3 {
+				return Key{}, n, false
+			}
+			key, ok := otherKey(num(2), num(1))
+			return key, n, ok
+		}
 		name, ok := tildeKeys[code]
 		return mods(Key{Name: name}, num(1)), n, ok
+	case final == 'R':
+		// Cursor position reports are CSI row;col R; tmux encodes modified F3 as CSI 1;mods R.
+		if len(fields) != 2 || fields[0] != "1" || strings.Contains(fields[1], ":") {
+			return Key{}, n, false
+		}
+		m := num(1)
+		if m < 2 || m > 16 {
+			return Key{}, n, false
+		}
+		return mods(Key{Name: "f3"}, m), n, true
 	case final == 'Z':
 		return mods(Key{Name: "tab", Shift: true}, num(1)), n, true
 	case final == 'u':
@@ -324,7 +340,7 @@ func kitty(fields []string, m int) (Key, bool) {
 		r = rune('0' + code - 57399)
 	case kittyKeypad[code] != 0:
 		r = kittyKeypad[code]
-	case code >= 57344:
+	case code >= 57344 && code <= 57454:
 		return Key{}, false
 	}
 	bits := max(m-1, 0)
@@ -374,4 +390,42 @@ func mods(k Key, m int) Key {
 	k.Ctrl = k.Ctrl || bits&4 != 0
 	k.Meta = k.Meta || bits&8 != 0 || bits&32 != 0
 	return k
+}
+
+// otherKey decodes the key code of a modifyOtherKeys sequence
+// (CSI 27;mods;code ~, sent when modifyOtherKeys is on and kitty keys are off).
+func otherKey(code, m int) (Key, bool) {
+	if code < 0 || code > utf8.MaxRune || !utf8.ValidRune(rune(code)) {
+		return Key{}, false
+	}
+	switch code {
+	case 27:
+		return mods(Key{Name: "escape"}, m), true
+	case 13:
+		return mods(Key{Name: "enter"}, m), true
+	case 9:
+		return mods(Key{Name: "tab"}, m), true
+	case 8, 127:
+		return mods(Key{Name: "backspace"}, m), true
+	case 32:
+		k := mods(Key{Name: "space"}, m)
+		if !k.Ctrl && !k.Alt && !k.Meta {
+			k.Text = " "
+		}
+		return k, true
+	}
+	if code < 32 || (code >= 0x7f && code < 0xa0) || (code >= 57344 && code <= 57454) {
+		return Key{}, false
+	}
+	r := rune(code)
+	lower := unicode.ToLower(r)
+	k := mods(Key{Name: string(lower), Shift: r != lower}, m)
+	if !k.Ctrl && !k.Alt && !k.Meta {
+		if k.Shift {
+			k.Text = string(unicode.ToUpper(r))
+		} else {
+			k.Text = string(r)
+		}
+	}
+	return k, true
 }

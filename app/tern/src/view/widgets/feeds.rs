@@ -10,8 +10,10 @@
 //! session with its daemon ([`VitalsSession`]), and their history starts
 //! over at each change of host. A host too old to report them, or out of
 //! reach before its first sample, leaves them empty. Cards that list the
-//! host's processes sample them the same way ([`ProcFeed`]). Usage and the
-//! clock stay this machine's.
+//! host's processes sample them the same way ([`ProcFeed`]). Usage comes
+//! from this machine's omp, the connected hosts' ([`host_usage`]) and open
+//! agent chats, one of them at a time ([`Feeds::provider`]); the clock stays
+//! this machine's.
 //!
 //! `widgets fixture` ([`Feeds::fixture`]) stops them and lays out fixed
 //! data instead, so scenarios shoot the same pixels every run.
@@ -26,7 +28,10 @@ use stencil_ui::{Document, NodeId, TimerId};
 
 use super::{Tern, draw::SPAN};
 use crate::{
-	daemon::client::{Client, VitalsSession},
+	daemon::{
+		client::{Client, VitalsSession},
+		omp::OmpFailure,
+	},
 	session::hosts::{self, HostId},
 	usage::Report,
 	widgets::{Builtin, Kind},
@@ -59,10 +64,16 @@ pub struct Feeds {
 	/// The usage runner, once a usage widget showed.
 	#[cfg(desktop)]
 	fetcher:    Option<crate::usage::Fetcher>,
+	/// Chat readings stay separate: an omp refresh must never hold a chat's
+	/// accounts over a change of source.
+	#[cfg(desktop)]
+	chats:      Vec<ChatReading>,
+	/// The other machines' omp reports.
+	hosts:      Vec<HostUsage>,
 	/// The last usage report.
 	pub usage:  Option<Report>,
 	/// Why the last usage run brought no report.
-	pub failed: Option<String>,
+	pub failed: Option<OmpFailure>,
 	/// When the last usage run ended.
 	#[cfg(desktop)]
 	fetched:    Option<web_time::Instant>,
@@ -77,6 +88,41 @@ pub struct Feeds {
 	hidden:     bool,
 }
 
+/// An agent chat's own reading of its account.
+#[cfg(desktop)]
+struct ChatReading {
+	/// The chat's pane.
+	pane:     u64,
+	/// When it was read, by the clock of the chat's machine: with the
+	/// account, what tells a new reading from this one.
+	at:       Timestamp,
+	/// The same by this machine's clock, never ahead of it.
+	read:     Timestamp,
+	/// The reading.
+	provider: crate::usage::Provider,
+}
+
+#[cfg(desktop)]
+#[path = "chat_usage.rs"]
+mod chat_usage;
+#[cfg(desktop)]
+pub(super) use chat_usage::observe;
+#[path = "host_usage.rs"]
+mod host_usage;
+use host_usage::HostUsage;
+
+/// Where a provider's reading comes from.
+#[derive(Clone, Copy)]
+pub(super) enum Source<'a> {
+	/// This machine's omp.
+	Here,
+	/// A remote host's omp.
+	Host(&'a HostUsage),
+	/// An agent chat.
+	#[cfg_attr(not(desktop), expect(dead_code, reason = "only the desktop app reads chats"))]
+	Chat,
+}
+
 /// What the widgets shown need fed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Needs {
@@ -89,6 +135,120 @@ struct Needs {
 }
 
 impl Feeds {
+	/// Provider `id`'s reading: the focused host's omp, else this machine's,
+	/// a live chat's, another host's, and last the newest held one. Never a
+	/// sum: two of them may tell of the same account.
+	pub(super) fn provider(&self, id: &str) -> Option<(&crate::usage::Provider, Source<'_>)> {
+		self
+			.readings()
+			.filter(|(p, ..)| p.id == id)
+			.max_by_key(|&(_, _, key)| key)
+			.map(|(p, source, _)| (p, source))
+	}
+
+	/// The reading shown of each provider.
+	pub(super) fn providers(&self) -> impl Iterator<Item = &crate::usage::Provider> {
+		self.readings().map(|(p, ..)| p).filter(|p| {
+			self
+				.provider(&p.id)
+				.is_some_and(|(winner, _)| std::ptr::eq(winner, *p))
+		})
+	}
+
+	/// Every reading, with its precedence: its rank, when it was read (only
+	/// where the newest wins) and a tie break. A failed run alone changes
+	/// none of it: the widget would show another account until the next one.
+	fn readings(
+		&self,
+	) -> impl Iterator<Item = (&crate::usage::Provider, Source<'_>, (u8, Timestamp, u64))> {
+		let key = |p: &crate::usage::Provider, rank: u8, read: Timestamp, tie: u64| {
+			p.held.map_or((rank, read, tie), |read| (0, read, tie))
+		};
+		let here = self
+			.usage
+			.iter()
+			.flat_map(|report| &report.providers)
+			.map(move |p| (p, Source::Here, key(p, 3, Timestamp::MIN, 0)));
+		let hosts = self.hosts.iter().flat_map(move |usage| {
+			let rank = if usage.host == self.host { 4 } else { 1 };
+			let tie = u64::MAX - u64::from(usage.host);
+			usage
+				.report
+				.iter()
+				.flat_map(|report| &report.providers)
+				.map(move |p| (p, Source::Host(usage), key(p, rank, Timestamp::MIN, tie)))
+		});
+		let readings = here.chain(hosts);
+		#[cfg(desktop)]
+		let chats = self.chats.iter().map(move |chat| {
+			(&chat.provider, Source::Chat, key(&chat.provider, 2, chat.read, chat.pane))
+		});
+		#[cfg(desktop)]
+		let readings = readings.chain(chats);
+		readings
+	}
+
+	/// Why the last run behind `source` brought no report. Without a reading
+	/// to show (`None`): why each omp asked gave none, a line each, the
+	/// focused host's first and the other machines' by name.
+	pub(super) fn failure(&self, source: Option<Source<'_>>) -> Option<String> {
+		match source {
+			Some(Source::Host(usage)) => usage.failed.as_ref().map(crate::usage::why),
+			Some(Source::Chat) => None,
+			Some(Source::Here) => self.failed.as_ref().map(crate::usage::why),
+			None => {
+				let lines: Vec<String> = self
+					.failures()
+					.map(|(host, failure)| {
+						let why = crate::usage::why(failure);
+						match host {
+							Some(host) => format!("{host}: {why}"),
+							None => why,
+						}
+					})
+					.collect();
+				(!lines.is_empty()).then(|| lines.join("\n"))
+			},
+		}
+	}
+
+	/// Whether each omp that gave no report is one that isn't installed.
+	pub(super) fn missing(&self) -> bool {
+		self
+			.failures()
+			.all(|(_, failure)| *failure == OmpFailure::Missing)
+	}
+
+	/// The last runs that brought no report, the focused host's first, the
+	/// other machines' with their names.
+	fn failures(&self) -> impl Iterator<Item = (Option<&str>, &OmpFailure)> {
+		let hosts = |focused: bool| {
+			self
+				.hosts
+				.iter()
+				.filter(move |usage| (usage.host == self.host) == focused)
+				.filter_map(|usage| Some((Some(usage.name.as_str()), usage.failed.as_ref()?)))
+		};
+		hosts(true)
+			.chain(self.failed.iter().map(|failure| (None, failure)))
+			.chain(hosts(false))
+	}
+
+	/// Whether any omp has reported yet, whatever it told.
+	pub(super) fn reported(&self) -> bool {
+		self.usage.is_some() || self.hosts.iter().any(|usage| usage.report.is_some())
+	}
+
+	/// Whether a run behind `source` (`None`: any) is under way.
+	pub(super) fn busy(&self, source: Option<Source<'_>>) -> bool {
+		match source {
+			Some(Source::Host(usage)) => usage.busy,
+			Some(Source::Chat) => false,
+			Some(Source::Here) => self.fetching(),
+			None => self.fetching() || self.hosts.iter().any(|usage| usage.busy),
+		}
+	}
+
 	/// Hands the samplers the window's wake.
 	pub fn set_wake(&mut self, wake: stencil_thread::Wake) {
 		self.wake = wake;
@@ -117,7 +277,7 @@ impl Feeds {
 		self.vitals.back()
 	}
 
-	/// Whether a usage run is under way.
+	/// Whether a run of this machine's omp is under way.
 	#[cfg_attr(
 		not(desktop),
 		expect(
@@ -125,7 +285,7 @@ impl Feeds {
 			reason = "the desktop body reads the fetcher, which is not const"
 		)
 	)]
-	pub fn fetching(&self) -> bool {
+	fn fetching(&self) -> bool {
 		#[cfg(desktop)]
 		return self
 			.fetcher
@@ -158,6 +318,7 @@ impl Feeds {
 		};
 		self.fixture = true;
 		self.sampling = false;
+		self.hosts.clear();
 		self.remote = None;
 		#[cfg(desktop)]
 		{
@@ -217,7 +378,7 @@ fn needs(app: &Tern) -> Needs {
 		return Needs { vitals: true, usage: true, clock: true };
 	}
 	// Put away, the bar shows nothing to feed.
-	if app.session.settings.widgets_hidden {
+	if app.session.window_chrome().widgets_hidden {
 		return Needs::default();
 	}
 	let mut needs = Needs::default();
@@ -436,11 +597,13 @@ pub fn fetch(app: &mut Tern, fresh: bool) {
 		return;
 	}
 	if ephemeral {
-		feeds
-			.failed
-			.get_or_insert_with(|| tr!("widgets.feeds.headless_sessions_don_t_run_omp").into_owned());
+		feeds.failed.get_or_insert_with(|| {
+			OmpFailure::Refused(tr!("widgets.feeds.headless_sessions_don_t_run_omp").into_owned())
+		});
 		return;
 	}
+	host_usage::ask(app, fresh);
+	let feeds = &mut app.widgets.feeds;
 	let wake = feeds.wake.clone();
 	let fetcher = feeds
 		.fetcher
@@ -467,10 +630,12 @@ pub fn fetch(app: &mut Tern, fresh: bool) {
 	fetcher.fetch(fresh);
 }
 
-/// This platform runs no omp.
+/// This platform runs no omp of its own: only its hosts' are asked.
 #[cfg(not(desktop))]
-pub const fn fetch(app: &mut Tern, fresh: bool) {
-	let _ = (app, fresh, STALE);
+pub fn fetch(app: &mut Tern, fresh: bool) {
+	if !app.widgets.feeds.fixture && !app.session.ephemeral() {
+		host_usage::ask(app, fresh);
+	}
 }
 
 /// A card's process sampler on the host the meters show ([`Feeds::host`]):
@@ -587,7 +752,7 @@ pub fn poll(app: &mut Tern) -> bool {
 		}
 		feeds.vitals.push_back(sample);
 	}
-	news | poll_usage(feeds)
+	news | poll_usage(feeds) | host_usage::poll(app)
 }
 
 /// The newest sample of the host the meters show.
@@ -620,7 +785,15 @@ fn poll_usage(feeds: &mut Feeds) -> bool {
 			feeds.usage = Some(report);
 			feeds.failed = None;
 		},
-		Err(why) => feeds.failed = Some(why),
+		Err(why) => {
+			// One failed run says nothing of the last reading; a row of them
+			// lets it age.
+			if feeds.failed.replace(why).is_some()
+				&& let Some(report) = &mut feeds.usage
+			{
+				report.lapse(jiff::Timestamp::now(), crate::usage::CURRENT);
+			}
+		},
 	}
 	true
 }

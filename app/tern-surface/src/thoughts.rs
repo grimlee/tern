@@ -179,7 +179,7 @@ pub fn follow(ui: &mut UiDocument, st: &mut State, lead: &str, collapsed: bool) 
 	let more = chain.more.clone();
 	for id in &more {
 		if st.nodes.get(id).and_then(layout::collapsed) == Some(!collapsed) {
-			st.toggle(ui, id);
+			st.flip(ui, id);
 		}
 	}
 	let Some(chain) = st.transcript.thoughts.get(lead) else {
@@ -292,7 +292,8 @@ pub(crate) fn sync_tail(cx: &mut Cx<'_>, main: &Node) {
 
 /// Whether a node can follow a thought without closing its rail.
 pub(crate) fn aside(node: &Node) -> bool {
-	matches!(part::chat(node), Some(Chat::Note | Chat::Notice))
+	node.kind() == Kind::Toast
+		|| matches!(part::chat(node), Some(Chat::Note | Chat::Notice))
 		|| fold::gallery(node)
 		|| fold::footer(node)
 		|| Props(node.props()).flag("hidden")

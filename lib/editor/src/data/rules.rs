@@ -30,8 +30,17 @@ use stencil_thread::Wake;
 use stencil_ui::{Document, NodeId, ScrollBlock, Tag, ui};
 
 use self::model::{Fact, Row, Tok};
-use super::{Show, replace_children};
+use super::{KeyClaims, Show, replace_children};
 use crate::{host::with_state, human_size};
+
+fn fix_hint(doc: &Document, root: NodeId) -> String {
+	let keys = KeyClaims::get(doc, root).rules;
+	if keys.fix {
+		tr!("data_rules.menu_fix").into_owned()
+	} else {
+		tr!("data_rules.fixes", keys = stencil_kit::named_chord(keys.fix_keys()))
+	}
+}
 
 /// An inline edit of the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,6 +117,7 @@ pub struct RulesView {
 	text:      String,
 	rules:     Option<Rules>,
 	lints:     Vec<Lint>,
+	fix_hint:  String,
 	facts:     Option<Facts>,
 	verdict_v: Option<Verdict>,
 	rows:      Vec<Row>,
@@ -221,6 +231,7 @@ impl RulesView {
 			text: String::new(),
 			rules: None,
 			lints: Vec::new(),
+			fix_hint: fix_hint(doc, root),
 			facts: None,
 			verdict_v: None,
 			rows: Vec::new(),
@@ -286,6 +297,17 @@ impl RulesView {
 			.or_else(|| (n > 0).then_some(0))
 			.filter(|&s| s < n);
 		self.render(doc);
+	}
+
+	/// Relabel the fix actions in place, without interrupting an inline edit.
+	pub(crate) fn refresh_keys(&mut self, doc: &mut Document) {
+		let hint = fix_hint(doc, self.root);
+		if self.fix_hint != hint {
+			self.fix_hint = hint;
+			for el in doc.query_all_in(self.list, ".fixk").unwrap() {
+				doc.set_text(el, &self.fix_hint);
+			}
+		}
 	}
 
 	/// Whether nothing may be edited.
@@ -562,11 +584,11 @@ impl RulesView {
 				);
 				doc.set_text(c, &l.message);
 			}
-			if l.fix.is_some() {
+			if l.fix.is_some() && !self.read_only {
 				let k = span(doc, f, "fixk");
 				doc.set_attr(k, "data-act", "fix");
 				doc.set_attr(k, "data-rule", i as f64);
-				doc.set_text(k, &tr!("data_rules.fixes"));
+				doc.set_text(k, &self.fix_hint);
 			}
 			return;
 		}

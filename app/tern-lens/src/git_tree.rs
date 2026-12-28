@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use stencil_diff::patch::{quoted_end, quoted_path};
 use stencil_term::{Lens, OutputLine};
 
 use crate::{
@@ -300,7 +301,7 @@ struct Status {
 /// `git status` in either form: short (`-s`, `-sb`, `--porcelain`) when every
 /// line reads as one, else long.
 fn status(lines: &[OutputLine], _status: Option<i32>, ctx: &Ctx) -> Option<Node> {
-	let s = status_short(lines).or_else(|| status_long(lines))?;
+	let s = status_short(lines).or_else(|| status_long(lines, status_columns(&ctx.args)))?;
 	Some(status_view(&s, ctx.cwd.as_deref()))
 }
 
@@ -334,15 +335,31 @@ fn conflict(word: &str) -> Option<(&'static str, &'static str)> {
 }
 
 /// A path as git prints it, surrounding quotes removed.
-fn unquote(p: &str) -> String {
-	let p = p.trim();
-	p.strip_circumfix('"', '"').unwrap_or(p).to_owned()
+pub(crate) fn unquote(p: &str) -> String {
+	match quoted_path(p) {
+		Some((path, "")) => path,
+		_ => p.strip_circumfix('"', '"').unwrap_or(p).to_owned(),
+	}
 }
 
 /// `old -> new` into `(new, Some(old))`, a plain path into `(path, None)`.
-fn renamed(p: &str) -> (String, Option<String>) {
-	match p.split_once(" -> ") {
-		Some((from, to)) => (unquote(to), Some(unquote(from))),
+pub(crate) fn renamed(p: &str, separator: &str) -> (String, Option<String>) {
+	let path = |s: &str| unquote(if separator == " " { s.trim() } else { s });
+	if let Some((from, rest)) = quoted_path(p) {
+		return match rest.strip_prefix(separator) {
+			Some(to) => (path(to), Some(from)),
+			None if rest.is_empty() => (from, None),
+			None => (p.to_owned(), None),
+		};
+	}
+	if let Some(i) = p.find('"')
+		&& let Some(from) = p[..i].strip_suffix(separator)
+		&& let Some((to, "")) = quoted_path(&p[i..])
+	{
+		return (to, Some(path(from)));
+	}
+	match p.split_once(separator) {
+		Some((from, to)) => (path(to), Some(path(from))),
 		None => (unquote(p), None),
 	}
 }
@@ -375,12 +392,29 @@ fn status_short(lines: &[OutputLine]) -> Option<Status> {
 					s.sections[CONFLICTS].push(entry(c, rest));
 					continue;
 				}
-				if let Some(c) = change(x) {
-					s.sections[STAGED].push(entry(c, rest));
-				}
-				if let Some(c) = change(y) {
-					let (path, _) = renamed(rest);
-					s.sections[UNSTAGED].push(Entry { change: c, path, from: None, note: None });
+				match (change(x), change(y)) {
+					(Some(staged), Some(unstaged)) => {
+						let (path, from) = if xy.contains(['R', 'C']) {
+							renamed(rest, " -> ")
+						} else {
+							(unquote(rest), None)
+						};
+						let row = |change, code, path| Entry {
+							change,
+							path,
+							note: None,
+							from: if matches!(code, "R" | "C") {
+								from.clone()
+							} else {
+								None
+							},
+						};
+						s.sections[STAGED].push(row(staged, x, path.clone()));
+						s.sections[UNSTAGED].push(row(unstaged, y, path));
+					},
+					(Some(c), None) => s.sections[STAGED].push(entry(c, rest)),
+					(None, Some(c)) => s.sections[UNSTAGED].push(entry(c, rest)),
+					(None, None) => {},
 				}
 			},
 		}
@@ -390,7 +424,10 @@ fn status_short(lines: &[OutputLine]) -> Option<Status> {
 
 /// An entry of `change` for the path text `p` (`old -> new` for renames).
 fn entry(change: (&'static str, &'static str), p: &str) -> Entry {
-	let (path, from) = renamed(p);
+	let (path, from) = match change.0 {
+		"renamed" | "copied" => renamed(p, " -> "),
+		_ => (unquote(p), None),
+	};
 	Entry { change, path, from, note: None }
 }
 
@@ -450,8 +487,32 @@ fn number(s: &str) -> u32 {
 		.unwrap_or(0)
 }
 
+fn status_columns(args: &[String]) -> bool {
+	let mut enabled = true;
+	let mut plain = false;
+	for arg in args {
+		let modes = match arg.split_once('=').unwrap_or((arg, "")) {
+			("--", _) => break,
+			("--no-column", _) => "never",
+			("--column", modes) => modes,
+			_ => continue,
+		};
+		enabled = true;
+		for mode in modes.split([',', ' ']) {
+			match mode {
+				"never" => enabled = false,
+				"always" | "auto" => enabled = true,
+				"plain" => plain = true,
+				"column" | "row" => plain = false,
+				_ => {},
+			}
+		}
+	}
+	enabled && !plain
+}
+
 /// The long form, or `None` when neither a branch line nor a section appears.
-fn status_long(lines: &[OutputLine]) -> Option<Status> {
+fn status_long(lines: &[OutputLine], columns: bool) -> Option<Status> {
 	let mut s = Status::default();
 	let mut known = false;
 	let mut area: Option<usize> = None;
@@ -462,7 +523,7 @@ fn status_long(lines: &[OutputLine]) -> Option<Status> {
 		let raw = line.text.trim_end();
 		let t = raw.trim_start();
 		if t.is_empty() {
-			list_paths(&mut s, area, &mut listed);
+			list_paths(&mut s, area, &mut listed, columns);
 			area = None;
 			continue;
 		}
@@ -515,7 +576,7 @@ fn status_long(lines: &[OutputLine]) -> Option<Status> {
 				s.head.gone = true;
 			}
 		} else if let Some(a) = section(t) {
-			list_paths(&mut s, area, &mut listed);
+			list_paths(&mut s, area, &mut listed, columns);
 			area = Some(a);
 			known = true;
 		} else if t.starts_with("nothing to commit") {
@@ -526,7 +587,7 @@ fn status_long(lines: &[OutputLine]) -> Option<Status> {
 			s.notes.push(t.to_owned());
 		}
 	}
-	list_paths(&mut s, area, &mut listed);
+	list_paths(&mut s, area, &mut listed, columns);
 	known.then_some(s)
 }
 
@@ -536,15 +597,21 @@ fn status_long(lines: &[OutputLine]) -> Option<Status> {
 /// Git leaves spaces in these paths unquoted, so a lone `a b c.png` reads as
 /// three columns. Git sorts the list, so columns that read out of order were
 /// blanks inside paths: the rows are then one path each.
-fn list_paths(s: &mut Status, area: Option<usize>, rows: &mut Vec<&str>) {
+fn list_paths(s: &mut Status, area: Option<usize>, rows: &mut Vec<&str>, columns: bool) {
 	let (a, change) = match area {
 		Some(a @ UNTRACKED) => (a, ("untracked", "muted")),
 		Some(a @ IGNORED) => (a, ("ignored", "muted")),
 		_ => return,
 	};
-	let packed = parse::packed(rows);
-	if packed.is_sorted_by(|x, y| x < y) {
-		s.sections[a].extend(packed.iter().map(|p| entry(change, p)));
+	let quoted_column = |row: &&str| {
+		row.contains(" \"") || quoted_end(row.as_bytes()).is_some_and(|end| end + 1 < row.len())
+	};
+	let Some(first) = rows.first() else { return };
+	let may_pack = columns && first.contains(char::is_whitespace);
+	if let Some(paths) = may_pack.then(|| parse::packed_columns(rows, parse::Quoting::Git))
+		&& (paths.is_sorted_by(|x, y| x < y) || rows.iter().any(quoted_column))
+	{
+		s.sections[a].extend(paths.iter().map(|p| entry(change, p)));
 	} else {
 		s.sections[a].extend(rows.iter().map(|p| entry(change, p)));
 	}
@@ -577,8 +644,7 @@ fn status_entry(entries: &mut Vec<Entry>, t: &str) {
 		Some((p, note)) => (p, Some(note.to_owned())),
 		None => (rest, None),
 	};
-	let (path, from) = renamed(rest);
-	entries.push(Entry { change: c, path, from, note });
+	entries.push(Entry { note, ..entry(c, rest) });
 }
 
 /// The branch line: branch icon and name, upstream, ahead/behind badges.
@@ -893,8 +959,9 @@ pub struct StatRow {
 
 /// A rename in a stat path: `old => new` or `dir/{a => b}/f`.
 pub fn stat_path(p: &str) -> (String, Option<String>) {
-	if let (Some(open), Some(close)) = (p.find('{'), p.rfind('}'))
-		&& let Some((a, b)) = p[open + 1..close].split_once(" => ")
+	if !p.contains('"')
+		&& let (Some(open), Some(close)) = (p.find('{'), p.rfind('}'))
+		&& let Some((a, b)) = p.get(open + 1..close).and_then(|s| s.split_once(" => "))
 	{
 		let (pre, post) = (&p[..open], &p[close + 1..]);
 		let join = |mid: &str| {
@@ -903,10 +970,7 @@ pub fn stat_path(p: &str) -> (String, Option<String>) {
 		};
 		return (join(b), Some(join(a)));
 	}
-	match p.split_once(" => ") {
-		Some((a, b)) => (b.to_owned(), Some(a.to_owned())),
-		None => (p.to_owned(), None),
-	}
+	renamed(p, " => ")
 }
 
 /// A ` path | 12 ++++--` line; insertions and deletions split `count` as
@@ -1033,17 +1097,12 @@ fn diff_name_status(lines: &[OutputLine], _status: Option<i32>, ctx: &Ctx) -> Op
 		let (word, tone) = change(letter)?;
 		let word = if letter == "U" { "unmerged" } else { word };
 		let rest = rest.trim();
-		let pair = if matches!(letter, "R" | "C") {
-			rest
-				.split_once('\t')
-				.or_else(|| rest.split_once(char::is_whitespace))
+		let (path, from) = if matches!(letter, "R" | "C") {
+			renamed(rest, if rest.contains('\t') { "\t" } else { " " })
 		} else {
-			None
+			(unquote(rest), None)
 		};
-		let label = match pair {
-			Some((from, to)) => path_label(&unquote(to), Some(&unquote(from)), cwd),
-			None => path_label(&unquote(rest), None, cwd),
-		};
+		let label = path_label(&path, from.as_deref(), cwd);
 		let similarity = code.get(1..).filter(|s| !s.is_empty());
 		items.push(Item {
 			label,
@@ -1765,6 +1824,89 @@ mod tests {
 	}
 
 	#[test]
+	fn short_status_attaches_worktree_rename_to_the_unstaged_row() {
+		let v = view(lens("git status -s"), "DR old.txt -> new.txt\n", 0).unwrap();
+		let staged = section_of(&v, "staged");
+		let unstaged = section_of(&v, "unstaged");
+		assert_eq!(labels(staged), ["new.txt"]);
+		assert_eq!(labels(unstaged), ["old.txt → new.txt"]);
+		assert_eq!(find(staged, "item")[0]["p"]["label"][1]["href"], "file:///tmp/new.txt");
+		let label = &find(unstaged, "item")[0]["p"]["label"];
+		assert_eq!(label[1]["href"], "file:///tmp/old.txt");
+		assert_eq!(label[3]["href"], "file:///tmp/new.txt");
+	}
+
+	#[test]
+	fn short_status_links_quoted_paths_and_only_splits_real_renames() {
+		let out = r#"RM "ol\"d -> name.txt" -> "caf\303\251.txt"
+?? "a -> b.txt"
+?? "a\\b.txt"
+"#;
+		let v = view(lens("git status -s"), out, 0).unwrap();
+		let staged = section_of(&v, "staged");
+		assert_eq!(labels(staged), ["ol\"d -> name.txt → café.txt"]);
+		let label = &find(staged, "item")[0]["p"]["label"];
+		assert_eq!(label[1]["href"], "file:///tmp/ol%22d%20-%3E%20name.txt");
+		assert_eq!(label[3]["href"], "file:///tmp/caf%C3%A9.txt");
+		assert_eq!(labels(section_of(&v, "unstaged")), ["café.txt"]);
+		let untracked = section_of(&v, "untracked");
+		assert_eq!(labels(untracked), ["a -> b.txt", r"a\b.txt"]);
+		let label = &find(untracked, "item")[0]["p"]["label"];
+		assert_eq!(label[1]["href"], "file:///tmp/a%20-%3E%20b.txt");
+	}
+
+	#[test]
+	fn long_status_keeps_literal_arrows_and_quoted_spaces() {
+		let out = "Changes not staged for commit:\n\tmodified:   a -> b.txt\n\nUntracked \
+		           files:\n\t\"caf\\303\\251 notes.txt\"\n";
+		let v = view(lens("git status"), out, 0).unwrap();
+		assert_eq!(labels(section_of(&v, "unstaged")), ["a -> b.txt"]);
+		assert_eq!(labels(section_of(&v, "untracked")), ["café notes.txt"]);
+
+		let out = "Untracked files:\n\ta.txt  \"caf\\303\\251 notes.txt\"  z.txt\n";
+		let v = view(lens("git status"), out, 0).unwrap();
+		assert_eq!(labels(section_of(&v, "untracked")), ["a.txt", "café notes.txt", "z.txt"]);
+	}
+
+	#[test]
+	fn columned_status_keeps_repository_order_from_a_subdirectory() {
+		let out = "Untracked files:\n\t\"\\303\\251.txt\" ../z.txt\n";
+		let v = view(lens("git status --column=always"), out, 0).unwrap();
+		let untracked = section_of(&v, "untracked");
+		assert_eq!(labels(untracked), ["é.txt", "../z.txt"]);
+		let items = find(untracked, "item");
+		assert_eq!(items[0]["p"]["label"][1]["href"], "file:///tmp/%C3%A9.txt");
+		assert_eq!(items[1]["p"]["label"][1]["href"], "file:///tmp/../z.txt");
+	}
+
+	#[test]
+	fn long_status_keeps_single_paths_beside_quoted_rows() {
+		let out = "Untracked files:\n\tannual-report final.txt\n\t\"caf\\303\\251\"\n";
+		let v = view(lens("git status"), out, 0).unwrap();
+		assert_eq!(labels(section_of(&v, "untracked")), ["annual-report final.txt", "café"]);
+	}
+
+	#[test]
+	fn no_column_keeps_sorted_words_in_one_filename() {
+		let single = &["a b.txt"][..];
+		let packed = &["a", "b.txt"][..];
+		for (flags, expected) in [
+			("--no-column", single),
+			("--column=plain", single),
+			("--column=never,dense", single),
+			(r#"--column="never dense""#, single),
+			("--column=always,plain", single),
+			("--no-column --column=always", packed),
+			("--column=plain,column", packed),
+			("--column -- --no-column", packed),
+		] {
+			let cmd = format!("git status {flags}");
+			let v = view(lens(&cmd), "Untracked files:\n\ta b.txt\n", 0).unwrap();
+			assert_eq!(labels(section_of(&v, "untracked")), expected, "{cmd}");
+		}
+	}
+
+	#[test]
 	fn status_branch_line_shows_upstream_and_divergence() {
 		let v = view(
 			lens("git status"),
@@ -1910,6 +2052,33 @@ mod tests {
 		assert_eq!((r.path.as_str(), r.from.as_deref()), ("x.rs", Some("old/x.rs")));
 		let r = stat_row(" logo.png | Bin 0 -> 1234 bytes").unwrap();
 		assert_eq!((r.count, r.note.as_deref()), (None, Some("Bin 0 -> 1234 bytes")));
+	}
+
+	#[test]
+	fn quoted_diff_paths_keep_spaces_and_literal_separators() {
+		let out = "R100\t\"old name\\t1\"\t\"caf\\303\\251.txt\"\n";
+		let v = view(lens("git diff --cached --name-status"), out, 0).unwrap();
+		assert_eq!(labels(&v), ["old name\t1 → café.txt"]);
+		let row = stat_row(r#" "a => b\".txt" => "caf\303\251.txt" | 0"#).unwrap();
+		assert_eq!((row.from.as_deref(), row.path.as_str()), (Some("a => b\".txt"), "café.txt"));
+	}
+
+	#[test]
+	fn quoted_destinations_identify_the_rename_boundary() {
+		let out = "R100\told notes.txt\t\"caf\\303\\251 notes.txt\"\n";
+		let v = view(lens("git diff --cached --name-status"), out, 0).unwrap();
+		assert_eq!(labels(&v), ["old notes.txt → café notes.txt"]);
+		let label = &find(&v, "item")[0]["p"]["label"];
+		assert_eq!(label[0]["href"], "file:///tmp/old%20notes.txt");
+		assert_eq!(label[2]["href"], "file:///tmp/caf%C3%A9%20notes.txt");
+		let row = stat_row(r#" old 1 => 2 => "dst2\303\251" | 0"#).unwrap();
+		assert_eq!((row.from.as_deref(), row.path.as_str()), (Some("old 1 => 2"), "dst2é"));
+	}
+
+	#[test]
+	fn stat_renames_preserve_spaces_next_to_the_arrow() {
+		let row = stat_row(" draft  =>  new.txt | 0").unwrap();
+		assert_eq!((row.from.as_deref(), row.path.as_str()), (Some("draft "), " new.txt"));
 	}
 
 	#[test]

@@ -43,7 +43,7 @@ impl Harness {
 			old,
 			None,
 			&new,
-			|name| styles.keyframes(name),
+			|name| styles.sheet_keyframes(name),
 		);
 		self.doc.nodes[self.node].style.base = Rc::new(new);
 		self.styled = true;

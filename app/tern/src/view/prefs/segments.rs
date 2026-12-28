@@ -324,10 +324,10 @@ fn preview_bar(config: &PromptConfig, layout: Layout, dark: prompt::Look) -> Pro
 	prompt::render(&config, &state, &values, dark)
 }
 
-/// Whether `entry` matches the search `query` (lowercase words, each in its
+/// Whether `entry` matches the search `query` (folded words, each in its
 /// name, title, what it shows or its family).
 fn matches(query: &str, name: &str, title: &str, about: &str, family: &str) -> bool {
-	let hay = format!("{name} {title} {about} {family}").to_lowercase();
+	let hay = stencil_i18n::search_key(&format!("{name} {title} {about} {family}"));
 	query.split_whitespace().all(|word| hay.contains(word))
 }
 
@@ -401,7 +401,7 @@ pub(super) fn build(
 	if let Some(holder) = holder {
 		// Search finds the segments by name too.
 		let names: Vec<_> = Engine::catalog().iter().map(|s| s.title()).collect();
-		let q = format!("prompt segments {hint} {}", names.join(" ")).to_lowercase();
+		let q = stencil_i18n::search_key(&format!("prompt segments {hint} {}", names.join(" ")));
 		doc.set_attr(holder, "data-q", q);
 		doc.set_attr(holder, "id", ROW_ID);
 	}
@@ -672,8 +672,10 @@ fn row_action(doc: &mut Document, prefs: kit::Prefs, act: &SegRowAction) {
 	}
 }
 
-/// Shows matching catalog entries and the families with any.
+/// Shows the catalog entries matching `query`, as typed, and the families
+/// with any.
 fn filter(doc: &mut Document, catalog: NodeId, query: &str) {
+	let query = stencil_i18n::search_key(query);
 	let groups: Vec<NodeId> = doc
 		.children(catalog)
 		.iter()
@@ -688,7 +690,7 @@ fn filter(doc: &mut Document, catalog: NodeId, query: &str) {
 				continue;
 			};
 			let (title, about, _) = describe(&name);
-			let hit = matches(query, &name, &title, &about, &family);
+			let hit = matches(&query, &name, &title, &about, &family);
 			doc.toggle_class(row, "gone", !hit);
 			any |= hit;
 		}
@@ -809,10 +811,31 @@ fn render_lists(
 	phone: bool,
 	open: Option<&str>,
 ) {
-	let lanes = Side::BOTH.map(|side| (side, side.of(layout)));
+	let reorder = if phone {
+		String::new()
+	} else {
+		format!(
+			"{} · {}",
+			crate::view::keymap::chord_label("alt+up"),
+			crate::view::keymap::chord_label("alt+down")
+		)
+	};
+	let lanes = Side::BOTH.map(|side| {
+		let move_title = if phone {
+			String::new()
+		} else {
+			let chord = if side == Side::Left {
+				"alt+right"
+			} else {
+				"alt+left"
+			};
+			format!("{}  {}", side.other().label(), crate::view::keymap::chord_label(chord))
+		};
+		(side, side.of(layout), move_title)
+	});
 	ui!(patch doc, cols =>
 		<div class="tn-sd-cols">
-			for (side, names) in lanes, key = side.index() {
+			for (side, names, move_title) in lanes, key = side.index() {
 				<div class="tn-sd-side" data-side={side.key()}>
 					<div class="tn-sd-sh"><span>{side.label()}</span><span class="n">{names.len().to_string()}</span></div>
 					<div class="tn-sd-list" role="listbox" data-side={side.key()}
@@ -831,7 +854,7 @@ fn render_lists(
 						}), key = name.clone() {
 							<div key-scope=segments class="tn-sd-it" class:tp-press={phone} class:open={bar} role="option"
 								aria-selected="false" tabindex="-1" aria-label={title.clone()} aria-expanded={bar.to_string()}
-								title={if phone { String::new() } else { format!("{about}  ⌥↑ · ⌥↓") }}
+								title={if phone { String::new() } else { format!("{about}  {reorder}") }}
 								data-name={name.as_str()} data-at={at.to_string()}
 								on:click={move |doc: &mut Document, ev: &mut Event| {
 									if phone && doc.closest(ev.target, "button").is_none() {
@@ -868,13 +891,20 @@ fn render_lists(
 									<span class="tx"><span class="t">{title.clone()}</span><span class="v">{sample_text(name)}</span></span>
 									<button class="mv" tabindex="-1"
 										aria-label={stencil_i18n::tr!("prefs.segments.move_title_to_the_side_side", title = title.as_ref(), side = side.other().label().to_lowercase().as_str())}
-										title={format!("{}  ⌥{}", side.other().label(), if side == Side::Left { "→" } else { "←" })}
+										title={move_title.as_str()}
 										on:click={|doc: &mut Document, ev: &mut Event| {
 											ev.stop();
 											doc.emit(ev.current, SegRowAction::MoveSide(ev.current));
 										}}><i:{if side == Side::Left { Icon::ArrowRight } else { Icon::ArrowLeft }}/></button>
 									<button class="x" tabindex="-1" aria-label={stencil_i18n::tr!("prefs.segments.remove_title", title = title.as_ref())}
-										title={format!("{}  ⌫", stencil_i18n::tr!("prefs.segments.remove_title", title = title.as_ref()))}
+										title={format!(
+											"{}  {}",
+											stencil_i18n::tr!(
+												"prefs.segments.remove_title",
+												title = title.as_ref()
+											),
+											crate::view::keymap::chord_label("backspace")
+										)}
 										on:click={|doc: &mut Document, ev: &mut Event| {
 											ev.stop();
 											doc.emit(ev.current, SegRowAction::Drop(ev.current));
@@ -1201,13 +1231,12 @@ fn find_key(doc: &mut Document, prefs: kit::Prefs, ev: &mut Event) {
 
 /// The search changed: the catalog shows what matches.
 fn find_input(doc: &mut Document, prefs: kit::Prefs, text: &str) {
-	let query = text.trim().to_lowercase();
 	if let Some(catalog) =
 		designer(doc, prefs).and_then(|root| descendant(doc, root, "tn-sd-catlist"))
 	{
-		filter(doc, catalog, &query);
+		filter(doc, catalog, text);
 	}
-	super::with_model(doc, prefs, |m| m.segments.query = query);
+	super::with_model(doc, prefs, |m| text.clone_into(&mut m.segments.query));
 }
 
 /// Focuses catalog row `row` and makes it the catalog's Tab stop.
@@ -1552,7 +1581,7 @@ mod tests {
 			let (title, about, family) = describe(seg.name());
 			assert!(!title.is_empty() && !about.is_empty(), "{}", seg.name());
 			assert_eq!(family, Some(seg.family()));
-			assert!(matches(&seg.name().to_lowercase(), seg.name(), &title, &about, ""));
+			assert!(matches(&stencil_i18n::search_key(seg.name()), seg.name(), &title, &about, ""));
 		}
 		let names = [String::from("kubecontext"), String::from("vi_mode")];
 		let (state, values) = sampled(&names);

@@ -114,8 +114,8 @@
 				var(--tn-card-in) - 26px * var(--tn-zoom, 1) - var(--tn-wg-lift) - var(--tn-inset)
 			);
 			.ft-body {
-				padding-bottom: 28px;
-				scroll-padding-bottom: 28px;
+				--ft-end: 28px;
+				scroll-padding-bottom: var(--ft-end);
 				mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
 				&.scrolled {
 					mask-image: linear-gradient(
@@ -188,7 +188,8 @@
    stays whole; view/files/mod.rs name_tail). The sums are of the tools' own sizes: a button and the gap after it
    (--ft-hs) and the overlay's inset from the header's end (--ft-he; the title's from its start is --ft-hx);
    --ft-kept counts the buttons shown at rest (Hide, and a pressed pin), --ft-rv those that fade in beside them (pin
-   and More; More alone in a narrow pane) and --ft-pb the plugins' (.ft-plugins) */
+   and More; More alone in a narrow pane), --ft-pb the plugins' (.ft-plugins) and --ft-sw is the view switcher's room
+   while it shows (.segmented) */
 	.ft-head {
 		container-type: inline-size;
 		container-name: files-head;
@@ -197,17 +198,19 @@
 		flex: none;
 		display: flex;
 		align-items: center;
-		padding: 0 calc(var(--ft-he) + var(--ft-kept) * var(--ft-hs)) 0 var(--ft-hx);
+		padding: 0 calc(var(--ft-he) + var(--ft-kept) * var(--ft-hs) + var(--ft-sw, 0px)) 0
+			var(--ft-hx);
 		box-shadow: inset 0 -1px 0 var(--l1);
 		min-width: 0;
 		/* the title ends a gap before the first tool: the room comes at once and goes only when the tools have faded
 	   (.15s), so the two never overlap */
 		transition: padding-right 0s 0.15s;
 		.ft:hover &,
-		&:focus-within,
+		&:has(.ft-hb:focus-visible),
 		&:has(.ft-hb[aria-expanded='true']) {
 			padding-right: calc(
-				var(--ft-he) + (var(--ft-kept) + var(--ft-rv) + var(--ft-pb, 0)) * var(--ft-hs)
+				var(--ft-he) + (var(--ft-kept) + var(--ft-rv) + var(--ft-pb, 0)) * var(--ft-hs) +
+					var(--ft-sw, 0px)
 			);
 			transition: padding-right 0s;
 		}
@@ -215,6 +218,25 @@
 			--ft-kept: 2;
 			--ft-rv: 1;
 		}
+		/* the switcher's three 22px segments, their gaps and its padding, and the gap after it; More holds the pin */
+		&.segmented {
+			--ft-rv: 1;
+			--ft-sw: calc(74px + var(--ft-hg));
+		}
+	}
+	/* The view switcher stands beside Hide on every tab, and the tools that come and go fade in before it, over the
+	   name's end. Out of room it leaves the flow but keeps its place, which band.rs measures. */
+	.ft-fv {
+		flex: none;
+		order: 2;
+		&.out {
+			position: absolute;
+			right: var(--ft-hs);
+			top: calc(50% - 11px);
+		}
+	}
+	.ft .ft-fv .fv-b {
+		width: 22px;
 	}
 	.ft-gl {
 		display: flex;
@@ -386,13 +408,13 @@
 			color: var(--accent-ink);
 			background: var(--accent-tint);
 		}
-		/* a pressed pin stays shown at rest, beside Hide (in the room .pinned keeps) */
+		/* a pressed pin stays shown at rest, beside Hide or the view switcher (in the room .pinned keeps) */
 		&.on {
 			order: 1;
 		}
 	}
 	.ft-hide {
-		order: 2;
+		order: 3;
 	}
 	/* the plugins' buttons (tern.files.button), before More; they stay on every tab and in a narrow pane (More doesn't
    hold them) */
@@ -418,6 +440,9 @@
 				display: grid;
 			}
 		}
+	}
+	.ft-head.segmented .ft-opt:not(.on) {
+		display: none;
 	}
 	.ft {
 		&.collapsing > :not(.ft-grip) {
@@ -565,15 +590,18 @@
 			opacity: 0;
 			pointer-events: none;
 		}
+		&.t-changes .ft-main > .kit-bar-host,
+		&.t-refs .ft-main > .kit-bar-host,
 		&.t-changes .ft-filter,
 		&.t-refs .ft-filter,
 		&.t-changes .ft-rv:not(.ft-plugin),
 		&.t-refs .ft-rv:not(.ft-plugin) {
 			display: none;
 		}
-		/* …so the name keeps the room those tools would have taken on hover */
+		/* …so the name keeps the room those tools would have taken */
 		&.t-changes .ft-head,
 		&.t-refs .ft-head {
+			--ft-kept: 1;
 			--ft-rv: 0;
 		}
 	}
@@ -657,7 +685,11 @@
 		overflow-y: auto;
 		overflow-x: hidden;
 		outline: none;
-		padding-bottom: 6px;
+		padding-bottom: var(--ft-end, 6px);
+		/* Keep room for the name field as well as the fade over the widget bar. */
+		&.naming {
+			padding-bottom: calc(var(--ft-end, 6px) + 24px);
+		}
 	}
 	/* the selection's label color changes at once (macOS source lists), only the background fades: a color transition
    would restyle the label on every frame of it; the indent is the chevron's margin (rows.rs), not kit's `--d` padding.
@@ -792,14 +824,14 @@
 		display: none;
 	}
 	/* the git mark keeps one column, the row's last (a 6px dot and its margins): the open file's dot stands before
-   it, never between it and the edge */
+   it, never between it and the edge. Its right margin clears the scrollbar's capsule (.kit-bar) */
 	.ft-st {
 		display: block;
 		flex: none;
 		order: 2;
 		width: 6px;
 		height: 6px;
-		margin: 0 1px;
+		margin: 0 6px 0 1px;
 		border-radius: 50%;
 	}
 	.ft-dot {
@@ -1317,6 +1349,13 @@
 			background-image: none;
 		}
 	}
+	/* the rows give way to it: its fill is see-through in a glass window */
+	.ft-row.pushed {
+		translate: 0 var(--tree-row-h);
+	}
+	.ft-row.renamed > :not(.tw, .ft-ic) {
+		visibility: hidden;
+	}
 	.ft-rename-msg {
 		position: absolute;
 		z-index: 6;
@@ -1355,64 +1394,64 @@
 	}
 }
 
+/* The Files pane's views, in the title band or the pane header (view/files/band.rs). */
+.fv-switch {
+	display: flex;
+	gap: 2px;
+	height: 22px;
+	padding: 2px;
+	border-radius: 7px;
+	background: var(--fill-2);
+	&.out {
+		opacity: 0;
+		pointer-events: none;
+	}
+	.fv-b {
+		width: 26px;
+		display: grid;
+		place-items: center;
+		border: none;
+		border-radius: 5px;
+		background-color: transparent;
+		color: var(--t3);
+		transition:
+			color 0.15s var(--ease),
+			background-color 0.15s var(--ease);
+		.ico {
+			width: 13px;
+			height: 13px;
+		}
+		&:hover {
+			color: var(--t1);
+			transition:
+				color 0s,
+				background-color 0s;
+		}
+		&:active {
+			background-color: var(--fill-2);
+			transition: none;
+		}
+		&.on {
+			color: var(--t1);
+			background-color: var(--sel-bg);
+			box-shadow: var(--sel-shadow);
+		}
+		&:focus-visible {
+			outline: none;
+			box-shadow: inset 0 0 0 1px var(--accent-ring);
+		}
+	}
+}
+
 /* Files commands in the strip and its vertical rail. */
 @scope (#tabbar) {
 	.tn-files-t[aria-pressed='true'] {
 		color: var(--accent-ink);
 		background: var(--accent-tint);
 	}
-	/* the pane's views in the title bar over it (view/files/band.rs), where the band is (files-layout.css): a small
-   segmented control of glyphs on a soft track, the view shown a lifted card, as the Changes list/tree toggle. The
-   pane hidden, it fades out; out of room, it fades and leaves the band to the header's title */
 	.tb-fv,
 	.tb-fv-at {
 		display: none;
-	}
-	.tb-fv {
-		gap: 2px;
-		height: 22px;
-		padding: 2px;
-		border-radius: 7px;
-		background: var(--fill-2);
-		&.out {
-			opacity: 0;
-			pointer-events: none;
-		}
-		.fv-b {
-			width: 26px;
-			display: grid;
-			place-items: center;
-			border: none;
-			border-radius: 5px;
-			background-color: transparent;
-			color: var(--t3);
-			transition:
-				color 0.15s var(--ease),
-				background-color 0.15s var(--ease);
-			.ico {
-				width: 13px;
-				height: 13px;
-			}
-			&:hover {
-				color: var(--t1);
-				transition:
-					color 0s,
-					background-color 0s;
-			}
-			&:active {
-				background-color: var(--fill-2);
-				transition: none;
-			}
-			&:focus-visible {
-				outline: none;
-				box-shadow: inset 0 0 0 1px var(--accent-ring);
-			}
-			&.on {
-				color: var(--t1);
-				background-color: var(--sel-bg);
-				box-shadow: var(--sel-shadow);
-			}
-		}
 	}
 	.tb-files {
 		display: none;

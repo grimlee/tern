@@ -175,7 +175,7 @@ impl Panel {
 					<span ref={&mut path} class="dt-src-path"/>
 					<span ref={&mut status} class="dt-src-status" role="status"/>
 					<span class="dt-fill"/>
-					<button class="dt-tool sm dt-src-run" title={tr!("sources.run_snippet_shortcut")} aria-label={tr!("sources.run_snippet")}
+					<button class="dt-tool sm dt-src-run" title={tr!("sources.run_snippet_shortcut", shortcut = stencil_kit::primary_chord("Enter"))} aria-label={tr!("sources.run_snippet")}
 						on:click={|doc, _| with_front(doc, |doc, dt| run(doc, dt))}><i:play/></button>
 					<button class="dt-tool sm dt-src-ren" title={tr!("sources.rename_snippet")} aria-label={tr!("sources.rename_snippet")}
 						on:click={|doc, _| with_front(doc, |doc, dt| start_rename(doc, dt))}><i:type/></button>
@@ -183,7 +183,7 @@ impl Panel {
 						on:click={|doc, _| with_front(doc, |doc, dt| delete_snippet(doc, dt))}><i:trash/></button>
 					<button class="dt-tool sm dt-src-reveal" title={stencil_platform::reveal_label()} aria-label={stencil_platform::reveal_label()}
 						on:click={|doc, _| with_front(doc, |_, dt| reveal_in_finder(dt))}><i:folder-open/></button>
-					<button class="dt-tool sm dt-src-save" title={tr!("sources.save_shortcut")} aria-label={tr!("sources.save")}
+					<button class="dt-tool sm dt-src-save" title={tr!("sources.save_shortcut", shortcut = stencil_kit::primary_chord("S"))} aria-label={tr!("sources.save")}
 						on:click={|doc, _| with_front(doc, |doc, dt| save(doc, dt))}><i:save/></button>
 				</div>
 				<div ref={&mut body} class="dt-src-body"/>
@@ -239,7 +239,7 @@ impl Panel {
 		});
 		Empty::default()
 			.title(tr!("sources.empty_title"))
-			.body(tr!("sources.empty_body"))
+			.body(tr!("sources.empty_body", shortcut = stencil_kit::primary_chord("S")))
 			.skin(stencil_kit::EmptySkin {
 				root: "dt-src-empty",
 				title: "dt-src-empty-title",
@@ -928,7 +928,7 @@ pub(super) fn new_snippet(ui: &mut UiDocument, dt: &mut FrontState) {
 	p.snippets.push(Snippet {
 		n,
 		name: tr!("sources.default_snippet", n = n),
-		text: tr!("sources.starter_snippet").into_owned(),
+		text: tr!("sources.starter_snippet", shortcut = stencil_kit::primary_chord("Enter")),
 	});
 	p.snippets_dirty = true;
 	render_tree(ui, dt);

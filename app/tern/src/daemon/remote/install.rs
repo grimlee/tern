@@ -301,6 +301,17 @@ fn stale(text: &str, exe: &Path) -> bool {
 	runs(text).is_none_or(|program| Path::new(&program) != exe)
 }
 
+/// The slices around Tern's old introductory comment, whose `--user`
+/// launchd tolerated but strict XML readers reject.
+#[cfg(unix)]
+fn split_legacy_plist_header(text: &str) -> Option<(&str, &str)> {
+	let (before, tail) = text.split_once("<!-- Tern's remote service:")?;
+	let (comment, body) = tail.split_once("-->")?;
+	comment
+		.contains("remote install --user` (a launch agent serving only that user).")
+		.then_some((before, body))
+}
+
 /// Upgrades Tern's older plists without replacing the installed arguments,
 /// proxy or log paths.
 #[cfg(unix)]
@@ -316,14 +327,8 @@ fn upgrade_plist(text: &str, user: bool) -> Option<String> {
 			+ usize::from(dataless) * DATALESS.len()
 			+ usize::from(background) * BACKGROUND.len(),
 	);
-	// The old template mentioned `--user` in its introductory XML comment.
-	// launchd tolerated the double hyphen, but strict plist readers reject the
-	// resulting file.
 	let dict = &text[..end];
-	if let Some((before, tail)) = dict.split_once("<!-- Tern's remote service:")
-		&& let Some((comment, body)) = tail.split_once("-->")
-		&& comment.contains("--")
-	{
+	if let Some((before, body)) = split_legacy_plist_header(dict) {
 		out.push_str(before);
 		out.push_str(body);
 	} else {
@@ -520,8 +525,18 @@ fn service_words(text: &str) -> Vec<String> {
 		return systemd_words(exec);
 	}
 	let options = stencil_xml::ParsingOptions { allow_dtd: true, ..Default::default() };
-	let Ok(doc) = stencil_xml::Document::parse_with_options(text, options) else {
-		return Vec::new();
+	let repaired;
+	let doc = if let Ok(doc) = stencil_xml::Document::parse_with_options(text, options) {
+		doc
+	} else {
+		let Some((before, body)) = split_legacy_plist_header(text) else {
+			return Vec::new();
+		};
+		repaired = [before, body].concat();
+		let Ok(doc) = stencil_xml::Document::parse_with_options(&repaired, options) else {
+			return Vec::new();
+		};
+		doc
 	};
 	doc.descendants()
 		.filter(|node| node.has_tag_name("string"))
@@ -2238,6 +2253,92 @@ mod tests {
 
 	#[cfg(unix)]
 	#[test]
+	fn reads_current_and_legacy_user_plists() {
+		const LEGACY_HEADER: &str = "\
+<!-- Tern's remote service: logs clients in and serves their session
+     daemons over QUIC (UDP 8376, and Stencil's relay, my.omp.sh, for
+     clients that reach it by endpoint id where UDP 8376 is not reachable).
+     Written by `tern remote install` (a launch daemon, as root) or `tern
+     remote install --user` (a launch agent serving only that user).
+     MaterializeDatalessFiles: its sessions download cloud-only files they
+     read, as over ssh, instead of failing with EDEADLK. -->";
+		let exe = "/opt/Tern builds/tern";
+		let state_dir = "/opt/Tern state & keys";
+		let service = Service {
+			exe: Path::new(exe),
+			user: Some((Path::new("/home/alice"), 501)),
+			..system(&[], &[])
+		};
+		let args = [String::from("--user"), String::from("--state-dir"), String::from(state_dir)];
+		let current = plist(&service, &args, Path::new("/tmp/tern-remote.log"));
+		let (before, header) = current
+			.split_once("<!--")
+			.expect("current template comment");
+		let (_, body) = header.split_once("-->").expect("end of template comment");
+		let legacy = format!("{before}{LEGACY_HEADER}{body}");
+		let without_keys = legacy.replace(BACKGROUND, "").replace(DATALESS, "");
+		let upgraded = upgrade_plist(&without_keys, true).expect("an older plist lacks both keys");
+		let options = stencil_xml::ParsingOptions { allow_dtd: true, ..Default::default() };
+		let strict = |text| stencil_xml::Document::parse_with_options(text, options).is_ok();
+		assert!(!strict(&without_keys), "launchd alone tolerated the old header");
+		assert!(strict(&upgraded), "{upgraded}");
+		let installed = Installed { user: true, state_dir: Some(PathBuf::from(state_dir)) };
+		for (case, text) in [
+			("current", current),
+			("legacy with both keys", legacy),
+			("legacy without either key", without_keys),
+			("legacy, upgraded", upgraded),
+		] {
+			assert_eq!(runs(&text).as_deref(), Some(exe), "{case}");
+			assert_eq!(installed_in(&text), installed, "{case}");
+		}
+	}
+
+	#[cfg(unix)]
+	#[test]
+	fn refuses_unrelated_malformed_plist_comments() {
+		let text = "\
+<!-- Tern's remote service: a different -- malformed comment. -->
+<plist version=\"1.0\"><dict><key>ProgramArguments</key><array>
+<string>/opt/tern</string><string>remote</string><string>serve</string>
+<string>--user</string><string>--state-dir</string><string>/opt/state</string>
+</array></dict></plist>";
+		assert_eq!(runs(text), None);
+		assert_eq!(installed_in(text), Installed { user: false, state_dir: None });
+	}
+
+	/// The values of `key` in `section` of the systemd unit `text`.
+	#[cfg(all(unix, not(target_os = "macos")))]
+	fn settings<'a>(text: &'a str, section: &str, key: &str) -> Vec<&'a str> {
+		text
+			.lines()
+			.skip_while(|l| *l != section)
+			.skip(1)
+			.take_while(|l| !l.starts_with('['))
+			.filter_map(|l| l.split_once('='))
+			.filter_map(|(k, value)| (k == key).then_some(value))
+			.collect()
+	}
+
+	#[cfg(all(unix, not(target_os = "macos")))]
+	#[test]
+	fn an_oom_kill_in_a_shell_stops_neither_installed_service() {
+		let system = system(&[], &[]);
+		let user = Service { user: Some((Path::new("/home/alice"), 501)), ..system };
+		for service in [system, user] {
+			let files = files(&service, Path::new("/"));
+			let unit = service_file(&files);
+			assert_eq!(
+				settings(&unit.text, "[Service]", "OOMPolicy"),
+				["continue"],
+				"{}",
+				unit.path.display()
+			);
+		}
+	}
+
+	#[cfg(unix)]
+	#[test]
 	fn state_directories_with_awkward_names_survive_the_service_file() {
 		for dir in ["/home/me/tern state", "/srv/100%/$HOME/\"x\"", "/a&b<c>"] {
 			let service = Service { state: Path::new(dir), pass: true, ..system(&[], &[]) };
@@ -2355,16 +2456,38 @@ mod tests {
 	#[cfg(target_os = "linux")]
 	#[test]
 	fn a_service_whose_program_was_set_aside_runs_a_replaced_build() {
+		use std::io::{Read as _, Write as _};
+
 		let dir = tempfile::tempdir().expect("tmp");
-		let program = dir.path().join("sleep");
-		fs::copy("/bin/sleep", &program).expect("copy");
-		let mut child = Command::new(&program).arg("5").spawn().expect("sleep");
+		let program = dir.path().join("cat");
+		fs::copy("/bin/cat", &program).expect("copy");
+		let mut child = Command::new(&program)
+			.stdin(Stdio::piped())
+			.stdout(Stdio::piped())
+			.spawn()
+			.expect("cat");
+		// `spawn` can return before `/proc/PID/exe` names the new program: its
+		// echo shows that it runs.
+		let mut echo = [0];
+		child
+			.stdin
+			.as_mut()
+			.expect("stdin")
+			.write_all(b"x")
+			.expect("write");
+		child
+			.stdout
+			.as_mut()
+			.expect("stdout")
+			.read_exact(&mut echo)
+			.expect("echo");
 		let current = runs_replaced(child.id(), &program);
-		fs::rename(&program, dir.path().join(".sleep.old-1")).expect("set aside");
+		fs::rename(&program, dir.path().join(".cat.old-1")).expect("set aside");
 		let aside = runs_replaced(child.id(), &program);
+		let exe = fs::read_link(format!("/proc/{}/exe", child.id()));
 		let _ = child.kill();
 		let _ = child.wait();
 		assert!(!current, "it runs the program as installed");
-		assert!(aside, "its program was set aside");
+		assert!(aside, "its program was set aside, but it runs {exe:?}");
 	}
 }

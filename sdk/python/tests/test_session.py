@@ -14,6 +14,7 @@ from conftest import Term
 from tern_sdk import session as session_mod
 from tern_sdk import ui
 from tern_sdk import wire
+from tern_sdk.input import Clipboard
 from tern_sdk.keys import Key
 from tern_sdk.reconcile import ReconcileError
 from tern_sdk.session import Session
@@ -53,6 +54,75 @@ def test_da1_first_means_no_tsp(term: Term) -> None:
 
 def test_no_answer_times_out(term: Term) -> None:
     assert session_mod.start(term.in_r, term.out_w, app="demo", timeout=0.05) is None
+
+
+def test_clipboard_packets_reach_session_input_beside_keys(term: Term) -> None:
+    term.reply()
+    s = session_mod.start(term.in_r, term.out_w, app="demo")
+    assert s is not None
+    term.send(b"x\x1b]5522;type=read:status=DATA;YWJj\x07y")
+    assert s.poll(0.05) == Key("x", "x")
+    assert s.poll(0.05) == Clipboard(b"type=read:status=DATA;YWJj")
+    assert s.poll(0.05) == Key("y", "y")
+    assert s.poll(0.01) is None
+    s.close()
+
+
+def test_escape_before_clipboard_stays_escape_not_alt_with_next_key(term: Term) -> None:
+    term.reply()
+    s = session_mod.start(term.in_r, term.out_w, app="demo")
+    assert s is not None
+    term.send(b"\x1b")
+    term.send(b"\x1b]5522;clip\x07x")
+    assert s.poll(0.05) == Key("escape")
+    assert s.poll(0.05) == Clipboard(b"clip")
+    assert s.poll(0.05) == Key("x", "x")
+    assert s.poll(0.01) is None
+    s.close()
+
+
+def test_escape_before_a_message_stays_escape_not_alt_with_next_key(term: Term) -> None:
+    term.send(b"\x1b")
+    term.reply()
+    term.send(b"h")
+    s = session_mod.start(term.in_r, term.out_w, app="demo")
+    assert s is not None
+    assert [s.poll(0.05), s.poll(0.05)] == [Key("escape"), Key("h", "h")]
+    for message in (term.reply, term.da1, lambda: term.event(ev="ack", sf="s1", s=1)):
+        term.send(b"\x1b")
+        message()
+        term.send(b"x")
+        assert [s.poll(0.05), s.poll(0.05)] == [Key("escape"), Key("x", "x")]
+    term.send(b"\x1b")
+    term.event(ev="theme", dark=True)
+    term.send(b"x")
+    items = [s.poll(0.05) for _ in range(3)]
+    assert items[0] == Key("escape") and isinstance(items[1], ThemeEvent) and items[2] == Key("x", "x")
+    s.close()
+
+
+def test_ctrl_c_gets_through_an_unterminated_clipboard_packet(term: Term) -> None:
+    term.reply()
+    s = session_mod.start(term.in_r, term.out_w, app="demo")
+    assert s is not None
+    term.send(b"\x1b]5522;type=read;Zm9v")
+    assert s.poll(0.05) is None
+    term.send(b"\x03")
+    assert s.poll(0) == Key("c", ctrl=True)
+    s.close()
+
+
+def test_an_unterminated_clipboard_packet_is_dropped_after_quiet(term: Term, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(session_mod, "PACKET_AFTER", 0.1)
+    term.reply()
+    s = session_mod.start(term.in_r, term.out_w, app="demo")
+    assert s is not None
+    # The packet's last byte is an Escape press: the only key to come out.
+    term.send(b"\x1b]5522;type=read;Zm9v\x1b")
+    assert s.poll(5) == Key("escape")
+    term.send(b"q")
+    assert s.poll(5) == Key("q", "q")
+    s.close()
 
 
 def test_input_before_the_reply_is_kept(term: Term) -> None:
@@ -357,6 +427,14 @@ def test_blobs_are_sent_once_and_queried(connected: Session, term: Term) -> None
     term.send(b'\x1b_tsp;r;{"r":"blobs","have":["' + first.encode() + b'"]}\x1b\\')
     assert connected.blobs([first, "00"]) == [first]
     assert term.messages()[0].body == {"q": "blobs", "ids": [first, "00"]}
+
+
+def test_a_refused_blob_is_not_sent(connected: Session, term: Term) -> None:
+    with pytest.raises(ValueError):
+        connected.blob(b"hello", "text/plain; charset=utf-8")
+    assert term.messages() == []
+    connected.blob(b"hello", "text/plain")
+    assert [m.body for m in term.messages()] == ["aGVsbG8="]
 
 
 def test_late_blob_replies_cannot_answer_the_next_query(connected: Session, term: Term) -> None:

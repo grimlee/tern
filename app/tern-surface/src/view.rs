@@ -157,6 +157,7 @@ mod queries;
 mod state;
 #[cfg(test)]
 mod tests;
+mod unfold;
 mod walk;
 
 pub(crate) use self::{
@@ -219,8 +220,8 @@ pub struct Hosts {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Place<'a> {
 	/// What the chip reads (`stencil`, `~/notes`), its leading directories
-	/// giving way before its last one. Empty: no chip (the host shows it
-	/// elsewhere, or doesn't know).
+	/// giving way before its last one. Empty: no chip (the host doesn't
+	/// know where the program works).
 	pub label: &'a str,
 	/// The whole path: the chip's tooltip.
 	pub path:  &'a str,
@@ -681,6 +682,12 @@ impl Chat {
 		matches!(self, Self::Console)
 	}
 
+	/// Whether code block heads are icons unless their node says otherwise:
+	/// not Console's, which spell the fence out (```` ```rust ````).
+	pub(crate) const fn icon_heads(self) -> bool {
+		!matches!(self, Self::Console)
+	}
+
 	/// The class the regions carry.
 	const fn class(self) -> &'static str {
 		match self {
@@ -1082,6 +1089,13 @@ pub enum Output {
 		/// What happened.
 		act:   crate::notes::NoteAct,
 	},
+}
+
+impl Output {
+	/// Whether it is the user's input for the program, lost if it is dropped.
+	pub const fn is_input(&self) -> bool {
+		matches!(self, Self::Event(_) | Self::Typed(_) | Self::Escape | Self::Press(_))
+	}
 }
 
 /// What a commit chip's hover card shows of its commit, as the host found
@@ -1496,6 +1510,8 @@ pub struct Mounted {
 	pub el:                 NodeId,
 	/// Where container kinds put their children (default: `el`).
 	pub slot:               Option<NodeId>,
+	/// The birth of this node, even if it is only a folded stub.
+	born:                   EpochId,
 	/// The `version` drawn.
 	pub version:            Option<EpochId>,
 	/// The `subtree` stamp drawn.
@@ -1761,6 +1777,12 @@ pub struct Host {
 	/// The document shown on return or a conversation switch. Its blocks
 	/// are not live arrivals even if mounted several frames later.
 	settled_through:       Option<EpochId>,
+	/// The document whose notices are old news ([`State::old_notice`]): the
+	/// one settled, or the one the view first came into sight with. Apart
+	/// from [`Self::settled_through`], as a chat that comes in sight
+	/// ([`View::open_cold`]) settles its messages but shows its notices, and
+	/// one still at its opening hides its old notices but plays the rest.
+	notices_through:       Option<EpochId>,
 	/// [`Surface::listens`] at the last sync, or the surface hibernated
 	/// (its controls' events are the host's to wake the program with):
 	/// controls flip only then.
@@ -1802,6 +1824,7 @@ impl Host {
 	fn settle(&mut self, now: f64, epoch: EpochId) {
 		self.back = Some(now);
 		self.settled_through = Some(epoch);
+		self.notices_through = Some(epoch);
 	}
 
 	/// Ends the catch-up of a frame before `now` ([`Host::back`]).
@@ -1841,7 +1864,7 @@ pub(crate) struct Look {
 	chat: Chat,
 	/// The chat style the regions carry: [`Env::chat`] while the surface is
 	/// chat-styled ([`Surface::chat_styled`]), else none.
-	skin: Option<Chat>,
+	pub(crate) skin: Option<Chat>,
 	/// [`Env::chat_width`] the DOM was drawn with.
 	chat_width: ChatWidth,
 	/// [`Env::intro`] the DOM was drawn with.
@@ -2115,6 +2138,10 @@ pub(crate) struct Scrolling {
 	/// A screen reveal or rewind selection waiting for its block to be drawn
 	/// ([`repin`]).
 	pin:            Option<Pin>,
+	/// The fold the user flipped, while it settles ([`State::folded`]).
+	unfold:         Option<unfold::Unfold>,
+	/// It settled, and the host has yet to hear ([`View::take_fold_settled`]).
+	unfolded:       bool,
 	/// The host find's current match ([`View::set_hit`]).
 	pub(crate) hit: Option<find::Found>,
 }
@@ -2473,6 +2500,8 @@ struct Filling {
 	hidden:    bool,
 	/// A reveal of the previous window must not fade a replacement.
 	fade:      Option<AnimId>,
+	/// The last frame that began a mount with blocks showing in the region.
+	held:      Option<u64>,
 	/// The frame ([`stencil_ui::Document::frame_count`]) [`Self::left`]
 	/// counts for: by the clock, a stopped timeline would never start
 	/// another. Blocks mounted in it wait for its update to measure them.

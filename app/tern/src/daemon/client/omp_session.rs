@@ -9,7 +9,9 @@ use super::*;
 #[derive(Debug, Default)]
 pub(super) struct OmpInbox {
 	/// Everything that arrived or waits, under one lock.
-	state: Mutex<OmpState>,
+	state:              Mutex<OmpState>,
+	/// Its answers are the usage widgets' ([`Client::usage_session`]).
+	pub(super) widgets: bool,
 }
 
 /// An [`OmpInbox`]'s state.
@@ -123,6 +125,13 @@ impl OmpSession {
 		send_omp(&self.shared, self.id, &request);
 	}
 
+	/// Runs `omp usage --json` on the host (`fresh`: without its cached
+	/// reports); [`Self::drain`] gives what it printed under `ticket`.
+	pub fn usage(&self, ticket: u64, fresh: bool) {
+		self.inbox.state.lock().posts.insert(ticket);
+		send_omp(&self.shared, self.id, &crate::daemon::omp::OmpRequest::Usage { ticket, fresh });
+	}
+
 	/// Drops `ticket`'s answer (omp still finishes it on the host).
 	pub fn cancel(&self, ticket: u64) {
 		if self.inbox.state.lock().posts.remove(&ticket) {
@@ -195,7 +204,18 @@ impl Client {
 	/// post or a hosted Carly's open; answers wake the window; dropping it
 	/// sends `Close`.
 	pub fn omp_session(&self) -> OmpSession {
-		let inbox = Arc::new(OmpInbox::default());
+		self.omp_session_of(OmpInbox::default())
+	}
+
+	/// An [`Self::omp_session`] for [`OmpSession::usage`]: its answers wake
+	/// the usage widgets.
+	pub fn usage_session(&self) -> OmpSession {
+		self.omp_session_of(OmpInbox { widgets: true, ..OmpInbox::default() })
+	}
+
+	/// A session answered into `inbox`.
+	fn omp_session_of(&self, inbox: OmpInbox) -> OmpSession {
+		let inbox = Arc::new(inbox);
 		let id = self.shared.subsystems().omps.insert(Arc::clone(&inbox));
 		OmpSession { id, inbox, shared: Arc::clone(&self.shared) }
 	}

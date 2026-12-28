@@ -135,7 +135,11 @@ fn discover(
 		if let Err(error) = &result
 			&& !matches!(error, wire::Error::NotFound)
 		{
-			stencil_kit::toast(&mut app.ui, "Wikilinks", &error.to_string());
+			stencil_kit::toast(
+				&mut app.ui,
+				&stencil_i18n::tr!("files_carly.editor.wiki_links"),
+				&error.to_string(),
+			);
 		} else if result.is_ok() {
 			start(app, id, host, dir, root, link);
 		} else if marker == ".obsidian" {
@@ -188,7 +192,7 @@ pub(super) fn poll(app: &mut Tern) {
 	walk.done = done;
 	if done && let Some(error) = walk.listing.error() {
 		app.files.wiki.walk = None;
-		stencil_kit::toast(&mut app.ui, "Wikilinks", &error);
+		stencil_kit::toast(&mut app.ui, &stencil_i18n::tr!("files_carly.editor.wiki_links"), &error);
 		return;
 	}
 	let block = walk.block;

@@ -440,7 +440,7 @@ pub fn append(ui: &mut Document, parent: NodeId, spans: &[Span]) {
 /// ([`crate::view::State::link_click`]), with the shortcut modifier as this
 /// platform names it (`⌘-click`, `Ctrl-click`).
 pub fn link_title(href: &str) -> String {
-	let key = match Keymap::HOST {
+	let key = match stencil_kit::shortcut_keymap() {
 		Keymap::Apple => "⌘",
 		Keymap::Pc => "Ctrl",
 	};
@@ -565,12 +565,17 @@ fn append_run(ui: &mut Document, parent: NodeId, spans: &[Span], i: usize) -> No
 		ui.style(el).text(P::Color, color);
 	}
 	if classes.contains(&"key") && is_key_id(&span.t) {
-		// A key id (`ctrl+r`, `shift+enter`) reads as its platform keycap
-		// (`⌃R`).
-		let cap: String = span.t.split('+').map(stencil_kit::keycap).collect();
+		let cap = stencil_kit::named_chord(&span.t.split('+').collect::<Vec<_>>());
 		ui.set_attr(el, "title", span.t.clone());
 		ui.append_text(el, &cap);
 	} else if classes.contains(&"path") {
+		// Give Markdown's location spans the same isolation as its file chips.
+		if span.href.is_some()
+			&& span.t.contains(':')
+			&& stencil_markdown::location(&span.t).is_some()
+		{
+			ui.add_class(el, "md-loc");
+		}
 		// Dim directory, strong file name, quiet position.
 		let (file, position) = split_line_suffix(&span.t);
 		let cut = file
@@ -974,6 +979,19 @@ mod tests {
 
 	fn span(t: &str, s: &str) -> Span {
 		Span { t: t.into(), s: s.into(), ..Span::default() }
+	}
+
+	#[test]
+	fn inline_shortcut_keeps_the_chord_readable_in_plain_text() {
+		let mut doc = Document::new();
+		let body = doc.body();
+		append(&mut doc, body, &[span("ctrl+r", "key"), span(" ", ""), span("cmd+k", "key")]);
+		let (expected, modifier) = match stencil_kit::shortcut_keymap() {
+			Keymap::Pc => ("Ctrl+R Ctrl+K", "Ctrl"),
+			Keymap::Apple => ("⌃R ⌘K", "⌘"),
+		};
+		assert_eq!(doc.text_content(body), expected);
+		assert!(link_title("https://example.org").contains(modifier));
 	}
 
 	#[test]

@@ -470,24 +470,24 @@
 		font-size: 0.86em;
 	}
 	:scope.sf-main .sf-md .md ul {
-		padding-left: 0;
+		padding-inline-start: 0;
 		list-style: none;
 	}
 	:scope.sf-main .sf-md .md ol {
-		padding-left: 20px;
+		padding-inline-start: 20px;
 	}
 	:scope.sf-main .sf-md .md li {
 		margin: 0 0 4px;
-		padding-left: 0;
+		padding-inline-start: 0;
 	}
 	:scope.sf-main .sf-md .md ul:not(.tasks) > li {
 		position: relative;
-		padding-left: 16px;
+		padding-inline-start: 16px;
 	}
 	:scope.sf-main .sf-md .md ul:not(.tasks) > li::before {
 		content: '';
 		position: absolute;
-		left: 3px;
+		inset-inline-start: 3px;
 		top: 0.72em;
 		width: 4px;
 		height: 4px;
@@ -528,6 +528,60 @@
 		/* off the grid's size: --sf-ls (content.css) spaces --sf-fs only */
 		letter-spacing: 0;
 		color: var(--t2);
+	}
+	/* the language's glyph stays up, centered on the code's first line and as far in as the code
+	   (whose lines wrap short of it); hovered or focused, Run and Copy slide out from under it */
+	:scope.sf-main .sf-md .md .code:not(.head-shown) > .code-head:has(> .code-lang) {
+		--head-top: calc((2 * 12px + 1.6 * 13px - var(--head-height)) / 2);
+		gap: 0;
+		margin: var(--head-top) 10px calc(-1 * (var(--head-top) + var(--head-height))) 0;
+		padding: 0;
+		opacity: 1;
+		clip-path: inset(0 0 0 calc(100% - var(--head-height)));
+		transition: clip-path 0.15s var(--ease);
+		& + pre {
+			padding-right: 38px;
+		}
+		> .code-lang {
+			z-index: 1;
+			order: 1;
+			position: relative;
+			align-items: center;
+			justify-content: center;
+			width: var(--head-height);
+			height: var(--head-height);
+			background: var(--bg-4);
+		}
+		> .btn {
+			height: var(--head-height);
+			opacity: 0;
+			transform: translateX(100%);
+			transition:
+				opacity 0.15s var(--ease),
+				transform 0.15s var(--ease);
+			.ico {
+				width: 14px;
+				height: 14px;
+			}
+		}
+		> .code-run {
+			transform: translateX(200%);
+		}
+	}
+	:scope.sf-main
+		.sf-md
+		.md
+		.code:not(.head-shown):is(:hover, :focus-within, .running)
+		> .code-head:has(> .code-lang) {
+		clip-path: inset(-3px);
+		transition: clip-path 0.34s var(--ease);
+		> .btn {
+			opacity: 1;
+			transform: none;
+			transition:
+				opacity 0.2s var(--ease),
+				transform 0.34s var(--ease);
+		}
 	}
 	/* name the figure's own state: content.css's `:is([data-m], .sfig):not(…)` is nearer its root */
 	:scope.sf-main .sf-md .md .mfig:is([data-m], .sfig) {
@@ -1020,6 +1074,10 @@
 		margin-left: 6px;
 		font: 12px/1 var(--sans);
 		color: var(--t3);
+	}
+	/* viewing a subagent (agents.rs `sync`), esc goes back to the main session: not Stop's key */
+	:scope .ag-viewing [data-role='omp.composer.stop']::after {
+		content: none;
 	}
 	:scope [data-role='omp.composer.stop']:hover {
 		background: var(--fill-3);

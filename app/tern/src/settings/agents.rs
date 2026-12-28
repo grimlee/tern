@@ -3,8 +3,9 @@
 //! Whether typing an agent CLI opens it as an ACP chat in Tern
 //! (`auto_acp`), which built-in agents keep their own interface, the user's
 //! own agents, the MCP servers Tern hands agents' sessions, which agent
-//! events post a system notification while Tern is in the background, and
-//! whether an agent waiting on you comes to the middle of the window.
+//! events post a system notification while Tern is in the background and
+//! whether they play a sound while it is in front, and whether an agent
+//! waiting on you comes to the middle of the window.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -47,6 +48,11 @@ pub struct AgentSettings {
 	/// Claude's chat shows its (summarized) thinking.
 	#[side(host)]
 	pub show_claude_thinking:   bool = true,
+	/// The first new ACP chat after a built-in agent was updated shows its
+	/// release notes. Off, nothing is looked up or downloaded for it; the
+	/// chat's `/changelog` still is.
+	#[side(host)]
+	pub whats_new:              bool = true,
 	/// Agent ids that use their own file and terminal tools instead of
 	/// Tern's.
 	#[side(host)]
@@ -66,6 +72,13 @@ pub struct AgentSettings {
 	/// While Tern is not the active app, a program in a pane saying its
 	/// turn ended (OSC 7501 `done` or `error`) posts a system notification.
 	pub notify_turn_finished:   bool,
+	/// On macOS, badge the Dock icon with the number of panes with unread
+	/// agent activity, whether or not system notifications are enabled.
+	pub dock_badge:             bool,
+	/// While Tern is the active app, what [`Self::notify_needs_attention`]
+	/// and [`Self::notify_turn_finished`] would post plays a sound instead,
+	/// unless its pane has the focus.
+	pub sound_in_front:         bool,
 	/// A phone: while agents on a connected computer are under way and
 	/// Tern is not in front, the Lock Screen shows what they do (an iOS
 	/// Live Activity, an Android ongoing notification), one per computer,
@@ -568,17 +581,20 @@ mod tests {
 	fn thinking_and_own_tools_default_and_round_trip() {
 		let empty: AgentSettings = serde_json::from_str("{}").unwrap();
 		assert!(empty.show_claude_thinking);
+		assert!(empty.whats_new);
 		assert!(empty.own_tools.is_empty());
 		assert!(empty.notify_needs_attention);
 		assert!(!empty.notify_turn_finished);
+		assert!(!empty.sound_in_front);
 		assert!(empty.live_activity);
 		assert_eq!(empty, AgentSettings::default());
 
 		let settings: AgentSettings = serde_json::from_str(
-			r#"{"show_claude_thinking": false, "own_tools": ["codex", "my-agent"]}"#,
+			r#"{"show_claude_thinking": false, "whats_new": false, "own_tools": ["codex", "my-agent"]}"#,
 		)
 		.unwrap();
 		assert!(!settings.show_claude_thinking);
+		assert!(!settings.whats_new);
 		assert_eq!(settings.own_tools, ["codex", "my-agent"]);
 		let back: AgentSettings =
 			serde_json::from_value(serde_json::to_value(&settings).unwrap()).unwrap();

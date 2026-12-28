@@ -2,7 +2,7 @@
 # Cuts Tern's Unreleased notes into the version's section, writes the version
 # into Tern's SDK packages (tools/build/sdk-version.ts), commits both on HEAD,
 # tags that commit `v<version>` and pushes both to origin. The tag builds Tern
-# and publishes it with those notes to build.stencil.so
+# and publishes it with those notes to build.stencil.so and as a GitHub release
 # (.github/workflows/tern.yml); once that release ships, the SDK packages
 # publish at the same version (.github/workflows/tern-sdk.yml).
 #

@@ -6,6 +6,7 @@ use std::{borrow::Cow, cell::OnceCell, ops::Range, path::PathBuf};
 
 use stencil_files::search::{File, Line, SearchOptions, preview_line_replacements};
 use stencil_highlight::Token;
+use stencil_i18n::tr;
 
 use super::{
 	Fields,
@@ -235,24 +236,17 @@ impl Results {
 
 	/// The status line: the error, the progress, or the tally.
 	pub fn status(&self) -> String {
-		let count = |n: usize, one: &str, many: &str| {
-			format!("{} {}", stencil_code::find::thousands(n), if n == 1 { one } else { many })
-		};
-		let tally = format!(
-			"{} in {}",
-			count(self.matches, "match", "matches"),
-			count(self.files.len(), "file", "files")
-		);
 		if let Some(error) = &self.error {
-			error.clone()
-		} else if self.pending().is_some() {
-			if self.files.is_empty() {
-				String::from("Searching…")
-			} else {
-				format!("Searching… {tally}")
-			}
+			return error.clone();
+		}
+		if self.pending().is_some() && self.files.is_empty() {
+			return tr!("core.search.searching").into_owned();
+		}
+		let tally = tr!("core.search.tally", count = self.matches, files = self.files.len());
+		if self.pending().is_some() {
+			tr!("core.search.progress", tally = tally)
 		} else if self.capped {
-			format!("First {tally}")
+			tr!("core.search.capped", tally = tally)
 		} else {
 			tally
 		}
@@ -260,15 +254,7 @@ impl Results {
 
 	/// What Replace All asks before it replaces.
 	pub fn question(&self) -> String {
-		let matches = self.matches;
-		let files = self.files.len();
-		format!(
-			"Replace {} {} in {} {}?",
-			stencil_code::find::thousands(matches),
-			if matches == 1 { "match" } else { "matches" },
-			stencil_code::find::thousands(files),
-			if files == 1 { "file" } else { "files" }
-		)
+		tr!("core.search.confirm", count = self.matches, files = self.files.len())
 	}
 }
 

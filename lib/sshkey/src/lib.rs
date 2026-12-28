@@ -113,6 +113,10 @@ const USER_VERIFIED: u8 = 0x04;
 const NO_TOUCH_REQUIRED: &str = "no-touch-required";
 /// The `authorized_keys` option asking a security key to verify the user.
 const VERIFY_REQUIRED: &str = "verify-required";
+/// The `authorized_keys` option letting a login forward ports.
+const PORT_FORWARDING: &str = "port-forwarding";
+/// The `authorized_keys` option keeping a login from forwarding ports.
+const NO_PORT_FORWARDING: &str = "no-port-forwarding";
 
 /// What a security key's signature must attest through its flags.
 ///
@@ -330,6 +334,16 @@ impl PublicKey {
 			.trim()
 			.clone_into(&mut key.comment);
 		Ok(key)
+	}
+
+	/// The public half of the OpenSSH private key in `pem`, readable without
+	/// the passphrase of an encrypted one (its comment is not, and left out).
+	///
+	/// # Errors
+	/// [`Error::Malformed`] when `pem` is not one.
+	pub fn from_private(pem: &str) -> Result<Self> {
+		let raw = unarmor(PRIVATE_LABEL, pem)?;
+		private_header(&mut Reader::new(&raw)).map(|(_, public)| public)
 	}
 
 	/// The key as an OpenSSH public key line (an `authorized_keys` entry).
@@ -617,17 +631,10 @@ impl PrivateKey {
 	pub fn from_openssh(pem: &str) -> Result<Self> {
 		let raw = unarmor(PRIVATE_LABEL, pem)?;
 		let mut r = Reader::new(&raw);
-		if r.take(MAGIC.len())? != MAGIC {
-			return Err(Error::Malformed);
-		}
-		let (cipher, _kdf, _kdf_options) = (r.string()?, r.string()?, r.string()?);
+		let (cipher, public) = private_header(&mut r)?;
 		if cipher != b"none" {
 			return Err(Error::Encrypted);
 		}
-		if r.u32()? != 1 {
-			return Err(Error::Malformed);
-		}
-		let public = PublicKey::from_blob(r.string()?)?;
 		let section = r.string()?;
 		r.end()?;
 		let mut p = Reader::new(section);
@@ -890,6 +897,29 @@ pub struct AuthorizedKey {
 }
 
 impl AuthorizedKey {
+	/// The options [`Self::port_forwarding`] is read from.
+	pub const PORT_FORWARDING_OPTIONS: [&str; 2] = [PORT_FORWARDING, NO_PORT_FORWARDING];
+
+	/// Whether a login by this entry may forward ports: yes unless its
+	/// options say `no-port-forwarding`, the last of the two winning (as
+	/// OpenSSH reads them, in any case).
+	pub fn port_forwarding(&self) -> bool {
+		self
+			.options
+			.iter()
+			.rev()
+			.find_map(|option| {
+				if option.eq_ignore_ascii_case(NO_PORT_FORWARDING) {
+					Some(false)
+				} else if option.eq_ignore_ascii_case(PORT_FORWARDING) {
+					Some(true)
+				} else {
+					None
+				}
+			})
+			.unwrap_or(true)
+	}
+
 	/// What a security key's signature must attest to log in by this entry,
 	/// as its options say ([`SkRequirement::OPTIONS`]).
 	pub fn sk_requirement(&self) -> SkRequirement {
@@ -968,6 +998,19 @@ fn unarmor(label: &str, text: &str) -> Result<Vec<u8>> {
 		.ok_or(Error::Malformed)?
 		.0;
 	decode_forgiving(body.as_bytes()).map_err(|_| Error::Malformed)
+}
+
+/// Reads an OpenSSH private key up to its private section: the cipher that
+/// section is in (`none`: in the clear) and the public half.
+fn private_header<'a>(r: &mut Reader<'a>) -> Result<(&'a [u8], PublicKey)> {
+	if r.take(MAGIC.len())? != MAGIC {
+		return Err(Error::Malformed);
+	}
+	let (cipher, _kdf, _kdf_options) = (r.string()?, r.string()?, r.string()?);
+	if r.u32()? != 1 {
+		return Err(Error::Malformed);
+	}
+	Ok((cipher, PublicKey::from_blob(r.string()?)?))
 }
 
 /// Appends an SSH string (big-endian `u32` length, then the bytes).

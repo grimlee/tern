@@ -1,10 +1,13 @@
-//! The visible part of an Antigravity child's compact transcript. Project
-//! text and tools directly: these are observations, not live ACP requests,
-//! resource links, terminal handles or instructions to load local files.
+//! The visible part of an Antigravity child's transcript. Project text and
+//! tools directly: these are observations, not live ACP requests, resource
+//! links, terminal handles or instructions to load local files. The observer
+//! only takes a picture from the child's own folder.
 
-use jiff::Timestamp;
+use std::path::PathBuf;
+
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Deserializer, de::Error};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use stencil_acp::acp;
 
 use crate::{
@@ -29,18 +32,59 @@ pub enum Step {
 	Generic {
 		step_index: u64,
 		status:     String,
+		/// The pictures it showed the model: where the log says agy copied them,
+		/// until the observer leaves only those it found in the child's folder.
+		#[serde(default, rename = "media", deserialize_with = "pictures")]
+		pictures:   Vec<PathBuf>,
 		content:    Option<String>,
 		error:      Option<Value>,
+		/// What a finished command exited with.
+		exit_code:  Option<i64>,
 	},
 	ErrorMessage {
 		content: Option<String>,
 		error:   Option<Value>,
 	},
 	SystemMessage {
-		content: Option<String>,
+		step_index: Option<u64>,
+		content:    Option<String>,
+		/// The sending call, filled only by the observer from the delivery
+		/// receipt.
+		#[serde(skip)]
+		call:       Option<String>,
 	},
 	#[serde(other)]
 	Ignored,
+}
+
+impl Step {
+	/// The delivery time (truncated to seconds in the log) and exact payload of
+	/// a later message from the parent. The first message is the assignment.
+	pub(super) fn parent_message(&self, parent: &str) -> Option<(u64, &str)> {
+		let Self::SystemMessage { step_index: Some(index), content: Some(content), .. } = self else {
+			return None;
+		};
+		if *index == 0 {
+			return None;
+		}
+		let (_, message) = content.split_once("<SYSTEM_MESSAGE>\n[Message] ")?;
+		let (header, text) = message
+			.strip_suffix("\n</SYSTEM_MESSAGE>")?
+			.split_once(" content=")?;
+		let mut fields = header.split_ascii_whitespace();
+		let at = millis(fields.next()?.strip_prefix("timestamp=")?)? / 1000;
+		let sender = fields.next()?.strip_prefix("sender=")?;
+		(sender == parent && fields.next()?.starts_with("priority=") && fields.next().is_none())
+			.then_some((at, text))
+	}
+
+	/// An observed delivery, not an arbitrary system message from the log.
+	pub(crate) fn delivered(&self, parent: &str) -> Option<(u64, &str, &str)> {
+		let Self::SystemMessage { step_index: Some(index), call: Some(call), .. } = self else {
+			return None;
+		};
+		Some((*index, call, self.parent_message(parent)?.1))
+	}
 }
 
 /// Whether a child's log shows its work finished, which its summary can't
@@ -95,11 +139,71 @@ pub struct Call {
 	args: Map<String, Value>,
 }
 
-fn timestamp<'de, D: Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
-	let at = String::deserialize(d)?
-		.parse::<Timestamp>()
-		.map_err(D::Error::custom)?;
-	u64::try_from(at.as_millisecond()).map_err(D::Error::custom)
+/// The pictures among a result's `media`. Videos and anything unknown are
+/// skipped, as an error would end the whole log.
+fn pictures<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<PathBuf>, D::Error> {
+	let media = Value::deserialize(d)?;
+	let picture = |item: &Value| {
+		let text = |key: &str| item.get(key).and_then(Value::as_str);
+		let uri = text("uri")?;
+		text("mime_type")?.starts_with("image/").then(|| uri.into())
+	};
+	Ok(media
+		.as_array()
+		.into_iter()
+		.flatten()
+		.filter_map(picture)
+		.collect())
+}
+
+pub(super) fn timestamp<'de, D: Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+	let at = String::deserialize(d)?;
+	millis(&at).ok_or_else(|| D::Error::custom("not a time since 1970"))
+}
+
+/// An RFC 3339 time in epoch milliseconds.
+fn millis(at: &str) -> Option<u64> {
+	u64::try_from(at.parse::<Timestamp>().ok()?.as_millisecond()).ok()
+}
+
+/// A result's start and end, which agy's log writes above it (`Created At:
+/// …`, then `Completed At: …` once it settled, to the second), and the text
+/// agy's ACP server sends, below them.
+fn timed(content: &str) -> (Option<u64>, Option<u64>, &str) {
+	let mut text = content;
+	let mut at = |label: &str| {
+		let (line, rest) = text.split_once('\n').unwrap_or((text, ""));
+		let at = millis(line.strip_prefix(label)?)?;
+		text = rest;
+		Some(at)
+	};
+	let started = at("Created At: ");
+	let ended = at("Completed At: ");
+	(started, ended, text)
+}
+
+/// What a command had printed when agy moved it to the background. The rest
+/// of that record tells the model about the task.
+fn background_log(text: &str) -> &str {
+	let log = text
+		.split_once("\nLog output:\n")
+		.map_or("", |(_, log)| log);
+	log.split("\nYOU MUST TAKE ONE OF ").next().unwrap_or(log)
+}
+
+/// Gives `tool` its result in the shape agy's ACP server sends, so its card is
+/// the one the main chat draws; `error` follows unless the text quotes it.
+fn set_result(tool: &mut Tool, text: &str, error: Option<String>, exit: Option<i64>) {
+	if let Some(code) = exit {
+		tool.raw_output = Some(json!({ "output": text, "exit_code": code }));
+	}
+	let error = error.filter(|error| !text.contains(error.as_str()));
+	tool.content = [Some(text.to_owned()), error]
+		.into_iter()
+		.flatten()
+		.filter(|text| !text.is_empty())
+		.map(|text| acp::ContentBlock::Text(acp::TextContent::new(text)).into())
+		.collect();
 }
 
 /// The argument object is JSON, but each field is itself encoded as JSON.
@@ -127,9 +231,22 @@ fn error_text(error: Option<Value>) -> Option<String> {
 	}
 }
 
+/// How a background command ended.
+struct TaskResult<'a> {
+	/// The step index of the command.
+	index:  u64,
+	status: ToolStatus,
+	exit:   Option<i64>,
+	/// How long it ran; agy doesn't say for a cancelled one.
+	took:   Option<u64>,
+	/// When agy told the child.
+	at:     Option<u64>,
+	output: &'a str,
+}
+
 /// A background command's GENERIC record never changes from RUNNING.
 /// Only its own task sender can finish it; ordinary messages stay private.
-fn task_result<'a>(content: &'a str, child: &str) -> Option<(u64, ToolStatus, &'a str)> {
+fn task_result<'a>(content: &'a str, child: &str) -> Option<TaskResult<'a>> {
 	let message = content
 		.lines()
 		.find(|line| line.starts_with("[Message] "))?;
@@ -138,6 +255,9 @@ fn task_result<'a>(content: &'a str, child: &str) -> Option<(u64, ToolStatus, &'
 		.1
 		.split_ascii_whitespace()
 		.next()?;
+	let at = message
+		.split_once(" timestamp=")
+		.and_then(|(_, at)| millis(at.split_ascii_whitespace().next()?));
 	let index = sender
 		.strip_prefix(child)?
 		.strip_prefix("/task-")?
@@ -147,26 +267,43 @@ fn task_result<'a>(content: &'a str, child: &str) -> Option<(u64, ToolStatus, &'
 	let result = body.strip_prefix(sender)?.strip_prefix("\" ")?;
 	let (outcome, output) = result.split_once(" with result:")?;
 	let output = output.split("</SYSTEM_MESSAGE>").next()?.trim();
-	let status = match outcome {
-		"was canceled" => ToolStatus::Cancelled,
+	// The last line points the model to the task's log.
+	let output = match output.rsplit_once('\n') {
+		Some((output, last)) if last.starts_with("Log: file://") => output,
+		_ => output,
+	};
+	let fact = |label: &str| output.lines().find_map(|s| s.strip_prefix(label));
+	let (status, exit) = match outcome {
+		"was canceled" => (ToolStatus::Cancelled, None),
 		"finished" => {
-			let code = output
-				.lines()
-				.find_map(|s| s.strip_prefix("Command exited with code "))?;
-			if code.trim_end_matches('.') == "0" {
+			let code = fact("Command exited with code ")?.trim_end_matches('.');
+			let status = if code == "0" {
 				ToolStatus::Done
 			} else {
 				ToolStatus::Error
-			}
+			};
+			(status, code.parse().ok())
 		},
 		_ => return None,
 	};
-	Some((index, status, output))
+	let took = fact("Duration: ")
+		.and_then(|s| s.parse::<SignedDuration>().ok())
+		.and_then(|d| u64::try_from(d.as_millis()).ok());
+	Some(TaskResult { index, status, exit, took, at, output })
 }
 
 impl Transcript {
 	/// Append one observed step to this child's read-only transcript.
-	pub(crate) fn apply_step(&mut self, step: Step, parent: &str, child: &str) {
+	///
+	/// `last_delivery` is the entry and block where the current assignment
+	/// began.
+	pub(crate) fn apply_step(
+		&mut self,
+		step: Step,
+		parent: &str,
+		child: &str,
+		last_delivery: Option<(usize, usize)>,
+	) {
 		match step {
 			Step::PlannerResponse { step_index, created_at, content, tool_calls, .. } => {
 				let text = content.filter(|s| !s.trim().is_empty());
@@ -180,8 +317,11 @@ impl Transcript {
 				} else {
 					self.push(Entry::Turn(Box::new(Turn::new(TurnStatus::Done, created_at))))
 				};
+				let reply_start = last_delivery
+					.filter(|&(entry, _)| entry == turn)
+					.map_or(0, |(_, block)| block);
 				if let Some(text) = text {
-					self.agy_text(turn, text, false);
+					self.agy_text(turn, reply_start, text, false);
 				}
 				// GENERIC results occupy the next K indices, in call order.
 				for (offset, Call { name, mut args }) in tool_calls.into_iter().enumerate() {
@@ -204,28 +344,36 @@ impl Transcript {
 					tool.resolve();
 					self.place(tool, None, created_at);
 					if let Some(Value::String(text)) = message {
-						self.agy_text(turn, text, true);
+						self.agy_text(turn, reply_start, text, true);
 					}
 				}
 			},
-			Step::Generic { step_index, status, content, error } => {
-				self.with_tool(&format!("agy:{step_index}"), |tool| {
+			Step::Generic { step_index, status, pictures, content, error, exit_code } => {
+				let id = format!("agy:{step_index}");
+				self.with_tool(&id, |tool| {
 					tool.status = match status.as_str() {
 						"DONE" => ToolStatus::Done,
 						"RUNNING" => ToolStatus::Running,
 						"ERROR" => ToolStatus::Error,
+						"CANCELED" => ToolStatus::Cancelled,
 						_ => return,
 					};
-					let error = error_text(error).filter(|s| content.as_ref() != Some(s));
-					if content.is_some() || error.is_some() {
-						tool.content.clear();
-						for text in content.into_iter().chain(error) {
-							tool
-								.content
-								.push(acp::ContentBlock::Text(acp::TextContent::new(text)).into());
-						}
+					let content = content.unwrap_or_default();
+					let (started, ended, text) = timed(&content);
+					if let Some(started) = started {
+						tool.started = started;
+						tool.took = ended.map(|ended| ended.saturating_sub(started));
 					}
+					let text = if tool.status == ToolStatus::Running {
+						background_log(text)
+					} else {
+						text
+					};
+					set_result(tool, text, error_text(error), exit_code);
 				});
+				self
+					.pictures
+					.extend(pictures.into_iter().map(|path| (id.clone(), path)));
 			},
 			Step::ErrorMessage { content, error } => {
 				if let Some(text) = content
@@ -235,29 +383,29 @@ impl Transcript {
 					self.notice(Tone::Error, text);
 				}
 			},
-			Step::SystemMessage { content: Some(text) } => {
-				if let Some((index, status, output)) = task_result(&text, child) {
-					self.with_tool(&format!("agy:{index}"), |tool| {
+			Step::SystemMessage { content: Some(text), .. } => {
+				if let Some(result) = task_result(&text, child) {
+					self.with_tool(&format!("agy:{}", result.index), |tool| {
 						if tool.name == "bash" && tool.status == ToolStatus::Running {
-							tool.status = status;
-							tool.content.clear();
-							tool
-								.content
-								.push(acp::ContentBlock::Text(acp::TextContent::new(output)).into());
+							tool.status = result.status;
+							tool.took = result
+								.took
+								.or_else(|| Some(result.at?.saturating_sub(tool.started)));
+							set_result(tool, result.output, None, result.exit);
 						}
 					});
 				}
 			},
-			Step::SystemMessage { content: None } | Step::Ignored => {},
+			Step::SystemMessage { content: None, .. } | Step::Ignored => {},
 		}
 	}
 
 	/// A report can also be the planner's visible response on either side
-	/// of the send. Keep the delivery status, but show the prose only once.
-	fn agy_text(&mut self, index: usize, text: String, report: bool) {
+	/// of the send. Deduplicate the prose only within the current assignment.
+	fn agy_text(&mut self, index: usize, reply_start: usize, text: String, report: bool) {
 		self.update(index, |entry| {
 			let Entry::Turn(turn) = entry else { return };
-			let mut blocks = turn.blocks.iter().rev();
+			let mut blocks = turn.blocks[reply_start..].iter().rev();
 			let previous = if report {
 				blocks.find(|b| matches!(b, Block::Text(..)))
 			} else {
@@ -279,7 +427,7 @@ mod tests {
 	use super::*;
 
 	fn apply(t: &mut Transcript, step: Value) {
-		t.apply_step(serde_json::from_value(step).expect("compact step"), "parent", "child");
+		t.apply_step(serde_json::from_value(step).expect("log record"), "parent", "child", None);
 	}
 
 	#[test]

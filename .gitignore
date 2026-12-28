@@ -145,9 +145,10 @@ app/tern/target/
 *.stl
 *.usdz
 # What Tern's builds embed, kept in Git: fonts, the app icons, the tray mark,
-# Clawdi's sounds.
+# Clawdi's sounds, the thinking face of inference pills.
 !/lib/fonts-symbols/fonts/*.ttf
 !/lib/theme-geist/fonts/**/*.ttf
 !/lib/tex/fonts/*.otf
+!/lib/markdown-view/images/*.webp
 !/app/tern/assets/**
 !/app/tern-clawdi/assets/**

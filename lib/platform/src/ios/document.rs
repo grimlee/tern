@@ -487,7 +487,22 @@ impl Document {
 		let byte = utf16_to_byte(&field.text, at);
 		let line = line_of(lines, byte);
 		let rect = line.rect.as_drect();
-		let at = inline_at(line, byte);
+		// UIKit can still ask about an interior position after the program
+		// turns typed text into an indivisible label. Match the editor's
+		// nearest edge in UTF-16 units, not bytes.
+		// The lines may still be of longer text the app expected, so a stop
+		// need not be a boundary in this one.
+		let units = |from: usize, to: usize| utf16_len(field.text.get(from..to).unwrap_or_default());
+		let i = line.stops.partition_point(|&(b, _)| b <= byte);
+		let at = match (line.stops[..i].last(), line.stops.get(i)) {
+			(Some(&(left, _)), Some(&(right, x)))
+				if left < byte && units(left, byte) > units(byte, right) =>
+			{
+				x
+			},
+			(Some(&(_, x)), _) | (None, Some(&(_, x))) => x,
+			(None, None) => inline_at(line, byte),
+		};
 		if line.vertical {
 			DRect { x: rect.x, y: at, w: rect.w, h: caret.h.min(caret.w) }
 		} else {
@@ -776,6 +791,7 @@ mod tests {
 			secret:      false,
 			field:       Some(TextField {
 				id: 7,
+				live: false,
 				frame: DRect { x: 90.0, y: 40.0, w: 300.0, h: 60.0 }.as_rect(),
 				text: text.to_owned(),
 				selection,
@@ -1038,6 +1054,25 @@ mod tests {
 		});
 		assert_eq!(rects[1].rect, DRect { x: 100.0, y: 70.0, w: 50.0, h: 20.0 });
 		assert_eq!((rects[2].rect.w, rects[2].end), (10.0, true));
+	}
+
+	#[test]
+	fn a_caret_inside_a_reference_uses_the_nearer_edge_in_utf16() {
+		let query = "\u{f41b} #200\nsee #200";
+		let mut doc = doc(field(query, (query.len(), query.len()), &[]));
+		let (old_caret, _) = doc.selection();
+		let text = "\u{f41b} #200\nsee \u{f41b} #200";
+		let start = text.rfind('\u{f41b}').unwrap();
+		let nl = text.find('\n').unwrap();
+		let mut input = field(text, (text.len(), text.len()), &[(0, nl), (nl + 1, text.len())]);
+		let line = &mut input.field.as_mut().unwrap().lines[1];
+		line.stops.retain(|&(b, _)| b <= start || b == text.len());
+		doc.set_input(Some(input));
+		let end = doc.end();
+		assert_eq!(doc.selection(), (end, end));
+		assert_eq!(doc.caret_rect(old_caret), doc.caret_rect(end), "position held across Tab");
+		assert_eq!(doc.caret_rect(end - 3), doc.caret_rect(end - 6), "tie before 2");
+		assert_eq!(doc.closest(DVec2 { x: 180.0, y: 75.0 }), end);
 	}
 
 	#[test]

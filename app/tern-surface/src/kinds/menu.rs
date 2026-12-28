@@ -200,13 +200,7 @@ fn menu_data(item: &Item) -> stencil_kit::MenuData<String> {
 		.as_ref()
 		.filter(|name| icons::named(name).is_some())
 		.cloned();
-	data.keys = (!item.keys.is_empty()).then(|| {
-		item
-			.keys
-			.iter()
-			.map(|key| stencil_kit::keycap(key))
-			.collect::<String>()
-	});
+	data.keys = (!item.keys.is_empty()).then(|| stencil_kit::named_chord(&item.keys));
 	data.detail.clone_from(&item.detail);
 	data.checked = item.checked;
 	data.radio = item.radio.is_some();

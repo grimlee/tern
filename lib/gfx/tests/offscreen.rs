@@ -3,15 +3,16 @@
 use std::sync::Arc;
 
 #[cfg(windows)]
-use stencil_color::Rgb8;
+use stencil_color::LcdInk;
 use stencil_color::{Rgba, Rgba8};
 use stencil_gfx::{
-	AtlasGeometry, BlendMode, FillRule, Filter, Fragment, FragmentId, GlyphFormat, GlyphImage,
-	GlyphInstance, GlyphKey, GlyphSource, Gpu, Gradient, GradientGeometry, Image, ImageData,
-	ImageFormat, ImageId, ImageRegion, Layer, LineCap, Paint, PathBuilder, Radii, Rect,
-	RenderOptions, Renderer, Sampling, Scene, Shadow, Stop, StrokeStyle,
+	AtlasGeometry, BlendMode, FillRule, Filter, Fragment, FragmentId, Glass, GlyphFormat,
+	GlyphImage, GlyphInstance, GlyphKey, GlyphSource, Gpu, Gradient, GradientGeometry, Image,
+	ImageData, ImageFormat, ImageId, ImageRegion, Layer, LineCap, Mask, Paint, PathBuilder, Radii,
+	Rect, RenderOptions, Renderer, Sampling, Scene, Shadow, Shape, ShapeSet, Stop, StrokeStyle,
+	Vibrancy, VibrancyLevel,
 };
-use stencil_math::{Mat4, Vec2, Vec3};
+use stencil_math::{Affine2, Mat4, Vec2, Vec3};
 
 use super::test_gpu;
 
@@ -309,7 +310,7 @@ impl GlyphSource for Stripes {
 	}
 
 	#[cfg(windows)]
-	fn subpixel(&mut self, key: GlyphKey, _ink: Rgb8) -> Option<GlyphKey> {
+	fn subpixel(&mut self, key: GlyphKey, _ink: LcdInk) -> Option<GlyphKey> {
 		Some(GlyphKey(key.0 | SUBPIXEL))
 	}
 }
@@ -457,6 +458,30 @@ test_gpu::batch!(shared_device_pixel_regressions:
 	a_removed_image_inside_a_cached_layer_matches_a_fresh_render,
 	image_updates_clip_to_the_image_and_the_rows_given,
 	partial_redraw_keeps_transformed_composites_that_reach_into_the_damage,
+	comp_homogeneous_scaled_matrix_matches_identity,
+	comp_fractional_square_clip_preserves_aa,
+	comp_single_shape_set_tiny_radii_scaled_stays_elliptical,
+	comp_eccentric_rounded_clip_keeps_outer_coverage_ramp,
+	comp_linear_mask_large_coordinates_preserves_alpha,
+	a_repeating_mask_steps_where_it_did_unclipped,
+	pixel_aligned_layers_look_alike_without_antialiasing,
+	shadow_simple_eccentric_corner_matches_clipped_shadow,
+	backdrop_glass_then_blur_keeps_punch_over_opaque_parent,
+	backdrop_glass_magnified_scale_keeps_outer_coverage,
+	seeded_glass_warm_cache_after_ancestor_clip_change_matches_fresh,
+	ink_holding_ink_matches_fresh_renders_when_its_raster_is_kept,
+	magnified_backdrops_remove_what_lies_under_their_whole_edge,
+	glass_seeding_a_coarse_raster_fills_its_outer_texels,
+	a_vastly_minified_backdrop_keeps_its_antialiased_edge,
+	msaa_backdrops_read_alike_clipped_and_unclipped,
+	comp_two_clips_matches_direct_fill,
+	path_atlas_fractional_translation_stays_crisp,
+	rotating_and_offscreen_paths_do_not_grow_glyph_atlas,
+	path_atlas_never_evicts_active_glyphs,
+	path_atlas_gives_its_room_to_new_glyphs,
+	repeated_paths_look_like_fresh_ones_in_partial_redraws,
+	path_atlas_respects_antialias_off,
+	path_atlas_promotion_preserves_coverage,
 );
 
 const RED: Rgba = Rgba::new(1.0, 0.0, 0.0, 1.0);
@@ -1732,6 +1757,73 @@ fn damage_reuses_backdrops_away_from_changes_and_recomputes_under_them() {
 	);
 }
 
+/// A backdrop chain ending in a blur is kept at the blur's resolution and
+/// interpolated by the composite; one more filter after it needs the full
+/// size. Both must show the same pixels, the first from less memory.
+#[test]
+fn a_backdrop_kept_at_blur_resolution_matches_the_full_size_one() {
+	let gpu = test_gpu::device().expect("GPU device");
+	let draw = |scene: &Scene| {
+		let mut renderer = Renderer::new(&gpu);
+		let image = renderer.render_to_image(&gpu, scene, &mut Blocks, 240, 160, 1.0, Rgba::WHITE);
+		(image, renderer.memory(0).scratch.backdrops)
+	};
+	let saturate = Filter::ColorMatrix([
+		[1.6, -0.5, -0.1, 0.0, 0.0],
+		[-0.2, 1.3, -0.1, 0.0, 0.0],
+		[-0.2, -0.5, 1.7, 0.0, 0.0],
+		[0.0, 0.0, 0.0, 1.0, 0.0],
+	]);
+	// Changes no 8-bit value, but is no identity to skip.
+	let barely = Filter::ColorMatrix([
+		[1.0, 0.0, 0.0, 0.0, 1e-5],
+		[0.0, 1.0, 0.0, 0.0, 0.0],
+		[0.0, 0.0, 1.0, 0.0, 0.0],
+		[0.0, 0.0, 0.0, 1.0, 0.0],
+	]);
+	let whole = [Rect::new(20.0, 20.0, 200.0, 120.0)];
+	let fractional = [Rect::new(20.3, 21.7, 133.3, 91.9)];
+	let several = [
+		Rect::new(4.0, 10.0, 70.0, 130.0),
+		Rect::new(85.5, 10.0, 70.0, 60.0),
+		Rect::new(165.0, 30.0, 70.0, 100.0),
+	];
+	for (name, panes) in [("whole", &whole[..]), ("fractional", &fractional), ("several", &several)]
+	{
+		for chain in [vec![Filter::Blur(12.0)], vec![saturate.clone(), Filter::Blur(20.0)]] {
+			let scene = |chain: &[Filter]| {
+				let mut scene = Scene::new(stencil_color::Rgba8::TRANSPARENT);
+				for i in 0..24_u8 {
+					let hue = |k: u8| f32::from(i.wrapping_mul(k) % 11) / 10.0;
+					let color = Rgba::new(hue(3), hue(5), hue(7), 1.0);
+					let bar = Rect::new(f32::from(i) * 10.0, 0.0, 10.0, 160.0);
+					scene.fill(bar, Radii::ZERO, &Paint::Solid(color));
+				}
+				for &pane in panes {
+					let mut layer = Layer::new(pane);
+					layer.backdrop = chain.to_vec();
+					layer.backdrop_shape = Some((pane, Radii::all(9.0)));
+					scene.push_layer(layer);
+					scene.pop_layer();
+				}
+				scene
+			};
+			let full: Vec<_> = chain.iter().cloned().chain([barely.clone()]).collect();
+			let (kept, kept_bytes) = draw(&scene(&chain));
+			let (reference, full_bytes) = draw(&scene(&full));
+			let (unfiltered, _) = draw(&scene(&[]));
+			assert!(max_diff(&unfiltered, &reference, 0, 240, 0, 160) > 40, "{name}: nothing blurred");
+			let diff = max_diff(&kept, &reference, 0, 240, 0, 160);
+			assert!(diff <= 1, "{name}, {} filters: differ by {diff}", chain.len());
+			assert!(
+				0 < kept_bytes && kept_bytes < full_bytes,
+				"{name}, {} filters: keeps {kept_bytes} of {full_bytes} bytes",
+				chain.len()
+			);
+		}
+	}
+}
+
 #[cfg_attr(not(target_os = "macos"), test)]
 fn backdrop_over_a_changed_clear_color_matches_a_fresh_render() {
 	let gpu = test_gpu::device().expect("Metal device");
@@ -2866,4 +2958,847 @@ fn partial_redraw_keeps_transformed_composites_that_reach_into_the_damage() {
 		let img = renderer.render_to_image(&gpu, &scene, &mut Blocks, 384, 128, 1.0, Rgba::WHITE);
 		assert_eq!(img, render(&scene, 384, 128, Rgba::WHITE), "step {step}");
 	}
+}
+
+#[cfg_attr(not(target_os = "macos"), test)]
+fn comp_homogeneous_scaled_matrix_matches_identity() {
+	let make = |scale_w: f32| {
+		let mut scene = Scene::new(Rgba8::TRANSPARENT);
+		scene.fill(Rect::new(0.0, 0.0, 16.0, 16.0), Radii::ZERO, &Paint::Solid(RED));
+		scene.fill(
+			Rect::new(16.0, 0.0, 16.0, 16.0),
+			Radii::ZERO,
+			&Paint::Solid(Rgba::new(0.0, 0.0, 1.0, 1.0)),
+		);
+		let mut layer = Layer::new(Rect::new(0.0, 0.0, 32.0, 16.0));
+		layer.transform = Mat4::IDENTITY * scale_w;
+		layer.backdrop = vec![Filter::Brightness(1.0)];
+		layer.backdrop_shape = Some((Rect::new(0.0, 0.0, 32.0, 16.0), Radii::ZERO));
+		scene.push_layer(layer);
+		scene.pop_layer();
+		scene
+	};
+	assert_eq!(render(&make(2.0), 32, 16, Rgba::WHITE), render(&make(1.0), 32, 16, Rgba::WHITE));
+}
+
+#[cfg_attr(not(target_os = "macos"), test)]
+fn comp_fractional_square_clip_preserves_aa() {
+	let mut scene = Scene::new(Rgba8::TRANSPARENT);
+	scene.fill(Rect::new(0.0, 0.0, 32.0, 16.0), Radii::ZERO, &Paint::Solid(Rgba::WHITE));
+	let mut outer = Layer::new(Rect::new(0.0, 0.0, 32.0, 16.0));
+	outer.clip = Some((Rect::new(10.25, 0.0, 20.0, 16.0), Radii::ZERO));
+	scene.push_layer(outer);
+	let mut inner = Layer::new(Rect::new(0.0, 0.0, 40.0, 16.0));
+	inner.transform = Mat4::from_translation(Vec3::new(10.625, 0.0, 0.0))
+		* Mat4::from_scale(Vec3::new(0.25, 1.0, 1.0));
+	inner.backdrop = vec![Filter::Brightness(0.0)];
+	inner.backdrop_shape = Some((Rect::new(0.0, 0.0, 40.0, 16.0), Radii::ZERO));
+	scene.push_layer(inner);
+	scene.pop_layer();
+	scene.pop_layer();
+	let img = render(&scene, 32, 16, Rgba::WHITE);
+	// At pixel center x=10.5: shape coverage = 0.375, clip coverage = 0.75 =>
+	// 0.28125. Over white, dark brightness(0) leaves RGB ~ 255 * (1 - 0.28125) =
+	// 183 (not 159).
+	let px = img.pixels[8 * 32 + 10].0;
+	assert!((176..=190).contains(&px[0]), "expected ~183, got {px:?}");
+}
+
+#[cfg_attr(not(target_os = "macos"), test)]
+fn comp_single_shape_set_tiny_radii_scaled_stays_elliptical() {
+	let make = |as_shape_set: bool| {
+		let mut scene = Scene::new(Rgba8::TRANSPARENT);
+		scene.fill(Rect::new(0.0, 0.0, 32.0, 32.0), Radii::ZERO, &Paint::Solid(Rgba::WHITE));
+		let mut layer = Layer::new(Rect::new(0.0, 0.0, 1.0, 1.0));
+		layer.transform = Mat4::from_scale(Vec3::new(4000.0, 4000.0, 1.0));
+		let r = Radii {
+			tl:       Vec2::new(0.0015, 0.00075),
+			tr:       Vec2::new(0.0015, 0.00075),
+			br:       Vec2::new(0.0015, 0.00075),
+			bl:       Vec2::new(0.0015, 0.00075),
+			exponent: 2.0,
+		};
+		if as_shape_set {
+			layer.shape = Some(ShapeSet::new(
+				vec![Shape { rect: Rect::new(0.0, 0.0, 1.0, 1.0), radii: r, exponent: 2.0 }],
+				0.0,
+			));
+		} else {
+			layer.clip = Some((Rect::new(0.0, 0.0, 1.0, 1.0), r));
+		}
+		layer.backdrop = vec![Filter::Brightness(0.0)];
+		scene.push_layer(layer);
+		scene.pop_layer();
+		scene
+	};
+	let with_set = render(&make(true), 32, 32, Rgba::WHITE);
+	// At pixel (1, 1) (center 1.5, 1.5): inside a 6x3 ellipse corner
+	// (d = (4.5, 1.5), sd = -0.43 px -> dark), whereas a 6x6 circle corner
+	// would be outside (sd = +0.36 px -> bright).
+	let px = with_set.pixels[32 + 1].0;
+	assert!(px[0] < 80, "elliptical corner must stay inside at (1, 1), got {px:?}");
+}
+
+#[cfg_attr(not(target_os = "macos"), test)]
+fn comp_eccentric_rounded_clip_keeps_outer_coverage_ramp() {
+	let mut scene = Scene::new(Rgba8::TRANSPARENT);
+	scene.fill(Rect::new(0.0, 0.0, 2016.0, 16.0), Radii::ZERO, &Paint::Solid(Rgba::WHITE));
+	let mut outer = Layer::new(Rect::new(0.0, 0.0, 2016.0, 16.0));
+	outer.clip = Some((Rect::new(0.0, 0.0, 2000.0, 10.0), Radii {
+		tl:       Vec2::new(1000.0, 2.0),
+		tr:       Vec2::new(1000.0, 2.0),
+		br:       Vec2::new(1000.0, 2.0),
+		bl:       Vec2::new(1000.0, 2.0),
+		exponent: 2.0,
+	}));
+	scene.push_layer(outer);
+	let inner = Layer::new(Rect::new(0.0, 0.0, 2016.0, 16.0));
+	scene.push_layer(inner);
+	scene.fill(Rect::new(0.0, 0.0, 2016.0, 16.0), Radii::ZERO, &Paint::Solid(RED));
+	scene.pop_layer();
+	scene.pop_layer();
+	let img = render(&scene, 2016, 16, Rgba::WHITE);
+	let px = img.pixels[2016 + 2001].0;
+	assert!(
+		px[1] < 245 && px[2] < 245,
+		"outer eccentric clip ramp must not be clipped at x=2001: {px:?}"
+	);
+}
+
+#[cfg_attr(not(target_os = "macos"), test)]
+fn comp_linear_mask_large_coordinates_preserves_alpha() {
+	let a = (1u32 << 25) as f32;
+	let mut scene = Scene::new(Rgba8::TRANSPARENT);
+	scene.fill(Rect::new(0.0, 0.0, 4.0, 4.0), Radii::ZERO, &Paint::Solid(Rgba::WHITE));
+	let mut layer = Layer::new(Rect::new(0.0, 0.0, 4.0, 4.0));
+	layer.mask = Some(Mask::Linear {
+		start:     Vec2::new(a, a),
+		end:       Vec2::new(a + 4.0, a - 4.0),
+		stops:     vec![(0.0, 0.0), (1.0, 1.0)],
+		repeating: false,
+	});
+	scene.push_layer(layer);
+	scene.fill(Rect::new(0.0, 0.0, 4.0, 4.0), Radii::ZERO, &Paint::Solid(Rgba::BLACK));
+	scene.pop_layer();
+	let img = render(&scene, 4, 4, Rgba::WHITE);
+	// At pixel center (1.5, 0.5): mask alpha = 0.25 -> RGB ~ 191 (not 0.125 ->
+	// 223).
+	let px = img.pixels[1].0;
+	assert!((180..=202).contains(&px[0]), "expected ~191 at alpha 0.25, got {px:?}");
+}
+
+/// A repeating mask starts over within one pixel: clipping the layer must not
+/// move that step.
+#[cfg_attr(not(target_os = "macos"), test)]
+fn a_repeating_mask_steps_where_it_did_unclipped() {
+	let gpu = test_gpu::device().expect("GPU device");
+	let draw = |clip: Option<Rect>, len: f32| {
+		let mut scene = Scene::new(Rgba8::TRANSPARENT);
+		if let Some(clip) = clip {
+			scene.push_clip(clip, Radii::ZERO);
+		}
+		let bounds = Rect::new(6.0, 4.0 / 3.0, 12.0, 32.0);
+		let mut layer = Layer::new(bounds);
+		layer.mask = Some(Mask::Linear {
+			start:     Vec2::ZERO,
+			end:       Vec2::new(0.0, len),
+			stops:     vec![(0.0, 1.0), (1.0, 0.0)],
+			repeating: true,
+		});
+		scene.push_layer(layer);
+		scene.fill(bounds, Radii::ZERO, &Paint::Solid(Rgba::BLACK));
+		scene.pop_layer();
+		if clip.is_some() {
+			scene.pop_clip();
+		}
+		Renderer::new(&gpu).render_to_image(&gpu, &scene, &mut Blocks, 60, 102, 3.0, Rgba::WHITE)
+	};
+	for len in [4.5, 5.5, 7.5, 9.5] {
+		let whole = draw(None, len);
+		for top in [7_u16, 11, 16, 23, 31] {
+			let clipped = draw(Some(Rect::new(7.0, f32::from(top) / 3.0, 9.0, 20.0)), len);
+			for y in usize::from(top)..usize::from(top) + 60 {
+				let at = y * 60 + 30;
+				let (a, b) = (whole.pixels[at].0[0], clipped.pixels[at].0[0]);
+				assert!(a.abs_diff(b) <= 2, "period {len}, clip {top}, row {y}: {b} against {a}");
+			}
+		}
+	}
+}
+
+/// Edges on the pixel grid have no partly covered pixels, so a clipped,
+/// moved layer looks the same with anti-aliasing off.
+#[cfg_attr(not(target_os = "macos"), test)]
+fn pixel_aligned_layers_look_alike_without_antialiasing() {
+	let gpu = test_gpu::device().expect("GPU device");
+	let mut scene = Scene::new(Rgba8::TRANSPARENT);
+	scene.push_clip(Rect::new(5.0, 6.0, 20.0, 17.0), Radii::ZERO);
+	let mut layer = Layer::new(Rect::new(0.0, 0.0, 24.0, 24.0));
+	layer.transform = Mat4::from_translation(Vec3::new(3.0, 2.0, 0.0));
+	layer.opacity = 0.5;
+	scene.push_layer(layer);
+	scene.fill(Rect::new(0.0, 0.0, 12.0, 24.0), Radii::ZERO, &Paint::Solid(RED));
+	scene.fill(Rect::new(12.0, 0.0, 12.0, 24.0), Radii::ZERO, &Paint::Solid(Rgba::BLACK));
+	scene.pop_layer();
+	scene.pop_clip();
+	let draw = |antialias| {
+		renderer_with(&gpu, antialias, 1)
+			.render_to_image(&gpu, &scene, &mut Blocks, 32, 32, 1.0, Rgba::WHITE)
+			.pixels
+	};
+	assert_eq!(draw(false), draw(true));
+}
+
+#[cfg_attr(not(target_os = "macos"), test)]
+fn shadow_simple_eccentric_corner_matches_clipped_shadow() {
+	let radii = Radii {
+		tl:       Vec2::new(100.0, 1.0),
+		tr:       Vec2::ZERO,
+		br:       Vec2::ZERO,
+		bl:       Vec2::ZERO,
+		exponent: 2.0,
+	};
+	let surround = PathBuilder::from_rect(Rect::new(0.0, 0.0, 220.0, 40.0)).unwrap();
+	for blur in [0.0, 0.5] {
+		let shadow =
+			Shadow { offset: Vec2::ZERO, blur, spread: 0.0, color: Rgba::BLACK, inset: false };
+		let make = |path_clip: bool| {
+			let mut scene = Scene::new(Rgba8::TRANSPARENT);
+			scene.fill(Rect::new(0.0, 0.0, 220.0, 40.0), Radii::ZERO, &Paint::Solid(Rgba::WHITE));
+			if path_clip {
+				// A path clip forces `Pipe::Shadow` (`shade_shadow`) as ground
+				// truth.
+				scene.push_path_clip(&surround, FillRule::NonZero, Affine2::IDENTITY);
+			}
+			scene.shadow(Rect::new(10.0, 10.0, 200.0, 20.0), radii, &shadow);
+			if path_clip {
+				scene.pop_clip();
+			}
+			scene
+		};
+		assert_eq!(
+			render(&make(false), 220, 40, Rgba::WHITE),
+			render(&make(true), 220, 40, Rgba::WHITE),
+			"eccentric shadow mismatch for blur={blur}"
+		);
+	}
+}
+
+#[cfg_attr(not(target_os = "macos"), test)]
+fn backdrop_glass_then_blur_keeps_punch_over_opaque_parent() {
+	let mut scene = Scene::new(Rgba8::TRANSPARENT);
+	scene.fill(Rect::new(0.0, 0.0, 64.0, 64.0), Radii::ZERO, &Paint::Solid(Rgba::WHITE));
+	let mut layer = Layer::new(Rect::new(0.0, 0.0, 200.0, 200.0));
+	layer.transform = Mat4::from_scale(Vec3::new(0.1, 0.1, 1.0));
+	layer.backdrop = vec![Filter::Glass(Glass::new(1.0, false)), Filter::Blur(16.0)];
+	layer.backdrop_shape = Some((Rect::new(0.0, 0.0, 200.0, 200.0), Radii::ZERO));
+	scene.push_layer(layer);
+	scene.pop_layer();
+	let gpu = test_gpu::device().expect("GPU device");
+	let mut renderer = Renderer::new(&gpu);
+	let pixels = renderer
+		.render_to_premul_rgba(&gpu, &scene, &mut Blocks, [64, 64], 1.0, Rgba::WHITE)
+		.unwrap();
+	// The 20x20 glass result blurred by sigma=16 samples transparent atlas
+	// padding; punch must keep the destination translucent instead of blending
+	// unfiltered white back in.
+	let center = pixels[10 * 64 + 10].0;
+	assert!(center[3] < 250, "expected translucent result when punch is kept, got {center:?}");
+}
+
+#[cfg_attr(not(target_os = "macos"), test)]
+fn backdrop_glass_magnified_scale_keeps_outer_coverage() {
+	let mut scene = Scene::new(Rgba8::TRANSPARENT);
+	scene.fill(Rect::new(0.0, 0.0, 80.0, 32.0), Radii::ZERO, &Paint::Solid(RED));
+	let mut layer = Layer::new(Rect::new(0.0, 0.0, 2.0, 32.0));
+	layer.transform = Mat4::from_translation(Vec3::new(10.0, 0.0, 0.0))
+		* Mat4::from_scale(Vec3::new(16.0, 1.0, 1.0));
+	layer.backdrop = vec![Filter::Glass(Glass::new(0.8, true))];
+	layer.backdrop_shape = Some((Rect::new(0.0, 0.0, 2.0, 32.0), Radii::ZERO));
+	scene.push_layer(layer);
+	scene.pop_layer();
+	let img = render(&scene, 80, 32, RED);
+	// Right edge is at 10 + 2*16 = 42; 3.5 px past it (x=45) is only 0.219 local
+	// px out so the backdrop composite still blends glass over RED there.
+	let inside = img.pixels[16 * 80 + 40].0;
+	let outside_edge = img.pixels[16 * 80 + 45].0;
+	assert_ne!(inside, [255, 0, 0, 255], "glass should affect interior: {inside:?}");
+	assert_ne!(
+		outside_edge,
+		[255, 0, 0, 255],
+		"glass scissor must shade outer AA fringe: {outside_edge:?}"
+	);
+}
+
+#[cfg_attr(not(target_os = "macos"), test)]
+fn seeded_glass_warm_cache_after_ancestor_clip_change_matches_fresh() {
+	let make = |clip_w: f32, elsewhere: Rgba| {
+		let mut scene = Scene::new(Rgba8::TRANSPARENT);
+		scene.fill(Rect::new(0.0, 0.0, 128.0, 64.0), Radii::ZERO, &Paint::Solid(Rgba::BLACK));
+		scene.fill(Rect::new(110.0, 0.0, 10.0, 64.0), Radii::ZERO, &Paint::Solid(elsewhere));
+		// Bright stripe just past clip_w=48 that a wider cached seeded raster
+		// could leak.
+		scene.fill(Rect::new(50.0, 0.0, 20.0, 64.0), Radii::ZERO, &Paint::Solid(Rgba::WHITE));
+		scene.push_clip(Rect::new(0.0, 0.0, clip_w, 64.0), Radii::ZERO);
+		let mut glass = Layer::new(Rect::new(0.0, 0.0, 80.0, 64.0));
+		glass.backdrop = vec![Filter::Glass(Glass::new(0.5, true))];
+		glass.backdrop_shape = Some((Rect::new(0.0, 0.0, 80.0, 64.0), Radii::ZERO));
+		scene.push_layer(glass);
+		let mut ink = Layer::new(Rect::new(0.0, 0.0, 80.0, 64.0));
+		ink.vibrancy = Some(Vibrancy { level: VibrancyLevel::Primary, dark: true });
+		scene.push_layer(ink);
+		scene.fill(Rect::new(36.0, 16.0, 12.0, 32.0), Radii::ZERO, &Paint::Solid(Rgba::WHITE));
+		scene.pop_layer();
+		// Blurs the glass's raster, up to its edges.
+		let within = Rect::new(20.0, 16.0, 40.0, 32.0);
+		let mut blur = Layer::new(within);
+		blur.backdrop = vec![Filter::Blur(4.0)];
+		blur.backdrop_shape = Some((within, Radii::ZERO));
+		scene.push_layer(blur);
+		scene.pop_layer();
+		scene.pop_layer();
+		scene.pop_clip();
+		scene
+	};
+	let gpu = test_gpu::device().expect("GPU device");
+	let draw = |renderer: &mut Renderer, clip_w, elsewhere| {
+		let scene = make(clip_w, elsewhere);
+		renderer.render_to_image(&gpu, &scene, &mut Blocks, 128, 64, 1.0, Rgba::BLACK)
+	};
+	let mut warm = Renderer::new(&gpu);
+	// The second plan finds the glass as the first did, and keeps its raster.
+	draw(&mut warm, 80.0, RED);
+	draw(&mut warm, 80.0, Rgba::WHITE);
+	let after_warm = draw(&mut warm, 48.0, Rgba::WHITE);
+	let after_fresh = draw(&mut Renderer::new(&gpu), 48.0, Rgba::WHITE);
+	assert_eq!(after_warm, after_fresh);
+}
+
+/// Ink whose raster starts with its own backdrop reads that raster only once
+/// it is drawn, also in the frame that first keeps it.
+#[cfg_attr(not(target_os = "macos"), test)]
+fn ink_holding_ink_matches_fresh_renders_when_its_raster_is_kept() {
+	let bounds = Rect::new(16.0, 8.0, 96.0, 48.0);
+	let make = |over: Rgba, groups: u8| {
+		let mut scene = Scene::new(Rgba8::TRANSPARENT);
+		let page = Paint::Solid(Rgba::new(0.3, 0.32, 0.4, 1.0));
+		scene.fill(Rect::new(0.0, 0.0, 128.0, 256.0), Radii::ZERO, &page);
+		// Each takes a target of the ink's size, so the ink's raster cannot
+		// land in the one that holds its pixels from the frame before.
+		for i in 0..groups {
+			let at = bounds + Vec2::new(0.0, 64.0 * f32::from(i + 1));
+			let mut group = Layer::new(at);
+			group.filters = vec![Filter::Blur(2.0)];
+			scene.push_layer(group);
+			scene.fill(at, Radii::ZERO, &Paint::Solid(RED));
+			scene.pop_layer();
+		}
+		let mut outer = Layer::new(bounds);
+		outer.backdrop = vec![Filter::Brightness(0.3)];
+		outer.backdrop_shape = Some((bounds, Radii::all(12.0)));
+		outer.vibrancy = Some(Vibrancy { level: VibrancyLevel::Primary, dark: true });
+		scene.push_layer(outer);
+		let mut ink = Layer::new(bounds);
+		ink.vibrancy = Some(Vibrancy { level: VibrancyLevel::Primary, dark: true });
+		scene.push_layer(ink);
+		scene.fill(Rect::new(40.0, 20.0, 48.0, 20.0), Radii::ZERO, &Paint::Solid(Rgba::WHITE));
+		scene.pop_layer();
+		scene.pop_layer();
+		scene.fill(Rect::new(48.0, 24.0, 8.0, 8.0), Radii::ZERO, &Paint::Solid(over));
+		scene
+	};
+	let gpu = test_gpu::device().expect("GPU device");
+	let draw = |renderer: &mut Renderer, (over, groups)| {
+		let scene = make(over, groups);
+		renderer.render_to_image(&gpu, &scene, &mut Blocks, 128, 256, 1.0, Rgba::WHITE)
+	};
+	let mut kept = Renderer::new(&gpu);
+	for (step, look) in [(RED, 0), (Rgba::BLACK, 3), (RED, 3), (Rgba::WHITE, 1)]
+		.into_iter()
+		.enumerate()
+	{
+		let (a, b) = (draw(&mut kept, look), draw(&mut Renderer::new(&gpu), look));
+		assert_eq!(max_diff_in(&a, &b, Rect::new(0.0, 0.0, 128.0, 64.0)), 0, "step {step}");
+	}
+}
+
+/// Glass reading a margin narrower than its magnified edge ramp leaves the
+/// ramp's outer pixels transparent: the content under them is still removed.
+#[cfg_attr(not(target_os = "macos"), test)]
+fn magnified_backdrops_remove_what_lies_under_their_whole_edge() {
+	let gpu = test_gpu::device().expect("GPU device");
+	let faint = Glass { amount: 0.002, ..Glass::new(0.8, true) };
+	for filter in [Filter::Glass(faint), Filter::Brightness(0.5)] {
+		let mut scene = Scene::new(Rgba8::TRANSPARENT);
+		scene.fill(Rect::new(0.0, 0.0, 80.0, 32.0), Radii::ZERO, &Paint::Solid(RED));
+		let shape = Rect::new(0.0, 0.0, 2.0, 32.0);
+		let mut layer = Layer::new(shape);
+		layer.transform = Mat4::from_translation(Vec3::new(10.0, 0.0, 0.0))
+			* Mat4::from_scale(Vec3::new(16.0, 1.0, 1.0));
+		layer.backdrop = vec![filter.clone()];
+		layer.backdrop_shape = Some((shape, Radii::ZERO));
+		scene.push_layer(layer);
+		scene.pop_layer();
+		let pixels = Renderer::new(&gpu)
+			.render_to_premul_rgba(&gpu, &scene, &mut Blocks, [80, 32], 1.0, RED)
+			.unwrap();
+		// The right edge is at x = 42; at 47.5 the shape still covers 16%.
+		let px = pixels[16 * 80 + 47].0;
+		assert!(px[3] < 230, "{filter:?} kept the unfiltered backdrop at its edge: {px:?}");
+	}
+}
+
+/// Glass seeding a raster coarser than its parent is read as far past its
+/// shape as that raster's texels reach.
+#[cfg_attr(not(target_os = "macos"), test)]
+fn glass_seeding_a_coarse_raster_fills_its_outer_texels() {
+	let mut scene = Scene::new(Rgba8::TRANSPARENT);
+	let bounds = Rect::new(0.0, 0.0, 128.0, 64.0);
+	scene.fill(bounds, Radii::ZERO, &Paint::Solid(Rgba::WHITE));
+	let mut glass = Layer::new(bounds);
+	glass.raster_scale = Some(1.0 / 16.0);
+	glass.raster_hold = true;
+	glass.backdrop = vec![Filter::Glass(Glass::new(0.8, true))];
+	glass.backdrop_shape = Some((Rect::new(14.0, 0.0, 100.0, 64.0), Radii::ZERO));
+	scene.push_layer(glass);
+	let mut ink = Layer::new(bounds);
+	ink.vibrancy = Some(Vibrancy { level: VibrancyLevel::Primary, dark: true });
+	scene.push_layer(ink);
+	scene.fill(Rect::new(60.0, 16.0, 12.0, 32.0), Radii::ZERO, &Paint::Solid(Rgba::WHITE));
+	scene.pop_layer();
+	scene.pop_layer();
+	let img = render(&scene, 128, 64, Rgba::WHITE);
+	// The raster's first texel, centered at x = 8, is covered by an eighth.
+	let px = img.pixels[32 * 128 + 8].0;
+	assert!(px[0] < 250, "the raster's outer texel holds no glass: {px:?}");
+}
+
+/// Minified far below a pixel, an edge still covers the pixels it crosses in
+/// part.
+#[cfg_attr(not(target_os = "macos"), test)]
+fn a_vastly_minified_backdrop_keeps_its_antialiased_edge() {
+	let mut scene = Scene::new(Rgba8::TRANSPARENT);
+	scene.fill(Rect::new(0.0, 0.0, 64.0, 64.0), Radii::ZERO, &Paint::Solid(Rgba::WHITE));
+	let shape = Rect::new(10.25e7, 0.0, 40.0e7, 64.0e7);
+	let mut layer = Layer::new(shape);
+	layer.transform = Mat4::from_scale(Vec3::new(1e-7, 1e-7, 1.0));
+	layer.backdrop = vec![Filter::Brightness(0.0)];
+	layer.backdrop_shape = Some((shape, Radii::ZERO));
+	scene.push_layer(layer);
+	scene.pop_layer();
+	let px = render(&scene, 64, 64, Rgba::WHITE).pixels[32 * 64 + 10].0;
+	assert!((60..=68).contains(&px[0]), "three quarters covered: {px:?}");
+}
+
+/// With MSAA a backdrop is read per sample whether or not a clip cuts it.
+#[cfg_attr(not(target_os = "macos"), test)]
+fn msaa_backdrops_read_alike_clipped_and_unclipped() {
+	let gpu = test_gpu::device().expect("GPU device");
+	let draw = |clipped: bool| {
+		let mut scene = Scene::new(Rgba8::TRANSPARENT);
+		scene.fill(Rect::new(0.0, 0.0, 32.0, 64.0), Radii::ZERO, &Paint::Solid(Rgba::BLACK));
+		scene.fill(Rect::new(32.0, 0.0, 32.0, 64.0), Radii::ZERO, &Paint::Solid(Rgba::WHITE));
+		if clipped {
+			scene.push_clip(Rect::new(0.0, 0.0, 64.0, 40.0), Radii::ZERO);
+		}
+		let shape = Rect::new(8.0, 8.0, 48.0, 48.0);
+		let mut layer = Layer::new(shape);
+		layer.backdrop = vec![Filter::Brightness(0.5)];
+		layer.backdrop_shape = Some((shape, Radii::ZERO));
+		scene.push_layer(layer);
+		scene.pop_layer();
+		if clipped {
+			scene.pop_clip();
+		}
+		renderer_with(&gpu, true, 4)
+			.render_to_image(&gpu, &scene, &mut Blocks, 64, 64, 1.0, Rgba::WHITE)
+			.pixels
+	};
+	let (whole, clipped) = (draw(false), draw(true));
+	for x in 12..52 {
+		let at = 24 * 64 + x;
+		let (a, b) = (whole[at].0[0], clipped[at].0[0]);
+		assert!(a.abs_diff(b) <= 1, "column {x}: {a} against {b} clipped");
+	}
+}
+
+/// Narrowed two-clip composites (`CompRRect`) must take the minimum coverage
+/// of the two clips — matching a direct primitive fill — both for coincident
+/// rounded clips and for mixed rounded + fractional-square clips in either
+/// order.
+#[cfg_attr(not(target_os = "macos"), test)]
+fn comp_two_clips_matches_direct_fill() {
+	let make = |clips: &[(Rect, Radii)], layered: bool| {
+		let mut scene = Scene::new(Rgba8::TRANSPARENT);
+		for &(rect, radii) in clips {
+			scene.push_clip(rect, radii);
+		}
+		if layered {
+			let mut layer = Layer::new(Rect::new(0.0, 0.0, 64.0, 64.0));
+			layer.filters.push(Filter::Blur(1.0));
+			scene.push_layer(layer);
+			scene.fill(Rect::new(0.0, 0.0, 64.0, 64.0), Radii::ZERO, &Paint::Solid(Rgba::WHITE));
+			scene.pop_layer();
+		} else {
+			scene.fill(Rect::new(0.0, 0.0, 64.0, 64.0), Radii::ZERO, &Paint::Solid(Rgba::WHITE));
+		}
+		for _ in clips {
+			scene.pop_clip();
+		}
+		scene
+	};
+	let rounded = (Rect::new(4.5, 4.5, 55.0, 55.0), Radii::all(10.0));
+	let frac_sq = (Rect::new(4.5, 8.5, 55.0, 47.0), Radii::ZERO);
+	let cases: [(&str, [(Rect, Radii); 2]); 3] = [
+		("coincident rounded", [rounded, rounded]),
+		("rounded outer + frac square inner", [rounded, frac_sq]),
+		("frac square outer + rounded inner", [frac_sq, rounded]),
+	];
+	for (label, clips) in cases {
+		let layered = render(&make(&clips, true), 64, 64, Rgba::TRANSPARENT);
+		let direct = render(&make(&clips, false), 64, 64, Rgba::TRANSPARENT);
+		for y in 0..64 {
+			for x in 0..64 {
+				let a = layered.pixel(x, y).0[3];
+				let b = direct.pixel(x, y).0[3];
+				assert!(
+					a.abs_diff(b) <= 1,
+					"{label} at ({x},{y}): layer alpha {a} != direct fill alpha {b}"
+				);
+			}
+		}
+	}
+}
+
+/// A small smooth path placed at a fractional translation that lands on the
+/// device pixel grid must stay crisp (not blurred by bilinear resampling) once
+/// promoted into the mono glyph atlas.
+#[cfg_attr(not(target_os = "macos"), test)]
+fn path_atlas_fractional_translation_stays_crisp() {
+	let gpu = test_gpu::device().expect("GPU device");
+	let bar = PathBuilder::from_rect(Rect::new(4.5, 2.0, 2.0, 8.0)).unwrap();
+	let mut reference = Scene::new(Rgba8::TRANSPARENT);
+	reference.fill(Rect::new(5.0, 2.0, 2.0, 8.0), Radii::ZERO, &Paint::Solid(Rgba::WHITE));
+	let expected = render(&reference, 16, 12, Rgba::TRANSPARENT);
+
+	let mut renderer = Renderer::new(&gpu);
+	// Render 4 frames with varying unrelated pixels so damage forces replanning
+	// and frame 3+ draws the bar through `Pipe::PathAtlas`.
+	for frame in 0..4u32 {
+		let mut scene = Scene::new(Rgba8::TRANSPARENT);
+		scene.fill(
+			Rect::new(14.0, (frame % 4) as f32, 1.0, 1.0),
+			Radii::ZERO,
+			&Paint::Solid(Rgba::WHITE),
+		);
+		scene.fill_path(
+			&bar,
+			FillRule::NonZero,
+			Affine2::from_translation(Vec2::new(0.5, 0.0)),
+			&Paint::Solid(Rgba::WHITE),
+		);
+		let img = renderer.render_to_image(&gpu, &scene, &mut Blocks, 16, 12, 1.0, Rgba::TRANSPARENT);
+		let row: Vec<u8> = (3..9).map(|x| img.pixel(x, 6).0[3]).collect();
+		let exp: Vec<u8> = (3..9).map(|x| expected.pixel(x, 6).0[3]).collect();
+		assert_eq!(row, exp, "frame {frame}: fractional path blurred ({row:?} != {exp:?})");
+	}
+}
+
+/// Continuously rotating paths and offscreen paths must not be admitted to the
+/// mono glyph atlas or grow `Memory::glyphs`.
+#[cfg_attr(not(target_os = "macos"), test)]
+fn rotating_and_offscreen_paths_do_not_grow_glyph_atlas() {
+	let gpu = test_gpu::device().expect("GPU device");
+	let shape = PathBuilder::from_rect(Rect::new(-25.0, -25.0, 50.0, 50.0)).unwrap();
+	let mut renderer = Renderer::new(&gpu);
+	for i in 0..60u32 {
+		let mut scene = Scene::new(Rgba8::TRANSPARENT);
+		let angle = i as f32 * 0.001;
+		let transform = Affine2::from_translation(Vec2::new(40.0, 40.0)) * Affine2::from_angle(angle);
+		scene.fill_path(&shape, FillRule::NonZero, transform, &Paint::Solid(Rgba::WHITE));
+		// Static path far offscreen.
+		scene.fill_path(
+			&shape,
+			FillRule::NonZero,
+			Affine2::from_translation(Vec2::new(5000.0, 5000.0)),
+			&Paint::Solid(Rgba::WHITE),
+		);
+		let _ = renderer.render_to_image(&gpu, &scene, &mut Blocks, 80, 80, 1.0, Rgba::TRANSPARENT);
+	}
+	let glyphs = renderer.memory(0).glyphs;
+	assert!(glyphs <= 512 * 1024, "rotating/offscreen paths grew glyph atlas to {glyphs} bytes");
+}
+
+/// Cached paths share the mono atlas opportunistically and must never evict
+/// glyphs or cause glyph overflow when atlas pages are full.
+#[cfg_attr(not(target_os = "macos"), test)]
+fn path_atlas_never_evicts_active_glyphs() {
+	let gpu = test_gpu::device().expect("GPU device");
+	// 16x16 pages fit 4 glyphs of 6x6 each (2 pages = 8 glyphs, completely
+	// full).
+	let geometry = AtlasGeometry { page: 16, mono_pages: 2, color_pages: 1 };
+	let mut renderer = Renderer::with_atlas_geometry(&gpu, geometry);
+	let keys: [u64; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
+	let paths: Vec<_> = (0..10)
+		.map(|i| {
+			let w = 6.0 + (i % 4) as f32;
+			let h = 6.0 + (i / 4) as f32;
+			PathBuilder::from_rect(Rect::new(0.0, 0.0, w, h)).unwrap()
+		})
+		.collect();
+	for frame in 0..5u32 {
+		let mut scene = Scene::new(Rgba8::TRANSPARENT);
+		// Varying pixel keeps damage active so every frame replans.
+		scene.fill(
+			Rect::new(72.0, (frame % 4) as f32, 1.0, 1.0),
+			Radii::ZERO,
+			&Paint::Solid(Rgba::BLACK),
+		);
+		let glyphs: Vec<GlyphInstance> = keys
+			.iter()
+			.enumerate()
+			.map(|(i, &k)| GlyphInstance { key: GlyphKey(k), x: 2.0 + i as f32 * 8.0, y: 8.0 })
+			.collect();
+		scene.glyphs(&glyphs, &Paint::Solid(Rgba::BLACK));
+		for (i, path) in paths.iter().enumerate() {
+			scene.fill_path(
+				path,
+				FillRule::NonZero,
+				Affine2::from_translation(Vec2::new(2.0 + i as f32 * 7.0, 14.0)),
+				&Paint::Solid(Rgba::BLACK),
+			);
+		}
+		let img = renderer.render_to_image(&gpu, &scene, &mut Patterns(0), 76, 28, 1.0, Rgba::WHITE);
+		assert_glyphs(&img, &keys, 0, &format!("frame {frame}"));
+		// Every path must still render (falling back to GPU path_cov when full).
+		for i in 0..paths.len() {
+			let px = img.pixel(4 + i as u32 * 7, 16).0;
+			assert_eq!(px[0], 0, "frame {frame}: path {i} missing: {px:?}");
+		}
+	}
+}
+
+/// Glyphs that fit the atlas on their own fit it beside a repeated path, in
+/// the first frame that draws them: whether the path was cached among the
+/// first glyphs or found their page full.
+#[cfg_attr(not(target_os = "macos"), test)]
+fn path_atlas_gives_its_room_to_new_glyphs() {
+	let gpu = test_gpu::device().expect("GPU device");
+	// Two 16² pages of four 6x6 glyphs each (1 texel gutters).
+	let geometry = AtlasGeometry { page: 16, mono_pages: 2, color_pages: 1 };
+	let path = PathBuilder::from_rect(Rect::new(0.0, 0.0, 6.0, 6.0)).unwrap();
+	let keys: [u64; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
+	for warm in [1, 5] {
+		let mut renderer = Renderer::with_atlas_geometry(&gpu, geometry);
+		for frame in 0..6u32 {
+			let shown = if frame < 4 { &keys[..warm] } else { &keys[..] };
+			let mut scene = Scene::new(Rgba8::TRANSPARENT);
+			// Varying pixel keeps damage active so every frame replans.
+			scene.fill(
+				Rect::new(68.0, frame as f32, 1.0, 1.0),
+				Radii::ZERO,
+				&Paint::Solid(Rgba::BLACK),
+			);
+			let row: Vec<(u64, u32)> = shown.iter().copied().zip(0..).collect();
+			scene.glyphs(&slotted(&row, 2), &Paint::Solid(Rgba::BLACK));
+			scene.fill_path(
+				&path,
+				FillRule::NonZero,
+				Affine2::from_translation(Vec2::new(2.0, 14.0)),
+				&Paint::Solid(Rgba::BLACK),
+			);
+			let img =
+				renderer.render_to_image(&gpu, &scene, &mut Patterns(0), 70, 24, 1.0, Rgba::WHITE);
+			let what = format!("{warm} glyphs first, frame {frame}");
+			assert!(!renderer.missing_glyphs(), "{what}: every glyph has room");
+			assert_row_at(&img, shown, 2, &what);
+			for (x, y, want) in [(1, 16, 255), (2, 14, 0), (7, 19, 0), (8, 16, 255), (4, 20, 255)] {
+				assert_eq!(img.pixel(x, y).0[0], want, "{what}: path at ({x}, {y})");
+			}
+		}
+	}
+}
+
+/// Translucent, gradient, clipped and faded paths drawn again and again, then
+/// beside a burst of glyphs that fills their atlas page, look like the same
+/// frame from a renderer that never drew them before. Only the right half of
+/// the picture changes, so the frames redraw in part.
+#[cfg_attr(not(target_os = "macos"), test)]
+fn repeated_paths_look_like_fresh_ones_in_partial_redraws() {
+	let gpu = test_gpu::device().expect("GPU device");
+	let circle = PathBuilder::from_circle(Vec2::splat(12.0), 11.0).unwrap();
+	let red = Paint::Solid(Rgba::new(0.9, 0.2, 0.1, 0.5));
+	let blue = Paint::Solid(Rgba::new(0.1, 0.3, 0.9, 0.4));
+	let gradient = Paint::Gradient(Gradient::new(
+		GradientGeometry::Linear { start: Vec2::ZERO, end: Vec2::new(24.0, 0.0) },
+		[Stop { offset: 0.0, color: Rgba::new(1.0, 0.0, 0.0, 0.2) }, Stop {
+			offset: 1.0,
+			color:  Rgba::new(0.0, 0.0, 1.0, 0.9),
+		}],
+	));
+	let stroke = StrokeStyle { width: 2.5, ..StrokeStyle::default() };
+	let make = |frame: u32| {
+		let mut scene = Scene::new(Rgba8::TRANSPARENT);
+		scene.fill(Rect::new(250.0, frame as f32, 1.0, 1.0), Radii::ZERO, &Paint::Solid(Rgba::BLACK));
+		let at = |x, y| Affine2::from_translation(Vec2::new(x, y));
+		scene.fill_path(&circle, FillRule::NonZero, at(130.25, 4.5), &red);
+		// Over the first, at another phase.
+		scene.fill_path(&circle, FillRule::NonZero, at(140.0, 6.75), &blue);
+		scene.fill_path(&circle, FillRule::NonZero, at(168.0, 4.0), &gradient);
+		scene.push_clip(Rect::new(196.5, 7.5, 18.0, 18.0), Radii::all(6.0));
+		scene.stroke_path(&circle, &stroke, at(194.0, 4.0), &red);
+		scene.pop_clip();
+		scene.push_layer(Layer { opacity: 0.5, ..Layer::new(Rect::new(220.0, 0.0, 28.0, 32.0)) });
+		scene.fill_path(&circle, FillRule::NonZero, at(222.0, 4.0), &blue);
+		scene.pop_layer();
+		if frame >= 4 {
+			let glyphs: Vec<_> = (0..42u32)
+				.map(|i| GlyphInstance {
+					key: GlyphKey(u64::from(i)),
+					x:   (132 + i % 14 * 8) as f32,
+					y:   (44 + i / 14 * 8) as f32,
+				})
+				.collect();
+			scene.glyphs(&glyphs, &Paint::Solid(Rgba::BLACK));
+		}
+		scene
+	};
+	// One page, which holds all the glyphs only without the paths.
+	let geometry = AtlasGeometry { page: 64, mono_pages: 1, color_pages: 1 };
+	let mut kept = Renderer::with_atlas_geometry(&gpu, geometry);
+	for frame in 0..8 {
+		let scene = make(frame);
+		let draw = |renderer: &mut Renderer| {
+			renderer.render_to_image(&gpu, &scene, &mut Patterns(0), 256, 64, 1.0, Rgba::WHITE)
+		};
+		let got = draw(&mut kept);
+		assert!(!kept.missing_glyphs(), "frame {frame}: every glyph has room");
+		let want = draw(&mut Renderer::new(&gpu));
+		for y in 0..64 {
+			for x in 0..256 {
+				let (a, b) = (got.pixel(x, y).0, want.pixel(x, y).0);
+				assert!(
+					a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 1),
+					"frame {frame} at ({x}, {y}): {a:?}, drawn fresh {b:?}"
+				);
+			}
+		}
+	}
+}
+
+/// With anti-aliasing turned off (`RenderOptions { antialias: false }`), paths
+/// must not promote to the antialiased path atlas and must keep crisp binary
+/// edges across frames.
+#[cfg_attr(not(target_os = "macos"), test)]
+fn path_atlas_respects_antialias_off() {
+	let gpu = test_gpu::device().expect("GPU device");
+	let mut b = PathBuilder::new();
+	b.push_circle(24.0, 24.0, 16.0);
+	let circle = b.finish().unwrap();
+	let mut renderer = renderer_with(&gpu, false, 1);
+	for frame in 0..4u32 {
+		let mut scene = Scene::new(Rgba8::TRANSPARENT);
+		scene.fill(
+			Rect::new(46.0, (frame % 4) as f32, 1.0, 1.0),
+			Radii::ZERO,
+			&Paint::Solid(Rgba::WHITE),
+		);
+		scene.fill_path(&circle, FillRule::NonZero, Affine2::IDENTITY, &Paint::Solid(Rgba::WHITE));
+		let img = renderer.render_to_image(&gpu, &scene, &mut Blocks, 48, 48, 1.0, Rgba::TRANSPARENT);
+		for y in 0..48 {
+			for x in 0..44 {
+				let a = img.pixel(x, y).0[3];
+				assert!(
+					a == 0 || a == 255,
+					"frame {frame} at ({x},{y}): antialias=false produced partial alpha {a}"
+				);
+			}
+		}
+	}
+	assert!(
+		renderer.memory(0).glyphs <= 16,
+		"antialias=false must not promote paths into the mono atlas"
+	);
+}
+
+/// Drawing curved, diagonal, stroked, even-odd, and subpixel paths again and
+/// again, from the mono atlas where the device caches them there, must not
+/// visibly change pixel coverage compared to cold GPU `path_cov` rendering.
+#[cfg_attr(not(target_os = "macos"), test)]
+fn path_atlas_promotion_preserves_coverage() {
+	let gpu = test_gpu::device().expect("GPU device");
+	let mut cb = PathBuilder::new();
+	cb.push_circle(18.0, 18.0, 12.0);
+	let circle = cb.finish().unwrap();
+
+	let mut db = PathBuilder::new();
+	db.move_to(Vec2::new(50.0, 4.0));
+	db.line_to(Vec2::new(64.0, 18.0));
+	db.line_to(Vec2::new(50.0, 32.0));
+	db.line_to(Vec2::new(36.0, 18.0));
+	db.close();
+	db.push_circle(50.0, 18.0, 5.0);
+	let diamond_hole = db.finish().unwrap();
+
+	let stroke = StrokeStyle { width: 2.5, ..StrokeStyle::default() };
+
+	let mut renderer = Renderer::new(&gpu);
+	let mut cold = None;
+	let mut promoted = None;
+	for frame in 0..4u32 {
+		let mut scene = Scene::new(Rgba8::TRANSPARENT);
+		scene.fill(
+			Rect::new(94.0, (frame % 4) as f32, 1.0, 1.0),
+			Radii::ZERO,
+			&Paint::Solid(Rgba::WHITE),
+		);
+		// Curved filled circle on integer grid.
+		scene.fill_path(&circle, FillRule::NonZero, Affine2::IDENTITY, &Paint::Solid(Rgba::WHITE));
+		// Diagonal diamond with EvenOdd hole on quarter-pixel grid.
+		scene.fill_path(
+			&diamond_hole,
+			FillRule::EvenOdd,
+			Affine2::from_translation(Vec2::new(0.25, 0.5)),
+			&Paint::Solid(Rgba::WHITE),
+		);
+		// Stroked curved circle.
+		scene.stroke_path(
+			&circle,
+			&stroke,
+			Affine2::from_translation(Vec2::new(0.0, 34.0)),
+			&Paint::Solid(Rgba::WHITE),
+		);
+		// Arbitrary fractional translation (must stay on GPU path_cov with zero
+		// shift).
+		scene.fill_path(
+			&circle,
+			FillRule::NonZero,
+			Affine2::from_translation(Vec2::new(34.13, 34.37)),
+			&Paint::Solid(Rgba::WHITE),
+		);
+		let img = renderer.render_to_image(&gpu, &scene, &mut Blocks, 96, 72, 1.0, Rgba::TRANSPARENT);
+		if frame == 0 {
+			cold = Some(img);
+		} else if frame == 3 {
+			promoted = Some(img);
+		}
+	}
+	let cold = cold.unwrap();
+	let promoted = promoted.unwrap();
+	let mut diffs = Vec::new();
+	for y in 0..72 {
+		for x in 0..92 {
+			let a = cold.pixel(x, y).0[3];
+			let b = promoted.pixel(x, y).0[3];
+			if a.abs_diff(b) > 1 {
+				diffs.push((x, y, a, b));
+			}
+		}
+	}
+	assert!(
+		diffs.is_empty(),
+		"coverage changed after promotion at {} pixels, first 20: {:?}",
+		diffs.len(),
+		&diffs[..diffs.len().min(20)]
+	);
 }

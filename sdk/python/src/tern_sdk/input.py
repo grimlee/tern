@@ -1,21 +1,27 @@
-"""Streaming input parser: splits TSP replies, events and DA1 answers out of
-the pty's input and passes every other byte through as key bytes."""
+"""Streaming input parser: splits TSP replies, events, OSC 5522 clipboard packets
+and DA1 answers out of the pty's input and passes every other byte through as keys.
+
+A clipboard packet holds no control bytes, so one before BEL or ST (Ctrl+C, the
+ESC of a key) breaks it off: the packet is dropped and that byte starts what follows."""
 
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
-from typing import Final, TypeAlias
+from typing import Final, Literal, TypeAlias
 
 from .wire import Event, Reply, decode_event, decode_reply, split
 
 MAX_MESSAGE: Final = 32 << 20
-"""A TSP message growing past this many bytes unterminated is dropped."""
+"""A TSP message or clipboard packet growing past this many bytes unterminated is dropped."""
 
+_CONTROL: Final = re.compile(rb"[\x00-\x1f\x7f]")
 _ESC: Final = 0x1B
 _BEL: Final = 0x07
 _APC_PREFIX: Final = b"tsp;"
 _OSC_PREFIX: Final = b"877;tsp;"
+_OSC_CLIPBOARD_PREFIX: Final = b"5522;"
 _PASTE_START: Final = b"\x1b[200~"
 _PASTE_END: Final = b"\x1b[201~"
 
@@ -28,10 +34,36 @@ class Da1:
 DA1: Final = Da1()
 """The DA1 item (every DA1 answer is equal to it)."""
 
-InputItem: TypeAlias = bytes | Reply | Event | Da1
-"""What the parser yields: key bytes, a reply, an event or a DA1 answer."""
+
+@dataclass(frozen=True, slots=True)
+class Clipboard:
+    """An `OSC 5522` clipboard packet: the bytes after `5522;` and before the terminator."""
+
+    data: bytes
+
+
+InputItem: TypeAlias = bytes | Reply | Event | Da1 | Clipboard
+"""What the parser yields: key bytes, a reply, an event, a DA1 answer or a clipboard packet."""
 
 _HOLD: Final = -1
+
+
+def _packet_end(buf: bytearray, start: int) -> tuple[str, int]:
+    """How a clipboard packet goes on from `start`: `clipboard` and the offset after
+    its BEL or ST, `drop` and the control byte that breaks it off, or `hold` and
+    where to resume (a trailing ESC is undecided)."""
+    found = _CONTROL.search(buf, start)
+    if found is None:
+        return "hold", len(buf)
+    at = found.start()
+    if buf[at] == _BEL:
+        return "clipboard", at + 1
+    if buf[at] == _ESC:
+        if at + 1 == len(buf):
+            return "hold", at
+        if buf[at + 1] == 0x5C:
+            return "clipboard", at + 2
+    return "drop", at
 
 
 class InputParser:
@@ -39,19 +71,19 @@ class InputParser:
 
     Undecided prefixes (a lone ESC, `ESC _ ts`, a partial CSI) are held until
     more bytes decide them or `flush` releases them as keys; a recognized TSP
-    message is never flushed.
+    message or clipboard packet is never flushed.
     """
 
     def __init__(self) -> None:
         self._buf = bytearray()
         self._paste = False
-        self._discard = False
-        self._resume = 0  # where the terminator scan of a held TSP message resumes
+        self._discard: Literal["tsp", "clipboard"] | None = None
+        self._resume = 0  # where the scan for the end of a held message or CSI resumes
 
     @property
     def pending(self) -> bool:
-        """Whether bytes are held waiting for more input."""
-        return bool(self._buf)
+        """Whether a partial buffer or a skipped clipboard packet is being held."""
+        return self._discard == "clipboard" or (self._discard is None and bool(self._buf))
 
     def feed(self, data: bytes) -> list[InputItem]:
         """Parses `data`, returning the items it completes."""
@@ -59,8 +91,17 @@ class InputParser:
         return self._run(final=False)
 
     def flush(self) -> list[InputItem]:
-        """Releases undecided prefixes as keys (not a TSP message in progress)."""
+        """Releases undecided prefixes as keys (not a TSP message or clipboard packet in progress)."""
         return self._run(final=True)
+
+    def _abandon(self) -> list[InputItem]:
+        """Drops a clipboard packet whose end never came, then flushes: an ESC it ended with is a key."""
+        if self._discard == "clipboard":
+            self._discard = None
+        elif self._buf.startswith(b"\x1b]" + _OSC_CLIPBOARD_PREFIX):
+            del self._buf[: len(self._buf) - self._buf.endswith(b"\x1b")]
+            self._resume = 0
+        return self.flush()
 
     def _run(self, *, final: bool) -> list[InputItem]:
         buf = self._buf
@@ -68,9 +109,9 @@ class InputParser:
         n = len(buf)
         i = 0
         keys = 0  # start of the pending run of key bytes
-        if self._discard:
+        if self._discard is not None:
             i = self._skip(buf, final)
-            if self._discard:
+            if self._discard is not None:
                 del buf[:i]
                 return out
             keys = i
@@ -102,10 +143,13 @@ class InputParser:
                 item = _decode(buf, i, end)
                 if item is not None:
                     out.append(item)
-            elif kind == "discard":
-                self._discard = True
+            elif kind == "clipboard":
+                stop = end - 1 if buf[end - 1] == _BEL else end - 2
+                out.append(Clipboard(bytes(buf[i + 2 + len(_OSC_CLIPBOARD_PREFIX) : stop])))
+            elif kind in ("discard", "discard_clipboard"):
+                self._discard = "clipboard" if kind == "discard_clipboard" else "tsp"
                 k = self._skip_from(buf, end, final)
-                if self._discard:
+                if self._discard is not None:
                     del buf[:k]
                     return out
                 end = k
@@ -119,18 +163,23 @@ class InputParser:
         return self._skip_from(buf, 0, final)
 
     def _skip_from(self, buf: bytearray, start: int, final: bool) -> int:
-        """Skips an oversized TSP message up to its terminator."""
+        """Skips an oversized message up to its terminator."""
+        if self._discard == "clipboard":
+            kind, end = _packet_end(buf, start)
+            if kind != "hold":
+                self._discard = None
+            return end
         n = len(buf)
         i = start
         while i < n:
             b = buf[i]
             if b == _BEL:
-                self._discard = False
+                self._discard = None
                 return i + 1
             if b == _ESC:
                 if i + 1 >= n:
                     return i
-                self._discard = False
+                self._discard = None
                 return i + 2 if buf[i + 1] == 0x5C else i
             i += 1
         return n
@@ -142,22 +191,43 @@ class InputParser:
             return ("keys", i + 1) if final else ("hold", i)
         b = buf[i + 1]
         if b == 0x5F or b == 0x5D:  # APC, OSC
-            prefix = _APC_PREFIX if b == 0x5F else _OSC_PREFIX
-            got = bytes(buf[i + 2 : i + 2 + len(prefix)])
-            if got != prefix:
-                if prefix.startswith(got):
+            prefixes: tuple[tuple[bytes, str], ...] = (
+                ((_APC_PREFIX, "tsp"),) if b == 0x5F else ((_OSC_PREFIX, "tsp"), (_OSC_CLIPBOARD_PREFIX, "clipboard"))
+            )
+            prefix = b""
+            kind = "tsp"
+            matched = False
+            partial = False
+            for pfx, candidate_kind in prefixes:
+                got = bytes(buf[i + 2 : i + 2 + len(pfx)])
+                if got == pfx:
+                    prefix, kind, matched = pfx, candidate_kind, True
+                    break
+                if pfx.startswith(got):
+                    partial = True
+            if not matched:
+                if partial:
                     return ("keys", i + 1) if final else ("hold", i)
                 return "keys", i + 2
             j = i + 2 + len(prefix)
             if i == 0:
                 j = max(j, self._resume)
             self._resume = 0
+            if kind == "clipboard":
+                kind, end = _packet_end(buf, j)
+                if kind != "hold":
+                    return kind, end
+                if n - i > MAX_MESSAGE:
+                    return "discard_clipboard", j
+                if i == 0:
+                    self._resume = end
+                return "hold", i
             bel, esc = buf.find(b"\x07", j), buf.find(b"\x1b", j)
             if bel >= 0 and (esc < 0 or bel < esc):
-                return "tsp", bel + 1
+                return kind, bel + 1
             if esc >= 0:
                 if esc + 1 < n:
-                    return ("tsp", esc + 2) if buf[esc + 1] == 0x5C else ("drop", esc)
+                    return (kind, esc + 2) if buf[esc + 1] == 0x5C else ("drop", esc)
                 j = esc
             else:
                 j = n
@@ -167,13 +237,14 @@ class InputParser:
                 self._resume = j
             return "hold", i
         if b == 0x5B:  # CSI
-            j = i + 2
-            while j < n and 0x30 <= buf[j] <= 0x3F:
-                j += 1
-            while j < n and 0x20 <= buf[j] <= 0x2F:
-                j += 1
+            j = csi_final(buf, max(i + 2, self._resume) if i == 0 else i + 2)
+            self._resume = 0
             if j >= n:
-                return ("keys", i + 1) if final else ("hold", i)
+                if final:
+                    return "keys", i + 1
+                if i == 0:
+                    self._resume = j
+                return "hold", i
             if not 0x40 <= buf[j] <= 0x7E:
                 return "keys", j
             seq = bytes(buf[i : j + 1])
@@ -183,6 +254,18 @@ class InputParser:
                 self._paste = True
             return "keys", j + 1
         return "keys", i + 1
+
+
+def csi_final(buf: bytearray, j: int) -> int:
+    """Where the parameters and intermediates of a CSI sequence end, scanned on from
+    `j` (past its introducer): the index of its final byte, or the end of `buf`."""
+    n = len(buf)
+    if buf[j - 1] >= 0x30:  # no intermediate yet
+        while j < n and 0x30 <= buf[j] <= 0x3F:
+            j += 1
+    while j < n and 0x20 <= buf[j] <= 0x2F:
+        j += 1
+    return j
 
 
 def _is_da1(seq: bytes) -> bool:

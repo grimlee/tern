@@ -43,7 +43,10 @@ use super::{
 	Caret, Focus, NotebookView, contents,
 	model::{Model, mix},
 };
-use crate::view::Tern;
+use crate::view::{
+	Tern,
+	keymap::{self, NotebookChord},
+};
 
 /// The most matches a search keeps.
 const CAP: usize = 10_000;
@@ -406,7 +409,10 @@ impl Find {
 		ui!(patch doc, nodes.row =>
 			<div>
 				<button class="ed-fb nb-find-more"
-					title={tr!("blocks.notebook.toggle_replace_f")} aria-label={tr!("blocks.notebook.toggle_replace")}
+					title={tr!(
+						"blocks.notebook.toggle_replace_f",
+						shortcut = keymap::shown_label(&keymap::Action::Notebook(NotebookChord::FindReplace))
+					)} aria-label={tr!("blocks.notebook.toggle_replace")}
 					aria-expanded={if self.replacing { "true" } else { "false" }}
 					on:click={FindAction::OpenReplace}><i:chev-r/></button>
 			</div>

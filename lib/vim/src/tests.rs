@@ -2,7 +2,7 @@ use stencil_textbuf::{ChangeSet, Rope, Selection, Selections};
 
 use crate::{
 	CaretKind, CommentTokens, ExCommand, HostAction, KeyStroke, ScrollCmd, VimContext, VimKey,
-	VimMode, VimOption, VimOutcome, VimState,
+	VimMode, VimMods, VimOption, VimOutcome, VimState,
 };
 
 struct Harness {
@@ -485,6 +485,33 @@ fn macros_record_replay_and_count() {
 }
 
 #[test]
+fn swallows_exactly_the_chords_without_a_command() {
+	for start in ["20j", "20jv"] {
+		for c in 'a'..='z' {
+			for alt in [false, true] {
+				let mut h = Harness::new(&"alpha beta\n".repeat(40));
+				h.keys(start);
+				let stroke =
+					KeyStroke { key: VimKey::Char(c), mods: VimMods { ctrl: true, alt, shift: false } };
+				let swallows = h.vim.swallows(stroke);
+				let mode = h.vim.mode();
+				let out = h.key(stroke);
+				let cancels = stroke.is_cancel();
+				let ran = cancels || out.sels.is_some() || out.action.is_some() || h.vim.mode() != mode;
+				assert_eq!(swallows, !ran, "{start} then {stroke}");
+			}
+		}
+	}
+	let mut h = Harness::new("alpha\n");
+	let free = KeyStroke::ctrl('k');
+	assert!(h.vim.swallows(free));
+	h.keys("d");
+	assert!(!h.vim.swallows(free), "it ends the operator");
+	h.keys("<Esc>i");
+	assert!(!h.vim.swallows(free), "Insert mode leaves it to the host");
+}
+
+#[test]
 fn ex_commands_substitute_sort_goto_and_host_cmds() {
 	let mut h = Harness::new("foo bar foo\nFOO baz\nalpha\n");
 	h.keys(":%s/foo/qux/gi<CR>");
@@ -524,4 +551,43 @@ fn ex_commands_substitute_sort_goto_and_host_cmds() {
 	assert!(s.vim.relative_numbers());
 	s.keys(":set nowrap<CR>");
 	assert_eq!(s.last.ex, Some(ExCommand::SetOption(VimOption::Wrap(false))));
+}
+
+#[test]
+fn a_pending_block_surround_follows_edits() {
+	let edit = |text: &str, range: std::ops::Range<usize>, new: &str, notify: bool| {
+		let mut h = Harness::new(text);
+		h.keys("<C-v>jS");
+		let cs = ChangeSet::replace(h.rope.len(), range, new);
+		h.rope.apply(&cs);
+		if notify {
+			h.vim.on_changes(&cs);
+		}
+		h.sels = Selections::caret(0);
+		h.keys(")");
+		h.text()
+	};
+	assert_eq!(edit("hello\nworld", 0..0, "", true), "(h)ello\n(w)orld");
+	assert_eq!(edit("hello\nworld", 0..0, "ab\n", true), "ab\n(h)ello\n(w)orld");
+	assert_eq!(edit("hello\nworld", 1..1, "é", true), "(h)éello\n(w)orld");
+	// The second line goes, then both.
+	assert_eq!(edit("hello\nworld", 5..11, "", true), "(h)ello");
+	assert_eq!(edit("hello\nworld", 0..11, "", true), "");
+	// Ranges that were not remapped stay inside the text, on char boundaries.
+	assert_eq!(edit("hello\nworld", 5..11, "", false), "(h)ello()");
+	assert_eq!(edit("hello\nworld", 0..11, "ééé", false), "()ééé()");
+}
+
+#[test]
+fn a_deleted_block_surround_keeps_the_caret_and_last_edit() {
+	let mut h = Harness::new("xkeep\nalpha\nbeta\ntail");
+	h.keys("xj<C-v>jS");
+	let cs = ChangeSet::delete(h.rope.len(), 5..16);
+	h.rope.apply(&cs);
+	h.sels.map(&cs);
+	h.vim.on_changes(&cs);
+	h.keys(")");
+	assert_eq!(h.head(), 5);
+	h.keys(".");
+	assert_eq!(h.text(), "keep\nail");
 }

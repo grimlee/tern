@@ -5,6 +5,7 @@ use std::{collections::HashMap, rc::Rc};
 
 use serde::Deserialize;
 use serde_json::Value;
+use stencil_i18n::tr;
 use stencil_kit::MenuItem;
 use stencil_markdown_view::{Builder, Hooks};
 use stencil_math::Size;
@@ -68,10 +69,10 @@ impl Resource {
 		}
 	}
 
-	fn label(self) -> &'static str {
+	fn label(self) -> std::borrow::Cow<'static, str> {
 		match self {
-			Self::Terminal => "Share a terminal view…",
-			Self::Web => "Share an open web page…",
+			Self::Terminal => tr!("blocks.replica.share_terminal"),
+			Self::Web => tr!("blocks.replica.share_web"),
 		}
 	}
 }
@@ -103,7 +104,7 @@ struct Pick {
 	kind:   Resource,
 }
 #[derive(Default)]
-pub(super) struct Leaves(HashMap<String, Leaf>);
+pub(super) struct Leaves(HashMap<String, Leaf>, u64);
 
 /// Who a native leaf is for: a plugin's pane, or a window entry's mount
 /// with no pane behind it. Either way the user picks a source on the
@@ -348,7 +349,14 @@ impl Leaves {
 			return;
 		}
 		let epoch = link_incarnation(session, host);
+		// A language change relabels each share button in place; the lease
+		// root, its picker and any active share stay as they are.
+		let locale = stencil_i18n::revision();
+		let relabel = std::mem::replace(&mut self.1, locale) != locale;
 		for leaf in self.0.values_mut() {
+			if relabel && leaf.resource.is_some() && ui.contains(leaf.root) {
+				slot(ui, leaf.root, leaf.resource, leaf.active.is_some());
+			}
 			let Some(active) = &mut leaf.active else {
 				continue;
 			};
@@ -395,7 +403,7 @@ fn slot(
 		<div>
 			if let Some(kind) = resource {
 				if kind == Resource::Web && !PRIVATE_WEB {
-					<div>{"Private native web views are unavailable in this client."}</div>
+					<div>{tr!("blocks.replica.private_web_unavailable")}</div>
 				} else {
 					<button on:click={move |doc, ev| {
 						ev.stop();
@@ -486,27 +494,34 @@ fn choose(app: &mut Tern, recipient: &Recipient, button: NodeId, token: &str, ki
 			_ => pane.label(),
 		};
 		let recipient = recipient.clone();
-		rows.push(MenuItem::new(format!("Share {target} with {owner}")).on_click(move |doc| {
-			let recipient = recipient.clone();
-			let token = token.clone();
-			let pin = pin.clone();
-			super::super::defer(doc, move |app| {
-				if let Err(error) =
-					attach(app, &recipient, &token, kind, source, Some((button, epoch, &pin)))
-				{
-					tracing::warn!(%error, "native resource unavailable");
-				}
-			});
-		}));
+		rows.push(
+			MenuItem::new(tr!(
+				"blocks.replica.share_with",
+				target = target.as_str(),
+				owner = owner.as_str()
+			))
+			.on_click(move |doc| {
+				let recipient = recipient.clone();
+				let token = token.clone();
+				let pin = pin.clone();
+				super::super::defer(doc, move |app| {
+					if let Err(error) =
+						attach(app, &recipient, &token, kind, source, Some((button, epoch, &pin)))
+					{
+						tracing::warn!(%error, "native resource unavailable");
+					}
+				});
+			}),
+		);
 	}
 	if rows.is_empty() {
-		rows.push(MenuItem::new("No shareable panes on this connection"));
+		rows.push(MenuItem::new(tr!("blocks.replica.no_shareable_panes")));
 	} else if leaves_mut(&mut app.stage, &mut app.plugins, recipient)
 		.is_some_and(|l| l.0.get(token).is_some_and(|l| l.active.is_some()))
 	{
 		let token = token.to_owned();
 		let recipient = recipient.clone();
-		rows.push(MenuItem::new("Stop sharing").on_click(move |doc| {
+		rows.push(MenuItem::new(tr!("blocks.replica.stop_sharing")).on_click(move |doc| {
 			let recipient = recipient.clone();
 			let token = token.clone();
 			super::super::defer(doc, move |app| {

@@ -21,7 +21,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use stencil_term::{
 	Config, DEFAULT_BLOCKS_PER_CHUNK, DecodedChunk, FrozenSurfaceArchive, FrozenSurfaceHeader,
-	Screen, SurfaceState,
+	Screen, Surface, SurfaceId, SurfaceState,
 };
 
 use super::{persist::Launch, *};
@@ -38,11 +38,24 @@ use crate::{
 const MAGIC: &[u8; 8] = b"THIB0001";
 /// How often idle panes are looked over ([`Daemon::scan_idle`]).
 pub(super) const SCAN_EVERY: Duration = Duration::from_secs(30);
-/// How long a program gets for each graceful shutdown step.
+/// How long a program gets to leave when asked over TSP, and a kept shell to
+/// prompt again once it left.
 const GRACE: Duration = Duration::from_secs(4);
+/// How long a program gets to leave on SIGTERM: an omp cleans up for ten
+/// seconds at most, unless it says otherwise ([`LEAVE_GRACE`]).
+const STOP_GRACE: Duration = Duration::from_secs(15);
+/// How much longer a program gets that closed its surface, so is leaving: an
+/// omp may take two minutes to save a renewed login, lost if it is killed.
+const LEAVE_GRACE: Duration = Duration::from_mins(2);
+/// How long another job may hold the terminal once the program left a shell
+/// that proves no prompt: a prompt hook is done by then, a job that follows
+/// on the same line (`chat; editor`) is not.
+const HOOK_GRACE: Duration = Duration::from_millis(500);
 /// Input addressed to the previous job must not reach its successor.
 const JOB_CHANGED: &str =
 	"Input rejected: the foreground job changed while the pane was going to sleep";
+/// Why a sleeping pane whose shell stayed goes back to that shell.
+const KEPT_SHELL_BUSY: &str = "its kept shell runs another job";
 /// How long the resumed program gets to identify itself and draw.
 const WAKE_TIMEOUT: Duration = Duration::from_secs(30);
 /// Maximum memory per pane for input held through a stop or resume.
@@ -133,6 +146,17 @@ impl ResumeRecipe {
 		match self {
 			Self::Osc7577(record, _) => vec![ResumeRecord::from(record.as_ref())],
 			Self::OmpSession(_) | Self::AcpSession(_) => Vec::new(),
+		}
+	}
+
+	/// Whether it resumes the omp session at `file`. An omp names its session
+	/// from the start but writes it with the first answer: until then its
+	/// command starts a new one.
+	fn needs(&self, file: &str) -> bool {
+		match self {
+			Self::Osc7577(record, _) => record.argv.iter().any(|arg| arg == file),
+			Self::OmpSession(_) => true,
+			Self::AcpSession(_) => false,
 		}
 	}
 
@@ -396,6 +420,21 @@ pub(super) struct Frozen {
 	pub(super) loaded_chunks: Vec<u32>,
 }
 
+/// What graphical-session environment a wake request supplies when it spawns a
+/// fresh process (reusing a kept shell leaves the running shell's environment
+/// untouched).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+enum WakeEnv {
+	/// A verified native caller without a new snapshot reuses the pane's own.
+	#[default]
+	Keep,
+	/// Non-native caller (such as a browser tab or remote peer): do not inherit
+	/// the pane's saved desktop session environment.
+	Strip,
+	/// Verified native caller's authoritative desktop-session snapshot.
+	Use(Vec<(String, String)>),
+}
+
 /// A pane on its way to sleep: its snapshot is written, its program asked
 /// to stop; its output reaches nobody.
 pub(super) struct HibernatingPane {
@@ -417,14 +456,24 @@ pub(super) struct HibernatingPane {
 	pushed_before:       u64,
 	/// Whether the shell was already at an OSC 133 prompt when hibernate began.
 	was_at_prompt:       bool,
-	/// When to stop waiting for the program to exit voluntarily.
+	/// When to stop waiting for the program to exit voluntarily or, once it
+	/// `left`, for its shell to settle.
 	pub(super) deadline: Instant,
+	/// The program was seen gone.
+	left:                bool,
+	/// The surface the program showed when it was asked to stop.
+	surface:             Option<SurfaceId>,
+	/// The program outlasted its time with that surface closed, and got
+	/// [`LEAVE_GRACE`].
+	leaving:             bool,
 	/// We asked over TSP and have not yet sent SIGTERM.
 	cooperative:         bool,
 	/// Only explicit hibernation permits forcible termination.
 	manual:              bool,
 	/// A wake was requested while the job was stopping.
 	wake:                bool,
+	/// Session environment carried by the pending wake request.
+	wake_env:            WakeEnv,
 }
 
 /// A sleeping pane.
@@ -521,6 +570,10 @@ pub(super) struct WakingPane {
 	pub(super) typed:       Option<String>,
 	/// The one-time `TERN_RESUME_FILE` it started with.
 	pub(super) resume_file: Option<PathBuf>,
+	/// Graphical-session snapshot used when `begin_wake` spawned a fresh
+	/// process (`None` when a retained shell was reused so `finish_wake` leaves
+	/// `Pane::session_env` unchanged).
+	session_env:            Option<Option<Vec<(String, String)>>>,
 }
 
 /// Whether and how a pane sleeps.
@@ -831,6 +884,32 @@ fn screen_has_acp_session(screen: &Screen, expected: &str) -> bool {
 	screen_user_var(screen, ACP_SESSION_VAR).and_then(state::acp_session) == Some(expected)
 }
 
+/// Whether the live dock reports work that outlasts the foreground turn.
+fn has_background_jobs(surface: &Surface) -> bool {
+	if surface.state() != SurfaceState::Live {
+		return false;
+	}
+	let doc = surface.doc();
+	let Some(dock) = doc
+		.get("dock")
+		.filter(|n| n.parent() == Some(doc.root().id()))
+	else {
+		return false;
+	};
+	doc.children(dock)
+		.filter(|node| node.role() == Some("omp.hud.jobs"))
+		.flat_map(|jobs| doc.children(jobs))
+		.any(|row| {
+			// A producer may omit status: the job-lines protocol only lists active
+			// work.
+			row.role() == Some("omp.hud.job")
+				&& matches!(
+					row.prop("status").and_then(serde_json::Value::as_str),
+					None | Some("queued" | "running")
+				)
+		})
+}
+
 /// Positive proof that `pid` is still the original shell executable (not
 /// exited, PID-reused, or replaced via `exec`).
 fn is_same_shell(pid: Option<u32>, started: Option<u64>, program: &str) -> bool {
@@ -1084,6 +1163,7 @@ impl Daemon {
 			return Some("no such pane");
 		};
 		let surfaces = p.term.screen().surfaces();
+		let inline = surfaces.active_inline();
 		let blocked = [
 			(!p.sleep.is_awake(), "it sleeps or is changing"),
 			(p.window == QUICK_WINDOW, "it is in the quick terminal"),
@@ -1097,9 +1177,8 @@ impl Daemon {
 			(self.waits.iter().any(|w| w.pane == pane), "a script waits on it"),
 			(p.password_input(), "its program asks for a password"),
 			(
-				surfaces
-					.active_inline()
-					.and_then(|s| s.composer_draft())
+				inline
+					.and_then(Surface::composer_draft)
 					.is_some_and(|d| d.has_attachments),
 				"its composer holds attachments",
 			),
@@ -1120,7 +1199,16 @@ impl Daemon {
 				"its program works",
 			),
 			(
-				matches!(p.attention.state(), AttentionState::Working | AttentionState::Waiting),
+				matches!(p.attention.state(), AttentionState::Working | AttentionState::Waiting)
+					|| surfaces.stand_in().is_some_and(|s| {
+						!s.drawn
+							&& surfaces
+								.get(s.inline)
+								.is_some_and(|s| s.doc().has_blocking_overlay())
+					})
+					|| surfaces
+						.live()
+						.is_some_and(|s| s.doc().has_blocking_overlay()),
 				"its program waits on its user",
 			),
 			(surfaces.page().is_some(), "its program shows a page"),
@@ -1131,12 +1219,20 @@ impl Daemon {
 				"its surface is suspended",
 			),
 		];
-		idle.iter().find(|(on, _)| *on).map(|&(_, reason)| reason)
+		idle
+			.iter()
+			.find(|(on, _)| *on)
+			.map(|&(_, reason)| reason)
+			.or_else(|| {
+				inline
+					.is_some_and(has_background_jobs)
+					.then_some("it runs background jobs")
+			})
 	}
 
 	/// Can this host verify the foreground job both before and after sleep?
-	const fn supports_sleep() -> bool {
-		cfg!(any(target_os = "macos", target_os = "linux"))
+	fn supports_sleep() -> bool {
+		HibernateSettings::supported_on(std::env::consts::OS)
 	}
 
 	/// How pane `p`'s program would run again, when it provably would: its
@@ -1207,7 +1303,13 @@ impl Daemon {
 
 	/// Pane `pane` as a wake plans it from `meta`, with `screen` and
 	/// `history` from its snapshot.
-	fn wake_state(pane: u64, p: &Pane, meta: &ColdMeta, screen: Bytes, history: Bytes) -> PaneState {
+	pub(super) fn wake_state(
+		pane: u64,
+		p: &Pane,
+		meta: &ColdMeta,
+		screen: Bytes,
+		history: Bytes,
+	) -> PaneState {
 		let mut state = Self::pane_state(pane, p, screen, history);
 		Self::apply_meta(&mut state, meta);
 		state
@@ -1292,7 +1394,7 @@ impl Daemon {
 		&self,
 		pane: u64,
 		manual: bool,
-	) -> Result<(ResumeRecipe, process::Job), &'static str> {
+	) -> Result<(ResumeRecipe, process::Job, bool), &'static str> {
 		let p = self.panes.get(&pane).ok_or("no such pane")?;
 		if !self.defaults.hibernate.enabled {
 			return Err("hibernation is off (Settings › Agents › Hibernation)");
@@ -1309,19 +1411,23 @@ impl Daemon {
 		let recipe = Self::resume_recipe(pane, p).ok_or("nothing would resume its program")?;
 		let job = foreground(&p.term, interactive_shell(p))
 			.ok_or("cannot identify a single foreground job")?;
+		// A chat can report both a session handle and an OSC 7577 record.
+		// The record wins for resuming, but only the live foreground
+		// program can confirm that the handle still belongs to a chat.
+		let chat = p.handles.handle.as_ref().is_some_and(|handle| {
+			process::argv(job.pid).is_some_and(|args| match handle {
+				Handle::Omp(_) => state::runs_omp(&args),
+				Handle::Acp(_) => state::runs_acp(&args),
+			})
+		});
 		let owns = match &recipe {
 			ResumeRecipe::Osc7577(r, _) => r.pid == job.pid && r.started == Some(job.started),
-			ResumeRecipe::OmpSession(_) => {
-				process::argv(job.pid).is_some_and(|args| state::runs_omp(&args))
-			},
-			ResumeRecipe::AcpSession(_) => {
-				process::argv(job.pid).is_some_and(|args| state::runs_acp(&args))
-			},
+			ResumeRecipe::OmpSession(_) | ResumeRecipe::AcpSession(_) => chat,
 		};
 		if !owns {
 			return Err("the resume command does not belong to the foreground job");
 		}
-		Ok((recipe, job))
+		Ok((recipe, job, chat))
 	}
 
 	/// Whether a user can put the pane to sleep, independent of its idle timer.
@@ -1384,7 +1490,11 @@ impl Daemon {
 			return;
 		}
 		self.reload_hibernate();
-		let settings = self.defaults.hibernate.clone();
+		self.scan_idle_with(self.defaults.hibernate.clone());
+	}
+
+	/// Applies one idle scan with an already loaded host policy.
+	pub(super) fn scan_idle_with(&mut self, settings: HibernateSettings) {
 		if !settings.enabled
 			|| (settings.idle_minutes == 0 && settings.visible_idle_minutes == 0)
 			|| self.legacy_viewer()
@@ -1411,18 +1521,28 @@ impl Daemon {
 				settings.idle_minutes
 			};
 			let limit = Duration::from_secs(u64::from(minutes) * 60);
-			if minutes == 0 || p.wrote_at.elapsed() < limit || p.last_input_at.elapsed() < limit {
+			if minutes == 0
+				|| p.last_input_at.elapsed() < limit
+				|| (p.handles.handle.is_none() && p.wrote_at.elapsed() < limit)
+			{
 				if let Some(p) = self.panes.get_mut(&pane) {
 					p.last_cpu = None;
 				}
 				continue;
 			}
-			let Ok((recipe, job)) = self.sleep_candidate(pane, false) else {
+			let Ok((recipe, job, chat)) = self.sleep_candidate(pane, false) else {
 				if let Some(p) = self.panes.get_mut(&pane) {
 					p.last_cpu = None;
 				}
 				continue;
 			};
+			let activity = if chat { p.attention.since } else { p.wrote_at };
+			if activity.elapsed() < limit {
+				if let Some(p) = self.panes.get_mut(&pane) {
+					p.last_cpu = None;
+				}
+				continue;
+			}
 			let Some(p) = self.panes.get_mut(&pane) else {
 				continue;
 			};
@@ -1449,7 +1569,7 @@ impl Daemon {
 
 	/// Requests manual hibernation, reporting refusal to the caller.
 	pub(super) fn begin_hibernate(&mut self, pane: u64) -> Result<(), String> {
-		let (recipe, job) = self.sleep_candidate(pane, true)?;
+		let (recipe, job, _) = self.sleep_candidate(pane, true)?;
 		self.put_to_sleep(pane, true, recipe, job)
 	}
 
@@ -1494,6 +1614,7 @@ impl Daemon {
 			.then(|| p.term.child_pid().and_then(process::started))
 			.flatten();
 		let surfaces = screen.surfaces();
+		let surface = surfaces.live_id();
 		let told = surfaces
 			.live()
 			.filter(|_| surfaces.features().hibernate)
@@ -1546,10 +1667,14 @@ impl Daemon {
 			prompts_before,
 			pushed_before,
 			was_at_prompt,
-			deadline: Instant::now() + GRACE,
+			deadline: Instant::now() + if cooperative { GRACE } else { STOP_GRACE },
+			left: false,
+			surface,
+			leaving: false,
 			cooperative,
 			manual,
 			wake: false,
+			wake_env: WakeEnv::Keep,
 		}));
 		self.saves.dirty = true;
 		self.saves.resume_dirty = true;
@@ -1579,8 +1704,9 @@ impl Daemon {
 		}
 	}
 
-	/// Waits for the actual program to leave. Only a manual request can
-	/// force a still-running job to exit after its grace period.
+	/// Waits for the actual program to leave, then for its shell to settle:
+	/// prompt hooks may hold the terminal in between. Only a manual request
+	/// can force a still-running job to exit after its grace period.
 	fn poll_hibernating(&mut self, pane: u64) {
 		let Some(p) = self.panes.get_mut(&pane) else {
 			return;
@@ -1589,17 +1715,14 @@ impl Daemon {
 			return;
 		};
 		let _ = p.term.exit_status();
-		let expired = Instant::now() >= h.deadline;
 		let group = foreground_group(&p.term);
-		if h.interactive
-			&& group.is_some_and(|g| g > 1 && g != h.job.group && Some(g) != p.term.child_pid())
-		{
-			// `chat; editor` did not return to a prompt. Do not stop the
-			// editor, suppress its output or send it the chat's input.
-			self.cancel_sleep(pane);
-			return;
-		}
+		let replaced = h.interactive
+			&& group.is_some_and(|g| g > 1 && g != h.job.group && Some(g) != p.term.child_pid());
 		if !h.job.alive() {
+			if !h.left {
+				h.left = true;
+				h.deadline = Instant::now() + if h.shell_kept { GRACE } else { HOOK_GRACE };
+			}
 			if h.shell_kept {
 				if p.term.output_closed() {
 					h.shell_kept = false;
@@ -1612,29 +1735,53 @@ impl Daemon {
 						.child_pid()
 						.is_some_and(|pid| process::same_alive(pid, h.shell_started))
 					{
-						// The shell `exec`'d another program. Leave it live.
-						self.cancel_sleep(pane);
+						// Leave the other program live.
+						self.cancel_sleep(pane, "its shell became another program");
 						return;
 					}
 					h.shell_kept = false;
 					self.finish_hibernate(pane);
 					return;
 				}
-				if group != p.term.child_pid() || !fresh_prompt(p.term.screen(), h) {
-					if expired {
-						self.cancel_sleep(pane);
-					}
-					return;
-				}
 			}
-			self.finish_hibernate(pane);
+			let settled = if h.shell_kept {
+				group == p.term.child_pid() && fresh_prompt(p.term.screen(), h)
+			} else {
+				!replaced
+			};
+			if settled {
+				self.finish_hibernate(pane);
+			} else if Instant::now() >= h.deadline {
+				// `chat; editor` did not return to a prompt. Do not stop the
+				// editor, suppress its output or send it the chat's input.
+				let reason = if replaced {
+					"another job took its terminal"
+				} else {
+					"its shell did not prompt again"
+				};
+				self.cancel_sleep(pane, reason);
+			}
 			return;
 		}
-		if !expired {
+		if replaced {
+			self.cancel_sleep(pane, "another job took its terminal");
+			return;
+		}
+		if Instant::now() < h.deadline {
+			return;
+		}
+		let surfaces = p.term.screen().surfaces();
+		if !h.leaving
+			&& h
+				.surface
+				.is_some_and(|key| !surfaces.get(key).is_some_and(Surface::is_open))
+		{
+			h.leaving = true;
+			h.deadline = Instant::now() + LEAVE_GRACE;
 			return;
 		}
 		if !h.cooperative && !h.manual {
-			self.cancel_sleep(pane);
+			self.cancel_sleep(pane, "its program did not stop");
 			return;
 		}
 		let force = !h.cooperative;
@@ -1642,18 +1789,20 @@ impl Daemon {
 		if force {
 			h.manual = false;
 		}
-		h.deadline = Instant::now() + GRACE;
+		h.deadline = Instant::now() + if force { GRACE } else { STOP_GRACE };
 		if foreground_group(&p.term) != Some(h.job.group) || !h.job.signal(force) {
 			tracing::warn!(pane, force, "cannot signal the stopping job");
 		}
 	}
 
-	/// Return to the live stream. Only the original job may receive
-	/// pending input, never a shell prompt or a replacement foreground job.
-	fn cancel_sleep(&mut self, pane: u64) {
+	/// Return to the live stream, logging `reason`. Only the original job may
+	/// receive pending input, never a shell prompt or a replacement
+	/// foreground job.
+	fn cancel_sleep(&mut self, pane: u64, reason: &str) {
 		let Some(p) = self.panes.get_mut(&pane) else {
 			return;
 		};
+		tracing::info!(pane, reason, "pane sleep canceled");
 		let (cold, original, was_asleep) = match std::mem::replace(&mut p.sleep, Sleep::Awake) {
 			Sleep::Hibernating(h) => {
 				let same = h.job.alive() && foreground_group(&p.term) == Some(h.job.group);
@@ -1677,6 +1826,8 @@ impl Daemon {
 		self.retire_snapshot(cold.snapshot_path);
 		self.saves.dirty = true;
 		self.saves.resume_dirty = true;
+		// Theme changes passed it by while it was not awake.
+		self.refresh_terminal_themes();
 		self.answered(pane);
 		self.publish_live(pane);
 		self.update_sleep_state(pane);
@@ -1802,7 +1953,7 @@ impl Daemon {
 		let Sleep::Hibernating(h) = std::mem::replace(&mut p.sleep, Sleep::Awake) else {
 			return;
 		};
-		let HibernatingPane { mut cold, wake, shell_started, .. } = *h;
+		let HibernatingPane { mut cold, wake, wake_env, shell_started, .. } = *h;
 		let term = std::mem::replace(&mut p.term, asleep_term());
 		let kept_shell = match fresh {
 			Some(fresh) if !term.output_closed() => {
@@ -1829,6 +1980,7 @@ impl Daemon {
 		cold.kept_shell = kept_shell;
 		cold.kept_shell_started = kept.then_some(shell_started).flatten();
 		p.sleep = Sleep::Hibernated(Box::new(cold));
+		p.attention.slept();
 		self.saves.dirty = true;
 		self.saves.resume_dirty = true;
 		if !kept {
@@ -1839,7 +1991,9 @@ impl Daemon {
 		self.emit(&Event::PaneHibernated { pane });
 		self.sync_panes();
 		self.update_sleep_state(pane);
-		if wake || self.legacy_viewer() {
+		if wake {
+			let _ = self.wake_with(pane, wake_env);
+		} else if self.legacy_viewer() {
 			let _ = self.wake(pane);
 		}
 	}
@@ -1870,7 +2024,7 @@ impl Daemon {
 				if let Some(shell) = &mut h.kept_shell {
 					shell.pump();
 					if kept_shell_replaced(shell, h.kept_shell_started, &h.meta.program) {
-						self.cancel_sleep(pane);
+						self.cancel_sleep(pane, KEPT_SHELL_BUSY);
 						return;
 					}
 					drop(shell.events());
@@ -1925,7 +2079,7 @@ impl Daemon {
 				return;
 			},
 		};
-		if let Err(error) = self.wake(pane) {
+		if let Err(error) = self.wake_for(from, pane) {
 			self.send(from, &Reply::SleepAnswer { id: 0, pane, error: Some(error), input: true });
 			return;
 		}
@@ -1941,21 +2095,50 @@ impl Daemon {
 			.push(QueuedInput { from, is_cli, request });
 	}
 
-	/// Wakes a pane, or schedules the wake immediately after shutdown.
+	/// Like [`Self::wake`], supplying a verified native local client `from`'s
+	/// graphical-session snapshot (or stripping saved desktop env for a
+	/// non-native caller) if waking spawns a fresh process.
+	pub(super) fn wake_for(&mut self, from: u64, pane: u64) -> Result<(), String> {
+		let wake_env = if !self.is_native_local(from) {
+			WakeEnv::Strip
+		} else if let Some(env) = self
+			.clients
+			.get(&from)
+			.and_then(|c| c.conn.session_env.as_ref())
+		{
+			WakeEnv::Use(env.clone())
+		} else {
+			WakeEnv::Keep
+		};
+		self.wake_with(pane, wake_env)
+	}
+
+	/// Wakes a pane for a legacy viewer, now or immediately after shutdown.
+	/// A viewer from before hibernation cannot attest to a native session.
 	pub(super) fn wake(&mut self, pane: u64) -> Result<(), String> {
+		self.wake_with(pane, WakeEnv::Strip)
+	}
+
+	/// [`Self::wake`], using `wake_env` if a fresh process is spawned.
+	fn wake_with(&mut self, pane: u64, wake_env: WakeEnv) -> Result<(), String> {
 		let p = self.panes.get_mut(&pane).ok_or("no such pane")?;
 		match &mut p.sleep {
-			Sleep::Hibernating(h) => h.wake = true,
+			Sleep::Hibernating(h) => {
+				if !h.wake {
+					h.wake = true;
+					h.wake_env = wake_env;
+				}
+			},
 			Sleep::Hibernated(h)
 				if h.kept_shell.as_ref().is_some_and(|shell| {
 					kept_shell_replaced(shell, h.kept_shell_started, &h.meta.program)
 				}) =>
 			{
-				self.cancel_sleep(pane);
+				self.cancel_sleep(pane, KEPT_SHELL_BUSY);
 				return Err(JOB_CHANGED.into());
 			},
 			Sleep::Hibernated(_) => {
-				if let Err(error) = self.begin_wake(pane) {
+				if let Err(error) = self.begin_wake(pane, wake_env) {
 					tracing::warn!(pane, %error, "sleeping pane cannot wake");
 					self.wake_error(pane, error.clone());
 					return Err(error);
@@ -1989,14 +2172,14 @@ impl Daemon {
 
 	/// Runs the saved program on a staging terminal, not yet visible to
 	/// windows or eligible to receive input.
-	fn begin_wake(&mut self, pane: u64) -> Result<(), String> {
+	fn begin_wake(&mut self, pane: u64, wake_env: WakeEnv) -> Result<(), String> {
 		let p = self.panes.get(&pane).ok_or("no such pane")?;
 		let h = p.frozen().ok_or("the pane is not asleep")?;
 		if h
 			.meta
 			.omp_session_file
 			.as_deref()
-			.is_some_and(|file| !Path::new(file).is_file())
+			.is_some_and(|file| h.meta.resume_recipe.needs(file) && !Path::new(file).is_file())
 		{
 			return Err("Session file was moved or deleted".into());
 		}
@@ -2039,13 +2222,13 @@ impl Daemon {
 			}
 		});
 		let (cols, rows, pixels, keep_open) = (meta.cols, meta.rows, meta.pixels, meta.keep_open);
-		let (identity, window, prompt, limits) =
-			(p.identity.clone(), p.window.clone(), p.prompt, p.limits);
+		let (identity, window, prompt, limits, saved_session_env) =
+			(p.identity.clone(), p.window.clone(), p.prompt, p.limits, p.session_env.clone());
 		let kept_shell_started = h.kept_shell_started;
 		if let Some(shell) = h.kept_shell.as_ref()
 			&& kept_shell_replaced(shell, kept_shell_started, &program)
 		{
-			self.cancel_sleep(pane);
+			self.cancel_sleep(pane, KEPT_SHELL_BUSY);
 			return Err(JOB_CHANGED.into());
 		}
 		let kept = self
@@ -2059,9 +2242,9 @@ impl Daemon {
 					.then_some((shell, started))
 			});
 		let interactive = kept.is_some() || launch.resume_argv.is_some() || launch.typed.is_some();
-		let (mut staging, typed_now, kept_started, mut typed, resume_file) =
+		let (mut staging, typed_now, kept_started, mut typed, resume_file, waking_session_env) =
 			if let Some((shell, started)) = kept {
-				(shell, line, started, None, None)
+				(shell, line, started, None, None, None)
 			} else {
 				let resume_file = launch
 					.resume_argv
@@ -2098,8 +2281,26 @@ impl Daemon {
 				} else {
 					vec![(String::from(RESUME_ENV), String::from("1"))]
 				};
-				match self.spawn_term(&spawn, &identity, &window, resume_file.as_deref(), &env) {
-					Ok(spawned) => (spawned.term, None, None, scoped.or(launch.typed), resume_file),
+				let launch_env = if identity.acting().method == crate::daemon::identity::Method::Local {
+					match wake_env {
+						WakeEnv::Keep => saved_session_env,
+						WakeEnv::Strip => None,
+						WakeEnv::Use(vars) => Some(vars),
+					}
+				} else {
+					None
+				};
+				match self.spawn_term(
+					&spawn,
+					&identity,
+					&window,
+					resume_file.as_deref(),
+					&env,
+					launch_env.as_deref(),
+				) {
+					Ok(spawned) => {
+						(spawned.term, None, None, scoped.or(launch.typed), resume_file, Some(launch_env))
+					},
 					Err(error) => {
 						if let Some(path) = resume_file {
 							let _ = std::fs::remove_file(path);
@@ -2138,7 +2339,7 @@ impl Daemon {
 					.expect("retained shell still belongs to the sleeping pane");
 				h.kept_shell = Some(staging);
 				h.kept_shell_started = kept_started;
-				self.cancel_sleep(pane);
+				self.cancel_sleep(pane, KEPT_SHELL_BUSY);
 				return Err(JOB_CHANGED.into());
 			}
 			if !kept_shell_ready(&staging, kept_started, &program) {
@@ -2168,6 +2369,7 @@ impl Daemon {
 			interactive,
 			typed,
 			resume_file,
+			session_env: waking_session_env,
 		}));
 		tracing::info!(pane, "pane waking");
 		self.tell_pane_at(pane, &Reply::Waking { pane, instance }, |level| {
@@ -2277,14 +2479,25 @@ impl Daemon {
 	/// place, its snapshot goes, its windows get its screen and its program
 	/// what was held for it.
 	fn finish_wake(&mut self, pane: u64) {
+		let theme = self
+			.panes
+			.get(&pane)
+			.and_then(|p| self.terminal_theme(pane, &p.window))
+			.copied();
 		let Some(p) = self.panes.get_mut(&pane) else {
 			return;
 		};
 		let Sleep::Waking(w) = std::mem::replace(&mut p.sleep, Sleep::Awake) else {
 			return;
 		};
-		let WakingPane { hibernated, staging, resume_file, .. } = *w;
+		let WakingPane { hibernated, staging, resume_file, session_env, .. } = *w;
 		drop(std::mem::replace(&mut p.term, staging));
+		if let Some(session_env) = session_env {
+			p.session_env = session_env;
+		}
+		if let Some(theme) = theme {
+			p.term.respond(|s| s.rebase_theme(theme));
+		}
 		let now = Instant::now();
 		p.open = true;
 		p.exited = None;
@@ -2369,6 +2582,7 @@ impl Daemon {
 			replayed: false,
 			gone: false,
 			generation: h.meta.snapshot,
+			child_pid: None,
 		};
 		frames.extend(shared_frame(&synced, limit));
 		let client = self.clients.get_mut(&from).expect("syncing viewer");
@@ -2704,6 +2918,7 @@ impl Daemon {
 			keep_awake:    saved.keep_awake,
 			instance:      1,
 			last_cpu:      None,
+			session_env:   None,
 		});
 		self.sync_panes();
 	}

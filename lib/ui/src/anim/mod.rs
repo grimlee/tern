@@ -84,7 +84,8 @@ pub use self::{
 };
 use crate::{
 	ComputedStyle, Document, NodeId, Nodes,
-	css::{self, Keyframes, Keyword, Property, Value},
+	css::{self, Keyword, Property, Value},
+	style::SheetKeyframes,
 };
 
 /// How a document paces its animation frames ([`Document::set_frame_policy`]).
@@ -1173,7 +1174,7 @@ pub(crate) fn style_changed(
 		old,
 		starting.as_ref(),
 		new,
-		|name| styles.keyframes(name),
+		|name| styles.sheet_keyframes(name),
 	);
 }
 
@@ -1190,7 +1191,7 @@ fn restyled<'k>(
 	old: Option<&ComputedStyle>,
 	starting: Option<&ComputedStyle>,
 	new: &ComputedStyle,
-	lookup: impl Fn(&str) -> Option<&'k Keyframes>,
+	lookup: impl Fn(&str) -> Option<&'k SheetKeyframes>,
 ) -> bool {
 	let fresh = nodes
 		.get_mut(node)
@@ -1399,7 +1400,7 @@ fn reinserted(doc: &mut Document) {
 				None,
 				starting.as_ref(),
 				&base,
-				|name| styles.keyframes(name),
+				|name| styles.sheet_keyframes(name),
 			);
 			if changed {
 				doc.mark_animated(id);
@@ -1424,7 +1425,7 @@ fn update<'k>(
 	old: Option<&ComputedStyle>,
 	starting: Option<&ComputedStyle>,
 	new: &ComputedStyle,
-	lookup: impl Fn(&str) -> Option<&'k Keyframes>,
+	lookup: impl Fn(&str) -> Option<&'k SheetKeyframes>,
 ) -> bool {
 	let Some(n) = nodes.get(node) else {
 		return false;
@@ -1523,7 +1524,7 @@ pub(crate) fn start_revealed(doc: &mut Document) -> bool {
 			None,
 			starting.as_ref(),
 			&base,
-			|name| styles.keyframes(name),
+			|name| styles.sheet_keyframes(name),
 		) {
 			doc.mark_animated(node);
 			changed = true;
@@ -1810,7 +1811,7 @@ pub(crate) fn retime(doc: &mut Document, node: NodeId) {
 	let styles = &doc.styles;
 	let reduced = doc.reduced_motion;
 	update(&mut doc.nodes, &mut doc.anim, doc.now, reduced, node, None, None, &base, |name| {
-		styles.keyframes(name)
+		styles.sheet_keyframes(name)
 	});
 }
 

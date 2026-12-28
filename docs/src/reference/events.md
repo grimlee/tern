@@ -38,10 +38,10 @@ window half with two windows open hears each window event once per window.
 | `title` | `(ev, cx)` | `{pane: number, title: string}` |
 | `pane_exited` | `(ev, cx)` | `{pane: number, status: number}` |
 | `process_exit` | `(ev, cx)` | See [`unload` and `process_exit`](#unload-and-process_exit) |
-| `widget_action` | `(ev, cx)` | `{widget: string, row: string, act: string, value: number?, window: string?}`; see [`widget_action`](#widget_action) |
-| `message` | `(ev, cx) -> any` | `{data: any, window: string?}` with `ev:reply(value)`: a message from the plugin's window half (`cx.hosts:send`); see [Messages from the window half](api-host.md#messages-from-the-window-half) |
+| `widget_action` | `(ev, cx)` | `{widget: string, row: string, act: string, value: number?, window: string?, client: number?}`; see [`widget_action`](#widget_action) |
+| `message` | `(ev, cx) -> any` | `{data: any, window: string?, client: number?}` with `ev:reply(value)`: a message from the plugin's window half (`cx.hosts:send`); see [Messages from the window half](api-host.md#messages-from-the-window-half) |
 | `unload` | `(cx)` | None |
-| `spawn` | `(spec) -> spec?` | See [The spawn filter](#the-spawn-filter) |
+| `spawn` | `(spec: SpawnSpec) -> SpawnSpec \| SpawnResult?` | See [The spawn filter](#the-spawn-filter) |
 | `reopen` | `(ev) -> string?` | See [The reopen filter](#the-reopen-filter) |
 | `locale` | `(ev)` | `{locale: string, prev: string, dir: "ltr" \| "rtl"}` |
 
@@ -152,7 +152,7 @@ end)
 `spawn` is not a notification: it is a synchronous filter over every process
 pane this host is about to start (shells, and panes started with a command).
 Plugin blocks are not filtered. The handler receives a `SpawnSpec` and returns
-a spec to use instead, or `nil` to keep it.
+the modified spec, a partial `SpawnResult`, or `nil` to keep it.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -166,7 +166,7 @@ A returned table is read field by field:
 | Field returned | Effect |
 | --- | --- |
 | `program`, `args` | Replace the old value; absent keeps it |
-| `cwd` | Replaces the directory when it names an existing directory (a leading `~` is expanded); absent, or not a directory, keeps the pane's directory |
+| `cwd` | Absent gives the next handler `nil`. The pane keeps its original directory unless the final value names an existing directory (the daemon expands a leading `~`). |
 | `env` | The complete set of variables: names missing from it are removed, names already present keep their position, new names follow sorted. Absent removes them all |
 
 Modify and return the table you received rather than building a partial
@@ -308,6 +308,8 @@ ends that happened meanwhile (at most 64 per plugin). The payload:
 | `cwd` | `(ev, cx)` | `{pane: number, path: string}` |
 | `title` | `(ev, cx)` | `{pane: number, title: string}` |
 | `agent_state` | `(ev, cx)` | `{pane: number, old: string?, new: string}` |
+| `review_changed` | `(ev, cx)` | `{pane: number}` |
+| `git_changed` | `(ev, cx)` | `{repo: string}` |
 | `agent_finished` | `(ev, cx)` | `{pane: number, result: "done" \| "failed" \| "exited" \| "closed"}` |
 | `float_moved` | `(ev, cx)` | `{pane: number, tab: number, over: number, corner: string?, stashed: string?, docked: string?}` |
 | `split_resized` | `(ev, cx)` | `{tab: number, split: number, ratio: number}` |
@@ -317,7 +319,7 @@ ends that happened meanwhile (at most 64 per plugin). The payload:
 | `canvas_action` | `(ev, cx) -> boolean?` | `CanvasAction`: `{pane, owner, act, node, item?, value?, mods?, text?, title?, about?}` |
 | `canvas_resized` | `(ev, cx)` | `CanvasResized`: `{pane, owner, node, sizes}` |
 | `widget_action` | `(ev, cx) -> boolean?` | `{widget: string, row: string, act: string, value: number?}`; see [`widget_action`](#widget_action) |
-| `annotation` | `(ev, cx) -> boolean?` | `{pane: number, id: string, act: "click" \| "enter" \| "leave"}`; see [`annotation`](#annotation) |
+| `annotation` | `(ev, cx) -> boolean?` | `{pane: number, id: string, act: "click" \| "enter" \| "leave", path: string?}`; see [`annotation`](#annotation) |
 | `notification_action` | `(ev, cx)` | `{id: string, pane: number?}`; see [`notification_action`](#notification_action) |
 | `editor_hover` | `(ev, cx)` | `EditorHover`: `{pane, host, path, uri, language?, revision, byte, word, position, range}` with `ev:read()` and `ev:reply(markdown)`; see [`editor_hover`](#editor_hover) |
 | `process_exit` | `(ev, cx)` | See [`unload` and `process_exit`](#unload-and-process_exit) |
@@ -407,6 +409,71 @@ since the last look fires with `old` nil. A closed agent fires
 | `pane` | The agent's pane |
 | `old` | Its state at the last look (`nil`: new since) |
 | `new` | Its state now |
+
+### `review_changed`
+
+A review opened, or what it shows changed: its source, its side of the
+working tree, its open file, or the files marked reviewed. Read the new
+state with `cx.git:review`:
+
+```lua
+tern.on("review_changed", function(ev, cx)
+	local r = cx.git:review(ev.pane)
+	if r then
+		tern.log.info(r.source.kind, r.path, #r.viewed)
+	end
+end)
+```
+
+It fires after the change, and says only that something changed: several
+changes in a row may come as one event, and `cx.git:review` answers what the
+review shows by then. While a new source or repository is being read,
+`path` is `nil`; the event fires again once its first file opens.
+
+Moving the line cursor, picking lines, writing Tern's own comments and
+closing the review fire nothing (`pane_closed` tells of the last). Only
+reviews of local repositories fire it, those in hidden tabs included. The
+window compares reviews only while some plugin listens; what they show when
+it starts to is not a change.
+
+| Field | Meaning |
+| --- | --- |
+| `pane` | The review's pane |
+
+### `git_changed`
+
+Something in a repository changed, whoever changed it: a file, the index, a
+branch, tag, stash or other ref, `HEAD`, a branch's upstream, or a merge,
+rebase, cherry-pick or revert that began or ended. A linked worktree that
+was added, removed or moved to another commit counts too. Read the new state
+through `cx.git`:
+
+```lua
+tern.on("git_changed", function(ev, cx)
+	cx.git:status(ev.repo):next(function(status, err)
+		if status then
+			tern.log.info(ev.repo, #status.unstaged)
+		end
+	end)
+end)
+```
+
+It covers the local repositories Tern already follows for a git view, and
+starts following none: it fires when Tern next reads the repository, once
+however much changed since. A repository's first read fires nothing, also
+when it was closed and opens again. Neither does a read that finds nothing
+new, nor loading more history, selecting a commit or opening a diff. The
+window compares repositories only while some plugin listens.
+
+A git view has to be on screen for changes to be told as they happen: a git
+block, or the Changes or Branches tab of the Files pane. While none shows
+the repository, a change may be told late, or not at all once the last git
+view of it closes. Read what you need once at the start instead of waiting
+for the first event.
+
+| Field | Meaning |
+| --- | --- |
+| `repo` | The repository's root: the `root` of `cx.git:repo` and the `repo` of `cx.git:review` |
 
 ### `agent_finished`
 
@@ -571,6 +638,7 @@ every handler runs; its `cx` effects go to the clicking window, and
 | `act` | The button's `id`; `"change"` for the row's slider |
 | `value` | The step the row's slider ended on; `nil` for a button |
 | `window` | Host half: the clicking window's key, when known |
+| `client` | Host half: the clicking client's connection number, when known |
 
 A window attached to a host whose Tern predates widget actions shows the
 buttons of that host's widgets disabled, and one whose Tern predates card
@@ -581,14 +649,18 @@ sliders their sliders.
 The reader acted on one of the plugin's notes
 ([`cx.session:annotate`](api-window.md#annotations)) in this window: a plain
 click on its text (one that selected nothing) or on its badge, or the
-pointer coming onto it or leaving it. Only that plugin's handlers run, in
-registration order; the first truthy return stops the rest.
+pointer coming onto it or leaving it. A click on a
+[`cx.git:annotate`](api-window.md#git-annotations) inline note, or Enter with
+a review's line cursor on it, also emits this event, as a `"click"` with
+`path`. Only the note owner's handlers run, in registration order; the first
+truthy return stops the rest.
 
 | Field | Meaning |
 | --- | --- |
 | `pane` | The pane the note is on |
 | `id` | The note's `id` |
 | `act` | `"click"`, `"enter"` or `"leave"` (the pointer moving from one note onto another delivers the first's `leave`, then the other's `enter`) |
+| `path` | The Git note's repository-relative path; absent for surface notes |
 
 ### `notification_action`
 

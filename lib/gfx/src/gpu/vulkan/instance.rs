@@ -309,18 +309,44 @@ pub fn adapters(desc: InstanceDesc) -> Vec<Adapter> {
 		.collect()
 }
 
+/// Arm's PCI vendor id, which its drivers and Mesa's report for Mali GPUs.
+const ARM: u32 = 0x13b5;
+
+/// The newest release (`r34p0`) of Arm's driver seen to lose a Mali-G52's
+/// device over command buffers recorded on several threads.
+///
+/// Passes in them that load their attachments raise GPU faults (0x58 data
+/// invalid, 0x5b imprecise) while submissions overlap. Full barriers before
+/// every pass, a submission per buffer and a single queue all still fault,
+/// so no missing dependency explains it; an idle queue between submissions
+/// or recording on one thread cures it. Older releases count as affected:
+/// r26p0 raises the same fault on this GPU in other apps. Newer releases
+/// and other GPUs have no such report.
+const MALI_G52_RECORDING_FAULT: (u32, u32) = (34, 0);
+
+/// Whether Arm's own driver, at `version` (its `rXpY` as major and minor),
+/// takes command buffers recorded on several threads for the GPU `name`
+/// ([`MALI_G52_RECORDING_FAULT`]).
+fn arm_records_in_parallel(name: &str, version: u32) -> bool {
+	let release = (vk::api_version_major(version), vk::api_version_minor(version));
+	!name.starts_with("Mali-G52") || release > MALI_G52_RECORDING_FAULT
+}
+
 /// A physical device that runs the renderer.
 pub struct Adapter {
 	/// The instance it belongs to.
-	pub instance: Arc<Instance>,
+	pub instance:           Arc<Instance>,
 	/// The device.
-	pub physical: vk::PhysicalDevice,
+	pub physical:           vk::PhysicalDevice,
 	/// The queue family every submission goes to: graphics, presenting to
 	/// the display the instance was asked for.
-	pub family:   u32,
+	pub family:             u32,
 	/// The device's API version, as far as the instance goes.
-	pub version:  u32,
-	info:         AdapterInfo,
+	pub version:            u32,
+	/// [`Caps::parallel_recording`](crate::gpu::Caps::parallel_recording):
+	/// false for [`MALI_G52_RECORDING_FAULT`].
+	pub parallel_recording: bool,
+	info:                   AdapterInfo,
 }
 
 impl std::fmt::Debug for Adapter {
@@ -377,12 +403,16 @@ impl Adapter {
 		// SAFETY: as above.
 		let extensions =
 			unsafe { raw.enumerate_device_extension_properties(physical) }.unwrap_or_default();
+		// Vulkan 1.1 drivers may not say which they are; Arm's own is then the
+		// only one for its GPUs.
+		let mut arm_driver = properties.vendor_id == ARM;
 		let driver =
 			if version >= vk::API_VERSION_1_2 || has(&extensions, khr::driver_properties::NAME) {
 				let mut driver = vk::PhysicalDeviceDriverProperties::default();
 				let mut properties2 = vk::PhysicalDeviceProperties2::default().push_next(&mut driver);
 				// SAFETY: the device offers the driver properties structure.
 				unsafe { raw.get_physical_device_properties2(physical, &mut properties2) };
+				arm_driver = driver.driver_id == vk::DriverId::ARM_PROPRIETARY;
 				let text = |text: Result<&CStr, std::ffi::FromBytesUntilNulError>| {
 					text.map_or_else(|_| String::new(), |text| text.to_string_lossy().into_owned())
 				};
@@ -413,6 +443,8 @@ impl Adapter {
 		} else {
 			None
 		};
+		let parallel_recording =
+			!arm_driver || arm_records_in_parallel(&name, properties.driver_version);
 		let info = AdapterInfo {
 			name,
 			vendor: properties.vendor_id,
@@ -424,7 +456,14 @@ impl Adapter {
 			low_power: false,
 			headless: false,
 		};
-		Some(Self { instance: Arc::clone(instance), physical, family, version, info })
+		Some(Self {
+			instance: Arc::clone(instance),
+			physical,
+			family,
+			version,
+			parallel_recording,
+			info,
+		})
 	}
 }
 
@@ -560,5 +599,23 @@ impl backend::Adapter<super::Vulkan> for Adapter {
 
 	fn open(&self, faults: Arc<Faults>) -> Wait<'_, Result<Device, Error>> {
 		Box::pin(async move { Device::open(self, faults) })
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use ash::vk::make_api_version;
+
+	use super::arm_records_in_parallel;
+
+	#[test]
+	fn only_a_mali_g52_up_to_r34p0_records_on_one_thread() {
+		let r34p0 = make_api_version(0, 34, 0, 0);
+		assert!(!arm_records_in_parallel("Mali-G52", r34p0));
+		assert!(!arm_records_in_parallel("Mali-G52 MC2", make_api_version(0, 34, 0, 7)));
+		assert!(!arm_records_in_parallel("Mali-G52", make_api_version(0, 26, 0, 0)));
+		assert!(arm_records_in_parallel("Mali-G52", make_api_version(0, 34, 1, 0)));
+		assert!(arm_records_in_parallel("Mali-G52", make_api_version(0, 38, 1, 0)));
+		assert!(arm_records_in_parallel("Mali-G57", r34p0));
 	}
 }

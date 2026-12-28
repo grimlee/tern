@@ -172,6 +172,9 @@ pub enum Message {
 	/// The user chose a row of window `id`'s tray menu.
 	#[cfg(feature = "tray")]
 	Menu(u64, Command),
+	/// An `ABHost` background thread heard something (`agent::drain`).
+	#[cfg(feature = "webview")]
+	WebHost,
 }
 
 /// Wakes the event loop from any thread with [`Message`]s.
@@ -424,10 +427,11 @@ pub struct Shared {
 	pub desktop:          Option<super::desktop::Desktop>,
 	/// The desktop's settings.
 	pub settings:         Cell<DesktopSettings>,
-	/// The activation token of the user's last action on a notification,
-	/// until a window activates with it: a compositor moves focus only for
-	/// a token of a recent input event, and the window's own last one went
-	/// with the focus.
+	/// The activation token another program handed over (the user's last
+	/// action on a notification, or the launcher of a `tern open`), until a
+	/// window activates with it: a compositor moves focus only for a token
+	/// of a recent input event, and the window's own last one went with the
+	/// focus.
 	pub activation_token: RefCell<Option<String>>,
 	/// The app's answer to the drag event being handled.
 	pub drop:             DropAnswer,
@@ -578,6 +582,8 @@ impl Shared {
 						}
 					}
 				},
+				#[cfg(feature = "webview")]
+				Message::WebHost => crate::webengine::agent::drain(),
 			}
 		}
 	}

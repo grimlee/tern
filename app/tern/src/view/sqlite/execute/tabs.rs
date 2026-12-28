@@ -42,7 +42,9 @@ use crate::{
 	settings::sqlite::SqliteSettings,
 	view::{
 		Tern,
+		ask::Question,
 		file::{self, DocHandle, SaveState},
+		keymap,
 		pathask::{self, PathAsk, PathKind},
 	},
 };
@@ -87,6 +89,8 @@ pub struct Tab {
 	host: NodeId,
 	/// Edited since it was opened, saved or loaded.
 	pub modified: bool,
+	/// The version of [`Tab::doc`] whose loss a close accepted.
+	pub(super) let_go: Option<u64>,
 	/// What its last run returned.
 	pub results: Rc<RefCell<results::Results>>,
 	/// Changes on every result replacement, including equal-shaped `RETURNING`
@@ -240,6 +244,7 @@ fn make(app: &mut Tern, id: u64, title: String, text: &str, cursor: usize) -> Op
 		code,
 		host,
 		modified: false,
+		let_go: None,
 		results: Rc::default(),
 		result_version: 0,
 		message: results::Message::default(),
@@ -728,7 +733,7 @@ pub fn ask_close(app: &mut Tern, id: u64, key: Option<u32>) {
 		super::ask(
 			app,
 			id,
-			MessageBox {
+			Question::safe(MessageBox {
 				kind: MessageKind::Warning,
 				title: Some(tr!("sqlite.execute_tabs.unsaved_sql").into_owned()),
 				message,
@@ -736,18 +741,19 @@ pub fn ask_close(app: &mut Tern, id: u64, key: Option<u32>) {
 					tr!("sqlite.execute_tabs.closing_the_tab_without_saving_loses_its").into_owned(),
 				),
 				buttons: vec![
-					String::from(if tab.file.is_some() {
-						"Save"
+					if tab.file.is_some() {
+						tr!("sqlite.execute_tabs.save")
 					} else {
-						"Save As…"
-					}),
+						tr!("sqlite.menus.save_as")
+					}
+					.into_owned(),
 					tr!("sqlite.execute_tabs.discard").into_owned(),
 					tr!("sqlite.execute_tabs.cancel").into_owned(),
 				],
 				default: 0,
 				cancel: Some(2),
 				checkbox: None,
-			},
+			}),
 			Asked::CloseUnsaved(key),
 		);
 		return;
@@ -1605,7 +1611,12 @@ impl RetainedComponent for TabChip {
 				}
 				if chip.close {
 					<button class="sq-x-close" aria-label={tr!("sqlite.execute_tabs.close_sql_tab")}
-						title={tr!("sqlite.execute_tabs.close_sql_tab_w")}
+						title={tr!(
+							"sqlite.execute_tabs.close_sql_tab_w",
+							shortcut = keymap::shown_label(&keymap::Action::Sqlite(keymap::SqliteChord::Execute(
+								super::Chord::CloseTab
+							)))
+						)}
 						on:pointerdown={|_, ev| ev.stop()}
 						on:click={move |doc, ev| {
 							ev.stop();
@@ -2008,6 +2019,59 @@ pub fn reload_answer(app: &mut Tern, id: u64, key: u32, button: usize) {
 mod tests {
 	use super::duplicate_title;
 
+	/// Quitting asks again about an SQL file edited after Don't Save, while
+	/// Quit Tern's own question was open.
+	#[test]
+	fn an_sql_file_edited_after_dont_save_is_asked_about_again() {
+		use stencil_window::system::DialogResult;
+
+		use crate::{
+			session::{
+				Session,
+				file::Where,
+				sqlite::{Start, Target},
+			},
+			settings::{ConfirmClose, Settings},
+			view::{Tern, commands::Command},
+		};
+
+		let dir = tempfile::tempdir().unwrap();
+		let settings = Settings { confirm_close: ConfirmClose::Always, ..Settings::default() };
+		let mut app = Tern::new(Session::new(settings, dir.path().to_path_buf(), true));
+		app.ui.set_viewport(1280.0, 800.0, 1.0);
+		app.session.set_wake(stencil_thread::Wake::Noop);
+		let id = app
+			.session
+			.new_sqlite(Target::Memory, Start::Open, Where::Beside);
+		app.render();
+		let key = super::make(&mut app, id, String::from("a"), "", 0).unwrap();
+		let x = &mut app
+			.stage
+			.registered_mut::<crate::view::sqlite::SqliteView>(id)
+			.unwrap()
+			.execute;
+		x.current = x.index(key).unwrap();
+		let at = x.current;
+		x.tabs[at].file = Some(dir.path().join("a.sql"));
+		let answer = |app: &mut Tern, button| {
+			let [question] = app.system.dialogs().collect::<Vec<_>>()[..] else {
+				panic!("one question is open");
+			};
+			let result = DialogResult::Message { button, checked: false };
+			stencil_window::system::answer_dialog(app, question, result);
+		};
+
+		super::insert_text(&mut app, id, "SELECT 1;");
+		Command::Quit.run(&mut app);
+		// Don't Save, then the question whether to quit.
+		answer(&mut app, 1);
+		super::insert_text(&mut app, id, "SELECT 2;");
+		answer(&mut app, 0);
+		assert!(!app.quit, "the second statement would be lost");
+		answer(&mut app, 1);
+		assert!(app.quit);
+	}
+
 	#[test]
 	fn same_shape_sql_results_repaint_after_replacement_and_tab_switch() {
 		use stencil_db::sqlite::{Value, conn::Rows};
@@ -2091,6 +2155,57 @@ mod tests {
 		view.execute.current = view.execute.index(right).unwrap();
 		results::sync(ui, view, settings);
 		assert!(ui.text_content(grid.root()).contains("right_query"));
+	}
+
+	/// ⌃Tab recorded for Next tab (Settings › Keyboard) still steps through a
+	/// block's SQL tabs; with one SQL tab it is Next tab's.
+	#[test]
+	fn recorded_ctrl_tab_steps_through_sql_tabs_first() {
+		use stencil_ui::{Held, Key, KeyPress};
+
+		use crate::{
+			session::{
+				Session,
+				file::Where,
+				sqlite::{Start, Target},
+			},
+			settings::Settings,
+			view::{
+				Tern,
+				commands::Command,
+				keymap::{self, Action, SqliteChord, sqlite::execute::Key as Chord},
+				keys::{self, Resolved},
+				sqlite::{Phase, SqliteView},
+			},
+		};
+
+		let dir = tempfile::tempdir().unwrap();
+		let mut app = Tern::new(Session::new(Settings::default(), dir.path().to_path_buf(), true));
+		app.session.set_wake(stencil_thread::Wake::Noop);
+		let next_tab = Action::Run(Command::NextTab);
+		let ctrl_tab = keymap::extra_key(&app.session.settings, "ctrl+tab").unwrap();
+		assert!(keymap::bind(&mut app.session.settings, &ctrl_tab, &next_tab).is_empty());
+		keys::apply(&mut app);
+		let id = app
+			.session
+			.new_sqlite(Target::Memory, Start::Open, Where::Beside);
+		app.render();
+		super::make(&mut app, id, String::from("a"), "", 0).unwrap();
+		super::make(&mut app, id, String::from("b"), "", 0).unwrap();
+		app.stage
+			.registered_mut::<SqliteView>(id)
+			.unwrap()
+			.set_phase(Phase::Open);
+
+		let held = Held { ctrl: true, ..Held::default() };
+		let press = KeyPress::new(Key::Tab, held.modifiers(app.session.settings.keyboard().keymap()));
+		let next_sql_tab = Action::Sqlite(SqliteChord::Execute(Chord::NextTab));
+		assert_eq!(keys::resolve(&app, &press), Some(Resolved::Run(next_sql_tab)));
+
+		let view = app.stage.registered_mut::<SqliteView>(id).unwrap();
+		view.execute.tabs.truncate(1);
+		view.execute.current = 0;
+		assert_eq!(keys::resolve(&app, &press), Some(Resolved::Run(next_tab)));
 	}
 
 	#[test]

@@ -65,6 +65,10 @@ fn flat(nodes: &[Inline<'_>]) -> String {
 			Inline::Pill { text, .. } => {
 				let _ = write!(out, "<pill>{text}</pill>");
 			},
+			Inline::Note { tag, content, closed, .. } => {
+				let end = if *closed { "]" } else { "" };
+				let _ = write!(out, "<note>{tag}{}{end}</note>", flat(content));
+			},
 			Inline::Html(raw) => {
 				let _ = write!(out, "<html>{raw}</html>");
 			},
@@ -198,6 +202,11 @@ fn bare_autolinks_trim_and_respect_left_boundaries() {
 		"(see <a https://a.b/c>https://a.b/c</a>). and <a https://a.b/(c)>https://a.b/(c)</a>"
 	);
 	assert_eq!(render("a \"l (https://x)\" b"), "a \"l (<a https://x>https://x</a>)\" b");
+	assert_eq!(
+		render("PR(https://a.b/1)은 (https://a.b/(c))에서 and https://a.b/(c))+d"),
+		"PR(<a https://a.b/1>https://a.b/1</a>)은 (<a https://a.b/(c)>https://a.b/(c)</a>)에서 and \
+		 <a https://a.b/(c))+d>https://a.b/(c))+d</a>"
+	);
 	assert_eq!(render("www.x.com, now"), "<a http://www.x.com>www.x.com</a>, now");
 	assert_eq!(render("~/meta/www.share/x and xhttp://a.b"), "~/meta/www.share/x and xhttp://a.b");
 	assert_eq!(render("*https://a.b/c*"), "<em><a https://a.b/c>https://a.b/c</a></em>");
@@ -1150,6 +1159,31 @@ fn inference_pills_except_in_links_and_code() {
 	match &blocks("```\n[INFERENCE]\n```")[..] {
 		[Block::Code { text, .. }] => assert_eq!(text, "[INFERENCE]"),
 		other => panic!("{other:?}"),
+	}
+}
+
+#[test]
+fn inference_notes_hold_their_markup_up_to_their_bracket() {
+	for (src, want) in [
+		("So [INFERENCE: jobs *agree*].", "So <note>[INFERENCE: jobs <em>agree</em>]</note>."),
+		(
+			"[inference: per [docs](/d) and a[0]] x",
+			"<note>[inference: per <a /d>docs</a> and a[0]]</note> x",
+		),
+		// Emphasis pairs inside the note or around it, never across its edge.
+		("*[INFERENCE: x]* y", "<em><note>[INFERENCE: x]</note></em> y"),
+		("*a [INFERENCE: x* y] b", "*a <note>[INFERENCE: x* y]</note> b"),
+		// One still open runs to the end of its text, one inside it is text.
+		("a [INFERENCE: b **c** d", "a <note>[INFERENCE: b <strong>c</strong> d</note>"),
+		("[INFERENCE: a [INFERENCE: b] c] d", "<note>[INFERENCE: a [INFERENCE: b] c]</note> d"),
+		// A link takes the tag as its text.
+		("[INFERENCE: docs](/d)", "<a /d>INFERENCE: docs</a>"),
+		("[INFERENCE:8080]", "[INFERENCE:8080]"),
+		("[INFERENCES: x]", "[INFERENCES: x]"),
+		("\\[INFERENCE: x]", "[INFERENCE: x]"),
+		("`[INFERENCE: x]`", "<code>[INFERENCE: x]</code>"),
+	] {
+		assert_eq!(render(src), want, "{src}");
 	}
 }
 

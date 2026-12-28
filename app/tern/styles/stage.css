@@ -6,7 +6,8 @@
    exit/error card and the empty state. The header names the pane's
    directory and branch unless the widget bar names them (its Directory
    and Branch widgets: html.tn-w-cwd, html.tn-w-git), which is then their
-   one home.
+   one home, or the composer's folder chip already names the pane's
+   directory.
 
    The pane's chrome follows the font size (view/zoom.rs): the header, the
    card, the progress bar and the empty state carry
@@ -148,6 +149,18 @@
 	html.tn-w-git .tn-head .tn-git {
 		display: none;
 	}
+	/* A page covers the inline dock; a stand-in keeps the previous dock mounted but hidden. */
+	.tn-pane:has(
+		.tv:not(.covered) > .tv-dock > .sf-dock:not(.sf-folded, .sf-hidden) .sf-place:not(.sf-cut),
+		.tv.covered > .tv-cover > .sf-dock:not(.sf-folded, .sf-hidden) .sf-place:not(.sf-cut)
+	) {
+		> .tn-head .tn-cwd {
+			display: none;
+		}
+		&.lone > .tn-head .tn-title {
+			display: block;
+		}
+	}
 	.tn-pane.on .tn-head {
 		color: var(--t2);
 	}
@@ -260,6 +273,10 @@
 	}
 	.tn-body.link .tv {
 		cursor: default;
+	}
+
+	.tn-pane > .tn-body > .tv {
+		object-fit: cover;
 	}
 
 	/* unfocused panes recede (the profile's unfocused-split-opacity): a wash over the body, so the text dims and the
@@ -601,8 +618,8 @@
 	}
 	/* an agent at work on Carly's prompt (session.rs `Pane::carly_working`: she prompted the turn through cx.agents and
    it reports progress; the user's own turns stay plain): light running round the body's edge, --accent
-   turning into --live and back the warm way round the hue circle (oklch, increasing from the accent: through violet
-   and pink from a blue or teal accent, never through green), as a crisp 1.5px ring over a wider blurred band that
+   turning into --live and back round the hue circle on the arc clear of green (--tn-glow-mid, themes.css), as a
+   crisp 1.5px ring over a wider blurred band that
    the body's rounded box clips, so the bloom only spills inward. The phase turns and holds
    while the agent rests, so it comes back where it stopped; it fades in over .45s and out over .3s, and stands
    still in an inactive window. */
@@ -1898,5 +1915,87 @@
 		&.off {
 			display: none;
 		}
+	}
+}
+
+/* ---------- the Agent Inspector's column (view/inspector_dock.rs): it hangs just outside the stage's right edge
+   (left:100%, the Files pane's mirror) and the stage gives up its width as an inline margin-right (0 while folded), so
+   it keeps the stage's top and bottom under every layout's bars. Its width is inline window px; what fills it is
+   view/inspector.rs's, the content zooming itself. The resize edge is its sibling, over the seam. Folded (.on off) it
+   is display:none, keeping what it holds */
+@layer defaults {
+	@scope (.tn-stage) {
+		:scope > .tn-inspector {
+			background: var(--bg-3);
+			box-shadow: inset 1px 0 0 var(--l2);
+			html.tn-themed &,
+			html.glass & {
+				background: var(--fill-1);
+			}
+			/* islands and tiles, where every pane is a card: no card or rule of its own. Like Files, the column
+			   lies on the window's glass beside the cards, so no square edge meets a card's rounded corner */
+			html.dense-islands &,
+			html.lay-tiles & {
+				background: none;
+				box-shadow: none;
+			}
+		}
+	}
+}
+@scope (.tn-stage) {
+	:scope > .tn-inspector {
+		position: absolute;
+		z-index: 31;
+		top: 0;
+		bottom: 0;
+		left: 100%;
+		display: none;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+		overflow: clip;
+		&.on {
+			display: flex;
+		}
+		/* islands and tiles: the column stands from the cards' top to their foot */
+		html:is(.dense-islands, .lay-tiles) & {
+			top: var(--tn-card-in);
+			bottom: var(--tn-card-in);
+		}
+	}
+	:scope > .tn-insp-grip {
+		display: none;
+		position: absolute;
+		z-index: 32;
+		top: 0;
+		bottom: 0;
+		left: 100%;
+		width: 7px;
+		margin-left: -4px;
+		cursor: col-resize;
+		outline: none;
+		transition: background 0.15s var(--ease);
+		&.on {
+			display: block;
+		}
+		&:hover,
+		&:focus-visible,
+		&.dragging {
+			transition: background 0s;
+			background: linear-gradient(
+				90deg,
+				transparent 3px,
+				var(--accent-ring) 3px 4px,
+				transparent 4px
+			);
+		}
+	}
+}
+/* while the edge is dragged the pointer keeps its resize cursor over the panes and the column */
+html.tn-insp-drag {
+	cursor: col-resize;
+	.tn-stage,
+	.tn-stage > .tn-inspector {
+		cursor: col-resize;
 	}
 }

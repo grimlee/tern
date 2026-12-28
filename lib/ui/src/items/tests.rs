@@ -5,7 +5,7 @@ use std::{cell::Cell, ops::Range, rc::Rc};
 use stencil_hash::{HashMap, HashSet};
 
 use crate::{
-	Document, ItemSelection, Items, MAX_EXTENT, NodeId, ScrollBehavior, ScrollBlock, Tag,
+	Document, ItemSelection, Items, MAX_EXTENT, NodeId, ScrollBehavior, ScrollBlock, Tag, gfx,
 	input::{Selection, TextPos, selection_text, set_selection},
 };
 
@@ -27,6 +27,71 @@ fn scroller(css: &str) -> (Document, NodeId, NodeId) {
 }
 
 #[test]
+fn virtual_scroll_shift_follows_the_viewport_and_the_smooth_destination_independently() {
+	let (mut d, scroll, rows) = scroller(".s{overflow-anchor:none}");
+	let y = |dy| gfx::Vec2::new(0.0, dy);
+	d.set_uniform_items(rows, ItemSelection::Widget, 12, 100.0);
+	d.update(0.0);
+	assert_eq!(d.max_scroll(scroll).y, 900.0);
+	d.scroll_to(scroll, 0.0, 850.0, ScrollBehavior::Instant);
+	d.scroll_to(scroll, 0.0, 900.0, ScrollBehavior::Smooth);
+	d.update(16.0);
+	d.update(32.0);
+	let before = d.node(scroll).scroll.y;
+	assert!(before > 850.0 && before < 900.0);
+
+	d.begin_layout_batch();
+	d.set_uniform_items(rows, ItemSelection::Widget, 16, 100.0);
+	d.shift_scroll_ends(scroll, y(300.0), y(400.0));
+	assert_eq!(d.max_scroll(scroll).y, 900.0, "shifting must not flush the model");
+	d.end_layout_batch();
+	let grown = d.node(scroll).scroll.y;
+	assert_eq!(grown, before + 300.0, "the old limit must not clamp the viewport");
+	assert_eq!(d.scroll_target(scroll), Some(y(1300.0)));
+
+	d.shift_scroll_ends(scroll, gfx::Vec2::ZERO, y(-60.0));
+	assert_eq!(d.node(scroll).scroll.y, grown, "only the destination's row moved");
+	assert_eq!(d.scroll_target(scroll), Some(y(1240.0)));
+	d.update(48.0);
+	let before_shrink = d.node(scroll).scroll.y;
+	assert!(before_shrink > grown && before_shrink < 1240.0);
+
+	d.begin_layout_batch();
+	d.set_uniform_items(rows, ItemSelection::Widget, 12, 100.0);
+	d.shift_scroll_ends(scroll, y(-400.0), y(-300.0));
+	d.end_layout_batch();
+	assert_eq!(d.node(scroll).scroll.y, before_shrink - 400.0, "do not clamp before translating");
+	for frame in 4..=64 {
+		d.update(f64::from(frame) * 16.0);
+		assert!(d.node(scroll).scroll.y <= 900.0, "motion must respect the new limit");
+	}
+	assert_eq!(
+		d.node(scroll).scroll.y,
+		900.0,
+		"motion still reaches the shifted destination's limit"
+	);
+	assert_eq!(d.scroll_target(scroll), None, "the motion settles");
+}
+
+#[test]
+fn a_smooth_scroll_leaves_pending_layout_to_the_frame() {
+	let (mut d, scroll, rows) = scroller("");
+	d.set_uniform_items(rows, ItemSelection::Widget, 12, 100.0);
+	d.update(0.0);
+	d.scroll_to(scroll, 0.0, 900.0, ScrollBehavior::Smooth);
+	d.update(16.0);
+	let before = d.node(scroll).scroll.y;
+
+	let added = d.create(Tag::Div);
+	d.append(scroll, added);
+	let frame = d.begin_frame(48.0);
+	let scrolling = d.advance_frame(frame);
+	assert!(d.node(scroll).scroll.y > before, "the scroll goes on");
+	assert!(d.needs_flush(), "its tick laid the document out");
+	d.finish_frame_time(scrolling);
+}
+
+#[test]
 fn projected_prefix_follows_reordered_owner_and_detaches_on_release() {
 	let (mut d, _, c) = scroller("");
 	let a = d.create(Tag::Div);
@@ -37,6 +102,9 @@ fn projected_prefix_follows_reordered_owner_and_detaches_on_release() {
 	d.append(c, b);
 	d.set_projected_item_prefix(c, a, &[head, line]);
 	assert_eq!(d.children(c), &[head, line, a, b]);
+	d.set_projected_item_prefix(c, a, &[head, line, c]);
+	assert_eq!(d.projected_owner(c), None);
+	assert_eq!(d.projected_prefix(a), &[head, line]);
 	d.append(c, a);
 	assert_eq!(d.children(c), &[b, head, line, a]);
 	d.set_projected_item_prefix(c, b, &[head]);
@@ -832,6 +900,49 @@ fn uniform_items_past_the_extent_limit_scroll_monotonically() {
 		assert!(visible.len() <= 14, "the 300px viewport, not its lookahead: {visible:?}");
 	}
 	assert_eq!(d.wanted_items(c).end, len, "the end reaches the last item");
+}
+
+#[test]
+fn what_follows_items_past_the_extent_limit_keeps_its_own_height() {
+	let (mut d, s, c) = scroller(".u{height:24px}.foot{height:200px}");
+	let foot = d.create(Tag::Div);
+	d.add_class(foot, "foot");
+	d.append(s, foot);
+	let mut rows = HashMap::default();
+	let len = 2_100_000;
+	d.set_uniform_items(c, crate::ItemSelection::Mount, len, 24.0);
+	d.flush();
+	mount(&mut d, c, &mut rows, "u");
+	let end = d.max_scroll(s)[1];
+	for (up, below) in [(0.0, 200.0), (150.0, 50.0), (200.0, 0.0)] {
+		d.scroll_to(s, 0.0, end - up, ScrollBehavior::Instant);
+		d.flush();
+		mount(&mut d, c, &mut rows, "u");
+		assert_eq!(d.wanted_items(c).end, len, "{up}px from the end");
+		let last = shown_at(&d, s, rows[&(len - 1)]) + 24.0;
+		// `f32` holds every fourth px at this extent.
+		assert!(
+			(last - (300.0 - below)).abs() <= 4.0,
+			"{up}px from the end the last row ends at {last}"
+		);
+	}
+	d.scroll_to(s, 0.0, 0.0, ScrollBehavior::Instant);
+	d.flush();
+	mount(&mut d, c, &mut rows, "u");
+	d.reveal_item(c, len - 1, ScrollBlock::Start);
+	d.flush();
+	mount(&mut d, c, &mut rows, "u");
+	let top = shown_at(&d, s, rows[&(len - 1)]);
+	assert!((top - 76.0).abs() <= 4.0, "revealed at the top as far as the end lets it: {top}");
+
+	// A scroller off to the side still has the same vertical range.
+	d.set_viewport(800.0, 600.0, 1.0);
+	d.set_style(s, "position:absolute;left:800px;top:0;width:300px");
+	d.scroll_to(s, 0.0, 0.0, ScrollBehavior::Instant);
+	d.flush();
+	assert!(d.visible_items(c).is_empty());
+	d.reveal_item(c, len - 1, ScrollBlock::Start);
+	assert_eq!(d.node(s).scroll[1], end, "horizontal clipping must not change the reveal");
 }
 
 /// A closure-driven container of `len` 20px rows in a 300px scroller.

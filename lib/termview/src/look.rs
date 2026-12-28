@@ -265,24 +265,64 @@ pub fn cell_starts(run: &Run, out: &mut Vec<usize>) {
 	}
 }
 
+/// Whether `c` is a letter that joins its neighbors into a word: one of the
+/// Brahmic scripts of South Asia, whose letters differ in width, connect and
+/// reach over each other, so a word reads only with its letters at the size
+/// and places its font gives them, not each on a cell of its own. Their
+/// digits stand alone, on their cells as any digits.
+pub fn joins(c: char) -> bool {
+	use xutf::Script as S;
+	let script = matches!(
+		xutf::script(u32::from(c)),
+		S::Bengali
+			| S::Devanagari
+			| S::Gujarati
+			| S::Gurmukhi
+			| S::Kannada
+			| S::Malayalam
+			| S::Oriya
+			| S::Sinhala
+			| S::Tamil
+			| S::Telugu
+	);
+	// The dandas, which end sentences in several of them, are of no script.
+	script && !c.is_numeric() || matches!(c, '\u{964}' | '\u{965}')
+}
+
+/// The run of a row's `runs` (in column order) that covers column `col`.
+pub fn run_at(runs: &[Run], col: u16) -> Option<&Run> {
+	let at = runs.partition_point(|run| run.col + run.cols <= col);
+	runs.get(at).filter(|run| run.col <= col)
+}
+
 /// The text of the cell at column `col` of a row's `runs` (a character and
 /// its combining marks) and the columns it covers; empty when the cell is
 /// blank or its run mixes widths.
-pub fn cell_text(runs: &[Run], col: u16) -> (String, u16) {
-	let Some(run) = runs.iter().find(|r| (r.col..r.col + r.cols).contains(&col)) else {
-		return (String::new(), 1);
+pub fn cell_text(runs: &[Run], col: u16) -> (&str, u16) {
+	let Some((run, w)) = run_at(runs, col).and_then(|run| Some((run, char_cols(run)?))) else {
+		return ("", 1);
 	};
-	let Some(w) = char_cols(run) else {
-		return (String::new(), 1);
+	let start = |cell: usize| {
+		if run.clusters.is_empty() {
+			run.text.char_indices().nth(cell).map(|(i, _)| i)
+		} else {
+			run.clusters.get(cell).map(|&i| i as usize)
+		}
 	};
-	let mut starts = Vec::new();
-	cell_starts(run, &mut starts);
 	let cell = usize::from((col - run.col) / w);
-	let Some(&from) = starts.get(cell) else {
-		return (String::from(" "), w);
+	let Some(from) = start(cell) else {
+		return (" ", w);
 	};
-	let to = starts.get(cell + 1).copied().unwrap_or(run.text.len());
-	(run.text[from..to].to_owned(), w)
+	(&run.text[from..start(cell + 1).unwrap_or(run.text.len())], w)
+}
+
+/// Whether the ink of a word whose letters join ([`joins`]) may lie in the
+/// cell at column `col` of a row's `runs`: one of its cells or the blank after
+/// it.
+pub fn in_word(runs: &[Run], col: u16) -> bool {
+	let (cell, _) = cell_text(runs, col);
+	cell.starts_with(joins)
+		|| cell.trim().is_empty() && col > 0 && cell_text(runs, col - 1).0.starts_with(joins)
 }
 
 #[cfg(test)]
@@ -371,16 +411,22 @@ mod tests {
 	}
 
 	#[test]
+	fn letters_of_indic_words_join_and_their_digits_keep_their_cells() {
+		assert!("नमಕনতமతలമ।".chars().all(joins));
+		assert!(!"१೧১a日กአ─\u{f059} ".chars().any(joins));
+	}
+
+	#[test]
 	fn cursor_cell_text_follows_character_widths() {
 		let mut screen = Screen::new(20, 1);
 		screen.feed("   xyz\x1b[31m日本\u{1100}\u{1161}e\u{301}x".as_bytes());
 		let runs = screen.runs(0);
-		assert_eq!(cell_text(&runs, 4), (String::from("y"), 1));
-		assert_eq!(cell_text(&runs, 6), (String::from("日"), 2));
-		assert_eq!(cell_text(&runs, 8), (String::from("本"), 2));
-		assert_eq!(cell_text(&runs, 10), (String::from("\u{1100}\u{1161}"), 2));
-		assert_eq!(cell_text(&runs, 12), (String::from("e\u{301}"), 1));
-		assert_eq!(cell_text(&runs, 13), (String::from("x"), 1));
-		assert_eq!(cell_text(&runs, 16), (String::new(), 1));
+		assert_eq!(cell_text(&runs, 4), ("y", 1));
+		assert_eq!(cell_text(&runs, 6), ("日", 2));
+		assert_eq!(cell_text(&runs, 8), ("本", 2));
+		assert_eq!(cell_text(&runs, 10), ("\u{1100}\u{1161}", 2));
+		assert_eq!(cell_text(&runs, 12), ("e\u{301}", 1));
+		assert_eq!(cell_text(&runs, 13), ("x", 1));
+		assert_eq!(cell_text(&runs, 16), ("", 1));
 	}
 }

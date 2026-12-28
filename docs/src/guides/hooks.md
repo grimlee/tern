@@ -121,14 +121,14 @@ end)
 | --- | --- |
 | `program` | The program, already resolved: the login shell (for example `/bin/zsh`) unless the pane was asked to run something else |
 | `args` | Its arguments, including the login flag the daemon adds |
-| `cwd` | The directory the pane will start in |
+| `cwd` | The working directory, or `nil` if an earlier filter omitted it |
 | `env` | The variables Tern sets for the pane, by name |
 
 `env` holds only what Tern adds on top of the environment the pane
 inherits, not the inherited environment itself. In a daemon's pane that is
 `TERN_IDENTITY`, `TERN_PANE`, `TERN_PANE_SOCKET`, `TERN_WINDOW_KEY`,
-`TERN_WINDOW_SOCKET` (empty), `TERN_EXE`, `TERN_LENSES`, `TERN_COMPLETE`
-and `TERN_BLOB_DIR`. So you can
+`TERN_WINDOW_SOCKET` (empty), `TERN_EXE`, `TERN_LENSES`,
+`TERN_LENSES_OFF`, `TERN_COMPLETE` and `TERN_BLOB_DIR`. So you can
 add variables and override these, but you can't remove an inherited
 variable: removing a key only stops Tern from setting it. Read inherited
 values with `tern.getenv`.
@@ -136,11 +136,15 @@ values with `tern.getenv`.
 How a returned table is applied:
 
 - `program` and `args`, when missing, keep their previous values.
-- `cwd`, when missing or not a directory, is ignored: the pane starts where
-  it would have. The daemon expands a leading `~`.
-- `env` is taken as the complete set: keys you removed are not set, new
-  keys are added. Return the spec you received, modified, rather than a new
-  table with only your changes.
+- Omitting `cwd` gives the next handler `nil`. If the final `cwd` is absent
+  or not a directory, the pane keeps its original directory. The daemon
+  expands a leading `~`.
+- `env` replaces the entire set of extra variables. Omitting it clears them.
+
+For a partial table, annotate the return as `SpawnResult?`. For example,
+`return { program = "fish" }` keeps the arguments but clears the directory
+override and all extra variables. To change just the program, set
+`spec.program = "fish"` and return `spec`.
 
 The daemon waits for the filter, so it is synchronous and short:
 
@@ -161,8 +165,8 @@ The daemon waits for the filter, so it is synchronous and short:
 
 The filter also runs when a window runs its panes without a daemon. There
 `env` holds that window's variables instead (`TERN_WINDOW_SOCKET`,
-`TERN_WINDOW_PANE`, `TERN_EXE`, `TERN_LENSES`, `TERN_COMPLETE`,
-`TERN_BLOB_DIR`).
+`TERN_WINDOW_PANE`, `TERN_EXE`, `TERN_LENSES`, `TERN_LENSES_OFF`,
+`TERN_COMPLETE`, `TERN_BLOB_DIR`).
 
 ## The reopen filter
 

@@ -2,11 +2,11 @@ package tern
 
 import "bytes"
 
-// MaxInputMessage is the size past which a TSP message on input is dropped.
+// MaxInputMessage is the size past which a TSP or clipboard message on input is dropped.
 const MaxInputMessage = 32 << 20
 
 // Item is one thing the input parser found, in input order. Exactly one of
-// Keys (pass-through bytes), Reply, Event or DA1 is set.
+// Keys (pass-through bytes), Reply, Event, DA1 or Clipboard is set.
 type Item struct {
 	// Keys are bytes that are not TSP, passed through exactly.
 	Keys []byte
@@ -16,6 +16,8 @@ type Item struct {
 	Event Event
 	// DA1 marks a primary device attributes answer (ESC [ ? … c).
 	DA1 bool
+	// Clipboard is an OSC 5522 packet body (the bytes after "5522;"); non-nil only for a clipboard item.
+	Clipboard []byte
 }
 
 // parserState is what the parser is in the middle of.
@@ -30,27 +32,36 @@ const (
 	stateDrop
 	// statePaste: inside a bracketed paste, passing everything through.
 	statePaste
+	// stateClipboard: inside an OSC 5522 packet, waiting for its terminator.
+	stateClipboard
+	// stateDropClipboard: inside an oversized OSC 5522 packet, discarding to
+	// its end.
+	stateDropClipboard
 )
 
-// Parser splits TSP replies and events and DA1 answers out of a pty's input
-// and passes every other byte through as keys. Feed it bytes as they
-// arrive; call Flush after a pause to release undecided prefixes. It is not
-// safe for concurrent use.
+// Parser splits TSP replies and events, DA1 answers and OSC 5522 clipboard
+// packets out of a pty's input and passes every other byte through as keys.
+// Feed it bytes as they arrive; call Flush after a pause to release undecided
+// prefixes. A clipboard packet holds no control bytes, so one before BEL or ST
+// (Ctrl+C, the ESC of a key) breaks it off: the packet is dropped and that
+// byte starts what follows. It is not safe for concurrent use.
 type Parser struct {
 	buf   []byte
 	state parserState
-	// open is the length of the TSP opener at the start of buf in stateTSP.
+	// open is the length of the opener at the start of buf in stateTSP or stateClipboard.
 	open int
-	// scanned is how far into buf a terminator has been looked for.
+	// scanned is how far into buf a terminator or a CSI's final byte has been
+	// looked for.
 	scanned int
 	items   []Item
 }
 
 var (
-	apcTSP   = []byte("\x1b_tsp;")
-	oscTSP   = []byte("\x1b]877;tsp;")
-	pasteOn  = []byte("\x1b[200~")
-	pasteOff = []byte("\x1b[201~")
+	apcTSP       = []byte("\x1b_tsp;")
+	oscTSP       = []byte("\x1b]877;tsp;")
+	oscClipboard = []byte("\x1b]5522;")
+	pasteOn      = []byte("\x1b[200~")
+	pasteOff     = []byte("\x1b[201~")
 )
 
 // Feed parses p and returns the items it completed.
@@ -61,10 +72,37 @@ func (p *Parser) Feed(data []byte) []Item {
 }
 
 // Flush releases an undecided prefix (a lone ESC, a partial CSI) as keys.
-// A TSP message already recognized and a partial paste end marker are kept.
+// A TSP or clipboard message already recognized and a partial paste end
+// marker are kept.
 func (p *Parser) Flush() []Item {
 	p.run(true)
 	return p.take()
+}
+
+// inPacket reports whether a clipboard packet waits for its terminator.
+func (p *Parser) inPacket() bool {
+	return p.state == stateClipboard || p.state == stateDropClipboard
+}
+
+// abandon drops a clipboard packet whose end never came, then flushes: an ESC
+// it ended with is a key.
+func (p *Parser) abandon() []Item {
+	if p.inPacket() {
+		p.dropHeld()
+		p.state = stateGround
+	}
+	return p.Flush()
+}
+
+// dropHeld discards the message in buf but a trailing ESC, which may start
+// an ST.
+func (p *Parser) dropHeld() {
+	keep := 0
+	if bytes.HasSuffix(p.buf, []byte{0x1b}) {
+		keep = 1
+	}
+	p.buf = append(p.buf[:0], p.buf[len(p.buf)-keep:]...)
+	p.open, p.scanned = 0, 0
 }
 
 // take returns and clears the completed items.
@@ -102,7 +140,7 @@ func (p *Parser) run(flush bool) {
 			if !p.paste() {
 				return
 			}
-		case stateTSP, stateDrop:
+		case stateTSP, stateDrop, stateClipboard, stateDropClipboard:
 			if !p.message() {
 				return
 			}
@@ -140,9 +178,11 @@ func partialSuffix(b, marker []byte) int {
 	return 0
 }
 
-// message looks for the end of the TSP message at the start of buf; false
+// message looks for the end of the TSP or clipboard message at the start of
+// buf, or the control byte that breaks a clipboard packet off (term 0); false
 // when it needs more input.
 func (p *Parser) message() bool {
+	packet := p.inPacket()
 	end, term := -1, 0
 	for i := max(p.scanned, p.open); i < len(p.buf); i++ {
 		if p.buf[i] == 0x07 {
@@ -153,24 +193,32 @@ func (p *Parser) message() bool {
 			end, term = i, 2
 			break
 		}
+		if packet && (p.buf[i] < 0x20 || p.buf[i] == 0x7f) && (p.buf[i] != 0x1b || i+1 < len(p.buf)) {
+			end = i
+			break
+		}
 	}
 	if end < 0 {
 		p.scanned = max(len(p.buf)-1, p.open)
-		if p.state == stateTSP && len(p.buf) > MaxInputMessage {
-			p.state = stateDrop
-		}
-		if p.state == stateDrop {
-			keep := 0
-			if p.buf[len(p.buf)-1] == 0x1b {
-				keep = 1
+		if len(p.buf) > MaxInputMessage {
+			switch p.state {
+			case stateTSP:
+				p.state = stateDrop
+			case stateClipboard:
+				p.state = stateDropClipboard
 			}
-			p.buf = append(p.buf[:0], p.buf[len(p.buf)-keep:]...)
-			p.open, p.scanned = 0, 0
+		}
+		if p.state == stateDrop || p.state == stateDropClipboard {
+			p.dropHeld()
 		}
 		return false
 	}
-	if p.state == stateTSP && end+term <= MaxInputMessage {
-		p.deliver(p.buf[p.open:end])
+	if (p.state == stateTSP || p.state == stateClipboard) && term > 0 && end+term <= MaxInputMessage {
+		if p.state == stateClipboard {
+			p.items = append(p.items, Item{Clipboard: append([]byte{}, p.buf[p.open:end]...)})
+		} else {
+			p.deliver(p.buf[p.open:end])
+		}
 	}
 	p.consume(end + term)
 	p.state, p.open, p.scanned = stateGround, 0, 0
@@ -210,15 +258,20 @@ func (p *Parser) ground(flush bool) bool {
 		p.consume(esc)
 	}
 	n, kind := p.sequence()
-	switch kind {
-	case seqUndecided:
+	if kind == seqUndecided {
 		if flush {
 			p.keys(p.buf)
 			p.consume(len(p.buf))
+			p.scanned = 0
 		}
 		return false
+	}
+	p.scanned = 0
+	switch kind {
 	case seqTSP:
 		p.state, p.open, p.scanned = stateTSP, n, n
+	case seqClipboard:
+		p.state, p.open, p.scanned = stateClipboard, n, n
 	case seqDA1:
 		p.items = append(p.items, Item{DA1: true})
 		p.consume(n)
@@ -242,10 +295,11 @@ const (
 	seqTSP
 	seqDA1
 	seqPaste
+	seqClipboard
 )
 
 // sequence classifies the escape sequence at the start of buf and gives the
-// bytes it decides (the opener for TSP).
+// bytes it decides (the opener for TSP or a clipboard packet).
 func (p *Parser) sequence() (int, seqKind) {
 	b := p.buf
 	if len(b) < 2 {
@@ -253,20 +307,35 @@ func (p *Parser) sequence() (int, seqKind) {
 	}
 	switch b[1] {
 	case '_':
-		return opener(b, apcTSP)
+		return opener(b, apcTSP, seqTSP)
 	case ']':
-		return opener(b, oscTSP)
+		n, kind := opener(b, oscTSP, seqTSP)
+		if kind == seqTSP {
+			return n, seqTSP
+		}
+		n2, kind2 := opener(b, oscClipboard, seqClipboard)
+		if kind2 == seqClipboard {
+			return n2, seqClipboard
+		}
+		if kind == seqUndecided || kind2 == seqUndecided {
+			return 0, seqUndecided
+		}
+		return 2, seqKeys
 	case '[':
-		return csi(b)
+		n, kind := csi(b, p.scanned)
+		if kind == seqUndecided {
+			p.scanned = len(b)
+		}
+		return n, kind
 	}
 	return 1, seqKeys
 }
 
-// opener matches a TSP opener at the start of b: decided TSP, undecided
-// while b is a prefix of it, else the two-byte introducer as keys.
-func opener(b, open []byte) (int, seqKind) {
+// opener matches open at the start of b: decided kind, undecided while b is
+// a prefix of it, else the two-byte introducer as keys.
+func opener(b, open []byte, kind seqKind) (int, seqKind) {
 	if bytes.HasPrefix(b, open) {
-		return len(open), seqTSP
+		return len(open), kind
 	}
 	if bytes.HasPrefix(open, b) {
 		return 0, seqUndecided
@@ -274,15 +343,26 @@ func opener(b, open []byte) (int, seqKind) {
 	return 2, seqKeys
 }
 
-// csi decides the CSI sequence at the start of b.
-func csi(b []byte) (int, seqKind) {
-	i := 2
-	for i < len(b) && b[i] >= 0x30 && b[i] <= 0x3f {
-		i++
+// csiFinal is the index of the byte that ends the parameters and intermediates
+// of the CSI sequence at the start of b, len(b) when there is none yet. The
+// first scanned bytes are known to hold none.
+func csiFinal(b []byte, scanned int) int {
+	i := max(scanned, 2)
+	if b[i-1] >= 0x30 { // No intermediate yet.
+		for i < len(b) && b[i] >= 0x30 && b[i] <= 0x3f {
+			i++
+		}
 	}
 	for i < len(b) && b[i] >= 0x20 && b[i] <= 0x2f {
 		i++
 	}
+	return i
+}
+
+// csi decides the CSI sequence at the start of b, whose first scanned bytes
+// did not.
+func csi(b []byte, scanned int) (int, seqKind) {
+	i := csiFinal(b, scanned)
 	if i >= len(b) {
 		return 0, seqUndecided
 	}
@@ -294,7 +374,7 @@ func csi(b []byte) (int, seqKind) {
 	if bytes.Equal(seq, pasteOn) {
 		return n, seqPaste
 	}
-	if b[i] == 'c' && i > 3 && b[2] == '?' && da1Params(seq[3:i]) {
+	if b[i] == 'c' && i >= 3 && b[2] == '?' && da1Params(seq[3:i]) {
 		return n, seqDA1
 	}
 	return n, seqKeys

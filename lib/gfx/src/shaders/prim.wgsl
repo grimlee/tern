@@ -23,7 +23,7 @@ fn quad_corner(v: u32) -> vec2f {
 
 @vertex
 fn vs_prim(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
-	let pr = prims[i];
+	let pr = prims.at[i];
 	let corner = quad_corner(v);
 	let p = pr.quad.xy + corner * pr.quad.zw;
 	var o: VOut;
@@ -48,7 +48,7 @@ struct FillOut {
 
 @vertex
 fn vs_fill(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> FillOut {
-	let pr = prims[i];
+	let pr = prims.at[i];
 	let corner = quad_corner(v);
 	let p = pr.quad.xy + corner * pr.quad.zw;
 	var o: FillOut;
@@ -71,7 +71,7 @@ struct SolidOut {
 
 @vertex
 fn vs_solid(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> SolidOut {
-	let pr = prims[i];
+	let pr = prims.at[i];
 	let p = pr.quad.xy + quad_corner(v) * pr.quad.zw;
 	return SolidOut(vec4f(to_ndc(p), 0.0, 1.0), pr.color);
 }
@@ -89,7 +89,7 @@ struct ImageOut {
 
 @vertex
 fn vs_image(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> ImageOut {
-	let pr = prims[i];
+	let pr = prims.at[i];
 	let corner = quad_corner(v);
 	let p = pr.quad.xy + corner * pr.quad.zw;
 	return ImageOut(vec4f(to_ndc(p), 0.0, 1.0), corner, pr.p0.xz);
@@ -226,7 +226,7 @@ fn shade_rrect(pr: Prim, p: vec2f) -> Shaded {
 // The horizontal term of a quadrature step centered at height `ym`: the
 // blurred extent between the corner-adjusted sides, `phi_left`/`phi_right`
 // being the straight sides' terms.
-fn blur_row(px: f32, ym: f32, rect: vec4f, r0: vec4f, r1: vec4f, e: f32, sigma: f32, phi_left: f32, phi_right: f32) -> f32 {
+fn blur_row(px: f32, ym: f32, rect: vec4f, r0: vec4f, r1: vec4f, e: f32, inv_e: f32, inv_s: f32, phi_left: f32, phi_right: f32) -> f32 {
 	let top = rect.y;
 	let bottom = rect.y + rect.w;
 	let left = rect.x;
@@ -239,23 +239,23 @@ fn blur_row(px: f32, ym: f32, rect: vec4f, r0: vec4f, r1: vec4f, e: f32, sigma: 
 	var hl = phi_left;
 	if tl.y > 0.0 && ym < top + tl.y {
 		let k = (top + tl.y - ym) / tl.y;
-		xl = left + tl.x * (1.0 - superellipse_arc(vec4f(k), e).x);
-		hl = phi(px - xl, sigma);
+		xl = left + tl.x * (1.0 - superellipse_arc_f32(k, e, inv_e));
+		hl = phi(px - xl, inv_s);
 	} else if bl.y > 0.0 && ym > bottom - bl.y {
 		let k = (ym - bottom + bl.y) / bl.y;
-		xl = left + bl.x * (1.0 - superellipse_arc(vec4f(k), e).x);
-		hl = phi(px - xl, sigma);
+		xl = left + bl.x * (1.0 - superellipse_arc_f32(k, e, inv_e));
+		hl = phi(px - xl, inv_s);
 	}
 	var xr = right;
 	var hr = phi_right;
 	if tr.y > 0.0 && ym < top + tr.y {
 		let k = (top + tr.y - ym) / tr.y;
-		xr = right - tr.x * (1.0 - superellipse_arc(vec4f(k), e).x);
-		hr = phi(px - xr, sigma);
+		xr = right - tr.x * (1.0 - superellipse_arc_f32(k, e, inv_e));
+		hr = phi(px - xr, inv_s);
 	} else if br.y > 0.0 && ym > bottom - br.y {
 		let k = (ym - bottom + br.y) / br.y;
-		xr = right - br.x * (1.0 - superellipse_arc(vec4f(k), e).x);
-		hr = phi(px - xr, sigma);
+		xr = right - br.x * (1.0 - superellipse_arc_f32(k, e, inv_e));
+		hr = phi(px - xr, inv_s);
 	}
 	return select(0.0, hl - hr, xr > xl);
 }
@@ -273,13 +273,13 @@ fn blurred_rrect(p: vec2f, rect: vec4f, r0: vec4f, r1: vec4f, e: f32, sigma: f32
 	if hi <= lo {
 		return 0.0;
 	}
-	// Where a corner's curved side lies at least six sigma away across x it
-	// changes nothing: the horizontal term is exactly 1 (left) or 0 (right)
-	// there as on the straight side, `erf_approx`'s tail being below half an
-	// f32 ulp of 1 past 5.8 sigma. Each corner's band (tl, tr, br, bl) shrinks
-	// to the rows whose curve comes nearer, and a side whose corners both
-	// drop out loses its radii.
-	let reach = 6.0 * sigma;
+	let inv_s = 1.0 / (1.41421356 * sigma);
+	let inv_e = 1.0 / e;
+	// Where a corner's curved side lies at least four sigma away across x it
+	// changes nothing; each corner's band (tl, tr, br, bl) shrinks to the rows
+	// whose curve comes nearer, and a side whose corners both drop out loses
+	// its radii.
+	let reach = 4.0 * sigma;
 	let rx = vec4f(r0.x, r0.z, r1.x, r1.z);
 	let ry = vec4f(r0.y, r0.w, r1.y, r1.w);
 	let left_gap = p.x - rect.x - reach;
@@ -295,29 +295,28 @@ fn blurred_rrect(p: vec2f, rect: vec4f, r0: vec4f, r1: vec4f, e: f32, sigma: f32
 	let c1 = vec4f(select(vec2f(0.0), r1.xy, right_on), select(vec2f(0.0), r1.zw, left_on));
 	let band_top = max(band.x, band.y);
 	let band_bottom = max(band.z, band.w);
-	let phi_left = phi(p.x - rect.x, sigma);
-	let phi_right = phi(p.x - (rect.x + rect.z), sigma);
+	let phi_left = phi(p.x - rect.x, inv_s);
+	let phi_right = phi(p.x - (rect.x + rect.z), inv_s);
 	// Between the corner bands the horizontal extent is constant.
 	if lo >= top + band_top && hi <= bottom - band_bottom {
-		return clamp((phi(hi - p.y, sigma) - phi(lo - p.y, sigma)) * (phi_left - phi_right), 0.0, 1.0);
+		return clamp((phi(hi - p.y, inv_s) - phi(lo - p.y, inv_s)) * (phi_left - phi_right), 0.0, 1.0);
 	}
-	// Only steps [0, n_top) and [n_bot, steps) center in a corner band (a
+	// Only steps [0, n_top) and [n_bot, 16) center in a corner band (a
 	// step misplaced by rounding sits at the band's edge, where the corner
 	// adds nothing). The steps between share the straight sides'
 	// horizontal term: one combined step from row n_top to n_bot, whose
 	// weight is the CDF difference over their span, replaces them.
-	let steps = 16u;
-	let dy = (hi - lo) / f32(steps);
-	let n_top = u32(clamp(ceil((top + band_top - lo) / dy - 0.5), 0.0, f32(steps)));
-	let n_bot = u32(clamp(floor((bottom - band_bottom - lo) / dy - 0.5) + 1.0, 0.0, f32(steps)));
-	var prev = phi(lo - p.y, sigma);
+	let dy = (hi - lo) / 16.0;
+	let n_top = u32(clamp(ceil((top + band_top - lo) / dy - 0.5), 0.0, 16.0));
+	let n_bot = u32(clamp(floor((bottom - band_bottom - lo) / dy - 0.5) + 1.0, 0.0, 16.0));
+	var prev = phi(lo - p.y, inv_s);
 	var sum = 0.0;
 	var end = 0u;
-	while end < steps {
+	while end < 16u {
 		end = max(end + 1u, select(0u, n_bot, end == n_top));
 		let y1 = lo + dy * f32(end);
-		let next = phi(y1 - p.y, sigma);
-		sum += (next - prev) * blur_row(p.x, y1 - 0.5 * dy, rect, c0, c1, e, sigma, phi_left, phi_right);
+		let next = phi(y1 - p.y, inv_s);
+		sum += (next - prev) * blur_row(p.x, y1 - 0.5 * dy, rect, c0, c1, e, inv_e, inv_s, phi_left, phi_right);
 		prev = next;
 	}
 	return clamp(sum, 0.0, 1.0);
@@ -689,7 +688,7 @@ fn shade_image(pr: Prim, p: vec2f) -> Shaded {
 
 @fragment
 fn fs_prim(in: VOut) -> @location(0) vec4f {
-	let pr = prims[in.idx];
+	let pr = prims.at[in.idx];
 	let p = in.p;
 	let fp = in.pos.xy - g.viewport;
 	let clip = prim_clip(pr, p);
@@ -721,6 +720,10 @@ fn fs_prim(in: VOut) -> @location(0) vec4f {
 		s = shade_glyph_effect(pr, pixel_center(p));
 	} else if RETAINED_PATHS && kind == 10u {
 		s = shaded_fill(path_cov(pr.extra, p, g.scale));
+	} else if kind == 12u {
+		let local = (pixel_center(p) - pr.quad.xy) / pr.quad.zw * pr.r0.zw;
+		let at = vec2i(pr.r0.xy + clamp(floor(local), vec2f(0.0), pr.r0.zw - vec2f(1.0)));
+		s = shaded_fill(textureLoad(mono_atlas, at, i32(pr.r1.x), 0).r);
 	}
 	var out = s.color;
 	// Never branch around the paint on something that differs between the
@@ -728,7 +731,7 @@ fn fs_prim(in: VOut) -> @location(0) vec4f {
 	// wrongly, which left holes in gradient text.
 	if s.ink != INK_NONE {
 		var paint_position = p;
-		if pr.kind == 10u {
+		if kind == 10u || kind == 12u {
 			paint_position = mat2x2f(pr.p0.xy, pr.p0.zw) * p + pr.p1.xy;
 		}
 		let ink = paint(pr, paint_position, fp);
@@ -738,14 +741,48 @@ fn fs_prim(in: VOut) -> @location(0) vec4f {
 	return out * clip;
 }
 
-// Solid atlas text: the same texels and coverage, without shadow, path,
-// gradient and animated-glyph machinery occupying shader registers.
+// Solid atlas text: fetched per vertex without per-pixel storage reads or
+// shadow, path, gradient and animated-glyph machinery occupying shader registers.
+struct TextOut {
+	@builtin(position) pos: vec4f,
+	@location(0) @interpolate(perspective, SAMPLING) p: vec2f,
+	@location(1) @interpolate(perspective, center) local: vec2f,
+	@location(2) @interpolate(flat) uv: vec4f,
+	@location(3) @interpolate(flat) color: vec4f,
+	@location(4) @interpolate(flat) info: vec3u, // (layer, colored, clip)
+};
+
+@vertex
+fn vs_text(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> TextOut {
+	let pr = prims.at[i];
+	let corner = quad_corner(v);
+	let p = pr.quad.xy + corner * pr.quad.zw;
+	var o: TextOut;
+	o.pos = vec4f(to_ndc(p), 0.0, 1.0);
+	o.p = p;
+	o.local = corner * pr.p1.zw;
+	o.uv = pr.p1;
+	o.color = pr.color;
+	o.info = vec3u(u32(pr.p0.x), u32(pr.kind == 3u), pr.clip);
+	return o;
+}
+
 @fragment
-fn fs_text(in: VOut) -> @location(0) vec4f {
-	let pr = prims[in.idx];
-	let clip = prim_clip(pr, in.p);
-	let texel = glyph_texel(pr, pixel_center(in.p));
-	return select(pr.color * texel.r, texel * pr.color.a, pr.kind == 3u) * clip;
+fn fs_text(in: TextOut) -> @location(0) vec4f {
+	var clip = 1.0;
+	if in.info.z != NONE {
+		clip = clip_cov(in.info.z, in.p);
+		if clip <= 0.0 {
+			discard;
+		}
+	}
+	let at = vec2i(in.uv.xy + clamp(floor(in.local), vec2f(0.0), in.uv.zw - vec2f(1.0)));
+	if in.info.y != 0u {
+		let texel = textureLoad(color_atlas, at, i32(in.info.x), 0);
+		return texel * (in.color.a * clip);
+	}
+	let a = textureLoad(mono_atlas, at, i32(in.info.x), 0).r;
+	return in.color * (a * clip);
 }
 
 // Text over an opaque backing with ClearType glyphs (11) among it
@@ -769,14 +806,14 @@ fn text_lcd_coverage(pr: Prim, texel: vec4f) -> vec3f {
 
 @fragment
 fn fs_text_lcd_darken(in: VOut) -> @location(0) vec4f {
-	let pr = prims[in.idx];
+	let pr = prims.at[in.idx];
 	let clip = prim_clip(pr, in.p);
 	return vec4f(text_lcd_coverage(pr, text_lcd_texel(pr, pixel_center(in.p))) * clip, 0.0);
 }
 
 @fragment
 fn fs_text_lcd_ink(in: VOut) -> @location(0) vec4f {
-	let pr = prims[in.idx];
+	let pr = prims.at[in.idx];
 	let clip = prim_clip(pr, in.p);
 	let texel = text_lcd_texel(pr, pixel_center(in.p));
 	if pr.kind == 11u {
@@ -787,7 +824,7 @@ fn fs_text_lcd_ink(in: VOut) -> @location(0) vec4f {
 
 @fragment
 fn fs_rect(in: VOut) -> @location(0) vec4f {
-	let pr = prims[in.idx];
+	let pr = prims.at[in.idx];
 	let clip = prim_clip(pr, in.p);
 	let s = shade_rrect(pr, in.p);
 	return select(s.color, pr.color * s.scale, s.ink == INK_FILL) * clip;
@@ -795,24 +832,185 @@ fn fs_rect(in: VOut) -> @location(0) vec4f {
 
 @fragment
 fn fs_shadow(in: VOut) -> @location(0) vec4f {
-	let pr = prims[in.idx];
+	let pr = prims.at[in.idx];
 	let clip = prim_clip(pr, in.p);
 	return shade_shadow(pr, in.p) * clip;
+}
+
+// `shade_shadow` for the two shapes most shadows take, their record passed as
+// flat varyings: reading it per fragment and keeping both the blurred and the
+// sharp branch costs Adreno several times the shading itself.
+struct ShadowSharpOut {
+	@builtin(position) pos: vec4f,
+	@location(0) @interpolate(perspective, SAMPLING) p: vec2f,
+	@location(1) @interpolate(flat) rect: vec4f,
+	@location(2) @interpolate(flat) r0: vec4f,
+	@location(3) @interpolate(flat) r1: vec4f,
+	@location(4) @interpolate(flat) box_rect: vec4f,
+	@location(5) @interpolate(flat) box_r0: vec4f,
+	@location(6) @interpolate(flat) box_r1: vec4f,
+	@location(7) @interpolate(flat) color: vec4f,
+	@location(8) @interpolate(flat) flags: vec3f, // (e_shape, e_box, inset)
+	@location(9) @interpolate(flat) clip: u32,
+};
+
+@vertex
+fn vs_shadow_sharp(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> ShadowSharpOut {
+	let pr = prims.at[i];
+	let p = pr.quad.xy + quad_corner(v) * pr.quad.zw;
+	var o: ShadowSharpOut;
+	o.pos = vec4f(to_ndc(p), 0.0, 1.0);
+	o.p = p;
+	o.rect = pr.rect;
+	o.r0 = pr.r0;
+	o.r1 = pr.r1;
+	o.box_rect = pr.p1;
+	o.box_r0 = data[pr.extra];
+	o.box_r1 = data[pr.extra + 1u];
+	o.color = pr.color;
+	o.flags = vec3f(prim_exponent(pr), pr.p0.z, pr.p0.y);
+	o.clip = pr.clip;
+	return o;
+}
+
+@fragment
+fn fs_shadow_sharp(in: ShadowSharpOut) -> @location(0) vec4f {
+	var clip = 1.0;
+	if in.clip != NONE {
+		clip = clip_cov(in.clip, in.p);
+		if clip <= 0.0 {
+			discard;
+		}
+	}
+	let inset = in.flags.z > 0.5;
+	let box_cov = rrect_cov(in.p, in.box_rect, in.box_r0, in.box_r1, in.flags.y);
+	if (inset && box_cov <= 0.0) || (!inset && box_cov >= 1.0) {
+		return vec4f(0.0);
+	}
+	var shape = 0.0;
+	if in.rect.z > 0.0 && in.rect.w > 0.0 {
+		shape = rrect_cov(in.p, in.rect, in.r0, in.r1, in.flags.x);
+	}
+	let cov = select(shape * (1.0 - box_cov), box_cov * (1.0 - shape), inset);
+	return in.color * (cov * clip);
+}
+
+struct ShadowSimpleOut {
+	@builtin(position) pos: vec4f,
+	@location(0) @interpolate(perspective, SAMPLING) p: vec2f,
+	@location(1) @interpolate(flat) rect: vec4f,
+	@location(2) @interpolate(flat) r0: vec4f,
+	@location(3) @interpolate(flat) r1: vec4f,
+	@location(4) @interpolate(flat) box_rect: vec4f,
+	@location(5) @interpolate(flat) box_r0: vec4f,
+	@location(6) @interpolate(flat) box_r1: vec4f,
+	@location(7) @interpolate(flat) color: vec4f,
+	@location(8) @interpolate(flat) params: vec3f, // (sigma, e_shape, e_box)
+	@location(9) @interpolate(flat) clip: u32,
+};
+
+@vertex
+fn vs_shadow_simple(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> ShadowSimpleOut {
+	let pr = prims.at[i];
+	let p = pr.quad.xy + quad_corner(v) * pr.quad.zw;
+	var o: ShadowSimpleOut;
+	o.pos = vec4f(to_ndc(p), 0.0, 1.0);
+	o.p = p;
+	o.rect = pr.rect;
+	o.r0 = pr.r0;
+	o.r1 = pr.r1;
+	o.box_rect = pr.p1;
+	o.box_r0 = data[pr.extra];
+	o.box_r1 = data[pr.extra + 1u];
+	o.color = pr.color;
+	o.params = vec3f(pr.p0.x, prim_exponent(pr), pr.p0.z);
+	o.clip = pr.clip;
+	return o;
+}
+
+@fragment
+fn fs_shadow_simple(in: ShadowSimpleOut) -> @location(0) vec4f {
+	var clip = 1.0;
+	if in.clip != NONE {
+		clip = clip_cov(in.clip, in.p);
+		if clip <= 0.0 {
+			discard;
+		}
+	}
+	let box_cov = rrect_cov(in.p, in.box_rect, in.box_r0, in.box_r1, in.params.z);
+	if box_cov >= 1.0 {
+		return vec4f(0.0);
+	}
+	let shape = blurred_rrect(in.p, in.rect, in.r0, in.r1, in.params.y, in.params.x);
+	return in.color * (shape * (1.0 - box_cov) * clip);
+}
+
+// Rasterized small solid paths stored in `mono_atlas` with a 1-texel border.
+struct PathAtlasOut {
+	@builtin(position) pos: vec4f,
+	@location(0) @interpolate(perspective, SAMPLING) p: vec2f,
+	@location(1) local: vec2f,
+	@location(2) @interpolate(flat) uv: vec4f,
+	@location(3) @interpolate(flat) color: vec4f,
+	@location(4) @interpolate(flat) layer: i32,
+	@location(5) @interpolate(flat) clip: u32,
+};
+
+@vertex
+fn vs_path_atlas(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> PathAtlasOut {
+	let pr = prims.at[i];
+	let corner = quad_corner(v);
+	let p = pr.quad.xy + corner * pr.quad.zw;
+	var o: PathAtlasOut;
+	o.pos = vec4f(to_ndc(p), 0.0, 1.0);
+	o.p = p;
+	o.local = corner * pr.r0.zw;
+	o.uv = pr.r0;
+	o.color = pr.color;
+	o.layer = i32(pr.r1.x);
+	o.clip = pr.clip;
+	return o;
+}
+
+@fragment
+fn fs_path_atlas(in: PathAtlasOut) -> @location(0) vec4f {
+	var clip = 1.0;
+	if in.clip != NONE {
+		clip = clip_cov(in.clip, in.p);
+		if clip <= 0.0 {
+			discard;
+		}
+	}
+	let at = vec2i(in.uv.xy + clamp(floor(in.local), vec2f(0.0), in.uv.zw - vec2f(1.0)));
+	let cov = textureLoad(mono_atlas, at, in.layer, 0).r;
+	return in.color * (cov * clip);
 }
 
 // The path itself still uses full coverage; only the clip chain is pathless.
 @fragment
 fn fs_solid_path(in: VOut) -> @location(0) vec4f {
-	let pr = prims[in.idx];
+	let pr = prims.at[in.idx];
 	let clip = prim_clip(pr, in.p);
 	return pr.color * path_cov(pr.extra, in.p, g.scale) * clip;
+}
+
+@fragment
+fn fs_painted_path(in: VOut) -> @location(0) vec4f {
+	let pr = prims.at[in.idx];
+	let clip = prim_clip(pr, in.p);
+	let cov = path_cov(pr.extra, in.p, g.scale);
+	if cov <= 0.0 {
+		return vec4f(0.0);
+	}
+	let paint_position = mat2x2f(pr.p0.xy, pr.p0.zw) * in.p + pr.p1.xy;
+	return paint_main(pr, paint_position, in.pos.xy - g.viewport) * (cov * clip);
 }
 
 // A borderless painted box: the RRECT/INK_FILL case of fs_prim without
 // compiling paths, glyphs, shadows and strokes into each registered paint.
 @fragment
 fn fs_painted_fill(in: VOut) -> @location(0) vec4f {
-	let pr = prims[in.idx];
+	let pr = prims.at[in.idx];
 	let clip = prim_clip(pr, in.p);
 	let outer = rrect_cov(in.p, pr.rect, pr.r0, pr.r1, prim_exponent(pr));
 	if outer <= 0.0 {

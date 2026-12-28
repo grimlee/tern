@@ -175,7 +175,7 @@ impl RetainedComponent for HexPane {
 					<button
 						class="da-pane-title da-pane-switcher"
 						aria-haspopup="menu"
-						title="Switch surface in this pane"
+						title={stencil_i18n::tr!("disasm.switch_surface_in_this_pane")}
 						on:pointerdown={|doc, ev| {
 							if ev.button == PointerButton::Primary {
 								ev.stop();
@@ -230,8 +230,8 @@ impl RetainedComponent for HexPane {
 					<button
 						class="btn sm quiet da-pane-act da-pane-close"
 						class:hidden={!p.in_split}
-						aria-label="Close split view"
-						title="Close split view"
+						aria-label={stencil_i18n::tr!("disasm.close_split_view")}
+						title={stencil_i18n::tr!("disasm.close_split_view")}
 						on:click={HexAct::CloseSplit}
 					><i:x/></button>
 				</header>

@@ -14,7 +14,8 @@ use tern_icons::Icon;
 
 use super::{
 	Tern,
-	draw::{Act, Face, Glyph, Meter},
+	draw::{Act, Face, Glyph, Meter, logo},
+	feeds::Source,
 	pane::Facts,
 };
 use crate::{
@@ -73,7 +74,7 @@ pub(super) fn builtin(cx: &Cx<'_>, b: Builtin, style: Style) -> Face {
 			use crate::view::file::lsp::{Status, focused_server};
 
 			let Some(server) = focused_server(cx.app) else {
-				return Face::Blank(b.name().into());
+				return Face::Blank(super::edit::builtin_name(b).into_owned());
 			};
 			let name = server.server.unwrap_or("LSP");
 			let state = server.state.label();
@@ -278,9 +279,9 @@ fn system(history: &std::collections::VecDeque<Vitals>, b: Builtin) -> Option<Me
 	Some(Meter { icon, ..m })
 }
 
-/// The Agents widget: how many agents work, wait on the user, and have
-/// results unseen, across every tab; a click focuses the one that most
-/// needs the user.
+/// The Agents widget: how many agents work, wait on the user, and say they
+/// are done, seen or not, across every tab; a click focuses the one that
+/// most needs the user.
 fn agents(app: &Tern) -> Meter {
 	let (mut working, mut waiting, mut done) = (0, 0, 0);
 	let mut title = String::new();
@@ -289,15 +290,15 @@ fn agents(app: &Tern) -> Meter {
 		let (word, rank) = match p.state() {
 			Some(State::Blocked) => {
 				waiting += 1;
-				("waiting on you", 3)
+				(tr!("widgets.skins_agents.phrase_waiting"), 3)
 			},
 			Some(State::Done) => {
 				done += 1;
-				("done", 2)
+				(tr!("widgets.skins_agents.phrase_done"), 2)
 			},
 			Some(State::Working) => {
 				working += 1;
-				("working", 1)
+				(tr!("widgets.skins_agents.phrase_working"), 1)
 			},
 			_ => continue,
 		};
@@ -307,9 +308,13 @@ fn agents(app: &Tern) -> Meter {
 		}
 	}
 	let mut parts = Vec::new();
-	for (n, word) in [(working, "working"), (waiting, "waiting"), (done, "done")] {
+	for (n, key) in [
+		(working, "widgets.skins_agents.working"),
+		(waiting, "widgets.face.waiting"),
+		(done, "widgets.skins_agents.done"),
+	] {
 		if n > 0 {
-			parts.push(format!("{n} {word}"));
+			parts.push(tr!(key, n = n));
 		}
 	}
 	let idle = parts.is_empty();
@@ -348,7 +353,7 @@ fn clock(now: Timestamp) -> Meter {
 	let at = now.to_zoned(tz);
 	Meter {
 		text: at.strftime("%H:%M").to_string(),
-		title: at.strftime("%A %-d %B %Y").to_string(),
+		title: stencil_time::date::weekday_date_year(at.date()),
 		..Meter::default()
 	}
 }
@@ -391,25 +396,24 @@ pub(super) fn version(app: &Tern, build: bool) -> Meter {
 /// (`cards::usage`) tells each account's and refreshes.
 pub(super) fn usage(cx: &Cx<'_>, id: &str, style: Style) -> Face {
 	let feeds = &cx.app.widgets.feeds;
-	let icon =
-		Some(Glyph::Named(tr!("widgets.face.provider", id = stencil_i18n::Arg::display(&id))));
-	let Some(report) = &feeds.usage else {
-		let (text, title) = match &feeds.failed {
-			Some(why) => (String::from("—"), why.clone()),
+	let icon = Some(Glyph::Icon(logo(id)));
+	let Some((p, source)) = feeds.provider(id) else {
+		let (text, title) = match feeds.failure(None) {
+			Some(why) => (String::from("—"), why),
+			None if feeds.reported() => {
+				return Face::Blank(tr!("widgets.face.usage", id = stencil_i18n::Arg::display(&id)));
+			},
 			None => (String::from("…"), tr!("widgets.face.reading_usage_from_omp").into_owned()),
 		};
 		let tone = Some(String::from("muted"));
 		return Face::Meter(Meter { icon, text, title, tone, ..Meter::default() }, style);
-	};
-	let Some(p) = report.provider(id) else {
-		return Face::Blank(tr!("widgets.face.usage", id = stencil_i18n::Arg::display(&id)));
 	};
 	let peak = p.peak();
 	let meter = Meter {
 		icon,
 		value: Some(peak),
 		text: usage_text(p, cx.now),
-		title: usage_title(p, cx.now, feeds.failed.as_deref()),
+		title: usage_title(p, cx.now, feeds.failure(Some(source)).as_deref(), source),
 		level: level(peak, (0.75, 1.0)),
 		tone: p.held.map(|_| String::from("muted")),
 		..Meter::default()
@@ -447,31 +451,37 @@ pub fn usage_text(p: &Provider, now: Timestamp) -> String {
 /// A usage widget's tooltip: the provider, then every window (meters too)
 /// with its share, accounts and reset; `failed`: why the last refresh
 /// brought nothing new.
-fn usage_title(p: &Provider, now: Timestamp, failed: Option<&str>) -> String {
-	let mut out =
-		tr!("widgets.face.usage_as_omp_reports_it", value = stencil_i18n::Arg::display(&p.name),);
+fn usage_title(p: &Provider, now: Timestamp, failed: Option<&str>, source: Source<'_>) -> String {
+	let mut out = if matches!(source, Source::Chat) {
+		tr!("widgets.mod.usage", value = stencil_i18n::Arg::display(&p.name))
+	} else {
+		tr!("widgets.face.usage_as_omp_reports_it", value = stencil_i18n::Arg::display(&p.name))
+	};
 	for w in &p.windows {
-		let name = match &w.meter {
-			Some(_) if w.model.is_none() => format!("{} ({})", w.label, p.window_name(w, false)),
-			_ => p.window_name(w, false),
-		};
-		let _ = write!(out, "\n{name}: {} used", percent(w.used));
+		let mut name = p.window_name(w, false);
+		if w.meter.is_some() && w.model.is_none() && !name.ends_with(&w.label) {
+			name = format!("{} ({name})", w.label);
+		}
+		out.push_str(&tr!(
+			"widgets.face.window_usage",
+			name = name.as_str(),
+			usage = percent(w.used)
+		));
 		if w.accounts > 1 {
-			let _ = write!(out, " across {} accounts", w.accounts);
+			out.push_str(&tr!("widgets.face.across_accounts", count = w.accounts));
 		}
 		if let Some(at) = w.resets {
-			let _ = write!(out, ", resets in {}", crate::usage::left(at, now));
+			out.push_str(&tr!("widgets.face.resets_in", time = crate::usage::left(at, now)));
 		}
 	}
 	if let Some(read) = p.held {
-		let _ = write!(
-			out,
-			"\nRead {} ago; omp reports no usage for it now",
-			crate::usage::left(now, read)
-		);
+		let _ = write!(out, "\nRead {} ago", crate::usage::left(now, read));
+		if matches!(source, Source::Here) && failed.is_none() {
+			out.push_str("; omp reports no usage for it now");
+		}
 	}
 	if let Some(why) = failed {
-		let _ = write!(out, "\nLast refresh: {why}");
+		out.push_str(&tr!("widgets.face.last_refresh", why = why));
 	}
 	out
 }
@@ -568,7 +578,7 @@ mod tests {
 			quiet:    Vec::new(),
 			held:     Some(read),
 		};
-		let title = usage_title(&p, now, None);
+		let title = usage_title(&p, now, None, Source::Here);
 		assert!(title.ends_with("\nRead 1h35m ago; omp reports no usage for it now"), "{title}");
 	}
 

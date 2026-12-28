@@ -720,6 +720,7 @@ fn build(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted) {
 			}
 			ui.set_attr(hit, "aria-expanded", if open { "true" } else { "false" });
 			st.dirty = true;
+			st.folded(ui, &click_id, open);
 			return;
 		}
 		let Some(i) = frame else { return };

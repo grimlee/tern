@@ -53,9 +53,7 @@ impl Screen {
 	/// An OSC sequence.
 	pub(super) fn osc_dispatch(&mut self, osc: &Osc<'_>) {
 		let (code, payload) = split_code(osc.data);
-		let number = std::str::from_utf8(code)
-			.ok()
-			.and_then(|c| c.parse::<u32>().ok());
+		let number = parse_osc_code(code);
 		let bell = osc.bell;
 		match number {
 			Some(0) => self.set_titles(payload),
@@ -101,21 +99,23 @@ impl Screen {
 
 	/// OSC 0/2: the window title.
 	fn set_title(&mut self, payload: &[u8]) {
-		let title = sanitize_title(payload);
-		if title == self.titles.title {
+		let title = sanitize_title_cow(payload);
+		if *title == self.titles.title {
 			return;
 		}
-		self.titles.title = title;
+		self.titles.title.clear();
+		self.titles.title.push_str(&title);
 		self.emit_title_changed();
 	}
 
 	/// OSC 0/1: the icon title.
 	fn set_icon(&mut self, payload: &[u8]) {
-		let icon = sanitize_title(payload);
-		if icon == self.titles.icon_title {
+		let icon = sanitize_title_cow(payload);
+		if *icon == self.titles.icon_title {
 			return;
 		}
-		self.titles.icon_title = icon;
+		self.titles.icon_title.clear();
+		self.titles.icon_title.push_str(&icon);
 		self.emit_title_changed();
 	}
 
@@ -123,12 +123,14 @@ impl Screen {
 	/// calls its two callbacks, but the event carries both titles so the
 	/// embedder never sees a half-updated pair).
 	fn set_titles(&mut self, payload: &[u8]) {
-		let title = sanitize_title(payload);
-		if title == self.titles.title && title == self.titles.icon_title {
+		let title = sanitize_title_cow(payload);
+		if *title == self.titles.title && *title == self.titles.icon_title {
 			return;
 		}
-		self.titles.title.clone_from(&title);
-		self.titles.icon_title = title;
+		self.titles.title.clear();
+		self.titles.title.push_str(&title);
+		self.titles.icon_title.clear();
+		self.titles.icon_title.push_str(&title);
 		self.emit_title_changed();
 	}
 
@@ -232,10 +234,9 @@ impl Screen {
 	pub(super) fn change_status(&mut self, change: impl FnOnce(&mut Records) -> status::Change) {
 		let change = change(&mut self.host.status);
 		if change.changed {
-			self.events.push(Event::Status(status::Update {
-				record:  self.host.status.current().cloned(),
-				entered: change.entered,
-			}));
+			self
+				.events
+				.push(Event::Status(self.host.status.update(change.entered)));
 		}
 	}
 
@@ -290,8 +291,34 @@ impl Screen {
 	/// OSC 7: the shell's working directory, as `file://host/path` or kitty's
 	/// own `kitty-shell-cwd://host/path`; the host is kept beside the path.
 	fn set_cwd(&mut self, payload: &[u8]) {
-		let (path, host) = parse_osc7(&String::from_utf8_lossy(payload));
-		self.change_cwd(path, host);
+		if let Ok(s) = std::str::from_utf8(payload) {
+			self.set_cwd_str(s);
+		} else {
+			let owned = String::from_utf8_lossy(payload);
+			self.set_cwd_str(&owned);
+		}
+	}
+
+	/// Parses an OSC 7 URL and updates `cwd`/`cwd_host`, avoiding heap
+	/// allocations when the URL reports the same working directory and host.
+	fn set_cwd_str(&mut self, url: &str) {
+		use std::borrow::Cow;
+		let Some((host, path)) = parse_osc7_cow(url) else {
+			self.change_cwd(None, None);
+			return;
+		};
+		let host = host.filter(|h| !h.is_empty() && !h.eq_ignore_ascii_case("localhost"));
+		let same_path = self
+			.shell
+			.cwd
+			.as_deref()
+			.is_some_and(|cur| cur == Path::new(path.as_ref()));
+		let same_host = self.shell.cwd_host.as_deref() == host.as_deref();
+		if same_path && same_host {
+			return;
+		}
+		let path = PathBuf::from(path.into_owned());
+		self.change_cwd(Some(path), host.map(Cow::into_owned));
 	}
 
 	/// OSC 9;9: `ConEmu`'s working directory, a path as this system names it,
@@ -325,14 +352,22 @@ impl Screen {
 	/// OSC 8: `params;url`, where `params` is a colon separated list that may
 	/// carry `id=`. A missing `;` is malformed and ignored, as in kitty.
 	fn set_hyperlink(&mut self, payload: &[u8]) {
-		let Some(boundary) = payload.iter().position(|&b| b == b';') else {
+		let Some(boundary) = memchr::memchr(b';', payload) else {
 			return;
 		};
 		let params = &payload[..boundary];
 		let url = &payload[boundary + 1..];
-		let id = params
-			.split(|&b| b == b':')
-			.find_map(|token| token.strip_prefix(b"id=").filter(|v| !v.is_empty()));
+		let id = if params.is_empty() {
+			None
+		} else if let Some(val) = params.strip_prefix(b"id=")
+			&& memchr::memchr(b':', val).is_none()
+		{
+			(!val.is_empty()).then_some(val)
+		} else {
+			params
+				.split(|&b| b == b':')
+				.find_map(|token| token.strip_prefix(b"id=").filter(|v| !v.is_empty()))
+		};
 		self.activate_hyperlink(id, url);
 	}
 
@@ -578,7 +613,13 @@ impl Screen {
 						|| (String::new(), None),
 						|params| command_lines(&String::from_utf8_lossy(params)),
 					);
+				self.prompt_bar_command_line(&cmdline);
 				tracing::debug!("shell command started");
+				// Without a command line it may be the running program's own
+				// mark (omp prints one per message).
+				if params.is_some_and(|params| params.starts_with(b"cmdline")) {
+					self.host.status.command();
+				}
 				self.shell.command_running = true;
 				self.shell.command_line.clone_from(&cmdline);
 				self.shell.command_drew = false;
@@ -593,7 +634,9 @@ impl Screen {
 				}
 				self.elide_started();
 				self.lens_open(&cmdline, expanded.as_deref());
-				self.events.push(Event::CommandStarted { cmdline });
+				self
+					.events
+					.push(Event::CommandStarted { cmdline, cwd: self.shell.cwd.clone() });
 			},
 			b'D' => {
 				self.shell.prompt_input = None;
@@ -717,9 +760,28 @@ enum Which {
 	Osc777,
 }
 
+/// Parses an ASCII decimal OSC code directly from bytes without UTF-8
+/// validation, a leading `+` allowed as in [`str::parse`].
+#[inline]
+fn parse_osc_code(code: &[u8]) -> Option<u32> {
+	let code = code.strip_prefix(b"+").unwrap_or(code);
+	if code.is_empty() {
+		return None;
+	}
+	let mut acc: u32 = 0;
+	for &b in code {
+		if !b.is_ascii_digit() {
+			return None;
+		}
+		acc = acc.checked_mul(10)?.checked_add(u32::from(b - b'0'))?;
+	}
+	Some(acc)
+}
+
 /// Splits an OSC payload into its numeric code and the rest.
+#[inline]
 fn split_code(data: &[u8]) -> (&[u8], &[u8]) {
-	match data.iter().position(|&b| b == b';') {
+	match memchr::memchr(b';', data) {
 		Some(i) => (&data[..i], &data[i + 1..]),
 		None => (data, &[]),
 	}
@@ -747,7 +809,13 @@ pub(super) fn frame_reply(bell: bool, payload: &[u8]) -> Vec<u8> {
 /// are dropped, then runs of whitespace become one space. Unlike
 /// [`sanitize_control_codes`], `DEL` and the C0 separators survive here
 /// (kitty's title regexes do not list them).
-fn sanitize_title(payload: &[u8]) -> String {
+fn sanitize_title_cow(payload: &[u8]) -> std::borrow::Cow<'_, str> {
+	use std::borrow::Cow;
+	if is_clean_utf8_title(payload) {
+		// SAFETY: `is_clean_utf8_title` validated UTF-8 and verified no dropped
+		// control characters or collapsible whitespace exist.
+		return Cow::Borrowed(unsafe { std::str::from_utf8_unchecked(payload) });
+	}
 	let mut out = String::with_capacity(payload.len());
 	let mut in_space = false;
 	// A dropped control character leaves `in_space` alone: the runs of
@@ -768,7 +836,50 @@ fn sanitize_title(payload: &[u8]) -> String {
 			push(char::REPLACEMENT_CHARACTER);
 		}
 	}
-	out
+	Cow::Owned(out)
+}
+
+/// Whether `payload` is already valid UTF-8 requiring no control-character
+/// removal or whitespace collapsing (fast zero-alloc path for ordinary window
+/// titles, including UTF-8 punctuation such as em dashes).
+#[inline]
+fn is_clean_utf8_title(payload: &[u8]) -> bool {
+	let mut prev_space = false;
+	let mut i = 0;
+	while i < payload.len() {
+		let b = payload[i];
+		if b < 0x80 {
+			if b < 0x20 {
+				return false;
+			}
+			let space = b == b' ';
+			if space && prev_space {
+				return false;
+			}
+			prev_space = space;
+			i += 1;
+			continue;
+		}
+		// Non-ASCII: validate the rest once and check only non-ASCII chars.
+		let Ok(rest) = std::str::from_utf8(&payload[i..]) else {
+			return false;
+		};
+		for c in rest.chars() {
+			if matches!(c, '\u{0}'..='\u{19}' | '\u{80}'..='\u{9f}') {
+				return false;
+			}
+			if c.is_whitespace() {
+				if c != ' ' || prev_space {
+					return false;
+				}
+				prev_space = true;
+			} else {
+				prev_space = false;
+			}
+		}
+		return true;
+	}
+	true
 }
 
 /// Drops `\0`-`\t`, `\x0b`-`\x1f` and `DEL`-`\x9f` (so `\n` survives and the
@@ -780,20 +891,9 @@ fn sanitize_control_codes(text: &str) -> String {
 		.collect()
 }
 
-/// The path and host of an OSC 7 URL: `(None, None)` for a non-URL or an
-/// empty path, else [`path_from_osc7`] and the URL's authority (percent
-/// decoded for `file://`), `None` when empty or `localhost`.
-fn parse_osc7(url: &str) -> (Option<PathBuf>, Option<String>) {
-	let Some((authority, path)) = path_from_osc7(url) else {
-		return (None, None);
-	};
-	let host = Some(authority).filter(|h| !h.is_empty() && !h.eq_ignore_ascii_case("localhost"));
-	(Some(path), host)
-}
-
-/// The path of a `file://` or `kitty-shell-cwd://` URL, percent decoded, with
-/// NULs removed, and the URL's authority; a non-URL, or an empty path, is
-/// `None`.
+/// Borrowed-when-possible parsing of a `file://` or `kitty-shell-cwd://` URL:
+/// returns `(Some(authority), path)` with percent-decoding (for `file://`) and
+/// NUL removal, or `None` for a non-URL / empty path.
 ///
 /// The path is spelled as the shell's machine names it: [`windows_path`] for
 /// a drive path (`/C:/x`, [`drive_url`]) on any machine, which only a Windows
@@ -803,30 +903,51 @@ fn parse_osc7(url: &str) -> (Option<PathBuf>, Option<String>) {
 /// ([`windows_only`]: Git Bash's `/c/x`, a share's `//server/x`); any other
 /// rooted path stays as it is, as a Windows window mirrors a remote Linux
 /// host's panes, whose `/home/me` is no `\home\me`.
-fn path_from_osc7(url: &str) -> Option<(String, PathBuf)> {
-	let (host, path) = if let Some(rest) = url.strip_prefix("kitty-shell-cwd://") {
-		let slash = rest.find('/')?;
-		(rest[..slash].to_owned(), rest[slash..].to_owned())
+fn parse_osc7_cow(
+	url: &str,
+) -> Option<(Option<std::borrow::Cow<'_, str>>, std::borrow::Cow<'_, str>)> {
+	use std::borrow::Cow;
+	let (host, path): (Cow<'_, str>, Cow<'_, str>) =
+		if let Some(rest) = url.strip_prefix("kitty-shell-cwd://") {
+			let slash = memchr::memchr(b'/', rest.as_bytes())?;
+			(Cow::Borrowed(&rest[..slash]), Cow::Borrowed(&rest[slash..]))
+		} else {
+			let rest = url.strip_prefix("file://")?;
+			let slash = memchr::memchr(b'/', rest.as_bytes())?;
+			let (host, rest) = rest.split_at(slash);
+			let end = memchr::memchr2(b'?', b'#', rest.as_bytes()).unwrap_or(rest.len());
+			let raw_path = &rest[..end];
+			let dec_host = if memchr::memchr(b'%', host.as_bytes()).is_some() {
+				percent::decode_str_lossy(host)
+			} else {
+				Cow::Borrowed(host)
+			};
+			let dec_path = if memchr::memchr(b'%', raw_path.as_bytes()).is_some() {
+				percent::decode_str_lossy(raw_path)
+			} else {
+				Cow::Borrowed(raw_path)
+			};
+			(dec_host, dec_path)
+		};
+	let path: Cow<'_, str> = if memchr::memchr(0, path.as_bytes()).is_some() {
+		Cow::Owned(path.replace('\0', ""))
 	} else {
-		let rest = url.strip_prefix("file://")?;
-		let slash = rest.find('/')?;
-		let (host, rest) = rest.split_at(slash);
-		let end = rest.find(['?', '#']).unwrap_or(rest.len());
-		(
-			percent::decode_str_lossy(host).into_owned(),
-			percent::decode_str_lossy(&rest[..end]).into_owned(),
-		)
+		path
 	};
-	let path = path.replace('\0', "");
 	if path.is_empty() {
 		return None;
 	}
 	let path = if drive_url(&path) || (cfg!(windows) && windows_only(&path)) {
-		windows_path(&path)
+		Cow::Owned(windows_path(&path))
 	} else {
 		path
 	};
-	Some((host.replace('\0', ""), PathBuf::from(path)))
+	let host = if memchr::memchr(0, host.as_bytes()).is_some() {
+		Cow::Owned(host.replace('\0', ""))
+	} else {
+		host
+	};
+	Some((Some(host), path))
 }
 
 /// A file URL's path as Windows names it: `/C:/x` is the drive path `C:\x`
@@ -1037,6 +1158,11 @@ mod tests {
 		// Setting the same title again changes nothing.
 		osc(&mut screen, "\x1b]2;a b\x1b\\");
 		assert!(screen.take_events().is_empty());
+		// The code is a number as `str::parse` reads one: a `+` may lead it.
+		osc(&mut screen, "\x1b]+2;plus\x1b\\");
+		assert_eq!(screen.title(), "plus");
+		osc(&mut screen, "\x1b]++2;two\x1b\\");
+		assert_eq!(screen.title(), "plus");
 		// Bytes that are not UTF-8 decode as in `String::from_utf8_lossy`.
 		feed(&mut screen, b"\x1b]2;\xff\xfe x  \x01 y\x07");
 		assert_eq!(screen.title(), "\u{fffd}\u{fffd} x y");
@@ -1301,11 +1427,13 @@ mod tests {
 		assert_eq!(screen.prompt_mark(0), Prompt::Output);
 		assert_eq!(screen.take_events(), vec![Event::CommandStarted {
 			cmdline: "ls -la".to_owned(),
+			cwd:     None,
 		}]);
 		// Quotes are resolved too.
 		osc(&mut screen, "\x1b]133;C;cmdline=echo\\ \\\"hi\\ there\\\"\x07");
 		assert_eq!(screen.take_events(), vec![Event::CommandStarted {
 			cmdline: "echo \"hi there\"".to_owned(),
+			cwd:     None,
 		}]);
 		// D ends it with the reported status.
 		osc(&mut screen, "\x1b]133;D;42\x07");
@@ -1320,6 +1448,7 @@ mod tests {
 		osc(&mut screen, "\x1b]133;C;cmdline_url=%2Fbin%2Fsh\x07");
 		assert_eq!(screen.take_events(), vec![Event::CommandStarted {
 			cmdline: "/bin/sh".to_owned(),
+			cwd:     None,
 		}]);
 		// A following A ends the running command with status 0.
 		osc(&mut screen, "\x1b]133;A\x07");
@@ -1444,7 +1573,7 @@ mod tests {
 				.take_events()
 				.into_iter()
 				.filter_map(|e| match e {
-					Event::Status(Update { record: Some(record), entered }) => {
+					Event::Status(Update { record: Some(record), entered, .. }) => {
 						Some((record.id, record.state, record.msg, entered))
 					},
 					_ => None,
@@ -1481,6 +1610,43 @@ mod tests {
 		osc(&mut screen, "\x1b]7501;state=working:id=build/a:progress=75\x07");
 		assert_eq!(take(&mut screen), [(String::from("build/a"), State::Working, None, false)]);
 		assert_eq!(screen.status().current().and_then(|r| r.progress), Some(75));
+	}
+
+	#[test]
+	fn outcomes_outlive_a_programs_own_marks_but_not_the_next_commands_report() {
+		let mut screen = Screen::new(10, 2);
+		osc(&mut screen, "\x1b]133;A\x07\x1b]133;C;cmdline=omp\x07\x1b]7501;state=working\x07");
+		osc(&mut screen, "\x1b]7501;state=error:id=job\x07");
+		// omp marks a message as a whole command.
+		osc(&mut screen, "\x1b]133;A\x07\x1b]133;B\x07hi\x1b]133;C\x07\x1b]133;D;0\x07");
+		osc(&mut screen, "\x1b]7501;state=working\x07");
+		assert!(screen.status().get("job").is_some(), "its own marks");
+		osc(&mut screen, "\x1b]133;D;0\x07\x1b]133;A\x07\x1b]133;C;cmdline_url=ls\x07");
+		assert!(screen.status().get("job").is_some(), "ls reports nothing");
+		statuses(&mut screen);
+		osc(&mut screen, "\x1b]133;D;0\x07\x1b]133;A\x07\x1b]133;C;cmdline=omp\x07");
+		osc(&mut screen, "\x1b]7501;state=working\x07");
+		assert_eq!(statuses(&mut screen), [Some(State::Working)]);
+		assert!(screen.status().get("job").is_none());
+	}
+
+	#[test]
+	fn a_status_event_tells_progress_standing_in_from_a_report() {
+		let mut screen = Screen::new(10, 2);
+		let mut mapped = |output: &str| {
+			osc(&mut screen, output);
+			screen
+				.take_events()
+				.into_iter()
+				.filter_map(|e| match e {
+					Event::Status(update) => Some(update.mapped),
+					_ => None,
+				})
+				.collect::<Vec<_>>()
+		};
+		assert_eq!(mapped("\x1b]9;4;2\x07"), [true]);
+		assert_eq!(mapped("\x1b]7501;state=error\x07"), [false], "the same state, now said");
+		assert!(mapped("\x1b]7501;state=error\x07").is_empty());
 	}
 
 	#[test]

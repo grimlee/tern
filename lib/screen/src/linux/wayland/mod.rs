@@ -3,7 +3,7 @@
 //!
 //! A Wayland compositor shares its screen only through the desktop portal
 //! (`org.freedesktop.portal.Desktop` on the session bus): [`open`] creates a
-//! `RemoteDesktop` session (keyboard and pointer), selects one monitor for
+//! `RemoteDesktop` session (keyboard and pointer), selects its [`Target`] for
 //! its `ScreenCast` stream, asks for the `Clipboard` and starts it, which shows
 //! the host's sharing dialog unless an earlier answer was remembered (a restore
 //! token kept in `$XDG_STATE_HOME/stencil-screen/portal-restore-token`). The
@@ -13,11 +13,17 @@
 //! compositors), or whose `RemoteDesktop` cannot create a session (GNOME's
 //! backend under niri), gives a view-only `ScreenCast` session; one without
 //! `ScreenCast` cannot share.
+//!
+//! Where the portal can (GNOME, KDE), a session may instead share a virtual
+//! display ([`Display::VIRTUAL_ID`]): the compositor adds a monitor to the
+//! desktop for it, no physical one needed, and takes it away when the session
+//! closes.
 
 mod chores;
 mod pipewire;
 mod pod;
 mod portal;
+mod restore;
 
 use std::{
 	collections::HashMap,
@@ -34,6 +40,7 @@ use parking_lot::Mutex;
 use stencil_thread::{Builder, Qos};
 use zbus::{OwnedObjectPath, Variant};
 
+pub use self::restore::hold_restores;
 use crate::{
 	Button, Display, Failure, FailureKind,
 	keys::Code,
@@ -51,9 +58,55 @@ const AXIS_VERTICAL: u32 = 0;
 /// `NotifyPointerAxisDiscrete` axes: horizontal.
 const AXIS_HORIZONTAL: u32 = 1;
 
-/// The frame size of the last session's stream, `width << 32 | height`
-/// (0: none yet), for [`displays`] to report before the next one starts.
-static LAST_SIZE: AtomicU64 = AtomicU64::new(0);
+/// What a portal session shares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Target {
+	/// The monitor the host picks in the portal's dialog.
+	Monitor,
+	/// A display the compositor makes for the session and removes with it.
+	Virtual,
+}
+
+impl Target {
+	/// What display `id` names: the monitor picked on the host for any id but
+	/// the virtual display's.
+	fn of(id: &str) -> Self {
+		if id == Display::VIRTUAL_ID {
+			Self::Virtual
+		} else {
+			Self::Monitor
+		}
+	}
+
+	/// The frame size of its last session's stream, `width << 32 | height`
+	/// (0: none yet), for [`displays`] to report before the next one starts.
+	fn last_size(self) -> &'static AtomicU64 {
+		static MONITOR: AtomicU64 = AtomicU64::new(0);
+		static VIRTUAL: AtomicU64 = AtomicU64::new(0);
+		match self {
+			Self::Monitor => &MONITOR,
+			Self::Virtual => &VIRTUAL,
+		}
+	}
+
+	/// How the host lists it, sized as its last session's stream was (0 × 0
+	/// before any: the real size comes with the first frame).
+	fn display(self) -> Display {
+		let size = self.last_size().load(Ordering::Relaxed);
+		let (id, name) = match self {
+			Self::Monitor => (Display::PORTAL_ID, stencil_i18n::tr!("portal.display_name")),
+			Self::Virtual => (Display::VIRTUAL_ID, stencil_i18n::tr!("virtual.display_name")),
+		};
+		Display {
+			id:      id.to_owned(),
+			name:    name.into_owned(),
+			width:   (size >> 32) as u32,
+			height:  size as u32,
+			scale:   1.0,
+			primary: self == Self::Monitor,
+		}
+	}
+}
 
 /// Whether the graphical session `env` names is a Wayland one:
 /// `WAYLAND_DISPLAY` or `XDG_SESSION_TYPE=wayland` say so; an environment
@@ -86,23 +139,19 @@ fn compositor_listens(dir: &Path) -> bool {
 	})
 }
 
-/// The one display a portal session offers (the host picks the monitor in
-/// the portal's dialog), sized as the last session's stream was (0 × 0
-/// before any: the real size comes with the first frame).
+/// What portal sessions of the graphical session `env` names can share: the
+/// monitor the host picks in the portal's dialog and, where the compositor
+/// makes them, a virtual display.
 #[expect(
 	clippy::unnecessary_wraps,
 	reason = "every backend's `displays`, as the dispatcher calls it"
 )]
-pub fn displays() -> Result<Vec<Display>, Failure> {
-	let size = LAST_SIZE.load(Ordering::Relaxed);
-	Ok(vec![Display {
-		id:      Display::PORTAL_ID.to_owned(),
-		name:    stencil_i18n::tr!("portal.display_name").into_owned(),
-		width:   (size >> 32) as u32,
-		height:  size as u32,
-		scale:   1.0,
-		primary: true,
-	}])
+pub fn displays(env: &SessionEnv) -> Result<Vec<Display>, Failure> {
+	let mut displays = vec![Target::Monitor.display()];
+	if portal::offers_virtual(env) {
+		displays.push(Target::Virtual.display());
+	}
+	Ok(displays)
 }
 
 /// Starts a portal session of the graphical session `env` names, sharing
@@ -121,15 +170,12 @@ pub fn displays() -> Result<Vec<Display>, Failure> {
 /// portal's `ScreenCast`; [`FailureKind::Other`] when a thread cannot start.
 pub fn open(display: &Display, env: &SessionEnv, sink: Sink) -> Result<Box<dyn Source>, Failure> {
 	let _span = tracing::debug_span!("portal_open").entered();
-	if display.id != Display::PORTAL_ID {
-		let asked = &display.id;
-		tracing::debug!(display = %asked, "sharing the portal's choice instead");
-	}
+	let target = Target::of(&display.id);
 	let lib = pipewire::Lib::get()?;
-	let status = Arc::new(Status::new(sink));
+	let status = Arc::new(Status::new(sink, target));
 	let (chores_tx, chores_rx) = flume::unbounded();
 	let portal = Arc::new(portal::Portal::connect(env, status.clone(), chores_tx.clone())?);
-	let plan = portal.plan()?;
+	let plan = portal.plan(target)?;
 	let clipboard = plan
 		.clipboard
 		.then(|| Arc::new(chores::Clipboard::default()));
@@ -283,6 +329,8 @@ struct Live {
 struct Status {
 	/// Where frames, the pointer and failures go.
 	sink:    Sink,
+	/// What the session shares.
+	target:  Target,
 	/// The source is being dropped: its own teardown is no failure.
 	closing: AtomicBool,
 	/// [`Status::fail`] ran.
@@ -296,10 +344,11 @@ struct Status {
 }
 
 impl Status {
-	/// A session's status reporting to `sink`.
-	const fn new(sink: Sink) -> Self {
+	/// The status of a session sharing `target`, reporting to `sink`.
+	const fn new(sink: Sink, target: Target) -> Self {
 		Self {
 			sink,
+			target,
 			closing: AtomicBool::new(false),
 			failed: AtomicBool::new(false),
 			live: AtomicBool::new(false),
@@ -337,7 +386,7 @@ impl Status {
 	fn set_frame(&self, width: u32, height: u32) {
 		let size = (u64::from(width) << 32) | u64::from(height);
 		self.frame.store(size, Ordering::Relaxed);
-		if LAST_SIZE.swap(size, Ordering::Relaxed) != size {
+		if self.target.last_size().swap(size, Ordering::Relaxed) != size {
 			self.sink.displays_changed();
 		}
 	}

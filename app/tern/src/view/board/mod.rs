@@ -823,11 +823,9 @@ fn git_paths(dir: &Path) -> Vec<PathBuf> {
 		.collect()
 }
 
-/// `name` in folder `dir`, spelled as `dir`'s host does: a Windows client
-/// joins with `\`, which a POSIX host reads as part of a name
-/// ([`file::normalize`]).
+/// `name` in folder `dir`, spelled as `dir`'s host does.
 fn under(dir: &Path, name: &str) -> PathBuf {
-	file::normalize(&dir.join(name))
+	crate::pathlink::join(dir, Path::new(name))
 }
 
 /// The project's root for `dir`: the deepest folder whose `.git` is there
@@ -1238,8 +1236,14 @@ mod tests {
 	#[test]
 	fn the_first_task_file_found_wins_else_a_new_todo() {
 		let root = Path::new("/home/me/app");
-		assert_eq!(pick(root, &[false, false, true, false, true]), root.join("TASKS.md"));
-		assert_eq!(pick(root, &[false, true, false, false, false]), root.join("todo.md"));
-		assert_eq!(pick(root, &[false; 5]), root.join("TODO.md"));
+		assert_eq!(
+			pick(root, &[false, false, true, false, true]).as_os_str(),
+			"/home/me/app/TASKS.md"
+		);
+		assert_eq!(
+			pick(root, &[false, true, false, false, false]).as_os_str(),
+			"/home/me/app/todo.md"
+		);
+		assert_eq!(pick(root, &[false; 5]).as_os_str(), "/home/me/app/TODO.md");
 	}
 }

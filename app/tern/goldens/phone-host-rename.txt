@@ -1,0 +1,25 @@
+# Hold the last computer in Hosts and choose Rename. When the keyboard rises,
+# the editor must flip above the row and stay entirely on screen.
+size 390 844 3
+phone
+phone no-host
+home-indicator 34
+ready
+phone returning can@studio
+phone returning can@build-01
+phone returning can@gpu-box
+remote loopback can@devbox
+remote identity devbox can@github tailscale laptop can
+click .ph-menu
+wait 600
+click .dw-card
+wait 600
+touch down 1 195 430
+wait 600
+touch up 1 195 430
+wait 500
+click ".hp-menu [data-key=rename]"
+home-indicator 0
+size 390 470 3
+wait 500
+shot phone-host-rename

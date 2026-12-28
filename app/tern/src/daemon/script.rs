@@ -46,7 +46,7 @@ use stencil_term::{CaptureFormat, Mods, MouseAction, MouseButton};
 
 use super::{
 	client::{Client, EventFeed, Update},
-	identity::{PANE_ENV, PANE_SOCKET_ENV, WINDOW_KEY_ENV},
+	identity::{Identity, PANE_ENV, PANE_SOCKET_ENV, WINDOW_KEY_ENV},
 	open::{self, Target, Watch},
 	wire::{self, ClientInfo, ClientKind, Events, Inspect, PaneInfo, ProcessInfo, Spawn, Until},
 };
@@ -65,6 +65,7 @@ use crate::{
 		place::{TargetKind, classify_target},
 		profiler::ProfileBlock,
 		sqlite::{SqliteBlock, Start, Startup, Target as SqliteTarget},
+		tab::{override_space_name, rename_shared_tab},
 	},
 };
 
@@ -496,6 +497,8 @@ pub struct Script {
 	socket:           PathBuf,
 	/// The window key this script connected for.
 	key:              String,
+	/// Whom it acts for ([`Self::act_for`]; `None`: the daemon's own user).
+	identity:         Option<Identity>,
 	/// The next id of this connection's block.
 	next:             u64,
 	/// The structure as loaded, then as edited.
@@ -504,7 +507,8 @@ pub struct Script {
 	panes:            Vec<PaneInfo>,
 	/// Every client that said hello.
 	clients:          Vec<ClientInfo>,
-	/// The daemon keeps a structure for this script's window key.
+	/// The daemon kept a structure for this script's window key as last
+	/// loaded.
 	held:             bool,
 	/// The daemon's plugin catalog (JSON) as it said hello; `None` from a
 	/// daemon without plugins.
@@ -515,6 +519,10 @@ pub struct Script {
 	/// The daemon's revision of the structure as loaded or published last
 	/// ([`Inspect::revision`]): edits go in only over it.
 	revision:         u64,
+	/// True only when opened from an actual local CLI entry point (never the
+	/// web `/api` relay): opts into native provenance and Linux
+	/// graphical-session env forwarding.
+	native:           bool,
 }
 
 impl Script {
@@ -531,6 +539,21 @@ impl Script {
 			)
 		})?;
 		Self::connect_in(&socket, window)
+	}
+
+	/// Like [`Self::connect`], opting into native local CLI provenance (for
+	/// actual local CLI commands, never browser relays).
+	///
+	/// # Errors
+	/// When no daemon answers there.
+	pub(crate) fn connect_cli(window: &str) -> io::Result<Self> {
+		let socket = socket().ok_or_else(|| {
+			io::Error::new(
+				io::ErrorKind::NotFound,
+				stencil_i18n::tr!("daemon.script.no_directory_s_socket",).into_owned(),
+			)
+		})?;
+		Self::connect_cli_in(&socket, window)
 	}
 
 	/// Connects to the daemon on `socket` for the window of the pane this
@@ -557,6 +580,21 @@ impl Script {
 		Self::connect_here_in(&socket)
 	}
 
+	/// Like [`Self::connect_here`], opting into native local CLI provenance
+	/// (for actual local CLI commands, never browser relays).
+	///
+	/// # Errors
+	/// When no daemon answers there.
+	pub(crate) fn connect_cli_here() -> io::Result<Self> {
+		let socket = socket().ok_or_else(|| {
+			io::Error::new(
+				io::ErrorKind::NotFound,
+				stencil_i18n::tr!("daemon.script.no_directory_s_socket",).into_owned(),
+			)
+		})?;
+		Self::connect_cli_here_in(&socket)
+	}
+
 	/// Connects to the daemon on `socket` for the window of the pane this
 	/// runs in and loads what runs there: the [`window`] key the pane
 	/// started under, unless that daemon holds the pane ([`pane_here`])
@@ -568,8 +606,22 @@ impl Script {
 	/// # Errors
 	/// When no daemon answers there.
 	pub fn connect_here_in(socket: &Path) -> io::Result<Self> {
+		Self::connect_here_with(socket, false)
+	}
+
+	/// Like [`Self::connect_here_in`], opting into native local CLI provenance.
+	///
+	/// # Errors
+	/// When no daemon answers there.
+	pub(crate) fn connect_cli_here_in(socket: &Path) -> io::Result<Self> {
+		Self::connect_here_with(socket, true)
+	}
+
+	/// Shared implementation of [`Self::connect_here_in`] and
+	/// [`Self::connect_cli_here_in`].
+	fn connect_here_with(socket: &Path, native: bool) -> io::Result<Self> {
 		let key = window();
-		let script = Self::connect_in(socket, &key)?;
+		let script = Self::connect_with(socket, &key, native)?;
 		let Some(pane) = pane_here(socket).filter(|&pane| !script.runs(pane)) else {
 			return Ok(script);
 		};
@@ -582,7 +634,7 @@ impl Script {
 		keys.sort_unstable();
 		keys.dedup();
 		for other in keys {
-			if let Ok(found) = Self::connect_in(socket, other)
+			if let Ok(found) = Self::connect_with(socket, other, native)
 				&& found.runs(pane)
 			{
 				tracing::debug!(pane, from = %key, to = %other, "script follows its pane's window");
@@ -604,7 +656,26 @@ impl Script {
 	/// # Errors
 	/// When no daemon answers there.
 	pub fn connect_in(socket: &Path, window: &str) -> io::Result<Self> {
-		let (client, welcome) = Client::connect_as(socket, ClientKind::Cli, window).map_err(|e| {
+		Self::connect_with(socket, window, false)
+	}
+
+	/// Like [`Self::connect_in`], opting into native local CLI provenance.
+	///
+	/// # Errors
+	/// When no daemon answers there.
+	pub(crate) fn connect_cli_in(socket: &Path, window: &str) -> io::Result<Self> {
+		Self::connect_with(socket, window, true)
+	}
+
+	/// Shared implementation of [`Self::connect_in`] and
+	/// [`Self::connect_cli_in`].
+	fn connect_with(socket: &Path, window: &str, native: bool) -> io::Result<Self> {
+		let connected = if native {
+			Client::connect_native(socket, ClientKind::Cli, window)
+		} else {
+			Client::connect_as(socket, ClientKind::Cli, window)
+		};
+		let (client, welcome) = connected.map_err(|e| {
 			let socket = socket.display();
 			let why = format!(
 				"no Tern is running (no session daemon on {socket}: {e}); start Tern, or run this \
@@ -616,6 +687,7 @@ impl Script {
 			client,
 			socket: socket.to_path_buf(),
 			key: window.to_owned(),
+			identity: None,
 			next: welcome.ids,
 			structure: Structure::default(),
 			panes: Vec::new(),
@@ -624,6 +696,7 @@ impl Script {
 			plugins: welcome.plugins,
 			published_layout: None,
 			revision: 0,
+			native,
 		};
 		script.reload()?;
 		Ok(script)
@@ -634,7 +707,19 @@ impl Script {
 	/// # Errors
 	/// When the daemon no longer answers.
 	pub fn in_window(&self, window: &str) -> io::Result<Self> {
-		Self::connect_in(&self.socket, window)
+		let mut script = Self::connect_with(&self.socket, window, self.native)?;
+		if let Some(identity) = &self.identity {
+			script.act_for(identity.clone());
+		}
+		Ok(script)
+	}
+
+	/// Acts for `identity`, whom the web server authenticated: the panes it
+	/// starts from here on, in other windows too ([`Self::in_window`]), carry
+	/// their name. A daemon older than the request keeps its own user's.
+	pub fn act_for(&mut self, identity: Identity) {
+		self.client.act_for(&identity);
+		self.identity = Some(identity);
 	}
 
 	/// The window key this script connected for.
@@ -756,7 +841,11 @@ impl Script {
 						TabView {
 							id:     tab.id,
 							number: n + 1,
-							name:   tab.name.clone(),
+							name:   if space.shared_tab == Some(tab.id) {
+								Some(space.name.clone())
+							} else {
+								tab.name.clone()
+							},
 							shown:  Some(at) == shown,
 							zoomed: tab.zoomed,
 							blocks: tab
@@ -807,6 +896,7 @@ impl Script {
 
 	/// Block `id` (`focus`: its tab's focused block).
 	fn block(&self, id: u64, focus: Option<u64>) -> Block {
+		use stencil_files::proto::path_string;
 		let saved = self.structure.panes.iter().find(|p| p.id == id);
 		let info = self.panes.iter().find(|p| p.pane == id);
 		let pip = self.structure.tabs.iter().find_map(|t| t.pip(id));
@@ -821,10 +911,7 @@ impl Script {
 						.and_then(|f| f.title.clone())
 				})
 				.unwrap_or_default(),
-			cwd: info.map_or_else(
-				|| saved.map_or_default(|p| p.cwd.to_string_lossy().into_owned()),
-				|p| p.cwd.clone(),
-			),
+			cwd: info.map_or_else(|| saved.map_or_default(|p| path_string(&p.cwd)), |p| p.cwd.clone()),
 			program: info.map_or_default(|p| p.program.clone()),
 			args: info.map_or_default(|p| p.args.clone()),
 			command: saved.and_then(|p| p.command.clone()),
@@ -833,18 +920,18 @@ impl Script {
 			procs: saved.is_some_and(|p| p.procs.is_some()),
 			git: saved
 				.and_then(|p| p.git.as_ref())
-				.map(|g| g.root.to_string_lossy().into_owned()),
+				.map(|g| path_string(&g.root)),
 			sqlite: saved.and_then(|p| p.sqlite.as_ref()).map(|b| {
 				b.target
 					.path()
-					.map_or_else(|| String::from(MEMORY_DB), |p| p.to_string_lossy().into_owned())
+					.map_or_else(|| String::from(MEMORY_DB), path_string)
 			}),
 			notebook: saved
 				.and_then(|p| p.notebook.as_ref())
-				.map(|b| b.path.to_string_lossy().into_owned()),
+				.map(|b| path_string(&b.path)),
 			board: saved
 				.and_then(|p| p.board.as_ref())
-				.map(|b| b.path.to_string_lossy().into_owned()),
+				.map(|b| path_string(&b.path)),
 			canvas: saved
 				.and_then(|p| p.canvas.as_ref())
 				.map(|b| b.canvas.clone()),
@@ -1164,9 +1251,6 @@ impl Script {
 				Some(revision) => self.revision = revision,
 				None => return Ok(false),
 			}
-			// Another window's structure that names no block is not kept
-			// (revision 0).
-			self.held = self.revision != 0;
 		} else {
 			self.client.publish(json.clone());
 			// Fence the published layout on the daemon and refresh the pane
@@ -1246,14 +1330,15 @@ impl Script {
 				return Err(invalid(format!("a session is already called `{name}`")));
 			}
 			s.structure.spaces.push(SavedSpace {
-				id:        session,
-				name:      name.to_owned(),
-				key:       key.clone(),
-				locked:    false,
-				protected: None,
-				folded:    false,
-				note:      None,
-				park:      Park::default(),
+				id:         session,
+				name:       name.to_owned(),
+				shared_tab: Some(tab),
+				key:        key.clone(),
+				locked:     false,
+				protected:  None,
+				folded:     false,
+				note:       None,
+				park:       Park::default(),
 			});
 			s.structure.open_tab(session, tab, pane.clone());
 			Ok(())
@@ -1271,7 +1356,7 @@ impl Script {
 		self.end(&ended)
 	}
 
-	/// Renames session `session`.
+	/// Gives session `session` an independent name, preserving its tab's title.
 	///
 	/// # Errors
 	/// When the name is blank or there is no such session.
@@ -1284,10 +1369,10 @@ impl Script {
 			let space = s
 				.structure
 				.spaces
-				.iter_mut()
-				.find(|x| x.id == session)
+				.iter()
+				.position(|x| x.id == session)
 				.ok_or_else(|| invalid("no such session"))?;
-			name.clone_into(&mut space.name);
+			s.structure.override_session_name(space, name);
 			Ok(())
 		})
 	}
@@ -1444,7 +1529,7 @@ impl Script {
 					.into_owned(),
 			));
 		}
-		let mut to = Self::connect_in(&self.socket, key)?;
+		let mut to = self.in_window(key)?;
 		to.check_window(key)?;
 		let new_tab = to.id();
 		let new_space = to.id();
@@ -1502,8 +1587,8 @@ impl Script {
 		self.commit(&[], |s| s.structure.dock(pane, dir, split).map_err(invalid))
 	}
 
-	/// Names block `pane`'s tab (`None` or blank: back to its block's
-	/// label).
+	/// Names block `pane`'s tab, including its session while they share a
+	/// name. A blank name goes back to the block's label.
 	///
 	/// # Errors
 	/// When `pane` is in no tab.
@@ -1511,7 +1596,7 @@ impl Script {
 		let name = name.map(str::trim).filter(|n| !n.is_empty());
 		self.commit(&[], |s| {
 			let at = s.structure.tab_of(pane).ok_or_else(|| not_in_tab(pane))?;
-			s.structure.tabs[at].name = name.map(str::to_owned);
+			s.structure.name_tab(at, name);
 			Ok(())
 		})
 	}
@@ -2168,7 +2253,7 @@ impl Script {
 			(None, None) => {
 				let space = match anchor.and_then(|a| self.structure.tab_of(a)) {
 					Some(at) => self.structure.tabs[at].space,
-					None => self.home_space(),
+					None => self.home_space(split),
 				};
 				self.structure.open_tab(space, split, pane);
 			},
@@ -2176,7 +2261,7 @@ impl Script {
 	}
 
 	/// The session shown, else the first; a new one when there is none.
-	fn home_space(&mut self) -> u64 {
+	fn home_space(&mut self, tab: u64) -> u64 {
 		if let Ok(space) = self.shown_session() {
 			return space;
 		}
@@ -2184,6 +2269,7 @@ impl Script {
 		self.structure.spaces.push(SavedSpace {
 			id,
 			name: String::from(DEFAULT_SPACE),
+			shared_tab: Some(tab),
 			key: crate::session::webdata::space_key(),
 			locked: false,
 			protected: None,
@@ -2704,6 +2790,32 @@ impl Structure {
 		}
 	}
 
+	/// Gives a session a separate name without changing the title of its tab.
+	fn override_session_name(&mut self, at: usize, name: &str) {
+		let space = &mut self.spaces[at];
+		override_space_name(&mut space.name, &mut space.shared_tab, name, |linked| {
+			self
+				.tabs
+				.iter_mut()
+				.find(|t| t.space == space.id && t.id == linked)
+				.map(|t| &mut t.name)
+		});
+	}
+
+	/// Names a tab without changing an independent or multi-tab session's title.
+	fn name_tab(&mut self, at: usize, name: Option<&str>) {
+		let tab = &self.tabs[at];
+		if let Some(space) = self.spaces.iter_mut().find(|s| s.id == tab.space) {
+			rename_shared_tab(&mut space.name, &mut space.shared_tab, tab.id, name, || {
+				!self
+					.tabs
+					.iter()
+					.any(|t| t.space == tab.space && t.id != tab.id)
+			});
+		}
+		self.tabs[at].name = name.map(str::to_owned);
+	}
+
 	/// Opens tab `tab` holding `pane` right after tab `at`, in its session
 	/// and held to its ceilings (a fork's tab); the tab shown stays.
 	pub(super) fn open_tab_after(&mut self, at: usize, tab: u64, pane: SavedPane) {
@@ -2867,6 +2979,13 @@ impl Structure {
 	/// session (else the previous) shown in its place; returns it.
 	fn drop_tab(&mut self, at: usize) -> SavedTab {
 		let tab = self.tabs.remove(at);
+		if let Some(space) = self
+			.spaces
+			.iter_mut()
+			.find(|s| s.id == tab.space && s.shared_tab == Some(tab.id))
+		{
+			space.shared_tab = None;
+		}
 		self.recent.retain(|&(_, t)| t != tab.id);
 		if self.active == Some(tab.id) {
 			let next = self.tabs[at..].iter().find(|t| t.space == tab.space);
@@ -2941,14 +3060,18 @@ impl Structure {
 			.map(|s| s.id);
 		let space = space.unwrap_or_else(|| {
 			self.spaces.push(SavedSpace {
-				id:        new_space,
-				name:      String::from(DEFAULT_SPACE),
-				key:       crate::session::webdata::space_key(),
-				locked:    false,
-				protected: None,
-				folded:    false,
-				note:      None,
-				park:      Park::default(),
+				id:         new_space,
+				name:       tab
+					.name
+					.clone()
+					.unwrap_or_else(|| String::from(DEFAULT_SPACE)),
+				shared_tab: Some(tab.id),
+				key:        crate::session::webdata::space_key(),
+				locked:     false,
+				protected:  None,
+				folded:     false,
+				note:       None,
+				park:       Park::default(),
 			});
 			new_space
 		});
@@ -3421,24 +3544,26 @@ mod tests {
 		let mut s = Structure::default();
 		s.spaces = vec![
 			SavedSpace {
-				id:        1,
-				name:      String::from("work"),
-				key:       String::new(),
-				locked:    false,
-				protected: None,
-				folded:    false,
-				note:      None,
-				park:      Park::default(),
+				id:         1,
+				name:       String::from("work"),
+				shared_tab: None,
+				key:        String::new(),
+				locked:     false,
+				protected:  None,
+				folded:     false,
+				note:       None,
+				park:       Park::default(),
 			},
 			SavedSpace {
-				id:        5,
-				name:      String::from("play"),
-				key:       String::new(),
-				locked:    false,
-				protected: None,
-				folded:    false,
-				note:      None,
-				park:      Park::default(),
+				id:         5,
+				name:       String::from("play"),
+				shared_tab: None,
+				key:        String::new(),
+				locked:     false,
+				protected:  None,
+				folded:     false,
+				note:       None,
+				park:       Park::default(),
 			},
 		];
 		s.open_tab(1, 10, pane(2));
@@ -3447,6 +3572,40 @@ mod tests {
 		s.open_tab(1, 11, pane(4));
 		s.open_tab(5, 12, pane(6));
 		s
+	}
+
+	#[test]
+	fn script_renames_a_shared_project_then_keeps_an_explicit_session_override() {
+		let mut s = structure();
+		s.drop_tab(1);
+		s.spaces[0].shared_tab = Some(10);
+
+		s.name_tab(0, Some("Lobster"));
+		assert_eq!(s.session_named("Lobster"), Some(1));
+
+		s.override_session_name(0, "Projects");
+		assert_eq!(s.tabs[0].name.as_deref(), Some("Lobster"));
+		s.name_tab(0, Some("Build"));
+		assert_eq!(s.session_named("Projects"), Some(1));
+		assert_eq!(s.tabs[0].name.as_deref(), Some("Build"));
+	}
+
+	#[test]
+	fn a_renamed_shared_tab_keeps_its_name_in_each_window_it_moves_to() {
+		let mut s = structure();
+		s.drop_tab(1);
+		s.spaces[0].shared_tab = Some(10);
+		s.name_tab(0, Some("Lobster"));
+
+		// Into a window with no session, whose new one it names.
+		let (tab, panes) = s.take_tab(3).expect("takes");
+		let mut to = Structure::default();
+		to.land_tab(tab, panes, 70);
+		assert_eq!(to.session_named("Lobster"), Some(70));
+		let (tab, panes) = to.take_tab(3).expect("takes again");
+		s.land_tab(tab, panes, 71);
+		let landed = s.tabs.iter().find(|t| t.id == 10).expect("landed");
+		assert_eq!(landed.name.as_deref(), Some("Lobster"));
 	}
 
 	/// A block called `title`, going by `names`.
@@ -3845,14 +4004,15 @@ mod tests {
 
 		let mut to = Structure::default();
 		to.spaces.push(SavedSpace {
-			id:        60,
-			name:      String::from("other"),
-			key:       String::new(),
-			locked:    false,
-			protected: None,
-			folded:    false,
-			note:      None,
-			park:      Park::default(),
+			id:         60,
+			name:       String::from("other"),
+			shared_tab: None,
+			key:        String::new(),
+			locked:     false,
+			protected:  None,
+			folded:     false,
+			note:       None,
+			park:       Park::default(),
 		});
 		to.open_tab(60, 61, pane(62));
 		to.land_tab(tab, panes, 70);

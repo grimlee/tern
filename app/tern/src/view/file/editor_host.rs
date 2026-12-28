@@ -8,6 +8,7 @@ use stencil_editor::{
 };
 
 use super::*;
+use crate::view::{keymap, keys};
 
 /// Shared mutable slot for a block's open [`Document`], lent synchronously to
 /// `FileHandle` and any child `CodeHandle` / `MarkdownHandle` it mounts.
@@ -55,13 +56,36 @@ pub(super) fn wire(doc: &mut stencil_ui::Document, root: NodeId, id: u64) {
 }
 
 /// Returns the [`EditorPolicy`] provided at file block `id`'s view root.
-pub(in crate::view) fn policy(id: u64, waker: stencil_thread::Wake) -> EditorPolicy {
-	EditorPolicy {
+pub(in crate::view) fn policy(app: &Tern, id: u64) -> EditorPolicy {
+	let waker = waker(app);
+	let mut policy = EditorPolicy {
 		views_diagrams: true,
 		opens_disassembler: true,
 		adds_languages: cfg!(native),
-		mode_keys: mode_keys(),
-		markdown_chord: crate::view::keys::markdown_chord,
+		save_keys: |doc, kind, mode| {
+			if !can_save(kind, mode) {
+				return Vec::new();
+			}
+			let save = keymap::Action::Run(crate::view::commands::Command::Save);
+			keymap::current()
+				.keys(&save)
+				.find(|chords| {
+					keys::binding_wins(doc, mode, chords, &save)
+						&& !chords.iter().any(|key| {
+							stencil_editor::data::reserves_key(kind, mode, &keys::binding_press(key))
+						})
+				})
+				.map_or_default(keymap::caps)
+		},
+		location_keys: |doc, mode| {
+			let location = keymap::Action::Run(crate::view::commands::Command::FocusAddress);
+			keymap::current()
+				.keys(&location)
+				.find(|chords| keys::binding_wins(doc, mode, chords, &location))
+				.map_or_default(|chords| keymap::label(&keymap::caps(chords)))
+		},
+		markdown_chord: keys::markdown_chord,
+		markdown_keys: |doc, chord| markdown_keys(doc, chord, false),
 		waker: Some(Rc::new(move |_, _| waker.clone())),
 		open_value_editor: Some(Rc::new(move |doc, _, value| {
 			crate::view::defer(doc, move |app| {
@@ -103,7 +127,33 @@ pub(in crate::view) fn policy(id: u64, waker: stencil_thread::Wake) -> EditorPol
 		})),
 		wiki_links: true,
 		..EditorPolicy::default()
-	}
+	};
+	refresh_keys(app, &mut policy);
+	policy
+}
+
+/// Resolve the data views' shortcuts in their row context, not the
+/// previously focused pane.
+pub(in crate::view) fn refresh_keys(app: &Tern, policy: &mut EditorPolicy) {
+	policy.mode_keys = mode_keys();
+	policy.data_keys =
+		stencil_editor::data::KeyClaims::resolve(|mode, press| keys::data_keeps(app, mode, press));
+}
+
+/// A block menu opens in the editor whose key context dispatch will use.
+pub(in crate::view) fn markdown_keys(
+	doc: &UiDocument,
+	chord: stencil_editor::markdown::keys::Chord,
+	draft: bool,
+) -> String {
+	let action = keymap::Action::Markdown(chord);
+	keymap::current()
+		.keys(&action)
+		.find(|binding| {
+			(!draft || matches!(*binding, [key] if key.tapped().is_none()))
+				&& keys::binding_wins(doc, Mode::Rendered, binding, &action)
+		})
+		.map_or_default(|binding| keymap::label(&keymap::caps(binding)))
 }
 
 /// Opens file block `id`'s video large in the lightbox, going on from where
@@ -250,6 +300,13 @@ pub(in crate::view) fn mode(app: &mut Tern, id: u64, mode: Mode) {
 	bind::choose_mode(app, id, false);
 	app.session.set_file_mode(id, mode);
 	app.render();
+}
+
+/// The outline and forms edit the text in place, so Save applies there too.
+pub(in crate::view) const fn can_save(kind: Kind, mode: Mode) -> bool {
+	mode.is_text()
+		|| (kind.is_text()
+			&& matches!(mode, Mode::Outline | Mode::Form | Mode::Packages | Mode::Rules))
 }
 
 /// Mode toggle shortcut shown in tooltips.
@@ -442,5 +499,229 @@ fn open_attachment(app: &mut Tern, id: u64, name: &str, bytes: Arc<[u8]>) {
 	#[cfg(wasm)]
 	{
 		let _ = (app, id, name, bytes);
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::settings::{Binding, Settings};
+
+	fn window(dir: &Path, settings: Settings) -> Tern {
+		let mut app = Tern::new(crate::session::Session::new(settings, dir.to_path_buf(), true));
+		app.session.set_wake(stencil_thread::Wake::Noop);
+		app.ui.set_viewport(1280.0, 800.0, 1.0);
+		keys::apply(&mut app);
+		app
+	}
+
+	#[test]
+	fn markdown_block_hints_use_the_first_binding_that_wins_in_the_file() {
+		use stencil_editor::markdown::keys::Chord;
+
+		let settings = Settings {
+			keybinds: [
+				("f6".into(), Binding::Many(vec!["palette".into(), "markdown.move_block_up".into()])),
+				("f7".into(), Binding::One("markdown.move_block_up".into())),
+				("alt+down".into(), Binding::One("unbind".into())),
+				("f8".into(), Binding::Many(vec!["palette".into(), "markdown.move_block_down".into()])),
+			]
+			.into(),
+			..Settings::default()
+		};
+		let dir = tempfile::tempdir().unwrap();
+		let mut app = window(dir.path(), settings);
+		keys::publish(&mut app);
+		let policy = policy(&app, 0);
+		// A secondary click opens the menu before focus leaves the other pane.
+		assert_eq!((policy.markdown_keys)(&app.ui, Chord::MoveBlock(false)), "F7");
+		let id = app.session.new_note().unwrap();
+		app.session.set_file_mode(id, Mode::Rendered);
+		app.render();
+		let handle = file_handle(&app, id).unwrap();
+		let meta = FileMeta::new("note.md", Kind::Markdown, 4, Default::default(), false);
+		let data = Document::new(Rope::from("a\n\nb"), meta, &stencil_thread::Wake::Noop);
+		handle.with_view(&mut app.ui, |ui, view| {
+			view.show(ui, Some(&data));
+			view.focus(ui);
+		});
+		keys::publish(&mut app);
+		let policy = app.ui.context::<EditorPolicy>(handle.root()).unwrap();
+		assert_eq!((policy.markdown_keys)(&app.ui, Chord::MoveBlock(false)), "F7");
+		assert!((policy.markdown_keys)(&app.ui, Chord::MoveBlock(true)).is_empty());
+	}
+
+	#[test]
+	fn recreate_skips_a_manifest_forms_own_shortcut_but_not_in_source() {
+		let settings = Settings {
+			swap_ctrl_cmd: true,
+			keybinds: [
+				("ctrl+n".into(), Binding::One("save".into())),
+				("ctrl+s".into(), Binding::One("unbind".into())),
+				("f7".into(), Binding::Many(vec!["palette".into(), "save".into()])),
+				("f8".into(), Binding::One("save".into())),
+			]
+			.into(),
+			..Settings::default()
+		};
+		let dir = tempfile::tempdir().unwrap();
+		let mut app = window(dir.path(), settings);
+		let save = policy(&app, 0).save_keys;
+		assert_eq!(save(&app.ui, Kind::Manifest, Mode::Form), ["F8"]);
+		assert_eq!(save(&app.ui, Kind::Manifest, Mode::Source).last().unwrap(), "N");
+		app.session.settings.keybinds.remove("f8");
+		keys::apply(&mut app);
+		assert!(save(&app.ui, Kind::Manifest, Mode::Form).is_empty());
+	}
+
+	#[test]
+	fn save_hints_follow_rebinds_and_mode_changes_without_another_status_update() {
+		let settings = Settings {
+			swap_ctrl_cmd: true,
+			keybinds: [
+				("ctrl+s".into(), Binding::One("unbind".into())),
+				("f8".into(), Binding::Many(vec!["inspect_page".into(), "save".into()])),
+			]
+			.into(),
+			..Settings::default()
+		};
+		let dir = tempfile::tempdir().unwrap();
+		let mut app = window(dir.path(), settings);
+		let parent = app.ui.body();
+		let policy = policy(&app, 0);
+		app.ui.provide(parent, policy);
+		let handle = FileHandle::mount(
+			&mut app.ui,
+			parent,
+			Kind::Markdown,
+			Mode::Source,
+			false,
+			Rc::new(RefCell::new(None::<Document>)),
+		);
+		let titles = |ui: &UiDocument| {
+			[".ed-dirty", ".ed-chips .ed-chip:not(.lock)"].map(|selector| {
+				let node = ui.query_all_in(handle.root(), selector).unwrap()[0];
+				ui.attr(node, "title").unwrap().text().unwrap().into_owned()
+			})
+		};
+		let mut status = Status { dirty: true, new_file: true, ..Status::default() };
+		handle.with_view(&mut app.ui, |ui, view| view.status(ui, &status, ui.now));
+		let bare = titles(&app.ui).map(|title| title.strip_suffix("  F8").unwrap().to_owned());
+		app.session.settings.keybinds.remove("f8");
+		keys::apply(&mut app);
+		handle.with_view(&mut app.ui, |ui, view| view.refresh_keys(ui));
+		assert_eq!(titles(&app.ui), bare);
+		app.session
+			.settings
+			.keybinds
+			.insert("f9".into(), Binding::One("save".into()));
+		keys::apply(&mut app);
+		handle.with_view(&mut app.ui, |ui, view| view.refresh_keys(ui));
+		assert_eq!(titles(&app.ui), bare.each_ref().map(|title| format!("{title}  F9")));
+		handle.with_view(&mut app.ui, |ui, view| view.set_kind(ui, Kind::Markdown, Mode::Hex));
+		assert_eq!(titles(&app.ui), bare);
+		handle.with_view(&mut app.ui, |ui, view| {
+			view.set_kind(ui, Kind::Markdown, Mode::Source);
+			status.read_only = Some("locked".into());
+			view.status(ui, &status, ui.now);
+		});
+		assert_eq!(titles(&app.ui), bare);
+	}
+
+	#[test]
+	fn rule_fix_shows_the_viewers_shortcut_only_when_the_host_leaves_it_free() {
+		let dir = tempfile::tempdir().unwrap();
+		let mut app = window(dir.path(), Settings { swap_ctrl_cmd: true, ..Settings::default() });
+		let mut policy = policy(&app, 0);
+		let parent = app.ui.body();
+		app.ui.provide(parent, policy.clone());
+		let meta = FileMeta::new(".gitignore", Kind::Rules, 7, Default::default(), false);
+		let data = Document::new(Rope::from("*.log \n"), meta, &stencil_thread::Wake::Noop);
+		let handle = FileHandle::mount(
+			&mut app.ui,
+			parent,
+			Kind::Rules,
+			Mode::Rules,
+			false,
+			Rc::new(RefCell::new(data)),
+		);
+		handle.with(&mut app.ui, |ui, view, doc| {
+			view.status(
+				ui,
+				&Status { path: ".gitignore".into(), load: Load::Ready, ..Status::default() },
+				ui.now,
+			);
+			view.show(ui, doc.as_deref());
+		});
+		let keys = stencil_kit::primary_chord(".");
+		for (binding, visible) in [("palette", false), ("edit.copy", true), ("unbind", true)] {
+			app.session
+				.settings
+				.keybinds
+				.insert("ctrl+.".into(), Binding::One(binding.into()));
+			keys::apply(&mut app);
+			refresh_keys(&app, &mut policy);
+			app.ui.provide(handle.root(), policy.clone());
+			handle.with_view(&mut app.ui, |ui, view| view.refresh_keys(ui));
+			let fix = app
+				.ui
+				.query_all_in(handle.root(), ".ed-dr-row [data-act=fix]")
+				.unwrap()[0];
+			let text = app.ui.text_content(fix);
+			assert!(!text.is_empty());
+			assert_eq!(text.contains(&keys), visible, "{binding}");
+		}
+	}
+
+	#[test]
+	fn outline_legend_accounts_for_the_host_before_focus_and_after_rebinding() {
+		let settings = Settings {
+			swap_ctrl_cmd: true,
+			keybinds: [("ctrl+shift+c".into(), Binding::One("palette".into()))].into(),
+			..Settings::default()
+		};
+		let dir = tempfile::tempdir().unwrap();
+		let mut app = window(dir.path(), settings);
+		let mut policy = policy(&app, 0);
+		let parent = app.ui.body();
+		app.ui.provide(parent, policy.clone());
+		let meta = FileMeta::new("data.json", Kind::Data, 2, Default::default(), false);
+		let data = Document::new(Rope::from("{}"), meta, &stencil_thread::Wake::Noop);
+		let handle = FileHandle::mount(
+			&mut app.ui,
+			parent,
+			Kind::Data,
+			Mode::Outline,
+			false,
+			Rc::new(RefCell::new(data)),
+		);
+		handle.with(&mut app.ui, |ui, view, doc| {
+			view.status(
+				ui,
+				&Status { path: "data.json".into(), load: Load::Ready, ..Status::default() },
+				ui.now,
+			);
+			view.show(ui, doc.as_deref());
+		});
+		let copy_path = stencil_kit::named_chord(&["shift", "cmd", "c"]);
+		assert!(!app.ui.text_content(handle.root()).contains(&copy_path));
+		for (binding, visible) in [
+			("unbind", true),
+			("edit.copy", false),
+			("editor.select_line", true),
+			("inspect_page", true),
+			("save", false),
+			("palette", false),
+		] {
+			app.session
+				.settings
+				.keybinds
+				.insert("ctrl+shift+c".into(), Binding::One(binding.into()));
+			keys::apply(&mut app);
+			refresh_keys(&app, &mut policy);
+			app.ui.provide(handle.root(), policy.clone());
+			handle.with_view(&mut app.ui, |ui, view| view.refresh_keys(ui));
+			assert_eq!(app.ui.text_content(handle.root()).contains(&copy_path), visible, "{binding}");
+		}
 	}
 }

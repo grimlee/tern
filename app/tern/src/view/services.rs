@@ -64,6 +64,8 @@ pub(crate) enum Capability {
 	#[cfg(target_os = "macos")]
 	WebExtensions,
 	#[cfg(desktop)]
+	Background,
+	#[cfg(desktop)]
 	Account,
 	#[cfg(desktop)]
 	Update,
@@ -403,6 +405,8 @@ pub(super) fn ready(app: &Tern) {
 pub(super) fn mount(app: &mut Tern) {
 	let stage = app.stage.root();
 	super::block::subscribe(app, stage);
+	#[cfg(desktop)]
+	app.subscribe_tracked(stage, &[Capability::Background], super::background::video_ready);
 	#[cfg(wasm)]
 	{
 		app.subscribe(app.ui.root(), &[Capability::Fonts], crate::web::fonts::land);
@@ -468,7 +472,8 @@ pub(super) fn session(app: &mut Tern) {
 			crate::plugins::cx::cap::publish,
 		);
 	}
-	// Tool waits depend on PTY, browser and file results as well as agent news.
+	// Tool waits depend on PTY, browser, file and process results as well as
+	// agent news.
 	let carly = super::carly::root(app);
 	after_views(
 		app,
@@ -481,6 +486,7 @@ pub(super) fn session(app: &mut Tern) {
 			Plugins,
 			Caps,
 			Runs,
+			Capability::Procs,
 			#[cfg(native)]
 			Capability::Predictions,
 			#[cfg(native)]

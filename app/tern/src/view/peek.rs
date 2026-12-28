@@ -1177,12 +1177,18 @@ fn render_strip(app: &mut Tern, visible: bool) {
 		});
 	let Geometry { stage, strip: w, .. } = peek.geometry;
 	let h = w * stage.h / stage.w.max(1.0);
+	let (enter, menu) = open_keys();
 	ui!(patch ui, host =>
 		<div>
 			for (i, index, tab, deck, title) in cards, key = tab.id {
 				<div class="tp-card" role="option" aria-selected="false"
 					aria-label={format!("{title}{}", deck::spoken(&deck.cards))}
-					title={tr!("stage.peek.tab_menu_f10", key_title = title.as_str())}
+					title={tr!(
+						"stage.peek.tab_menu_f10",
+						key_title = title.as_str(),
+						shortcut = enter.as_str(),
+						menu = menu.as_str()
+					)}
 					data-tc={tab.color.map(|color| color.key())}
 					class:cur={index == s.nav.active} class:alert={s.tab_alert(tab).is_some()}
 					on:pointerdown={|doc, ev| menu_press(doc, ev)}
@@ -1275,6 +1281,7 @@ fn render_grid(app: &mut Tern, visible: bool) {
 			Some((space, name, tabs))
 		});
 	let mut view = NodeId::default();
+	let (enter, menu) = open_keys();
 	ui!(patch ui, grid =>
 		<div>
 			for (space, name, tabs) in groups, key = space {
@@ -1290,7 +1297,12 @@ fn render_grid(app: &mut Tern, visible: bool) {
 									for (target, rect, deck, title, alert) in block_rows(s, &s.tabs[index], &boxes), key = target.pane {
 										<div key-scope=panes class="tp-blk" role="option" aria-selected="false"
 											aria-label={format!("{title} in {caption}{}", deck::spoken(&deck.cards))}
-											title={tr!("stage.peek.tab_menu_f10", key_title = title.as_str())}
+											title={tr!(
+												"stage.peek.tab_menu_f10",
+												key_title = title.as_str(),
+												shortcut = enter.as_str(),
+												menu = menu.as_str()
+											)}
 											class:alert={alert} class:cur={index == s.nav.active && target.pane == Some(s.tabs[index].focus)}
 											on:pointerdown={|doc, ev| menu_press(doc, ev)}
 											on:click={|doc, ev| click(doc, ev)}>
@@ -1325,6 +1337,11 @@ fn render_grid(app: &mut Tern, visible: bool) {
 			}
 		</div>
 	);
+}
+
+/// The keys that open the selected card and its tab menu.
+fn open_keys() -> (String, String) {
+	(super::keymap::chord_label("enter"), super::keymap::chord_label("shift+f10"))
 }
 
 fn block_rows<'a>(
@@ -1555,6 +1572,8 @@ pub fn tick(app: &mut Tern) -> bool {
 		Motion::Zoom { start, .. } => {
 			if now - start >= ARRIVE_MS {
 				closed(app);
+				// What follows whether the overview is open (the tab swipe).
+				app.edited();
 				return false;
 			}
 		},
@@ -1562,7 +1581,10 @@ pub fn tick(app: &mut Tern) -> bool {
 	apply(app);
 	if matches!(app.peek.motion, Motion::Still) {
 		match app.peek.level {
-			Level::Closed => closed(app),
+			Level::Closed => {
+				closed(app);
+				app.edited();
+			},
 			// Back at the strip: Mission Control's chrome unmounts.
 			Level::Peek => render_grid(app, false),
 			Level::Mission => {},
@@ -1689,6 +1711,67 @@ mod tests {
 		assert_eq!(arrow_of(Key::Char('l'), alt), None);
 		assert_eq!(arrow_of(Key::Char('L'), shift), None);
 		assert_eq!(arrow_of(Key::Char('x'), none), None);
+	}
+
+	/// The overview closes some frames after what closed it presented: a tab
+	/// swipe is free again once it has, without anything else happening.
+	#[test]
+	fn a_closed_overview_frees_the_tab_swipe() {
+		use stencil_ui::InputEvent;
+
+		use super::super::tabswipe::SwipeGateInput;
+		use crate::{session::Session, settings::Settings};
+
+		let settings = Settings { three_finger_swipes: true, ..Settings::default() };
+		let mut app = Tern::new(Session::new(settings, std::env::temp_dir(), true));
+		app.ui.set_viewport(1280.0, 800.0, 1.0);
+		app.session.new_tab();
+		app.render();
+		stencil_window::update(&mut app, 0.0);
+		let mut now = 0.0;
+		let mut settle = |app: &mut Tern| {
+			loop {
+				now += 1000.0 / 120.0;
+				app.ui.set_time(now);
+				if !tick(app) {
+					break;
+				}
+			}
+			app.drain_deferred();
+		};
+		let free = |app: &Tern| {
+			app.ui
+				.context::<SwipeGateInput>(app.ui.root())
+				.expect("a published gate")
+				.free
+		};
+		assert!(free(&app));
+		for zoom in [false, true] {
+			go(&mut app, Level::Peek, false);
+			app.render();
+			settle(&mut app);
+			assert!(is_open(&app) && !free(&app));
+			if zoom {
+				let card = app.ui.rect(app.stage.root()).raw();
+				zoom_in(&mut app, card, crate::layout::FULL);
+				assert!(zooming(&app));
+			} else {
+				go(&mut app, Level::Closed, false);
+				app.render();
+				assert!(is_open(&app), "it closes over some frames");
+			}
+			settle(&mut app);
+			assert!(!is_open(&app) && !zooming(&app));
+			assert!(free(&app));
+			let before = app.session.tab().unwrap().id;
+			app.ui.handle_input(InputEvent::Swipe {
+				x:         640.0,
+				y:         20.0,
+				direction: SwipeDirection::Left,
+			});
+			app.drain_deferred();
+			assert_ne!(app.session.tab().unwrap().id, before, "zoom: {zoom}");
+		}
 	}
 
 	#[test]

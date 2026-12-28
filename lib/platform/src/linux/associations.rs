@@ -48,8 +48,15 @@ const FOLDER_MIME: &str = stencil_filetype::mime::INODE_DIRECTORY;
 
 /// Sizes of the `hicolor` theme's fixed-size app icon directories the
 /// app's PNGs fill.
-#[cfg(feature = "associations")]
+#[cfg(any(feature = "associations", feature = "notifications"))]
 const THEME_SIZES: [u32; 7] = [16, 32, 48, 64, 128, 256, 512];
+
+/// Whether `size` matches one of the `hicolor` theme's fixed-size app
+/// icon directories installed on Linux.
+#[cfg(any(feature = "associations", feature = "notifications"))]
+pub(super) fn is_theme_icon_size(size: u32) -> bool {
+	THEME_SIZES.contains(&size)
+}
 
 /// `$XDG_DATA_HOME`.
 #[cfg(feature = "associations")]
@@ -84,7 +91,7 @@ fn install_icons(app: &AppIdentity) -> Result<(), HostError> {
 	};
 	let theme = data_home()?.join("icons/hicolor");
 	for &(size, png) in icon.png {
-		if !THEME_SIZES.contains(&size) {
+		if !is_theme_icon_size(size) {
 			continue;
 		}
 		let path = icon_path(&theme, app, size);

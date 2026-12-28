@@ -15,7 +15,7 @@
 //! to the video's shape.
 
 use std::{
-	cell::RefCell,
+	cell::{Cell, RefCell},
 	path::{Path, PathBuf},
 	rc::Rc,
 	sync::Arc,
@@ -101,23 +101,64 @@ impl Task for OpenVideoTask {
 	}
 }
 
-/// Shared GPU frame state read by [`VideoStagePainted`].
-#[derive(Default)]
-struct VideoStageState {
-	image:       Option<ImageKey>,
-	width:       u32,
-	height:      u32,
-	is_external: bool,
+/// A video frame in a document. Remove its key when no painter needs it.
+#[derive(Clone, Copy)]
+pub struct VideoTexture {
+	/// The image to sample until the next upload.
+	pub key:  ImageKey,
+	/// The frame's natural dimensions in pixels.
+	pub size: Size,
+	external: bool,
+}
+
+impl VideoTexture {
+	/// Reuses an owned texture of the same size, or replaces and retires it.
+	/// Pass `None` to keep the preceding frame available for a transition.
+	pub fn upload(
+		doc: &mut Document,
+		owner: NodeId,
+		previous: Option<Self>,
+		frame: VideoFrame,
+	) -> Self {
+		let size = Size::new(frame.width() as f32, frame.height() as f32);
+		let texture = match frame {
+			#[cfg(target_os = "macos")]
+			VideoFrame::External { image, .. } => {
+				Self { key: doc.add_external_image(image), size, external: true }
+			},
+			VideoFrame::Rgba { width, height, pixels, .. } => {
+				if let Some(old) = previous
+					&& !old.external
+					&& old.size == size
+				{
+					let region = gfx::ImageRegion { x: 0, y: 0, width, height };
+					doc.update_image(old.key, region, &pixels, width as usize * 4);
+					return old;
+				}
+				let key = doc.add_image_for(owner, gfx::ImageData {
+					width,
+					height,
+					format: gfx::ImageFormat::Rgba8Premul,
+					bytes: pixels.to_vec(),
+				});
+				Self { key, size, external: false }
+			},
+		};
+		if let Some(old) = previous {
+			doc.remove_image(old.key);
+		}
+		texture
+	}
 }
 
 /// GPU painter for the `.ed-video-stage` video surface.
 struct VideoStagePainted {
-	state:  Rc<RefCell<VideoStageState>>,
+	state:  Rc<Cell<Option<VideoTexture>>>,
 	bg_tok: VarColor,
 }
 
 impl VideoStagePainted {
-	fn new(state: &Rc<RefCell<VideoStageState>>) -> Self {
+	fn new(state: &Rc<Cell<Option<VideoTexture>>>) -> Self {
 		Self { state: Rc::clone(state), bg_tok: VarColor::default() }
 	}
 }
@@ -132,21 +173,14 @@ impl Painted for VideoStagePainted {
 		let bg = self.bg_tok.get(Rgba::new(0.04, 0.045, 0.055, 1.0));
 		cx.scene.fill(bounds, Radii::ZERO, &gfx::Paint::Solid(bg));
 
-		let (image, w, h) = {
-			let st = self.state.borrow();
-			(st.image, st.width, st.height)
-		};
-		let Some(key) = image else {
+		let Some(texture) = self.state.get() else {
 			return;
 		};
-		if w == 0 || h == 0 {
-			return;
-		}
-		let Some(img) = cx.image(key) else {
+		let Some(img) = cx.image(texture.key) else {
 			return;
 		};
 
-		let src_aspect = w as f32 / h as f32;
+		let src_aspect = texture.size.w / texture.size.h;
 		let dst_aspect = bounds.w / bounds.h;
 		let (draw_w, draw_h) = if src_aspect > dst_aspect {
 			(bounds.w, bounds.w / src_aspect)
@@ -336,7 +370,7 @@ pub struct VideoView {
 	player:         Option<VideoPlayer>,
 	info:           Option<VideoInfo>,
 	error:          Option<String>,
-	stage_state:    Rc<RefCell<VideoStageState>>,
+	stage_state:    Rc<Cell<Option<VideoTexture>>>,
 	timeline_state: Rc<RefCell<TimelineState>>,
 	vol_state:      Rc<RefCell<VolumeBarState>>,
 	last_frame_seq: u64,
@@ -492,7 +526,7 @@ impl VideoView {
 		doc.on(vol_bar, EventKind::PointerEnter, move |doc, _| on_vol_hover(doc, root, true));
 		doc.on(vol_bar, EventKind::PointerLeave, move |doc, _| on_vol_hover(doc, root, false));
 
-		let stage_state = Rc::new(RefCell::new(VideoStageState::default()));
+		let stage_state = Rc::new(Cell::new(None));
 		let timeline_state = Rc::new(RefCell::new(TimelineState::default()));
 		let vol_state = Rc::new(RefCell::new(VolumeBarState { volume: 1.0, ..Default::default() }));
 
@@ -737,12 +771,8 @@ impl VideoView {
 
 	/// Natural video frame dimensions in CSS px, when known.
 	pub fn intrinsic(&self) -> Option<Size> {
-		let (w, h) = {
-			let st = self.stage_state.borrow();
-			(st.width, st.height)
-		};
-		if w > 0 && h > 0 {
-			return Some(Size::new(w as f32, h as f32));
+		if let Some(texture) = self.stage_state.get() {
+			return Some(texture.size);
 		}
 		let info = self.info.as_ref()?;
 		(info.width > 0 && info.height > 0).then(|| Size::new(info.width as f32, info.height as f32))
@@ -807,17 +837,9 @@ impl VideoView {
 		self.opening = None;
 		self.player = None;
 		self.last_frame_seq = 0;
-		let mut st = self.stage_state.borrow_mut();
-		if let Some(key) = st.image.take() {
-			if st.is_external {
-				doc.remove_image(key);
-			} else {
-				doc.release_image_for(self.stage, key);
-			}
+		if let Some(texture) = self.stage_state.take() {
+			doc.remove_image(texture.key);
 		}
-		st.width = 0;
-		st.height = 0;
-		st.is_external = false;
 	}
 
 	/// Applies the completed background open result and immediately pulls frame
@@ -858,59 +880,11 @@ impl VideoView {
 	/// Uploads or updates `frame` on the GPU and marks only `.ed-video-stage`
 	/// paint-dirty (zero relayout per video frame).
 	fn upload_frame(&self, doc: &mut Document, frame: VideoFrame) {
-		{
-			let mut st = self.stage_state.borrow_mut();
-			match frame {
-				#[cfg(target_os = "macos")]
-				VideoFrame::External { image, width, height, .. } => {
-					let key = doc.add_external_image(image);
-					if let Some(prev) = st.image.replace(key) {
-						if st.is_external {
-							doc.remove_image(prev);
-						} else {
-							doc.release_image_for(self.stage, prev);
-						}
-					}
-					st.width = width;
-					st.height = height;
-					st.is_external = true;
-				},
-				VideoFrame::Rgba { width, height, pixels, .. } => {
-					if width == 0 || height == 0 {
-						return;
-					}
-					if let Some(key) = st.image
-						&& !st.is_external
-						&& st.width == width
-						&& st.height == height
-					{
-						doc.update_image(
-							key,
-							gfx::ImageRegion { x: 0, y: 0, width, height },
-							&pixels,
-							width as usize * 4,
-						);
-					} else {
-						let key = doc.add_image_for(self.stage, gfx::ImageData {
-							width,
-							height,
-							format: gfx::ImageFormat::Rgba8Premul,
-							bytes: pixels.to_vec(),
-						});
-						if let Some(prev) = st.image.replace(key) {
-							if st.is_external {
-								doc.remove_image(prev);
-							} else {
-								doc.release_image_for(self.stage, prev);
-							}
-						}
-						st.width = width;
-						st.height = height;
-						st.is_external = false;
-					}
-				},
-			}
+		if frame.width() == 0 || frame.height() == 0 {
+			return;
 		}
+		let texture = VideoTexture::upload(doc, self.stage, self.stage_state.get(), frame);
+		self.stage_state.set(Some(texture));
 		doc.mark_paint(self.stage);
 	}
 

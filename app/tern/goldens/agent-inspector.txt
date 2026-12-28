@@ -1,0 +1,30 @@
+# Pin the inspector beside an omp chat. Selection follows the agent through
+# filtering, and a narrow split folds the column without changing its setting.
+size 1280 800
+ready
+surface-play "goldens/fixtures/omp-tray.jsonl" until 1
+wait 700
+palette "Show Agent Inspector"
+key Enter
+wait 300
+click ".ai-entry[data-agent='AppleMetal'] .ai-item"
+move 480 420
+wait 200
+shot agent-inspector
+click .ai-find
+wait 100
+type "Intent"
+key Down
+wait 100
+shot agent-inspector-search
+key Escape
+key Escape
+size 700 650
+wait 300
+shot agent-inspector-narrow
+size 1280 800
+wait 300
+shot agent-inspector-restored
+click .ai-close
+wait 300
+shot agent-inspector-closed

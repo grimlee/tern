@@ -3,7 +3,7 @@
 use stencil_color::PremulRgba;
 
 use super::*;
-use crate::sense::SenseTarget;
+use crate::{Vec2, gpu_types::NONE, sense::SenseTarget};
 
 impl Canvas {
 	/// Puts this plan's instances, data and uniforms where its passes read
@@ -292,12 +292,13 @@ impl Canvas {
 	/// loads pixels the shadow lacks) and resolves into the target.
 	pub(crate) fn encode(&self, env: Env<'_>, commands: &mut gpu::Commands) -> Recorded {
 		let mut draws_issued = 0;
+		let (mut filter_passes, mut backdrop_passes) = (0, 0);
 		let mut passes = self.encode_shift(env, commands);
 		#[cfg(feature = "custom-gpu")]
 		{
-			passes += self.encode_nodes(env.sh, &self.device, commands);
+			filter_passes += self.encode_nodes(env.sh, &self.device, commands);
 		}
-		passes += self.encode_turbulence(env.sh, commands);
+		filter_passes += self.encode_turbulence(env.sh, commands);
 		let base = &env.sh.pipes.base;
 		let dummy = &env.sh.dummy;
 		let ops = if self.frame.drawable.is_some() {
@@ -368,8 +369,13 @@ impl Canvas {
 					let rects = partial.unwrap_or(&[]);
 					let mut pass = commands.pass(&PassDesc {
 						resolve,
-						// All a partial redraw touches.
-						area: if whole { None } else { bounds(rects) },
+						// All a partial redraw touches, or all a pass that keeps
+						// the target's pixels draws.
+						area: match (whole, load) {
+							(false, _) => bounds(rects),
+							(true, Load::Load) => self.drawn_area(draws, *globals, *extent),
+							(true, _) => None,
+						},
 						..PassDesc::new("stencil pass", color, load)
 					});
 					passes += 1;
@@ -466,7 +472,7 @@ impl Canvas {
 					}
 					debug_assert!(*target != *src && *target != *aux, "filter attachment feedback");
 					let mut pass = self.begin_cleared(env, commands, *target, Some(*extent));
-					passes += 1;
+					filter_passes += 1;
 					match op {
 						Op::Filter { kind, .. } => {
 							pass.pipeline(env.sh.pipes.filter(&self.device, *kind));
@@ -492,7 +498,7 @@ impl Canvas {
 						continue;
 					}
 					let mut pass = self.begin_cleared(env, commands, *target, Some(*extent));
-					passes += 1;
+					backdrop_passes += 1;
 					let mut bound = Bound::default();
 					for slot in slots {
 						let r = slot.rect;
@@ -514,6 +520,25 @@ impl Canvas {
 						debug_assert!(false, "planned extract renders into unresolved target {target:?}");
 						continue;
 					}
+					let plain_1x = slots.iter().all(|&(p, _)| {
+						self
+							.bufs
+							.fparams
+							.get(p as usize / SLOT as usize)
+							.is_some_and(|fp| {
+								fp.mode == fmode::EXTRACT && fp.v[1][3] <= 1.0 && (fp.flags & 2) == 0
+							})
+					});
+					let plain_2x = !plain_1x
+						&& slots.iter().all(|&(p, _)| {
+							self
+								.bufs
+								.fparams
+								.get(p as usize / SLOT as usize)
+								.is_some_and(|fp| {
+									fp.mode == fmode::EXTRACT && fp.v[1][3] == 2.0 && (fp.flags & 2) == 0
+								})
+						});
 					let mut pass = if *target == Tex::Sense && std::mem::replace(&mut sensed, true) {
 						let mut pass = commands.pass(&PassDesc::new(
 							"stencil sense",
@@ -525,8 +550,14 @@ impl Canvas {
 					} else {
 						self.begin_cleared(env, commands, *target, Some(*extent))
 					};
-					passes += 1;
-					pass.pipeline(&base.filter);
+					backdrop_passes += 1;
+					pass.pipeline(if plain_1x {
+						&env.sh.pipes.extract_1x
+					} else if plain_2x {
+						&env.sh.pipes.extract_2x
+					} else {
+						&base.filter
+					});
 					pass.bind(1, self.bind_of(env, *src), &[]);
 					pass.bind(2, &dummy.bind, &[]);
 					for &(params, r) in slots {
@@ -542,7 +573,7 @@ impl Canvas {
 					}
 					debug_assert!(*target != *src && *target != *aux, "glass attachment feedback");
 					let mut pass = self.begin_cleared(env, commands, *target, Some(*extent));
-					passes += 1;
+					backdrop_passes += 1;
 					pass.pipeline(env.sh.pipes.glass(&self.device));
 					pass.bind(1, self.bind_of(env, *src), &[]);
 					pass.bind(2, self.bind_of(env, *aux), &[]);
@@ -575,7 +606,13 @@ impl Canvas {
 				(_, None) => {},
 			}
 		}
-		Recorded { passes, draws: draws_issued, ..Recorded::default() }
+		Recorded {
+			passes: passes + filter_passes + backdrop_passes,
+			filter_passes,
+			backdrop_passes,
+			draws: draws_issued,
+			..Recorded::default()
+		}
 	}
 
 	/// Records the final pass [`Self::encode`] leaves to the drawable into
@@ -674,6 +711,31 @@ impl Canvas {
 		pass.draw(0..3, 0..1);
 	}
 
+	/// The texels of a target `extent` large that `draws` can change
+	/// ([`reaches`]); `None` when unknown. Bounds the planner could not measure
+	/// reach everything, and a union would drop their NaNs.
+	pub(crate) fn drawn_area(
+		&self,
+		draws: &[Draw],
+		globals: u32,
+		extent: [u32; 2],
+	) -> Option<[u32; 4]> {
+		let g = &self.bufs.globals[globals as usize / SLOT as usize];
+		if !draws.iter().all(|d| measured(&d.bounds)) {
+			return None;
+		}
+		let all = draws.iter().map(|d| d.bounds).reduce(|a, b| a.union(&b))?;
+		let extent = Vec2::new(extent[0] as f32, extent[1] as f32);
+		let lo = (all.origin() - g.origin) * g.scale - Vec2::splat(REACH_PAD);
+		let hi = (all.max() - g.origin) * g.scale + Vec2::splat(REACH_PAD);
+		if !lo.is_finite() || !hi.is_finite() {
+			return None;
+		}
+		let lo = lo.floor().clamp(Vec2::ZERO, extent);
+		let hi = hi.ceil().clamp(Vec2::ZERO, extent);
+		Some([lo.x as u32, lo.y as u32, (hi.x - lo.x) as u32, (hi.y - lo.y) as u32])
+	}
+
 	/// Records instanced draws with `raster`'s pipelines (pass globals
 	/// already bound), skipping the state `bound` says `pass` already has
 	/// from the draws recorded into it before (and updating it). Draws whose
@@ -724,15 +786,11 @@ impl Canvas {
 		}
 	}
 
-	/// Bound composites by their parent clips before fragment shading. Keep
+	/// Bound composites by the clips they evaluate before fragment shading. Keep
 	/// the original quad: trimming its vertices changes interpolation rounding
 	/// at gradient-mask hard stops. Rounded edges still use shader coverage.
 	pub(super) fn composite_scissor(&self, draw: &Draw, g: &Globals, scissor: [u32; 4]) -> [u32; 4] {
-		if !matches!(
-			draw.pipe,
-			Pipe::Comp(_) | Pipe::CompactComp(_) | Pipe::CompPathless | Pipe::CompBlit
-		) || g.edge <= 0.0
-		{
+		if !draw.pipe.composites() || g.edge <= 0.0 {
 			return scissor;
 		}
 		let end = [scissor[0] + scissor[2], scissor[1] + scissor[3]];
@@ -743,7 +801,7 @@ impl Canvas {
 		let pad = 0.5 / g.edge + 1.0;
 		for c in &self.bufs.comps[draw.range.start as usize..draw.range.end as usize] {
 			let clip = c.params[2].to_bits();
-			if clip == u32::MAX {
+			if clip == NONE {
 				return scissor;
 			}
 			let clip = clip as usize;
@@ -751,12 +809,20 @@ impl Canvas {
 				// ShapeSet and retained-path records are not rounded-rect bounds.
 				return scissor;
 			}
-			let rect = self.bufs.data[clip];
+			let mut rect = Rect::from(self.bufs.data[clip]);
+			// This pipeline takes a second clip, which can be the smaller one.
+			if draw.pipe == Pipe::CompRRect {
+				let second = c.mask[0].to_bits();
+				if second != NONE {
+					rect = rect.intersect(&Rect::from(self.bufs.data[second as usize]));
+				}
+			}
+			let (from, to) = (rect.origin(), rect.max());
 			for axis in 0..2 {
-				let a = ((rect[axis] - g.origin[axis]) * g.scale - pad)
+				let a = ((from[axis] - g.origin[axis]) * g.scale - pad)
 					.floor()
 					.clamp(scissor[axis] as f32, end[axis] as f32) as u32;
-				let b = ((rect[axis] + rect[axis + 2] - g.origin[axis]) * g.scale + pad)
+				let b = ((to[axis] - g.origin[axis]) * g.scale + pad)
 					.ceil()
 					.clamp(scissor[axis] as f32, end[axis] as f32) as u32;
 				lo[axis] = lo[axis].min(a);

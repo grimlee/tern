@@ -78,6 +78,9 @@ pub enum Reply {
 		/// The scrollback numbering `top` counts in, for the next
 		/// [`Request::HistoryPage`] (0 from a daemon before [`PULL_LEVEL`]).
 		generation: u64,
+		/// The [`Request::HistoryPage`]'s `request` this answers (0 from a
+		/// daemon before level 97 and for scrollback nothing asked for).
+		request:    u64,
 	},
 	/// Program output of pane `pane`: raw as the program wrote it for a
 	/// window below level 23, without TSP `b` messages (their blobs come as
@@ -654,7 +657,8 @@ pub enum Reply {
 	},
 	/// Pane `pane` is in sync ([`PULL_LEVEL`]): its [`Reply::Snapshot`], or
 	/// the output the window missed (`replayed`), came just before on its
-	/// stream. Also follows the snapshot of a pane another window started.
+	/// stream. Also confirms a pane just started, with its child PID for
+	/// a local window supporting it (even the one that started it).
 	Synced {
 		/// The pane.
 		pane:       u64,
@@ -672,6 +676,8 @@ pub enum Reply {
 		/// [`Request::HistoryPage`]s paging from it give (0 when `replayed`:
 		/// the mirror pages on as it did).
 		generation: u64,
+		/// The live PTY child, on the window's own machine, if known.
+		child_pid:  Option<u32>,
 	},
 	/// Where pane `pane`'s recording is ([`RECORD_LEVEL`]): sent to its
 	/// key's windows as it starts, pauses, resumes, fills or ends, and to a
@@ -692,6 +698,10 @@ pub enum Reply {
 		/// Why there is no clip.
 		error: Option<String>,
 	},
+	/// Who else views the window's sessions, for one that said
+	/// [`Request::FollowViewers`] ([`VIEWERS_LEVEL`]): once someone does,
+	/// then at each change.
+	Viewers(Viewers),
 	/// Pane `pane`'s program asks this viewer, which hosts its call `call`,
 	/// to act on the call's media ([`LIVE_AUDIO_LEVEL`]; only to a client
 	/// that said [`Request::LiveAudio`]): answer with

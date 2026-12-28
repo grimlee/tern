@@ -8,8 +8,10 @@
 //! each answered under its ticket ([`OmpReply::Posted`]) in whatever order
 //! they finish. From [`super::wire::CARLY_LEVEL`] the daemon also hosts the
 //! window's Carly ([`OmpRequest::Agent`], [`OmpReply::Agent`]): one per user
-//! and window key, parked when her holder goes. Built on every target: the
-//! window side runs everywhere.
+//! and window key, parked when her holder goes. From
+//! [`super::wire::OMP_USAGE_LEVEL`] it runs `omp usage --json` for a
+//! window's usage widgets ([`OmpRequest::Usage`]). Built on every target:
+//! the window side runs everywhere.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -29,6 +31,15 @@ pub enum OmpRequest {
 		body:       Value,
 		/// How long omp may take to answer, in milliseconds.
 		timeout_ms: u64,
+	},
+	/// Run `omp usage --json` on the host, answered by [`OmpReply::Posted`]
+	/// under `ticket` with what it prints (level
+	/// [`super::wire::OMP_USAGE_LEVEL`]).
+	Usage {
+		/// What the answer names (the window picks it).
+		ticket: u64,
+		/// Drop omp's cached reports first (`omp usage invalidate`).
+		fresh:  bool,
 	},
 	/// Drop `ticket`'s answer (best effort: omp still finishes it).
 	Cancel {
@@ -74,6 +85,18 @@ pub enum OmpFailure {
 	/// It ended before answering (why, from its stderr).
 	#[error("{0}")]
 	Exited(String),
+	/// It failed without saying why ([`super::wire::OMP_FAILURE_LEVEL`]).
+	#[error("{}", stencil_i18n::tr!(
+		"cli.usage.omp_failed",
+		status = stencil_i18n::Arg::display(&status),
+	))]
+	Failed {
+		/// How it exited.
+		status: String,
+	},
+	/// Its usage report does not read ([`super::wire::OMP_FAILURE_LEVEL`]).
+	#[error("{}", stencil_i18n::tr!("cli.usage.omp_s_usage_report_didn_t_read"))]
+	Unread,
 	/// No answer within the post's deadline.
 	#[error("{}", stencil_i18n::tr!(
 		"daemon.omp.omp_did_answer_within_s",
@@ -100,6 +123,20 @@ pub enum OmpFailure {
 	/// Over a per-client cap, or a host that cannot run omp.
 	#[error("{0}")]
 	Refused(String),
+}
+
+#[cfg(desktop)]
+impl OmpFailure {
+	/// The failure as a window of protocol level `version` reads it: one too
+	/// old for its kind gets it in words.
+	pub fn for_level(self, version: u32) -> Self {
+		match self {
+			Self::Failed { .. } | Self::Unread if version < super::wire::OMP_FAILURE_LEVEL => {
+				Self::Exited(self.to_string())
+			},
+			_ => self,
+		}
+	}
 }
 
 #[cfg(desktop)]

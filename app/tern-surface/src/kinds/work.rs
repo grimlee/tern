@@ -460,6 +460,10 @@ fn flip_open(st: &mut State, ui: &mut Document, id: &str) {
 		st.refit.push(id.to_owned());
 	}
 	st.dirty = true;
+	// A pill's popover floats over the flow.
+	if pill.is_none() {
+		st.folded(ui, id, open);
+	}
 }
 
 /// The open HUD checklist whose popover `m` draws: its `div.sf-ck-pop`.
@@ -569,15 +573,25 @@ fn full(
 					return;
 				};
 				let s = m.state::<Checklist>();
-				match s.folds.iter().position(|(p, _)| *p == phase) {
-					Some(i) => s.folds[i].1 = !s.folds[i].1,
-					None => s.folds.push((phase.clone(), !folded)),
-				}
+				let open = match s.folds.iter_mut().find(|(p, _)| *p == phase) {
+					Some((_, folded)) => {
+						*folded = !*folded;
+						!*folded
+					},
+					None => {
+						s.folds.push((phase.clone(), !folded));
+						folded
+					},
+				};
+				let floats = s.pill.is_some();
 				// A fold redraws the same pill text: nothing is swapped out.
 				draw_checklist(ui, m, &key, &own);
 				// The redrawn popover is bounded again ([`fit`]).
 				st.refit.push(key.clone());
 				st.dirty = true;
+				if !floats {
+					st.folded(ui, &key, open);
+				}
 			});
 		}
 		let items = el(ui, box_, Tag::Div, "sf-ck-items");
@@ -713,6 +727,7 @@ fn agent(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted, pass: Pass) {
 				st.toggle(ui, &key);
 			} else if ev.key == Some(Key::Escape)
 				&& !(ev.mods.shift || ev.mods.alt || ev.mods.primary || ev.mods.secondary)
+				&& !ui.layer_owns_back()
 			{
 				fold(st, ui, &key, ev);
 			}

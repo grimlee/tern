@@ -25,8 +25,32 @@ pub struct Picture {
 	pub rect:  gfx::Rect,
 	/// The part of it shown.
 	pub clip:  gfx::Rect,
-	/// Drawn under the text (a negative z-index).
-	pub below: bool,
+	/// What it is drawn between.
+	pub layer: Layer,
+}
+
+/// Where a placement's z-index stacks it among the cells, as kitty does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layer {
+	/// Under the cells' backgrounds (a z-index below `i32::MIN / 2`).
+	UnderCells,
+	/// Over the cells' backgrounds, under their text (any other negative
+	/// z-index, a Unicode placeholder's included).
+	UnderText,
+	/// Over the text.
+	OverText,
+}
+
+impl Layer {
+	const fn of(z_index: i32) -> Self {
+		if z_index < i32::MIN / 2 {
+			Self::UnderCells
+		} else if z_index < 0 {
+			Self::UnderText
+		} else {
+			Self::OverText
+		}
+	}
 }
 
 /// One image frame on the GPU.
@@ -154,5 +178,5 @@ fn picture(
 		view.image_width as f32 * kx,
 		view.image_height as f32 * ky,
 	);
-	Picture { key, rect, clip, below: view.z_index < 0 }
+	Picture { key, rect, clip, layer: Layer::of(view.z_index) }
 }

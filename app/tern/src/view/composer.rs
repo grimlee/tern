@@ -88,7 +88,9 @@
 //! The typing predicted draws at the composer's caret at once, so a
 //! program still starting or busy shows it before reading it, however long
 //! that takes; the keys still reach the program as they are typed, in order
-//! (a Return after the text it sends).
+//! (a Return after the text it sends). An arrow, a paste or another key
+//! only the program knows the effect of leaves it drawn until the program
+//! answers; Return, which sends it, does not.
 //!
 //! A hibernated pane's composer ([`Pane::hibernated`]) edits here with no
 //! program at all: typing, pastes, deletes, moves and undo apply to its
@@ -329,6 +331,12 @@ impl Keys {
 	pub(super) const fn inserts(&self) -> bool {
 		self.inserts
 	}
+
+	/// Whether text-editing command `command` applies to the focused composer
+	/// now ([`applies`]), read from the commands [`Self::of`] already checked.
+	pub(super) fn applies_command(&self, command: EditCommand) -> bool {
+		self.takes.contains(&command)
+	}
 }
 
 /// Whether text-editing command `command` applies to the focused composer
@@ -350,7 +358,7 @@ fn reads_pastes(app: &Tern) -> bool {
 		app.session
 			.pane(id)
 			.and_then(|p| p.term.as_ref())
-			.is_some_and(|t| t.screen().paste_events())
+			.is_some_and(|t| t.with_screen_summary(|s| s.paste_events))
 	})
 }
 
@@ -451,16 +459,21 @@ fn sleeping_return(app: &mut Tern, press: &KeyPress) -> Option<bool> {
 	let term = pane.term.as_mut()?;
 	let views = app.stage.surfaces_only_mut(id)?;
 	let draft = views.keep_draft(&app.ui, term)?;
-	// The next key edits a fresh draft, even in the same dispatch turn.
-	if !views.redraft(&mut app.ui, term, &draft.node, "", 0) {
+	// ACP keeps nonempty whitespace. Keep editing that draft here too:
+	// replay expects an empty editor after each submission. A composer
+	// with attachments cannot hibernate.
+	let submit = term.screen().surfaces().active_inline()?.id() != "acp"
+		|| draft.text.is_empty()
+		|| !draft.text.trim().is_empty();
+	if submit && !views.redraft(&mut app.ui, term, &draft.node, "", 0) {
 		return None;
 	}
 	pane.wake_queue().push(WakeInput::Draft {
-		node:   draft.node,
-		text:   draft.text,
+		node: draft.node,
+		text: draft.text,
 		cursor: draft.cursor,
-		decor:  draft.decor,
-		submit: true,
+		decor: draft.decor,
+		submit,
 	});
 	app.session.wake_pane(id);
 	publish(app);
@@ -580,6 +593,15 @@ pub fn sending(app: &mut Tern, id: u64, input: Sending<'_>) {
 	let sent = match input {
 		Sending::Text(text) => EditSent::Text(text),
 		Sending::Key(TermKey::Backspace, Mods::EMPTY, _) => EditSent::Backspace,
+		Sending::Key(TermKey::Enter, Mods::EMPTY, _) => EditSent::Submit,
+		Sending::Key(key, mods, _)
+			if app
+				.session
+				.pane(id)
+				.is_some_and(|pane| submits_prompt(pane, key, mods)) =>
+		{
+			EditSent::Submit
+		},
 		Sending::Key(..) | Sending::Paste(_) => EditSent::Other,
 	};
 	self::sent(app, id, sent);
@@ -714,6 +736,10 @@ pub(super) fn hold(app: &mut Tern, id: u64) -> Hold {
 		return Hold::Nothing;
 	}
 	if pane.starting_chat() {
+		return Hold::All;
+	}
+	// The chat's composer comes with its screen ([`Session::keep_whole`]).
+	if pane.outlined() && pane.chat_surface() {
 		return Hold::All;
 	}
 	// Only a launching agent asks its composer: `unsendable` reads the

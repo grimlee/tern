@@ -2,7 +2,10 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use stencil_math::Vec2;
-use stencil_ui::{Key, Tag};
+use stencil_ui::{
+	Key, Tag,
+	color::{Rgba, Rgba8},
+};
 
 use super::{
 	fit::grid_size, pointer::grab_hover, typing::commits_as_paste, wheel::in_dock_scroller, *,
@@ -46,6 +49,7 @@ fn minimap_and_thumb_reset_when_overflow_ends_or_alt_screen_starts() {
 		<stencil_effects::Effects as stencil_ui::Plugin>::register();
 		<stencil_kit::Kit as stencil_ui::Plugin>::register();
 		let mut doc = Document::new();
+		doc.add_compiled(&stencil_kit::sheets::SCROLLBAR);
 		doc.add_compiled(&SHEET);
 		doc.set_viewport(800.0, 600.0, 1.0);
 		let body = doc.body();
@@ -259,6 +263,71 @@ fn a_shaped_bar_draws_its_blocks_as_shapes_without_powerline_glyphs() {
 	assert_eq!((dir.pen.fg, dir.pen.bg), (indexed(31), indexed(236)));
 	// A payload without a shape of its own draws Rounded.
 	assert_eq!(row.plates().form, stencil_term::PromptShape::Rounded.form());
+}
+
+#[test]
+fn an_image_under_the_text_draws_over_the_cells_backgrounds() {
+	<stencil_effects::Effects as stencil_ui::Plugin>::register();
+	<stencil_kit::Kit as stencil_ui::Plugin>::register();
+	let [red, green, blue, yellow] =
+		[[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]].map(|[r, g, b]| Rgba8([r, g, b, 255]));
+	let mut doc = Document::new();
+	doc.add_compiled(&SHEET);
+	doc.set_viewport(420.0, 220.0, 1.0);
+	let body = doc.body();
+	let mut grid = Grid::mount(&mut doc, body);
+	doc.set_style(grid.root(), "--tv-px:0px;--tv-py:0px;--tv-bg:#ffff00;width:400px;height:200px");
+	grid.adopt_cell(&mut doc, Cell(Metrics { font: 13, w: 8.0, h: 17.0, advance: 8.0 }));
+	let inbox = stencil_term::Inbox::new();
+	let mut term = Terminal::remote(stencil_term::Screen::new(40, 8), Silent, &inbox);
+	// One green pixel stretched over four cells of a row, then the row's
+	// text on red.
+	let row = |row: u32, keys: &str, text: &str| {
+		format!(
+			"\x1b[{row}H\x1b_Ga=T,q=2,f=32,s=1,v=1,c=4,r=1,C=1,i={row},{keys};AP8A/w==\x1b\\\x1b[48;\
+			 2;255;0;0m{text}\x1b[0m"
+		)
+	};
+	let placeholder = "\x1b[38;5;1m\u{10eeee}\u{305}\u{305}\u{10eeee}\u{10eeee}\u{10eeee}";
+	for output in [
+		row(1, "U=1", placeholder),
+		row(2, "z=-1", "    "),
+		row(3, "z=-1", "\x1b[38;2;0;0;255m\u{2588}\u{2588}\u{2588}\u{2588}"),
+		row(4, "z=-1073741825", "    "),
+		row(5, "z=-1", "\x1b[38;2;0;0;255m\u{2588}\u{2588}\u{2588}\u{2588}"),
+		"\x1b[5H".into(),
+	] {
+		inbox.push(output.as_bytes());
+	}
+	term.pump();
+	// An input method composes over the last row's text and image.
+	grid.focus(&mut doc);
+	doc.handle_input(stencil_ui::InputEvent::Preedit { text: "....".into(), cursor: None });
+	grid.draw(&mut doc, &mut term);
+	let composing = doc
+		.painted::<Cells>(grid.drawn.rows_el)
+		.is_some_and(|cells| cells.frame.composed.is_some());
+	assert!(composing, "the composition draws as a row");
+	doc.update(0.0);
+	let gpu = gfx::Gpu::new().expect("GPU");
+	let mut renderer = gfx::Renderer::new(&gpu);
+	doc.scene(&gpu, &mut renderer);
+	let (scene, fonts) = doc.last_frame();
+	let image = renderer.render_to_image(&gpu, scene, fonts, 420, 220, 1.0, Rgba::TRANSPARENT);
+	let cells = doc.rect(grid.drawn.rows_el).raw();
+	let shown = [0.0, 1.0, 2.0, 3.0].map(|row: f32| {
+		let (x, y) = (cells.x + 16.0, cells.y + (row + 0.5) * 17.0);
+		image.pixel(x as u32, y as u32)
+	});
+	assert_eq!(shown, [
+		green, // a Unicode placeholder
+		green, // a negative z-index
+		blue,  // which stays under the text
+		red,   // a z-index under the backgrounds too
+	]);
+	// Above the composition's dots.
+	let composed = image.pixel((cells.x + 16.0) as u32, (cells.y + 4.0 * 17.0 + 3.0) as u32);
+	assert_eq!(composed, yellow, "a composition hides the text and the image it covers");
 }
 
 #[test]
@@ -844,6 +913,69 @@ fn a_control_chord_ending_a_composition_reaches_the_program_after_it() {
 	assert!(sent.lock().is_empty(), "the composition goes on");
 }
 
+/// On macOS a key for the program waits for the menu bar: a shortcut the
+/// user or the system gave a menu item (⌃⌥⌘↑ for Zoom, 🌐⌃← for tiling)
+/// never reaches the program, any other key does, once.
+#[test]
+fn keys_reach_the_program_only_when_the_menu_bar_leaves_them() {
+	use stencil_ui::{InputEvent, Physical};
+	<stencil_effects::Effects as stencil_ui::Plugin>::register();
+	<stencil_kit::Kit as stencil_ui::Plugin>::register();
+	let mut doc = Document::new();
+	let body = doc.body();
+	let sent = Arc::new(Mutex::new(Vec::new()));
+	let mut screen = stencil_term::Screen::new(80, 24);
+	screen.feed(b"\x1b[>1u");
+	let inbox = stencil_term::Inbox::new();
+	let term = Rc::new(RefCell::new(Terminal::remote(screen, Recorder(sent.clone()), &inbox)));
+	let handle = GridHandle::mount(&mut doc, body, term);
+	handle.with_grid(&mut doc, |grid, doc| {
+		grid.set_options(doc, Options { keyboard: Keyboard::Apple, ..Options::default() });
+	});
+	let input = handle.get(&doc).unwrap().input();
+	doc.focus(input);
+	let down =
+		|key, mods| InputEvent::KeyDown { key, mods, repeat: false, physical: Physical::default() };
+	let ctrl = Modifiers { secondary: true, ..Modifiers::default() };
+	let all = Modifiers { primary: true, alt: true, ..ctrl };
+
+	for (key, mods, bytes) in [
+		(Key::Up, all, "\x1b[1;15A"),
+		(Key::Left, ctrl, "\x1b[1;5D"),
+		// Keys with a default action in a text field: it must not run.
+		(Key::Tab, Modifiers::default(), "\t"),
+		(Key::Enter, Modifiers::default(), "\r"),
+	] {
+		// The menu bar takes it: nothing more comes.
+		doc.set_menus_next(true);
+		assert!(!doc.handle_input(down(key, mods)), "{key:?} is left to the menu bar");
+		assert!(doc.holds_key());
+		assert_eq!(doc.focused(), Some(input));
+		assert!(sent.lock().is_empty(), "{key:?} waits");
+
+		// It leaves it.
+		doc.set_menus_next(true);
+		doc.handle_input(down(key, mods));
+		assert!(doc.handle_input(InputEvent::KeyUnclaimed));
+		assert!(!doc.handle_input(InputEvent::KeyUnclaimed), "{key:?} is sent once");
+		assert_eq!(String::from_utf8_lossy(&sent.lock()), bytes);
+		sent.lock().clear();
+
+		// Without a menu bar next it goes right away.
+		assert!(doc.handle_input(down(key, mods)));
+		assert!(!doc.holds_key());
+		assert_eq!(String::from_utf8_lossy(&sent.lock()), bytes);
+		sent.lock().clear();
+	}
+	assert!(doc.node(input).input().value().is_empty());
+
+	// ⌘C and the menus' standard chords are never held.
+	let cmd = Modifiers { primary: true, ..Modifiers::default() };
+	doc.set_menus_next(true);
+	doc.handle_input(down(Key::Char('m'), cmd));
+	assert!(!doc.holds_key());
+}
+
 #[test]
 fn shift_arrows_select_at_the_shell_but_reach_raw_programs_unmodified() {
 	<stencil_effects::Effects as stencil_ui::Plugin>::register();
@@ -938,6 +1070,208 @@ fn windows_right_click_requests_clipboard_even_when_a_cli_tracks_mouse() {
 	pointerdown(&mut doc, root, &mut ev);
 	doc.drain_work();
 	assert_eq!(&*actions.borrow(), &["paste", "paste", "menu"]);
+}
+
+#[test]
+fn windows_right_click_menu_mode_opens_menu_without_pasting_or_reporting() {
+	<stencil_effects::Effects as stencil_ui::Plugin>::register();
+	<stencil_kit::Kit as stencil_ui::Plugin>::register();
+	let mut doc = Document::new();
+	doc.add_compiled(&SHEET);
+	doc.set_viewport(800.0, 600.0, 1.0);
+	let body = doc.body();
+	let sent = Arc::new(Mutex::new(Vec::new()));
+	let mut screen = stencil_term::Screen::new(80, 24);
+	screen.feed(b"hello https://example.com   ");
+	let inbox = stencil_term::Inbox::new();
+	let term = Rc::new(RefCell::new(Terminal::remote(screen, Recorder(sent.clone()), &inbox)));
+	let handle = GridHandle::mount(&mut doc, body, term.clone());
+	let root = handle.root();
+	doc.set_style(root, "width:800px;height:600px");
+	handle.with_grid(&mut doc, |grid, doc| {
+		grid.set_options(doc, Options {
+			keyboard: Keyboard::Windows,
+			right_click: RightClick::Menu,
+			..Options::default()
+		});
+		grid.adopt_cell(doc, Cell(Metrics { font: 13, w: 8.0, h: 17.0, advance: 8.0 }));
+		grid.draw(doc, &mut term.borrow_mut());
+	});
+	doc.update(0.0);
+	let actions = Rc::new(RefCell::new(Vec::new()));
+	let out = actions.clone();
+	doc.on_action::<TermAction>(root, move |_, action| {
+		out.borrow_mut().push(action.clone());
+		true
+	});
+
+	let mut cell = |row, col| {
+		handle
+			.with_grid(&mut doc, |grid, doc| grid.cell_rect(doc, row, col, 1).unwrap().center())
+			.unwrap()
+	};
+	let blank = cell(2, 2);
+	let link = cell(0, 8);
+	let mut right_click = |at: Vec2, shift: bool| {
+		let mut ev = Event::new(EventKind::PointerDown, root);
+		ev.button = PointerButton::Secondary;
+		ev.mods.shift = shift;
+		ev.x = at.x;
+		ev.y = at.y;
+		pointerdown(&mut doc, root, &mut ev);
+		doc.drain_work();
+	};
+
+	// Plain right-click on empty cell opens the context menu without pasting.
+	right_click(blank, false);
+	// Same under mouse reporting (?1000h): menu takes precedence, program sees
+	// nothing.
+	term.borrow_mut().screen_mut().feed(b"\x1b[?1000h");
+	right_click(blank, false);
+	// Plain right-click on a URL under ?1000h opens the menu carrying the URL.
+	right_click(link, false);
+	// Plain right-click with a selection under ?1000h opens the menu with
+	// selected=true.
+	term.borrow_mut().screen_mut().select_word_range((0, 1));
+	right_click(blank, false);
+	// Shift+right-click also opens the context menu.
+	right_click(blank, true);
+
+	assert!(sent.lock().is_empty(), "mouse reporting must not swallow Windows menu clicks");
+	let recorded = actions.borrow();
+	assert_eq!(recorded.len(), 5);
+	assert!(recorded.iter().all(|a| matches!(a, TermAction::Menu(_))), "{recorded:?}");
+	let TermAction::Menu(plain) = &recorded[0] else {
+		unreachable!()
+	};
+	assert!(!plain.selected && plain.link.is_none());
+	let TermAction::Menu(reporting) = &recorded[1] else {
+		unreachable!()
+	};
+	assert!(!reporting.selected && reporting.link.is_none());
+	let TermAction::Menu(on_link) = &recorded[2] else {
+		unreachable!()
+	};
+	assert_eq!(on_link.link.as_deref(), Some("https://example.com"));
+	let TermAction::Menu(with_sel) = &recorded[3] else {
+		unreachable!()
+	};
+	assert!(with_sel.selected);
+	let TermAction::Menu(shifted) = &recorded[4] else {
+		unreachable!()
+	};
+	assert!(shifted.selected);
+}
+
+#[test]
+fn windows_right_click_paste_mode_opens_menu_on_selection_or_url_without_pasting() {
+	<stencil_effects::Effects as stencil_ui::Plugin>::register();
+	<stencil_kit::Kit as stencil_ui::Plugin>::register();
+	let mut doc = Document::new();
+	doc.add_compiled(&SHEET);
+	doc.set_viewport(800.0, 600.0, 1.0);
+	let body = doc.body();
+	let sent = Arc::new(Mutex::new(Vec::new()));
+	let mut screen = stencil_term::Screen::new(80, 24);
+	screen.feed(b"hello https://example.com   ");
+	let inbox = stencil_term::Inbox::new();
+	let term = Rc::new(RefCell::new(Terminal::remote(screen, Recorder(sent.clone()), &inbox)));
+	let handle = GridHandle::mount(&mut doc, body, term.clone());
+	let root = handle.root();
+	doc.set_style(root, "width:800px;height:600px");
+	handle.with_grid(&mut doc, |grid, doc| {
+		grid.set_options(doc, Options {
+			keyboard: Keyboard::Windows,
+			right_click: RightClick::Paste,
+			..Options::default()
+		});
+		grid.adopt_cell(doc, Cell(Metrics { font: 13, w: 8.0, h: 17.0, advance: 8.0 }));
+		grid.draw(doc, &mut term.borrow_mut());
+	});
+	doc.update(0.0);
+	let actions = Rc::new(RefCell::new(Vec::new()));
+	let out = actions.clone();
+	doc.on_action::<TermAction>(root, move |_, action| {
+		out.borrow_mut().push(action.clone());
+		true
+	});
+
+	let mut cell = |row, col| {
+		handle
+			.with_grid(&mut doc, |grid, doc| grid.cell_rect(doc, row, col, 1).unwrap().center())
+			.unwrap()
+	};
+	let blank = cell(2, 2);
+	let link = cell(0, 8);
+	let mut right_click = |at: Vec2, shift: bool| {
+		let mut ev = Event::new(EventKind::PointerDown, root);
+		ev.button = PointerButton::Secondary;
+		ev.mods.shift = shift;
+		ev.x = at.x;
+		ev.y = at.y;
+		pointerdown(&mut doc, root, &mut ev);
+		doc.drain_work();
+	};
+
+	// Empty cell with no selection pastes.
+	right_click(blank, false);
+	// Over a URL opens the menu carrying the URL, never pastes.
+	right_click(link, false);
+	// With an active selection opens the menu with selected=true, never pastes.
+	term.borrow_mut().screen_mut().select_word_range((0, 1));
+	right_click(blank, false);
+	assert!(sent.lock().is_empty());
+
+	{
+		let recorded = actions.borrow();
+		assert_eq!(recorded.len(), 3);
+		assert_eq!(recorded[0], TermAction::RequestPaste);
+		let TermAction::Menu(on_link) = &recorded[1] else {
+			panic!("expected menu on URL, got {:?}", recorded[1]);
+		};
+		assert_eq!(on_link.link.as_deref(), Some("https://example.com"));
+		let TermAction::Menu(with_sel) = &recorded[2] else {
+			panic!("expected menu with selection, got {:?}", recorded[2]);
+		};
+		assert!(with_sel.selected);
+	}
+
+	// Under ?1000h mouse tracking, Paste mode preserves pass-through on links
+	// and selections while Shift+right-click still opens the menu and blank
+	// cells without a selection still paste.
+	actions.borrow_mut().clear();
+	term.borrow_mut().screen_mut().clear_selection();
+	term.borrow_mut().screen_mut().feed(b"\x1b[?1000h");
+
+	sent.lock().clear();
+	right_click(link, false);
+	assert!(actions.borrow().is_empty(), "URL under ?1000h must not paste or open menu");
+	assert!(!sent.lock().is_empty(), "URL under ?1000h should forward mouse press");
+
+	sent.lock().clear();
+	term.borrow_mut().screen_mut().select_word_range((0, 1));
+	right_click(blank, false);
+	assert!(actions.borrow().is_empty(), "selection under ?1000h must not paste or open menu");
+	assert!(!sent.lock().is_empty(), "selection under ?1000h should forward mouse press");
+
+	sent.lock().clear();
+	right_click(blank, true);
+	assert!(sent.lock().is_empty(), "Shift+right-click must not send mouse press");
+	{
+		let recorded = actions.borrow();
+		assert_eq!(recorded.len(), 1);
+		let TermAction::Menu(shifted) = &recorded[0] else {
+			panic!("expected menu on Shift+right-click, got {:?}", recorded[0]);
+		};
+		assert!(shifted.selected);
+	}
+
+	actions.borrow_mut().clear();
+	sent.lock().clear();
+	term.borrow_mut().screen_mut().clear_selection();
+	right_click(blank, false);
+	assert!(sent.lock().is_empty(), "blank cell paste under ?1000h must not send mouse press");
+	assert_eq!(&*actions.borrow(), &[TermAction::RequestPaste]);
 }
 
 /// What a test policy holds back from its program.
@@ -1596,4 +1930,433 @@ fn conpty_multi_row_block_spans_scrollback_and_keeps_tail_visible() {
 			}
 		})
 		.expect("mounted");
+}
+
+/// Two dark rows of 13 px text, drawn as a program prints on the second.
+struct Strip {
+	doc:   Document,
+	grid:  Grid,
+	inbox: stencil_term::Inbox,
+	term:  Terminal,
+	gfx:   (gfx::Gpu, gfx::Renderer),
+}
+
+impl Strip {
+	const CELL: Metrics = Metrics { font: 13, w: 7.8, h: 20.0, advance: 7.8 };
+	const COLS: u16 = 12;
+	/// The blank (px) around the rows.
+	const PAD: f32 = 10.0;
+
+	/// On a display of `scale` device pixels per px; `None` without a GPU to
+	/// draw on.
+	fn new(scale: f32) -> Option<Self> {
+		let gpu = gfx::Gpu::new().ok()?;
+		<stencil_effects::Effects as stencil_ui::Plugin>::register();
+		<stencil_kit::Kit as stencil_ui::Plugin>::register();
+		let mut doc = Document::new();
+		doc.add_compiled(&SHEET);
+		let pad = Self::PAD;
+		let w = f32::from(Self::COLS) * Self::CELL.w + 2.0 * pad;
+		let h = 2.0 * Self::CELL.h + 2.0 * pad;
+		doc.set_viewport(w, h, scale);
+		let body = doc.body();
+		let mut grid = Grid::mount(&mut doc, body);
+		let style = format!(
+			"color-scheme:dark;position:absolute;inset:0;--tv-px:{pad}px;--tv-py:{pad}px;width:{w}px;\
+			 height:{h}px"
+		);
+		doc.set_style(grid.root(), &style);
+		grid.adopt_cell(&mut doc, Cell(Self::CELL));
+		doc.update(0.0);
+		grid.focus(&mut doc);
+		let inbox = stencil_term::Inbox::new();
+		let term = Terminal::remote(stencil_term::Screen::new(Self::COLS, 2), Silent, &inbox);
+		let renderer = gfx::Renderer::new(&gpu);
+		Some(Self { doc, grid, inbox, term, gfx: (gpu, renderer) })
+	}
+
+	/// The program prints `output`.
+	fn feed(&mut self, output: &str) {
+		self.inbox.push(output.as_bytes());
+		self.term.pump();
+	}
+
+	/// The program starts over with `text` alone, the cursor hidden; the
+	/// columns it takes.
+	fn print(&mut self, text: &str) -> u16 {
+		self.feed(&format!("\x1bc\n{text}"));
+		let cols = self.term.screen().cursor().expect("a cursor").1;
+		assert!(cols > 1, "{text:?} takes several cells");
+		self.feed("\x1b[?25l");
+		cols
+	}
+
+	/// An input method composes `text` at the cursor.
+	fn compose(&mut self, text: &str) {
+		let preedit = stencil_ui::InputEvent::Preedit { text: text.to_owned(), cursor: None };
+		self.doc.handle_input(preedit);
+	}
+
+	/// The find's current match is what the second row shows in `cols`, none
+	/// of it when that is empty.
+	fn find(&mut self, cols: std::ops::Range<u16>) {
+		let screen = self.term.screen_mut();
+		screen.set_marker(None);
+		let runs = screen.runs(1);
+		let text: String = cols.clone().map(|col| cell_text(&runs, col).0).collect();
+		let marker = (!cols.is_empty()).then(|| stencil_term::Marker::text(&text, 1));
+		screen.set_marker(marker.and_then(Result::ok));
+		let hit = (!cols.is_empty()).then_some((1, cols.start, cols.end - cols.start));
+		self.grid.set_hit(&mut self.doc, &mut self.term, hit);
+	}
+
+	/// Where the second row shows ink (light) and where paper (dark), by
+	/// device pixel; `None` between the two. In the cells `inverse` it is the
+	/// other way round, and `None` along their edges.
+	fn shapes(&mut self, inverse: std::ops::Range<u16>) -> Vec<Option<bool>> {
+		self.row_shapes(1.0, inverse)
+	}
+
+	fn row_shapes(&mut self, row: f32, inverse: std::ops::Range<u16>) -> Vec<Option<bool>> {
+		self.grid.draw(&mut self.doc, &mut self.term);
+		self.doc.update(0.0);
+		self.grid.tick(&mut self.doc, Some(&mut self.term), true);
+		self.doc.update(0.0);
+		let (gpu, renderer) = &mut self.gfx;
+		let scene = self.doc.scene(gpu, renderer).clone();
+		let scale = self.doc.scale;
+		let edge = |col: u16| (Self::PAD + f32::from(col) * Self::CELL.w) * scale;
+		let (start, end) = (edge(inverse.start), edge(inverse.end));
+		let below = |rows: f32| ((Self::PAD + rows * Self::CELL.h) * scale) as u32;
+		let (left, right) = (edge(0) as u32, edge(Self::COLS) as u32);
+		let (top, bottom) = (below(row), below(row + 1.0));
+		let fonts = &mut self.doc.fonts;
+		let black = stencil_ui::color::Rgba::BLACK;
+		let image = renderer.render_to_image(gpu, &scene, fonts, right, bottom, scale, black);
+		let mut out = Vec::new();
+		// At its top and bottom are the corners of what lies over the cells.
+		for y in top + 4..bottom - 4 {
+			for x in left..right {
+				let shade = image.pixel(x, y).0[1];
+				let at = x as f32 + 0.5;
+				let clear = (at - start).abs() > 1.0 && (at - end).abs() > 1.0;
+				let ink = (clear && !(80..160).contains(&shade)).then_some(shade >= 160);
+				out.push(ink.map(|ink| ink != (start..end).contains(&at)));
+			}
+		}
+		out
+	}
+}
+
+/// Whether ink of one is paper of the other anywhere.
+fn differ(a: &[Option<bool>], b: &[Option<bool>]) -> bool {
+	a.iter()
+		.zip(b)
+		.any(|(a, b)| a.is_some_and(|a| b.is_some_and(|b| a != b)))
+}
+
+const WORDS: [&str; 6] = ["नमस्ते", "ಕನ್ನಡ", "বাংলা", "தமிழ்", "తెలుగు", "മലയാളം"];
+
+#[test]
+fn a_word_whose_letters_join_draws_alike_however_it_is_split() {
+	let Some(mut strip) = Strip::new(2.0) else {
+		return;
+	};
+	for word in WORDS {
+		let cols = strip.print(word);
+		let plain = strip.shapes(0..0);
+		assert!(plain.contains(&Some(true)), "{word}: drawn");
+		// Every letter in a color of its own, barely apart.
+		strip.print(word);
+		strip.feed("\r");
+		for (blue, c) in (200..).zip(word.chars()) {
+			strip.feed(&format!("\x1b[38;2;230;230;{blue}m{c}"));
+		}
+		assert!(!differ(&plain, &strip.shapes(0..0)), "{word}: colored");
+		// A selection dragged across it.
+		for to in 0..cols {
+			strip.print(word);
+			strip.term.screen_mut().select((1, 0), (1, to));
+			assert!(!differ(&plain, &strip.shapes(0..0)), "{word}: selected to {to}");
+		}
+	}
+}
+
+#[test]
+fn letters_a_program_gives_two_columns_each_stay_apart() {
+	let Some(mut strip) = Strip::new(2.0) else {
+		return;
+	};
+	strip.print("क म");
+	let apart = strip.shapes(0..0);
+	strip.print("\x1b]66;w=2;क\x07\x1b]66;w=2;म\x07");
+	assert!(!differ(&apart, &strip.shapes(0..0)));
+}
+
+#[test]
+fn osc66_scaled_text_draws_into_lower_row_and_survives_top_scroll() {
+	let Some(mut strip) = Strip::new(2.0) else {
+		return;
+	};
+	// `s=2` glyphs and background reach row 1; fractional `n=1/d=2` stays in row
+	// 0 at `v=0`, moves to row 1 at `v=1`.
+	strip.feed("\x1bc\x1b[?25l\x1b]66;s=2;Big\x07");
+	assert!(strip.shapes(0..0).contains(&Some(true)), "2x glyphs reach row 1");
+	strip.feed("\x1bc\x1b[?25l\x1b[7m\x1b]66;s=2; \x07");
+	assert!(strip.shapes(0..0).contains(&Some(true)), "2x background reaches row 1");
+	strip.feed("\x1bc\x1b[?25l\x1b]66;s=2:n=1:d=2:v=0;A\x07");
+	assert!(!strip.shapes(0..0).contains(&Some(true)), "top-aligned 1/2 stays in row 0");
+	strip.feed("\x1bc\x1b[?25l\x1b]66;s=2:n=1:d=2:v=1;A\x07");
+	assert!(strip.shapes(0..0).contains(&Some(true)), "bottom-aligned 1/2 reaches row 1");
+	// A cursor over the origin cannot add a second A above the real one
+	// or repaint the real one in the cursor's ink below its box.
+	let top = strip.row_shapes(0.0, 0..0);
+	let bottom = strip.shapes(0..0);
+	strip.feed("\r\x1b[?25h");
+	assert!(!differ(&top, &strip.row_shapes(0.0, 0..1)));
+	strip.feed("\x1b[?25l\x1b[>1;2:1:1 q");
+	assert!(!differ(&bottom, &strip.shapes(0..0)));
+	// A prompt bar gap on row 2 of a 3-row screen pushes the tail down by one
+	// row (`top[0] = -m.h`), so row 0's origin scrolls above the viewport and
+	// `Grid::shows` clears it while row 1 becomes the first visible row.
+	strip.term = Terminal::remote(stencil_term::Screen::new(Strip::COLS, 3), Silent, &strip.inbox);
+	let bar = r#"{"v":1,"left":[{"k":"dir","t":[{"t":"~","s":"anchor"}]}]}"#;
+	let prompt = format!("\x1b_npp;p;{bar}\x1b\\\x1b]133;A\x07$ \x1b]133;B\x07");
+	for (label, head) in [
+		("scrolled 2x glyphs", "\x1b]66;s=2;Big\x07"),
+		("scrolled 2x background", "\x1b[7m\x1b]66;s=2; \x07\x1b[0m"),
+	] {
+		strip.feed(&format!("\x1bc\x1b[?25l{head}\r\n\r\n{prompt}"));
+		assert!(strip.row_shapes(0.0, 0..0).contains(&Some(true)), "{label} stay visible");
+		strip
+			.grid
+			.set_hit(&mut strip.doc, &mut strip.term, Some((0, 0, 2)));
+		let cells = strip
+			.doc
+			.painted::<Cells>(strip.grid.drawn.rows_el)
+			.unwrap();
+		assert!(cells.frame.tops[0] <= -Strip::CELL.h + 0.5, "{label}: row 0 is offscreen");
+		assert!(
+			cells.frame.rows[0]
+				.runs
+				.as_deref()
+				.is_none_or(<[_]>::is_empty),
+			"{label}: origin slot was cleared"
+		);
+		assert!(
+			cells.frame.hit.is_some_and(|(slot, ..)| slot >= 3),
+			"{label}: hit maps to carried row"
+		);
+		drop(cells);
+		let rect = strip.grid.hit_rect(&strip.doc).expect("carried match");
+		assert_eq!(rect.h, 2.0 * Strip::CELL.h);
+	}
+}
+
+#[test]
+fn a_covering_cursor_shows_the_ink_of_the_word_under_it() {
+	// The row starts on a whole device pixel at one scale, on half of one at
+	// the other.
+	for scale in [2.0, 1.25] {
+		let Some(mut strip) = Strip::new(scale) else {
+			return;
+		};
+		for word in WORDS {
+			let cols = strip.print(word);
+			let plain = strip.shapes(0..0);
+			// On each of its cells and on the blank after it.
+			for col in 0..=cols {
+				let at = col + 1;
+				let own = format!("\x1b[{at}G\x1b[?25h");
+				let extra = format!("\x1b[>1;2:2:{at} q");
+				for cursor in [own, extra] {
+					strip.print(word);
+					strip.feed(&cursor);
+					let shapes = strip.shapes(col..at);
+					assert!(!differ(&plain, &shapes), "{word} at {scale}: {cursor:?}");
+				}
+			}
+			// On the blank after it as an input method composes it.
+			strip.feed("\x1bc\n\x1b[?25l");
+			strip.compose(word);
+			let plain = strip.shapes(0..0);
+			strip.feed("\x1b[?25h");
+			let shapes = strip.shapes(cols..cols + 1);
+			assert!(!differ(&plain, &shapes), "{word} at {scale}: composed");
+			strip.compose("");
+		}
+	}
+}
+
+#[test]
+fn the_current_match_darkens_a_word_on_its_plate_only() {
+	let Some(mut strip) = Strip::new(2.0) else {
+		return;
+	};
+	for word in WORDS {
+		let cols = strip.print(word);
+		let plain = strip.shapes(0..0);
+		for from in 0..cols {
+			for to in from + 1..=cols {
+				strip.find(from..to);
+				let shapes = strip.shapes(from..to);
+				assert!(!differ(&plain, &shapes), "{word}: matched from {from} to {to}");
+			}
+		}
+		strip.find(0..0);
+	}
+}
+
+/// Command blocks: a line above every prompt after the first, and a toolbar
+/// on each command that says how it ended and copies it, none on an empty
+/// prompt; blocks follow their commands as output arrives, and a full-screen
+/// program or the option going off takes them away.
+#[test]
+fn command_blocks_divide_the_commands_and_copy_the_one_pressed() {
+	<stencil_effects::Effects as stencil_ui::Plugin>::register();
+	<stencil_kit::Kit as stencil_ui::Plugin>::register();
+	let mut doc = Document::new();
+	doc.add_compiled(&SHEET);
+	doc.set_viewport(800.0, 600.0, 1.0);
+	let body = doc.body();
+	let mut screen = stencil_term::Screen::new(80, 24);
+	screen.set_surface_env(stencil_term::SurfaceEnv { keep_commands: true, ..screen.surface_env() });
+	let term = Rc::new(RefCell::new(Terminal::remote(screen, Silent, &stencil_term::Inbox::new())));
+	let handle = GridHandle::mount(&mut doc, body, term.clone());
+	doc.set_style(handle.root(), "width:800px;height:600px");
+	handle.with_grid(&mut doc, |grid, doc| {
+		grid.set_options(doc, Options { command_blocks: true, ..Options::default() });
+		grid.adopt_cell(doc, Cell(Metrics { font: 13, w: 8.0, h: 17.0, advance: 8.0 }));
+	});
+	// Each shown block: its prompt's status text and shown buttons' names,
+	// `first` for one no line divides from what is above.
+	let shown = |doc: &mut Document, output: &str| -> Vec<(String, usize, bool)> {
+		term.borrow_mut().screen_mut().feed(output.as_bytes());
+		for _ in 0..2 {
+			handle.with(doc, |grid, doc, term| grid.draw(doc, term.expect("a terminal")));
+			doc.update(0.0);
+		}
+		let mut blocks = doc.query_all(".tv-cmd:not(.gone)").expect("selector");
+		blocks.sort_by(|&a, &b| doc.rect(a).raw().y.total_cmp(&doc.rect(b).raw().y));
+		blocks
+			.into_iter()
+			.map(|el| {
+				let within = |class: &str| -> Vec<NodeId> {
+					doc.query_all(class)
+						.expect("selector")
+						.into_iter()
+						.filter(|&n| doc.ancestors(n).any(|a| a == el))
+						.collect()
+				};
+				let meta: String = within(".tv-cmd-meta:not(.gone)")
+					.into_iter()
+					.map(|n| doc.text_content(n))
+					.collect();
+				(meta, within(".tv-cmd-btn:not(.gone)").len(), doc.has_class(el, "first"))
+			})
+			.collect()
+	};
+	let prompt =
+		|ms: &str| format!("\x1b_npp;s;{{\"status\":0{ms}}}\x1b\\\x1b]133;A\x07  \x1b]133;B\x07");
+	let one = format!(
+		"{}make\r\n\x1b]133;C;cmdline=make\x07oops\r\n\x1b]133;D;2\x07{}",
+		prompt(""),
+		prompt(r#","duration_ms":1400"#)
+	);
+	let failed = ("✕ 2 · 1.4s".to_owned(), 2, true);
+	let empty = (String::new(), 0, false);
+	assert_eq!(shown(&mut doc, &one), [failed.clone(), empty.clone()]);
+	let running = "ls\r\n\x1b]133;C;cmdline=ls\x07file\r\n";
+	assert_eq!(shown(&mut doc, running), [failed.clone(), (String::new(), 2, false)]);
+	let blocks = shown(&mut doc, &format!("\x1b]133;D;0\x07{}", prompt("")));
+	assert_eq!(blocks, [failed, (String::new(), 2, false), empty]);
+
+	let press = |doc: &mut Document, name: &str, nth: usize| {
+		let mut buttons = doc
+			.query_all(&format!(".tv-cmd:not(.gone) .tv-cmd-btn[title='{name}']:not(.gone)"))
+			.expect("selector");
+		buttons.sort_by(|&a, &b| doc.rect(a).raw().y.total_cmp(&doc.rect(b).raw().y));
+		doc.click(buttons[nth]);
+		doc.copied().map(str::to_owned)
+	};
+	assert_eq!(press(&mut doc, "Copy command", 0).as_deref(), Some("make"));
+	assert_eq!(press(&mut doc, "Copy output", 1).as_deref(), Some("file\n"));
+
+	assert!(shown(&mut doc, "\x1b[?1049h").is_empty(), "a full-screen program");
+	assert_eq!(shown(&mut doc, "\x1b[?1049l").len(), 3);
+	handle.with_grid(&mut doc, |grid, doc| grid.set_options(doc, Options::default()));
+	assert!(shown(&mut doc, "").is_empty(), "off");
+}
+
+/// A command whose prompt scrolled above the view keeps its toolbar at the
+/// view's top, and a host's copy and fold commands act on the command a
+/// reader is at: the last one at the live end, the one at the view's top
+/// while scrolled back.
+#[test]
+fn command_blocks_keep_the_toolbar_of_a_command_whose_prompt_is_above_the_view() {
+	<stencil_effects::Effects as stencil_ui::Plugin>::register();
+	<stencil_kit::Kit as stencil_ui::Plugin>::register();
+	let mut doc = Document::new();
+	doc.add_compiled(&SHEET);
+	doc.set_viewport(800.0, 408.0, 1.0);
+	let body = doc.body();
+	let config = stencil_term::Config { fold_long_output: true, ..stencil_term::Config::default() };
+	let mut screen = stencil_term::Screen::with_config(80, 24, config);
+	screen.set_surface_env(stencil_term::SurfaceEnv { keep_commands: true, ..screen.surface_env() });
+	let prompt = "\x1b_npp;s;{\"status\":0}\x1b\\\x1b]133;A\x07  \x1b]133;B\x07";
+	let run = |line: &str, n: usize| {
+		let output: String = (1..=n).map(|i| format!("{line} {i}\r\n")).collect();
+		format!("{prompt}{line}\r\n\x1b]133;C;cmdline={line}\x07{output}\x1b]133;D;0\x07")
+	};
+	screen.feed(format!("{}{}{prompt}", run("first", 60), run("second", 60)).as_bytes());
+	let term = Rc::new(RefCell::new(Terminal::remote(screen, Silent, &stencil_term::Inbox::new())));
+	let handle = GridHandle::mount(&mut doc, body, term);
+	doc.set_style(handle.root(), "width:800px;height:408px");
+	handle.with_grid(&mut doc, |grid, doc| {
+		grid.set_options(doc, Options { command_blocks: true, ..Options::default() });
+		grid.adopt_cell(doc, Cell(Metrics { font: 13, w: 8.0, h: 17.0, advance: 8.0 }));
+	});
+	let draw = |doc: &mut Document| {
+		for _ in 0..2 {
+			handle.with(doc, |grid, doc, term| grid.draw(doc, term.expect("a terminal")));
+			doc.update(0.0);
+		}
+	};
+	let copy = |doc: &mut Document, part: CommandPart| {
+		handle.with(doc, |grid, doc, term| {
+			assert!(grid.has_command(part), "{part:?}");
+			assert!(grid.copy_command(doc, term.expect("a terminal"), part), "{part:?}");
+		});
+		doc.copied().map(str::to_owned).expect("copied")
+	};
+	draw(&mut doc);
+	let bars = doc
+		.query_all(".tv-cmd:not(.gone):not(.bare) .tv-cmd-bar")
+		.expect("selector");
+	let [bar] = bars[..] else {
+		panic!("the one command in view has a toolbar: {}", bars.len());
+	};
+	let (at, view) = (doc.rect(bar).raw(), doc.rect(handle.root()).raw());
+	assert!(at.y >= view.y && at.y < view.y + 34.0, "{at:?} in the top row of {view:?}");
+	assert_eq!(copy(&mut doc, CommandPart::Line), "second");
+	assert!(copy(&mut doc, CommandPart::Output).starts_with("second 1\nsecond 2\n"));
+
+	handle.with(&mut doc, |grid, doc, term| {
+		grid.scroll_by(doc, term.expect("a terminal"), 70);
+	});
+	draw(&mut doc);
+	assert_eq!(copy(&mut doc, CommandPart::Line), "first");
+	let folded = handle.with(&mut doc, |grid, doc, term| {
+		let term = term.expect("a terminal");
+		assert!(grid.toggle_fold(doc, term));
+		term.screen().scrollback_text()
+	});
+	let folded = folded.expect("mounted");
+	assert!(folded.contains("first 10\n▸ 40 more lines\nfirst 51\n"), "{folded}");
+	assert!(folded.contains("second 30\n"), "only that one folds");
+
+	handle.with_grid(&mut doc, |grid, doc| {
+		grid.set_options(doc, Options::default());
+		assert!(!grid.has_command(CommandPart::Line), "off");
+	});
 }

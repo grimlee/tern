@@ -570,11 +570,11 @@ impl RetainedComponent for PhoneEditTable {
 								</div>
 								<div class="sqq-g" role="group" aria-label={tr!("sqlite.dialogs_edit_table_phone.values")}>
 									<label class="sqq-row sqq-trow">
-										<span class="sqq-row-l">"Default"</span>
+										<span class="sqq-row-l">{tr!("sqlite.dialogs_edit_table.default")}</span>
 										<PhoneTextInput props={PhoneInputProps {
 											value: f.default_shown.clone(),
 											placeholder: tr!("sqlite.dialogs_edit_table_phone.none").into_owned(),
-											aria_label: String::from("Default"),
+											aria_label: tr!("sqlite.dialogs_edit_table.default").into_owned(),
 											tin: true,
 											..PhoneInputProps::default()
 										}} on:action={move |doc, _, act: &PhoneInputAct| {
@@ -584,11 +584,11 @@ impl RetainedComponent for PhoneEditTable {
 										}}/>
 									</label>
 									<label class="sqq-row sqq-trow">
-										<span class="sqq-row-l">"Check"</span>
+										<span class="sqq-row-l">{tr!("sqlite.dialogs_edit_table_phone.check")}</span>
 										<PhoneTextInput props={PhoneInputProps {
 											value: f.check_expr.clone(),
 											placeholder: tr!("sqlite.dialogs_edit_table_phone.none").into_owned(),
-											aria_label: String::from("Check"),
+											aria_label: tr!("sqlite.dialogs_edit_table_phone.check").into_owned(),
 											tin: true,
 											..PhoneInputProps::default()
 										}} on:action={move |doc, _, act: &PhoneInputAct| {
@@ -828,7 +828,7 @@ impl RetainedComponent for PhoneEditTable {
 									for c in std::iter::once(None).chain(Conflict::ALL.iter().copied().map(Some)), key = c.map_or("def", Conflict::as_str) {
 										<button class="sqq-tchip tp-press" class:on={c == p.pk_conflict} type="button" role="radio"
 											aria-checked={if c == p.pk_conflict { "true" } else { "false" }}
-											on:click={PhoneEtAct::SetConflict(c)}>{c.map_or("Default", Conflict::as_str)}</button>
+											on:click={PhoneEtAct::SetConflict(c)}>{c.map_or_else(|| tr!("sqlite.dialogs_edit_table.default"), |choice| std::borrow::Cow::Borrowed(choice.as_str()))}</button>
 									}
 								</div>
 								<p class="sqq-help">{tr!("sqlite.dialogs_edit_table_phone.the_primary_key_s_on_conflict_what")}</p>
@@ -1384,12 +1384,17 @@ fn confirm_rebuild(app: &mut Tern, id: u64, table: &str, rows: Option<u64>) {
 			let pre = ui.create(Tag::Pre);
 			ui.append(parts.page, pre);
 			ui!(patch ui, pre => <pre class="sqq-et-sql">{sql}</pre>);
-			phone_sheet::primary(ui, parts.foot, "Save", move |doc| {
-				crate::view::defer(doc, move |app| {
-					phone_sheet::close(app);
-					super::accept(app, id);
-				});
-			});
+			phone_sheet::primary(
+				ui,
+				parts.foot,
+				&tr!("sqlite.dialogs_edit_table_phone.save"),
+				move |doc| {
+					crate::view::defer(doc, move |app| {
+						phone_sheet::close(app);
+						super::accept(app, id);
+					});
+				},
+			);
 		},
 	);
 }

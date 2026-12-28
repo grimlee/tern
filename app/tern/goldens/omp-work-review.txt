@@ -8,20 +8,23 @@ click ".sf-work-counter"
 wait 300
 surface-highlighted
 shot omp-work-review
-key ]
+# The file list waits past the right edge and slides in over the diff.
+hover ".sf-wr-lip"
+wait 600
+shot omp-work-review-peek
+hover ".sf-wr-title"
+wait 600
+# Reviewed, a file folds to its header and the next one comes up.
+key v
 click ".sf-wr-next"
 click ".kd-lay-s"
 wait 300
 surface-highlighted
 shot omp-work-review-split
 key Escape
-# In a small window the file list waits past the right edge and slides in over the diff.
 size 820 820
 click ".sf-work-counter"
 wait 300
 surface-highlighted
 shot omp-work-review-narrow
-hover ".sf-wr-lip"
-wait 600
-shot omp-work-review-peek
 key Escape

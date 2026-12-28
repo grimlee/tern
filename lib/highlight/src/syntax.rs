@@ -24,13 +24,13 @@ use std::{
 use parking_lot::{Mutex, RwLock};
 use stencil_hash::HashMap;
 #[cfg(native)]
-use stencil_thread::Qos;
-#[cfg(native)]
-use syntect::parsing::SyntaxDefinition;
-use syntect::{
+use stencil_syntax::parsing::SyntaxDefinition;
+use stencil_syntax::{
+	LinesWithEndings,
 	parsing::{ParseState, Scope, ScopeStack, SyntaxReference, SyntaxSet},
-	util::LinesWithEndings,
 };
+#[cfg(native)]
+use stencil_thread::Qos;
 
 use super::{
 	isa::Isa,
@@ -185,9 +185,7 @@ static SOURCES: Mutex<Sources> = Mutex::new(Sources { pending: Vec::new(), loade
 #[cfg(native)]
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
-/// The current grammars: built on first use from bat's set (`two-face`) plus
-/// the vendored `syntaxes/`, precompiled by `build.rs` (each grammar's
-/// contexts decompress on its first use), plus the user's
+/// The current grammars: `stencil-syntax`'s precompiled set plus the user's
 /// ([`user_syntaxes`]); replaced by every swap.
 #[cfg(native)]
 static CURRENT: LazyLock<RwLock<Arc<Grammars>>> = LazyLock::new(|| {
@@ -198,12 +196,9 @@ static CURRENT: LazyLock<RwLock<Arc<Grammars>>> = LazyLock::new(|| {
 	RwLock::new(Arc::new(Grammars { set, generation: 0 }))
 });
 
-// Regexes in the dump are compiled lazily. Use the pack prevalidated by
-// two-face for fancy-regex: deserializing the Oniguruma dump would succeed
-// but unsupported patterns would panic when a line first reached them.
 #[cfg(wasm)]
 static CURRENT: LazyLock<Arc<Grammars>> =
-	LazyLock::new(|| Arc::new(Grammars { set: two_face::syntax::extra_newlines() }));
+	LazyLock::new(|| Arc::new(Grammars { set: stencil_syntax::load() }));
 
 /// The current grammars.
 pub fn current() -> Arc<Grammars> {
@@ -287,11 +282,7 @@ pub fn user_syntaxes(sources: Vec<PathBuf>) -> bool {
 fn build(files: &[(PathBuf, Option<String>)]) -> SyntaxSet {
 	let _span = tracing::debug_span!("load_syntaxes").entered();
 	let started = std::time::Instant::now();
-	let set: SyntaxSet = syntect::dumps::from_uncompressed_data(include_bytes!(concat!(
-		env!("OUT_DIR"),
-		"/syntaxes.packdump"
-	)))
-	.expect("the grammar dump build.rs wrote");
+	let set = stencil_syntax::load();
 	let defs: Vec<SyntaxDefinition> = files
 		.iter()
 		.filter_map(|(path, src)| {
@@ -1170,7 +1161,9 @@ mod tests {
 
 	#[test]
 	fn lazy_regex_error_discards_line_and_resets_state() {
-		use syntect::parsing::{ParsingError, Regex, SyntaxSetBuilder, syntax_definition::Pattern};
+		use stencil_syntax::parsing::{
+			ParsingError, Regex, SyntaxSetBuilder, syntax_definition::Pattern,
+		};
 
 		let mut grammar = SyntaxDefinition::load_from_str(
 			r#"name: Broken
@@ -1458,6 +1451,35 @@ contexts:
 		assert_eq!(token_at("nix", code, 1, "let"), Some(Token::Keyword));
 		assert_eq!(token_at("nix", code, 1, "hello"), Some(Token::String));
 		assert_eq!(token_at("nix", code, 1, "greeting"), Some(Token::Comment));
+	}
+
+	#[test]
+	fn nix_string_escapes_keep_the_string_open() {
+		for escape in [r#"\""#, r"\\", r"\${HOME}", "$${HOME}"] {
+			let code = format!("{{\n  a = \"x {escape} y\n    tail\";\n  b = true;\n}}\n");
+			assert_eq!(token_at("nix", &code, 2, "tail"), Some(Token::String), "{escape}");
+			assert_eq!(token_at("nix", &code, 3, "true"), Some(Token::Constant), "{escape}");
+		}
+		for escape in ["''$", "''${HOME}", "'''", r"''\n", r"''\'", "$${HOME}"] {
+			let code = format!("{{\n  a = ''\n    x {escape} y\n    tail\n  '';\n  b = true;\n}}\n");
+			assert_eq!(token_at("nix", &code, 3, "tail"), Some(Token::String), "{escape}");
+			assert_eq!(token_at("nix", &code, 5, "true"), Some(Token::Constant), "{escape}");
+		}
+		let code = "a = ''x ${pkgs} y''; b = ''''; c = true;\n";
+		assert_eq!(token_at("nix", code, 0, "pkgs"), Some(Token::Variable));
+		assert_eq!(token_at("nix", code, 0, " y"), Some(Token::String));
+		assert_eq!(token_at("nix", code, 0, "true"), Some(Token::Constant));
+		for code in ["a = \"$${HOME}\";\n", "a = ''$${HOME}'';\n"] {
+			assert_eq!(token_at("nix", code, 0, "HOME"), Some(Token::String), "{code}");
+		}
+		let code = "a = \"${f { x = c.${s}; } pkgs} y\"; b = true;\n";
+		assert_eq!(token_at("nix", code, 0, "pkgs"), Some(Token::Variable));
+		assert_eq!(token_at("nix", code, 0, " y"), Some(Token::String));
+		assert_eq!(token_at("nix", code, 0, "true"), Some(Token::Constant));
+		// An escaped line end.
+		let code = "a = ''\n  x ''\\\n  tail\n'';\nb = true;\n";
+		assert_eq!(token_at("nix", code, 2, "tail"), Some(Token::String));
+		assert_eq!(token_at("nix", code, 4, "true"), Some(Token::Constant));
 	}
 
 	#[test]

@@ -4,6 +4,7 @@
 use stencil_i18n::tr;
 
 use super::*;
+use crate::view::keymap::command_label;
 
 /// ⌃⌘P: pops the focused split pane out, or docks the focused `PiP` back.
 ///
@@ -27,7 +28,11 @@ pub fn toggle(app: &mut Tern) {
 		stencil_kit::toast(
 			&mut app.ui,
 			&tr!("blocks.pip.picture_in_picture_needs_a_second_block"),
-			&tr!("blocks.pip.split_first_d_then_p_floats_a_block_over"),
+			&tr!(
+				"blocks.pip.split_first_d_then_p_floats_a_block_over",
+				split = command_label(Command::SplitRight, "cmd+d"),
+				pip = command_label(Command::Pip, "ctrl+cmd+p"),
+			),
 		);
 		return;
 	}
@@ -237,7 +242,7 @@ pub fn new_browser(app: &mut Tern, url: &str) {
 		stencil_kit::toast(
 			&mut app.ui,
 			&tr!("blocks.pip.no_block_to_float_over"),
-			&tr!("blocks.pip.open_a_tab_first_t"),
+			&tr!("blocks.pip.open_a_tab_first_t", shortcut = command_label(Command::NewTab, "cmd+t")),
 		);
 		return;
 	}
@@ -331,7 +336,7 @@ pub fn pip_menu(app: &mut Tern, id: u64, invoker: Option<NodeId>, x: f32, y: f32
 	let item = |label: Cow<'static, str>, icon: Icon, keys: String, f: Rc<dyn Fn(&mut Tern)>| {
 		MenuItem::new(label)
 			.lead(icon)
-			.sub(menus::glyphs(&keys))
+			.keys(&keys)
 			.on_click(move |doc| {
 				let f = Rc::clone(&f);
 				super::super::defer(doc, move |app| f(app));

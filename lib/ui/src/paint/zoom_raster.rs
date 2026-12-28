@@ -155,11 +155,16 @@ impl Document {
 impl PaintCx<'_> {
 	/// Composites a zoomable SVG into `dest`, clipped to the painter's viewport.
 	///
-	/// One image per node. The first paint requests a whole-image overview;
-	/// until it arrives there is nothing to composite. Zooms always draw from
-	/// resident textures and publish only the detail still needed; a completed
-	/// texture repaints the node without polling or waiting on the GPU.
-	pub fn zoom_svg(&mut self, drawing: &Arc<Drawing>, current: Rgba, dest: Rect, viewport: Rect) {
+	/// Returns `false` when a visible image has no overview yet, so a caller
+	/// with a live vector preview can keep drawing it. Resident textures cover
+	/// zooms while missing detail loads; a completed texture wakes the node.
+	pub fn zoom_svg(
+		&mut self,
+		drawing: &Arc<Drawing>,
+		current: Rgba,
+		dest: Rect,
+		viewport: Rect,
+	) -> bool {
 		let bounds = dest.intersect(&viewport);
 		let visible = self.view.map_or(bounds, |v| v.intersect(&bounds));
 		if let Some(list) = self.list {
@@ -172,7 +177,7 @@ impl PaintCx<'_> {
 				view.used = self.frame;
 				view.pause();
 			}
-			return;
+			return true;
 		}
 		let density = dest.w.max(dest.h) * self.scale;
 		let options = self.renderer.raster_options();
@@ -190,7 +195,7 @@ impl PaintCx<'_> {
 			e => {
 				let Some(grid) = Grid::new(dest, self.scale, self.gpu.device.caps().max_texture_size)
 				else {
-					return;
+					return false;
 				};
 				let wake = rasters.wake(self.node, Wake::Later(self.doc.work_wake.clone()));
 				e.insert_entry(Resident {
@@ -224,10 +229,10 @@ impl PaintCx<'_> {
 		view.receive(self.gpu, self.renderer, dest, visible, level);
 		view.request(dest, visible, level);
 		let base = match &view.base {
-			Overview::Pending => return,
+			Overview::Pending => return false,
 			Overview::Failed => {
 				drawing.draw(self.scene, dest, &Look { current, ..Look::default() });
-				return;
+				return true;
 			},
 			Overview::Ready(base) => base,
 		};
@@ -236,7 +241,7 @@ impl PaintCx<'_> {
 			self
 				.scene
 				.image(dest, Radii::ZERO, base.id(), 1.0, Sampling::Linear);
-			return;
+			return true;
 		}
 		if view.shrinking {
 			// Use available finer tiles on the way back through a skipped level.
@@ -246,6 +251,7 @@ impl PaintCx<'_> {
 			}
 		}
 		view.composite(self.scene, dest, bounds, visible, level);
+		true
 	}
 }
 

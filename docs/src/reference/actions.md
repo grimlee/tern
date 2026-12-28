@@ -22,7 +22,7 @@ from every loaded plugin.
 
 ## Commands
 
-Tern has 180 built-in commands. The id is what `tern.override`, `cx:command`, `tern.bind` and `settings.json` `keybinds` take; the label is the palette row. Ids with a `:` are one command per value (`layout:rail`, `layout:float`, …); each value is its own id, and the bare prefix (`layout`) is not a command.
+The id of a built-in command is what `tern.override`, `cx:command`, `tern.bind` and `settings.json` `keybinds` take; the label is the palette row. Ids with a `:` are one command per value (`layout:rail`, `layout:float`, …); each value is its own id, and the bare prefix (`layout`) is not a command.
 
 ```lua
 tern.override("split_right", function(cx)
@@ -45,7 +45,7 @@ Every command can be overridden. The override is consulted at the top of the com
 | `switch_session` | Switch session… | ⌃⌘K | Ctrl+Shift+Space | Pressed again while the switcher has focus, closes it |
 | `find_pane` | Find pane in all sessions… | ⌃⌥⌘K | Ctrl+Alt+Shift+Space | The palette's Panes scope: every session's panes under their session's name; ↵ switches to the pane's session and focuses it. Pressed again while it has focus, closes it |
 | `show_running` | Show running tabs… | ⌃⌥⌘R | Ctrl+Alt+Shift+D | The palette's Panes scope with Running only on: every session's panes where a command or an agent works, or a program waits on you. Pressed again while it has focus, closes it |
-| `new_session` | New session | | | |
+| `new_session` | New session | ⇧⌘N | Ctrl+Shift+F9 | In Files, ⇧⌘N still creates a folder |
 | `rename_session` | Rename session… | | | |
 | `lock_session` | Lock session | | | Shows as current while the session is locked |
 | `close_session` | Close session | | | Destructive |
@@ -55,8 +55,8 @@ Every command can be overridden. The override is consulted at the top of the com
 | `expand_all_sessions` | Expand all sessions | | | Unfolds every session in the vertical tab list |
 | `close_tab` | Close tab | ⌥⌘W | Ctrl+Shift+Q, Ctrl+Alt+Shift+W | Destructive |
 | `reopen_closed_tab` | Reopen closed tab | ⌥⇧⌘T | Ctrl+Alt+Shift+U | The tab closed last, back in its place; the palette lists the others under Recently closed |
-| `next_tab` | Next tab | ⇧⌘] | Ctrl+Shift+→ | |
-| `previous_tab` | Previous tab | ⇧⌘[ | Ctrl+Shift+← | |
+| `next_tab` | Next tab | ⇧⌘] | Ctrl+Shift+→ | Within the current session, wrapping. Recorded on ⌃Tab, it comes after `browser.next_tab` |
+| `previous_tab` | Previous tab | ⇧⌘[ | Ctrl+Shift+← | Within the current session, wrapping. Recorded on ⌃⇧Tab, it comes after `browser.previous_tab` |
 | `next_tab_across_sessions` | Next tab across sessions | | | Past a session's last tab, the next session's first |
 | `previous_tab_across_sessions` | Previous tab across sessions | | | |
 | `move_tab_right` | Move tab right | | Ctrl+Shift+. | |
@@ -66,6 +66,7 @@ Every command can be overridden. The override is consulted at the top of the com
 | `show_previous_tab` | Show previous tab | ⌃⇧Tab | Ctrl+Shift+Tab | |
 | `tidy_tab_title` | Tidy tab title | | | Rename tab… offers the same name under its field |
 | `copy_pane_id` | Copy pane ID | | | The focused pane's id in its daemon (`$TERN_PANE`), for `tern capture`, `tern process` and `tern wait` on its host, a remote one included |
+| `copy_working_directory` | Copy working directory | | | Copies the focused pane's full path on its host. Also available in the shell pane menu and by clicking the directory in the current Native prompt |
 | `copy_session_link` | Copy link to chat | ⌥⇧⌘C | Ctrl+Alt+Shift+C | The focused omp chat's (from the palette, the tab's omp chat); the `tern://omp` link brings Tern forward on it, or resumes its session once its block closed |
 | `focus_tabs` | Focus tab list | | | |
 | `peek` | Peek at tabs | ⌃⌥↓ | Ctrl+Alt+↓ | |
@@ -159,11 +160,13 @@ Every command can be overridden. The override is consulted at the top of the com
 | `reply_start` | Jump to start of reply | ⌘↑ | Ctrl+Shift+Z | In a chat (omp's): the start of the reply above the view; ⌘↑ / Ctrl+Shift+Z there |
 | `edit_draft` | Edit Draft in Editor | ⌃G | Ctrl+G | In a chat (omp's): its composer's draft in a Markdown editor over the tab; Esc, ⌃G / Ctrl+G or a click outside puts it back in the composer. Pasted text opens as text; other attachment labels are pills (hover one to peek at it) and its foot holds a card per attachment (click to select or put back its label); pictures and files pasted or dropped into it are attached. Without a draft, the key goes to the program |
 | `open_scrollback` | Open scrollback in editor | | Ctrl+Shift+H | |
-| `toggle_output_fold` | Fold or unfold long output | | | The long command output nearest the view; clicking its `▸ N more lines` marker does the same |
+| `copy_command` | Copy command | | | With Settings › Terminal › Command blocks on: the last command in view, or the one at the view's top while scrolled back |
+| `copy_command_output` | Copy output | | | The whole output of the command `copy_command` takes |
+| `toggle_output_fold` | Fold or unfold long output | | | With Command blocks on, the output of the command `copy_command` takes if it can fold, else the long command output nearest the view; clicking its `▸ N more lines` marker does the same |
 | `clear` | Clear screen and scrollback | ⇧⌘K | Ctrl+Shift+K | |
 | `record_pane` | Record pane | | | Records the focused terminal's output (its pane menu too; signed in to Stencil); on a recorded pane it reads Stop recording, which uploads the clip to live.omp.sh and copies its link |
 | `restart` | Restart shell | | | |
-| `hibernate_pane` | Hibernate pane | | | Stops the focused pane's process to free memory, keeping its scrollback; it resumes when woken. Needs Settings › Agents › Hibernate idle panes (experimental, off by default) |
+| `hibernate_pane` | Hibernate pane | | | Stops the focused pane's process to free memory, keeping its scrollback; it resumes when woken. Needs Settings › Agents › Hibernate idle panes (on by default) |
 | `wake_pane` | Wake pane | | | Resumes a hibernated pane |
 | `toggle_keep_awake` | Keep pane awake | | | Toggles whether the focused pane is exempt from automatic hibernation |
 | `goto_directory` | Go to directory… | ⇧⌘G | Ctrl+Shift+G | |
@@ -225,6 +228,7 @@ Every command can be overridden. The override is consulted at the top of the com
 | Id | Palette label | Apple | PC | Notes |
 | --- | --- | --- | --- | --- |
 | `files` | Show/hide files | ⌃⌘E | Ctrl+Shift+E | |
+| `agent_inspector` | Show/hide Agent Inspector | | | |
 | `focus_files` | Focus Files | ⇧⌘E | Ctrl+0 | |
 | `reveal_active_file` | Files: Reveal active file | | | |
 | `reveal_cwd` | Files: Reveal directory | | | |
@@ -298,7 +302,7 @@ Every command can be overridden. The override is consulted at the top of the com
 
 | Id | Palette label | Apple | PC | Notes |
 | --- | --- | --- | --- | --- |
-| `switch_host` | Switch host… | ⌃⌘H | Ctrl+Shift+J | |
+| `switch_host` | Switch host… | ⌃⌘H | Ctrl+Shift+J | Also lists saved hosts that aren't connected; choosing one connects to it |
 | `switch_host_window` | Switch host window… | | | Which of the current remote host's windows this window shows |
 | `add_remote_host` | Add remote host… | ⌃⌘N | Ctrl+Shift+Y | |
 | `new_session_on_host` | New session on host… | | | |

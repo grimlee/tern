@@ -15,7 +15,7 @@ use super::{
 	groups::{Values, ValuesDraft},
 	has_longhand, initial_style,
 	resolve::{Expanded, Inputs, resolve_picking_tracking},
-	sheet::{Matched, SheetOrigin},
+	sheet::{Matched, SheetOrigin, confinement_allows},
 	vars::Flat as VarsBase,
 };
 use crate::{
@@ -90,9 +90,59 @@ enum Slot<'a> {
 #[derive(Clone, Copy)]
 enum Item<'a> {
 	/// A declaration.
-	Decl(&'a Declaration),
+	Decl {
+		declaration: &'a Declaration,
+		/// A confined rule holds it ([`super::sheet::Rule::confined`]).
+		confined:    bool,
+	},
 	/// A longhand held typed in the element's inline style.
 	Slot(Property),
+}
+
+/// A custom property declaration.
+#[derive(Clone, Copy)]
+struct Custom<'a> {
+	name:     &'a str,
+	/// Its text, before substitution.
+	raw:      &'a str,
+	/// A confined rule holds it ([`super::sheet::Rule::confined`]).
+	confined: bool,
+}
+
+/// A `var()`-containing declaration, unresolved until its longhands compute.
+#[derive(Clone, Copy)]
+struct Unresolved<'a> {
+	/// What it declares (maybe a shorthand).
+	property: Property,
+	/// Its text, before substitution.
+	raw:      &'a str,
+	/// A confined rule holds it ([`super::sheet::Rule::confined`]).
+	confined: bool,
+}
+
+/// Applies the two scoped sheet checks of [`Declared::resolve`]
+/// ([`confinement_allows`]) to `list`, the longhands that `unresolved`
+/// resolved to under `vars`.
+///
+/// Returns `list`, or `None` if a scoped sheet gave it a `url()`, and whether
+/// resolving it under the trusted map picked a `light-dark()` branch.
+#[inline(never)]
+fn confine(
+	list: Option<Expanded>,
+	unresolved: Unresolved<'_>,
+	vars: &Rc<Vars>,
+	scheme: Scheme,
+) -> (Option<Expanded>, bool) {
+	let mut picked = false;
+	let list = list.filter(|list| {
+		confinement_allows(unresolved.confined, list, vars, |trusted| {
+			let (list, trusted_picked) =
+				resolve_kept(unresolved.property, unresolved.raw, trusted, scheme);
+			picked = trusted_picked;
+			list
+		})
+	});
+	(list, picked)
 }
 
 /// Declared values of one element.
@@ -104,10 +154,9 @@ struct Declared<'a> {
 	/// The longhands whose slot is not [`Slot::None`].
 	mask:        Longhands,
 	/// Custom property declarations in cascade order.
-	customs:     SmallVec<[(&'a str, &'a str); 4]>,
-	/// `var()`-containing declarations: property (maybe a shorthand) and raw
-	/// text.
-	unresolved:  SmallVec<[(Property, &'a str); 4]>,
+	customs:     SmallVec<[Custom<'a>; 4]>,
+	/// `var()`-containing declarations in cascade order.
+	unresolved:  SmallVec<[Unresolved<'a>; 4]>,
 	/// Axes of the second pass (only needed with flow-relative declarations).
 	axes:        Option<(Keyword, Keyword)>,
 	/// Original longhands where the winning declaration was flow-relative.
@@ -118,8 +167,8 @@ struct Declared<'a> {
 impl<'a> Declared<'a> {
 	/// Applies one declaration on top of what is declared so far.
 	fn apply(&mut self, item: Item<'a>) {
-		let declaration = match item {
-			Item::Decl(d) => d,
+		let (declaration, confined) = match item {
+			Item::Decl { declaration, confined } => (declaration, confined),
 			Item::Slot(p) => {
 				self.put(p, Slot::Inline);
 				return;
@@ -127,11 +176,17 @@ impl<'a> Declared<'a> {
 		};
 		let property = declaration.property;
 		match &declaration.value {
-			DeclValue::Custom { name, value } => self.customs.push((name.as_str(), value.as_str())),
+			DeclValue::Custom { name, value } => {
+				self
+					.customs
+					.push(Custom { name: name.as_str(), raw: value.as_str(), confined });
+			},
 			DeclValue::Bound(binding) => self.put(property, Slot::Bound(binding)),
 			DeclValue::Unresolved(raw) => {
 				let index = u16::try_from(self.unresolved.len()).unwrap_or(u16::MAX);
-				self.unresolved.push((property, raw.as_str()));
+				self
+					.unresolved
+					.push(Unresolved { property, raw: raw.as_str(), confined });
 				if property.is_shorthand() {
 					for &longhand in property.longhands() {
 						self.put(longhand, Slot::Unresolved(index));
@@ -187,6 +242,35 @@ impl<'a> Declared<'a> {
 		self.mask[i / 64] |= 1 << (i % 64);
 	}
 
+	/// Resolves the `var()` declaration at index `k` of `unresolved`, as
+	/// [`resolve_kept`] does, and drops the result if a scoped sheet gave it
+	/// a `url()`.
+	///
+	/// A scoped sheet's text is checked when the sheet is registered, one
+	/// declaration at a time. Substitution can still assemble a `url()` from
+	/// pieces that each passed, so the parsed result is checked here:
+	///
+	/// - A confined rule's declaration is dropped if it holds any `url()`.
+	/// - Any other rule's declaration is dropped if it holds a `url()` that it
+	///   would not hold without the confined rules' custom properties
+	///   ([`Vars::trusted`]).
+	///
+	/// Returns the longhands the declaration resolved to (`None`: invalid at
+	/// computed-value time), and whether a `light-dark()` branch was picked,
+	/// under `vars` or under the trusted map: the second decides which
+	/// `url()` is allowed, so the result follows the color scheme then too.
+	#[inline]
+	fn resolve(&self, k: usize, vars: &Rc<Vars>, scheme: Scheme) -> (Option<Expanded>, bool) {
+		let unresolved = self.unresolved[k];
+		let (list, picked) = resolve_kept(unresolved.property, unresolved.raw, vars, scheme);
+		// The usual case: no scoped sheet's rule or variable is involved.
+		if !unresolved.confined && vars.trusted().is_none() {
+			return (list, picked);
+		}
+		let (list, trusted_picked) = confine(list, unresolved, vars, scheme);
+		(list, picked || trusted_picked)
+	}
+
 	/// The slot of the longhand with id `i`.
 	fn slot(&self, i: usize) -> Slot<'a> {
 		match self.slots.get(i) {
@@ -239,8 +323,7 @@ pub(super) fn cascade(input: &CascadeInput<'_>) -> ComputedStyle {
 					.as_ref()
 					.map_or_else(inherited, keyword),
 				Slot::Unresolved(k) => {
-					let (property, raw) = declared.unresolved[usize::from(k)];
-					let (list, picked) = resolve_kept(property, raw, &vars, parent.scheme());
+					let (list, picked) = declared.resolve(usize::from(k), &vars, parent.scheme());
 					reads_scheme |= picked;
 					list
 						.as_deref()
@@ -361,12 +444,12 @@ pub(super) fn patch_inline(
 /// longhands: an element keeping its values under changed inherited
 /// variables takes these.
 pub(super) fn custom_vars(input: &CascadeInput<'_>) -> Rc<Vars> {
-	let mut customs: SmallVec<[(&str, &str); 4]> = SmallVec::new();
+	let mut customs: SmallVec<[Custom<'_>; 4]> = SmallVec::new();
 	each_declaration::<true>(input, |item| {
-		if let Item::Decl(d) = item
-			&& let DeclValue::Custom { name, value } = &d.value
+		if let Item::Decl { declaration, confined } = item
+			&& let DeclValue::Custom { name, value } = &declaration.value
 		{
-			customs.push((name.as_str(), value.as_str()));
+			customs.push(Custom { name: name.as_str(), raw: value.as_str(), confined });
 		}
 	});
 	let parent = &input.parent.unwrap_or(input.initial).vars;
@@ -385,7 +468,9 @@ fn each_declaration<'a, const CUSTOM_ONLY: bool>(
 	input: &CascadeInput<'a>,
 	mut f: impl FnMut(Item<'a>),
 ) {
-	let mut decl = |d: &'a Declaration| f(Item::Decl(d));
+	// Hints and inline style are the host's own: never confined.
+	let mut decl =
+		|declaration: &'a Declaration, confined: bool| f(Item::Decl { declaration, confined });
 	let mut hints = Some(input.hints);
 	for m in input
 		.matched
@@ -395,29 +480,36 @@ fn each_declaration<'a, const CUSTOM_ONLY: bool>(
 		if m.rule.origin == SheetOrigin::Author
 			&& let Some(hints) = hints.take()
 		{
-			hints.iter().for_each(&mut decl);
+			for d in hints {
+				decl(d, false);
+			}
 		}
 		if CUSTOM_ONLY && !m.rule.has_custom() {
 			continue;
 		}
+		let confined = m.rule.confined;
 		m.rule
 			.declarations()
 			.iter()
 			.filter(|d| !d.important)
-			.for_each(&mut decl);
+			.for_each(|d| decl(d, confined));
 	}
-	hints.unwrap_or_default().iter().for_each(&mut decl);
+	hints
+		.unwrap_or_default()
+		.iter()
+		.for_each(|d| decl(d, false));
 	if let Some(inline) = input.inline {
 		inline
 			.rest()
 			.iter()
 			.filter(|d| !d.important)
-			.for_each(&mut decl);
+			.for_each(|d| decl(d, false));
 		if !CUSTOM_ONLY {
 			inline.slotted().for_each(|p| f(Item::Slot(p)));
 		}
 	}
-	let mut decl = |d: &'a Declaration| f(Item::Decl(d));
+	let mut decl =
+		|declaration: &'a Declaration, confined: bool| f(Item::Decl { declaration, confined });
 	let mut inline = input.inline;
 	let ranks = input
 		.matched
@@ -430,7 +522,7 @@ fn each_declaration<'a, const CUSTOM_ONLY: bool>(
 				.rest()
 				.iter()
 				.filter(|d| d.important)
-				.for_each(&mut decl);
+				.for_each(|d| decl(d, false));
 		}
 		for m in rank
 			.iter()
@@ -439,11 +531,12 @@ fn each_declaration<'a, const CUSTOM_ONLY: bool>(
 			if CUSTOM_ONLY && !m.rule.has_custom() {
 				continue;
 			}
+			let confined = m.rule.confined;
 			m.rule
 				.declarations()
 				.iter()
 				.filter(|d| d.important)
-				.for_each(&mut decl);
+				.for_each(|d| decl(d, confined));
 		}
 	}
 	if let Some(inline) = inline {
@@ -451,47 +544,106 @@ fn each_declaration<'a, const CUSTOM_ONLY: bool>(
 			.rest()
 			.iter()
 			.filter(|d| d.important)
-			.for_each(&mut decl);
+			.for_each(|d| decl(d, false));
 	}
 }
 
 /// Builds the custom property map: inherited from the parent, with this
 /// element's declarations (their own `var()` references substituted).
+///
+/// Where a confined rule declares one, here or above, the map also keeps
+/// the map without those ([`Vars::trusted`]): the parent's such map with
+/// only the other rules' declarations. A value is text, pasted where it is
+/// read, so what a confined rule's can assemble shows only in the
+/// declaration that reads it; that declaration is resolved under both maps
+/// and compared ([`confinement_allows`]).
 fn custom_properties(
-	customs: &[(&str, &str)],
+	customs: &[Custom<'_>],
 	parent: &Rc<Vars>,
 	old: Option<&Rc<Vars>>,
 ) -> Rc<Vars> {
 	if customs.is_empty() {
+		// The parent's map, and with it the parent's map without confined
+		// rules' declarations.
 		return Rc::clone(parent);
 	}
+	let mut vars = declare(customs.iter().map(|c| (c.name, c.raw)), parent, old);
+	if parent.trusted().is_none() && !customs.iter().any(|c| c.confined) {
+		// `declare` may hand back the element's map from before, kept for its
+		// equal values. If a confined rule's custom property was in scope
+		// then, that map still holds the trusted map of that time.
+		if vars.trusted().is_some() {
+			Rc::make_mut(&mut vars).set_trusted(None);
+		}
+		return vars;
+	}
+	with_trusted_map(vars, customs, parent, old)
+}
+
+/// `vars`, the map [`custom_properties`] built, with its trusted map set
+/// ([`Vars::trusted`]): the map the element would have without what confined
+/// rules declared, built here over the parent's.
+#[inline(never)]
+fn with_trusted_map(
+	mut vars: Rc<Vars>,
+	customs: &[Custom<'_>],
+	parent: &Rc<Vars>,
+	old: Option<&Rc<Vars>>,
+) -> Rc<Vars> {
+	let trusted = declare(
+		customs
+			.iter()
+			.filter(|c| !c.confined)
+			.map(|c| (c.name, c.raw)),
+		parent.trusted().unwrap_or(parent),
+		old.and_then(|old| old.trusted()),
+	);
+	if vars
+		.trusted()
+		.is_some_and(|kept| Rc::ptr_eq(kept, &trusted))
+	{
+		return vars;
+	}
+	// A map just built is set in place; one shared with the parent or with
+	// the element's map before is copied first.
+	Rc::make_mut(&mut vars).set_trusted(Some(trusted));
+	vars
+}
+
+/// `parent` with `customs` declared over it, in cascade order: `parent` or
+/// `old` (the element's map before) itself when it is that already.
+fn declare<'c>(
+	customs: impl Iterator<Item = (&'c str, &'c str)>,
+	parent: &Rc<Vars>,
+	old: Option<&Rc<Vars>>,
+) -> Rc<Vars> {
 	let mut own: SmallVec<[(&str, &str); 4]> = SmallVec::new();
-	for &(name, raw) in customs {
+	for (name, raw) in customs {
 		match own.iter_mut().find(|(n, _)| *n == name) {
 			Some(entry) => entry.1 = raw,
 			None => own.push((name, raw)),
 		}
 	}
-	let get = |name: &str| parent.get(name).map(Rc::as_ref);
-	let lookup = |name: &str| match own.iter().find(|(n, _)| *n == name) {
-		Some(&(_, raw)) => match raw.trim() {
-			"initial" => None,
-			"inherit" | "unset" => get(name),
-			raw => Some(raw),
-		},
-		None => get(name),
-	};
+	if own.is_empty() {
+		return Rc::clone(parent);
+	}
 	// The values stay borrowed until they go into a new map.
+	let mut resolving = Resolving {
+		own: &own,
+		parent,
+		states: SmallVec::from_elem(State::Pending, own.len()),
+		stack: SmallVec::new(),
+		visits: 0,
+	};
+	for i in 0..own.len() {
+		resolving.visit(i);
+	}
 	let values: SmallVec<[Own<'_>; 4]> = own
 		.iter()
-		.map(|&(name, raw)| {
-			let value = match raw.trim() {
-				"initial" => None,
-				"inherit" | "unset" => get(name).map(Cow::Borrowed),
-				raw if has_var_bytes(raw) => css::substitute_vars(raw, &lookup).map(Cow::Owned),
-				raw => Some(Cow::Borrowed(raw)),
-			};
-			(name, value)
+		.zip(resolving.states)
+		.map(|(&(name, _), state)| match state {
+			State::Done(value) => (name, value),
+			_ => (name, None),
 		})
 		.collect();
 	let values = values.iter().map(|(name, value)| (*name, value.as_deref()));
@@ -501,7 +653,10 @@ fn custom_properties(
 	{
 		return Rc::clone(old);
 	}
-	if values.clone().all(|(name, value)| get(name) == value) {
+	if values
+		.clone()
+		.all(|(name, value)| parent.get(name).map(Rc::as_ref) == value)
+	{
 		return Rc::clone(parent);
 	}
 	Rc::new(parent.with(values, old.map(Rc::as_ref)))
@@ -511,10 +666,132 @@ fn custom_properties(
 /// guaranteed-invalid), borrowed until it goes into a new map.
 type Own<'a> = (&'a str, Option<Cow<'a, str>>);
 
+/// Resolves the custom properties an element declares, each once and after
+/// those it reads. The ones in a reference cycle (fallbacks count too) are
+/// the strongly connected components, found with Tarjan's algorithm on a stack
+/// of its own: a chain may be as long as the declarations.
+struct Resolving<'a> {
+	/// Names and raw values.
+	own:    &'a [(&'a str, &'a str)],
+	parent: &'a Vars,
+	/// Per entry of `own`.
+	states: SmallVec<[State<'a>; 4]>,
+	/// The visited entries whose component is not complete yet.
+	stack:  SmallVec<[usize; 8]>,
+	visits: usize,
+}
+
+#[derive(Clone)]
+enum State<'a> {
+	Pending,
+	/// On the stack, visited as the n-th.
+	Visited(usize),
+	Done(Option<Cow<'a, str>>),
+}
+
+/// An entry being visited.
+struct Visit {
+	entry:  usize,
+	/// Visited as the n-th.
+	number: usize,
+	/// Where its component starts on [`Resolving::stack`] if it is the first.
+	depth:  usize,
+	/// The entries it reads that are still to be looked at.
+	deps:   SmallVec<[usize; 4]>,
+	/// The earliest visit on the stack it leads to; its own if none.
+	first:  usize,
+	cyclic: bool,
+}
+
+impl Visit {
+	fn leads_to(&mut self, number: usize) {
+		self.first = self.first.min(number);
+		self.cyclic = true;
+	}
+}
+
+impl<'a> Resolving<'a> {
+	/// Resolves `own[entry]` and everything it reads.
+	fn visit(&mut self, entry: usize) {
+		let mut visits: SmallVec<[Visit; 2]> = SmallVec::new();
+		visits.extend(self.enter(entry));
+		while let Some(visit) = visits.last_mut() {
+			if let Some(dep) = visit.deps.pop() {
+				if let State::Visited(number) = self.states[dep] {
+					visit.leads_to(number);
+				} else {
+					visits.extend(self.enter(dep));
+				}
+				continue;
+			}
+			let Some(visit) = visits.pop() else { break };
+			if visit.first < visit.number {
+				if let Some(reader) = visits.last_mut() {
+					reader.leads_to(visit.first);
+				}
+			} else if visit.cyclic {
+				for member in self.stack.drain(visit.depth..) {
+					self.states[member] = State::Done(None);
+				}
+			} else {
+				self.stack.truncate(visit.depth);
+				let raw = self.own[visit.entry].1;
+				let value = css::substitute_vars(raw.trim(), &|name| self.lookup(name));
+				self.states[visit.entry] = State::Done(value.map(Cow::Owned));
+			}
+		}
+	}
+
+	/// Starts on a pending entry: resolves it at once if it reads nothing,
+	/// else returns its visit.
+	fn enter(&mut self, entry: usize) -> Option<Visit> {
+		if !matches!(self.states[entry], State::Pending) {
+			return None;
+		}
+		let own = self.own;
+		let (name, raw) = own[entry];
+		let raw = raw.trim();
+		let value = match raw {
+			"initial" => None,
+			"inherit" | "unset" => self.inherited(name).map(Cow::Borrowed),
+			_ if has_var_bytes(raw) => {
+				let mut deps = SmallVec::new();
+				css::for_each_var(raw, |dep| {
+					deps.extend(own.iter().position(|(n, _)| *n == dep));
+				});
+				let number = self.visits;
+				self.visits += 1;
+				self.states[entry] = State::Visited(number);
+				let depth = self.stack.len();
+				self.stack.push(entry);
+				return Some(Visit { entry, number, depth, deps, first: number, cyclic: false });
+			},
+			_ => Some(Cow::Borrowed(raw)),
+		};
+		self.states[entry] = State::Done(value);
+		None
+	}
+
+	/// The resolved value of `name`.
+	fn lookup(&self, name: &str) -> Option<&str> {
+		match self.own.iter().position(|(n, _)| *n == name) {
+			Some(i) => match &self.states[i] {
+				State::Done(value) => value.as_deref(),
+				_ => None,
+			},
+			None => self.inherited(name),
+		}
+	}
+
+	fn inherited(&self, name: &str) -> Option<&'a str> {
+		self.parent.get(name).map(Rc::as_ref)
+	}
+}
+
 /// Fast ASCII check for a `var(` substring (case-insensitive).
 /// `css::substitute_vars` scans for literal `var(` (not CSS-escaped names) and
 /// skips strings/comments itself, so a value without `var(` never substitutes
-/// anything and skips full `cssparser` tokenization.
+/// anything and skips full CSS tokenization.
 #[inline]
 fn has_var_bytes(raw: &str) -> bool {
 	raw.as_bytes()
@@ -553,8 +830,7 @@ fn compute(
 		// `color-scheme` has no inline slot.
 		Slot::None | Slot::Wide(_) | Slot::Inline => parent.scheme(),
 		Slot::Unresolved(k) => {
-			let (property, raw) = declared.unresolved[usize::from(k)];
-			let (list, picked) = resolve_kept(property, raw, &vars, parent.scheme());
+			let (list, picked) = declared.resolve(usize::from(k), &vars, parent.scheme());
 			reads_scheme |= picked;
 			list
 				.and_then(|list| {
@@ -618,8 +894,7 @@ fn compute(
 				Slot::Unresolved(k) => {
 					let k = usize::from(k);
 					let list = resolved[k].get_or_insert_with(|| {
-						let (property, raw) = declared.unresolved[k];
-						let (list, picked) = resolve_kept(property, raw, &vars, scheme);
+						let (list, picked) = declared.resolve(k, &vars, scheme);
 						reads_scheme |= picked;
 						list
 					});

@@ -11,7 +11,8 @@
 //! starts, before it starts any program ([`leave_launcher`]).
 
 use std::{
-	process::{Command, Stdio},
+	io,
+	process::{Command, Output, Stdio},
 	time::{Duration, Instant},
 };
 
@@ -38,26 +39,14 @@ pub(super) fn leave_launcher() {
 	}
 	let pid = std::process::id();
 	let unit = format!("{SCOPE}{pid}.scope");
-	let output = Command::new("busctl")
-		.env("XDG_RUNTIME_DIR", stencil_os::user::runtime_dir())
-		.args([
-			"--user",
-			"--timeout=5s",
-			"call",
-			"org.freedesktop.systemd1",
-			"/org/freedesktop/systemd1",
-			"org.freedesktop.systemd1.Manager",
-			"StartTransientUnit",
-			"ssa(sv)a(sa(sv))",
-		])
-		.arg(&unit)
-		.args(["fail", "4", "PIDs", "au", "1"])
-		.arg(pid.to_string())
-		.args(["Slice", "s", "app.slice"])
-		.args(["Description", "s", "Tern session daemon"])
-		.args(["CollectMode", "s", "inactive-or-failed", "0"])
-		.stdin(Stdio::null())
-		.output();
+	let mut output = start_scope(&unit, pid, true);
+	// systemd before 253 knows no `OOMPolicy` on a scope and refuses the
+	// whole call over it.
+	if output.as_ref().is_ok_and(|output| {
+		!output.status.success() && String::from_utf8_lossy(&output.stderr).contains("OOMPolicy")
+	}) {
+		output = start_scope(&unit, pid, false);
+	}
 	match output {
 		Ok(output) if output.status.success() => {},
 		Ok(output) => {
@@ -91,6 +80,41 @@ pub(super) fn leave_launcher() {
 		}
 		std::thread::sleep(Duration::from_millis(10));
 	}
+}
+
+/// Asks the user's service manager to start the scope `unit` with process
+/// `pid` in it. With `survive_oom` the scope goes on when the kernel kills
+/// one of its processes for memory; systemd's default stops it, and so the
+/// daemon and every pane, over one program.
+fn start_scope(unit: &str, pid: u32, survive_oom: bool) -> io::Result<Output> {
+	let mut call = Command::new("busctl");
+	call
+		.env("XDG_RUNTIME_DIR", stencil_os::user::runtime_dir())
+		.args([
+			"--user",
+			"--timeout=5s",
+			"call",
+			"org.freedesktop.systemd1",
+			"/org/freedesktop/systemd1",
+			"org.freedesktop.systemd1.Manager",
+			"StartTransientUnit",
+			"ssa(sv)a(sa(sv))",
+		])
+		.arg(unit)
+		.arg("fail");
+	if survive_oom {
+		call.args(["5", "OOMPolicy", "s", "continue"]);
+	} else {
+		call.arg("4");
+	}
+	call
+		.args(["PIDs", "au", "1"])
+		.arg(pid.to_string())
+		.args(["Slice", "s", "app.slice"])
+		.args(["Description", "s", "Tern session daemon"])
+		.args(["CollectMode", "s", "inactive-or-failed", "0"])
+		.stdin(Stdio::null())
+		.output()
 }
 
 /// This process's cgroup, as systemd tracks it ([`systemd_cgroup`]).

@@ -9,7 +9,7 @@ Every change applies at once.
 | --- | --- |
 | General | Your shell; what new tabs and splits start; copy on select; links; browser data; the Files pane; auto-save; macOS permissions, Windows Explorer integration and other system integration; updates; the tools Tern manages (omp, ovnfs, ABKit) |
 | Agents | The agent new agent blocks run, agent notifications, ACP chats, custom agents and MCP servers |
-| Appearance | Theme, light or dark, interface style (layout, tabs on top or side), panes, fonts, chat style, the cursor |
+| Appearance | Theme, light or dark, terminal backgrounds, interface style (layout, tabs on top or side), panes, fonts, chat style, the cursor |
 | Terminal | Scrolling and scrollback, native program surfaces and command output, folding, the native prompt, security (clipboard, links, notifications from programs) and pasting |
 | Lenses | Each built-in command lens, on or off |
 | Databases | SQLite blocks |
@@ -45,6 +45,40 @@ The palette also changes the look directly: **Change theme…** ⌃⌘T
 **Decrease font size** ⌘- (Ctrl+Shift+-) and **Reset font size** ⌘0
 (Ctrl+Shift+Backspace).
 
+## Bold and italic text
+
+**Settings › Appearance › Text** has a font for each of the terminal's
+bold, italic and bold italic text, and a switch beside each. Turn a switch
+off to draw that text in the regular font; its color stays. The switches are
+independent, so turn off both **Bold font** and **Bold italic font** for no
+bold at all.
+
+Tern slants italic text when its font has no italic. Turn off **Synthetic
+italics** to keep it upright. Tern never thickens a font that has no bold.
+
+In `settings.json` these are `font_style_bold`, `font_style_italic`,
+`font_style_bold_italic` and `font_synthetic_style`, all `true` by default.
+
+## Terminal backgrounds
+
+On desktop, open **Settings › Appearance › Background**. In **Source**,
+type or browse to a local image, animated GIF, video or folder, then press
+Enter or click **Apply**. Paths can start with `~/` for your home folder.
+The background appears in every shell and agent chat. **Opacity** starts
+at 20% and affects only the background. **Clear** removes it.
+
+GIFs and videos loop without sound. Video support depends on the codecs
+available to Tern. A folder can mix stills, animations and videos. Tern
+skips unsupported files and subfolders. **Reload settings** picks up changes
+to the files.
+
+Slides change every 15 seconds by default, even if a video is still playing.
+Set **Change every** to any interval from 1 second to 24 hours. Turn off
+**Shuffle** for file name order. **Crossfade** blends slides for 1,400 ms
+by default. Adjust **Fade duration** or turn off **Crossfade** for instant
+cuts. A fade never lasts longer than half the slide interval. **Reduce
+motion** pauses animations and videos and switches slides without fading.
+
 ## Mobile key row
 
 In the iOS and Android apps, swipe sideways above the keyboard to reach
@@ -65,6 +99,10 @@ Settings › Keyboard lists every shortcut by area. Hover a command: **+**
 records a shortcut, and **×** on a keycap removes one. Keys typed one after
 another make a sequence, and a modifier tapped alone counts, like ⌘ twice. Changes are kept as `keybinds` in `settings.json`, and a dot
 marks each changed row.
+
+Record ⌃Tab for **Next tab** and ⌃⇧Tab for **Previous tab** to cycle through
+the [current session's tabs](tabs-panes-sessions.md#tabs). A browser block
+with its own tabs still uses those keys to switch between them.
 
 Settings › Keyboard › Preset › Shortcuts lays another terminal's default
 keys over Tern's: Ghostty, kitty, cmux or tmux. Its chords take their keys;
@@ -125,6 +163,7 @@ Keyboard shows the ones your keyboard and preset use.
 | Tab 1 to 9 | ⌘1…⌘9 (Ctrl+Shift+1…9) |
 | **Next block**, **Previous block** | ⌘] ⌘[ (Ctrl+Shift+] Ctrl+Shift+[) |
 | **Switch session…** | ⌃⌘K (Ctrl+Shift+Space) |
+| **New session** | ⇧⌘N (Ctrl+Shift+F9) |
 | **Find pane in all sessions…** | ⌃⌥⌘K (Ctrl+Alt+Shift+Space) |
 | **Show running tabs…** | ⌃⌥⌘R (Ctrl+Alt+Shift+D) |
 | **Copy link to chat** (an omp chat) | ⌥⇧⌘C (Ctrl+Alt+Shift+C) |

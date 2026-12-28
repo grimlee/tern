@@ -6,7 +6,7 @@ impl From<&Request> for pb::Request {
 	fn from(request: &Request) -> Self {
 		use request::Kind;
 		let kind = match request {
-			Request::Hello { version, identity, kind, window, fresh, every } => {
+			Request::Hello { version, identity, kind, window, fresh, every, native } => {
 				Kind::Hello(request::Hello {
 					version:  *version,
 					identity: identity.as_ref().map(pb::Identity::from),
@@ -14,6 +14,7 @@ impl From<&Request> for pb::Request {
 					window:   window.clone(),
 					fresh:    *fresh,
 					every:    *every,
+					native:   *native,
 				})
 			},
 			Request::Spawn(spawn) => Kind::Spawn(pb::Spawn::from(spawn)),
@@ -44,6 +45,9 @@ impl From<&Request> for pb::Request {
 			Request::Theme(theme) => Kind::Theme(pb::Theme::from(&**theme)),
 			Request::Focus => Kind::Focus(request::Focus {}),
 			Request::CloseWindow => Kind::CloseWindow(request::CloseWindow {}),
+			Request::FollowViewers => Kind::FollowViewers(request::FollowViewers {}),
+			Request::Viewed => Kind::Viewed(request::Viewed {}),
+			Request::SessionEnv(vars) => Kind::SessionEnv(request::SessionEnv { vars: vars.clone() }),
 			Request::ListDir { id, path, depth, dirs_only } => {
 				let (depth, hidden) = match *depth {
 					Depth::Tree => (request::Depth::Tree, false),
@@ -68,6 +72,7 @@ impl From<&Request> for pb::Request {
 				hour12,
 				fold_lines,
 				no_tray,
+				keep_commands,
 			} => Kind::Surfaces(
 				SurfaceEnv {
 					enabled,
@@ -78,6 +83,7 @@ impl From<&Request> for pb::Request {
 					complete,
 					fold_lines,
 					no_tray,
+					keep_commands,
 				}
 				.into(),
 			),
@@ -264,8 +270,8 @@ impl From<&Request> for pb::Request {
 				Kind::Blobs(request::Blobs { pane: *pane, ids: ids.clone() })
 			},
 			&Request::Sync { pane, epoch, have } => Kind::Sync(request::Sync { pane, epoch, have }),
-			&Request::HistoryPage { pane, before, max, generation } => {
-				Kind::HistoryPage(request::HistoryPage { pane, before, max, generation })
+			&Request::HistoryPage { pane, before, max, generation, request } => {
+				Kind::HistoryPage(request::HistoryPage { pane, before, max, generation, request })
 			},
 			Request::Shown { panes } => Kind::Shown(request::Shown { panes: panes.clone() }),
 			&Request::Checkout { pane, shown } => Kind::Checkout(request::Checkout { pane, shown }),
@@ -284,6 +290,9 @@ impl From<&Request> for pb::Request {
 				Kind::PushRevoke(request::PushRevoke { grant: grant.clone() })
 			},
 			&Request::Presence { active } => Kind::Presence(request::Presence { active }),
+			Request::ActFor { identity } => {
+				Kind::ActFor(request::ActFor { identity: Some(pb::Identity::from(identity)) })
+			},
 			Request::SharedHosts => Kind::SharedHosts(request::SharedHosts {}),
 			Request::WidgetAction { plugin, widget, row, act, value } => {
 				Kind::WidgetAction(request::WidgetAction {
@@ -352,6 +361,7 @@ impl TryFrom<pb::Request> for Request {
 				window:   m.window,
 				fresh:    m.fresh,
 				every:    m.every,
+				native:   m.native,
 			},
 			Kind::Spawn(m) => Self::Spawn(m.try_into()?),
 			Kind::RestartPane(m) => Self::RestartPane {
@@ -375,6 +385,9 @@ impl TryFrom<pb::Request> for Request {
 			Kind::Theme(m) => Self::Theme(Box::new(m.try_into()?)),
 			Kind::Focus(_) => Self::Focus,
 			Kind::CloseWindow(_) => Self::CloseWindow,
+			Kind::FollowViewers(_) => Self::FollowViewers,
+			Kind::Viewed(_) => Self::Viewed,
+			Kind::SessionEnv(m) => Self::SessionEnv(m.vars),
 			Kind::ListDir(m) => Self::ListDir {
 				id:        m.id,
 				path:      m.path,
@@ -398,6 +411,7 @@ impl TryFrom<pb::Request> for Request {
 					complete,
 					fold_lines,
 					no_tray,
+					keep_commands,
 				} = m.into();
 				Self::Surfaces {
 					enabled,
@@ -408,6 +422,7 @@ impl TryFrom<pb::Request> for Request {
 					hour12,
 					fold_lines,
 					no_tray,
+					keep_commands,
 				}
 			},
 			Kind::SetKeepOpen(m) => Self::SetKeepOpen { pane: m.pane, on: m.on },
@@ -555,6 +570,7 @@ impl TryFrom<pb::Request> for Request {
 				before:     m.before,
 				max:        m.max,
 				generation: m.generation,
+				request:    m.request,
 			},
 			Kind::Shown(m) => Self::Shown { panes: m.panes },
 			Kind::Checkout(m) => Self::Checkout { pane: m.pane, shown: m.shown },
@@ -566,6 +582,7 @@ impl TryFrom<pb::Request> for Request {
 				grant: m.grant.ok_or(DecodeError::Malformed)?.try_into()?,
 			},
 			Kind::PushRevoke(m) => Self::PushRevoke { grant: m.grant },
+			Kind::ActFor(m) => Self::ActFor { identity: identity_of(m.identity)? },
 			Kind::Presence(m) => Self::Presence { active: m.active },
 			Kind::SharedHosts(_) => Self::SharedHosts,
 			Kind::WidgetAction(m) => Self::WidgetAction {
@@ -696,7 +713,7 @@ impl From<&Reply> for pb::Reply {
 					restart_id: *restart_id,
 				})
 			},
-			Reply::History { pane, cols, bytes, top, more, generation } => {
+			Reply::History { pane, cols, bytes, top, more, generation, request } => {
 				Kind::History(reply::History {
 					pane:       *pane,
 					cols:       u32::from(*cols),
@@ -704,6 +721,7 @@ impl From<&Reply> for pb::Reply {
 					top:        *top,
 					more:       *more,
 					generation: *generation,
+					request:    *request,
 				})
 			},
 			Reply::Output { pane, bytes, seq, credit } => Kind::Output(reply::Output {
@@ -933,6 +951,10 @@ impl From<&Reply> for pb::Reply {
 				error:    error.clone(),
 			}),
 			Reply::Attention(summary) => Kind::Attention(reply::Attention::from(summary)),
+			Reply::Viewers(viewers) => Kind::Viewers(reply::Viewers {
+				keeping: viewers.keeping.clone(),
+				losing:  viewers.losing.clone(),
+			}),
 			Reply::Shutdown { id, outcome } => {
 				Kind::Shutdown(reply::Shutdown { id: *id, outcome: Some(outcome.into()) })
 			},
@@ -951,8 +973,8 @@ impl From<&Reply> for pb::Reply {
 					})
 					.collect(),
 			}),
-			&Reply::Synced { pane, seq, lines, replayed, gone, generation } => {
-				Kind::Synced(reply::Synced { pane, seq, lines, replayed, gone, generation })
+			&Reply::Synced { pane, seq, lines, replayed, gone, generation, child_pid } => {
+				Kind::Synced(reply::Synced { pane, seq, lines, replayed, gone, generation, child_pid })
 			},
 			Reply::PaneSaved { id, cols, rows, exited, keep_open, screen, history } => {
 				Kind::PaneSaved(reply::PaneSaved {
@@ -1039,6 +1061,7 @@ impl TryFrom<pb::Reply> for Reply {
 				top:        m.top,
 				more:       m.more,
 				generation: m.generation,
+				request:    m.request,
 			},
 			Kind::Output(m) if m.checkpoint_part => {
 				Self::CheckpointPart { pane: m.pane, bytes: m.bytes }
@@ -1187,6 +1210,7 @@ impl TryFrom<pb::Reply> for Reply {
 			Kind::Panes(m) => Self::Panes { epoch: m.epoch, panes: m.panes },
 			Kind::HostSettings(m) => Self::HostSettings { settings: m.settings, error: m.error },
 			Kind::Attention(m) => Self::Attention(m.try_into()?),
+			Kind::Viewers(m) => Self::Viewers(Viewers { keeping: m.keeping, losing: m.losing }),
 			// An outcome this build does not know is a newer daemon's.
 			Kind::Shutdown(m) => {
 				Self::Shutdown { id: m.id, outcome: m.outcome.ok_or(DecodeError::Unknown)?.into() }
@@ -1208,6 +1232,7 @@ impl TryFrom<pb::Reply> for Reply {
 				replayed:   m.replayed,
 				gone:       m.gone,
 				generation: m.generation,
+				child_pid:  m.child_pid,
 			},
 			Kind::PaneSaved(m) => Self::PaneSaved {
 				id:        m.id,

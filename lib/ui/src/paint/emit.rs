@@ -1789,7 +1789,15 @@ impl<'a> Emitter<'a> {
 					own_ink(n).union(&self.fragment_overflow(node, local, overflow))
 				},
 			};
-			ink.translate(local[0], local[1])
+			// Nothing paints past the box: what it holds ends where the box is
+			// drawn, on the texel grid. The unsnapped box is a fraction of a
+			// pixel off that, which would pass for spill below and give the
+			// mask a raster of the whole box.
+			if bounded && ink == gfx::Rect::new(0.0, 0.0, w, h) {
+				border
+			} else {
+				ink.translate(local[0], local[1])
+			}
 		};
 		let mut layer = gfx::Layer::new(source);
 		if let Some(m) = transform {
@@ -2239,7 +2247,11 @@ impl<'a> Emitter<'a> {
 		};
 		if let Some(vibrancy) = vibrant {
 			let mut layer = gfx::Layer::new(self.vibrant_bounds(node, origin, svg));
-			layer.vibrancy = Some(vibrancy);
+			if vibrancy.is_black() {
+				layer.filters = vec![gfx::Filter::BLACK_INK];
+			} else {
+				layer.vibrancy = Some(vibrancy);
+			}
 			// On the texel grid of the layer around it, so glyphs land as
 			// they would without it.
 			layer.set_raster_grid(self.scale, self.offset);
@@ -2436,16 +2448,47 @@ impl<'a> Emitter<'a> {
 			self.animating = true;
 			alpha
 		};
-		let color = match n.style.computed.get(Property::ScrollbarColor) {
+		let base = match n.style.computed.get(Property::ScrollbarColor) {
 			Value::Colors(c) if !c.is_empty() => c[0],
 			_ => Rgba::new(0.0, 0.0, 0.0, 0.42),
-		}
-		.fade(alpha);
-		let paint = gfx::Paint::Solid(color);
-		let radii = gfx::Radii::all(policy.thumb * 0.5);
+		};
+		let held_axis = doc
+			.input
+			.bar_axis()
+			.filter(|&(n, _)| n == node)
+			.map(|(_, a)| a);
 		let g = snapped.geometry(doc, node);
-		for bar in scrollbar::bars(doc, node, &g).into_iter().flatten() {
-			self.scene.fill(bar.thumb, radii, &paint);
+		let bars = scrollbar::bars(doc, node, &g);
+		for (axis, bar) in bars.into_iter().enumerate() {
+			let Some(bar) = bar else {
+				continue;
+			};
+			let held = held_axis == Some(axis);
+			if held {
+				// Widens 2px inward, with no track behind it: it paints under the
+				// scroller's own mask, whose edge fades would cut a track visibly.
+				let mut thumb = bar.thumb;
+				if axis == 1 {
+					thumb.x -= 2.0;
+					thumb.w += 2.0;
+				} else {
+					thumb.y -= 2.0;
+					thumb.h += 2.0;
+				}
+				let fg = n.style.computed.color(Property::Color);
+				let stronger = base
+					.premultiply()
+					.lerp(fg.premultiply(), 0.35)
+					.unpremultiply();
+				let radii = gfx::Radii::all((policy.thumb + 2.0) * 0.5);
+				self
+					.scene
+					.fill(thumb, radii, &gfx::Paint::Solid(stronger.fade(alpha)));
+			} else {
+				let paint = gfx::Paint::Solid(base.fade(alpha));
+				let radii = gfx::Radii::all(policy.thumb * 0.5);
+				self.scene.fill(bar.thumb, radii, &paint);
+			}
 		}
 	}
 }
@@ -4782,6 +4825,50 @@ mod tests {
 		assert_eq!(output.pixel(16, 8), white);
 	}
 
+	/// A gradient mask over a filtered box is applied by the layer's own
+	/// composite wherever the box lies on the texel grid; only ink past the
+	/// box needs the mask drawn as a group. A fragment root, whose ink comes
+	/// from its recording, follows the same rule.
+	#[test]
+	fn a_filtered_box_off_the_texel_grid_keeps_its_mask_on_the_layer() {
+		let Ok(gpu) = gfx::Gpu::new() else {
+			return;
+		};
+		let on_layer = |retention: Retention, size: &str, extra: &str, scale: f32| {
+			let mut renderer = gfx::Renderer::new(&gpu);
+			let mut doc = Document::new();
+			let errors = doc.add_sheet(
+				"t.css",
+				&format!(
+					"body{{margin:0}}.veil{{{size};overflow:hidden;background:#000;filter:blur(1px);
+						mask-image:linear-gradient(#000 50%,transparent);{extra}}}"
+				),
+			);
+			assert!(errors.is_empty(), "{errors:?}");
+			let body = doc.body();
+			let veil = div(&mut doc, body, "veil");
+			doc.set_retention(veil, retention);
+			doc.set_viewport(120.0, 120.0, scale);
+			doc.update(0.0);
+			let scene = doc.scene(&gpu, &mut renderer);
+			scene
+				.layers()
+				.any(|(_, layer)| !layer.filters.is_empty() && layer.mask.is_some())
+		};
+		for retention in [Retention::NONE, Retention::FRAGMENT] {
+			for (size, scale) in [
+				("width:80px;height:60px", 1.0),
+				("width:80px;height:60.4px", 2.0),
+				("width:80px;height:61px", 2.625),
+			] {
+				let case = format!("{size} at {scale}x, {retention:?}");
+				assert!(on_layer(retention, size, "", scale), "{case}");
+				let spill = "box-shadow:0 0 0 8px #f00";
+				assert!(!on_layer(retention, size, spill, scale), "{case} with a shadow past it");
+			}
+		}
+	}
+
 	#[test]
 	fn svg_image_mask_modes_respect_tile_position_and_repeat() {
 		let Ok(gpu) = gfx::Gpu::new() else {
@@ -4809,6 +4896,105 @@ mod tests {
 		assert_eq!([6, 10, 14, 18].map(|x| output.pixel(x, 4)), [white, black, white, black]);
 		assert_eq!([6, 10].map(|x| output.pixel(x, 20)), [black, black]);
 		assert_eq!(output.pixel(10, 12), white, "repeat-x leaves the rest of the row transparent");
+	}
+
+	#[test]
+	fn a_retained_background_stays_loaded_when_its_pane_repaints() {
+		use std::{cell::Cell, rc::Rc};
+
+		use crate::{ImageLimits, UrlLoader, UrlResource};
+
+		const URL: &str = "/wallpaper.jpg";
+		#[derive(Default)]
+		struct Loader {
+			ready: Cell<bool>,
+			loads: Cell<u32>,
+		}
+		impl UrlLoader for Loader {
+			fn load(
+				&self,
+				_url: &str,
+				_limits: ImageLimits,
+				_fonts: &stencil_media::SvgFonts,
+			) -> UrlResource {
+				if !self.ready.replace(false) {
+					self.loads.update(|n| n + 1);
+					return UrlResource::Pending;
+				}
+				UrlResource::Bitmap(gfx::ImageData {
+					width:  1,
+					height: 1,
+					format: gfx::ImageFormat::Rgba8Premul,
+					bytes:  vec![0, 0, 255, 255],
+				})
+			}
+
+			fn poll(&self, loaded: &mut dyn FnMut(&str)) {
+				if self.ready.get() {
+					loaded(URL);
+				}
+			}
+		}
+
+		let Ok(gpu) = gfx::Gpu::new() else {
+			return;
+		};
+		let mut renderer = gfx::Renderer::new(&gpu);
+		let mut doc = Document::new();
+		let loader = Rc::new(Loader::default());
+		doc.set_url_loader(loader.clone());
+		let errors = doc.add_sheet(
+			"t.css",
+			"body{margin:0;background:#fff}.wallpaper{position:fixed;inset:0;
+				background-image:url('/wallpaper.jpg')}.pane{position:relative;
+				width:16px;height:16px;background:#000}",
+		);
+		assert!(errors.is_empty(), "{errors:?}");
+		let body = doc.body();
+		let wallpaper = div(&mut doc, body, "wallpaper");
+		let pane = div(&mut doc, body, "pane");
+		doc.set_retention(body, Retention::FRAGMENT);
+		doc.set_retention(pane, Retention::FRAGMENT);
+		doc.set_viewport(32.0, 32.0, 1.0);
+		let blue = Rgba8([0, 0, 255, 255]);
+		build(&mut doc, 0.0, &gpu, &mut renderer);
+		loader.ready.set(true);
+		build(&mut doc, 16.0, &gpu, &mut renderer);
+		assert_eq!(render(&mut doc, &gpu, &mut renderer).pixel(24, 24), blue);
+
+		for frame in 2..604 {
+			doc.mark_repaint(pane);
+			build(&mut doc, f64::from(frame) * 16.0, &gpu, &mut renderer);
+		}
+		assert_eq!(render(&mut doc, &gpu, &mut renderer).pixel(24, 24), blue);
+		doc.mark_repaint(wallpaper);
+		build(&mut doc, 604.0 * 16.0, &gpu, &mut renderer);
+		assert_eq!(
+			render(&mut doc, &gpu, &mut renderer).pixel(24, 24),
+			blue,
+			"rerecording the wallpaper started {} loads",
+			loader.loads.get()
+		);
+		assert_eq!(loader.loads.get(), 1);
+
+		doc.style(wallpaper).text(P::BackgroundImage, "none");
+		build(&mut doc, 605.0 * 16.0, &gpu, &mut renderer);
+		for frame in 606..1207 {
+			doc.mark_repaint(pane);
+			build(&mut doc, f64::from(frame) * 16.0, &gpu, &mut renderer);
+		}
+		doc.style(wallpaper)
+			.text(P::BackgroundImage, "url('/wallpaper.jpg')");
+		build(&mut doc, 1207.0 * 16.0, &gpu, &mut renderer);
+		assert_eq!(
+			render(&mut doc, &gpu, &mut renderer).pixel(24, 24),
+			Rgba8([255, 255, 255, 255]),
+			"an unused wallpaper should load again after eviction"
+		);
+		assert_eq!(loader.loads.get(), 2);
+		loader.ready.set(true);
+		build(&mut doc, 1208.0 * 16.0, &gpu, &mut renderer);
+		assert_eq!(render(&mut doc, &gpu, &mut renderer).pixel(24, 24), blue);
 	}
 
 	#[test]
@@ -4876,7 +5062,7 @@ mod tests {
 		build(&mut doc, 16.0, &gpu, &mut renderer);
 		assert_eq!(render(&mut doc, &gpu, &mut renderer).pixel(12, 12), black);
 		loader.state.set(2);
-		doc.paint.caches.urls.evict(100_000, |_| true);
+		doc.paint.caches.urls.evict(100_000, |_| false);
 		doc.url_loaded(URL);
 		build(&mut doc, 32.0, &gpu, &mut renderer);
 		assert_eq!(render(&mut doc, &gpu, &mut renderer).pixel(12, 12), white);

@@ -69,16 +69,17 @@ fn follow(app: &mut Tern, pane_root: NodeId) {
 		return;
 	}
 
-	// The file tree keeps the keyboard through a render until blurred.
-	let leaves_files = files::has_focus(app);
-	if leaves_files {
+	// The file tree and the Agent Inspector keep the keyboard through a
+	// render until blurred.
+	let leaves_column = files::has_focus(app) || super::inspector_dock::has_focus(app);
+	if leaves_column {
 		app.ui.blur();
 	}
 	if app.session.focus_id() != Some(pane) {
 		app.session.focus(pane);
 		app.render();
 	}
-	if leaves_files {
+	if leaves_column {
 		stage::focus_grid(app);
 	}
 }

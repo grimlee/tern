@@ -3,8 +3,10 @@
 # .ipa and, with --upload, uploads it, from where TestFlight hands it to
 # testers once processed.
 #
-#   tools/ios/testflight.sh VERSION OUT_DIR [--upload | --unsigned]
+#   tools/ios/testflight.sh VERSION OUT_DIR [--objects TAR] [--upload | --unsigned]
 #
+# --objects packages what tools/ios/compile.sh compiled on Linux for the same
+# VERSION: this Mac links it, and needs no Rust toolchain.
 # --unsigned packages a branch build without distribution credentials.
 # The resulting .ipa cannot be uploaded to TestFlight.
 #
@@ -45,16 +47,27 @@ set -euo pipefail
 
 upload=
 unsigned=
+objects=
 args=()
-for arg in "$@"; do
-	case $arg in
+while (($#)); do
+	case $1 in
 	--upload) upload=1 ;;
 	--unsigned) unsigned=1 ;;
-	*) args+=("$arg") ;;
+	--objects)
+		objects=${2:-}
+		if [[ ! -f $objects ]]; then
+			echo "$0: --objects needs the archive tools/ios/compile.sh wrote" >&2
+			exit 2
+		fi
+		objects=$(cd "$(dirname "$objects")" && pwd)/${objects##*/}
+		shift
+		;;
+	*) args+=("$1") ;;
 	esac
+	shift
 done
 if ((${#args[@]} != 2)) || [[ -n $upload && -n $unsigned ]]; then
-	echo "usage: $0 VERSION OUT_DIR [--upload | --unsigned]" >&2
+	echo "usage: $0 VERSION OUT_DIR [--objects TAR] [--upload | --unsigned]" >&2
 	exit 2
 fi
 version=${args[0]}
@@ -80,13 +93,20 @@ export TERN_BUILD_COMMIT=${TERN_BUILD_COMMIT:-${GITHUB_SHA:-}}
 # to tern.dSYM before build.sh strips the executable.
 export CARGO_INCREMENTAL=0 CARGO_PROFILE_CI_SPLIT_DEBUGINFO=packed
 bash tools/ios/test-extensions.sh >&2
-tools/ios/build.sh device --profile ci -- --no-default-features --features devtools --locked >&2
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+if [[ -n $objects ]]; then
+	mkdir "$stage/objects"
+	tar -C "$stage/objects" -xf "$objects"
+	tools/ios/build.sh device --profile ci --objects "$stage/objects" >&2
+	rm -rf "$stage/objects"
+else
+	tools/ios/build.sh device --profile ci -- --no-default-features --features devtools --locked >&2
+fi
 
 app=target/ios/device/Tern.app
 dsym=target/aarch64-apple-ios/ci/tern.dSYM
 name=Tern-$version-ios
-stage=$(mktemp -d)
-trap 'rm -rf "$stage"' EXIT
 mkdir "$stage/Payload" "$stage/Symbols"
 ditto "$app" "$stage/Payload/Tern.app"
 xcrun symbols -noTextInSOD -noDaemon -arch all -symbolsPackageDir "$stage/Symbols" "$dsym" >&2

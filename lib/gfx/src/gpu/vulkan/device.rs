@@ -1231,6 +1231,21 @@ impl Core {
 			return Ok(self.submitted());
 		}
 		let queue = self.queue.lock();
+		// A background lane records on its own thread. Where the driver faults
+		// on buffers of several threads in flight together
+		// (`Caps::parallel_recording`), its work has the shared queue to
+		// itself: the queue drains before and after it, and the lock keeps
+		// the foreground from submitting in between.
+		let alone = self.worker.is_some() && !self.caps.parallel_recording;
+		if alone {
+			// SAFETY: the queue is used under its lock.
+			if let Err(e) = unsafe { self.wait_queue_idle(*queue) } {
+				drop(queue);
+				drop(uploads);
+				self.give_back(all, staging);
+				return Err(self.error("waiting for the queue", e));
+			}
+		}
 		let serial = self.submitted() + 1;
 		let fence = match self.fence() {
 			Ok(fence) => fence,
@@ -1361,9 +1376,18 @@ impl Core {
 		if !lost && let Some(image) = presented {
 			image.swapchain.present(self, *queue, image.index);
 		}
+		let idle = if alone && !lost {
+			// SAFETY: the queue is used under its lock.
+			unsafe { self.wait_queue_idle(*queue) }
+		} else {
+			Ok(())
+		};
 		drop(queue);
 		if lost {
 			return Err(self.error("submitting", vk::Result::ERROR_DEVICE_LOST));
+		}
+		if let Err(e) = idle {
+			self.report_queue_idle_error(e);
 		}
 		self.poll();
 		Ok(serial)
@@ -1930,7 +1954,10 @@ impl Device {
 		let enabled = vk::PhysicalDeviceFeatures::default()
 			.sample_rate_shading(sample_shading)
 			.sampler_anisotropy(anisotropy);
-		let second_queue = families[adapter.family as usize].queue_count >= 2;
+		// Without parallel recording the background lane takes turns with the
+		// foreground on one queue (`Core::submit_local`).
+		let second_queue =
+			adapter.parallel_recording && families[adapter.family as usize].queue_count >= 2;
 		let priorities = [1.0, 0.0];
 		let queues = [vk::DeviceQueueCreateInfo::default()
 			.queue_family_index(adapter.family)
@@ -2022,6 +2049,7 @@ impl Device {
 			// Drivers compile pipelines on the calling thread, and do so
 			// thread-safely.
 			parallel_pipelines: true,
+			parallel_recording: adapter.parallel_recording,
 		};
 		let limits = Limits {
 			buffer_align:      limits
@@ -2204,6 +2232,10 @@ impl backend::Device<Vulkan> for Device {
 		stopwatch::stopwatch(&self.core, laps)
 	}
 
+	fn retire_completed(&self) {
+		self.core.poll();
+	}
+
 	fn wait(&self) {
 		self.core.finish_background();
 	}
@@ -2288,6 +2320,77 @@ mod tests {
 		worker.finish_background();
 		drop(worker);
 		assert_eq!(primary.read_texture(&result, [0, 0, 2, 1]).unwrap(), tail);
+	}
+
+	#[test]
+	fn without_parallel_recording_a_worker_submission_runs_alone_on_the_shared_queue() {
+		use std::sync::Arc;
+
+		use super::{super::instance, Device};
+		use crate::gpu::{
+			Format, TextureDesc, TextureWrite, Uses, backend::Device as _, types::InstanceDesc,
+		};
+
+		let desc = InstanceDesc { validate: true, ..InstanceDesc::default() };
+		let Some(mut adapter) = instance::adapters(desc).into_iter().next() else {
+			return; // No headless Vulkan driver installed.
+		};
+		adapter.parallel_recording = false;
+		let primary = Device::open(&adapter, Default::default()).unwrap();
+		let worker = primary.background().unwrap();
+		assert!(Arc::ptr_eq(&primary.core.queue, &worker.core.queue));
+		let desc = TextureDesc::new(
+			"lone worker",
+			Format::Rgba8,
+			[1, 1],
+			Uses::SAMPLED | Uses::COPY_SRC | Uses::COPY_DST,
+		);
+		let texture = worker.texture(&desc).unwrap();
+		let write = TextureWrite { at: [0, 0], size: [1, 1], layer: 0, mip: 0, stride: 4 };
+		worker
+			.write_texture(&texture, &write, &[10, 20, 30, 40])
+			.unwrap();
+		let serial = worker
+			.core
+			.submit(Vec::new(), Vec::new(), Vec::new(), None)
+			.unwrap();
+		// The queue drained of the foreground's work before it and of its own
+		// after it.
+		assert_eq!(worker.core.test_faults.lock().queue_idles, 2);
+		assert_eq!(worker.core.completed(), serial);
+		assert_eq!(primary.core.test_faults.lock().queue_idles, 0);
+		worker.finish_background();
+		assert_eq!(primary.read_texture(&texture, [0, 0, 1, 1]).unwrap(), [10, 20, 30, 40]);
+	}
+
+	#[test]
+	fn an_idle_device_releases_the_last_frames_textures_without_another_submit() {
+		use std::sync::Arc;
+
+		use super::{super::instance, Device};
+		use crate::gpu::{Format, TextureDesc, Uses, backend::Device as _, types::InstanceDesc};
+
+		let desc = InstanceDesc { validate: true, ..InstanceDesc::default() };
+		let Some(adapter) = instance::adapters(desc).into_iter().next() else {
+			return; // No headless Vulkan driver installed.
+		};
+		let primary = Device::open(&adapter, Default::default()).unwrap();
+		let core = primary.core();
+		let desc = TextureDesc::new("idle target", Format::Rgba8, [1, 1], Uses::TARGET);
+		let texture = primary.texture(&desc).unwrap();
+		let held = Arc::downgrade(&texture.0);
+		// The initial layout transition keeps the target through submission.
+		core.test_faults.lock().hold_polls = true;
+		primary.submit([], None).unwrap();
+		drop(texture);
+		primary.retire_completed();
+		assert!(held.upgrade().is_some(), "still in flight");
+
+		// SAFETY: the queue lock excludes submissions during the test's wait.
+		unsafe { core.wait_queue_idle(*core.queue.lock()) }.unwrap();
+		core.test_faults.lock().hold_polls = false;
+		primary.retire_completed();
+		assert!(held.upgrade().is_none(), "nothing else draws to retire the flight");
 	}
 
 	#[test]

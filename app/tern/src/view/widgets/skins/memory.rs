@@ -13,8 +13,6 @@
 //! the used share. The widget warns past 85% used or under elevated
 //! pressure, and alarms past 95% or under critical pressure.
 
-use std::fmt::Write as _;
-
 use stencil_i18n::tr;
 use stencil_procs::{MemoryParts, Pressure, Vitals};
 
@@ -216,21 +214,20 @@ fn title(m: &Memory) -> String {
 	);
 	if let Some(pressure) = m.pressure {
 		let word = match pressure {
-			Pressure::Normal => "normal",
-			Pressure::Elevated => "elevated",
-			Pressure::Critical => "critical",
+			Pressure::Normal => tr!("widgets.cards_memory.normal"),
+			Pressure::Elevated => tr!("widgets.cards_memory.elevated"),
+			Pressure::Critical => tr!("widgets.cards_memory.critical"),
 		};
-		let _ = write!(title, "\nPressure {word}");
+		title.push_str(&tr!("widgets.skins_memory.pressure_hint", word = word));
 	}
 	if let Some(p) = m.parts {
-		let _ = write!(
-			title,
-			"\nApp {} · wired {} · compressed {} · cached files {}",
-			size(p.app),
-			size(p.wired),
-			size(p.compressed),
-			size(p.cached)
-		);
+		title.push_str(&tr!(
+			"widgets.skins_memory.breakdown_hint",
+			app = size(p.app),
+			wired = size(p.wired),
+			compressed = size(p.compressed),
+			cached = size(p.cached)
+		));
 	}
 	title
 }

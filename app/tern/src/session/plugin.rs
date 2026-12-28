@@ -375,6 +375,7 @@ impl Session {
 		tracing::debug!(host, "plugin catalog changed");
 		self.out.toasts.extend(toast);
 		self.refresh_block_icons(host);
+		self.drop_old_models(host);
 		self.plugin.version += 1;
 		self.touch();
 	}
@@ -401,6 +402,31 @@ impl Session {
 			if let Some(plugin) = &mut self.panes[at].plugin {
 				plugin.icon = icon;
 			}
+		}
+	}
+
+	/// Host `host`'s open blocks that `view` draws now lose the model a UI
+	/// entry drew: back on the same entry, they wait for the new service's.
+	fn drop_old_models(&mut self, host: HostId) {
+		let Some(h) = self.host(host) else {
+			return;
+		};
+		let catalog = &h.plugins.catalog;
+		let viewed: Vec<u64> = self
+			.plugin
+			.ui_models
+			.keys()
+			.copied()
+			.filter(|&pane| hosts::host_of(pane) == host)
+			.filter(|&pane| {
+				self
+					.pane(pane)
+					.and_then(|p| catalog.block(&p.plugin.as_ref()?.kind))
+					.is_some_and(|(entry, block)| entry.block_ui(block).is_none())
+			})
+			.collect();
+		for pane in viewed {
+			self.plugin.ui_models.remove(&pane);
 		}
 	}
 
@@ -1161,7 +1187,7 @@ impl Session {
 			reason = "no plugins run in this process here"
 		)
 	)]
-	pub(super) fn hook_here(&self, heard: usize, exits: &[(u64, i32)]) {
+	pub(super) fn hook_here(&self, heard: usize, exits: &[(u64, i32, bool)]) {
 		#[cfg(desktop)]
 		{
 			use crate::plugins::Event;
@@ -1171,12 +1197,8 @@ impl Session {
 			let here = |pane: u64| hosts::host_of(pane) == LOCAL;
 			for event in self.plugin.events.get(heard..).unwrap_or_default() {
 				let hook = match event {
-					Event::CommandStarted { pane, line } => HostEvent::CommandStarted {
-						pane: *pane,
-						line: line.clone(),
-						cwd:  self
-							.pane(*pane)
-							.map(|p| p.dir.path.to_string_lossy().into_owned()),
+					Event::CommandStarted { pane, line, cwd } => {
+						HostEvent::CommandStarted { pane: *pane, line: line.clone(), cwd: cwd.clone() }
 					},
 					Event::CommandFinished { pane, line, status, took_ms } => {
 						HostEvent::CommandFinished {
@@ -1196,7 +1218,7 @@ impl Session {
 					local.runtime.hook(hook);
 				}
 			}
-			for &(pane, status) in exits.iter().filter(|(pane, _)| here(*pane)) {
+			for &(pane, status, _) in exits.iter().filter(|(pane, ..)| here(*pane)) {
 				local.runtime.hook(HostEvent::PaneExited { pane, status });
 			}
 		}
@@ -1402,6 +1424,29 @@ mod tests {
 			..Catalog::default()
 		});
 		hash
+	}
+
+	#[cfg(native)]
+	#[test]
+	fn a_block_back_from_view_waits_for_its_new_model() {
+		use crate::session::file::Where;
+		let mut s = Session::new(Settings::default(), PathBuf::from("/tmp"), true);
+		let hash = native_leaf_catalog(&mut s, Default::default());
+		let id = s
+			.new_plugin_block(super::LOCAL, "hello.reader", Vec::new(), None, Where::Below)
+			.unwrap();
+		assert!(s.apply_ui_frame(id, native_leaf_frame(&hash, json!({}), 1)));
+		let model = s.host(super::LOCAL).unwrap().plugins.catalog.clone();
+		assert!(s.plugin_ui(id).is_some());
+
+		let mut view = model.clone();
+		view.plugins[0].ui[0].name = "side".into();
+		s.set_catalog(super::LOCAL, view);
+		assert!(s.plugin_ui(id).is_none());
+		s.set_catalog(super::LOCAL, model);
+		assert!(s.plugin_ui(id).is_none(), "the old service's model stays gone");
+		assert!(s.apply_ui_frame(id, native_leaf_frame(&hash, json!({}), 1)));
+		assert!(s.plugin_ui(id).is_some());
 	}
 
 	#[cfg(native)]
@@ -1802,7 +1847,7 @@ mod tests {
 			.expect("a block");
 		let pane = s.pane(id).expect("the pane");
 		assert_eq!(pane.plugin.as_ref().map(|p| p.args.clone()), Some(vec![String::from("3")]));
-		assert_eq!(pane.title(), Some("Counter"));
+		assert_eq!(pane.title().as_deref(), Some("Counter"));
 		assert_eq!(pane.icon(), tern_icons::Icon::Puzzle.any());
 		assert!(!pane.runs_program(), "closing a block asks nothing");
 		assert_eq!(s.focus_id(), Some(id));

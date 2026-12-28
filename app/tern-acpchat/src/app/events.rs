@@ -6,12 +6,11 @@ use std::time::Instant;
 use serde_json::Value;
 use stencil_acp::{
 	Event, RpcError, acp,
-	catalog::Source,
-	ext::{self, cursor},
+	ext::{self, AuthKind, cursor},
 };
 
 use super::{
-	App, LastRun, Turn, Ui, params,
+	App, ClaudeCycle, LastRun, Turn, Ui, params,
 	requests::{Cancel, Pending, Scope, Sheet, Waiting, withdrawn_error},
 };
 use crate::{
@@ -20,7 +19,7 @@ use crate::{
 	osc,
 	overlay::Feed,
 	overlays::{auth, roster::Roster},
-	transcript::{self, End, now_ms},
+	transcript::{self, Cost, End, now_ms},
 };
 
 /// The stderr lines an exit card shows.
@@ -75,6 +74,10 @@ impl App {
 			self.screen.dirty = true;
 			self.event(ui, event);
 		}
+		if let Some(status) = self.agent.quota.agy.take() {
+			self.read_quota(&status);
+			self.screen.dirty = true;
+		}
 		if let Some((parent, observer)) = &self.session.observer {
 			for update in observer.updates() {
 				self.transcript.observe(&parent.0, update, now_ms());
@@ -96,14 +99,10 @@ impl App {
 	pub(super) fn event(&mut self, ui: &mut Ui, event: Event) {
 		match event {
 			Event::Update(note) => {
+				self.call_settled(&note);
+				self.claude_output(ui, &note);
 				let now = now_ms();
-				let tern = &mut ui.tern;
-				let mut blob = |bytes: Vec<u8>, mime: &str| {
-					tern
-						.blob(bytes, Some(mime))
-						.map_err(|err| tracing::warn!(%err, "an image didn't upload"))
-						.ok()
-				};
+				let mut blob = |bytes: Vec<u8>, mime: &str| ui.blob(bytes, mime);
 				match self.route(&note.session_id) {
 					Route::Open => {},
 					Route::Thread => {
@@ -125,16 +124,15 @@ impl App {
 						}
 					},
 				}
-				let agy_call =
-					if self.launch.agent.id == "agy" && self.launch.agent.source == Source::BuiltIn {
-						match &note.update {
-							acp::SessionUpdate::ToolCall(c) => Some(c.tool_call_id.clone()),
-							acp::SessionUpdate::ToolCallUpdate(u) => Some(u.tool_call_id.clone()),
-							_ => None,
-						}
-					} else {
-						None
-					};
+				let agy_call = if self.agy() {
+					match &note.update {
+						acp::SessionUpdate::ToolCall(c) => Some(c.tool_call_id.clone()),
+						acp::SessionUpdate::ToolCallUpdate(u) => Some(u.tool_call_id.clone()),
+						_ => None,
+					}
+				} else {
+					None
+				};
 				let effect = self.transcript.apply(note.update, now, &mut blob);
 				if effect == transcript::Effect::Commands {
 					self.draft.completion.commands_changed();
@@ -198,19 +196,20 @@ impl App {
 			Event::Request { id, method, params } => self.agent_request(ui, id, &method, &params),
 			Event::Notification { method, params } => self.agent_notification(ui, &method, &params),
 			Event::AuthStatus(status) => {
-				if self
-					.sign_in
-					.account
-					.as_ref()
-					.is_some_and(|old| *old != status)
-				{
-					self.transcript.session.limits = transcript::Limits::default();
-					self.agent.quota.limits = None;
+				let signed_in = status.kind != AuthKind::None;
+				let old = self.sign_in.account.replace(status);
+				if old.is_some() && old != self.sign_in.account {
+					// Also withdraws what a sign-in just asked for, so ask again.
+					self.drop_quota();
+					if signed_in && self.session.id.is_some() {
+						self.ask_quota();
+					}
 				}
-				self.sign_in.account = Some(status);
 			},
 			Event::QuotaStatus(status) => {
-				self.agent.quota.limits = Some(transcript::Limits::from_quota(&status));
+				if self.agent.quota.supported {
+					self.read_quota(&status);
+				}
 			},
 			Event::Subagent { session_id, update } => {
 				let owner = owner(&session_id, self.session.id.as_ref(), self.session.opening.as_ref());
@@ -236,7 +235,7 @@ impl App {
 		let creating = self.session.id.is_none()
 			|| self
 				.requests
-				.in_flight(|p| matches!(p, Pending::New(..) | Pending::Fork));
+				.in_flight(|p| matches!(p, Pending::New(..) | Pending::Fork(_)));
 		if creating {
 			Route::Either
 		} else {
@@ -271,6 +270,27 @@ impl App {
 			|request, _| request == id,
 			|sheet| sheet.owed().then(|| Err(withdrawn_error())),
 		);
+	}
+
+	/// A tool call that settled no longer takes the approval it asked for:
+	/// Antigravity gives up on a subagent's after a minute, without
+	/// withdrawing the request. Its sheet closes (or it leaves the queue),
+	/// answered cancelled.
+	fn call_settled(&mut self, note: &acp::SessionNotification) {
+		let (id, status) = match &note.update {
+			acp::SessionUpdate::ToolCall(c) => (&c.tool_call_id, Some(c.status)),
+			acp::SessionUpdate::ToolCallUpdate(u) => (&u.tool_call_id, u.fields.status),
+			_ => return,
+		};
+		if status.is_some_and(|s| ToolStatus::from_acp(s).settled()) {
+			self.end_requests(
+				|_, scope| {
+					matches!(scope, Scope::Call { session, call }
+						if *session == note.session_id && call == id)
+				},
+				|sheet| sheet.cancelled().map(Ok),
+			);
+		}
 	}
 
 	/// The user cancelled `cancel`: the agent requests it scopes close and
@@ -362,7 +382,8 @@ impl App {
 
 	/// An agent notification other than `session/update`: Cursor's todos,
 	/// tasks and images land in the transcript; Qwen's
-	/// `_qwencode/start_turn`/`end_turn` bracket a turn the agent started.
+	/// `_qwencode/start_turn`/`end_turn` and Claude's messages bracket a turn
+	/// the agent started.
 	fn agent_notification(&mut self, ui: &mut Ui, method: &str, params: &Value) {
 		let now = now_ms();
 		match method {
@@ -385,14 +406,9 @@ impl App {
 					tracing::debug!(method, "an agent notification didn't parse");
 					return;
 				};
-				let tern = &mut ui.tern;
-				let mut blob = |bytes: Vec<u8>, mime: &str| {
-					tern
-						.blob(bytes, Some(mime))
-						.map_err(|err| tracing::warn!(%err, "an image didn't upload"))
-						.ok()
-				};
-				self.transcript.generated_image(image, now, &mut blob);
+				self
+					.transcript
+					.generated_image(image, now, &mut |bytes, mime| ui.blob(bytes, mime));
 			},
 			_ => {
 				if let Some(turn) = ext::AgentTurn::parse(method, params) {
@@ -400,6 +416,10 @@ impl App {
 						self.agent_turn(ui, &turn);
 					} else {
 						tracing::debug!(method, "a turn event of another session; ignored");
+					}
+				} else if let Some(message) = ext::ClaudeMessage::parse(method, params) {
+					if turn_is_ours(params, self.session.id.as_ref()) {
+						self.claude_message(ui, &message);
 					}
 				} else {
 					tracing::debug!(method, "an agent notification Tern doesn't handle");
@@ -416,21 +436,97 @@ impl App {
 				tracing::debug!(source = %turn.source, "the agent started a turn while one runs");
 				return;
 			}
-			self.transcript.agent_turn(&turn.source, now_ms());
-			self.prompts.turn = Some(Turn {
-				started:   Instant::now(),
-				age:       None,
-				stopping:  false,
-				preempted: false,
-				agent:     true,
-			});
-			ui.raw(osc::BUSY);
+			self.start_agent_turn(ui, &turn.source);
 		} else if self.prompts.turn.as_ref().is_some_and(|t| t.agent) {
 			let settled = match turn.reason.as_deref() {
 				Some("cancelled") => (osc::State::Idle, None),
 				_ => (osc::State::Done, None),
 			};
 			self.end_agent_turn(ui, settled);
+		}
+	}
+
+	/// The agent works without a prompt, for `source`.
+	fn start_agent_turn(&mut self, ui: &mut Ui, source: &str) {
+		self.transcript.agent_turn(source, now_ms());
+		self.prompts.turn = Some(Turn {
+			started:   Instant::now(),
+			age:       None,
+			stopping:  false,
+			preempted: false,
+			agent:     true,
+		});
+		ui.raw(osc::BUSY);
+	}
+
+	/// Follows Claude Code's cycles. One that no prompt started is a turn from
+	/// its first output ([`App::claude_output`]) to its result, or to an idle
+	/// that no result explains when the result never comes. Prompts' turns end
+	/// with their answers instead.
+	fn claude_message(&mut self, ui: &mut Ui, message: &ext::ClaudeMessage) {
+		let own = self.prompts.turn.as_ref().is_some_and(|t| t.agent);
+		let cycle = &mut self.prompts.claude;
+		match *message {
+			ext::ClaudeMessage::Init => {
+				cycle.begun = self.prompts.turn.is_none();
+				cycle.background = own;
+			},
+			ext::ClaudeMessage::Running => cycle.owed_idles = 0,
+			ext::ClaudeMessage::Idle => {
+				if cycle.owed_idles > 0 {
+					cycle.owed_idles -= 1;
+				} else {
+					cycle.begun = false;
+					cycle.background = false;
+					if own {
+						self.end_agent_turn(ui, (osc::State::Done, None));
+					}
+				}
+			},
+			ext::ClaudeMessage::Placeholder => {
+				cycle.begun = false;
+				cycle.owed_idles += 1;
+			},
+			ext::ClaudeMessage::Result { reason, cost } => {
+				cycle.begun = false;
+				cycle.owed_idles += 1;
+				if std::mem::take(&mut cycle.background)
+					&& let Some(amount) = cost
+				{
+					self
+						.transcript
+						.agent_turn_cost(Cost { amount, currency: "USD".to_owned() });
+				}
+				if !own {
+					return;
+				}
+				let state = match reason {
+					"cancelled" => osc::State::Idle,
+					"error" => osc::State::Error,
+					_ => osc::State::Done,
+				};
+				self.end_agent_turn(ui, (state, None));
+			},
+		}
+	}
+
+	/// Opens a turn at the first output of a cycle Claude Code started itself,
+	/// before `note` lands in it.
+	fn claude_output(&mut self, ui: &mut Ui, note: &acp::SessionNotification) {
+		if self.prompts.claude.begun
+			&& self.prompts.turn.is_none()
+			&& !self.opening_session()
+			&& self.session.id.as_ref() == Some(&note.session_id)
+			&& matches!(
+				note.update,
+				acp::SessionUpdate::AgentMessageChunk(_)
+					| acp::SessionUpdate::AgentThoughtChunk(_)
+					| acp::SessionUpdate::ToolCall(_)
+					| acp::SessionUpdate::UsageUpdate(_)
+			) {
+			self.prompts.claude.begun = false;
+			self.prompts.claude.background = true;
+			self.start_agent_turn(ui, "background_notification");
 		}
 	}
 
@@ -441,6 +537,7 @@ impl App {
 		self.prompts.turn = None;
 		self.status.settled = Some(settled);
 		ui.raw(osc::IDLE);
+		self.refresh_agy(false);
 		self.drain_queue(ui);
 	}
 
@@ -497,6 +594,7 @@ impl App {
 		if let Some(steer) = self.prompts.steering.take() {
 			steer.requeue(&mut self.prompts.queue);
 		}
+		self.prompts.claude = ClaudeCycle::default();
 		if self.prompts.turn.take().is_some() {
 			self.transcript.end_turn(End::Interrupted, now_ms());
 			ui.raw(osc::IDLE);

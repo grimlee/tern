@@ -2546,6 +2546,25 @@ mod retained_tests {
 		assert!(!log.borrow().contains(&4), "removing the owner cancels its sites");
 	}
 
+	/// Shipped builds redact source locations, so all calls look like one
+	/// location there, as these two do in every build.
+	#[test]
+	fn debounces_at_one_source_location_stay_independent() {
+		fn later(doc: &mut Document, node: NodeId, f: impl FnOnce(&mut Document) + 'static) {
+			doc.debounce(node, 10.0, f);
+		}
+		let mut doc = Document::new();
+		let node = doc.body();
+		let fired = Rc::new(Cell::new((false, false)));
+		let first = fired.clone();
+		later(&mut doc, node, move |_| first.set((true, first.get().1)));
+		let second = fired.clone();
+		later(&mut doc, node, move |_| second.set((second.get().0, true)));
+		doc.update(20.0);
+		doc.run_callbacks();
+		assert_eq!(fired.get(), (true, true), "neither timer cancels the other");
+	}
+
 	#[test]
 	fn caller_site_holds_keep_one_resource_per_site_and_key() {
 		struct Res(Rc<Cell<u32>>);

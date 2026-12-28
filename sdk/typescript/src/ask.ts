@@ -53,6 +53,7 @@ export async function ask(
             if (name === 'escape' || (ctrl && (name === 'c' || name === 'd'))) return null;
             continue;
          }
+         if (input.type !== 'event') continue;
          const event = input.event;
          if (event.ev === 'action' && event.sf === surface.id && event.act === submit) {
             return { type: 'answer', id: event.id, act: event.act, values: event.values ?? {} };

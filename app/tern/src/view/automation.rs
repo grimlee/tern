@@ -254,7 +254,7 @@ impl To {
 	/// Whether this answer belongs to the Lua VM being reset.
 	fn owns(&self, lua: &Lua) -> bool {
 		matches!(self, Self::Lua { lua: owner, .. }
-			if owner.current_thread() == lua.current_thread())
+			if owner.weak() == lua.weak())
 	}
 }
 
@@ -1679,6 +1679,10 @@ fn page_report(app: &mut Tern, block: u64, node: NodeId, event: &WebPageEvent) {
 	let Some(at) = app.automation.blocks.iter().position(|d| d.block == block) else {
 		return;
 	};
+	#[cfg(target_os = "macos")]
+	if matches!(event, WebPageEvent::Committed(_)) {
+		super::thumbs::page_committed(app, block, node);
+	}
 	let mut json = webcall::page_json(event);
 	let driven = &mut app.automation.blocks[at];
 	let answer = match event {
@@ -1794,5 +1798,15 @@ mod tests {
 		] {
 			assert!(remote_may(name, &op).is_ok(), "{name}");
 		}
+	}
+
+	#[cfg(native)]
+	#[test]
+	fn lua_owner_check_handles_multiple_vms() {
+		let lua_a = Lua::new();
+		let lua_b = Lua::new();
+		let to_a = To::Lua { lua: lua_a.clone(), id: 1 };
+		assert!(to_a.owns(&lua_a));
+		assert!(!to_a.owns(&lua_b));
 	}
 }

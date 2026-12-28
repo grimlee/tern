@@ -1,9 +1,10 @@
-//! Shared relative-time formatting, elapsed durations and the process's
-//! pinnable wall clock ([`clock`]).
+//! Shared relative-time formatting, elapsed durations, dates in the interface
+//! language ([`date`]) and the process's pinnable wall clock ([`clock`]).
 
 use stencil_i18n::Locale;
 
 pub mod clock;
+pub mod date;
 
 mod i18n;
 

@@ -1,0 +1,6 @@
+# The host switcher includes saved hosts that aren't connected.
+ready
+remote saved deploy@build-runner.example.com "Build runner"
+remote saved deploy@staging.example.com Staging
+remote hosts
+shot remote-switch-host

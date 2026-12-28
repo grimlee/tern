@@ -17,8 +17,6 @@
 //! points and columns), so the bar updates in place. Nothing sampled yet,
 //! the widget is blank.
 
-use std::fmt::Write as _;
-
 use stencil_i18n::tr;
 use stencil_math::{DSize, DVec2};
 use stencil_procs::Vitals;
@@ -233,8 +231,12 @@ fn title(history: &std::collections::VecDeque<Vitals>, now: &Vitals) -> String {
 	let peak_rx = history.iter().map(|s| s.net_rx).max().unwrap_or(0);
 	let peak_tx = history.iter().map(|s| s.net_tx).max().unwrap_or(0);
 	let secs = history.len() as u64 * super::super::feeds::EVERY.as_secs();
-	let _ =
-		write!(title, "\nPeak {} down, {} up in the last {secs} s", rate(peak_rx), rate(peak_tx));
+	title.push_str(&tr!(
+		"widgets.skins_network.peak",
+		down = rate(peak_rx),
+		up = rate(peak_tx),
+		secs = secs
+	));
 	title
 }
 

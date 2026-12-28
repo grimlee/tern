@@ -17,8 +17,27 @@
 	.br {
 		display: block;
 	}
+	/* each block reads by its own first strong letter */
+	:is(p, h1, h2, h3, h4, .li-t, th, td, dt, dd, .md-summary) {
+		unicode-bidi: plaintext;
+	}
+	/* Inline code and file locations leave their paragraph's direction to the prose. */
+	:not(pre) > code,
+	span.md-loc {
+		direction: ltr;
+		unicode-bidi: isolate;
+	}
+	/* a list whose text reads right to left (`Block::reads_rtl`) hangs its markers on the right */
+	:is(ul, ol) {
+		direction: ltr;
+		&.rtl {
+			direction: rtl;
+		}
+	}
 	li > .li-t {
 		display: block;
+		/* Only the marker takes the list's direction. Prose resolves above; fences and diffs stay LTR. */
+		direction: ltr;
 	}
 	/* an empty item keeps a line, whatever its line-height: skins drawing their
 	   bullets as an absolute ::before would otherwise lay them over what follows
@@ -41,17 +60,17 @@
 	}
 	ul.tasks li ul {
 		list-style-type: disc;
-		padding-left: 22px;
+		padding-inline-start: 22px;
 		li {
 			display: list-item;
-			padding-left: 3px;
+			padding-inline-start: 3px;
 		}
 		&.tasks {
 			list-style-type: none;
-			padding-left: 0;
+			padding-inline-start: 0;
 			li {
 				display: flex;
-				padding-left: 0;
+				padding-inline-start: 0;
 			}
 		}
 	}
@@ -344,10 +363,10 @@
 			}
 		}
 	}
-	/* `[INFERENCE]`: a severity pill (its dot and word) on a tint of its tone */
+	/* `[INFERENCE]`: a thinking face and the label on a tint of the tag's tone, then the note of
+	   `[INFERENCE: note]`, which wraps with the prose around it */
 	.md-pill {
-		gap: 5px;
-		padding: 0 7px;
+		padding: 2px 7px;
 		/* controls-lint: allow severity data pill, not a control */
 		border-radius: 999px;
 		font-size: 0.86em;
@@ -355,8 +374,17 @@
 			color: var(--warn-ink);
 			background: var(--warn-tint);
 		}
-		&.warning i {
-			background: var(--warn);
+		b {
+			font-weight: 600;
+			white-space: nowrap;
+		}
+		/* the face, drawn and turned by `thinking.rs` */
+		i {
+			display: inline-block;
+			width: 14px;
+			height: 14px;
+			margin-right: 5px;
+			vertical-align: middle;
 		}
 	}
 	/* tab groups (`:::tabs`): kit's underlined tab strip over the chosen panel */
@@ -918,6 +946,14 @@
 	}
 	.mfig.source > .mfig-src {
 		display: block;
+	}
+	/* code, not prose: every host's fences, diff lines and figure sources take the text thickening
+	   (--tv-thicken); inline code and heads keep the plain face */
+	.code pre,
+	.md-dl,
+	.mfig-src,
+	.mmd-fallback {
+		-stencil-font-thicken: var(--tv-thicken, none);
 	}
 	/* a drawing or picture the host shows large on a click (Hooks::on_open,
 	   Hooks::on_zoom, Hooks::on_image_zoom) */

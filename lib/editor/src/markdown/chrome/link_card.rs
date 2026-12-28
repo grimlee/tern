@@ -26,10 +26,11 @@ use stencil_ui::{
 
 use super::source::{inside, put};
 use crate::{
-	host::EditorAction,
+	host::{EditorAction, policy_markdown_keys},
 	markdown::{
 		MarkdownEditor, MarkdownHandle,
 		input::{report, target_of, with},
+		keys::Chord,
 	},
 };
 
@@ -235,20 +236,21 @@ fn show(ed: &mut MarkdownEditor, ui: &mut Document, shown: Shown, editing: bool)
 		let url = ui.create(Tag::Span);
 		ui.append(pop, url);
 		ui!(patch ui, url => <span class="mde-card-url" title={card.href.clone()}>{card.href.clone()}</span>);
+		let edit_keys = policy_markdown_keys(ui, root, Chord::Link);
 		for (label, title, act) in [
 			(
 				stencil_i18n::tr!("markdown_link.edit"),
-				stencil_i18n::tr!("markdown_link.edit_title"),
+				stencil_i18n::tr!("markdown_link.edit_title", shortcut = edit_keys),
 				Act::Edit,
 			),
 			(
 				stencil_i18n::tr!("markdown_link.open"),
-				stencil_i18n::tr!("markdown_link.open_title"),
+				stencil_i18n::tr!("markdown_link.open_title", key = stencil_kit::keycap("cmd")),
 				Act::Open,
 			),
 			(
 				stencil_i18n::tr!("markdown_link.copy"),
-				stencil_i18n::tr!("markdown_link.copy_title"),
+				stencil_i18n::tr!("markdown_link.copy_title").into_owned(),
 				Act::Copy,
 			),
 		] {

@@ -1093,6 +1093,34 @@ fn agents_asks_the_windows_for_their_agents_and_waits_until_one_is_idle() {
 }
 
 #[test]
+fn agents_wait_reads_a_reply_ready_during_the_last_poll_interval() {
+	let d = daemon("agents-last-poll");
+	let (window, _) = connect(&d.socket);
+	window.take_controls();
+	window.inspect().expect("the daemon answers");
+
+	// The agent finishes after the first snapshot, or in the last case
+	// after the early read but in time for the regular poll.
+	for (timeout, working) in [("0.25", 1), ("0.26", 1), ("0.31", 2)] {
+		let mut polls = 0;
+		let (output, _) = tern_answered(
+			&d.socket,
+			&[&window],
+			&["agents", "wait", "7", "--timeout", timeout],
+			|_, _| {
+				polls += 1;
+				if polls <= working {
+					Some(agent_answer(agent_row(7, "working", None), false, None))
+				} else {
+					Some(agent_answer(agent_row(7, "idle", Some("done")), false, Some("reply")))
+				}
+			},
+		);
+		assert_eq!(printed(&output), "done\n", "timeout {timeout}");
+	}
+}
+
+#[test]
 fn agents_wait_times_out_when_a_connected_window_does_not_answer_in_time() {
 	let d = daemon("agents-timeout");
 	let (window, _) = connect(&d.socket);
@@ -1122,6 +1150,117 @@ fn agents_wait_times_out_when_a_connected_window_does_not_answer_in_time() {
 		assert!(output.stdout.is_empty());
 		assert_eq!(asked.len(), if answers_first { 2 } else { 1 });
 	}
+}
+
+#[test]
+fn agents_wait_returns_when_the_agent_needs_input_only_if_asked() {
+	let d = daemon("agents-until");
+	let (window, _) = connect(&d.socket);
+	window.take_controls();
+	window.inspect().expect("the daemon answers");
+
+	let wait = |until: &[&str], states: &[&str]| {
+		let mut polls = 0;
+		let args = [&["agents", "wait", "7", "--timeout", "4"], until].concat();
+		tern_answered(&d.socket, &[&window], &args, |_, line| {
+			if line.starts_with("agents settled ") {
+				return Some(json!({ "ok": true, "settled": false }));
+			}
+			let state = states.get(polls).or(states.last())?;
+			polls += 1;
+			let row = agent_row(7, state, Some("which one?"));
+			Some(agent_answer(row, false, Some("reply")))
+		})
+	};
+	// It ends at the last of the states the agent goes through.
+	for (until, states) in [
+		(&[][..], ["waiting_input", "idle"]),
+		(&["--until", "waiting_input"], ["idle", "waiting_input"]),
+		(&["--until", "idle,waiting_input"], ["working", "waiting_input"]),
+		(&["--until", "idle,waiting_input"], ["working", "idle"]),
+	] {
+		let (output, _) = wait(&[until, &["--json"]].concat(), &states);
+		let row: Value = serde_json::from_str(printed(&output)).expect("a row");
+		assert_eq!(row["state"], states[1], "{until:?}");
+	}
+
+	// Without JSON, the state comes before the message.
+	for state in ["idle", "waiting_input"] {
+		let (output, _) = wait(&["--until", "idle,waiting_input"], &[state]);
+		assert_eq!(printed(&output), format!("{state}\nwhich one?\n"));
+	}
+
+	let (output, asked) = wait(&["--until", "idle,done"], &[]);
+	assert_eq!(output.status.code(), Some(2));
+	assert!(asked.is_empty(), "{asked:?}");
+}
+
+#[test]
+fn agents_wait_returns_an_open_question_but_not_one_just_answered() {
+	let d = daemon("agents-answered");
+	let (window, welcome) = connect(&d.socket);
+	window.take_controls();
+	let (session, tab, agent) = (welcome.ids, welcome.ids + 1, welcome.ids + 2);
+	let tmp = std::env::temp_dir().to_string_lossy().into_owned();
+	// It asks "One?", reads its answer without saying so, and asks "Two?"
+	// after one more line.
+	let program = "printf '\\033]7501;state=blocked:msg=T25lPw==\\007'; read a; read b; printf \
+	               '\\033]7501;state=blocked:msg=VHdvPw==\\007'; read c";
+	window.start(Spawn {
+		pane:      agent,
+		cwd:       tmp.clone(),
+		program:   String::from("/bin/sh"),
+		args:      vec![String::from("-c"), String::from(program)],
+		cols:      80,
+		rows:      24,
+		theme:     None,
+		keep_open: false,
+		prompt:    None,
+		plugin:    None,
+		limits:    None,
+		reopens:   None,
+	});
+	window.publish(
+		json!({
+			"spaces": [{ "id": session, "name": "work" }],
+			"space": session,
+			"tabs": [{
+				"id": tab, "space": session, "name": null, "root": { "Leaf": agent },
+				"focus": agent, "zoomed": false,
+			}],
+			"active": tab,
+			"panes": [{ "id": agent, "cwd": tmp, "command": null }],
+			"recent": [],
+		})
+		.to_string(),
+	);
+	// An answer on the same connection: the structure is in.
+	window.inspect().expect("the daemon answers");
+	let block = agent.to_string();
+	Feed::start(&d.socket, &["--filter", "status_changed"])
+		.until("the first question", |event| event["state"] == "waiting_input");
+
+	// The window shows the agent waiting all along.
+	let wait = |timeout: &str| {
+		let args = ["agents", "wait", &block, "--until", "idle,waiting_input", "--timeout", timeout];
+		tern_answered(&d.socket, &[&window], &args, |_, line| {
+			if line.starts_with("agents settled ") {
+				let inspect = window.inspect().expect("the daemon answers");
+				let info = inspect.panes.iter().find(|info| info.pane == agent)?;
+				return Some(json!({ "ok": true, "settled": info.settled }));
+			}
+			Some(agent_answer(agent_row(agent, "waiting_input", None), false, None))
+		})
+		.0
+	};
+	assert_eq!(printed(&wait("4")), "waiting_input\n", "nobody answered");
+
+	ok(&d.socket, &["send", &block, "keys", "Enter"]);
+	let output = wait("1");
+	assert_eq!(output.status.code(), Some(124), "{}", String::from_utf8_lossy(&output.stderr));
+
+	ok(&d.socket, &["send", &block, "keys", "Enter"]);
+	assert_eq!(printed(&wait("4")), "waiting_input\n", "it asks something else");
 }
 
 #[test]

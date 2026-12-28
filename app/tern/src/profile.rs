@@ -36,7 +36,7 @@ use stencil_kit::{
 use stencil_math::Vec2;
 use stencil_os::user::Env;
 use stencil_term::{Config, Lenses, TermProgram, Theme};
-use stencil_termview::{Keyboard, Options, Pointer, Scrollbar};
+use stencil_termview::{Keyboard, Options, Pointer, RightClick, Scrollbar};
 use stencil_ui::text::{Family, FontSystem, LineHeight, TextStyle};
 use stencil_window::grammar::Grammar;
 
@@ -281,6 +281,28 @@ impl FontStyle {
 		}
 	}
 
+	/// Whether its text draws in it: a style turned off draws as regular
+	/// text. Regular text always does.
+	pub const fn drawn(self, s: &Settings) -> bool {
+		match self {
+			Self::Regular => true,
+			Self::Bold => s.font_style_bold,
+			Self::Italic => s.font_style_italic,
+			Self::BoldItalic => s.font_style_bold_italic,
+		}
+	}
+
+	/// [`Self::drawn`]'s setting, to change; `None` for regular text, which
+	/// has none.
+	pub const fn drawn_mut(self, s: &mut Settings) -> Option<&mut bool> {
+		match self {
+			Self::Regular => None,
+			Self::Bold => Some(&mut s.font_style_bold),
+			Self::Italic => Some(&mut s.font_style_italic),
+			Self::BoldItalic => Some(&mut s.font_style_bold_italic),
+		}
+	}
+
 	/// The CSS weight and italic its faces are matched at, over the
 	/// regular weight 400 (the grid draws bold 300 heavier, at least 700).
 	const fn matched(self) -> (f32, bool) {
@@ -360,6 +382,8 @@ pub const GRID: Options = Options {
 	autocorrect:    true,
 	pointer:        Pointer::Text,
 	scrollbar:      Scrollbar::Auto,
+	right_click:    RightClick::Paste,
+	command_blocks: false,
 };
 
 /// Scrollback kept per pane by default, the `scrollback_lines` setting's

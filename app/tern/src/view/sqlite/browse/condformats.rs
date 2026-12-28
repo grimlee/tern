@@ -366,10 +366,14 @@ impl RetainedComponent for CondFormatRow {
 			.number(size_pt.max(1))
 			.range(NumberRange { min: 1, max: 96, step: 1 })
 			.unit("pt");
-		let bold_cb = Checkbox::<()>::default().label("Bold").checked(f.bold);
-		let italic_cb = Checkbox::<()>::default().label("Italic").checked(f.italic);
+		let bold_cb = Checkbox::<()>::default()
+			.label(tr!("files_carly.keymap_sqlite_browse.bold"))
+			.checked(f.bold);
+		let italic_cb = Checkbox::<()>::default()
+			.label(tr!("files_carly.keymap_sqlite_browse.italic"))
+			.checked(f.italic);
 		let under_cb = Checkbox::<()>::default()
-			.label("Underline")
+			.label(tr!("files_carly.keymap_sqlite_browse.underline"))
 			.checked(f.underline);
 		let align_opts: Vec<SelectOption<String>> = Align::ALL
 			.iter()

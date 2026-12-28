@@ -10,7 +10,7 @@
 //! cell's device pixels and drawn as a coverage mask: the sides on the
 //! cell's edges are flush with the neighbouring backgrounds and only the
 //! slanted or curved edges are anti-aliased. A covering cursor on one
-//! draws the same sprite in its ink ([`crate::paint::CursorSprite`]). The
+//! draws the same sprite in its ink ([`crate::paint::Covered`]). The
 //! rasterizer is [`crate::shape`]'s, which shaped prompt bars share.
 
 use stencil_ui::{PaintCx, gfx};

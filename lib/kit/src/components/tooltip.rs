@@ -112,22 +112,7 @@ pub enum TooltipPart<'a> {
 /// The keycaps of a shortcut: leading modifier glyphs one each, then the
 /// key (`⇧⌘Z` → `⇧ ⌘ Z`, `esc` → `esc`); `Ctrl+Shift+A` splits at `+`.
 pub fn shortcut_keys(keys: &str) -> Vec<&str> {
-	if keys.len() > 1 && keys.contains('+') && !keys.ends_with('+') {
-		return keys.split('+').filter(|k| !k.is_empty()).collect();
-	}
-	let mut out = Vec::new();
-	let mut rest = keys;
-	while let Some(c) = rest.chars().next()
-		&& matches!(c, '⌘' | '⇧' | '⌥' | '⌃')
-		&& rest.len() > c.len_utf8()
-	{
-		out.push(&rest[..c.len_utf8()]);
-		rest = &rest[c.len_utf8()..];
-	}
-	if !rest.is_empty() {
-		out.push(rest);
-	}
-	out
+	super::written_caps(keys)
 }
 
 /// Splits a tooltip into text and shortcuts by the house convention.
@@ -467,6 +452,7 @@ mod tests {
 		]);
 		assert_eq!(parts("Open  Ctrl+Thisisnotakey1"), [Text("Open  Ctrl+Thisisnotakey1")]);
 		assert_eq!(parts("Zoom in  ⌘+"), [Text("Zoom in"), Keys(vec!["⌘", "+"])]);
+		assert_eq!(parts("Zoom in  Ctrl++"), [Text("Zoom in"), Keys(vec!["Ctrl", "+"])]);
 		assert_eq!(parts("Plain title"), [Text("Plain title")]);
 		assert_eq!(parts("Two  spaced words"), [Text("Two  spaced words")], "not a key token");
 	}

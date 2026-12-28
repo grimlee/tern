@@ -4,13 +4,13 @@ use std::path::Path;
 
 use stencil_color::Rgb8;
 use stencil_css::{Property, parse_value, values::Ligatures};
-use stencil_math::{Affine2, Vec2};
+use stencil_math::{Affine2, Rect, Vec2};
 use stencil_path::{PathBuilder, Seg};
 use stencil_text::{
-	BoxAlign, Direction, EllipsisAt, Family, Fit, FitLines, FitMode, FontSmoothing, FontSystem,
-	GlyphMask, InlineItem, Kerning, LineHeight, OverEdge, OverflowWrap, Paragraph, ParagraphStyle,
-	TextBoxTrim, TextSnap, TextStyle, TextTransform, UnderEdge, WhiteSpace, Wrap, layout,
-	layout_shaped, relayout_shaped, shape,
+	Align, BoxAlign, Direction, EllipsisAt, Family, Fit, FitLines, FitMode, FontSmoothing,
+	FontSystem, GlyphMask, InlineItem, Kerning, LineHeight, OverEdge, OverflowWrap, Paragraph,
+	ParagraphStyle, PlacedGlyph, TextBoxTrim, TextSnap, TextStyle, TextTransform, UnderEdge,
+	WhiteSpace, Wrap, layout, layout_shaped, relayout_shaped, shape,
 };
 
 const FONTS: &str = "tests/fixtures";
@@ -913,7 +913,7 @@ fn run(text: &str, span: u32) -> InlineItem {
 }
 
 const fn edge(width: f32, start: bool, span: u32) -> InlineItem {
-	InlineItem::Edge { width, start, span }
+	InlineItem::Edge { width, start, span, bidi: None }
 }
 
 /// Lines holding any fragment of `span`.
@@ -1567,6 +1567,38 @@ fn ink_box(pixels: &[[u8; 4]], width: usize, pen: [i32; 2]) -> (i32, i32, u32, u
 	(x0 - pen[0], pen[1] - y0, (x1 - x0) as u32, (y1 - y0) as u32)
 }
 
+#[cfg(not(coretext))]
+fn gid(fonts: &mut FontSystem, family: &str, ch: &str, italic: bool) -> (u32, u16) {
+	let style = TextStyle { families: vec![Family::Named(family.into())], italic, ..sans(50.0) };
+	let paragraph = layout(fonts, &text(ch, &style), None, &ParagraphStyle::default());
+	let run = &paragraph.lines[0].runs[0];
+	(run.font, run.glyphs[0].glyph)
+}
+
+#[cfg(not(coretext))]
+#[test]
+fn oversized_svg_glyph_uses_outline_ink() {
+	let mut fonts = fonts();
+	let plain = std::fs::read(Path::new(FONTS).join("Excalifont-Regular.ttf")).unwrap();
+	let (_, a) = gid(&mut fonts, "Excalifont", "A", false);
+	// At 64 px per em the rectangle fills 2048 rows before atlas padding.
+	let em = u32::from(units_per_em(&plain));
+	let svg = format!(
+		r#"<svg xmlns="http://www.w3.org/2000/svg"><rect width="{em}" height="{}"/></svg>"#,
+		em * 32,
+	);
+	let font = with_svg_table(&plain, &[(&[(a, a)], svg)]);
+	fonts
+		.add_face_data("SVG Test", font, (400.0, 400.0), false)
+		.unwrap();
+	let (font, glyph) = gid(&mut fonts, "SVG Test", "A", false);
+	let (_, extent) = fonts.vector_color_svg(font, glyph, 64.0).unwrap();
+	assert!(extent.h > 2048.0, "{extent:?}");
+	let ink = fonts.ink(font, glyph).unwrap();
+	assert!(ink.y < 0.0, "the A outline reaches above the baseline: {ink:?}");
+	assert_eq!(fonts.ink_across(font, glyph, 16.0, 17.0), None);
+}
+
 /// OpenType SVG glyphs draw in color on the GPU on the portable backend:
 /// one document shared by two glyphs renders only each glyph's `glyph{id}`
 /// element, its `viewBox` mapped onto the em square; a single-glyph document
@@ -1588,12 +1620,6 @@ fn opentype_svg_glyphs_draw_in_color_on_the_gpu() {
 	let mut renderer = gfx::Renderer::new(&gpu);
 	let mut fonts = fonts();
 	let plain = std::fs::read(Path::new(FONTS).join("Excalifont-Regular.ttf")).unwrap();
-	let gid = |fonts: &mut FontSystem, family: &str, ch: &str, italic: bool| {
-		let style = TextStyle { families: vec![Family::Named(family.into())], italic, ..sans(50.0) };
-		let paragraph = layout(fonts, &text(ch, &style), None, &ParagraphStyle::default());
-		let run = &paragraph.lines[0].runs[0];
-		(run.font, run.glyphs[0].glyph)
-	};
 	let [a, b, c] = ["A", "B", "C"].map(|ch| gid(&mut fonts, "Excalifont", ch, false).1);
 	let upem = units_per_em(&plain);
 	let shared = format!(
@@ -1897,9 +1923,11 @@ fn glyph_positions_and_advances_survive_switching_direction_between_lines() {
 		for run in &mut runs {
 			run.text_range.start -= start;
 			run.text_range.end -= start;
-			for glyph in &mut run.glyphs {
+			let mut glyphs = run.glyphs.to_vec();
+			for glyph in &mut glyphs {
 				glyph.cluster -= start as u32;
 			}
+			run.glyphs = glyphs.into();
 		}
 		assert_eq!(runs, alone.lines[0].runs, "{value}");
 		start += value.len() + 1;
@@ -2221,6 +2249,149 @@ fn trimmed_caret_boxes_follow_their_own_span_across_bidi_and_newlines() {
 	}
 }
 
+/// A span's box on a line is the union of its stops' boxes there, across
+/// reordered runs, boxes of another height, forced breaks and letters set
+/// so tight that they step back.
+#[test]
+fn span_boxes_unite_the_stops_of_each_run() {
+	let mut fonts = fonts();
+	let tight = InlineItem::Text {
+		text:  "tight".into(),
+		style: TextStyle { letter_spacing: -20.0, ..sans(14.0) },
+		span:  3,
+	};
+	let items = [
+		run("one שלום two", 0),
+		InlineItem::Box {
+			width:    12.0,
+			height:   29.0,
+			baseline: 21.0,
+			align:    BoxAlign::Baseline,
+			span:     1,
+		},
+		run("b\n\nשלום c", 2),
+		// Of the run's own span: its box spans two heights.
+		InlineItem::Box {
+			width:    9.0,
+			height:   31.0,
+			baseline: 20.0,
+			align:    BoxAlign::Baseline,
+			span:     2,
+		},
+		tight,
+		run(" and more words to wrap", 2),
+	];
+	let mut lines = 0;
+	for direction in [Direction::Ltr, Direction::Rtl] {
+		for width in [None, Some(90.0)] {
+			let wrap = ParagraphStyle { white_space: WhiteSpace::PreWrap, ..pre(direction) };
+			let para = layout(&mut fonts, &items, width, &wrap);
+			for line in 0..para.lines.len() {
+				let mut united: Vec<(u32, Rect)> = Vec::new();
+				for (span, rect) in para.logical_stop_boxes(line) {
+					match united.last_mut() {
+						Some((last, all)) if *last == span => *all = all.union(&rect),
+						_ => united.push((span, rect)),
+					}
+				}
+				let boxes: Vec<_> = para.logical_span_boxes(line).collect();
+				assert_eq!(boxes.len(), united.len(), "{direction:?} line {line}");
+				for ((span, a), (other, b)) in boxes.into_iter().zip(united) {
+					assert_eq!(span, other);
+					let far = |a: f32, b: f32| (a - b).abs() > 1e-3;
+					assert!(
+						!(far(a.x, b.x) || far(a.y, b.y) || far(a.w, b.w) || far(a.h, b.h)),
+						"{direction:?} line {line}: {a:?} != {b:?}"
+					);
+				}
+				lines += 1;
+			}
+		}
+	}
+	assert!(lines > 4, "forced breaks made lines");
+}
+
+/// The bytes `paragraph`'s glyphs lie in, which hold nothing else: its runs
+/// share one buffer.
+fn glyph_bytes(paragraph: &Paragraph) -> std::ops::Range<usize> {
+	let slices = || {
+		let runs = paragraph.lines.iter().flat_map(|line| &line.runs);
+		runs
+			.filter(|run| !run.glyphs.is_empty())
+			.map(|run| run.glyphs.as_ptr_range())
+	};
+	let start = slices().map(|s| s.start as usize).min().unwrap();
+	let end = slices().map(|s| s.end as usize).max().unwrap();
+	let held: usize = slices().map(|s| s.end as usize - s.start as usize).sum();
+	assert_eq!(end - start, held, "the runs' glyphs lie apart");
+	start..end
+}
+
+/// An ellipsis lies in the paragraph's glyph buffer and moves with its run,
+/// aligned or reordered.
+#[test]
+fn ellipses_share_the_glyph_buffer_and_stand_in_their_run() {
+	let mut fonts = fonts();
+	for (source, direction) in [
+		("some words too long to fit", Direction::Ltr),
+		("some words שלום too long to fit", Direction::Ltr),
+		("some words שלום too long to fit", Direction::Rtl),
+	] {
+		for at in [EllipsisAt::End, EllipsisAt::Middle] {
+			for align in [Align::Left, Align::Center, Align::Right] {
+				let para = ParagraphStyle {
+					white_space: WhiteSpace::NoWrap,
+					ellipsis: true,
+					ellipsis_at: at,
+					align,
+					..pre(direction)
+				};
+				let cut = layout(&mut fonts, &[run(source, 0)], Some(100.5), &para);
+				glyph_bytes(&cut);
+				let mut runs = cut.lines[0].runs.iter();
+				let mark = runs.find(|run| run.text_range.is_empty()).unwrap();
+				assert_eq!(mark.glyphs.len(), 1);
+				let off = mark.glyphs[0].x - mark.x;
+				assert!(off.abs() < 1e-3, "{source} {direction:?} {at:?} {align:?}: off by {off}");
+			}
+		}
+	}
+}
+
+/// Mapped offsets change in the one buffer the runs share, and only those of
+/// the span.
+#[test]
+fn mapped_offsets_change_only_their_span_in_the_shared_buffer() {
+	let mut fonts = fonts();
+	let items = [run("one two three four ", 0), run("five six seven", 1)];
+	let wrap = ParagraphStyle { white_space: WhiteSpace::PreWrap, ..pre(Direction::Ltr) };
+	let plain = layout(&mut fonts, &items, Some(60.0), &wrap);
+	assert!(plain.lines.len() > 2);
+	let mut mapped = layout(&mut fonts, &items, Some(60.0), &wrap);
+	let held = glyph_bytes(&mapped);
+	mapped.map_offsets(0, |at| at * 3);
+	assert_eq!(glyph_bytes(&mapped), held, "changed in place");
+	let kept = mapped.clone();
+	mapped.map_offsets(1, |at| at + 100);
+	glyph_bytes(&mapped);
+	for (line, (old, new)) in plain.lines.iter().zip(kept.lines.iter().zip(&mapped.lines)) {
+		for (run, (old, new)) in line.runs.iter().zip(old.runs.iter().zip(&new.runs)) {
+			let map = |at: usize, span| match span {
+				0 => at * 3,
+				_ => at + 100,
+			};
+			assert_eq!(new.text_range.start, map(run.text_range.start, run.span));
+			for (glyph, (old, new)) in run.glyphs.iter().zip(old.glyphs.iter().zip(&new.glyphs)) {
+				let cluster = map(glyph.cluster as usize, run.span) as u32;
+				assert_eq!(*new, PlacedGlyph { cluster, ..*glyph });
+				if run.span == 1 {
+					assert_eq!(old, glyph, "a clone keeps its offsets");
+				}
+			}
+		}
+	}
+}
+
 /// Under a device scale text lays out as Blink does under zoom-for-DSF:
 /// Geist 13px at `line-height: 1.3` has ascent 13.065 and descent 3.835 px.
 /// At 1x they round to 13 and 4 and the -0.1 px leading floors to -1 above:
@@ -2259,4 +2430,41 @@ fn font_metrics_round_to_device_px() {
 	assert_eq!(fonts.metrics(&style).ascent, 15.0);
 	fonts.set_device_scale(2.0);
 	assert_eq!(fonts.metrics(&style).ascent, 14.5);
+}
+
+#[test]
+fn an_isolate_orders_its_text_alone_and_adds_no_caret_stop() {
+	let mut fonts = fonts();
+	let isolate =
+		|start, control| InlineItem::Edge { width: 0.0, start, span: 2, bidi: Some(control) };
+	// Right-to-left prose around the command `--x`.
+	let items = [
+		run("אב ", 1),
+		isolate(true, '\u{2066}'),
+		run("--x", 3),
+		isolate(false, '\u{2069}'),
+		run(" גד", 4),
+	];
+	let paragraph = layout(&mut fonts, &items, None, &pre(Direction::Rtl));
+	let x = |span, offset| paragraph.caret(span, offset).0;
+	assert!(x(3, 0) < x(3, 1) && x(3, 1) < x(3, 2), "the dashes stay before the letter");
+	assert!(x(1, 0) > x(3, 2) && x(3, 0) > x(4, 4), "between its neighbors");
+
+	// It decides no direction, and its end is still the end of its text.
+	let items =
+		[run("ab ", 1), isolate(true, '\u{2067}'), run("--x", 3), isolate(false, '\u{2069}')];
+	let paragraph = layout(&mut fonts, &items, None, &pre(Direction::Auto));
+	assert!(!paragraph.is_rtl());
+	assert!(paragraph.caret(3, 0).0 > paragraph.caret(3, 2).0, "a right-to-left isolate");
+}
+
+#[test]
+fn padding_stays_on_both_sides_of_code_ending_a_right_to_left_line() {
+	let mut fonts = fonts();
+	let items = [run("אב ", 1), edge(5.0, true, 2), run("cd", 3), edge(7.0, false, 4)];
+	let paragraph = layout(&mut fonts, &items, None, &pre(Direction::Rtl));
+	let (start, end) = (paragraph.span_rects(2)[0], paragraph.span_rects(4)[0]);
+	let code = paragraph.span_rects(3)[0];
+	assert!((start.x + start.w - code.x).abs() < 1e-3, "{start:?} before {code:?}");
+	assert!((code.x + code.w - end.x).abs() < 1e-3, "{end:?} after {code:?}");
 }

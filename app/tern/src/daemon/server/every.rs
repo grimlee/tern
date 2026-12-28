@@ -12,7 +12,47 @@
 use stencil_hash::HashMap;
 
 use super::*;
-use crate::session::attach::Structure;
+use crate::{daemon::identity::Actor, session::attach::Structure};
+
+/// What a window showing every window showed when it last published. No
+/// window key's structure keeps it ([`split`]), and a phone keeps none of
+/// its own: a relaunched one is welcomed with it.
+#[derive(Debug)]
+pub(super) struct Showing {
+	/// The session.
+	space:  u64,
+	/// Its tab.
+	active: Option<u64>,
+	/// The tab each session showed last: `(session, tab)`.
+	recent: Vec<(u64, u64)>,
+}
+
+impl Showing {
+	/// What structure `s` shows.
+	fn of(s: &Structure) -> Self {
+		Self { space: s.space, active: s.active, recent: s.recent.clone() }
+	}
+
+	/// Shows it in `all`, as far as its sessions and tabs are still there.
+	fn restore(&self, all: &mut Structure) {
+		let in_space =
+			|space: u64, tab: u64| all.tabs.iter().any(|t| t.id == tab && t.space == space);
+		let recent: Vec<_> = self
+			.recent
+			.iter()
+			.copied()
+			.filter(|&(space, tab)| in_space(space, tab))
+			.collect();
+		let active = self.active.filter(|&tab| in_space(self.space, tab));
+		all.recent
+			.retain(|&(space, _)| !recent.iter().any(|&(s, _)| s == space));
+		all.recent.extend(recent);
+		if all.spaces.iter().any(|space| space.id == self.space) {
+			all.space = self.space;
+			all.active = active;
+		}
+	}
+}
 
 /// Structures `parts` (each window key's, in key order) as one: their
 /// sessions in `order` (as a window showing every window last published
@@ -185,9 +225,10 @@ impl Daemon {
 	}
 
 	/// The structure a window showing every window is welcomed with and
-	/// hears: every window key's together ([`merge`]), showing what the
-	/// window focused last shows; `None` while no window key keeps one.
-	pub(super) fn every_layout(&self) -> Option<String> {
+	/// hears: every window key's together ([`merge`]), showing what `who`'s
+	/// showed last ([`Showing`]), else what the window focused last shows;
+	/// `None` while no window key keeps one.
+	pub(super) fn every_layout(&self, who: Option<&Actor>) -> Option<String> {
 		let parts = self.window_structures();
 		if parts.is_empty() {
 			return None;
@@ -198,7 +239,10 @@ impl Daemon {
 			.and_then(|id| self.clients.get(&id))
 			.filter(|c| !c.key.every)
 			.map(|c| c.key.window.as_str());
-		let all = merge(parts, front, &self.windows.order);
+		let mut all = merge(parts, front, &self.windows.order);
+		if let Some(showing) = who.and_then(|who| self.windows.showing.get(who)) {
+			showing.restore(&mut all);
+		}
 		serde_json::to_string(&all)
 			.map_err(|error| tracing::warn!(%error, "cannot encode every window's structure"))
 			.ok()
@@ -216,12 +260,41 @@ impl Daemon {
 		if to.peek().is_none() {
 			return;
 		}
-		let json = self.every_layout().unwrap_or_else(|| String::from("{}"));
+		let json = self
+			.every_layout(None)
+			.unwrap_or_else(|| String::from("{}"));
 		let Some(frame) = framed(&Reply::Layout { json, revision: self.windows.every }) else {
 			return;
 		};
 		for (_, client) in to {
 			let _ = client.conn.tx.send(frame.clone());
+		}
+	}
+
+	/// Has the windows showing every window open next on the tab structure
+	/// `json` asks windows to show (`tern focus`), if it does: they follow
+	/// it, and publish nothing for that.
+	pub(super) fn follow_reveal(&mut self, json: &str) {
+		// Few structures name one: the others are not read for it.
+		if !json.contains(r#""reveal":"#) {
+			return;
+		}
+		let Ok(s) = serde_json::from_str::<Structure>(json) else {
+			return;
+		};
+		let (Some(_), Some(tab)) = (s.reveal, s.active) else {
+			return;
+		};
+		for client in self
+			.clients
+			.values()
+			.filter(|c| c.conn.ready && c.key.every)
+		{
+			if let Some(showing) = self.windows.showing.get_mut(&client.conn.identity.actor()) {
+				(showing.space, showing.active) = (s.space, Some(tab));
+				showing.recent.retain(|&(space, _)| space != s.space);
+				showing.recent.push((s.space, tab));
+			}
 		}
 	}
 
@@ -239,6 +312,10 @@ impl Daemon {
 				return self.windows.every;
 			},
 		};
+		if let Some(client) = self.clients.get(&by) {
+			let who = client.conn.identity.actor();
+			self.windows.showing.insert(who, Showing::of(&mine));
+		}
 		let reordered = self
 			.windows
 			.reorder(mine.spaces.iter().map(|space| space.id).collect());

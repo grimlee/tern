@@ -5,6 +5,15 @@ use stencil_ui::PressFocus;
 
 use super::{wheel::scroll_by, *};
 
+/// A document text drag from a surface block held at the grid's edge.
+struct BlockDrag {
+	anchor: NodeId,
+	pos:    Vec2,
+	up:     bool,
+	depth:  f32,
+	touch:  bool,
+}
+
 /// How many viewport px a laid-out px of `node` covers: 1 but under a
 /// transform that scales it (a host that zooms its panes), which leaves
 /// what was measured in its layout (cells, offsets) as laid out.
@@ -111,13 +120,117 @@ impl Grid {
 		if self.sizing.metrics.is_none() {
 			return (false, 0.0);
 		}
-		let top = ui.rect_now(self.drawn.rows_el).raw().y;
 		let zoom = self.zoom(ui);
-		let bottom = top + px(self.view.view_h) * zoom;
+		let (top, bottom) = self.edges(ui);
 		if y < top {
 			(true, (top - y) / zoom)
 		} else {
 			(false, ((y - bottom) / zoom).max(0.0))
+		}
+	}
+
+	/// The viewport y of the rows' top and bottom edges.
+	fn edges(&self, ui: &Document) -> (f32, f32) {
+		let top = ui.rect_now(self.drawn.rows_el).raw().y;
+		(top, top + px(self.view.view_h) * self.zoom(ui))
+	}
+
+	/// The document text drag held at an edge of the grid that scrolls
+	/// the surface block the drag started in.
+	fn block_drag(&self, ui: &Document) -> Option<BlockDrag> {
+		let (pointer, pos) = ui.text_autoscroll_pointer()?;
+		let touch = ui.direct(pointer);
+		let (up, depth) = if touch {
+			self.touch_edge(ui, pos.y)
+		} else {
+			self.beyond(ui, pos.y)
+		};
+		if depth <= 0.0 {
+			return None;
+		}
+		let anchor = ui.input().selection()?.anchor.node;
+		ui.ancestors(anchor)
+			.any(|n| n == self.surfaces.blocks_el)
+			.then_some(BlockDrag { anchor, pos, up, depth, touch })
+	}
+
+	/// Whether a scroll box inside the block can still scroll in the same
+	/// direction under this drag, so it goes before the grid.
+	fn box_scrolls(&self, ui: &Document, drag: &BlockDrag) -> bool {
+		ui.ancestors(drag.anchor)
+			.take_while(|&n| n != self.surfaces.blocks_el)
+			.any(|n| {
+				if drag.touch {
+					let depth = ui.touch_autoscroll_y(n, drag.pos);
+					return if drag.up { depth < 0.0 } else { depth > 0.0 };
+				}
+				if !ui.user_scrollable(n)[1] {
+					return false;
+				}
+				let (at, rect) = (ui.node(n).scroll[1], ui.rect_now(n).raw());
+				if drag.up {
+					drag.pos.y < rect.y && at > 0.0
+				} else {
+					drag.pos.y > rect.bottom() && at < ui.max_scroll(n)[1]
+				}
+			})
+	}
+
+	/// Extends a [`Grid::block_drag`] held past an edge at `p` to the text at
+	/// that edge.
+	fn extend_block_drag(&mut self, ui: &mut Document, term: &mut Terminal, p: Vec2) {
+		let Some((at, _)) = self.range_at(ui, term, p.x, p.y) else {
+			return;
+		};
+		if self.leave_lens(term, at) {
+			self.extend_cells(ui, term, at, p);
+			return;
+		}
+		let (top, bottom) = self.edges(ui);
+		let y = p.y.min(bottom - 1.0).max(top);
+		ui.drag_selection_in(self.surfaces.blocks_el, Vec2::new(p.x, y));
+	}
+
+	/// Inside a lens the document selects individual text. Once a drag from
+	/// one leaves its block for range `at`, starts the grid's contiguous
+	/// selection there instead, just as a drag from the command into its
+	/// output does; whether it did.
+	fn leave_lens(&mut self, term: &mut Terminal, at: (i64, u16)) -> bool {
+		let Some(key) = self.mouse.lens_press else {
+			return false;
+		};
+		let Some(&(row, _)) = self.surfaces.anchors.iter().find(|&&(_, k)| k == key) else {
+			return false;
+		};
+		if row == at.0 {
+			return false;
+		}
+		self.mouse.lens_press = None;
+		self.mouse.surface_press = false;
+		self.mouse.mode = SelectionMode::Char;
+		term.screen_mut().begin_selection_range((row, 0));
+		true
+	}
+
+	/// Extends the cells' selection to range `at` under the drag's pointer
+	/// `p`, in place of a document one.
+	fn extend_cells(&mut self, ui: &mut Document, term: &mut Terminal, at: (i64, u16), p: Vec2) {
+		if ui.input().selecting_text() {
+			ui.clear_selection();
+		}
+		self.mouse.pointer = Some(p);
+		term
+			.screen_mut()
+			.extend_selection_range(at, self.mouse.mode);
+		self.draw(ui, term);
+	}
+
+	/// Schedules the next scroll step after a selection drag reaches an edge.
+	fn auto_scroll(&mut self, ui: &mut Document) {
+		if !self.mouse.auto {
+			self.mouse.auto = true;
+			let root = self.root;
+			ui.after_for(root, AUTO_MS, move |doc| autoscroll(doc, root));
 		}
 	}
 }
@@ -136,12 +249,13 @@ const fn mouse_button(button: PointerButton) -> MouseButton {
 /// Press on the grid: focuses it; reports the press to a program tracking
 /// the mouse (unless shift is held), opens a URL on ⌘-click, else the
 /// primary button selects (double-click: word, triple: line, shift:
-/// extend), the secondary opens the context menu (on Windows, pastes
-/// unless Shift is down or there's a selection or link), the middle button
+/// extend), the secondary opens the context menu (on Windows, pastes when
+/// there is no selection or link or opens the context menu per
+/// [`Options::right_click`]; Shift always opens the menu), the middle button
 /// pastes the primary selection and the Back side button goes back
-/// ([`TermAction::Back`]). On surface content the secondary opens the
-/// context menu, the middle button pastes and Back goes back too (a node
-/// with its own `menu` actions stopped the press before it got here).
+/// ([`TermAction::Back`]). On surface content the secondary opens the context
+/// menu, the middle button pastes and Back goes back too (a node with its own
+/// `menu` actions stopped the press before it got here).
 pub fn pointerdown(doc: &mut Document, root: NodeId, ev: &mut Event) {
 	// A native field embedded in a surface owns its text and gestures.
 	let focus = doc.input().press_focus();
@@ -321,6 +435,16 @@ pub fn secondary(ev: &Event) -> bool {
 			&& ev.mods.secondary)
 }
 
+/// Context menu payload for a secondary press at grid range `at`.
+fn grid_menu(screen: &stencil_term::Screen, at: (i64, u16)) -> Pressed {
+	let selected = screen.selection_text().is_some_and(|t| !t.is_empty());
+	Pressed::Menu {
+		selected,
+		link: screen.url_at_range(at.0, at.1),
+		selection_url: screen.selection_url(),
+	}
+}
+
 /// [`pointerdown`] on a borrowed grid; `plain`: [`TermPolicy::plain_links`].
 fn grid_press(
 	ui: &mut Document,
@@ -356,15 +480,22 @@ fn grid_press(
 	{
 		grid.mouse.marker = Some(at.0);
 	}
-	// Windows Terminal's right-click paste, including CLI programs that
-	// track the mouse. Shift+right-click still opens the terminal menu.
+	// On Windows, a plain right-click over cells either pastes from the
+	// clipboard (matching Windows Terminal, unless there's a selection or
+	// link) or opens the context menu, ahead of terminal mouse reporting.
+	// Shift+right-click always opens the context menu.
 	if grid.options.keyboard == Keyboard::Windows
 		&& ev.button == PointerButton::Secondary
 		&& ev.mods == Modifiers::default()
-		&& !term.screen().has_selection()
-		&& term.screen().url_at_range(at.0, at.1).is_none()
 	{
-		return Pressed::Paste;
+		match grid.options.right_click {
+			RightClick::Paste => {
+				if !term.screen().has_selection() && term.screen().url_at_range(at.0, at.1).is_none() {
+					return Pressed::Paste;
+				}
+			},
+			RightClick::Menu => return grid_menu(term.screen(), at),
+		}
 	}
 	if reporting
 		&& !ev.mods.shift
@@ -386,13 +517,7 @@ fn grid_press(
 		}
 	}
 	if secondary(ev) {
-		let screen = term.screen();
-		let selected = screen.selection_text().is_some_and(|t| !t.is_empty());
-		return Pressed::Menu {
-			selected,
-			link: screen.url_at_range(at.0, at.1),
-			selection_url: screen.selection_url(),
-		};
+		return grid_menu(term.screen(), at);
 	}
 	match ev.button {
 		PointerButton::Primary => {},
@@ -429,32 +554,56 @@ fn grid_press(
 	Pressed::Done
 }
 
-/// One auto-scroll tick of a selection drag held past an edge: scrolls
+/// One auto-scroll tick of a selection drag held at an edge: scrolls
 /// toward the pointer (faster the further out it is), extends the selection
-/// to the edge row and schedules the next tick while the drag lasts.
+/// to the edge row (a surface block's text once it is laid out there, on the
+/// next frame) and schedules the next tick while the drag lasts.
 fn autoscroll(doc: &mut Document, root: NodeId) {
 	lend(doc, root, |grid, ui, term| {
 		let Some(term) = term else {
 			return;
 		};
 		grid.mouse.auto = false;
-		let (Some(p), Some(m)) = (grid.mouse.pointer, grid.sizing.metrics) else {
+		let Some(m) = grid.sizing.metrics else {
 			return;
 		};
-		let (up, beyond) = grid.beyond(ui, p.y);
-		let lines = i32::try_from(scrollbar::auto_lines(beyond, m.h)).unwrap_or(0);
+		let (p, up, depth, block) = if let Some(p) = grid.mouse.pointer {
+			let (up, depth) = grid.beyond(ui, p.y);
+			(p, up, depth, None)
+		} else if let Some(drag) = grid.block_drag(ui) {
+			(drag.pos, drag.up, drag.depth, Some(drag))
+		} else {
+			return;
+		};
+		let lines = i32::try_from(scrollbar::auto_lines(depth, m.h)).unwrap_or(0);
 		if lines == 0 {
 			return;
 		}
-		grid.scroll_by(ui, term, if up { lines } else { -lines });
-		if let Some((at, _)) = grid.range_at(ui, term, p.x, p.y) {
-			term
-				.screen_mut()
-				.extend_selection_range(at, grid.mouse.mode);
+		let back = if up { lines } else { -lines };
+		if let Some(drag) = block {
+			if !grid.box_scrolls(ui, &drag) {
+				grid.scroll_by(ui, term, back);
+				ui.after_for(root, 0.0, move |doc| follow_block_drag(doc, root));
+			}
+		} else {
+			grid.scroll_by(ui, term, back);
+			if let Some((at, _)) = grid.range_at(ui, term, p.x, p.y) {
+				grid.extend_cells(ui, term, at, p);
+			}
 		}
-		grid.draw(ui, term);
-		grid.mouse.auto = true;
-		ui.after_for(root, AUTO_MS, move |doc| autoscroll(doc, root));
+		grid.auto_scroll(ui);
+	});
+}
+
+/// Extends a [`Grid::block_drag`] still held at an edge to the text an
+/// [`autoscroll`] tick brought there.
+fn follow_block_drag(doc: &mut Document, root: NodeId) {
+	lend(doc, root, |grid, ui, term| {
+		if let Some(term) = term
+			&& let Some(drag) = grid.block_drag(ui)
+		{
+			grid.extend_block_drag(ui, term, drag.pos);
+		}
 	});
 }
 
@@ -475,6 +624,18 @@ pub fn pointermove(doc: &mut Document, root: NodeId, ev: &mut Event) {
 			ui.after_for(root, LINK_REST_MS, move |doc| link_rest(doc, root, &url));
 		}
 		grab_hover(ui, grid, term, ev);
+		// Keep the moving end over the transcript even if the pointer
+		// reaches the composer or tab bar.
+		if grid.mouse.pointer.is_none()
+			&& let Some(drag) = grid.block_drag(ui)
+		{
+			if !grid.box_scrolls(ui, &drag) {
+				ev.prevent();
+				grid.extend_block_drag(ui, term, drag.pos);
+			}
+			grid.auto_scroll(ui);
+			return;
+		}
 		if let Some(touch) = &mut grid.fingers.touch {
 			// A finger that long-pressed surface text extends that selection.
 			if ui.input().selecting_text() {
@@ -504,36 +665,17 @@ pub fn pointermove(doc: &mut Document, root: NodeId, ev: &mut Event) {
 		let Some((at, _)) = grid.range_at(ui, term, ev.x, ev.y) else {
 			return;
 		};
-		// Inside a lens the document selects individual text. Once a drag
-		// leaves the block, switch to the grid's contiguous selection,
-		// just as a drag from the command into its output does.
-		if let Some(key) = grid.mouse.lens_press {
-			let Some(&(row, _)) = grid.surfaces.anchors.iter().find(|&&(_, k)| k == key) else {
-				return;
-			};
-			if row == at.0 {
-				return;
-			}
-			grid.mouse.lens_press = None;
-			grid.mouse.surface_press = false;
-			grid.mouse.mode = SelectionMode::Char;
-			grid.mouse.pointer = Some(Vec2::new(ev.x, ev.y));
-			term.screen_mut().begin_selection_range((row, 0));
-		}
-		if grid.mouse.pointer.is_some() {
+		if grid.leave_lens(term, at) || grid.mouse.pointer.is_some() {
 			if ui.input().selecting_text() {
 				ev.prevent();
-				ui.clear_selection();
 			}
-			grid.mouse.pointer = Some(Vec2::new(ev.x, ev.y));
-			term
-				.screen_mut()
-				.extend_selection_range(at, grid.mouse.mode);
-			grid.draw(ui, term);
-			if !grid.mouse.auto && grid.beyond(ui, ev.y).1 > 0.0 {
-				grid.mouse.auto = true;
-				ui.after_for(root, AUTO_MS, move |doc| autoscroll(doc, root));
+			grid.extend_cells(ui, term, at, Vec2::new(ev.x, ev.y));
+			if grid.beyond(ui, ev.y).1 > 0.0 {
+				grid.auto_scroll(ui);
 			}
+			return;
+		}
+		if grid.mouse.lens_press.is_some() {
 			return;
 		}
 		if let Some((cell, px)) = grid.cell_at(ui, term, ev.x, ev.y) {
@@ -620,7 +762,7 @@ fn link_title(url: &str, plain: bool) -> String {
 	if plain {
 		return url.to_owned();
 	}
-	match Keymap::HOST {
+	match stencil_kit::shortcut_keymap() {
 		Keymap::Apple => stencil_i18n::tr!("link.open_command", url = url),
 		Keymap::Pc => stencil_i18n::tr!("link.open_control", url = url),
 	}

@@ -551,8 +551,18 @@ fn mount_find(ui: &mut Document, root: NodeId) -> Find {
 		ui.append(bar, b);
 		b
 	};
-	let prev = button(ui, Icon::ChevUp, &stencil_i18n::tr!("inspect.elements.previous_match"), "⇧⏎");
-	let next = button(ui, Icon::Chev, &stencil_i18n::tr!("inspect.elements.next_match"), "⏎");
+	let prev = button(
+		ui,
+		Icon::ChevUp,
+		&stencil_i18n::tr!("inspect.elements.previous_match"),
+		&stencil_kit::named_chord(&["shift", "enter"]),
+	);
+	let next = button(
+		ui,
+		Icon::Chev,
+		&stencil_i18n::tr!("inspect.elements.next_match"),
+		&stencil_kit::named_chord(&["enter"]),
+	);
 	let close = button(ui, Icon::X, &stencil_i18n::tr!("inspect.elements.close_search"), "Esc");
 	ui.on(prev, EventKind::Click, |doc, _| {
 		with_front(doc, |_, dt| dt.send(Request::Elements(R::SearchStep(false))));
@@ -1224,7 +1234,7 @@ fn context_menu(ui: &mut Document, dt: &mut FrontState, i: usize, r: &Row, x: f3
 					}
 				})),
 				label: stencil_i18n::tr!("inspect.elements.edit_attribute").into_owned(),
-				keys: Some("⏎".to_owned()),
+				keys: Some(stencil_kit::named_chord(&["enter"])),
 				disabled: first.is_none(),
 				..Default::default()
 			}),
@@ -1250,7 +1260,7 @@ fn context_menu(ui: &mut Document, dt: &mut FrontState, i: usize, r: &Row, x: f3
 			MenuItemSpec::Row(MenuRow {
 				key: push(Rc::new(send(R::Remove))),
 				label: stencil_i18n::tr!("inspect.elements.delete_element").into_owned(),
-				detail: Some("⌫".to_owned()),
+				detail: Some(stencil_kit::named_chord(&["backspace"])),
 				danger: true,
 				..Default::default()
 			}),
@@ -1268,7 +1278,7 @@ fn context_menu(ui: &mut Document, dt: &mut FrontState, i: usize, r: &Row, x: f3
 			MenuItemSpec::Row(MenuRow {
 				key: push(Rc::new(send(R::ExpandRecursive))),
 				label: stencil_i18n::tr!("inspect.elements.expand_recursively").into_owned(),
-				keys: Some("⌥→".to_owned()),
+				keys: Some(stencil_kit::named_chord(&["alt", "right"])),
 				disabled: !r.has_children,
 				..Default::default()
 			}),

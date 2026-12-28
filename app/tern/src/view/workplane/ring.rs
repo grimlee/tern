@@ -19,7 +19,7 @@
 //! in front.
 
 mod card;
-mod discover;
+pub(in crate::view) mod discover;
 mod draw;
 
 use serde_json::{Value, json};
@@ -674,8 +674,14 @@ fn draw_rings(app: &mut Tern, id: u64, now: f64) -> bool {
 		let frame = sheet.frame();
 		for m in &mut ring.members {
 			let alpha = wrap(m.theta - ring.spin.x);
-			let (g, depth, order) =
+			let (g, depth, mut order) =
 				place(&kr, alpha, kit::sign(m.slot), m.appear.x, m.hover.0.x, m.vis.0.x);
+			// Only the card currently selected as front may take Order::Front;
+			// when the main sheet sits in front (`ring.front.is_none()`), keep
+			// every subagent card behind it.
+			if matches!(order, Order::Front) && ring.front.as_deref() != Some(m.found.id.as_str()) {
+				order = Order::Near;
+			}
 			m.g = Some(g);
 			let p = lens.posed(sheet.at, sheet.size, depth, level(band(z), order), false);
 			if m.written != Some(p) {
@@ -947,11 +953,14 @@ fn chip(app: &mut Tern, id: u64) {
 				.map(|r| r.sheet)
 		});
 	let name = turned.map(|sheet| {
-		let card = super::chrome::title(app, sheet);
+		let card = super::chrome::title(app, sheet).map(std::borrow::Cow::Borrowed);
 		card
 			.or_else(|| app.session.pane(sheet).and_then(|p| p.title()))
 			.filter(|t| !t.is_empty())
-			.map_or_else(|| tr!("stage.workplane_ring.agent").into_owned(), str::to_owned)
+			.map_or_else(
+				|| tr!("stage.workplane_ring.agent").into_owned(),
+				std::borrow::Cow::into_owned,
+			)
 	});
 	let Tern { ui, stage, .. } = app;
 	let Some(view) = stage.registered_mut::<crate::view::workplane::WorkplaneView>(id) else {

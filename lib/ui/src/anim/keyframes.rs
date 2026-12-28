@@ -19,7 +19,8 @@ use super::{
 };
 use crate::{
 	ComputedStyle, NodeId,
-	css::{DeclValue, Keyframes, Keyword, Length, Property, Timeline, TimingFunction, Value},
+	css::{DeclValue, Keyword, Length, Property, Timeline, TimingFunction, Value},
+	style::SheetKeyframes,
 };
 
 /// The iteration duration (ms) a scroll-driven animation with no duration
@@ -126,7 +127,7 @@ pub fn update<'k>(
 	new: &ComputedStyle,
 	delay: Option<f64>,
 	reduced: bool,
-	keyframes: impl Fn(&str) -> Option<&'k Keyframes>,
+	keyframes: impl Fn(&str) -> Option<&'k SheetKeyframes>,
 ) {
 	let names = list!(new, AnimationName, AnimationNames);
 	let has_css = anim
@@ -312,7 +313,7 @@ fn on_beat(start: f64, timing: &Timing, policy: FramePolicy) -> f64 {
 /// timing function. Returns the tracks and whether any declaration needed
 /// value resolution or flow-relative property mapping.
 pub fn tracks(
-	keyframes: &Keyframes,
+	keyframes: &SheetKeyframes,
 	style: &ComputedStyle,
 	default: TimingFunction,
 ) -> (Vec<Track>, bool, bool) {
@@ -320,7 +321,7 @@ pub fn tracks(
 	let mut uses_vars = false;
 	let mut logical = false;
 	let mut decls: Vec<(Property, Value)> = Vec::new();
-	for frame in &keyframes.frames {
+	for frame in &keyframes.block.frames {
 		decls.clear();
 		let mut easing = default;
 		let mut accept = |property: Property, value: Value| {
@@ -347,7 +348,9 @@ pub fn tracks(
 				},
 				DeclValue::Unresolved(raw) => {
 					uses_vars = true;
-					for (property, value) in resolve(decl.property, raw, style).unwrap_or_default() {
+					// A scoped sheet's `var()` may have assembled a `url()`.
+					let resolved = resolve(decl.property, raw, style, keyframes.confined);
+					for (property, value) in resolved.unwrap_or_default() {
 						accept(property, value);
 					}
 				},

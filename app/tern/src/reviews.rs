@@ -310,6 +310,8 @@ pub struct Reviews {
 	dir:   Option<PathBuf>,
 	/// Notes by repository.
 	repos: HashMap<Place, Notes>,
+	/// Moves with every change to any of them.
+	rev:   u64,
 }
 
 impl Reviews {
@@ -350,6 +352,12 @@ impl Reviews {
 		host.clone_into(&mut notes.host);
 		notes.root = root.root.to_string_lossy().into_owned();
 		self.repos.insert(root.clone(), notes);
+		self.rev += 1;
+	}
+
+	/// A number that moves with every change to any repository's notes.
+	pub const fn rev(&self) -> u64 {
+		self.rev
 	}
 
 	/// Repository `root`'s notes, once [opened](Self::open).
@@ -367,6 +375,7 @@ impl Reviews {
 		if !change(notes) {
 			return false;
 		}
+		self.rev += 1;
 		let host = notes.host.clone();
 		let text = if notes.is_empty() {
 			None

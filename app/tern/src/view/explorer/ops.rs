@@ -3,7 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
-use stencil_files::ops::Op;
+use stencil_files::ops::{Op, UndoRecord};
+use stencil_i18n::tr;
 use stencil_kit::ToastLevel;
 
 use super::{ExplorerClipboard, backend::OpFinished, model::EntryItem};
@@ -144,7 +145,7 @@ pub fn copy_selected(app: &mut Tern, pane_id: u64) {
 	let count = paths.len();
 	app.explorer.clipboard =
 		Some(ExplorerClipboard { host: hosts::host_of(pane_id), paths, cut: false });
-	toast(app, ToastLevel::Info, format!("Copied {count} {}", plural(count, "item", "items")));
+	toast(app, ToastLevel::Info, tr!("files_carly.explorer.copied_items", count = count));
 	app.render();
 }
 
@@ -157,7 +158,7 @@ pub fn cut_selected(app: &mut Tern, pane_id: u64) {
 	let count = paths.len();
 	app.explorer.clipboard =
 		Some(ExplorerClipboard { host: hosts::host_of(pane_id), paths, cut: true });
-	toast(app, ToastLevel::Info, format!("Cut {count} {}", plural(count, "item", "items")));
+	toast(app, ToastLevel::Info, tr!("files_carly.explorer.cut_items_toast", count = count));
 	app.render();
 }
 
@@ -169,7 +170,11 @@ pub fn paste_into(app: &mut Tern, pane_id: u64, into: Option<PathBuf>) {
 	};
 	let host = hosts::host_of(pane_id);
 	if clip.host != host {
-		toast(app, ToastLevel::Warning, "Cannot paste across different hosts yet");
+		toast(
+			app,
+			ToastLevel::Warning,
+			tr!("files_carly.explorer.cannot_paste_across_different_hosts_yet"),
+		);
 		return;
 	}
 	let dest = into.or_else(|| {
@@ -316,17 +321,13 @@ pub fn commit_rename(app: &mut Tern, pane_id: u64, from: PathBuf, new_name: &str
 		app.render();
 		return;
 	}
-	let host = hosts::host_of(pane_id);
 	if let Some(view) = app
 		.stage
 		.registered_mut::<crate::view::explorer::ExplorerView>(pane_id)
 	{
 		view.pending_select = Some(to.clone());
-		view
-			.backend
-			.run_op(Op::Rename { from: from.clone(), to: to.clone() });
+		view.backend.run_op(Op::Rename { from, to });
 	}
-	file::moved(app, &FileRef { host, path: from }, &FileRef { host, path: to });
 	app.render();
 }
 
@@ -384,7 +385,7 @@ pub fn copy_paths_to_clipboard(app: &mut Tern, pane_id: u64, paths: Vec<PathBuf>
 			text: Some(text),
 			..stencil_window::ClipboardData::default()
 		});
-		toast(app, ToastLevel::Info, "Copied path");
+		toast(app, ToastLevel::Info, tr!("files_carly.files_phone_acts.copied_path"));
 	}
 }
 
@@ -403,16 +404,26 @@ pub fn open_in_default_app(app: &mut Tern, host: HostId, path: &Path) {
 	}
 }
 
-/// Surfaces the outcome of a finished file operation as a toast.
-pub fn handle_op_done(app: &mut Tern, done: OpFinished) {
+/// Has open files follow what a finished file operation in `pane_id` renamed
+/// or moved, and surfaces its outcome as a toast.
+pub fn handle_op_done(app: &mut Tern, pane_id: u64, done: OpFinished) {
+	let pairs = match &done.outcome.record {
+		Some(UndoRecord::Renamed { from, to }) => vec![(from.clone(), to.clone())],
+		Some(UndoRecord::Moved { pairs }) => pairs.clone(),
+		_ => Vec::new(),
+	};
+	let host = hosts::host_of(pane_id);
+	for (from, to) in pairs {
+		file::moved(app, &FileRef { host, path: from }, &FileRef { host, path: to });
+	}
 	if let Some((_, err)) = done.outcome.errors.first() {
 		toast(app, ToastLevel::Error, err.clone());
 		return;
 	}
 	if done.was_undo {
-		toast(app, ToastLevel::Info, "Undid file operation");
+		toast(app, ToastLevel::Info, tr!("files_carly.explorer.undid_file_operation"));
 	} else if done.was_redo {
-		toast(app, ToastLevel::Info, "Redid file operation");
+		toast(app, ToastLevel::Info, tr!("files_carly.explorer.redid_file_operation"));
 	}
 }
 
@@ -453,10 +464,6 @@ fn unique_name(base: &str, existing: &[String]) -> String {
 		}
 	}
 	format!("{base}-new")
-}
-
-fn plural<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
-	if n == 1 { one } else { many }
 }
 
 fn toast(app: &mut Tern, level: ToastLevel, text: impl Into<String>) {

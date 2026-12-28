@@ -1,8 +1,9 @@
 # Widget cards: the AI usage card pinned above its widget (`widgets card usage:anthropic`), from
 # fixed data: Claude's six accounts pooled over 5h, 7d and the Fable meter, each window's bar with a
 # tick per account; then every account's row (its 5h, 7d and Fable cells, the one that stops it first
-# tinted, three spent); then an account with only extra usage and one signed out. The bar widget
-# shows Fable beside 5h and 7d and no refresh button (the card's head has it).
+# tinted, three spent; one over pace tells when it runs out, behind a flame, for its reset); then an
+# account with only extra usage and one signed out. The bar widget shows Fable beside 5h and 7d and
+# no refresh button (the card's head has it).
 size 1280 800
 ready
 widgets fixture

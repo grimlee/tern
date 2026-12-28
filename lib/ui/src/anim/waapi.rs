@@ -269,7 +269,9 @@ fn tracks(keyframes: Vec<Keyframe>, style: &ComputedStyle) -> Vec<Track> {
 					}
 				},
 				DeclValue::Unresolved(raw) => {
-					for (property, value) in resolve(decl.property, &raw, style).unwrap_or_default() {
+					// Set by the host's script: never a scoped sheet's own text.
+					let resolved = resolve(decl.property, &raw, style, false);
+					for (property, value) in resolved.unwrap_or_default() {
 						accept(property, value);
 					}
 				},

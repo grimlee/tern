@@ -268,6 +268,13 @@ fn inlines(out: &mut String, nodes: &[Inline]) {
 			},
 			Inline::Swatch { text, .. } => esc(out, text),
 			Inline::Pill { text, .. } => esc(out, text),
+			Inline::Note { tag, content, closed, .. } => {
+				esc(out, tag);
+				inlines(out, content);
+				if *closed {
+					out.push(']');
+				}
+			},
 			Inline::Link { content, href, internal: true, .. } => {
 				out.push_str(r#"<span class="ilink" data-go=""#);
 				esc(out, href);

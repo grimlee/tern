@@ -355,8 +355,10 @@ fn build(cx: &mut Cx<'_>, id: &str, m: &mut Mounted, rows: bool) {
 				return;
 			};
 			panel.expanded = !panel.expanded;
+			let open = panel.expanded;
 			st.refit.push(key.clone());
 			st.dirty = true;
+			st.folded(ui, &key, open);
 		});
 		// The user scrolling a following block away from its tail stops
 		// following; scrolling back to the bottom resumes. Any scroll

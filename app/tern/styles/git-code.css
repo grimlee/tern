@@ -1,0 +1,11 @@
+/* A code span in a commit message (git/code.rs), wherever a commit shows:
+   the graph's rows, the inspector, the peek cards, file history and the
+   phone's pages. It keeps its line's weight. */
+code.git-code {
+	font-family: var(--mono);
+	font-size: 0.9em;
+	line-height: 1;
+	padding: 1px 4px;
+	border-radius: 5px;
+	background: var(--fill-2);
+}

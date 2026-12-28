@@ -86,6 +86,8 @@ enum GraphAct {
 struct GraphProps {
 	show_proximity: bool,
 	zoom_pct:       f64,
+	/// The localization revision the toolbar's captions were read at.
+	locale:         u64,
 	is_empty:       bool,
 	empty_title:    &'static str,
 	empty_sub:      &'static str,
@@ -98,6 +100,7 @@ impl Default for GraphProps {
 		Self {
 			show_proximity: false,
 			zoom_pct:       100.0,
+			locale:         0,
 			is_empty:       true,
 			empty_title:    "No Control-Flow Graph",
 			empty_sub:      "Navigate to a function to view its control-flow graph.",
@@ -137,15 +140,15 @@ impl RetainedComponent for GraphPane {
 		ui!(patch doc, root =>
 			<div class="da-graph">
 				<div ref={canvas_ref} class="da-graph-canvas" tabindex=0/>
-				<div class="da-graph-hud" role="toolbar" memo={(p.show_proximity, p.zoom_pct.to_bits())}>
+				<div class="da-graph-hud" role="toolbar" memo={(p.show_proximity, p.zoom_pct.to_bits(), p.locale)}>
 					<button class="da-hud-btn" class:on={!p.show_proximity} title="Control-Flow Graph"
 						on:click={|doc, ev| { ev.stop(); doc.emit(ev.current, GraphAct::Cfg); }}>{"CFG"}</button>
 					<button class="da-hud-btn" class:on={p.show_proximity} title="Call / Proximity Graph"
 						on:click={|doc, ev| { ev.stop(); doc.emit(ev.current, GraphAct::CallGraph); }}>{"Call Graph"}</button>
 					<span class="da-hud-sep"/>
-					<button class="da-hud-btn" title="Fit graph to view (0)"
-						on:click={|doc, ev| { ev.stop(); doc.emit(ev.current, GraphAct::Fit); }}>{"Fit (0)"}</button>
-					<button class="da-hud-btn" title="Reset zoom to 100% (1)"
+					<button class="da-hud-btn" title={stencil_i18n::tr!("disasm.fit_graph_to_view_0")}
+						on:click={|doc, ev| { ev.stop(); doc.emit(ev.current, GraphAct::Fit); }}>{stencil_i18n::tr!("disasm.fit_0")}</button>
+					<button class="da-hud-btn" title={stencil_i18n::tr!("disasm.reset_zoom_to_100_1")}
 						on:click={|doc, ev| { ev.stop(); doc.emit(ev.current, GraphAct::ResetZoom); }}>{"100% (1)"}</button>
 					<span class="da-hud-zoom">{format!("{:.0}%", p.zoom_pct)}</span>
 					<span class="da-hud-sep"/>
@@ -900,11 +903,13 @@ pub fn sync(ui: &mut Document, view: &mut DisasmView, _block: &DisasmBlock) {
 		("No Control-Flow Graph", "Navigate to a function to view its control-flow graph.")
 	};
 	let create_at = can_create.then_some((view.cursor_ea, view.meta.bitness));
-	let hud = (view.graph.show_proximity, is_empty, empty_title, empty_sub, create_at);
+	let locale = stencil_i18n::revision();
+	let hud = (view.graph.show_proximity, is_empty, empty_title, empty_sub, create_at, locale);
 	if !ui.memo::<GraphPane, _>(root, hud, |ui, root| {
 		ui.patch_component::<GraphPane>(root, GraphProps {
 			show_proximity: view.graph.show_proximity,
 			zoom_pct: pct,
+			locale,
 			is_empty,
 			empty_title,
 			empty_sub,

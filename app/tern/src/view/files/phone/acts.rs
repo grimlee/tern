@@ -738,7 +738,7 @@ fn commit_rename(app: &mut Tern) {
 	let Some((_, from)) = super::abs(app, &rel) else {
 		return;
 	};
-	let to = from.with_file_name(&name);
+	let to = crate::pathlink::with_file_name(&from, &name);
 	app.tree.phone.flash = Some(rows::join(super::parent(&rel), name.as_bytes()));
 	filetree::run_op(
 		&mut app.session,
@@ -909,10 +909,13 @@ fn lift_items(app: &Tern, target: &Target) -> Vec<Item> {
 			);
 			let dir = *dir;
 			let host = app.session.files.root().map_or_default(|r| r.key.host);
-			let mut v =
-				vec![item("Open", if dir { Icon::FolderOpen } else { Icon::Open }, move |app| {
+			let mut v = vec![item(
+				&stencil_i18n::tr!("files_carly.files_menu.open"),
+				if dir { Icon::FolderOpen } else { Icon::Open },
+				move |app| {
 					super::gesture::activate(app, &Target::Entry { rel: r1.clone(), dir });
-				})];
+				},
+			)];
 			v.push(if dir {
 				item(
 					&stencil_i18n::tr!("files_carly.files_phone_acts.new_tab_here"),
@@ -1066,7 +1069,8 @@ fn copy_menu(app: &mut Tern, rel: &[u8]) {
 fn preview(app: &mut Tern, row: NodeId, target: &Target, pv: NodeId) {
 	let file = match target {
 		Target::Entry { rel, dir: false } => super::abs(app, rel),
-		Target::Change { path, .. } => super::repo(app).map(|repo| (repo.host, repo.root.join(path))),
+		Target::Change { path, .. } => super::repo(app)
+			.map(|repo| (repo.host, stencil_files::proto::join(&repo.root, path.as_bytes()))),
 		Target::Entry { rel, dir: true } => {
 			folder_preview(app, rel, pv);
 			return;
@@ -1155,13 +1159,16 @@ pub fn move_picker(app: &mut Tern, rels: Vec<Vec<u8>>) {
 	}
 	let from = super::parent(&rels[0]).to_vec();
 	let title = match rels.as_slice() {
-		[one] => format!("Move {}", super::leaf(app, one)),
+		[one] => {
+			stencil_i18n::tr!("files_carly.files_phone_acts.move_entry", name = super::leaf(app, one))
+		},
 		many => stencil_i18n::tr!(
 			"files_carly.files_phone_acts.count_plural_one_move_item_other_move_items",
 			count = many.len()
 		),
 	};
-	let from_label = format!("from {}/", super::leaf(app, &from));
+	let from_label =
+		stencil_i18n::tr!("files_carly.files_phone_acts.move_from", folder = super::leaf(app, &from));
 	let spec = Spec::new(title)
 		.sub(from_label)
 		.dismiss(Dismiss::Cancel)
@@ -1228,7 +1235,7 @@ fn fill_picker(app: &mut Tern) {
 	let mut ask = None;
 	if let Some(n) = node {
 		if tree.load(n) == Load::Loaded {
-			let view = filetree::view_of(&app.session.settings.file_tree);
+			let view = filetree::view_of(&app.session);
 			for &k in tree.kids(n) {
 				if tree.kind(k).is_dir() && view.shows(tree, k) {
 					let name = tree.name_str(k).into_owned();
@@ -1363,13 +1370,16 @@ fn move_here(app: &mut Tern) {
 		return;
 	}
 	let label = match items.as_slice() {
-		[one] => format!(
-			"Moved {} to {}/",
-			one.file_name()
-				.map_or_default(|n| n.to_string_lossy().into_owned()),
-			super::leaf(app, &into_rel)
+		[one] => stencil_i18n::tr!(
+			"files_carly.files_phone_acts.moved_entry",
+			name = one.file_name().map_or_default(|n| n.to_string_lossy()),
+			folder = super::leaf(app, &into_rel)
 		),
-		many => format!("Moved {} items to {}/", many.len(), super::leaf(app, &into_rel)),
+		many => stencil_i18n::tr!(
+			"files_carly.files_phone_acts.moved_items",
+			count = many.len(),
+			folder = super::leaf(app, &into_rel)
+		),
 	};
 	app.tree.phone.picked = None;
 	filetree::run_op(&mut app.session, Op::Move { items, into }, label, false, false);

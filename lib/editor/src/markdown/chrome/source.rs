@@ -183,7 +183,7 @@ pub(in crate::markdown) fn open_at(ed: &mut MarkdownEditor, ui: &mut UiDoc, pos:
 	let (mut input, mut error) = (NodeId::default(), NodeId::default());
 	ui!(patch ui, pop =>
 		<div class="pop mde-src" role="dialog" aria-label={source.clone()}>
-			<div class="mde-src-head">{label}<span class="mde-src-keys">{stencil_i18n::tr!("markdown_source.shortcuts")}</span></div>
+			<div class="mde-src-head">{label}<span class="mde-src-keys">{stencil_i18n::tr!("markdown_source.shortcuts", shortcut = stencil_kit::primary_chord("Enter"))}</span></div>
 			<textarea ref={&mut input} class="mde-src-in" spellcheck="false" aria-label={source}/>
 			<div ref={&mut error} class="mde-src-err" role="status"/>
 		</div>

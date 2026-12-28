@@ -8,6 +8,7 @@ authors.workspace = true
 license.workspace = true
 
 [dependencies]
+stencil-diff.workspace = true
 stencil-i18n.workspace = true
 stencil-filetype.workspace = true
 jiff.workspace = true

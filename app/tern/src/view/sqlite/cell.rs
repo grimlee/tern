@@ -86,7 +86,11 @@ use crate::{
 		sqlite::{Area, Sheet, SqliteBlock},
 	},
 	settings::sqlite::SqliteSettings,
-	view::{Tern, keymap::sqlite::cell::Key as Chord},
+	view::{
+		Tern,
+		keymap::{SqliteChord, sqlite::cell::Key as Chord},
+		menus,
+	},
 };
 
 /// The editor slot of the sheet's code, hex and image views
@@ -373,7 +377,6 @@ struct CellPaneProps<'a> {
 	import_title:   String,
 	export_title:   String,
 	null_title:     String,
-	apply_title:    String,
 }
 
 impl Default for CellPaneProps<'_> {
@@ -404,7 +407,6 @@ impl Default for CellPaneProps<'_> {
 			import_title:   String::new(),
 			export_title:   String::new(),
 			null_title:     String::new(),
-			apply_title:    String::new(),
 		}
 	}
 }
@@ -419,6 +421,7 @@ impl CellPaneProps<'_> {
 		rtl: NodeId,
 		hex: NodeId,
 		info: &Signal<String>,
+		apply_keys: &[std::borrow::Cow<'static, str>],
 	) -> (NodeId, NodeId, NodeId) {
 		let p = self;
 		let mode_opts: Vec<SelectOption<String>> = Mode::ALL
@@ -449,11 +452,11 @@ impl CellPaneProps<'_> {
 		let dis = p.read_only.then_some("");
 		let sort_dis = (!p.indent_compact).then_some("");
 		let (ovr_label, ovr_title) = if p.overwrite {
-			("Overwrite", "Typing overwrites; click (or press Insert) to insert instead")
+			(tr!("sqlite.cell.overwrite"), tr!("sqlite.cell.overwrite_hint"))
 		} else {
-			("Insert", "Typing inserts; click (or press Insert) to overwrite instead")
+			(tr!("sqlite.cell.insert"), tr!("sqlite.cell.insert_hint"))
 		};
-		let kbds = Kbds::default().keys(&["⌘", "⏎"]);
+		let (apply_title, kbds) = super::chord_button(SqliteChord::Cell(Chord::Apply), apply_keys);
 		let mut bar = NodeId::default();
 		let mut mode_button = NodeId::default();
 		let mut tools = NodeId::default();
@@ -546,7 +549,7 @@ impl CellPaneProps<'_> {
 							title={ovr_title} aria-pressed={if p.overwrite { "true" } else { "false" }}
 							on:click={CellAct::ToggleOverwrite}>{ovr_label}</button>
 						<button class="btn sm sq-ce-apply" class:dirty={p.modified} disabled={dis}
-							title={p.apply_title} on:click={CellAct::Apply}>
+							title={apply_title} on:click={CellAct::Apply}>
 							<span class="lbl">{tr!("sqlite.cell.apply")}</span><Kbds props={kbds}/>
 						</button>
 					</div>
@@ -634,6 +637,9 @@ pub struct CellView {
 	applied:     Option<(bool, u8, bool)>,
 	/// The info line updates independently as the caret moves.
 	info:        Signal<String>,
+
+	/// The pane resolves shared shortcuts; editor-only patches reuse them.
+	pub(super) apply_keys: Vec<std::borrow::Cow<'static, str>>,
 }
 
 /// Mounts block `id`'s Edit Cell sheet into `parent`.
@@ -642,7 +648,6 @@ pub fn mount(ui: &mut Document, parent: NodeId, id: u64, waker: stencil_thread::
 		import_title: title(Chord::Import),
 		export_title: title(Chord::Export),
 		null_title: title(Chord::SetNull),
-		apply_title: tr!("sqlite.cell.apply_data_to_cell").into_owned(),
 		..CellPaneProps::default()
 	};
 	let root = ui.create(Tag::Section);
@@ -662,7 +667,7 @@ pub fn mount(ui: &mut Document, parent: NodeId, id: u64, waker: stencil_thread::
 	});
 	let hex = HexEditor::mount(ui, root, id);
 	let info = Signal::new(String::new());
-	let (code_box, image_box, tools) = props.patch(ui, root, rtl.root, hex.root, &info);
+	let (code_box, image_box, tools) = props.patch(ui, root, rtl.root, hex.root, &info, &[]);
 	let doc: Rc<RefCell<Option<CodeDocument>>> = Rc::new(RefCell::new(None));
 	let source: CodeSource = Rc::new(OptDoc(Rc::clone(&doc)));
 	let code = CodeHandle::mount(ui, code_box, source, Layout::Block);
@@ -738,10 +743,29 @@ pub fn mount(ui: &mut Document, parent: NodeId, id: u64, waker: stencil_thread::
 		waker,
 		applied: None,
 		info,
+		apply_keys: Vec::new(),
 	}
 }
 
 impl CellView {
+	/// A sheet toggle reveals the last cell followed, which can differ
+	/// from the grid's selection (for instance after cancelling a move).
+	pub(super) fn follows_browse_cell(
+		&self,
+		table: &ObjectId,
+		row: usize,
+		column: usize,
+		key: &Value,
+	) -> bool {
+		self.cell.as_ref().is_some_and(|cell| {
+			cell.source == Source::Browse
+				&& cell.table.as_ref() == Some(table)
+				&& cell.row == row
+				&& cell.column == column
+				&& &cell.key == key
+		})
+	}
+
 	/// Whether jobs run (a cell read, an evaluation).
 	pub const fn busy(&self) -> bool {
 		!self.jobs.is_empty()
@@ -771,6 +795,16 @@ impl CellView {
 	/// Whether edits wait to be applied or resolved.
 	pub const fn pending(&self) -> bool {
 		self.modified || self.resolving.is_some()
+	}
+
+	/// Whether edits are being resolved: asked about, or applied.
+	pub const fn resolves(&self) -> bool {
+		self.resolving.is_some()
+	}
+
+	/// Whether closing asks about edits here ([`resolve_then`]).
+	pub const fn unresolved(&self) -> bool {
+		self.resolving.is_some() || (self.modified && self.cell.is_some())
 	}
 
 	/// Whether keyboard focus is inside the sheet.
@@ -984,6 +1018,7 @@ fn cancel_resolving(app: &mut Tern, id: u64) {
 		tracing::debug!(block = id, "cell edits kept");
 		show(ui, cv, settings);
 	}
+	super::stay(app, id);
 	app.render();
 }
 
@@ -1225,10 +1260,9 @@ fn show(ui: &mut Document, cv: &mut CellView, settings: &SqliteSettings) {
 			import_title: title(Chord::Import),
 			export_title: title(Chord::Export),
 			null_title: title(Chord::SetNull),
-			apply_title: tr!("sqlite.cell.apply_data_to_cell").into_owned(),
 			..CellPaneProps::default()
 		}
-		.patch(ui, cv.root, cv.rtl.root, cv.hex.root, &cv.info);
+		.patch(ui, cv.root, cv.rtl.root, cv.hex.root, &cv.info, &cv.apply_keys);
 		return;
 	}
 	let cell = cv.cell.as_ref().expect("checked");
@@ -1313,9 +1347,8 @@ fn show(ui: &mut Document, cv: &mut CellView, settings: &SqliteSettings) {
 		import_title: title(Chord::Import),
 		export_title: title(Chord::Export),
 		null_title: title(Chord::SetNull),
-		apply_title: tr!("sqlite.cell.apply_data_to_cell").into_owned(),
 	}
-	.patch(ui, cv.root, cv.rtl.root, cv.hex.root, &cv.info);
+	.patch(ui, cv.root, cv.rtl.root, cv.hex.root, &cv.info, &cv.apply_keys);
 }
 
 /// The info line for the edited data (DB4S `updateCellInfoAndMode`).
@@ -1490,7 +1523,7 @@ fn menu(app: &mut Tern, id: u64, x: f32, y: f32, at: &MenuContext) {
 	let command = |label: &str, icon: Icon, keys: &str, cmd: stencil_ui::EditCommand| {
 		MenuItem::new(label)
 			.lead(icon)
-			.sub(crate::view::menus::glyphs(keys))
+			.sub(menus::spelled(keys))
 			.on_click(move |doc: &mut Document| code.command(doc, cmd))
 	};
 	let mut items = Vec::new();
@@ -1498,7 +1531,7 @@ fn menu(app: &mut Tern, id: u64, x: f32, y: f32, at: &MenuContext) {
 		items.push(command(
 			&tr!("sqlite.execute.cut"),
 			Icon::Scissors,
-			"⌘X",
+			"cmd+x",
 			stencil_ui::EditCommand::Cut,
 		));
 	}
@@ -1506,7 +1539,7 @@ fn menu(app: &mut Tern, id: u64, x: f32, y: f32, at: &MenuContext) {
 		items.push(command(
 			&tr!("sqlite.cell.copy"),
 			Icon::Copy,
-			"⌘C",
+			"cmd+c",
 			stencil_ui::EditCommand::Copy,
 		));
 	}
@@ -1514,7 +1547,7 @@ fn menu(app: &mut Tern, id: u64, x: f32, y: f32, at: &MenuContext) {
 		items.push(
 			MenuItem::new(tr!("sqlite.cell.paste"))
 				.lead(Icon::Clipboard)
-				.sub(crate::view::menus::glyphs("⌘V"))
+				.sub(menus::spelled("cmd+v"))
 				.on_click(|doc: &mut Document| {
 					crate::view::defer(doc, |app| {
 						app.input.paste = Some(crate::view::Paste::Text);
@@ -1525,7 +1558,7 @@ fn menu(app: &mut Tern, id: u64, x: f32, y: f32, at: &MenuContext) {
 	items.push(command(
 		&tr!("sqlite.cell.select_all"),
 		Icon::Selection,
-		"⌘A",
+		"cmd+a",
 		stencil_ui::EditCommand::SelectAll,
 	));
 	crate::view::menus::open_at(app, x, y, items);
@@ -1543,7 +1576,7 @@ fn hex_menu(app: &mut Tern, id: u64, x: f32, y: f32) {
 		items.push(
 			MenuItem::new(tr!("sqlite.cell.copy"))
 				.lead(Icon::Copy)
-				.sub(crate::view::menus::glyphs("⌘C"))
+				.sub(menus::spelled("cmd+c"))
 				.on_click(move |doc: &mut Document| {
 					crate::view::defer(doc, move |app| hex::copy_selection(app, id))
 				}),
@@ -1562,7 +1595,7 @@ fn hex_menu(app: &mut Tern, id: u64, x: f32, y: f32) {
 		}),
 		MenuItem::new(tr!("sqlite.cell.select_all"))
 			.lead(Icon::Selection)
-			.sub(crate::view::menus::glyphs("⌘A"))
+			.sub(menus::spelled("cmd+a"))
 			.on_click(move |doc: &mut Document| {
 				crate::view::defer(doc, move |app| hex::select_all(app, id))
 			}),
@@ -2194,15 +2227,15 @@ fn import_filters(mode: Mode) -> Vec<FileFilter> {
 		name:       name.to_owned(),
 		extensions: ext.iter().map(|e| (*e).to_owned()).collect(),
 	};
-	let text = f("Text files (*.txt)", &["txt"]);
-	let json = f("JSON files (*.json *.js)", &["json", "js"]);
-	let xml = f("XML files (*.xml)", &["xml"]);
+	let text = f(&tr!("sqlite.execute_tabs.text_files_txt"), &["txt"]);
+	let json = f(&tr!("sqlite.cell.json_files"), &["json", "js"]);
+	let xml = f(&tr!("sqlite.cell.xml_files"), &["xml"]);
 	let image_exts: Vec<&str> = stencil_image::Format::all_extensions()
 		.chain(["svg", "svgz"])
 		.collect();
-	let image = f("Image files", &image_exts);
-	let binary = f("Binary files (*.bin *.dat)", &["bin", "dat"]);
-	let all = f("All files (*)", &["*"]);
+	let image = f(&tr!("sqlite.cell.image_files"), &image_exts);
+	let binary = f(&tr!("sqlite.cell.binary_import_files"), &["bin", "dat"]);
+	let all = f(&tr!("sqlite.database.all_files"), &["*"]);
 	let first = match mode {
 		Mode::Json => 1,
 		Mode::Xml => 2,
@@ -2237,11 +2270,15 @@ pub fn ask_import(app: &mut Tern, id: u64, reference: bool) {
 	};
 	let dialog = OpenDialog {
 		title: Some(String::from(if reference {
-			"Choose a file to reference"
+			tr!("sqlite.cell.choose_file_to_reference")
 		} else {
-			"Choose a file to import"
+			tr!("sqlite.cell.choose_file_to_import")
 		})),
-		button: Some(String::from(if reference { "Reference" } else { "Import" })),
+		button: Some(String::from(if reference {
+			tr!("sqlite.cell.reference")
+		} else {
+			tr!("sqlite.dialogs.import")
+		})),
 		filters,
 		..OpenDialog::default()
 	};
@@ -2328,7 +2365,7 @@ pub fn ask_export(app: &mut Tern, id: u64, dump: bool) {
 		extensions: ext.iter().map(|e| (*e).to_owned()).collect(),
 	};
 	let mut filters = if dump {
-		vec![f("Hex dump files (*.dat *.bin)", &["dat", "bin"])]
+		vec![f(&tr!("sqlite.cell.hex_dump_files"), &["dat", "bin"])]
 	} else {
 		match kind {
 			Kind::Image(image) => {
@@ -2336,17 +2373,23 @@ pub fn ask_export(app: &mut Tern, id: u64, dump: bool) {
 					image.format.extension(),
 				])]
 			},
-			Kind::Svg { .. } => vec![f("SVG files (*.svg)", &["svg"])],
-			Kind::Binary => vec![f("Binary files (*.bin)", &["bin"])],
-			Kind::Json => vec![f("JSON files (*.json *.js)", &["json", "js"])],
-			Kind::Xml => vec![f("XML files (*.xml)", &["xml"])],
+			Kind::Svg { .. } => vec![f(&tr!("sqlite.cell.svg_files"), &["svg"])],
+			Kind::Binary => vec![f(&tr!("sqlite.cell.binary_export_files"), &["bin"])],
+			Kind::Json => vec![f(&tr!("sqlite.cell.json_files"), &["json", "js"])],
+			Kind::Xml => vec![f(&tr!("sqlite.cell.xml_files"), &["xml"])],
 			_ if cv.mode == Mode::Xml => {
-				vec![f("XML files (*.xml)", &["xml"]), f("Text files (*.txt)", &["txt"])]
+				vec![
+					f(&tr!("sqlite.cell.xml_files"), &["xml"]),
+					f(&tr!("sqlite.execute_tabs.text_files_txt"), &["txt"]),
+				]
 			},
-			_ => vec![f("Text files (*.txt)", &["txt"]), f("XML files (*.xml)", &["xml"])],
+			_ => vec![
+				f(&tr!("sqlite.execute_tabs.text_files_txt"), &["txt"]),
+				f(&tr!("sqlite.cell.xml_files"), &["xml"]),
+			],
 		}
 	};
-	filters.push(f("All files (*)", &["*"]));
+	filters.push(f(&tr!("sqlite.database.all_files"), &["*"]));
 	let ext = if dump {
 		"dat"
 	} else {

@@ -87,9 +87,9 @@ const REF_FORMAT: &str = "--format=%(refname)%00%(objectname)%00%(objecttype)%00
                           (*objecttype)%00%(symref)%00%(upstream:short)%00%(upstream:track)%00%\
                           (if:equals=tag)%(objecttype)%(then)%(contents:subject)%(end)%1e";
 
-/// `for-each-ref` format of [`refs_signature`]: name and target only (no
-/// ahead/behind walk).
-const SIG_FORMAT: &str = "--format=%(refname)%00%(objectname)%1e";
+/// `for-each-ref` format of [`refs_signature`]: name, target and upstream
+/// (no ahead/behind walk).
+const SIG_FORMAT: &str = "--format=%(refname)%00%(objectname)%00%(upstream:short)%1e";
 
 /// `git stash list` format: [`STASH_FIELDS`] fields.
 const STASH_FORMAT: &str = "--format=%H%x00%P%x00%ct%x00%gs";
@@ -125,7 +125,7 @@ impl GraphRead<'_> {
 		if self.has_stash {
 			snap.stashes = stashes(self.repo)?;
 		}
-		if self.repo.abs(".gitmodules").is_file() {
+		if self.repo.root.join(".gitmodules").is_file() {
 			snap.submodules = submodules(self.repo)?;
 		}
 		for index in self.count {
@@ -153,8 +153,12 @@ pub(crate) fn graph_in<'a>(
 	let refs_out = repo.git(&["for-each-ref", REF_FORMAT])?;
 	let mut refs = parse_refs(&refs_out);
 	let listing = worktree_list(repo, &dirs.common)?;
-	let refs_sig =
-		signature(refs.iter().map(|r| (r.name, r.oid)), &head_ref, &dirs.common, &listing);
+	let refs_sig = signature(
+		refs.iter().map(|r| (r.name, r.oid, r.upstream)),
+		&head_ref,
+		&dirs.common,
+		&listing,
+	);
 	// A checkout's tracking ref is its `HEAD` as last fetched, not a branch.
 	refs.retain(|r| !checkout_remotes.track(r.name));
 	let remotes = remotes(repo, &checkout_remotes)?;
@@ -203,18 +207,19 @@ pub fn status(repo: &Repo) -> Result<(Working, Option<Operation>), GitError> {
 	Ok((working, operation))
 }
 
-/// A digest of every ref, `HEAD`, the stash reflog and worktree placement.
-/// Adding a detached worktree or using an existing branch moves no ref.
+/// A digest of every ref and its upstream, `HEAD`, the stash reflog and
+/// worktree placement. Adding a detached worktree, using an existing branch
+/// or setting an upstream moves no ref.
 pub fn refs_signature(repo: &Repo) -> Result<u64, GitError> {
 	let _span = tracing::debug_span!("refs_signature").entered();
 	let dirs = Dirs::read(repo)?;
 	let head = read_head(repo, &dirs.git)?;
 	let out = repo.git(&["for-each-ref", SIG_FORMAT])?;
-	let pairs = records(&out).filter_map(|record| {
+	let refs = records(&out).filter_map(|record| {
 		let mut fields = record.split('\0');
-		Some((fields.next()?, fields.next()?))
+		Some((fields.next()?, fields.next()?, fields.next()?))
 	});
-	Ok(signature(pairs, &head, &dirs.common, &worktree_list(repo, &dirs.common)?))
+	Ok(signature(refs, &head, &dirs.common, &worktree_list(repo, &dirs.common)?))
 }
 
 /// A commit's metadata and its changes against its first parent (the empty
@@ -411,7 +416,7 @@ pub fn patch(repo: &Repo, scope: &Scope, max_bytes: usize) -> Result<String, Git
 /// The first `max_bytes` of the worktree root's `AGENTS.md` (lossy UTF-8);
 /// `None` when it is absent, unreadable or blank.
 pub fn agents_md(repo: &Repo, max_bytes: usize) -> Option<String> {
-	let path = repo.abs("AGENTS.md");
+	let path = repo.root.join("AGENTS.md");
 	let mut bytes = Vec::new();
 	let read = fs::File::open(&path).and_then(|file| {
 		file
@@ -507,7 +512,7 @@ pub fn repo_prefs(repo: &Repo) -> Result<RepoPrefs, GitError> {
 	} else {
 		None
 	};
-	let attributes = fs::read_to_string(repo.abs(".gitattributes")).unwrap_or_default();
+	let attributes = fs::read_to_string(repo.root.join(".gitattributes")).unwrap_or_default();
 	Ok(RepoPrefs { lfs_patterns: lfs_patterns(&attributes), lfs_installed, sparse })
 }
 
@@ -640,20 +645,23 @@ fn parse_refs(out: &str) -> Vec<RawRef<'_>> {
 		.collect()
 }
 
-/// The ref digest: every `(name, target)` in order, the `HEAD` file and the
-/// stash reflog's length (dropping an older stash entry leaves the ref).
+/// The ref digest: every `(name, target, upstream)` in order, the `HEAD`
+/// file and the stash reflog's length (dropping an older stash entry leaves
+/// the ref).
 fn signature<'a>(
-	refs: impl Iterator<Item = (&'a str, &'a str)>,
+	refs: impl Iterator<Item = (&'a str, &'a str, &'a str)>,
 	head: &HeadRef,
 	common: &Path,
 	listing: &str,
 ) -> u64 {
 	let mut hash = Fnv64::new();
 	hash.write(listing.as_bytes());
-	for (name, oid) in refs {
+	for (name, oid, upstream) in refs {
 		hash.write(name.as_bytes());
 		hash.write(&[0]);
 		hash.write(oid.as_bytes());
+		hash.write(&[0]);
+		hash.write(upstream.as_bytes());
 		hash.write(&[0]);
 	}
 	match head {
@@ -1294,8 +1302,10 @@ impl UntrackedBudget {
 /// index-v4 worktree.
 fn working(repo: &Repo) -> Result<Working, GitError> {
 	let out = repo.git_bytes(&["status", "--porcelain=v2", "-z", "--untracked-files=all"], None)?;
+	// Paths git itself just listed join the root unchecked ([`Repo::abs`]
+	// stats every folder on the way, on each refresh).
 	let mut working =
-		parse_status(&String::from_utf8_lossy(&out), |path| worktree_stat(&repo.abs(path)));
+		parse_status(&String::from_utf8_lossy(&out), |path| worktree_stat(&repo.root.join(path)));
 	if !working.files.is_empty() {
 		let stats = |cached: bool| -> HashMap<String, (u32, u32)> {
 			let files: Vec<String> = working
@@ -1335,7 +1345,7 @@ fn working(repo: &Repo) -> Result<Working, GitError> {
 				.then(|| staged.get(&file.path).copied())
 				.flatten();
 			file.unstaged_stat = if file.unstaged == Some(Change::Untracked) {
-				untracked_stat(&repo.abs(&file.path), &mut bytes, &mut budget)
+				untracked_stat(&repo.root.join(&file.path), &mut bytes, &mut budget)
 			} else {
 				numstat_counts(file.unstaged)
 					.then(|| unstaged.get(&file.path).copied())
@@ -1763,7 +1773,7 @@ mod tests {
 
 		/// Writes `content` to repository-relative `path`.
 		fn write(&self, path: &str, content: &str) {
-			let abs = self.repo.abs(path);
+			let abs = self.repo.root.join(path);
 			fs::create_dir_all(abs.parent().unwrap()).unwrap();
 			fs::write(abs, content).unwrap();
 		}
@@ -2157,7 +2167,7 @@ mod tests {
 		t.write("dir with space/untracked.txt", "first\r\n\nlast");
 		t.write("binary.bin", "not\0text\n");
 		t.write("empty.txt", "");
-		fs::File::create(t.repo.abs("large.txt"))
+		fs::File::create(t.repo.root.join("large.txt"))
 			.unwrap()
 			.set_len(MAX_FILE_BYTES + 1)
 			.unwrap();
@@ -2264,7 +2274,7 @@ mod tests {
 		assert!(bin.binary);
 		assert_eq!(d.tree.as_deref(), Some(&["a.txt".to_owned(), "bin.dat".to_owned()][..]));
 
-		fs::create_dir_all(t.repo.abs("b dir")).unwrap();
+		fs::create_dir_all(t.repo.root.join("b dir")).unwrap();
 		t.git(&["mv", "a.txt", "b dir/b ü.txt"]);
 		t.write("b dir/b ü.txt", "one\ntwo\nthree\n");
 		t.git(&["add", "-A"]);
@@ -2397,6 +2407,22 @@ mod tests {
 		let two = refs_signature(&t.repo).unwrap();
 		t.git(&["stash", "drop", "-q", "stash@{1}"]);
 		assert_ne!(refs_signature(&t.repo).unwrap(), two, "dropping an older stash counts");
+	}
+
+	#[test]
+	fn refs_signature_tracks_upstreams() {
+		let t = TempRepo::new();
+		t.commit("a.txt", "1\n", "one");
+		t.git(&["branch", "other"]);
+		let before = refs_signature(&t.repo).unwrap();
+
+		t.git(&["branch", "-q", "-u", "other"]);
+		let tracking = refs_signature(&t.repo).unwrap();
+		assert_ne!(tracking, before);
+		assert_eq!(snapshot(&t.repo, 10).unwrap().refs_sig, tracking);
+
+		t.git(&["branch", "-q", "--unset-upstream"]);
+		assert_eq!(refs_signature(&t.repo).unwrap(), before);
 	}
 
 	#[test]
@@ -2649,7 +2675,7 @@ mod tests {
 		t.write("empty.txt", "");
 		let mut bytes = Vec::new();
 		let mut budget = UntrackedBudget { files: 4, bytes: 10 };
-		let mut stat = |path: &str| untracked_stat(&t.repo.abs(path), &mut bytes, &mut budget);
+		let mut stat = |path: &str| untracked_stat(&t.repo.root.join(path), &mut bytes, &mut budget);
 		assert_eq!(stat("a.txt"), Some((2, 0)));
 		// 7 bytes with 6 left: not read.
 		assert_eq!(stat("b.txt"), None);

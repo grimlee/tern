@@ -16,9 +16,10 @@
 //! hiding the view or focusing it away hands the keyboard back. While a
 //! page has focus its keys go to it, except chords with Ctrl, Alt or Super
 //! and function keys, which go through the app first (its shortcuts, then
-//! the menu's accelerators) and reach the page only when unused; a page's
-//! copy, cut and paste chords go through the system clipboard, which the
-//! engines' own clipboards do not reach here ([`clipboard`]). Pages get
+//! the menu's accelerators) and reach the page only when unused; WPE
+//! Platform mirrors its clipboard writes directly to the system clipboard,
+//! while pastes and legacy FDO / WebKitGTK on Wayland go through
+//! [`clipboard`]. Pages get
 //! the input method's composed text only as typed keys (no preedit), and
 //! keep the app's cursor (neither engine reports the page's cursor here).
 //! Neither engine shows a page's context menu here: it is reported
@@ -225,6 +226,37 @@ impl WebViews {
 			grabbing: RefCell::new(None),
 		});
 		self.views.borrow_mut().push(Rc::clone(&web));
+		// Opt-in out-of-process ABHost over shared-memory arena
+		// (`STENCIL_WEBKIT=agent`), falling back to in-process WPE/GTK when
+		// ABHost is unavailable or older than `shm`.
+		let use_agent = proxy.is_none()
+			&& std::env::var_os("STENCIL_WEBKIT").is_some_and(|v| v == "agent")
+			&& crate::webengine::agent::verdict().is_none()
+			&& crate::webengine::wpe::host().is_some();
+		if use_agent {
+			let waker = std::sync::Arc::clone(&shared.waker);
+			let wake = stencil_thread::Wake::new(move || {
+				waker.send(crate::linux::shared::Message::WebHost);
+			});
+			let events = Rc::clone(&self.events);
+			let report = Box::new(move |event| events.borrow_mut().push((id, event)));
+			match crate::webengine::agent::Host::get(caps, wake)
+				.and_then(|host| host.page(web.store.as_deref(), url, report, sink(&web), |_| {}))
+			{
+				Ok(page) => {
+					let resumed = page.resumed();
+					web.page.replace(Some(Page::Agent(page)));
+					self.place(win, id, rect, None);
+					if !url.is_empty() && !resumed {
+						web.with_page(|page| page.load(url));
+					}
+					return id;
+				},
+				Err(why) => {
+					tracing::warn!(error = %why, "ABHost unavailable on Linux; falling back to in-process engine");
+				},
+			}
+		}
 		let engine = match Engine::get(caps) {
 			Ok(engine) => engine,
 			Err(why) => {
@@ -234,6 +266,14 @@ impl WebViews {
 			},
 		};
 		shared.glib.set(Some(engine.glib()));
+		if !engine.bridges_clipboard_writes() {
+			let clip = Rc::downgrade(shared);
+			engine.set_clipboard_write(move |data| {
+				if let Some(shared) = clip.upgrade() {
+					shared.server.set_clipboard(&shared, data);
+				}
+			});
+		}
 		let events = Rc::clone(&self.events);
 		let report = Box::new(move |event| events.borrow_mut().push((id, event)));
 		let page = match engine.page(store, proxy, report, sink(&web)) {
@@ -382,8 +422,23 @@ impl WebViews {
 		let Some(dir) = engine::store_dir(store) else {
 			return;
 		};
+		if let Some(host) = crate::webengine::agent::Host::running() {
+			let pages: Vec<Weak<Web>> = self
+				.views
+				.borrow()
+				.iter()
+				.filter(|web| web.store.as_ref() == Some(&dir))
+				.map(Rc::downgrade)
+				.collect();
+			host.clear(&dir, move || {
+				for web in pages.iter().filter_map(Weak::upgrade) {
+					web.with_page(|page| page.go(WebNav::Reload));
+				}
+			});
+		}
 		let Some(engine) = Engine::loaded() else {
 			engine::remove_store(&dir);
+			crate::webengine::agent::remove_profile(&dir);
 			return;
 		};
 		let erased: Vec<(String, Vec<Weak<Web>>)> = {
@@ -434,6 +489,12 @@ impl WebViews {
 			tracing::debug!(id = id.0, call, "web call refused: no such web view");
 			return Some(Err(format!("no web view {}", id.0)));
 		};
+		if let Ok(page) = web.page.try_borrow()
+			&& let Some(Page::Agent(page)) = page.as_ref()
+		{
+			let clipboard = SystemClipboard(Rc::downgrade(&win.shared));
+			return page.call(call, op, clipboard);
+		}
 		let Some(engine) = Engine::loaded() else {
 			tracing::debug!(id = id.0, call, "web call refused: no web engine");
 			return Some(Err(stencil_i18n::tr!("web_error.no_engine").into_owned()));
@@ -1023,15 +1084,24 @@ impl WebViews {
 		let Some(web) = self.find(id) else {
 			return;
 		};
-		let name = match command {
-			EditCommand::Undo => c"Undo",
-			EditCommand::Redo => c"Redo",
-			EditCommand::Cut => c"Cut",
-			EditCommand::Copy => c"Copy",
-			EditCommand::Paste => c"Paste",
-			EditCommand::SelectAll => c"SelectAll",
+		let (agent_edit, name) = match command {
+			EditCommand::Undo => (crate::webengine::agent::Edit::Undo, c"Undo"),
+			EditCommand::Redo => (crate::webengine::agent::Edit::Redo, c"Redo"),
+			EditCommand::Cut => (crate::webengine::agent::Edit::Cut, c"Cut"),
+			EditCommand::Copy => (crate::webengine::agent::Edit::Copy, c"Copy"),
+			EditCommand::Paste => (crate::webengine::agent::Edit::Paste, c"Paste"),
+			EditCommand::SelectAll => (crate::webengine::agent::Edit::SelectAll, c"SelectAll"),
 			_ => return,
 		};
+		if let Ok(page) = web.page.try_borrow()
+			&& let Some(Page::Agent(page)) = page.as_ref()
+		{
+			#[cfg(feature = "webview-drive")]
+			page.edit(agent_edit, SystemClipboard(Rc::downgrade(&win.shared)));
+			#[cfg(not(feature = "webview-drive"))]
+			let _ = (agent_edit, page);
+			return;
+		}
 		if clipboard(win, &web, command, false) {
 			return;
 		}
@@ -1056,17 +1126,19 @@ impl WebViews {
 }
 
 /// Carries clipboard chord `command` of `web`'s page through the system
-/// clipboard, which the engines' own never reach here: WPE WebKit keeps
-/// one in memory, and WebKitGTK's connection to a Wayland compositor never
-/// has the keyboard focus the compositor gives the clipboard to (its reads
-/// fail, and crash WebKitGTK 2.54.0 and 2.54.1; its writes are refused).
-/// A paste takes the system clipboard's text and HTML (only its text when
-/// `plain`): staged on WPE WebKit's clipboard for the key's own paste (a
-/// plain one runs WebKit's `PasteAsPlainText` instead of the key), handed
-/// to a WebKitGTK page with its image too as a `paste` event of the page's
-/// own instead of the key ([`View::paste`](webkit::View::paste); `true`:
-/// the key is used up). What a copy or cut puts on the engine's clipboard
-/// goes on the system's too. WebKitGTK on X11 reaches the clipboard itself.
+/// clipboard, which the engines' own never reach directly unless WPE Platform
+/// mirrors writes via its clipboard subclass: WebKitGTK's connection to a
+/// Wayland compositor never has the keyboard focus the compositor gives the
+/// clipboard to (its reads fail, and crash WebKitGTK 2.54.0 and 2.54.1; its
+/// writes are refused). A paste takes the system clipboard's text and HTML
+/// (only its text when `plain`): staged on WPE WebKit's clipboard for the
+/// key's own paste (a plain one runs WebKit's `PasteAsPlainText` instead of
+/// the key), handed to a WebKitGTK page with its image too as a `paste` event
+/// of the page's own instead of the key ([`View::paste`](webkit::View::paste);
+/// `true`: the key is used up). When WPE Platform bridges writes directly,
+/// copies and cuts already reach the system clipboard with full fidelity; on
+/// legacy FDO and WebKitGTK on Wayland, `watch_copy` forwards copied text
+/// instead. WebKitGTK on X11 reaches the clipboard itself.
 fn clipboard(win: &Win, web: &Web, command: EditCommand, plain: bool) -> bool {
 	let Ok(page) = web.page.try_borrow() else {
 		return false;
@@ -1128,6 +1200,9 @@ fn clipboard(win: &Win, web: &Web, command: EditCommand, plain: bool) -> bool {
 			plain
 		},
 		EditCommand::Copy | EditCommand::Cut => {
+			if Engine::loaded().is_some_and(Engine::bridges_clipboard_writes) {
+				return false;
+			}
 			let shared = Rc::downgrade(shared);
 			view.watch_copy(move |text| {
 				let Some(text) = text.filter(|text| !text.is_empty()) else {

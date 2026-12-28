@@ -17,7 +17,7 @@ live web page by address, and `attachment` for a file a message carries or a com
 | [`tree`](#tree) | `tern.ui.tree(nodes)` | A disclosure tree with guides and turning chevrons |
 | [`json`](#json) | `tern.ui.node("json", { value = … })` | A JSON value as a foldable tree with one-line previews |
 | [`badge`](#badge) | `tern.ui.badge(text, tone)` | A tone-tinted pill |
-| [`kbd`](#kbd) | `tern.ui.node("kbd", { keys = … })` | Keycaps with platform glyphs (`⌃` `⇧` `⏎`) |
+| [`kbd`](#kbd) | `tern.ui.node("kbd", { keys = … })` | One shortcut in the viewer's keyboard notation (`⌘K` or `Ctrl` `K`) |
 | [`icon`](#icon) | `tern.ui.node("icon", { name = … })` | One icon from Tern's set |
 | [`avatar`](#avatar) | `tern.ui.node("avatar", { text = … })` | A person's, bot's or provider's mark: initials on a seeded gradient, a tinted squircle tile, an icon or a picture, with a status dot |
 | [`avatars`](#avatars) | `tern.ui.node("avatars", { items = … })` | An overlapping stack of avatars with a `+N` overflow chip and a muted label |
@@ -928,58 +928,72 @@ return ui.node("row", { gap = "sm", wrap = true }, badges)
 
 ## `kbd`
 
-A key combination as keycaps, one `.kbd` per key, 3px apart. Modifier and named keys take macOS glyphs; single
-letters and function keys are upper-cased; anything else shows as written. Screen readers hear the spoken names
-(`Control O`).
+One key combination in one keycap. Send `cmd` for the primary shortcut key: `{ "cmd", "k" }` shows `⌘K` on
+Apple keyboards and `Ctrl` `K` on PCs. Send `ctrl` for Control on either keyboard, or `meta` for the system key
+(Command on Apple, Windows or Super on a PC). Tern Web follows the browser's platform.
 
-| Key name (any case) | Keycap | Spoken |
-| --- | --- | --- |
-| `ctrl`, `control` | `⌃` | Control |
-| `alt`, `option`, `opt` | `⌥` | Option |
-| `shift` | `⇧` | Shift |
-| `cmd`, `command`, `meta`, `super`, `win` | `⌘` | Command |
-| `enter`, `return` | `⏎` | Return |
-| `esc`, `escape` | `esc` | Escape |
-| `tab` | `⇥` | |
-| `backspace` | `⌫` | |
-| `delete`, `del` | `⌦` | |
-| `space` | `space` | |
-| `up`, `down`, `left`, `right` | `↑` `↓` `←` `→` | |
-| `pageup`, `pagedown` | `⇞` `⇟` | |
-| `home`, `end` | `↖` `↘` | |
-| one character (`o`, `/`) | upper-cased (`O`, `/`) | |
-| `f1`…`f24` (`f` + digits) | `F1`…`F24` | |
-| anything else (`fn`, `⌘`) | as written | |
+Apple modifier glyphs run together in the order you send. On PCs, thin lines separate the keys and modifiers
+come first in this order: Ctrl, Win or Super, Alt, Shift. The screen reader label joins the spoken names in
+the order you send, separated by spaces. The table gives the English names; a dash means the label uses the
+keycap text itself.
 
-Rows without a spoken name are read as their keycap. The glyphs are the same on every platform.
+| Key name (any case) | Apple | Spoken on Apple | PC | Spoken on PC |
+| --- | --- | --- | --- | --- |
+| `cmd`, `command` | `⌘` | Command | `Ctrl` | Control |
+| `ctrl`, `control` | `⌃` | Control | `Ctrl` | Control |
+| `meta`, `super`, `win` | `⌘` | Command | Windows logo in the Windows app, `Super` elsewhere | Win or Super |
+| `alt`, `option`, `opt` | `⌥` | Option | `Alt` | Alt |
+| `shift` | `⇧` | Shift | `⇧` | Shift |
+| `enter`, `return` | `⏎` | Return | `↵` | Enter |
+| `esc`, `escape` | `esc` | Escape | `Esc` | Escape |
+| `tab` | `⇥` | — | `Tab` | — |
+| `backspace` | `⌫` | — | `Backspace` | — |
+| `delete`, `del` | `⌦` | — | `Delete` | — |
+| `space` | `space` | — | `space` | — |
+| `up`, `down`, `left`, `right` | `↑` `↓` `←` `→` | — | `↑` `↓` `←` `→` | — |
+| `pageup`, `page_up` | `⇞` | — | `PgUp` | — |
+| `pagedown`, `page_down` | `⇟` | — | `PgDn` | — |
+| `home`, `end` | `↖` `↘` | — | `Home` `End` | — |
+
+Both keyboards uppercase single characters and function keys (`o` → `O`, `f5` → `F5`). Other names show as
+written, glyphs such as `⌘` included. Send each key as a separate string, not a formatted shortcut like `"Ctrl+K"`.
+
+Every `keys` prop takes these names. In [`tern.bind`](../guides/commands.md), `cmd` names the Windows or Super key on a
+PC: show such a shortcut with `meta` there.
 
 **Build it:** `tern.ui.node("kbd", { keys = { "ctrl", "o" } })`. There is no dedicated builder.
 
 | Prop | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `keys` | `{ string }` | `{}` | Key names, in order; non-string entries are skipped |
+| `keys` | `{ string }` | `{}` | Names of the keys pressed together; non-string entries are skipped |
 | `aria` | string | none | Common prop: the `aria-label`. When set, Tern sets neither `role="img"` nor the spoken label |
 
 **Children:** none (ignored).
 
 **Events:** none of its own; `actions` work as on any node. Keycaps are display only: the keys reach your block's
-`key` handler whether or not a `kbd` shows them.
+`key` handler whether or not a `kbd` shows them. On a phone, a `kbd` with a click action becomes an icon button;
+one without a click action is hidden. The button uses the title before the shortcut as its accessible name when
+available, unless you set `aria`.
 
-**Styling:**
+**Styling:** The same `ctrl` + `o` combination on Apple and PC keyboards:
 
 ```html
 <span class="sf sf-kbd kbds" data-id="…" role="img" aria-label="Control O">
-	<span class="kbd">⌃</span>
-	<span class="kbd">O</span>
+	<span class="kbd">⌃O</span>
+</span>
+
+<span class="sf sf-kbd kbds" data-id="…" role="img" aria-label="Control O">
+	<span class="kbd"><span class="kbd-cap">Ctrl</span><span class="kbd-cap">O</span></span>
 </span>
 ```
 
 | Target | Selector |
 | --- | --- |
 | The node | `.sf-kbd` |
-| One keycap | `.sf-kbd .kbd` (Tern's shared keycap class; also used in list hints) |
+| The whole combination | `.sf-kbd .kbd` (Tern's shared keycap class; also used in list hints) |
+| One key in a divided cap | `.sf-kbd .kbd-cap` (inner, may change) |
 
-A keycap is 18px tall and at least 18px wide, `500 10.5px` sans in `--t2` on `--l1` with a `--l2` ring.
+A keycap is 18px tall and at least 18px wide, `500 11px` sans in `--t2` on `--fill-2`.
 
 ```lua
 local ui = tern.ui
@@ -1250,8 +1264,10 @@ The same in TSX (TypeScript SDK):
 
 ## `image`
 
-An image from a blob you send, or one Tern ships. A raster blob (PNG, JPEG, GIF, WebP, at most 4096 px a side) is
-decoded off the main thread and painted with a 6px radius and a faint `--l1` ring. An SVG blob (`image/svg+xml`, at
+An image from a blob you send, or one Tern ships. A raster blob (PNG, JPEG, GIF, WebP) is decoded off the main
+thread and painted with a 6px radius and a faint `--l1` ring. A PNG or JPEG may be up to 16,384 px a side and 64
+megapixels, any other still 16 megapixels; past 4096 px a side it is scaled down. An animation past 4096 px a side
+shows its first frame. An SVG blob (`image/svg+xml`, at
 most 256 KiB) can mount as live SVG elements, which your sheets can style and animate. Other SVGs draw as a
 separate picture (see **SVG** below).
 

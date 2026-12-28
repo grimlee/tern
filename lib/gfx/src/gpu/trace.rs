@@ -151,6 +151,7 @@ impl Device<Trace> for TraceDevice {
 			fragment_storage:   8,
 			timestamps:         false,
 			parallel_pipelines: true,
+			parallel_recording: true,
 		}
 	}
 

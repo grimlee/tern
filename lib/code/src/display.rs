@@ -818,6 +818,13 @@ impl DisplayMap {
 		Slot::Text(line, sub)
 	}
 
+	/// The text line to measure at or after this row. Unlike `line_of`,
+	/// keep EOF distinct: trailing phantom rows have no following text.
+	pub(crate) fn line_to_wrap(&self, row: u64) -> Option<usize> {
+		let (Slot::Text(line, _) | Slot::Phantom(line, _)) = self.slot(row);
+		(line < self.lines.end).then_some(line)
+	}
+
 	/// The document line and its row index of visual row `row` (clamped);
 	/// a phantom row reads as its line's first text row.
 	pub fn line_of(&self, row: u64) -> (usize, u32) {
@@ -1435,7 +1442,7 @@ impl DisplayMap {
 	/// The logical column of byte `byte` (in the line) of line `line`.
 	pub fn col(&mut self, text: &Rope, line: usize, byte: usize) -> u32 {
 		let range = text.line_range(line);
-		let byte = byte.min(range.len());
+		let byte = text.floor_char(range.start + byte.min(range.len())) - range.start;
 		let from = self.checkpoint_byte(text, line, byte);
 		let s = text.text(range.start + from.0..range.start + byte);
 		cells::col_from(&s, (0, from.1), s.len(), self.tab)
@@ -1585,6 +1592,7 @@ mod tests {
 		assert_eq!(map.hit(&text, 1, 4.2), l);
 		let wide = text.line_to_byte(1) + 5;
 		assert_eq!(map.point(&text, wide), (1, 1, 8));
+		assert_eq!(map.point(&text, wide + 1), (1, 1, 8), "inside 中");
 		assert_eq!(map.hit(&text, 1, 8.9), wide, "left half of 中");
 		assert_eq!(map.hit(&text, 1, 9.1), wide + 3, "right half of 中");
 		assert_eq!(map.hit(&text, 1, 1.9), text.line_to_byte(1), "left half of the tab");

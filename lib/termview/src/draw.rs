@@ -45,9 +45,13 @@ impl Grid {
 			.and_then(|i| u16::try_from(i).ok())
 	}
 
-	/// Marks the cells and every mirror for repaint.
+	/// Marks the cells and every mirror for repaint, and the cursor where it
+	/// paints what they do.
 	pub(super) fn repaint(&self, ui: &mut Document) {
 		ui.mark_paint(self.drawn.rows_el);
+		if matches!(self.cursor.covered, paint::Covered::Word { .. }) {
+			ui.mark_paint(self.cursor.el);
+		}
 		for &mirror in &self.drawn.mirrors {
 			if ui.contains(mirror) {
 				ui.mark_paint(mirror);
@@ -87,6 +91,9 @@ impl Grid {
 		self.drawn.bars.hide(ui);
 		if let Some(inline) = &mut self.fingers.inline {
 			inline.hide(ui);
+		}
+		if let Some(commands) = &mut self.commands {
+			commands.hide(ui);
 		}
 		ui.add_class(self.cursor.el, "gone");
 		self.state_class(ui, "scrolled", false);
@@ -174,6 +181,8 @@ impl Grid {
 		let mut bars = Vec::new();
 		// Styled and shaped bars: (top, runs, a shaped bar's plates).
 		let mut styled = Vec::new();
+		let mut carry = Vec::new();
+		let mut carried: Vec<(i64, u16)> = Vec::new();
 		let mut changed = {
 			let Some(mut cells) = ui.painted_mut::<Cells>(self.drawn.rows_el) else {
 				return;
@@ -215,6 +224,37 @@ impl Grid {
 						}
 					}
 				};
+			// Multicell origins above the viewport whose lower rows reach into it.
+			let mut push_carry = |range: i64, top: f32| {
+				if self.view.layout.hidden(range)
+					|| self.view.layout.block(range).is_some()
+					|| range >= self.view.layout.end
+					|| top + m.h > 0.0
+					|| top + 7.0 * m.h <= 0.0
+					|| !drawn.has_tall_multicell_at_range(range)
+				{
+					return;
+				}
+				let mut runs = drawn.runs_at_range(range);
+				runs.retain(|r| {
+					r.multicell.is_some_and(|b| {
+						b.cells_high() > 1 && top + f32::from(b.cells_high()) * m.h > 0.0
+					})
+				});
+				if !runs.is_empty() {
+					carry.push((range, top, runs));
+				}
+			};
+			let first = if has_hidden {
+				self.drawn.ranges.first().copied()
+			} else {
+				(n > 0).then_some(-offset)
+			};
+			if let Some(first) = first {
+				for range in (first - 6).max(self.view.layout.first)..first {
+					push_carry(range, px(self.view.layout.y(range) - self.view.scroll));
+				}
+			}
 			if has_hidden {
 				for (&range, row) in self.drawn.ranges.iter().zip(&mut frame.rows) {
 					let top = px(self.view.layout.y(range) - self.view.scroll);
@@ -235,6 +275,7 @@ impl Grid {
 						}
 					};
 					changed |= if !shown {
+						push_carry(range, top);
 						row.clear()
 					} else if stamped {
 						row.set_from(
@@ -270,6 +311,7 @@ impl Grid {
 						}
 					};
 					changed |= if !shown {
+						push_carry(range, top);
 						row.clear()
 					} else if stamped {
 						row.set_from(Source { stamp: drawn.row_stamp(v), abs: drawn.abs_row(v) }, runs)
@@ -278,6 +320,12 @@ impl Grid {
 					};
 					push_bar(range, bar, &mut styled, &mut bars);
 				}
+			}
+			for (range, top, runs) in carry {
+				if let Ok(slot) = u16::try_from(n + styled.len()) {
+					carried.push((range, slot));
+				}
+				styled.push((top, runs, None));
 			}
 			// Styled and shaped bars paint as rows of their own after the grid's.
 			frame.rows.resize_with(n + styled.len(), Row::default);
@@ -360,7 +408,7 @@ impl Grid {
 		let Some(mut cells) = ui.painted_mut::<Cells>(self.drawn.rows_el) else {
 			return;
 		};
-		let Cells { frame, text } = &mut *cells;
+		let Cells { frame, text, .. } = &mut *cells;
 		frame.tops = tops;
 		if frame.pictures != pictures {
 			frame.pictures = pictures;
@@ -426,14 +474,25 @@ impl Grid {
 			Some((r, _, caret)) => cursor_shown.then_some((r, caret)),
 			None => cursor,
 		};
-		let (ch, cols) = at
+		let (ch, cols, word) = at
 			.and_then(|(r, c)| {
 				let row = match composed {
 					Some((_, end, _)) if c < end => frame.composed?,
 					_ => usize::from(r),
 				};
-				let runs = frame.rows.get(row)?.runs.as_deref()?;
-				Some(cell_text(runs, c))
+				let runs = |row: usize| frame.rows.get(row)?.runs.as_deref();
+				// A sized glyph can reach outside the cursor. Replay its actual
+				// ink clipped to this cell, not a second, normal-sized character.
+				if look::run_at(runs(row)?, c).is_some_and(paint::sized_ink) {
+					return Some((String::new(), 1, Some(row)));
+				}
+				let (ch, cols) = cell_text(runs(row)?, c);
+				// One being composed that ends here lies in a row of its own.
+				let composed = frame.composed.filter(|_| ch.trim().is_empty());
+				let word = std::iter::once(row)
+					.chain(composed)
+					.find(|&row| runs(row).is_some_and(|runs| in_word(runs, c)));
+				Some((ch.to_owned(), cols, word))
 			})
 			.unwrap_or_default();
 		let field = composed
@@ -460,7 +519,7 @@ impl Grid {
 		} else {
 			(own, cols.max(1))
 		};
-		let caret = Caret { at, ch, cols, shape, y: y.to_bits(), field, lock };
+		let caret = Caret { at, ch, word, cols, shape, y: y.to_bits(), field, lock };
 		let moved = self.cursor.caret.as_ref() != Some(&caret);
 		if moved {
 			self.cursor.epoch = ui.now;
@@ -492,20 +551,25 @@ impl Grid {
 				ui.toggle_class(self.cursor.el, "soft", caret.shape == CaretShape::Soft);
 				ui.toggle_class(self.cursor.el, "lock", caret.lock);
 				// A covering cursor shows the character under it in its ink; a
-				// powerline separator or branch drawing glyph as the cells draw
-				// it, not as text. A lock shows neither.
-				let covered = caret
-					.shape
-					.covers()
-					.then_some(caret.ch.as_str())
-					.filter(|_| !caret.lock);
-				let sprite = covered.and_then(paint::Sprite::covered);
-				if std::mem::replace(&mut self.cursor.sprite, sprite) != sprite {
-					ui.update_painted::<paint::CursorSprite, _>(self.cursor.el, |s| s.0 = sprite);
+				// powerline separator, a branch drawing glyph or a word whose
+				// letters join as the cells draw it, not as text. A lock shows
+				// none.
+				let shows = caret.shape.covers() && !caret.lock;
+				let covered = match caret.word {
+					Some(row) if shows => {
+						paint::Covered::Word { cells: self.drawn.rows_el, row, col: c }
+					},
+					_ if shows => paint::Sprite::covered(&caret.ch)
+						.map_or(paint::Covered::Text, paint::Covered::Sprite),
+					_ => paint::Covered::Text,
+				};
+				let ch = (shows && covered == paint::Covered::Text).then_some(caret.ch.as_str());
+				if std::mem::replace(&mut self.cursor.covered, covered) != covered {
+					ui.update_painted::<paint::Covered, _>(self.cursor.el, |c| *c = covered);
 				}
 				// Its text shrinks into the cell as the cells' glyphs do.
 				let (font, pixel) = (f32::from(m.font), 1.0 / ui.scale);
-				self.cursor.font = covered.filter(|_| sprite.is_none()).and_then(|ch| {
+				self.cursor.font = ch.and_then(|ch| {
 					let style = text::TextStyle {
 						size: font,
 						..text_style(&ui.node(self.root).style().computed)
@@ -519,8 +583,7 @@ impl Grid {
 				} else {
 					// The text replaces the lock icon.
 					self.cursor.lock = None;
-					let ch = covered.filter(|_| sprite.is_none()).unwrap_or("");
-					ui.set_text(self.cursor.el, ch);
+					ui.set_text(self.cursor.el, ch.unwrap_or(""));
 				}
 			} else {
 				self.cursor.travel.hide();
@@ -563,15 +626,20 @@ impl Grid {
 		self.sync_bar(ui, term.screen(), docked);
 		let rows = i64::from(term.screen().rows());
 		let shown = self.drawn.hit.and_then(|(r, c, cols)| {
-			let slot = if self.drawn.ranges.is_empty() {
-				let row = r.checked_add(offset)?;
-				(0..rows)
-					.contains(&row)
-					.then(|| u16::try_from(row).ok())
-					.flatten()?
-			} else {
-				self.slot_of(r)?
-			};
+			let slot = carried
+				.iter()
+				.find_map(|&(range, slot)| (range == r).then_some(slot))
+				.or_else(|| {
+					if self.drawn.ranges.is_empty() {
+						let row = r.checked_add(offset)?;
+						(0..rows)
+							.contains(&row)
+							.then(|| u16::try_from(row).ok())
+							.flatten()
+					} else {
+						self.slot_of(r)
+					}
+				})?;
 			Some((slot, c, cols))
 		});
 		let rehit = ui
@@ -584,6 +652,7 @@ impl Grid {
 		if self.fingers.inline.is_some() {
 			inline::sync(self, ui, term.screen(), m);
 		}
+		commands::sync(self, ui, term.screen());
 	}
 
 	/// Whether range row `range`, drawn `top` px down, shows as cells:
@@ -653,8 +722,14 @@ impl Grid {
 			}
 			return;
 		};
-		let rect =
-			gfx::Rect::new(f32::from(col) * m.w, self.slot_top(ui, row), f32::from(cols) * m.w, m.h);
+		let top = self.slot_top(ui, row);
+		if top + m.h <= 0.0 {
+			if self.flash.pulse_rect.take().is_some() {
+				ui.remove_class(pulse, "on");
+			}
+			return;
+		}
+		let rect = gfx::Rect::new(f32::from(col) * m.w, top, f32::from(cols) * m.w, m.h);
 		let old = self.flash.pulse_rect.replace(rect);
 		if old != Some(rect) {
 			ui.set_style(
@@ -718,13 +793,27 @@ impl Grid {
 	/// The viewport rectangle of the emphasized search hit while it is on
 	/// screen.
 	pub fn hit_rect(&self, ui: &Document) -> Option<gfx::Rect> {
-		let (slot, col, cols) = ui.painted::<Cells>(self.drawn.rows_el)?.frame.hit?;
+		let cells = ui.painted::<Cells>(self.drawn.rows_el)?;
+		let (slot, col, cols) = cells.frame.hit?;
+		// The find bar must clear the full plate, including any visible
+		// part of a block whose origin has already scrolled off the top.
+		let rows = cells
+			.frame
+			.rows
+			.get(usize::from(slot))?
+			.runs
+			.iter()
+			.flatten()
+			.filter(|run| run.col < col + cols && col < run.col + run.cols)
+			.filter_map(|run| run.multicell.map(|b| b.cells_high()))
+			.max()
+			.unwrap_or(1);
 		let m = self.sizing.metrics?;
 		let rect = stencil_ui::PxRect::new(gfx::Rect::new(
 			f32::from(col) * m.w,
 			self.slot_top(ui, slot),
 			f32::from(cols) * m.w,
-			m.h,
+			f32::from(rows) * m.h,
 		));
 		Some(ui.map_box_rect(self.drawn.rows_el, rect).raw())
 	}

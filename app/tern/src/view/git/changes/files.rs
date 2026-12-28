@@ -46,15 +46,18 @@ use stencil_ui::{
 use tern_icons::Icon;
 
 use super::Panel;
-use crate::view::{
-	Tern,
-	git::{
-		self, Origin, fmt,
-		fold::{Keys, Probe},
-		menus::{self, FileScope},
-		patch_view::{self, Zeros},
+use crate::{
+	session::git::annotations::{Annotations, Source},
+	view::{
+		Tern,
+		git::{
+			self, Origin, fmt,
+			fold::{Keys, Probe},
+			menus::{self, FileScope},
+			patch_view::{self, Zeros},
+		},
+		touch::{self, Haptic},
 	},
-	touch::{self, Haptic},
 };
 
 /// Row height (px); matches `.ki-row` in git-inspector.css.
@@ -601,13 +604,48 @@ struct ListSource {
 /// and key handlers can read list metadata on `&mut Document`.
 #[derive(Clone)]
 struct SlotData {
-	source:    Rc<ListSource>,
-	entries:   Rc<Vec<Entry>>,
-	items:     Rc<Vec<Item>>,
-	marks:     Rc<Marks>,
-	tree:      bool,
-	phone:     bool,
-	review_id: Option<u64>,
+	source:       Rc<ListSource>,
+	entries:      Rc<Vec<Entry>>,
+	items:        Rc<Vec<Item>>,
+	marks:        Rc<Marks>,
+	annotations:  Option<Annotations>,
+	badge_source: Option<Rc<Source>>,
+	tree:         bool,
+	phone:        bool,
+	review_id:    Option<u64>,
+}
+
+impl SlotData {
+	fn badges<'a>(&'a self, entry: &'a Entry) -> impl Iterator<Item = (&'a str, &'a str)> {
+		entry
+			.change
+			.and(self.annotations.as_ref())
+			.into_iter()
+			.flat_map(move |annotations| {
+				annotations.badges(&entry.path, self.badge_source.as_deref().map(Source::borrowed))
+			})
+	}
+}
+
+/// Linked worktrees and the standalone Files pane do not show a block's badges.
+fn annotations(app: &Tern, sheet: Sheet) -> Option<Annotations> {
+	let Sheet::Block(id) = sheet else {
+		return None;
+	};
+	let root = sheet.panel(app)?.root.as_ref()?;
+	let pane = app.session.pane(id)?;
+	let block = pane.git()?;
+	(root.host == crate::session::hosts::host_of(id)
+		&& root.root == block.root
+		&& !pane.git_annotations.is_empty())
+	.then(|| pane.git_annotations.clone())
+}
+
+fn badge_source<'a>(app: &'a Tern, sheet: Sheet, scope: &'a Scope) -> Option<Source<&'a str>> {
+	let Sheet::Block(id) = sheet else {
+		return None;
+	};
+	git::annotation_scope(app, id, scope)
 }
 
 fn review_id(app: &Tern, sheet: Sheet) -> Option<u64> {
@@ -625,6 +663,10 @@ pub fn mount(app: &mut Tern, sheet: Sheet, host: NodeId, kind: ListKind, entries
 	let stride = stride(app);
 	let phone = crate::view::phone::on(app);
 	let rev = review_id(app, sheet);
+	let annotations = annotations(app, sheet);
+	let badge_source = annotations.as_ref().and_then(|_| {
+		badge_source(app, sheet, &kind.scope()).map(|source| Rc::new(source.map(str::to_owned)))
+	});
 	let Some(lists) = sheet.lists(app) else {
 		return;
 	};
@@ -702,6 +744,8 @@ pub fn mount(app: &mut Tern, sheet: Sheet, host: NodeId, kind: ListKind, entries
 			entries: entries_rc,
 			items: items_rc,
 			marks,
+			annotations,
+			badge_source,
 			tree,
 			phone,
 			review_id: rev,
@@ -710,7 +754,7 @@ pub fn mount(app: &mut Tern, sheet: Sheet, host: NodeId, kind: ListKind, entries
 		pin_cursor(&mut app.ui, host, cursor);
 	}
 	if let Some(data) = slot_data {
-		publish_slots(&mut app.ui, host, data);
+		publish_slots(&mut app.ui, host, data, None);
 	}
 }
 
@@ -1260,14 +1304,15 @@ fn marks(app: &Tern, sheet: Sheet, kind: &ListKind) -> Marks {
 	Marks { active, checked, cursor: None, read, notes, picks: Vec::new() }
 }
 
-/// Re-fills the mounted rows of each list of `sheet` whose marks or items
-/// changed, and keeps the row stride at the sheet's zoom.
+/// Re-fills the mounted rows of each list of `sheet` whose marks, items or
+/// badges changed, and keeps the row stride at the sheet's zoom.
 pub fn refill(app: &mut Tern, sheet: Sheet) {
 	let _span = tracing::trace_span!("git_files_fill").entered();
 	let count = sheet.lists(app).map_or_default(|l| l.all.len());
 	let stride = stride(app);
 	let phone = crate::view::phone::on(app);
 	let rev = review_id(app, sheet);
+	let annotations = annotations(app, sheet);
 	for i in 0..count {
 		let Some((host, len, kind)) = sheet
 			.lists(app)
@@ -1287,24 +1332,49 @@ pub fn refill(app: &mut Tern, sheet: Sheet) {
 			continue;
 		};
 		let tree = app.session.settings.git.path_tree;
-		if list.marks.as_deref() == Some(&marks)
+		let scope = annotations.as_ref().map(|_| kind.scope());
+		let source = scope
+			.as_ref()
+			.and_then(|scope| badge_source(app, sheet, scope));
+		let same_source = old.badge_source.as_deref().map(Source::borrowed) == source;
+		let badges_only = list.marks.as_deref() == Some(&marks)
 			&& old.tree == tree
 			&& old.phone == phone
-			&& old.review_id == rev
-		{
-			continue;
-		}
-		let marks = Rc::new(marks);
+			&& old.review_id == rev;
+		let previous = if badges_only {
+			let same = match (&old.annotations, &annotations) {
+				(Some(a), Some(b)) => a.same(b),
+				(None, None) => true,
+				_ => false,
+			};
+			if same && same_source {
+				continue;
+			}
+			Some(old.clone())
+		} else {
+			None
+		};
+		let marks = if badges_only {
+			Rc::clone(&old.marks)
+		} else {
+			Rc::new(marks)
+		};
 		let slot_data = SlotData {
 			source: Rc::clone(&old.source),
 			entries: Rc::clone(&list.entries),
 			items: Rc::clone(&list.items),
 			marks: Rc::clone(&marks),
+			annotations: annotations.clone(),
+			badge_source: if same_source {
+				old.badge_source.clone()
+			} else {
+				source.map(|source| Rc::new(source.map(str::to_owned)))
+			},
 			tree,
 			phone,
 			review_id: rev,
 		};
-		publish_slots(&mut app.ui, host, slot_data);
+		publish_slots(&mut app.ui, host, slot_data, previous.as_ref());
 		if let Some(list) = sheet.lists_mut(app).and_then(|l| l.all.get_mut(i)) {
 			list.marks = Some(marks);
 		}
@@ -1314,11 +1384,21 @@ pub fn refill(app: &mut Tern, sheet: Sheet) {
 /// Uniform items keep their mounted slots when data changes. Visit the
 /// actual children, including an offscreen pin. A slot beyond the new end
 /// loses its row now; the virtualizer releases the slot itself on settle.
-fn publish_slots(doc: &mut Document, host: NodeId, data: SlotData) {
+/// When only the annotations changed, leave rows with the same badges alone.
+fn publish_slots(doc: &mut Document, host: NodeId, data: SlotData, previous: Option<&SlotData>) {
 	for index in 0..doc.children(host).len() {
 		let slot = doc.children(host)[index];
 		if doc.has_class(slot, "ki-slot") {
 			let at = doc.item_index(host, slot);
+			if let (Some(old), Some(at)) = (previous, at) {
+				let Some(Item::File { entry, .. }) = data.items.get(at) else {
+					continue;
+				};
+				let entry = &data.entries[*entry];
+				if old.badges(entry).eq(data.badges(entry)) {
+					continue;
+				}
+			}
 			mount_row(doc, &data, host, slot, at);
 		}
 	}
@@ -1619,6 +1699,8 @@ fn patch_row(doc: &mut Document, data: &SlotData, row: NodeId, at: usize) {
 				.as_ref()
 				.map(|old| format!("← {}", fmt::split_path(old).1));
 			let mut stat = NodeId::default();
+			let mut badges = data.badges(e).peekable();
+			let has_badges = badges.peek().is_some();
 			ui!(patch doc, row =>
 				<div class="ki-row ki-file" class:kp-row={phone} class:tp-press={phone}
 					class:kp-one={phone && tree} class:on={active} class:focus={focus}
@@ -1676,6 +1758,13 @@ fn patch_row(doc: &mut Document, data: &SlotData, row: NodeId, at: usize) {
 								title={tr!("git.changes_files.reviewed_v")}
 								on:click={move |doc, ev| row_button(doc, ev, RowAction::ToggleRead(id))}><i:check/></button>
 						}
+					}
+					if has_badges {
+						<span class="ki-badges">
+							for (owner, label) in badges, key = owner.to_owned() {
+								<span class="ki-badge">{label}</span>
+							}
+						</span>
 					}
 					<span ref={&mut acts} class={if phone { "kp-acts" } else { "ki-acts" }}/>
 				</div>
@@ -1875,7 +1964,10 @@ fn row_actions(
 				</button>
 			} else {
 				<button class="ki-act icon" tabindex="-1"
-					title={tr!("git.changes_files.discard_changes")}
+					title={tr!(
+						"git.changes_files.discard_changes",
+						shortcut = stencil_kit::named_chord(&["backspace"])
+					)}
 					aria-label={tr!("git.changes_files.discard_changes_2")}
 					on:click={|doc, ev| row_button(doc, ev, RowAction::Discard)}><i:revert/></button>
 				<button class="ki-act" tabindex="-1"
@@ -2047,6 +2139,81 @@ mod tests {
 
 	fn entry(path: &str) -> Entry {
 		Entry::unchanged(path)
+	}
+
+	#[test]
+	fn changed_file_slot_shows_each_owners_badge_and_clears_it_on_reuse() {
+		use crate::session::git::annotations::Set;
+
+		let mut annotations = Annotations::default();
+		for (owner, label) in [("z", "Checked"), ("a", "Generated")] {
+			annotations.set(owner, Set {
+				files: BTreeMap::from([
+					(String::from("new.rs"), String::from(label)),
+					(String::from("same.rs"), String::from("Hidden")),
+				]),
+				..Set::default()
+			});
+		}
+		annotations.set("staged", Set {
+			source: Some(Source::Worktree(Some(
+				crate::session::git::annotations::WorktreeSide::Staged,
+			))),
+			files: BTreeMap::from([(String::from("new.rs"), String::from("Index"))]),
+			..Set::default()
+		});
+		let mut changed = entry("new.rs");
+		changed.change = Some(Change::Renamed);
+		changed.old_path = Some(String::from("old.rs"));
+		let mut data = SlotData {
+			source:       Rc::new(ListSource {
+				sheet: Sheet::Block(1),
+				kind:  ListKind::Staged,
+				root:  None,
+			}),
+			entries:      Rc::new(vec![changed, entry("same.rs")]),
+			items:        Rc::new(vec![Item::File { entry: 0, depth: 0 }]),
+			marks:        Rc::new(Marks::default()),
+			annotations:  Some(annotations),
+			badge_source: None,
+			tree:         false,
+			phone:        false,
+			review_id:    None,
+		};
+		let mut doc = Document::new();
+		let host = doc.create(Tag::Div);
+		let slot = doc.create(Tag::Div);
+		doc.append(doc.body(), host);
+		doc.append(host, slot);
+		let labels = |doc: &Document| -> Vec<String> {
+			doc.query_all(".ki-badge")
+				.expect("badge selector")
+				.into_iter()
+				.map(|node| doc.text_content(node))
+				.collect()
+		};
+
+		mount_row(&mut doc, &data, host, slot, Some(0));
+		assert_eq!(labels(&doc), ["Generated", "Checked"]);
+
+		data.badge_source = Some(Rc::new(Source::Worktree(Some(
+			crate::session::git::annotations::WorktreeSide::Staged,
+		))));
+		mount_row(&mut doc, &data, host, slot, Some(0));
+		assert_eq!(labels(&doc), ["Generated", "Index", "Checked"]);
+
+		data.badge_source = None;
+		data.annotations.as_mut().unwrap().remove("a");
+		mount_row(&mut doc, &data, host, slot, Some(0));
+		assert_eq!(labels(&doc), ["Checked"]);
+
+		Rc::get_mut(&mut data.items).unwrap()[0] = Item::File { entry: 1, depth: 0 };
+		mount_row(&mut doc, &data, host, slot, Some(0));
+		assert!(
+			doc.query_all(".ki-badges")
+				.expect("badge group selector")
+				.is_empty()
+		);
 	}
 
 	fn labels(items: &[Item], entries: &[Entry]) -> Vec<String> {

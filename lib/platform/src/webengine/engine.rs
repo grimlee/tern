@@ -27,7 +27,7 @@ use std::{
 
 use stencil_input::Held;
 
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 use super::agent;
 use super::{
 	glib::Glib,
@@ -37,7 +37,8 @@ use super::{
 #[cfg(target_os = "linux")]
 use crate::linux::web::gtk;
 use crate::{
-	PointerButton, WebInspector, WebNav, WebProxy, WebStore, WebViewSnapshot, webdrive::fnv,
+	ClipboardData, PointerButton, WebInspector, WebNav, WebPatch, WebProxy, WebStore,
+	WebViewSnapshot, webdrive::fnv,
 };
 
 /// A page's frame, handed to the presenter while the engine's callback
@@ -45,6 +46,9 @@ use crate::{
 pub enum Frame<'a> {
 	/// Pixels in memory (copied before the call returns).
 	Shm(Shm<'a>),
+	/// Partial dirty-region updates into the current frame (from `ABHost`'s
+	/// shared-memory arena, premultiplied RGBA8).
+	Patch(WebPatch),
 	/// A GPU buffer the presenter shows as is until it calls
 	/// [`Page::release`] with its key (Linux only: the engine has none
 	/// elsewhere).
@@ -70,14 +74,15 @@ pub struct IoSurface {
 	pub surface: *mut c_void,
 }
 
-/// The pixel format of a [`Shm`] frame: 32-bit pixels, blue first in
-/// memory (`wl_shm`'s and a little-endian X server's `ZPixmap` order).
+/// The pixel format of a [`Shm`] frame: 32-bit pixels, premultiplied.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
-	/// Premultiplied ARGB.
+	/// Premultiplied BGRA in memory (`wl_shm`'s and X11 `ZPixmap` ARGB8888).
 	Argb8888,
-	/// RGB, the fourth byte unused (opaque).
+	/// BGRX in memory, the fourth byte unused (opaque).
 	Xrgb8888,
+	/// Premultiplied RGBA in memory (`stencil-gfx` native order).
+	Rgba8888,
 }
 
 /// Pixels in memory: rows of premultiplied ARGB or opaque RGB ([`Format`]).
@@ -98,14 +103,34 @@ impl Shm<'_> {
 	/// The frame as a still: premultiplied RGBA, an opaque frame's unused
 	/// byte made full alpha.
 	pub fn still(&self) -> WebViewSnapshot {
-		let mut rgba = Vec::with_capacity(self.width as usize * self.height as usize * 4);
+		let row_bytes = self.width as usize * 4;
+		if self.format == Format::Rgba8888 {
+			if self.stride as usize == row_bytes && self.data.len() >= row_bytes * self.height as usize
+			{
+				return WebViewSnapshot {
+					width:  self.width,
+					height: self.height,
+					rgba:   self.data[..row_bytes * self.height as usize].to_vec(),
+				};
+			}
+			let mut rgba = Vec::with_capacity(row_bytes * self.height as usize);
+			for row in self
+				.data
+				.chunks(self.stride as usize)
+				.take(self.height as usize)
+			{
+				rgba.extend_from_slice(&row[..row_bytes]);
+			}
+			return WebViewSnapshot { width: self.width, height: self.height, rgba };
+		}
+		let mut rgba = Vec::with_capacity(row_bytes * self.height as usize);
 		let opaque = self.format == Format::Xrgb8888;
 		for row in self
 			.data
 			.chunks(self.stride as usize)
 			.take(self.height as usize)
 		{
-			for px in row[..self.width as usize * 4].as_chunks::<4>().0 {
+			for px in row[..row_bytes].as_chunks::<4>().0 {
 				rgba.extend_from_slice(&[px[2], px[1], px[0], if opaque { 255 } else { px[3] }]);
 			}
 		}
@@ -196,7 +221,8 @@ pub enum Input {
 		pressed: bool,
 		/// Buttons held after this change.
 		buttons: Buttons,
-		/// Click count of a press (1, 2, 3, …).
+		/// Click count of a press (1, 2, 3, …). Zero on capture loss: the
+		/// release is off the page, not at the pointer's actual position.
 		clicks:  u32,
 		/// Modifiers held.
 		held:    Held,
@@ -635,6 +661,28 @@ impl Engine {
 		}
 	}
 
+	/// Installs the host callback receiving local WPE Platform clipboard writes
+	/// (no-op on backends that do not bridge writes directly).
+	pub fn set_clipboard_write(&self, write: impl Fn(&ClipboardData) + 'static) {
+		match self {
+			Self::Wpe(engine) => engine.set_clipboard_write(write),
+			#[cfg(target_os = "linux")]
+			Self::Gtk(_) => {
+				let _ = write;
+			},
+		}
+	}
+
+	/// Whether local clipboard writes are bridged directly to the host
+	/// clipboard.
+	pub fn bridges_clipboard_writes(&self) -> bool {
+		match self {
+			Self::Wpe(engine) => engine.bridges_clipboard_writes(),
+			#[cfg(target_os = "linux")]
+			Self::Gtk(_) => false,
+		}
+	}
+
 	/// A page keeping its data in `store` and loading through `proxy` when
 	/// given, reporting through `report` and handing frames to `sink`.
 	pub fn page(
@@ -825,7 +873,7 @@ pub enum Page {
 	#[cfg(target_os = "linux")]
 	Gtk(gtk::Page),
 	/// A block of the app's `ABHost` process.
-	#[cfg(any(target_os = "macos", windows))]
+	#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 	Agent(agent::Page),
 }
 
@@ -836,7 +884,7 @@ macro_rules! each {
 			Self::Wpe($page) => $call,
 			#[cfg(target_os = "linux")]
 			Self::Gtk($page) => $call,
-			#[cfg(any(target_os = "macos", windows))]
+			#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 			Self::Agent($page) => $call,
 		}
 	};
@@ -845,16 +893,12 @@ macro_rules! each {
 impl Page {
 	/// The shared view; `None` for a page of a host process, which has
 	/// none in this one.
-	#[cfg_attr(
-		target_os = "linux",
-		expect(clippy::unnecessary_wraps, reason = "only a host process's page has none")
-	)]
 	pub const fn view(&self) -> Option<&View> {
 		match self {
 			Self::Wpe(page) => Some(page.view()),
 			#[cfg(target_os = "linux")]
 			Self::Gtk(page) => Some(page.view()),
-			#[cfg(any(target_os = "macos", windows))]
+			#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 			Self::Agent(_) => None,
 		}
 	}
@@ -880,7 +924,7 @@ impl Page {
 			Self::Wpe(_) => {
 				then(Err(String::from("capture: WPE pages snapshot through their frames")));
 			},
-			#[cfg(any(target_os = "macos", windows))]
+			#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 			Self::Agent(_) => {
 				then(Err(String::from("capture: a host process captures its own pages")));
 			},
@@ -899,7 +943,7 @@ impl Page {
 	) {
 		match self {
 			Self::Wpe(_) => then(Err(String::from("pdf: WPE WebKit cannot print"))),
-			#[cfg(any(target_os = "macos", windows))]
+			#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 			Self::Agent(_) => then(Err(String::from("pdf: ABHost cannot print"))),
 			#[cfg(target_os = "linux")]
 			Self::Gtk(page) => page.print_pdf(path, then),
@@ -915,7 +959,7 @@ impl Page {
 	pub fn inspect(&self) -> Option<WebInspector> {
 		match self {
 			Self::Wpe(_) => Some(wpe::inspector()),
-			#[cfg(any(target_os = "macos", windows))]
+			#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 			Self::Agent(_) => Some(agent::inspector()),
 			#[cfg(target_os = "linux")]
 			Self::Gtk(page) => {
@@ -927,7 +971,7 @@ impl Page {
 
 	/// Loads `url`.
 	pub fn load(&self, url: &str) {
-		#[cfg(any(target_os = "macos", windows))]
+		#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 		if let Self::Agent(page) = self {
 			page.load(url);
 			return;
@@ -939,7 +983,7 @@ impl Page {
 
 	/// Moves through history, reloads or stops.
 	pub fn go(&self, nav: WebNav) {
-		#[cfg(any(target_os = "macos", windows))]
+		#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 		if let Self::Agent(page) = self {
 			page.go(nav);
 			return;
@@ -965,7 +1009,7 @@ impl Page {
 	pub fn set_muted(&self, muted: bool) {
 		match self {
 			Self::Wpe(page) => page.view().set_muted(muted),
-			#[cfg(target_os = "macos")]
+			#[cfg(any(target_os = "macos", target_os = "linux"))]
 			Self::Agent(page) => page.set_muted(muted),
 			#[cfg(target_os = "linux")]
 			Self::Gtk(page) => page.view().set_muted(muted),
@@ -1010,7 +1054,7 @@ impl Page {
 			#[cfg(target_os = "linux")]
 			Self::Gtk(page) => page.frame_done(),
 			// A host process paces its pages by the display's refreshes.
-			#[cfg(any(target_os = "macos", windows))]
+			#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 			Self::Agent(_) => {},
 		}
 	}
@@ -1023,8 +1067,8 @@ impl Page {
 			Self::Gtk(page) => page.release(key),
 			#[cfg(target_os = "macos")]
 			Self::Agent(page) => page.release(key),
-			// Its frames never reach the presenter: they go into its window.
-			#[cfg(windows)]
+			// Windows draws into its window; Linux shm copies dirty regions out.
+			#[cfg(any(windows, target_os = "linux"))]
 			Self::Agent(_) => {},
 		}
 	}

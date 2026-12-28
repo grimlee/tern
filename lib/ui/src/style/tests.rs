@@ -18,7 +18,8 @@ use super::{
 };
 use crate::{
 	Dirty, Document, ElementState, NodeId, NodeKind, Retention, SheetOrigin, SvgElement, Tag,
-	css::{Keyword, Length, Property, PseudoElement, Scheme, Value},
+	anim::{Keyframe, Timing},
+	css::{DeclValue, Declaration, Keyword, Length, Property, PseudoElement, Scheme, Value},
 	retention::{Recording, Styling},
 	text,
 };
@@ -87,6 +88,19 @@ fn first_text(doc: &Document, node: NodeId) -> Option<String> {
 		NodeKind::Text(t) => Some(t.clone()),
 		NodeKind::Element(_) => None,
 	}
+}
+
+#[test]
+fn compound_ids_must_all_match_and_each_adds_specificity() {
+	let mut doc = doc_with(
+		"#b#b { width: 12px } #b { width: 8px; height: 6px }
+		 #a#b, #b#a { height: 24px }",
+	);
+	let body = doc.body();
+	doc.set_attr(body, "id", "b");
+	let computed = style(&mut doc, body);
+	assert_eq!(px(&computed, Property::Height), 6.0);
+	assert_eq!(px(&computed, Property::Width), 12.0);
 }
 
 #[test]
@@ -205,6 +219,50 @@ fn layers_rank_in_declaration_order_below_unlayered_rules() {
 	let cascade = doc.cascade(w);
 	let layers: Vec<Option<&str>> = cascade.rules.iter().map(|r| r.layer.as_deref()).collect();
 	assert!(layers.contains(&Some("late")) && layers.contains(&Some("base")), "{layers:?}");
+}
+
+#[test]
+fn sibling_sublayers_rank_in_declaration_order_within_their_parent() {
+	let mut doc = doc_with(
+		"@layer a.first, a.second, b;
+		 @layer b { .p { color: rgb(3,0,0) } }
+		 @layer a.second { .p, .q { color: rgb(2,0,0) } }
+		 @layer a.first { .p, .q { color: rgb(1,0,0) } }",
+	);
+	let body = doc.body();
+	let p = el(&mut doc, body, Tag::Div, "p");
+	let q = el(&mut doc, body, Tag::Div, "q");
+	assert_eq!(rgba(style(&mut doc, p).color(Property::Color))[0], 3, "`b` beats all of `a`");
+	assert_eq!(rgba(style(&mut doc, q).color(Property::Color))[0], 2, "`second` beats `first`");
+}
+
+#[test]
+fn deep_layers_rank_in_constant_stack() {
+	stencil_thread::Builder::new("deep-layers", stencil_thread::Qos::User)
+		.stack_size(256 * 1024)
+		.spawn(|| {
+			let deep = vec!["a"; 20_000].join(".");
+			let mut doc = doc_with(&format!(
+				"@layer {deep} {{ .x {{ color: rgb(1,0,0) }} .y {{ color: rgb(1,0,0) !important }} }}
+				 @layer a.a {{ .x, .y {{ color: rgb(2,0,0) }} }}"
+			));
+			let body = doc.body();
+			let x = el(&mut doc, body, Tag::Div, "x");
+			let y = el(&mut doc, body, Tag::Div, "y");
+			assert_eq!(
+				rgba(style(&mut doc, x).color(Property::Color))[0],
+				2,
+				"an outer layer beats the layers nested in it"
+			);
+			assert_eq!(
+				rgba(style(&mut doc, y).color(Property::Color))[0],
+				1,
+				"!important in the innermost layer beats the outer one"
+			);
+		})
+		.expect("spawning the layer thread")
+		.join()
+		.expect("ranking 20000 nested layers");
 }
 
 #[test]
@@ -440,6 +498,47 @@ fn cached_scope_roots_follow_nested_boundaries_and_moves() {
 	assert_eq!(colors(&mut doc), [1, 1]);
 	doc.append(inner, branch);
 	assert_eq!(colors(&mut doc), [3, 3]);
+}
+
+#[test]
+fn ancestor_change_before_scope_pseudo_invalidates_scoped_subjects() {
+	let mut doc = doc_with(
+		"@scope (#bar) {
+			html.outline :scope#bar { padding-left: 4px }
+			html.outline :scope#bar .item { margin-left: 6px }
+			html.divided :scope#bar { padding-left: 8px }
+			html.divided :scope#bar .item { margin-left: 12px }
+			html.accent :scope#bar .item:not(:scope) { margin-top: 9px }
+		}",
+	);
+	let html = doc.root();
+	let body = doc.body();
+	let bar = el(&mut doc, body, Tag::Div, "");
+	doc.set_attr(bar, "id", "bar");
+	let item = el(&mut doc, bar, Tag::Div, "item");
+	doc.add_class(html, "outline");
+
+	assert_eq!(px(&style(&mut doc, bar), Property::PaddingLeft), 4.0);
+	assert_eq!(px(&style(&mut doc, item), Property::MarginLeft), 6.0);
+	assert_eq!(px(&style(&mut doc, item), Property::MarginTop), 0.0);
+
+	// Switching directly between two ancestor classes whose rules all
+	// contain `:scope` must re-match both the scope root and descendants.
+	doc.remove_class(html, "outline");
+	doc.add_class(html, "divided");
+	assert_eq!(px(&style(&mut doc, bar), Property::PaddingLeft), 8.0);
+	assert_eq!(px(&style(&mut doc, item), Property::MarginLeft), 12.0);
+
+	doc.remove_class(html, "divided");
+	doc.add_class(html, "outline");
+	assert_eq!(px(&style(&mut doc, bar), Property::PaddingLeft), 4.0);
+	assert_eq!(px(&style(&mut doc, item), Property::MarginLeft), 6.0);
+
+	// `:not(:scope)` in an invalidation subject must not invert into `:not(*)`.
+	doc.add_class(html, "accent");
+	assert_eq!(px(&style(&mut doc, item), Property::MarginTop), 9.0);
+	doc.remove_class(html, "accent");
+	assert_eq!(px(&style(&mut doc, item), Property::MarginTop), 0.0);
 }
 
 #[test]
@@ -963,6 +1062,90 @@ fn var_substitution_and_dark_theme() {
 	assert_eq!(rgba(s.color(Property::BackgroundColor)), [79, 134, 255, 22]);
 	assert_eq!(rgba(s.color(Property::Color)), [0xed, 0xed, 0xed, 100]);
 	assert_eq!(rgba(style(&mut doc, y).color(Property::Color)), [0xed, 0xed, 0xed, 100]);
+}
+
+#[test]
+fn an_invalid_custom_property_leaves_its_readers_their_fallbacks() {
+	let mut doc = doc_with(
+		".x{--late:var(--b,no);--a:var(--missing);--b:var(--a,rgb(0,128,0));color:var(--b);
+		    --off:initial;--c:var(--off,1px);--d:var(--d\\62,2px)}
+		 .y{--self:var(--self,1px);--p:var(--q,2px);--q:var(--p,3px);--r:var(--p,4px);
+		    --s:var(--ok,var(--s));--ok:5px;
+		    --t:var(--missing) var(--u);--u:var(--t,6px);
+		    --k:var(--l) var(--m);--l:var(--k,7px);--m:var(--l,8px)}",
+	);
+	let body = doc.body();
+	let x = el(&mut doc, body, Tag::Div, "x");
+	let s = style(&mut doc, x);
+	assert_eq!(rgba(s.color(Property::Color)), [0, 128, 0, 100]);
+	assert_eq!(s.var("--a"), None);
+	assert_eq!(s.var("--late"), Some("rgb(0,128,0)"));
+	assert_eq!(s.var("--c"), Some("1px"));
+	assert_eq!(s.var("--d"), Some("2px"), "another name, escaped");
+
+	let y = el(&mut doc, body, Tag::Div, "y");
+	let s = style(&mut doc, y);
+	// Every property of a cycle is invalid, whatever its own fallback.
+	for name in ["--self", "--p", "--q", "--s", "--t", "--u", "--k", "--l", "--m"] {
+		assert_eq!(s.var(name), None, "{name}");
+	}
+	assert_eq!(s.var("--r"), Some("4px"));
+}
+
+#[test]
+fn comments_in_var_arguments_do_not_create_cycles_or_start_fallbacks() {
+	let mut doc = doc_with(
+		".x{--a:var(--missing /* (var(--a)) */,7px);
+		    --b:var(--missing /* old, var(--b) */,9px);
+		    margin-left:var(--a,1px);margin-top:var(--b,1px)}",
+	);
+	let body = doc.body();
+	let x = el(&mut doc, body, Tag::Div, "x");
+	let s = style(&mut doc, x);
+	assert_eq!(px(&s, Property::MarginLeft), 7.0);
+	assert_eq!(px(&s, Property::MarginTop), 9.0);
+}
+
+#[test]
+fn a_long_chain_of_custom_properties_resolves_in_any_order() {
+	const N: usize = 1000;
+	let mut steps: Vec<_> = (0..N)
+		.map(|k| format!("--v{k}:var(--v{});", k + 1))
+		.collect();
+	steps.push(format!("--v{N}:rgb(0,128,0);"));
+	let down = steps.concat();
+	steps.reverse();
+	let up = steps.concat();
+	// The last one reads the first: all of them are in the cycle.
+	let ring = down.replace("rgb(0,128,0)", "var(--v0,1px)");
+	let mut doc = doc_with(&format!(
+		".x{{{down}color:var(--v63,red)}}.y{{{up}color:var(--v0,red)}}.z{{{ring}}}"
+	));
+	let body = doc.body();
+	for class in ["x", "y"] {
+		let el = el(&mut doc, body, Tag::Div, class);
+		let s = style(&mut doc, el);
+		assert_eq!(rgba(s.color(Property::Color)), [0, 128, 0, 100], "{class}");
+		assert_eq!(s.var("--v0"), Some("rgb(0,128,0)"), "{class}");
+	}
+	let z = el(&mut doc, body, Tag::Div, "z");
+	let s = style(&mut doc, z);
+	assert_eq!([s.var("--v0"), s.var("--v500"), s.var("--v1000")], [None; 3]);
+}
+
+#[test]
+fn custom_properties_doubling_at_every_step_stop_at_a_limit() {
+	let steps: Vec<_> = (1..=22)
+		.rev()
+		.map(|k| format!("--v{k}:var(--v{0})var(--v{0});", k - 1))
+		.collect();
+	let mut doc = doc_with(&format!(".x{{{}--v0:x;--w:var(--v22,none)}}", steps.concat()));
+	let body = doc.body();
+	let x = el(&mut doc, body, Tag::Div, "x");
+	let s = style(&mut doc, x);
+	assert_eq!(s.var("--v4"), Some(&*"x".repeat(16)));
+	assert!(s.var("--v22").is_none());
+	assert_eq!(s.var("--w"), Some("none"));
 }
 
 #[test]
@@ -2186,7 +2369,7 @@ fn has_leaf_invalidation_keeps_unkeyed_alternatives_and_stateful_descendants() {
 
 #[test]
 fn has_anchors_in_tern_sheets_are_keyed() {
-	let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+	let root = stencil_checkout::crate_dir!().join("../..");
 	let mut doc = doc_with("");
 	for package in ["app/tern", "app/tern-surface", "lib/kit", "lib/theme-geist"] {
 		let mut dirs = vec![root.join(package).join("styles")];
@@ -4530,6 +4713,432 @@ fn scoped_sheets_drop_urls_and_fixed_positions_with_errors() {
 	assert_eq!(computed.var("--u"), None);
 }
 
+/// Every `url()` in what `property` computed to, read from the value's CSS
+/// text so that no kind of value is left out. The URLs of these tests hold
+/// no `)`.
+fn urls_of(computed: &ComputedStyle, property: Property) -> Vec<String> {
+	let text = computed.get(property).to_string();
+	text
+		.split("url(")
+		.skip(1)
+		.map(|rest| {
+			let url = rest.split(')').next().unwrap_or_default();
+			url.trim_matches(['"', '\'']).to_owned()
+		})
+		.collect()
+}
+
+/// Every `url()` in what `computed` holds, whichever longhand holds it.
+fn urls(computed: &ComputedStyle) -> Vec<String> {
+	Property::all_longhands()
+		.iter()
+		.flat_map(|&property| urls_of(computed, property))
+		.collect()
+}
+
+/// A document with the trusted sheet `host` and the sheet `program`: scoped
+/// to `s1`, or trusted as well. Trusted is the control: there the same text
+/// loads its `url()`, so where the scoped sheet loads none, confinement
+/// dropped it and not a mistake in the test's CSS.
+fn with_program(host: &str, program: &str, scoped: bool) -> Document {
+	let mut doc = Document::new();
+	if scoped {
+		doc.add_sheet("host.css", host);
+		doc.replace_scoped_sheet("p", program, "s1");
+	} else {
+		doc.add_sheet("host.css", &format!("{host}{program}"));
+	}
+	doc
+}
+
+/// The `url()`s on `node` halfway through its 100ms animation.
+fn halfway(doc: &mut Document, node: NodeId) -> Vec<String> {
+	restyle(doc);
+	doc.now = 50.0;
+	crate::anim::tick(doc);
+	restyle(doc);
+	urls(&doc.node(node).style.computed)
+}
+
+#[test]
+fn scoped_sheets_drop_urls_that_var_substitution_assembles() {
+	// A paint source and a filter function that take a `url()` argument.
+	fn url_argument(input: &mut crate::css::Parser<'_>) -> crate::css::PResult<Vec<Value>> {
+		Ok(vec![Value::Url(crate::css::grammar::url(input)?.into())])
+	}
+	crate::css::register_paint_name("scoped-url-test");
+	crate::css::register_filter_fn("scoped-url-test", url_argument, None);
+	// No declaration's own text spells `url(`: substitution pastes it together.
+	for declaration in [
+		"background-image:var(--a)var(--b)",
+		"background:var(--a)var(--b)",
+		// A paint reference with a fallback color.
+		"fill:var(--a)var(--b) red",
+		// An argument of `paint()` and of a registered filter function.
+		"background-image:paint(scoped-url-test,var(--a)var(--b))",
+		"filter:scoped-url-test(var(--a)var(--b))",
+		"background-image:var(--no,ur)var(--no,l(/evil.png))",
+		// An escape spells the `r`.
+		"background-image:u\\72l(/evil.png),var(--no,none)",
+		// Picking a `light-dark()` branch pastes it together.
+		"background-image:light-dark(ur,ur)light-dark(l(/evil.png),l(/evil.png))",
+	] {
+		let sheet =
+			format!(".x{{--a:ur;--b:l(/evil.png);--c:rgb(9,0,0);{declaration};color:var(--c)}}");
+		let mut doc = with_program("", &sheet, false);
+		let (_, inside, ..) = scoped_tree(&mut doc);
+		assert_eq!(urls(&style(&mut doc, inside)), ["/evil.png"], "trusted: {declaration}");
+
+		let mut doc = with_program("", &sheet, true);
+		let (_, inside, ..) = scoped_tree(&mut doc);
+		let computed = style(&mut doc, inside);
+		let found = urls(&computed);
+		assert!(found.is_empty(), "{declaration} loaded {found:?}");
+		assert_eq!(rgba(computed.color(Property::Color))[0], 9, "a var() without a url() stays");
+	}
+}
+
+#[test]
+fn no_longhand_of_a_scoped_sheet_computes_to_a_url() {
+	// One rule gives every longhand the assembled `url()`: a property that
+	// learns to hold one is tried here without being listed.
+	let names = Property::all_longhands()
+		.iter()
+		.map(|property| property.name());
+	let declarations = names.collect::<Vec<_>>().join(":var(--a)var(--b);");
+	let sheet = format!(".x{{--a:ur;--b:l(/evil.png);{declarations}:var(--a)var(--b)}}");
+	// The longhands of `.x` that hold a `url()`.
+	let holding = |scoped: bool| {
+		let mut doc = with_program("", &sheet, scoped);
+		let (_, inside, ..) = scoped_tree(&mut doc);
+		let computed = style(&mut doc, inside);
+		Property::all_longhands()
+			.iter()
+			.filter(|&&property| !urls_of(&computed, property).is_empty())
+			.map(|property| property.name())
+			.collect::<Vec<_>>()
+	};
+	let trusted = holding(false);
+	assert!(trusted.contains(&"background-image") && trusted.len() > 1, "trusted: {trusted:?}");
+	let scoped = holding(true);
+	assert!(scoped.is_empty(), "{scoped:?} loaded a url()");
+}
+
+#[test]
+fn a_scoped_sheets_rule_is_confined_wherever_it_stands() {
+	// No variable of the sheet's is in scope, so only its rule's own
+	// confinement keeps the `url()` out: in each place a rule can stand.
+	const ASSEMBLED: &str = "mask-image:var(--no,ur)var(--no,l(/evil.png))";
+	for sheet in [
+		format!(".x{{{ASSEMBLED}}}"),
+		format!(".x{{{ASSEMBLED}!important}}"),
+		format!("@media all{{.x{{{ASSEMBLED}}}}}"),
+		format!("@layer a{{.x{{{ASSEMBLED}}}}}"),
+	] {
+		let mut doc = with_program("", &sheet, false);
+		let (_, inside, ..) = scoped_tree(&mut doc);
+		assert_eq!(urls(&style(&mut doc, inside)), ["/evil.png"], "trusted: {sheet}");
+
+		let mut doc = with_program("", &sheet, true);
+		let (_, inside, ..) = scoped_tree(&mut doc);
+		let found = urls(&style(&mut doc, inside));
+		assert!(found.is_empty(), "{sheet} loaded {found:?}");
+	}
+}
+
+#[test]
+fn scoped_sheets_hand_no_assembled_url_to_another_sheets_rule() {
+	// The `.y` child declares a variable of the host's, so its map is built
+	// again below the program's.
+	const READS_BG: &str = ".x,.y{background-image:var(--bg)} .y{--own:1}";
+	// `inside` declares the variables and its `.y` child inherits them: the
+	// `url()`s the host's rule loads on each.
+	let loaded = |doc: &mut Document| {
+		let (_, inside, ..) = scoped_tree(doc);
+		let child = el(doc, inside, Tag::Div, "y");
+		[inside, child].map(|node| urls(&style(doc, node)))
+	};
+	for (host, customs) in [
+		(READS_BG, "--a:ur;--b:l(/evil.png);--bg:var(--a)var(--b)"),
+		(READS_BG, "--bg:u\\72l(/evil.png)"),
+		// Picked where the host's rule resolves.
+		(READS_BG, "--bg:light-dark(ur,ur)light-dark(l(/evil.png),l(/evil.png))"),
+		(
+			READS_BG,
+			"--d:light-dark(ur,ur);--e:light-dark(l(/evil.png),l(/evil.png));--bg:var(--d)var(--e)",
+		),
+		// Assembled only by the dark branches, on an element that is dark.
+		(
+			".x,.y{color-scheme:dark;background-image:var(--bg)}",
+			"--bg:light-dark(x,ur)light-dark(y,l(/evil.png))",
+		),
+		// The substituted value still holds a `var(`: the reader substitutes
+		// it again.
+		(READS_BG, "--a:ur;--p:va;--bg:var(--p)r(--a)l(/evil.png)"),
+		// A hex escape takes the host's space between two variables as its end.
+		(".x,.y{background:var(--m) var(--n)}", "--m:u\\72;--n:l(/evil.png)"),
+		// An unbalanced value closes the host's `light-dark(` early.
+		(
+			".x,.y{background:light-dark(var(--bg-3), var(--bg-6))}",
+			"--bg-6:blue;--bg-3:ur,ur)l(/evil.png),linear-gradient(red",
+		),
+	] {
+		// The rule is left open, for the end of the sheet to close: the last
+		// row's value must not meet a `}` first.
+		let customs = format!(".x{{{customs}");
+		let mut doc = with_program(host, &customs, false);
+		assert_eq!(loaded(&mut doc), [["/evil.png"], ["/evil.png"]], "trusted: {customs}");
+
+		let mut doc = with_program(host, &customs, true);
+		let found = loaded(&mut doc);
+		assert!(found.iter().all(Vec::is_empty), "{customs} loaded {found:?}");
+	}
+}
+
+#[test]
+fn scoped_variables_hand_no_url_to_what_reads_them() {
+	/// The program's variables: `--bg` substitutes to `url(/evil.png)`.
+	const SPLIT: &str = ".x{--a:ur;--b:l(/evil.png);--bg:var(--a)var(--b)}";
+	// Each reader is the host's: a host sheet, and what it loads on or below
+	// `inside`.
+	type Reader = (&'static str, fn(&mut Document, NodeId) -> Vec<String>);
+	let readers: [Reader; 4] = [
+		// A pseudo-element's rule.
+		(".x::before{content:'';background-image:var(--bg)}", |doc, inside| {
+			restyle(doc);
+			let before = generated(doc, inside, PseudoElement::Before).expect("::before node");
+			urls(&doc.node(before).style.computed)
+		}),
+		// An SVG presentation attribute.
+		("", |doc, inside| {
+			let svg = el(doc, inside, Tag::Svg, "");
+			let path = el(doc, svg, Tag::SvgElement(SvgElement::Path), "");
+			doc.set_attr(path, "fill", "var(--bg)");
+			urls(&style(doc, path))
+		}),
+		// The host's `@keyframes`.
+		(".x{animation:h 100ms linear}@keyframes h{from,to{background-image:var(--bg)}}", halfway),
+		// A script animation.
+		("", |doc, inside| {
+			restyle(doc);
+			let frame = || Keyframe {
+				props: std::iter::once(Declaration {
+					property:  Property::BackgroundImage,
+					value:     DeclValue::Unresolved("var(--bg)".into()),
+					important: false,
+				})
+				.collect(),
+				..Keyframe::default()
+			};
+			doc.animate(inside, vec![frame(), frame()], Timing {
+				duration: 100.0,
+				..Timing::default()
+			});
+			halfway(doc, inside)
+		}),
+	];
+	for (host, read) in readers {
+		let mut doc = with_program(host, SPLIT, false);
+		let (_, inside, ..) = scoped_tree(&mut doc);
+		assert_eq!(read(&mut doc, inside), ["/evil.png"], "trusted: {host}");
+
+		let mut doc = with_program(host, SPLIT, true);
+		let (_, inside, ..) = scoped_tree(&mut doc);
+		let found = read(&mut doc, inside);
+		assert!(found.is_empty(), "{host} loaded {found:?}");
+	}
+}
+
+#[test]
+fn a_spared_restyle_keeps_a_scoped_url_dropped() {
+	// `inside` declares an inherited longhand that resolves to a `url()`: it is
+	// dropped, so `inside` takes its parent's, also the next one, where a
+	// declared value would spare it the restyle.
+	const PARENT: &str = ".p{list-style-image:url(/one.png)} .p.on{list-style-image:url(/two.png)}";
+	for (host, program) in [
+		// The scoped sheet's own rule, with no variable of its in scope.
+		("", ".x{list-style-image:var(--no,ur)var(--no,l(/evil.png))}"),
+		// The host's rule, reading the scoped sheet's variable.
+		(".x{list-style-image:var(--li)}", ".x{--a:ur;--b:l(/evil.png);--li:var(--a)var(--b)}"),
+	] {
+		let mut doc = with_program(&format!("{host}{PARENT}"), program, true);
+		let (root, inside, ..) = scoped_tree(&mut doc);
+		doc.add_class(root, "p");
+		assert_eq!(urls(&style(&mut doc, inside)), ["/one.png"], "{program}");
+		doc.add_class(root, "on");
+		assert_eq!(urls(&style(&mut doc, inside)), ["/two.png"], "{program}");
+	}
+}
+
+#[test]
+fn recomputed_variables_stay_confined() {
+	// The pieces reach `inside` through its parent's variables after its
+	// first cascade: it keeps its values and recomputes only `--bg`, which a
+	// host rule reads below it.
+	let mut doc = with_program(
+		".on{--a:ur;--b:l(/evil.png)} .y{background-image:var(--bg)}",
+		".x{--bg:var(--a,n)var(--b,one)}",
+		true,
+	);
+	let (root, inside, ..) = scoped_tree(&mut doc);
+	let reader = el(&mut doc, inside, Tag::Div, "y");
+	assert_eq!(style(&mut doc, inside).var("--bg"), Some("none"));
+	doc.add_class(root, "on");
+	// The variable did change on this path: the test is not passing on a
+	// stale `none`.
+	assert_eq!(style(&mut doc, inside).var("--bg"), Some("url(/evil.png)"));
+	let found = urls(&style(&mut doc, reader));
+	assert!(found.is_empty(), "the host's rule loaded {found:?}");
+}
+
+#[test]
+fn scoped_variables_leave_another_sheets_own_urls() {
+	// `inside` and its `.y` child are styled by the scoped sheet and by a
+	// trusted sheet: the `url()`s each loads.
+	let loaded = |host: &str, program: &str| {
+		let mut doc = with_program(host, program, true);
+		let (_, inside, ..) = scoped_tree(&mut doc);
+		let child = el(&mut doc, inside, Tag::Div, "y");
+		[inside, child].map(|node| urls(&style(&mut doc, node)))
+	};
+	// A trusted variable holds a `url()`, and a trusted rule reads it.
+	const ICON: &str = "[data-scope]{--icon:url(/a.svg)} .y{background-image:var(--icon)}";
+	// The scoped sheet's own rule gets nothing from it.
+	let [own, trusted] = loaded(ICON, ".x{background-image:var(--icon)}");
+	assert!(own.is_empty(), "the scoped rule loaded {own:?}");
+	assert_eq!(trusted, ["/a.svg"]);
+	// Below a variable the scoped sheet declares, the trusted rule still
+	// loads it: the sheet's variable gave it nothing.
+	assert_eq!(loaded(ICON, ".x{--gap:4px}")[1], ["/a.svg"]);
+	// Nor does it once the scoped sheet declares that variable itself.
+	let found = loaded(ICON, ".x{--a:ur;--b:l(/evil.png);--icon:var(--a)var(--b)}");
+	assert!(found.iter().all(Vec::is_empty), "the scoped --icon loaded {found:?}");
+	// A trusted rule's own `url()` stays beside a token the scoped sheet
+	// overrides, and beside a variable only the scoped sheet declares.
+	for host in [
+		"[data-scope]{--tone:red} .y{background:url(/a.svg) var(--tone)}",
+		".y{background:url(/a.svg) var(--tone, red)}",
+	] {
+		assert_eq!(loaded(host, ".x{--tone:blue}")[1], ["/a.svg"], "{host}");
+		// Unless that token brings a `url()` of its own.
+		let found = loaded(host, ".x{--a:ur;--b:l(/evil.png);--tone:,var(--a)var(--b)}");
+		assert!(found[1].is_empty(), "{host} loaded {found:?}");
+	}
+	// So does one beside a variable the trusted sheet declares on the reader
+	// itself, below the scoped sheet's variables.
+	let host = ".y{--tone:red;background:url(/a.svg) var(--tone)}";
+	assert_eq!(loaded(host, ".x{--gap:4px}")[1], ["/a.svg"], "{host}");
+	// A trusted declaration that only the scoped sheet's variable makes valid
+	// has nothing to be compared with: its own `url()` goes with it.
+	let found = loaded(".y{background:url(/a.svg) var(--tone)}", ".x{--tone:blue}");
+	assert!(found[1].is_empty(), "nothing to compare with, yet loaded {found:?}");
+}
+
+#[test]
+fn a_trusted_url_variable_follows_the_sheets_and_variables_around_it() {
+	const ASSEMBLED: &str = ".x{--a:ur;--b:l(/evil.png);--icon:var(--a)var(--b)}";
+	// A trusted rule on `reader` reads a trusted `url()` variable, below
+	// `inside`, which only scoped sheets style.
+	let mut doc = doc_with(
+		"[data-scope]{--icon:url(/one.svg)} [data-scope].on{--icon:url(/two.svg)} \
+		 .y{background-image:var(--icon)}",
+	);
+	let (root, inside, ..) = scoped_tree(&mut doc);
+	let reader = el(&mut doc, inside, Tag::Div, "y");
+	let loaded = |doc: &mut Document| urls(&style(doc, reader));
+	assert_eq!(loaded(&mut doc), ["/one.svg"]);
+	// A scoped sheet takes the variable over, is replaced by one that
+	// declares another, takes it over again and is removed.
+	doc.replace_scoped_sheet("p", ASSEMBLED, "s1");
+	assert!(loaded(&mut doc).is_empty(), "the scoped --icon loaded");
+	doc.replace_scoped_sheet("p", ".x{--gap:4px}", "s1");
+	assert_eq!(loaded(&mut doc), ["/one.svg"]);
+	// The trusted variable changes while a scoped one is in scope.
+	doc.add_class(root, "on");
+	assert_eq!(loaded(&mut doc), ["/two.svg"]);
+	doc.replace_scoped_sheet("p", ASSEMBLED, "s1");
+	assert!(loaded(&mut doc).is_empty(), "the scoped --icon loaded again");
+	assert_eq!(doc.remove_sheet("p"), 1);
+	assert_eq!(loaded(&mut doc), ["/two.svg"]);
+}
+
+#[test]
+fn a_change_of_the_trusted_value_alone_restyles_what_reads_it() {
+	// The scoped sheet overrides `--icon` with the `url()` the trusted sheet
+	// names under `.on`, so it is allowed there only. Toggling `.on` changes
+	// no value on `inside` or below it, only the map without the scoped
+	// sheet's declarations.
+	const PROGRAM: &str = ".x{--a:ur;--b:l(/two.svg);--icon:var(--a)var(--b)}";
+	type Read = fn(&mut Document, NodeId) -> Vec<String>;
+	let computed: Read = |doc, reader| urls(&style(doc, reader));
+	for (host, read) in [
+		// The trusted value itself changes.
+		(
+			"[data-scope]{--icon:url(/one.svg)} [data-scope].on{--icon:url(/two.svg)} \
+			 .y{background-image:var(--icon)}",
+			computed,
+		),
+		// Only its `light-dark()` picks another branch.
+		(
+			"[data-scope]{--icon:light-dark(url(/one.svg),url(/two.svg))} \
+			 [data-scope].on{color-scheme:dark} .y{background-image:var(--icon)}",
+			computed,
+		),
+		// Keyframe tracks, which an animation keeps while its variables are
+		// equal.
+		(
+			"[data-scope]{--icon:url(/one.svg)} [data-scope].on{--icon:url(/two.svg)} .y{animation:h \
+			 100ms linear} @keyframes h{from,to{background-image:var(--icon)}}",
+			halfway as Read,
+		),
+	] {
+		let mut doc = with_program(host, PROGRAM, true);
+		let (root, inside, ..) = scoped_tree(&mut doc);
+		let reader = el(&mut doc, inside, Tag::Div, "y");
+		let found = read(&mut doc, reader);
+		assert!(found.is_empty(), "{host} loaded {found:?}");
+		doc.add_class(root, "on");
+		assert_eq!(read(&mut doc, reader), ["/two.svg"], "on: {host}");
+		doc.remove_class(root, "on");
+		let found = read(&mut doc, reader);
+		assert!(found.is_empty(), "off again, {host} loaded {found:?}");
+	}
+}
+
+#[test]
+fn a_scoped_variable_that_leaves_takes_its_trusted_map_along() {
+	// A trusted rule's `url()` beside a variable that only the scoped sheet
+	// declares is dropped: there is nothing to compare with. Then the scoped
+	// sheet goes and the trusted sheet declares the same value, so no value
+	// changes on `inside` or on the reader, which declares a variable too.
+	let host = ".x.h{--tone:blue} .y{--own:1;background:url(/a.svg) var(--tone)}";
+	let mut doc = with_program(host, ".x{--tone:blue}", true);
+	let (_, inside, ..) = scoped_tree(&mut doc);
+	let reader = el(&mut doc, inside, Tag::Div, "y");
+	let found = urls(&style(&mut doc, reader));
+	assert!(found.is_empty(), "beside the scoped --tone, loaded {found:?}");
+	assert_eq!(doc.remove_sheet("p"), 1);
+	doc.add_class(inside, "h");
+	assert_eq!(urls(&style(&mut doc, reader)), ["/a.svg"]);
+}
+
+#[test]
+fn scoped_keyframes_drop_urls_that_var_substitution_assembles() {
+	// The name holds a space, as a scoped sheet's private names do: the
+	// sheet's confinement decides, not the name. No variable of the sheet's
+	// is in scope, so its keyframes alone are confined.
+	const SHEET: &str = ".x{animation:k\\ f 100ms linear}@keyframes k\\ \
+	                     f{from,to{background-image:var(--no,ur)var(--no,l(/evil.png))}}";
+	let mut doc = with_program("", SHEET, false);
+	let (_, inside, ..) = scoped_tree(&mut doc);
+	assert_eq!(halfway(&mut doc, inside), ["/evil.png"], "trusted");
+
+	let mut doc = with_program("", SHEET, true);
+	let (_, inside, ..) = scoped_tree(&mut doc);
+	let found = halfway(&mut doc, inside);
+	assert!(found.is_empty(), "the keyframes loaded {found:?}");
+}
+
 #[test]
 fn checked_and_disabled_follow_their_attributes() {
 	let mut doc = doc_with(
@@ -5208,4 +5817,270 @@ fn an_ancestor_change_restyles_only_what_its_rules_name() {
 		doc.add_class(panes[0][0], "on");
 	});
 	assert_eq!(restyled, [named, panes[0]].concat());
+}
+
+/// Replacing or removing a program-scoped sheet (`Binding::Program`) only
+/// restyles descendants of `[data-scope="<scope>"]`, never sibling panes, and
+/// re-installing an identical clean sheet is a complete no-op.
+#[test]
+fn replace_scoped_sheet_restyles_only_its_scope_subtree() {
+	let mut doc = Document::new();
+	let body = doc.body();
+	let build_pane = |doc: &mut Document, scope: &'static str| {
+		let host = el(doc, body, Tag::Div, "pane");
+		doc.set_attr(host, "data-scope", scope);
+		let mut rows = Vec::new();
+		for _ in 0..40 {
+			let row = el(doc, host, Tag::Div, "row");
+			el(doc, row, Tag::Span, "lbl");
+			rows.push(row);
+		}
+		(host, rows)
+	};
+	let (s1, s1_rows) = build_pane(&mut doc, "s1");
+	let (s2, s2_rows) = build_pane(&mut doc, "s2");
+	let outside = el(&mut doc, body, Tag::Div, "row");
+	restyle(&mut doc);
+
+	let in_s2_or_outside = |nodes: &[NodeId]| {
+		nodes
+			.iter()
+			.any(|&n| n == s2 || n == outside || s2_rows.contains(&n))
+	};
+
+	// First install: restyles only s1's subtree.
+	let r1 = restyled_by(&mut doc, |d| {
+		assert!(
+			d.replace_scoped_sheet("prog.css", ".row { margin-left: 4px; }", "s1")
+				.is_empty()
+		);
+	});
+	assert!(!r1.is_empty());
+	assert!(!in_s2_or_outside(&r1), "sibling scope and outside must stay untouched");
+	assert_eq!(px(&doc.nodes[s1_rows[0]].style.computed, Property::MarginLeft), 4.0);
+	assert_eq!(px(&doc.nodes[s2_rows[0]].style.computed, Property::MarginLeft), 0.0);
+	assert_eq!(px(&doc.nodes[outside].style.computed, Property::MarginLeft), 0.0);
+
+	// Identical clean re-install: complete no-op.
+	let r_noop = restyled_by(&mut doc, |d| {
+		assert!(
+			d.replace_scoped_sheet("prog.css", ".row { margin-left: 4px; }", "s1")
+				.is_empty()
+		);
+	});
+	assert!(r_noop.is_empty(), "identical clean scoped sheet must not restyle");
+
+	// Changed source: restyles only s1's subtree and resolves pending path
+	// reads.
+	assert!(
+		doc.replace_scoped_sheet("prog.css", ".row { margin-left: 9px; }", "s1")
+			.is_empty()
+	);
+	doc.resolve_pending_styles(s1_rows[0]);
+	assert_eq!(px(&doc.nodes[s1_rows[0]].style.computed, Property::MarginLeft), 9.0);
+	let r2 = restyled_by(&mut doc, |_| {});
+	assert!(!in_s2_or_outside(&r2));
+	assert_eq!(px(&doc.nodes[s1_rows[39]].style.computed, Property::MarginLeft), 9.0);
+	assert_eq!(px(&doc.nodes[s2_rows[0]].style.computed, Property::MarginLeft), 0.0);
+
+	// Removal: restyles only s1's subtree and clears its scoped declarations.
+	let r3 = restyled_by(&mut doc, |d| {
+		assert_eq!(d.remove_sheet("prog.css"), 1);
+	});
+	assert!(!r3.is_empty());
+	assert!(!in_s2_or_outside(&r3));
+	assert_eq!(px(&doc.nodes[s1_rows[0]].style.computed, Property::MarginLeft), 0.0);
+	let _ = s1;
+}
+
+/// Toggling unrelated classes (`scrolled`, `far`, `live`, `caret-idle`) on
+/// `.tv` during `grid_update` must not rematch the `.tv` pane's entire
+/// descendant subtree, even when another rule has a `:has(:is(.tv:not(.covered)
+/// > ...))` context compound; toggling `.covered` itself must still flip the
+/// `:has()`.
+#[test]
+fn has_context_ignores_unrelated_class_toggles_on_tv() {
+	let mut doc = doc_with(
+		".nbo.scrolled { opacity: 0.5 }
+		 .tv .tv-back.scrolled { display: inline-flex }
+		 .tv .tv-back.far { opacity: 1 }
+		 .tv.live .tv-back { margin-left: 2px }
+		 .tv.caret-idle .sf-caret { opacity: 0.8 }
+		 .tn-pane:has(:is(.tv:not(.covered) > .tv-dock, .tv.covered > .tv-cover) > .sf-dock .sf-place) > \
+		 .tn-head .tn-cwd { display: none }",
+	);
+	let body = doc.body();
+	let pane = el(&mut doc, body, Tag::Div, "tn-pane");
+	let head = el(&mut doc, pane, Tag::Div, "tn-head");
+	let cwd = el(&mut doc, head, Tag::Span, "tn-cwd");
+	let tn_body = el(&mut doc, pane, Tag::Div, "tn-body");
+	let tv = el(&mut doc, tn_body, Tag::Div, "tv");
+	let grid = el(&mut doc, tv, Tag::Div, "tv-grid");
+	let blocks = el(&mut doc, grid, Tag::Div, "tv-blocks");
+	for _ in 0..100 {
+		let row = el(&mut doc, blocks, Tag::Div, "sf-row");
+		el(&mut doc, row, Tag::Span, "sf-text");
+	}
+	let pill = el(&mut doc, tv, Tag::Button, "tv-back");
+	let dock = el(&mut doc, tv, Tag::Div, "tv-dock");
+	let sf_dock = el(&mut doc, dock, Tag::Div, "sf-dock");
+	el(&mut doc, sf_dock, Tag::Div, "sf-place");
+	let _cover = el(&mut doc, tv, Tag::Div, "tv-cover");
+	restyle(&mut doc);
+
+	assert_eq!(doc.nodes[cwd].style.computed.keyword(Property::Display), Some(Keyword::None));
+
+	for class in ["scrolled", "far", "live", "caret-idle"] {
+		let on = restyled_by(&mut doc, |d| {
+			d.toggle_class(tv, class, true);
+			if matches!(class, "scrolled" | "far") {
+				d.toggle_class(pill, class, true);
+			}
+		});
+		assert!(
+			on.len() <= 5,
+			"toggling +{class} on .tv restyled {} nodes instead of O(affected controls)",
+			on.len()
+		);
+		let off = restyled_by(&mut doc, |d| {
+			d.toggle_class(tv, class, false);
+			if matches!(class, "scrolled" | "far") {
+				d.toggle_class(pill, class, false);
+			}
+		});
+		assert!(
+			off.len() <= 5,
+			"toggling -{class} on .tv restyled {} nodes instead of O(affected controls)",
+			off.len()
+		);
+	}
+
+	// Toggling `.covered` (which the context compound tests) MUST still flip
+	// `.tn-cwd`!
+	doc.toggle_class(tv, "covered", true);
+	restyle(&mut doc);
+	assert_ne!(doc.nodes[cwd].style.computed.keyword(Property::Display), Some(Keyword::None));
+	doc.toggle_class(tv, "covered", false);
+	restyle(&mut doc);
+	assert_eq!(doc.nodes[cwd].style.computed.keyword(Property::Display), Some(Keyword::None));
+}
+
+/// Comma-separated `:has()` (as in `stage.css`) matches identically to the
+/// nested `:is()` form when `.covered` flips, and only restyles the affected
+/// pane/header controls rather than the pane's whole chat subtree.
+#[test]
+fn comma_separated_pane_has_does_not_rematch_chat_subtree() {
+	let mut doc = doc_with(
+		".tn-pane:has(
+			.tv:not(.covered) > .tv-dock > .sf-dock:not(.sf-folded, .sf-hidden) .sf-place:not(.sf-cut),
+			.tv.covered > .tv-cover > .sf-dock:not(.sf-folded, .sf-hidden) .sf-place:not(.sf-cut)
+		) > .tn-head .tn-cwd { display: none }",
+	);
+	let body = doc.body();
+	let pane = el(&mut doc, body, Tag::Div, "tn-pane");
+	let head = el(&mut doc, pane, Tag::Div, "tn-head");
+	let cwd = el(&mut doc, head, Tag::Span, "tn-cwd");
+	let tn_body = el(&mut doc, pane, Tag::Div, "tn-body");
+	let tv = el(&mut doc, tn_body, Tag::Div, "tv");
+	let blocks = el(&mut doc, tv, Tag::Div, "tv-blocks");
+	for _ in 0..80 {
+		let row = el(&mut doc, blocks, Tag::Div, "sf-row");
+		el(&mut doc, row, Tag::Span, "sf-text");
+	}
+	let dock = el(&mut doc, tv, Tag::Div, "tv-dock");
+	let sf_dock = el(&mut doc, dock, Tag::Div, "sf-dock");
+	el(&mut doc, sf_dock, Tag::Div, "sf-place");
+	let cover = el(&mut doc, tv, Tag::Div, "tv-cover");
+	restyle(&mut doc);
+	assert_eq!(doc.nodes[cwd].style.computed.keyword(Property::Display), Some(Keyword::None));
+
+	let covered_on = restyled_by(&mut doc, |d| d.toggle_class(tv, "covered", true));
+	assert!(covered_on.len() <= 5, "flipping covered restyled {} nodes", covered_on.len());
+	assert_ne!(doc.nodes[cwd].style.computed.keyword(Property::Display), Some(Keyword::None));
+
+	let cover_dock = el(&mut doc, cover, Tag::Div, "sf-dock");
+	el(&mut doc, cover_dock, Tag::Div, "sf-place");
+	restyle(&mut doc);
+	assert_eq!(doc.nodes[cwd].style.computed.keyword(Property::Display), Some(Keyword::None));
+}
+
+/// Pruned `:has()` matching (subtree class bits + leading `>` narrowing +
+/// deep fallback past 16 levels + sibling `~`/`+` chains) stays exact.
+#[test]
+fn pruned_has_matches_deep_and_sibling_selectors() {
+	let mut doc = doc_with(
+		".root:has(> .a > .b .deep-hit) { margin-left: 3px }
+		 .sib-anchor:has(+ .mid > .sib-hit) { margin-top: 5px }
+		 .sib-anchor:has(~ .later .far-hit) { margin-right: 7px }",
+	);
+	let body = doc.body();
+	let root = el(&mut doc, body, Tag::Div, "root");
+	let a = el(&mut doc, root, Tag::Div, "a");
+	let b = el(&mut doc, a, Tag::Div, "b");
+	// Nest 20 levels deep to exercise search_has_deep.
+	let mut cur = b;
+	for _ in 0..20 {
+		cur = el(&mut doc, cur, Tag::Div, "wrap");
+	}
+	let leaf = el(&mut doc, cur, Tag::Span, "leaf");
+
+	let anchor = el(&mut doc, body, Tag::Div, "sib-anchor");
+	let mid = el(&mut doc, body, Tag::Div, "mid");
+	let mid_child = el(&mut doc, mid, Tag::Span, "x");
+	let later = el(&mut doc, body, Tag::Div, "later");
+	let later_child = el(&mut doc, later, Tag::Span, "y");
+	restyle(&mut doc);
+
+	assert_eq!(px(&doc.nodes[root].style.computed, Property::MarginLeft), 0.0);
+	assert_eq!(px(&doc.nodes[anchor].style.computed, Property::MarginTop), 0.0);
+	assert_eq!(px(&doc.nodes[anchor].style.computed, Property::MarginRight), 0.0);
+
+	doc.add_class(leaf, "deep-hit");
+	doc.add_class(mid_child, "sib-hit");
+	doc.add_class(later_child, "far-hit");
+	restyle(&mut doc);
+	assert_eq!(px(&doc.nodes[root].style.computed, Property::MarginLeft), 3.0);
+	assert_eq!(px(&doc.nodes[anchor].style.computed, Property::MarginTop), 5.0);
+	assert_eq!(px(&doc.nodes[anchor].style.computed, Property::MarginRight), 7.0);
+
+	doc.remove_class(leaf, "deep-hit");
+	doc.remove_class(mid_child, "sib-hit");
+	doc.remove_class(later_child, "far-hit");
+	restyle(&mut doc);
+	assert_eq!(px(&doc.nodes[root].style.computed, Property::MarginLeft), 0.0);
+	assert_eq!(px(&doc.nodes[anchor].style.computed, Property::MarginTop), 0.0);
+	assert_eq!(px(&doc.nodes[anchor].style.computed, Property::MarginRight), 0.0);
+}
+
+/// Scoped buckets partition unscoped and per-ScopeMask rules cleanly across
+/// matching and sheet removal.
+#[test]
+fn scoped_bucket_partition_matches_and_removes_cleanly() {
+	let mut doc = Document::new();
+	doc.add_sheet("base.css", ".item { margin-left: 1px }");
+	doc.add_sheet(
+		"scopes.css",
+		"@scope (.sa) { :scope * { margin-top: 2px } :scope .item { margin-left: 4px } }
+		 @scope (.sb) { :scope * { margin-top: 6px } }",
+	);
+	let body = doc.body();
+	let plain = el(&mut doc, body, Tag::Div, "item");
+	let sa = el(&mut doc, body, Tag::Div, "sa");
+	let sa_item = el(&mut doc, sa, Tag::Div, "item");
+	let sb = el(&mut doc, body, Tag::Div, "sb");
+	let sb_item = el(&mut doc, sb, Tag::Div, "item");
+	restyle(&mut doc);
+
+	assert_eq!(px(&doc.nodes[plain].style.computed, Property::MarginLeft), 1.0);
+	assert_eq!(px(&doc.nodes[plain].style.computed, Property::MarginTop), 0.0);
+	assert_eq!(px(&doc.nodes[sa_item].style.computed, Property::MarginLeft), 4.0);
+	assert_eq!(px(&doc.nodes[sa_item].style.computed, Property::MarginTop), 2.0);
+	assert_eq!(px(&doc.nodes[sb_item].style.computed, Property::MarginLeft), 1.0);
+	assert_eq!(px(&doc.nodes[sb_item].style.computed, Property::MarginTop), 6.0);
+
+	assert_eq!(doc.remove_sheet("scopes.css"), 1);
+	restyle(&mut doc);
+	assert_eq!(px(&doc.nodes[sa_item].style.computed, Property::MarginLeft), 1.0);
+	assert_eq!(px(&doc.nodes[sa_item].style.computed, Property::MarginTop), 0.0);
+	assert_eq!(px(&doc.nodes[sb_item].style.computed, Property::MarginTop), 0.0);
 }

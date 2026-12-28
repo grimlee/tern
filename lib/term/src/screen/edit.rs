@@ -165,7 +165,11 @@ impl Screen {
 			.vt
 			.tabs
 			.get(x + 1..)
-			.and_then(|tabs| tabs.iter().position(|&stop| stop))
+			.and_then(|tabs| {
+				// SAFETY: `bool` is layout-identical to `u8` with values `0` / `1`.
+				let raw = unsafe { std::slice::from_raw_parts(tabs.as_ptr().cast::<u8>(), tabs.len()) };
+				memchr::memchr(1, raw)
+			})
 			.map_or(self.cols - 1, |at| x + 1 + at);
 		if literal_output {
 			// At the last column a blank HT still has one column to occupy.
@@ -337,25 +341,15 @@ impl Screen {
 	/// `CSI Ps + T`: scrolls the region down, filling the new top rows from
 	/// the scrollback.
 	pub(super) fn unscroll(&mut self, count: usize) {
-		let fill = !self.alt_screen();
-		let limit = if fill {
-			self.rows.max(self.scroll.history.len())
-		} else {
-			self.rows
-		};
-		let n = count.min(limit).min(self.vt.bottom + 1 - self.vt.top);
+		let fill = self.vt.top == 0 && !self.alt_screen();
+		let n = count.min(self.vt.bottom + 1 - self.vt.top);
 		self.graphics_scroll(n as i32, self.vt.top, self.vt.bottom);
 		for _ in 0..n {
 			if let Some(mut line) = fill.then(|| self.pop_history()).flatten() {
 				// The popped row becomes grid row zero. The scrolling rows keep
 				// their absolute numbers, except the discarded bottom row. Fixed
-				// rows outside the margins now have absolute numbers one smaller.
+				// rows below the margin now have absolute numbers one smaller.
 				let old_top = self.scroll.pushed + 1;
-				if self.vt.top > 0 {
-					self
-						.selection
-						.scroll(old_top..old_top + self.vt.top as u64, -1);
-				}
 				self
 					.selection
 					.scroll(old_top + self.vt.bottom as u64..u64::MAX, -1);
@@ -375,20 +369,35 @@ impl Screen {
 	/// INDEX/IND/LF: moves down a row, scrolling at the bottom margin.
 	pub(super) fn index(&mut self) {
 		if self.cursor.row == self.vt.bottom {
-			if self.alt_screen()
-				&& self.vt.top == 0
+			if self.vt.top == 0
 				&& self.vt.bottom + 1 == self.rows
 				&& !self.scroll.blocks
 				&& matches!(self.selection, SelectionState::None)
 			{
-				// A full-screen alternate-buffer index just recycles its first
-				// row at the back. There's no history or selection to move.
-				if self.gfx.alt.has_any_images() {
-					self.graphics_scroll(-1, self.vt.top, self.vt.bottom);
+				if self.alt_screen() {
+					// A full-screen alternate-buffer index just recycles its first
+					// row at the back. There's no history or selection to move.
+					if self.gfx.alt.has_any_images() {
+						self.graphics_scroll(-1, self.vt.top, self.vt.bottom);
+					}
+					self.grid[0].reset(self.cols);
+					self.grid.rotate_left(1);
+					self.scroll.relined += 1;
+				} else {
+					// Fast path for full-screen main-screen streaming scroll.
+					if self.gfx.main.has_any_images() {
+						self.graphics_scroll(-1, self.vt.top, self.vt.bottom);
+					}
+					self.scroll.relined += 1;
+					let blank = self
+						.scroll
+						.history
+						.spare(self.cols)
+						.unwrap_or_else(|| Line::blank(self.cols, Color::Default));
+					let old = self.grid.pop_front().expect("non-empty grid");
+					self.grid.push_back(blank);
+					self.push_history(old);
 				}
-				self.grid[0].reset(self.cols);
-				self.grid.rotate_left(1);
-				self.scroll.relined += 1;
 			} else {
 				self.graphics_scroll(-1, self.vt.top, self.vt.bottom);
 				self.index_up(self.vt.top, self.vt.bottom, 1, true);

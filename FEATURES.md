@@ -290,6 +290,7 @@ Guide: [`docs/src/guide/settings.md`](docs/src/guide/settings.md).
 - **Settings pages**: General, Agents, Appearance, Terminal, Lenses, Databases, Notebooks, Carly, Keyboard, Git, Plugins, Sessions, Hosts, Advanced. `settings.json` holds only what you changed.
 - **Keyboard presets** lay Ghostty's, kitty's, cmux's or tmux's keys over Tern's (Settings › Keyboard › Preset); a modifier double tap can be a shortcut.
 - **Themes.** CSS themes in the themes folder can build on another theme; Settings › Appearance › Import theme takes a terminalcolors.com page or a Ghostty or Alacritty scheme; color adjustments for brightness, contrast, saturation and warmth ([`docs/src/guides/themes.md`](docs/src/guides/themes.md)).
+- **Terminal backgrounds.** Local images, animated GIFs and silent looping videos behind shell and agent panes. Folder slideshows can mix all three, with adjustable opacity, timing, shuffle and crossfade ([`app/tern/src/view/background.rs`](app/tern/src/view/background.rs)).
 - **Fonts.** UI and code fonts, sizes, weight, real bold and italic faces, line height, cell width, and a font picker that shows each installed font in its own face.
 - **Rendering.** Settings › Advanced › Rendering picks GPU, integrated GPU or CPU (Windows, Linux) and caps the frame rate at 120, 60 or 30 fps.
 - **Built-in manual.** `tern docs` and Search Tern manual… read this book offline ([`app/tern-docs`](app/tern-docs/src/lib.rs)).

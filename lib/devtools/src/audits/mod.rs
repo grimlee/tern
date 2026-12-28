@@ -182,9 +182,13 @@ fn run(
 	let els = elements(doc, overlay);
 	let mut acc = Audits::default();
 	let controls = doc_controls(doc, &els);
+	let tooltip_hint = std::borrow::Cow::Owned(tr!(
+		"audits.tooltip_hint",
+		shortcut = stencil_kit::primary_chord("K")
+	));
 	for (problem, title, hint) in [
 		(Problem::Unnamed, &tr!("audits.accessible_name"), &tr!("audits.accessible_name_hint")),
-		(Problem::Untitled, &tr!("audits.tooltip"), &tr!("audits.tooltip_hint")),
+		(Problem::Untitled, &tr!("audits.tooltip"), &tooltip_hint),
 	] {
 		let failing: Vec<Target> = found
 			.iter()

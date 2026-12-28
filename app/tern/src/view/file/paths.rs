@@ -262,7 +262,7 @@ pub(super) fn anchored(
 	if path.is_absolute() || (!here && path.has_root()) {
 		return path;
 	}
-	base.join(path)
+	crate::pathlink::join(&base, &path)
 }
 
 /// `~` and `~/…` expanded to this machine's home.

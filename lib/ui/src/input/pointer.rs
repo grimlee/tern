@@ -8,6 +8,7 @@
 use super::{
 	ChainKind, Cursor, Drag, Event, EventKind, Modifiers, Pointer, PointerButton, PointerType,
 	Press, aim,
+	autoscroll::ARM,
 	dispatch::{dispatch, element_of},
 	field, focus, host_text, resizer, scrollbar, select, set_chain, touch,
 };
@@ -156,7 +157,9 @@ pub(super) fn down(doc: &mut Document, hit: Option<NodeId>, mut p: PointerInput)
 		pointer: p.pointer,
 		pos: p.pos,
 		origin: p.pos,
+		armed: false,
 		claimed: false,
+		pans: None,
 		no_click: false,
 		forced: false,
 		won: None,
@@ -227,6 +230,20 @@ impl Document {
 			&& press.button == PointerButton::Primary
 		{
 			press.focus = PressFocus::Preserve;
+		}
+	}
+
+	/// Lets a finger's drag pan although a handler prevents the press under
+	/// way. A row of a list keeps its press this way (it takes no focus, opens
+	/// no context menu and clicks however long the finger rested) in a list
+	/// that scrolls. The drag stays in `within`: it pans that or a scroll
+	/// container inside it and goes to no `data-gesture-drag` owner or
+	/// `data-gesture-edge` strip outside it, so at its end a menu stretches and
+	/// the page or sheet behind stays still. A handler preventing a move still
+	/// takes the drag.
+	pub const fn let_press_pan(&mut self, within: NodeId) {
+		if let Some(press) = &mut self.input.press {
+			press.pans = Some(within);
 		}
 	}
 }
@@ -352,10 +369,14 @@ pub(super) fn moved(doc: &mut Document, mut hit: Option<NodeId>, mut p: PointerI
 	if p.pointer.kind == PointerType::Mouse {
 		p.pointer.pressure = if doc.input.press.is_some() { 0.5 } else { 0.0 };
 	}
+	let direct_text_drag = doc.direct(p.pointer) && doc.input.selecting_text();
 	if let Some(press) = &mut doc.input.press
 		&& press.pointer.id == p.pointer.id
 	{
 		press.pos = p.pos;
+		if direct_text_drag && !press.armed {
+			press.armed = p.pos.distance(press.origin) >= ARM;
+		}
 	}
 	if !touch {
 		// Drags never aim.
@@ -380,7 +401,7 @@ pub(super) fn moved(doc: &mut Document, mut hit: Option<NodeId>, mut p: PointerI
 			_ => {},
 		}
 		if doc.input.press.is_none() {
-			let bar = scrollbar::at(doc, hit, p.pos).map(|(node, ..)| node);
+			let bar = scrollbar::at(doc, hit, p.pos).map(|(node, axis, ..)| (node, axis));
 			scrollbar::hold(doc, bar);
 		}
 	}
@@ -397,6 +418,7 @@ pub(super) fn moved(doc: &mut Document, mut hit: Option<NodeId>, mut p: PointerI
 		&& press.pointer.id == p.pointer.id
 	{
 		press.claimed = true;
+		press.pans = None;
 	}
 	if !moved.is_prevented() {
 		match doc.input.drag {
@@ -455,7 +477,7 @@ pub(super) fn up(doc: &mut Document, hit: Option<NodeId>, mut p: PointerInput) -
 	{
 		doc.input.press = None;
 		doc.input.drag = None;
-		let bar = scrollbar::at(doc, hit, p.pos).map(|(node, ..)| node);
+		let bar = scrollbar::at(doc, hit, p.pos).map(|(node, axis, ..)| (node, axis));
 		scrollbar::hold(doc, bar);
 		update_cursor(doc, p.pos);
 		return true;

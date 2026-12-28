@@ -9,10 +9,11 @@
 //! preset's, else Tern's default (a ⌘ chord on Apple keyboards, kitty's
 //! Ctrl+Shift one on PCs).
 
-use std::borrow::Cow;
+use std::{borrow::Cow, path::Path};
 
 use stencil_i18n::Locale;
 use stencil_macros::keymap;
+use stencil_termview::CommandPart;
 use stencil_ui::Shortcut;
 use tern_icons::Icon;
 use tern_surface::Chat;
@@ -20,7 +21,7 @@ use tern_surface::Chat;
 use super::{Tern, find, hosts, keymap, menus, palette, picker, prefs, theme_picker, vtabs};
 use crate::{
 	layout::{Axis, Corner, Dir, Share},
-	session::Scroll,
+	session::{Pane, Scroll},
 	settings::{
 		self, BlockKind, FocusEdge, Headings, Layout, MarkdownColors, PaneHeaders, TabOrientation,
 		ThemePref, prompt::Part as PromptPart,
@@ -33,6 +34,26 @@ pub const DOCS_URL: &str = "https://docs.stencil.so/tern/";
 
 /// The Custom Syntax Highlighting guide: how to give Tern a language.
 pub const SYNTAXES_GUIDE_URL: &str = "https://docs.stencil.so/tern/guides/syntaxes.html";
+
+/// The tracked path on the pane's host, not the label drawn in the prompt.
+fn working_directory(pane: &Pane) -> Option<&Path> {
+	let path = pane.dir.path.as_path();
+	(!path.is_empty()).then_some(path)
+}
+
+/// Copies the named pane's working directory and confirms it in the window.
+pub(super) fn copy_working_directory(app: &mut Tern, id: u64) {
+	let Some(path) = app.session.pane(id).and_then(working_directory) else {
+		return;
+	};
+	let path = path.to_string_lossy().into_owned();
+	stencil_kit::toast(
+		&mut app.ui,
+		&stencil_i18n::tr!("core.command_feedback.copied_working_directory"),
+		&path,
+	);
+	app.ui.copy(path);
+}
 
 /// An app command.
 #[keymap(
@@ -130,6 +151,9 @@ pub enum Command {
 	/// Connect to a remote host (address or a tailnet peer).
 	#[key(label = "core.commands.add_remote_host", icon = Icon::Plus)]
 	AddRemoteHost,
+	/// Open the demo computer, which runs inside the app, and start its tour.
+	#[key(label = "core.commands.try_demo", icon = Icon::Play)]
+	TryDemo,
 	/// Show a QR code the phone's camera scans to connect to this machine.
 	#[key(label = "core.commands.connect_mobile", icon = Icon::Smartphone)]
 	ConnectMobile,
@@ -230,7 +254,7 @@ pub enum Command {
 	NewGitBlock,
 	/// Open a Files (Explorer/Finder) block in the focused pane's directory
 	/// ([`super::explorer`]).
-	#[key(text = "New files block", icon = Icon::Folder)]
+	#[key(label = "core.commands.new_files_block", icon = Icon::Folder)]
 	NewFilesBlock,
 	/// List the pull requests of the focused pane's GitHub repository in a
 	/// GitHub block ([`super::github`]).
@@ -494,8 +518,15 @@ pub enum Command {
 	/// Write the focused pane's scrollback to a file and open it.
 	#[key(label = "core.commands.open_scrollback", icon = Icon::File)]
 	OpenScrollback,
-	/// Fold or unfold the long command output nearest the focused pane's
-	/// view.
+	/// Copy the command line of the focused pane's command block in view
+	/// ([`stencil_termview::Grid::copy_command`]).
+	#[key(label = "core.commands.copy_command", icon = Icon::Terminal)]
+	CopyCommand,
+	/// Copy what the focused pane's command block in view printed.
+	#[key(label = "core.commands.copy_command_output", icon = Icon::Copy)]
+	CopyCommandOutput,
+	/// Fold or unfold the output of the focused pane's command block in
+	/// view, else the long output nearest its view.
 	#[key(
 		id = "toggle_output_fold",
 		label = "core.commands.toggle_output_fold",
@@ -800,7 +831,7 @@ pub enum Command {
 		keywords = "core.command_keywords.open_syntaxes_folder",
 	)]
 	OpenSyntaxesFolder,
-	/// Close the focused pane, or the window when no tab is open.
+	/// Close the focused pane, taking the desktop window with its final tab.
 	#[key(label = "core.commands.close_pane", icon = Icon::X)]
 	ClosePane,
 	/// Close the active tab (with the tabs picked with it,
@@ -842,6 +873,9 @@ pub enum Command {
 	/// what `tern capture`, `tern process` and `tern wait` take on its host).
 	#[key(label = "core.commands.copy_pane_id", icon = Icon::Copy)]
 	CopyPaneId,
+	/// Copy the focused pane's full working directory path.
+	#[key(label = "core.commands.copy_working_directory", icon = Icon::Copy)]
+	CopyWorkingDirectory,
 	/// Record the focused pane's output and upload it to live.omp.sh, or
 	/// stop recording it (`record`).
 	#[key(
@@ -885,6 +919,14 @@ pub enum Command {
 	/// Show or hide the Files pane.
 	#[key(label = "core.commands.files", icon = Icon::Files)]
 	Files,
+	/// Show or hide the Agent Inspector beside omp's chat
+	/// ([`super::inspector_dock`]).
+	#[key(
+		label = "core.commands.agent_inspector",
+		icon = Icon::DockRight,
+		keywords = "core.command_keywords.agent_inspector",
+	)]
+	AgentInspector,
 	/// Focus the Files pane (showing it), or back to the focused block.
 	#[key(label = "core.commands.focus_files", icon = Icon::Files)]
 	FocusFiles,
@@ -1138,7 +1180,7 @@ pub enum Command {
 	)]
 	SearchProject,
 	/// Search and replace across the focused pane's project.
-	#[key(text = "Replace in project…", icon = Icon::Diff)]
+	#[key(label = "core.commands.replace_in_project", icon = Icon::Diff)]
 	ReplaceInProject,
 	/// The project search pinned to the focused pane's folder (a file's
 	/// own folder), searched alone rather than its whole project.
@@ -1150,19 +1192,19 @@ pub enum Command {
 	SearchFolder,
 	/// Format the focused text document using the configured or detected
 	/// external formatter.
-	#[key(text = "Format document", icon = Icon::Code)]
+	#[key(label = "core.commands.format_document", icon = Icon::Code)]
 	FormatDocument,
 	/// Format the primary selection in the focused text document.
-	#[key(text = "Format selection", icon = Icon::Code)]
+	#[key(label = "core.commands.format_selection", icon = Icon::Code)]
 	FormatSelection,
 	/// Toggle automatic formatting on save (`files.format_on_save`).
-	#[key(text = "Toggle format on save", icon = Icon::Check)]
+	#[key(label = "core.commands.toggle_format_on_save", icon = Icon::Check)]
 	ToggleFormatOnSave,
 	/// Jump to a symbol in the focused file (`⇧⌘O`).
-	#[key(text = "Go to symbol in file…", icon = Icon::Hash)]
+	#[key(label = "core.commands.document_symbols", icon = Icon::Hash)]
 	DocumentSymbols,
 	/// Jump to a symbol across the project workspace (`⌘T`).
-	#[key(text = "Go to symbol in workspace…", icon = Icon::FileCode)]
+	#[key(label = "core.commands.workspace_symbols", icon = Icon::FileCode)]
 	WorkspaceSymbols,
 	/// Open a new note (Markdown kept with the session) beside the
 	/// focused block.
@@ -1203,16 +1245,16 @@ pub enum Command {
 	#[key(label = "core.commands.download_grammar", icon = Icon::Download)]
 	DownloadGrammar,
 	/// Enable or disable Vim modal editing in file editors.
-	#[key(text = "Toggle Vim mode", icon = Icon::Terminal)]
+	#[key(label = "core.commands.toggle_vim_mode", icon = Icon::Terminal)]
 	ToggleVimMode,
 	/// Insert a TextMate/LSP snippet into the focused file editor.
-	#[key(text = "Insert snippet…", icon = Icon::FileCode)]
+	#[key(label = "core.commands.insert_snippet", icon = Icon::FileCode)]
 	InsertSnippet,
 	/// Jump backward in the workspace navigation jump list.
-	#[key(text = "Navigate back", icon = Icon::Back)]
+	#[key(label = "core.commands.navigate_back", icon = Icon::Back)]
 	NavigateBack,
 	/// Jump forward in the workspace navigation jump list.
-	#[key(text = "Navigate forward", icon = Icon::ChevR)]
+	#[key(label = "core.commands.navigate_forward", icon = Icon::ChevR)]
 	NavigateForward,
 	/// Toggle inline git blame annotations in code views.
 	#[key(label = "core.commands.toggle_git_blame", icon = Icon::Commit)]
@@ -1241,80 +1283,80 @@ pub enum Command {
 	PrevChange,
 	/// Enable or disable daemon-side Language Servers (LSP).
 	#[key(
-		text = "Toggle Language Server (LSP)",
+		label = "core.commands.toggle_lsp",
 		icon = Icon::Code,
 		keywords = "core.command_keywords.toggle_lsp",
 	)]
 	ToggleLsp,
 	/// Restart the active language server for the focused file (or all servers).
 	#[key(
-		text = "Restart Language Server",
+		label = "core.commands.restart_lsp",
 		icon = Icon::Refresh,
 		keywords = "core.command_keywords.restart_lsp",
 	)]
 	RestartLsp,
 	/// Jump to the symbol definition under the caret via LSP.
 	#[key(
-		text = "Go to Definition",
+		label = "core.commands.lsp_go_to_definition",
 		icon = Icon::ArrowRight,
 		keywords = "core.command_keywords.lsp_go_to_definition",
 	)]
 	LspGoToDefinition,
 	/// Jump to the symbol type definition under the caret via LSP.
 	#[key(
-		text = "Go to Type Definition",
+		label = "core.commands.lsp_go_to_type_definition",
 		icon = Icon::ArrowRight,
 		keywords = "core.command_keywords.lsp_go_to_type_definition",
 	)]
 	LspGoToTypeDefinition,
 	/// Jump to the symbol implementation under the caret via LSP.
 	#[key(
-		text = "Go to Implementation",
+		label = "core.commands.lsp_go_to_implementation",
 		icon = Icon::ArrowRight,
 		keywords = "core.command_keywords.lsp_go_to_implementation",
 	)]
 	LspGoToImplementation,
 	/// Find all references to the symbol under the caret via LSP.
 	#[key(
-		text = "Find References",
+		label = "core.commands.lsp_find_references",
 		icon = Icon::Search,
 		keywords = "core.command_keywords.lsp_find_references",
 	)]
 	LspFindReferences,
 	/// Rename the symbol under the caret across workspace files via LSP.
 	#[key(
-		text = "Rename Symbol",
+		label = "core.commands.lsp_rename_symbol",
 		icon = Icon::Pen,
 		keywords = "core.command_keywords.lsp_rename_symbol",
 	)]
 	LspRenameSymbol,
 	/// Show available LSP quick-fixes and refactorings at the caret.
 	#[key(
-		text = "Code Actions",
+		label = "core.commands.lsp_code_actions",
 		icon = Icon::Sparkle,
 		keywords = "core.command_keywords.lsp_code_actions",
 	)]
 	LspCodeActions,
 	/// Show LSP hover documentation at the caret.
-	#[key(text = "Hover", icon = Icon::Info, keywords = "core.command_keywords.lsp_hover")]
+	#[key(label = "core.commands.lsp_hover", icon = Icon::Info, keywords = "core.command_keywords.lsp_hover")]
 	LspHover,
 	/// Jump to the next diagnostic in the focused file (wrapping).
 	#[key(
-		text = "Next Diagnostic",
+		label = "core.commands.lsp_next_diagnostic",
 		icon = Icon::Warn,
 		keywords = "core.command_keywords.lsp_next_diagnostic",
 	)]
 	LspNextDiagnostic,
 	/// Jump to the previous diagnostic in the focused file (wrapping).
 	#[key(
-		text = "Previous Diagnostic",
+		label = "core.commands.lsp_prev_diagnostic",
 		icon = Icon::Warn,
 		keywords = "core.command_keywords.lsp_prev_diagnostic",
 	)]
 	LspPrevDiagnostic,
 	/// Trigger LSP autocomplete popup at the caret.
 	#[key(
-		text = "Trigger Autocomplete",
+		label = "core.commands.lsp_trigger_completion",
 		icon = Icon::Code,
 		keywords = "core.command_keywords.lsp_trigger_completion",
 	)]
@@ -1357,15 +1399,15 @@ pub enum Command {
 	SendSelectionToAgent,
 	/// Open the Inline AI Edit prompt bar anchored to the current selection or
 	/// caret in the focused code view ([`super::file::inline_ai`]).
-	#[key(text = "Inline AI edit…", icon = Icon::Sparkle)]
+	#[key(label = "core.commands.inline_ai_edit", icon = Icon::Sparkle)]
 	InlineAiEdit,
 	/// Toggle automatic ghost-text AI edit predictions after typing pauses
 	/// ([`super::file::predict`]).
-	#[key(text = "Toggle edit predictions", icon = Icon::Sparkle)]
+	#[key(label = "core.commands.toggle_edit_predictions", icon = Icon::Sparkle)]
 	ToggleEditPredictions,
 	/// Trigger an edit prediction immediately at the primary caret
 	/// ([`super::file::predict`]).
-	#[key(text = "Trigger edit prediction", icon = Icon::Wand)]
+	#[key(label = "core.commands.trigger_edit_prediction", icon = Icon::Wand)]
 	TriggerEditPrediction,
 	/// Sign in to a Stencil account: the browser opens and the sign-in card
 	/// waits for it.
@@ -1633,18 +1675,12 @@ impl Command {
 		}
 		match self {
 			Self::BroadcastInput => super::broadcast::available(app),
-			// The outline and the forms edit the text in place.
-			Self::Save | Self::SaveAs | Self::Revert => file.is_some_and(|b| {
-				b.mode.is_text()
-					|| (b.kind.is_text()
-						&& matches!(
-							b.mode,
-							stencil_code::Mode::Outline
-								| stencil_code::Mode::Form
-								| stencil_code::Mode::Packages
-								| stencil_code::Mode::Rules
-						))
-			}),
+			Self::Carly | Self::CarlyNewConversation | Self::CarlyTasks | Self::NewCarlyBlock => {
+				super::carly::offered(app)
+			},
+			Self::Save | Self::SaveAs | Self::Revert => {
+				file.is_some_and(|b| super::file::editor_host::can_save(b.kind, b.mode))
+			},
 			Self::GoToLine
 			| Self::ReopenWithEncoding
 			| Self::FormatDocument
@@ -1841,6 +1877,8 @@ impl Command {
 			Self::UpdateRemoteHost => false,
 			// A window that saves the hosts it adds (a browser tab has none).
 			Self::ForgetHost => cfg!(native) && !app.session.is_ephemeral(),
+			// A device that runs no programs of its own.
+			Self::TryDemo => cfg!(all(unix, not(hosts))),
 			// A machine that serves its sessions: macOS, Linux and Windows.
 			Self::ConnectMobile => {
 				cfg!(desktop)
@@ -1887,6 +1925,8 @@ impl Command {
 					|| !crate::session::hosts::on_this_machine(app.session.current_host())
 			},
 			Self::NewFilesBlock => true,
+			// The demo computer has no display to show.
+			Self::NewScreenBlock => !app.session.on_demo(),
 			// Windows that ask GitHub (not headless sessions, phones or
 			// browser tabs).
 			Self::ListPullRequests | Self::ListIssues | Self::ListActionsRuns => {
@@ -1916,12 +1956,16 @@ impl Command {
 			Self::KeepQuick => false,
 			// A column to hide: tabs down the side.
 			Self::Sidebar => vtabs::vertical(app),
+			Self::AgentInspector => super::inspector_dock::supported(app),
 			// The focused pane shows a chat with a prompt.
 			Self::ReplyStart => app
 				.session
 				.focus_id()
 				.and_then(|id| app.stage.grid(&app.ui, id))
 				.is_some_and(stencil_termview::Grid::has_marks),
+			// The focused pane shows a command block with that to copy.
+			Self::CopyCommand => has_command(app, CommandPart::Line),
+			Self::CopyCommandOutput => has_command(app, CommandPart::Output),
 			// The draft editor is open, or the focused pane's composer holds
 			// a draft.
 			Self::EditDraft => super::draft::available(app),
@@ -1949,6 +1993,7 @@ impl Command {
 				.focus_id()
 				.and_then(|id| app.session.pane(id))
 				.is_some_and(|p| p.term.is_some()),
+			Self::CopyWorkingDirectory => app.session.focused().and_then(working_directory).is_some(),
 			// The devtools' meter.
 			Self::Fps => cfg!(feature = "devtools"),
 			// A desktop window, which keeps and sends reports; one
@@ -2018,19 +2063,6 @@ impl Command {
 			tracing::debug!(kind = self.id(), "view operation requested");
 		}
 		menus::close(app);
-		// Unwritten database changes ask first; the answer quits.
-		if self == Self::Quit && super::sqlite::guard_quit(app) {
-			return;
-		}
-		// Unsaved notebooks ask first too.
-		if self == Self::Quit && super::notebook::guard_quit(app) {
-			return;
-		}
-		// Busy programs ask as closing the last window does
-		// (`confirm_close`); the answer quits.
-		if self == Self::Quit && super::guard::quit(app) {
-			return;
-		}
 		let s = &mut app.session;
 		match self {
 			Self::NewTab => s.new_tab(),
@@ -2227,8 +2259,7 @@ impl Command {
 			Self::SplitRight => s.split(Axis::Row),
 			Self::SplitDown => s.split(Axis::Column),
 			Self::ClosePane => {
-				let pane = s.focus_id().map(super::guard::Target::Pane);
-				super::guard::close_or_window(app, pane);
+				super::guard::close_focused(app);
 				return;
 			},
 			Self::CloseTab => {
@@ -2410,6 +2441,14 @@ impl Command {
 				return;
 			},
 			Self::OpenScrollback => open_scrollback(app),
+			Self::CopyCommand => {
+				copy_command(app, CommandPart::Line);
+				return;
+			},
+			Self::CopyCommandOutput => {
+				copy_command(app, CommandPart::Output);
+				return;
+			},
 			Self::FoldOutput => {
 				fold_output(app);
 				return;
@@ -2492,6 +2531,8 @@ impl Command {
 			Self::OpenConfig => open_config(app),
 			Self::ReloadConfig => {
 				s.reload_settings();
+				#[cfg(desktop)]
+				super::background::reload(app);
 				super::keys::apply(app);
 				stencil_kit::toast(
 					&mut app.ui,
@@ -2519,7 +2560,7 @@ impl Command {
 				open_syntaxes_folder(app);
 				return;
 			},
-			Self::Quit => app.quit = true,
+			Self::Quit => super::windows::quit::ask(app),
 			Self::Inbox => {
 				super::inbox::shortcut(app);
 				return;
@@ -2597,6 +2638,12 @@ impl Command {
 					);
 				}
 			},
+			Self::CopyWorkingDirectory => {
+				palette::close(app);
+				if let Some(id) = app.session.focus_id() {
+					copy_working_directory(app, id);
+				}
+			},
 			Self::RecordPane => {
 				palette::close(app);
 				super::record::toggle_focused(app);
@@ -2646,6 +2693,11 @@ impl Command {
 			Self::Files => {
 				palette::close(app);
 				super::files::toggle(app);
+				return;
+			},
+			Self::AgentInspector => {
+				palette::close(app);
+				super::inspector_dock::toggle(app);
 				return;
 			},
 			Self::FocusFiles => {
@@ -2756,6 +2808,20 @@ impl Command {
 			},
 			Self::AddRemoteHost => {
 				hosts::open_dialog(app, "");
+				return;
+			},
+			Self::TryDemo => {
+				#[cfg(unix)]
+				match app.session.open_demo() {
+					Ok(_) => super::tour::start(app),
+					Err(error) => stencil_kit::toast_level(
+						&mut app.ui,
+						stencil_kit::ToastLevel::Error,
+						&stencil_i18n::tr!("core.commands.could_not_open_the_demo"),
+						&error,
+					),
+				}
+				app.render();
 				return;
 			},
 			Self::ConnectMobile => {
@@ -3161,8 +3227,36 @@ fn jump_reply(app: &mut Tern) {
 	}
 }
 
-/// Folds or unfolds the long command output nearest the focused pane's
-/// view ([`stencil_termview::Grid::toggle_fold`]).
+/// Whether the focused pane shows a command block with `part` to copy
+/// ([`stencil_termview::Grid::has_command`]).
+fn has_command(app: &Tern, part: CommandPart) -> bool {
+	app.session
+		.focus_id()
+		.and_then(|id| app.stage.grid(&app.ui, id))
+		.is_some_and(|grid| grid.has_command(part))
+}
+
+/// Copies `part` of the focused pane's command block in view
+/// ([`stencil_termview::Grid::copy_command`]).
+fn copy_command(app: &mut Tern, part: CommandPart) {
+	let Some(id) = app.session.focus_id() else {
+		return;
+	};
+	let Some(handle) = app.stage.grid_handle(id) else {
+		return;
+	};
+	let Tern { ui, session, .. } = app;
+	if let Some(term) = session.pane_mut(id).and_then(|p| p.term.as_mut()) {
+		handle.with_term(ui, Some(term), |grid, ui, term| {
+			if let Some(term) = term {
+				grid.copy_command(ui, term, part);
+			}
+		});
+	}
+}
+
+/// Folds or unfolds the command output at the focused pane's view
+/// ([`stencil_termview::Grid::toggle_fold`]).
 fn fold_output(app: &mut Tern) {
 	let Some(id) = app.session.focus_id() else {
 		return;

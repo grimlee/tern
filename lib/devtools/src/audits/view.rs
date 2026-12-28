@@ -38,7 +38,7 @@ impl Panel {
 		let root = ui!(retain ui, host =>
 			<div class="dt-au">
 				<div class="dt-toolbar">
-					<button class="dt-au-run" title={tr!("audits.analyze_the_document")}
+					<button class="dt-au-run" title={tr!("audits.analyze_the_document", shortcut = stencil_kit::primary_chord("Enter"))}
 						on:click={|doc, _| with_front(doc, |_, dt| dt.send(Top::Audits(Request::Run)))}>
 						<i:play/>{tr!("audits.run_audits")}</button>
 					<span ref={&mut status} class="dt-au-status"/>

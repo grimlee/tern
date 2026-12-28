@@ -5,8 +5,17 @@ use stencil_ui::{Document, Event, Key, Modifiers, NodeId};
 use super::ops;
 use crate::{
 	session::explorer::ViewMode,
-	view::{Tern, defer},
+	view::{Tern, defer, keymap},
 };
+
+/// Both keys move items to the trash. Show the usual one for this keyboard.
+pub(super) fn trash_key() -> &'static str {
+	if keymap::names_keys(keymap::keyboard()) {
+		"delete"
+	} else {
+		"cmd+backspace"
+	}
+}
 
 /// Handles `KeyDown` synchronously on `Document` (preventing/stopping consumed
 /// keys immediately) and defers the state update to `Tern`.
@@ -365,6 +374,13 @@ fn apply_cursor(view: &mut super::ExplorerView, next: usize, extend: bool) {
 	view.scroll_cursor_into_view = true;
 }
 
+/// Whether `name` starts with the folded `prefix`, folding the name one char at
+/// a time exactly as the typed prefix was built, without allocating.
+fn name_starts_with(name: &str, prefix: &str) -> bool {
+	let mut name = name.chars().flat_map(stencil_i18n::search_lowercase);
+	prefix.chars().all(|p| name.next() == Some(p))
+}
+
 fn type_ahead(app: &mut Tern, pane_id: u64, ch: char) {
 	let now = app.ui.now;
 	let Some(view) = app
@@ -377,12 +393,12 @@ fn type_ahead(app: &mut Tern, pane_id: u64, ch: char) {
 		view.type_ahead.clear();
 	}
 	view.type_ahead_at = now;
-	view.type_ahead.push(ch.to_ascii_lowercase());
+	view.type_ahead.extend(stencil_i18n::search_lowercase(ch));
 	let prefix = view.type_ahead.clone();
 	let found = view
 		.visible
 		.iter()
-		.position(|e| e.name.to_ascii_lowercase().starts_with(&prefix));
+		.position(|e| name_starts_with(&e.name, &prefix));
 	if let Some(idx) = found {
 		apply_cursor(view, idx, false);
 		app.render();

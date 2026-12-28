@@ -1,6 +1,6 @@
 //! The display model: which line every visual row of the diff surface
 //! shows, for the unified, split and whole-file layouts, plus the pure
-//! helpers the renderer needs (row text, find-hit ranges, minimap bands)
+//! helpers the renderer needs (row text, find-hit ranges)
 //! and the unchanged lines outside the hunks ([`Region`]), folded into gap
 //! rows until revealed ([`Reveal`], [`unfold`]).
 
@@ -332,6 +332,40 @@ fn alike(a: &str, b: &str) -> bool {
 	(start + end) * 5 >= a.len().max(b.len()) * 3
 }
 
+/// Resolves exact plugin note anchors to their last visual segment. A
+/// folded gap or an absent side never stands in for another line.
+pub fn note_anchors(
+	doc: &DiffDoc,
+	layout: &Layout,
+	notes: impl Iterator<Item = (reviews::Side, u32)>,
+) -> [BTreeMap<u32, Option<usize>>; 2] {
+	let mut anchors: [BTreeMap<_, _>; 2] = Default::default();
+	for (side, line) in notes {
+		anchors[usize::from(side == reviews::Side::New)].insert(line, None);
+	}
+	let mut remaining = anchors.iter().map(BTreeMap::len).sum::<usize>();
+	for (at, &vis) in layout.vis.iter().enumerate().rev() {
+		if matches!(vis, Vis::Gap { .. }) {
+			continue;
+		}
+		for (side, anchors) in [reviews::Side::Old, reviews::Side::New]
+			.into_iter()
+			.zip(&mut anchors)
+		{
+			if let Some(line) = side_line(doc, vis, side)
+				&& let Some(slot @ None) = anchors.get_mut(&line)
+			{
+				*slot = Some(at);
+				remaining -= 1;
+			}
+		}
+		if remaining == 0 {
+			break;
+		}
+	}
+	anchors
+}
+
 /// Whether visual row `v` of `doc` shows one of lines `start..=end` on
 /// `side` (folded gaps show none).
 pub fn on_lines(doc: &DiffDoc, v: Vis, side: reviews::Side, start: u32, end: u32) -> bool {
@@ -366,50 +400,6 @@ pub fn wrap_note(text: &str, cols: usize) -> Vec<String> {
 			rest = &rest[at..];
 		}
 		out.push(rest.to_owned());
-	}
-	out
-}
-
-/// What a minimap band marks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Band {
-	/// Added lines.
-	Added,
-	/// Removed lines.
-	Deleted,
-	/// Replaced lines (split layout).
-	Changed,
-}
-
-/// The band a visual row belongs to, if any.
-pub fn band(doc: &DiffDoc, vis: Vis) -> Option<Band> {
-	match vis {
-		Vis::Line { side: Side::Old, .. } => Some(Band::Deleted),
-		Vis::Line { side: Side::New, .. } => Some(Band::Added),
-		Vis::Pair { row } => match doc.rows[row].kind {
-			RowKind::Added => Some(Band::Added),
-			RowKind::Deleted => Some(Band::Deleted),
-			RowKind::Changed => Some(Band::Changed),
-			_ => None,
-		},
-		_ => None,
-	}
-}
-
-/// Runs of equal bands over the visual rows: `(first, count, band)`.
-pub fn bands(
-	len: usize,
-	mut band_of: impl FnMut(usize) -> Option<Band>,
-) -> Vec<(usize, usize, Band)> {
-	let mut out: Vec<(usize, usize, Band)> = Vec::new();
-	for i in 0..len {
-		let Some(b) = band_of(i) else {
-			continue;
-		};
-		match out.last_mut() {
-			Some((start, n, last)) if *last == b && *start + *n == i => *n += 1,
-			_ => out.push((i, 1, b)),
-		}
 	}
 	out
 }
@@ -727,17 +717,6 @@ mod tests {
 	}
 
 	#[test]
-	fn bands_merge_adjacent_rows_of_one_kind() {
-		let d = doc();
-		let layout = unified(&d);
-		let runs = bands(layout.len(), |i| band(&d, layout.vis[i]));
-		assert_eq!(runs, vec![(2, 2, Band::Deleted), (4, 2, Band::Added)]);
-		let layout = split(&d);
-		let runs = bands(layout.len(), |i| band(&d, layout.vis[i]));
-		assert_eq!(runs, vec![(2, 1, Band::Changed), (3, 1, Band::Deleted), (4, 1, Band::Added)]);
-	}
-
-	#[test]
 	fn a_comment_goes_under_the_last_row_of_its_line_on_its_side() {
 		let d = doc();
 		let layout = unified(&d);
@@ -754,6 +733,36 @@ mod tests {
 		assert_eq!(under(reviews::Side::New, 4), Some(6));
 		assert!(on_lines(&d, layout.vis[5], reviews::Side::New, 2, 3));
 		assert!(!on_lines(&d, layout.vis[5], reviews::Side::Old, 2, 3));
+	}
+
+	#[test]
+	fn plugin_notes_follow_exact_sides_and_last_wraps_but_not_folded_gaps() {
+		use reviews::Side::{New, Old};
+
+		let d = doc();
+		let layout = unified(&d);
+		let anchors = [(Old, 2), (New, 2), (New, 5), (New, 6), (New, 99)];
+		let (mut wrapped, _) = wrap(&layout, |vis| {
+			if side_line(&d, vis, Old) == Some(2) {
+				3
+			} else {
+				1
+			}
+		});
+		wrapped
+			.vis
+			.push(Vis::Gap { old: 5, new: 5, len: 2, above: true, below: false });
+		wrapped.vis.push(Vis::Ctx { old: 7, new: 6 });
+		let [old, new] = note_anchors(&d, &wrapped, anchors.into_iter());
+		assert_eq!(old[&2], Some(4));
+		assert_eq!(new[&2], Some(6));
+		assert_eq!(new[&5], None);
+		assert_eq!(new[&6], Some(10));
+		assert_eq!(new[&99], None);
+
+		let [old, new] = note_anchors(&d, &split(&d), anchors.into_iter());
+		assert_eq!(old[&2], Some(2));
+		assert_eq!(new[&2], old[&2]);
 	}
 
 	#[test]

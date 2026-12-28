@@ -191,7 +191,7 @@ impl Panel {
 		let root = ui!(retain ui, host =>
 			<div class="dt-memory">
 				<div class="dt-toolbar mem-bar" role="toolbar" aria-label={tr!("memory.memory")}>
-					<button class="dt-tool" title={tr!("memory.take_snapshot_s")} aria-label={tr!("memory.take_snapshot")}
+					<button class="dt-tool" title={tr!("memory.take_snapshot_s", shortcut = stencil_kit::primary_chord("S"))} aria-label={tr!("memory.take_snapshot")}
 						on:click={|doc, _| with_front(doc, |_, dt| dt.send(Top::Memory(Request::Snapshot)))}><i:database/></button>
 					<button class="dt-tool" title={tr!("memory.clear_snapshots")} aria-label={tr!("memory.clear_snapshots")}
 						on:click={|doc, _| with_front(doc, |_, dt| dt.send(Top::Memory(Request::Clear)))}><i:trash/></button>
@@ -202,7 +202,7 @@ impl Panel {
 					<div class="mem-empty-in">
 						<p class="mem-empty-t">{tr!("memory.no_snapshot_yet")}</p>
 						<p class="mem-empty-d">{tr!("memory.a_snapshot_counts_the_document_s_nodes_listeners_images_and_stylesheets_finds_detached_subtrees_still_held_in_memory_and_breaks_down_what_the_renderer_holds_on_the_gpu")}</p>
-						<button class="mem-take" title={tr!("memory.take_snapshot_s")}
+						<button class="mem-take" title={tr!("memory.take_snapshot_s", shortcut = stencil_kit::primary_chord("S"))}
 							on:click={|doc, _| with_front(doc, |_, dt| dt.send(Top::Memory(Request::Snapshot)))}>{tr!("memory.take_snapshot")}</button>
 					</div>
 				</div>

@@ -1,7 +1,7 @@
 //! The Agents widget's card: every agent pane across every tab and session,
 //! grouped by what it asks of you — waiting on you, failed, working, done
-//! with a result unseen, then idle — so the bar's three counts become the
-//! agents themselves.
+//! (seen or not, while its program says so), then idle — so the bar's three
+//! counts become the agents themselves.
 //!
 //! The head counts them all; a tally under it splits that count by state as
 //! one segmented bar with a legend. Each row is the pane's app icon (its
@@ -327,7 +327,7 @@ fn failed(p: &Pane) -> String {
 		(Some(status), _) | (_, Some(Alert::Exited(status) | Alert::Done(status))) => {
 			tr!("widgets.cards_agents.exited_with", status = stencil_i18n::Arg::display(&status))
 		},
-		_ => String::from("Failed"),
+		_ => tr!("widgets.cards_run.failed").into_owned(),
 	}
 }
 
@@ -336,10 +336,10 @@ fn failed(p: &Pane) -> String {
 /// `Parked`.
 fn place(s: &Session, p: &Pane, here: bool) -> String {
 	if here {
-		return String::from("Here");
+		return tr!("widgets.cards_agents.here").into_owned();
 	}
 	let Some(tab) = s.pane_tab(p.id) else {
-		return String::from("Parked");
+		return tr!("widgets.cards_agents.parked").into_owned();
 	};
 	let mut out = tab.name.clone().unwrap_or_else(|| {
 		let n = s

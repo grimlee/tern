@@ -385,14 +385,21 @@ export type I18nApi = {
 	host_t: (domain: string, key: string, args: I18nArgs?) -> string?,
 }
 
+-- Awaitable's body must not name WindowCx: its members return Awaitables of other
+-- types, and Luau's new solver rejects the whole file for such a cycle. So the
+-- context is the parameter `C`, whose default needs this alias because the old
+-- solver resolves defaults before WindowCx is declared.
+type AwaitableContext = WindowCx
+
 --- An async result; plugins register `next`, Carly's lua calls use `await`.
-export type Awaitable<T> = {
+--- Write `Awaitable<T>`: `C`, the context `next` callbacks get, defaults to `WindowCx`.
+export type Awaitable<T, C = AwaitableContext> = {
 	--- Operation kind for diagnostics.
 	kind: string,
 	--- VM-local operation id.
 	id: number,
 	--- Runs on the VM thread as hook `await`; window callbacks receive a fresh `cx`.
-	next: (self: Awaitable<T>, fn: (result: T?, err: string?, cx: WindowCx?) -> ()) -> (),
+	next: (self: Awaitable<T, C>, fn: (result: T?, err: string?, cx: C?) -> ()) -> (),
 }
 
 --- Options of `tern.process.run`.
@@ -505,6 +512,8 @@ export type Node = {
 	--- Node kind (`"text"`, `"col"`, `"table"`, …).
 	k: string,
 	--- Props; any node also takes `key`, `tone`, `role` and `collapsed`. A `list` keeps its selected row in view only with `max = {lines = N}`.
+	--- `basis` is a fraction of the parent, `"content"` or a size such as `"60ch"`: in a `row` with `wrap = true`,
+	--- each window showing the block fits as many children on a line as its own width has room for.
 	--- A container with `transition = "layout"` (`transitionMs`, default 200) glides its descendants that carry a
 	--- `motionKey` (unique within it, kept across parents) to their new places on each update.
 	--- A container with `drag = act` lets the user drag its children to another index (a mouse drag; on a touch
@@ -638,8 +647,8 @@ export type MdOpts = {
 	cwd: string?,
 	--- `false`: shell code blocks offer no Run (for text the plugin does not trust).
 	run: boolean?,
-	--- Code block heads are icons (Run a play, Copy a copy turning into a check), their words in the tooltip
-	--- and accessible name.
+	--- Code block heads are icons (the language's own, Run a play, Copy a copy turning into a check), their
+	--- words in the tooltip and accessible name.
 	icons: boolean?,
 	--- `always`: code block heads always show, above the code; `hover` (default) shows them on hover or
 	--- focus, and always on a phone.
@@ -851,7 +860,8 @@ export type BlockDef<S> = {
 	init: (cx: BlockCx, args: { string }, saved: any) -> S,
 	--- The view of `state`; Tern diffs it against the last one and sends the changes.
 	view: ((state: S, cx: BlockCx) -> BlockView)?,
-	--- Service model consumed by the restricted pane UI (required instead of `view` with manifest `ui`).
+	--- Service model consumed by the restricted pane UI (required instead of `view` when the block's manifest `ui`,
+	--- or else `[ui.main]`, gives it a UI entry).
 	model: ((state: S, cx: BlockCx) -> any)?,
 	--- Stop pane-owned work before close, exit or package reload.
 	unmount: ((state: S, cx: BlockCx) -> ())?,
@@ -939,12 +949,24 @@ export type SpawnSpec = {
 	program: string,
 	--- Its arguments.
 	args: { string },
-	--- Working directory (always set; only the daemon expands a leading `~` in a returned one).
-	cwd: string,
-	--- Only the variables the daemon sets for the pane (`TERN_IDENTITY`, `TERN_PANE`, `TERN_PANE_SOCKET`,
-	--- `TERN_WINDOW_KEY`, `TERN_WINDOW_SOCKET`, `TERN_EXE`, `TERN_LENSES`, `TERN_COMPLETE`, `TERN_BLOB_DIR`); the pane's base environment is the
+	--- Working directory, or nil if an earlier filter omitted it.
+	cwd: string?,
+	--- The pane's extra variables, including changes from earlier filters. Tern initially sets `TERN_IDENTITY`, `TERN_PANE`, `TERN_PANE_SOCKET`,
+	--- `TERN_WINDOW_KEY`, `TERN_WINDOW_SOCKET`, `TERN_EXE`, `TERN_LENSES`, `TERN_LENSES_OFF`, `TERN_COMPLETE`, `TERN_BLOB_DIR`; the pane's base environment is the
 	--- login environment, not the daemon's (`tern.getenv` here reads the daemon's).
 	env: { [string]: string },
+}
+
+--- Host only: a partial table returned by a `spawn` filter. Returning nil keeps the entire spec.
+export type SpawnResult = {
+	--- Omit to keep the previous program.
+	program: string?,
+	--- Omit to keep the previous arguments.
+	args: { string }?,
+	--- Omit to clear the directory override. Only the daemon expands a leading `~`.
+	cwd: string?,
+	--- Replaces all extra variables. Omit to clear them.
+	env: { [string]: string }?,
 }
 
 --- Host only: a chat session a pane is about to open again (after a restart, or in a fork), for the `reopen` hook. Tern
@@ -1120,8 +1142,10 @@ export type AnnotationEvent = {
 	pane: number,
 	--- The note's id.
 	id: string,
-	--- A plain click on its text or badge; the pointer coming onto it or leaving it.
+	--- A click (Enter on a Git note is one too), or (surface notes only) the pointer coming onto it or leaving it.
 	act: "click" | "enter" | "leave",
+	--- The repository-relative path for a Git note; absent for surface notes.
+	path: string?,
 }
 
 --- Tern's exposed block UI subtree, without ids, bounds or actions.
@@ -1151,7 +1175,7 @@ export type BlockRead = { info: PaneInfo } & (
 		error: string?, back: boolean, forward: boolean, driven: boolean,
 	}
 	| {
-		kind: "file", path: string?, host: string?, file_kind: string?, mode: string?,
+		kind: "file", path: string?, host: number?, file_kind: string?, mode: string?,
 		dirty: boolean?, load: any?, first: number?, total: number?, lines: { string }?,
 		caret: { line: number, col: number }?, selection: any?, size: number?,
 		image: { [string]: any }?, hex: { [string]: any }?, more: number?,
@@ -1292,10 +1316,17 @@ export type BrowserResult = {
 export type AgentBlock = {
 	pane: number, command: string?, model: string?, cwd: string,
 	state: "idle" | "working" | "waiting_input" | "exited", last_message: string?,
+	--- Live local PTY child PID (which may be the shell), nil for remote panes or panes without a live local child.
+	pid: number?,
 	--- Why a queued prompt could not be delivered (for example, omp needs updating).
 	delivery_error: string?,
 	--- The session file of the omp it runs, a path on the pane's host, as `tern inspect --json` lists it.
 	omp_session_file: string?,
+}
+
+--- Prompt admission: accepted means dispatched by Tern, not acknowledged by the agent.
+export type AgentAskResult = {
+	status: "accepted" | "queued" | "busy" | "exited",
 }
 
 --- A chat message; tools retain the TSP call's name, target, status, metadata and text.
@@ -1329,6 +1360,9 @@ declare extern type AgentsCx with
 	--- Native prompts queue until sendable=true, even if already editable/focused; bootstrap false is not an error.
 	--- Blank/concurrent pending prompts or unsupported native omp error.
 	function ask(self, agent: number | string | Agent, text: string): ()
+	--- Like ask, but reports immediate dispatch, queued admission, an occupied prompt slot, or a gone/ended agent.
+	--- Invalid arguments and unsupported delivery still error.
+	function try_ask(self, agent: number | string | Agent, text: string): AgentAskResult
 	--- Desktop async: resolves with last assistant text when idle; timeout is ms (default 30000).
 	--- Queued/newly submitted prompts are not idle; delivery errors reject the awaitable.
 	--- Carly uses await(...); plugins use :next(function(message, err, cx) ... end).
@@ -1428,10 +1462,61 @@ export type GitFile = {
 export type GitStatus = {
 	staged: { GitFile }, unstaged: { GitFile }, conflicts: { GitFile }, operation: string?,
 }
+--- What a review compares.
+export type GitReviewSource =
+	{ kind: "worktree", side: "unstaged" | "staged" }
+	--- `base` is set when one was chosen.
+	| { kind: "branch", tip: string, base: string? }
+	| { kind: "commit", commit: string }
+	| { kind: "range", oldest: string, newest: string }
+--- Lines of the open diff, 1-based and inclusive; `quote` is the text of line `to`.
+export type GitReviewLines = { side: "old" | "new", from: number, to: number, quote: string }
+--- What a review block shows; `repo` is the repository's root (GitRepo.root), paths are repo-relative. `repo` and
+--- `source` fit GitAnnotationSet as they are.
+export type GitReview = {
+	repo: string, source: GitReviewSource,
+	--- The open file; nil while a source just switched to is still being read.
+	path: string?,
+	--- The picked lines, else the line the cursor is on; nil without a text diff, while Markdown shows rendered and in
+	--- a file's history.
+	lines: GitReviewLines?,
+	--- Files marked reviewed in what it compares.
+	viewed: { string },
+}
 --- Repository input: descriptor from repo(), path, local pane id, or session:resolve-style spec.
 export type GitTarget = GitRepo | string | number
+--- Inline note under line `to` of a displayed diff, 1-based; `from` starts an inclusive range, as in GitReviewLines.
+--- Use the new path for a rename.
+export type GitNoteSpec = {
+	path: string,
+	id: string,
+	side: "old" | "new",
+	from: number?,
+	to: number,
+	title: string?,
+	text: string,
+	tone: ("info" | "warning" | "error")?,
+}
+--- Match a selected changes source, a GitReviewSource or a looser one; use full commit ids and exact ref names.
+export type GitAnnotationSource =
+	{ kind: "worktree", side: ("staged" | "unstaged")? }
+	| { kind: "commit", commit: string }
+	| { kind: "range", oldest: string, newest: string }
+	| { kind: "branch", tip: string, base: string? }
+--- A plugin's replacement set on one Git or Review pane.
+export type GitAnnotationSet = {
+	--- The root of the repository the pane has to show, as GitReview.repo, GitRepo.root and GitChangedEvent.repo name
+	--- it. Give it for a late result: a worktree `source` matches in every repository.
+	repo: string?,
+	source: (GitAnnotationSource | GitReviewSource)?,
+	notes: { GitNoteSpec }?,
+	files: { [string]: { badge: string } }?,
+}
 --- Desktop window only: git block reads and mutations; await in Carly, :next(fn) in plugins.
 declare extern type GitCx with
+	--- What the review in pane `pane` shows now, read at once (not an Awaitable); nil for a missing or remote pane or
+	--- one that is not a review.
+	function review(self, pane: number | string): GitReview?
 	--- Finds a repository from path or local pane/spec (e.g. "@focused"), reporting branch/upstream/state.
 	function repo(self, path_or_pane: GitTarget): Awaitable<GitRepo>
 	--- Reads fresh staged, unstaged and conflict paths, including rename sources and per-side line counts.
@@ -1460,6 +1545,10 @@ declare extern type GitCx with
 	--- Opens a git block (default focuses one in the tab); how uses native block placement.
 	--- All mutations use the block's shared worker, undo journal and refresh; failures reject awaitables.
 	function open(self, repo: GitTarget, opts: { how: How? }?): Awaitable<number>
+	--- Plugins only: synchronously replaces this plugin's diff notes and file badges; {} clears.
+	--- False for a missing, non-Git or remote pane or a repo or source mismatch. A diff note click, or Enter with a
+	--- review's line cursor on it, emits annotation.
+	function annotate(self, pane: number | string, spec: GitAnnotationSet): boolean
 end
 
 --- Description derived from the real preference's serde type, defaults and Rust docs.
@@ -1838,6 +1927,8 @@ export type HostMessage = {
 	data: any,
 	--- The sending window's key, when it is a window of another process.
 	window: string?,
+	--- The sending client's connection, when known (see `PaneEvent.client`).
+	client: number?,
 	--- Answers the window's call with `value` (JSON-able).
 	reply: (self: HostMessage, value: any) -> (),
 }
@@ -1952,8 +2043,11 @@ export type CommandDef = {
 	icon: string?,
 	--- Palette group (default: the plugin name).
 	group: string?,
-	--- One of this plugin's blocks (`<plugin>.<block>`). The command and its keys apply only while
-	--- that block has focus and no text field in it has the caret. Hidden from the palette elsewhere.
+	--- One of this plugin's blocks (`<plugin>.<block>`), or a built-in one: `"git"` or `"file"`. The
+	--- command and its keys apply only while that block has focus and no text field in it has the caret
+	--- (a file's editor is not one). Hidden from the palette elsewhere. In a built-in block, default
+	--- `keys` need `cmd` on Apple keyboards and `ctrl` on PC keyboards, and never replace Tern's or
+	--- the block's own.
 	block: string?,
 	--- Default chords (`"cmd+shift+h"`, `"ctrl+a>c"`).
 	keys: { string }?,
@@ -2121,6 +2215,20 @@ export type AgentStateEvent = {
 	old: ("working" | "waiting_input" | "idle" | "exited")?,
 	--- Its state now.
 	new: "working" | "waiting_input" | "idle" | "exited",
+}
+
+--- Window only: `review_changed` payload: a review of a local repository opened, or shows another source, side or
+--- file, or other files marked reviewed. `cx.git:review(ev.pane)` reads what it shows now.
+export type ReviewChangedEvent = {
+	--- The review's pane id.
+	pane: number,
+}
+
+--- Window only: `git_changed` payload: the refs, working tree or running operation of a local repository Tern
+--- follows changed. `cx.git:repo(ev.repo)` and `cx.git:status(ev.repo)` read it now.
+export type GitChangedEvent = {
+	--- The repository's root, as GitRepo.root and GitReview.repo name it.
+	repo: string,
 }
 
 --- Window only: `float_moved` payload: a drag or throw let a floating block go. Keyboard moves and plugin calls
@@ -2948,6 +3056,9 @@ export type ExportSpec = {
 	doc: string,
 }
 
+-- A handler can decline to answer by returning nothing, distinct in Luau from returning nil.
+type ReplyHandler<R, Args...> = ((Args...) -> R) | ((Args...) -> ())
+
 declare tern: {
 	--- Pure pane UI only. These helpers render keyed native markup and do not reach the service.
 	kit: {
@@ -3249,29 +3360,62 @@ declare tern: {
 	--- Subscribes `fn` to lifecycle event `name`; annotate its parameters with the payload types.
 	--- Both: `unload(cx)` before a reload replaces the plugin or it is turned off (stop the processes it supervises),
 	--- and `process_exit(ev: ProcessExitEvent, cx)`.
-	--- Host: `spawn(spec: SpawnSpec) -> SpawnSpec?` and `reopen(ev: ReopenEvent) -> string?` (sync filters; a string
+	--- Host: `spawn(spec: SpawnSpec) -> SpawnSpec | SpawnResult?` and `reopen(ev: ReopenEvent) -> string?` (sync filters; a string
 	--- replaces `ev.command`) and `(ev, cx: EffectCx)` for `command_started`,
 	--- `command_finished`, `cwd`, `title`, `pane_exited`, `widget_action` (WidgetActionEvent), and
 	--- `message(ev: HostMessage, cx: EffectCx) -> any` (a window half's `cx.hosts:send`; a non-nil return answers it).
 	--- Both deliver `locale(ev: LocaleEvent)` when their locale changes; window handlers also receive `cx`.
 	--- Window: `window_start(cx: WindowCx)` and `(ev, cx: WindowCx)`
 	--- for `focus`, `pane_created`, `pane_closed` (PaneLifecycleEvent), `tab_created`, `tab_closed` (TabEvent), `command_started`, `command_finished`, `cwd`,
-	--- `title`, `agent_finished`, `agent_state` (AgentStateEvent), `float_moved` (FloatMovedEvent), `split_resized`
-	--- (SplitResizedEvent), `zoom_changed` (ZoomChangedEvent), `session_ended` (SessionEndedEvent), `budget`
+	--- `title`, `agent_finished`, `agent_state` (AgentStateEvent), `review_changed` (ReviewChangedEvent),
+	--- `git_changed` (GitChangedEvent),
+	--- `float_moved` (FloatMovedEvent), `split_resized` (SplitResizedEvent), `zoom_changed` (ZoomChangedEvent), `session_ended` (SessionEndedEvent), `budget`
 	--- (BudgetEvent), `canvas_action(ev: CanvasAction, cx) -> boolean?` (truthy consumes the owner's click),
 	--- `canvas_resized` (CanvasResized; every owner handler runs),
 	--- `widget_action(ev: WidgetActionEvent, cx) -> boolean?` (truthy takes the click; none toasts),
-	--- `annotation(ev: AnnotationEvent, cx) -> boolean?` (one of this plugin's `cx.session:annotate` notes clicked,
-	--- hovered or left; truthy stops the plugin's later handlers),
+	--- `annotation(ev: AnnotationEvent, cx) -> boolean?` (one of this plugin's session notes clicked,
+	--- hovered or left, or one of its Git notes clicked; truthy stops the plugin's later handlers),
 	--- `notification_action` (NotificationActionEvent; a click on one of this plugin's `cx:notify` notifications) and
 	--- `editor_hover(ev: EditorHover, cx)` (a file editor's pointer rests on a word; `ev:reply` fills its hover card).
 	--- `window_start` runs once per plugin per window. The `spawn` and `reopen` waits (50 ms) count from when the
 	--- request is queued.
 	on: ((name: "locale", fn: (ev: LocaleEvent, cx: WindowCx) -> ()) -> ())
 		& ((name: "locale", fn: (ev: LocaleEvent) -> ()) -> ())
+		& ((name: "window_start" | "unload", fn: (cx: WindowCx) -> ()) -> ())
+		& ((name: "unload", fn: (cx: EffectCx) -> ()) -> ())
+		& ((name: "process_exit", fn: (ev: ProcessExitEvent, cx: WindowCx) -> ()) -> ())
+		& ((name: "process_exit", fn: (ev: ProcessExitEvent, cx: EffectCx) -> ()) -> ())
+		& ((name: "focus", fn: (ev: FocusEvent, cx: WindowCx) -> ()) -> ())
+		& ((name: "pane_created" | "pane_closed", fn: (ev: PaneLifecycleEvent, cx: WindowCx) -> ()) -> ())
+		& ((name: "tab_created" | "tab_closed", fn: (ev: TabEvent, cx: WindowCx) -> ()) -> ())
+		& ((name: "command_started", fn: (ev: CommandStartedEvent, cx: WindowCx) -> ()) -> ())
+		& ((name: "command_started", fn: (ev: CommandStartedEvent, cx: EffectCx) -> ()) -> ())
+		& ((name: "command_finished", fn: (ev: CommandFinishedEvent, cx: WindowCx) -> ()) -> ())
+		& ((name: "command_finished", fn: (ev: CommandFinishedEvent, cx: EffectCx) -> ()) -> ())
+		& ((name: "cwd", fn: (ev: CwdEvent, cx: WindowCx) -> ()) -> ())
+		& ((name: "cwd", fn: (ev: CwdEvent, cx: EffectCx) -> ()) -> ())
+		& ((name: "title", fn: (ev: TitleEvent, cx: WindowCx) -> ()) -> ())
+		& ((name: "title", fn: (ev: TitleEvent, cx: EffectCx) -> ()) -> ())
+		& ((name: "agent_finished", fn: (ev: AgentFinishedEvent, cx: WindowCx) -> ()) -> ())
+		& ((name: "agent_state", fn: (ev: AgentStateEvent, cx: WindowCx) -> ()) -> ())
+		& ((name: "review_changed", fn: (ev: ReviewChangedEvent, cx: WindowCx) -> ()) -> ())
+		& ((name: "git_changed", fn: (ev: GitChangedEvent, cx: WindowCx) -> ()) -> ())
+		& ((name: "float_moved", fn: (ev: FloatMovedEvent, cx: WindowCx) -> ()) -> ())
+		& ((name: "split_resized", fn: (ev: SplitResizedEvent, cx: WindowCx) -> ()) -> ())
+		& ((name: "zoom_changed", fn: (ev: ZoomChangedEvent, cx: WindowCx) -> ()) -> ())
+		& ((name: "session_ended", fn: (ev: SessionEndedEvent, cx: WindowCx) -> ()) -> ())
+		& ((name: "budget", fn: (ev: BudgetEvent, cx: WindowCx) -> ()) -> ())
+		& ((name: "canvas_action", fn: ReplyHandler<boolean?, CanvasAction, WindowCx>) -> ())
+		& ((name: "canvas_resized", fn: (ev: CanvasResized, cx: WindowCx) -> ()) -> ())
+		& ((name: "widget_action", fn: ReplyHandler<boolean?, WidgetActionEvent, WindowCx>) -> ())
+		& ((name: "widget_action", fn: (ev: WidgetActionEvent, cx: EffectCx) -> ()) -> ())
+		& ((name: "annotation", fn: ReplyHandler<boolean?, AnnotationEvent, WindowCx>) -> ())
+		& ((name: "notification_action", fn: (ev: NotificationActionEvent, cx: WindowCx) -> ()) -> ())
 		& ((name: "editor_hover", fn: (ev: EditorHover, cx: WindowCx) -> ()) -> ())
-		& ((name: "annotation", fn: (ev: AnnotationEvent, cx: WindowCx) -> boolean?) -> ())
-		& ((name: "message", fn: (ev: HostMessage, cx: EffectCx) -> any) -> ())
+		& ((name: "spawn", fn: ReplyHandler<SpawnSpec | SpawnResult?, SpawnSpec>) -> ())
+		& ((name: "reopen", fn: ReplyHandler<string?, ReopenEvent>) -> ())
+		& ((name: "pane_exited", fn: (ev: PaneExitedEvent, cx: EffectCx) -> ()) -> ())
+		& ((name: "message", fn: ReplyHandler<any, HostMessage, EffectCx>) -> ())
 		& ((name: string, fn: (...any) -> ...any) -> ()),
 
 	--- Window only: adds a palette command, also bindable as action `plugin.<plugin>.<id>`.

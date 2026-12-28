@@ -52,11 +52,11 @@ pub enum Kind {
 
 impl Kind {
 	/// Every kind, in the segment's order, with its label.
-	const ALL: [(Self, &'static str); 4] = [
-		(Self::Bars, "Bars"),
-		(Self::Line, "Line"),
-		(Self::Points, "Points"),
-		(Self::Stacked, "Stacked"),
+	const ALL: [(Self, &'static str, &'static str); 4] = [
+		(Self::Bars, "Bars", "sqlite.plot_phone.kind_bars"),
+		(Self::Line, "Line", "sqlite.plot_phone.kind_line"),
+		(Self::Points, "Points", "sqlite.plot_phone.kind_points"),
+		(Self::Stacked, "Stacked", "sqlite.plot_phone.kind_stacked"),
 	];
 }
 
@@ -223,9 +223,10 @@ fn render_page(
 		),
 	};
 	let menu = tr!("sqlite.plot_phone.plot_options");
+	let page_title = tr!("sqlite.plot.plot");
 	ui!(patch ui, root =>
 		<div class="sqq-pl" class:sideways={bars} class:numeric={!bars && drawn}>
-			<PageHead title="Plot" sub={&rows} menu={&menu}
+			<PageHead title={page_title.as_ref()} sub={&rows} menu={&menu}
 				on:action={move |doc, _, act: &HeadAction| {
 					if let HeadAction::Menu(anchor) = *act {
 						doc.emit(root, super::PlotAct::OptionsMenu(anchor));
@@ -480,11 +481,11 @@ impl RetainedComponent for PlotSeg {
 		let now = *state;
 		ui!(patch doc, root =>
 			<div class="sqq-seg" role="radiogroup" aria-label={tr!("sqlite.plot_phone.chart_type")}>
-				for (kind, label) in Kind::ALL, key = label {
+				for (kind, label, label_key) in Kind::ALL, key = label {
 					<button class="sqq-seg-b tp-press" class:on={kind == now} type="button" role="radio"
 						aria-checked={if kind == now { "true" } else { "false" }}
 						data-key={format!("kind-{}", label.to_lowercase())}
-						on:click={move |doc, _| doc.emit(root, PlotSegAct::Pick(kind))}>{label}</button>
+						on:click={move |doc, _| doc.emit(root, PlotSegAct::Pick(kind))}>{tr!(label_key)}</button>
 				}
 			</div>
 		);

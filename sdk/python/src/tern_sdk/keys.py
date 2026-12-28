@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final
 
+from .input import csi_final
 from .wire import Json
 
 
@@ -42,6 +43,7 @@ _CSI_LETTER: Final = {
     "A": "up", "B": "down", "C": "right", "D": "left", "E": "begin", "H": "home", "F": "end",
     "P": "f1", "Q": "f2", "R": "f3", "S": "f4",
 }  # fmt: skip
+_F3_MODS: Final = frozenset(str(m) for m in range(2, 17))
 _TILDE: Final = {
     1: "home", 2: "insert", 3: "delete", 4: "end", 5: "page_up", 6: "page_down", 7: "home",
     8: "end", 11: "f1", 12: "f2", 13: "f3", 14: "f4", 15: "f5", 17: "f6", 18: "f7", 19: "f8",
@@ -59,17 +61,32 @@ _KEYPAD_TEXT: Final = {
     **{57399 + d: str(d) for d in range(10)},
     57409: ".", 57410: "/", 57411: "*", 57412: "-", 57413: "+", 57415: "=", 57416: ",",
 }  # fmt: skip
+_US_SHIFT: Final = {
+    "1": "!", "2": "@", "3": "#", "4": "$", "5": "%", "6": "^", "7": "&", "8": "*", "9": "(", "0": ")",
+    "-": "_", "=": "+", "[": "{", "]": "}", "\\": "|", ";": ":", "'": '"', ",": "<", ".": ">", "/": "?", "`": "~",
+}  # fmt: skip
 
 
-def _mods(param: str) -> tuple[bool, bool, bool, bool] | None:
-    """`(shift, alt, ctrl, meta)` for a press or repeat, never a kitty release."""
+def _us_shift(base: str) -> str:
+    """The character Shift gives on a US layout, else a single-code-point uppercase."""
+    mapped = _US_SHIFT.get(base)
+    if mapped is not None:
+        return mapped
+    upper = base.upper()
+    return upper if len(upper) == 1 else base
+
+
+def _mods(param: str) -> tuple[bool, bool, bool, bool, int] | None:
+    """`(shift, alt, ctrl, meta, bits)` for a press or repeat, never a kitty release."""
     if not param:
-        return False, False, False, False
+        return False, False, False, False, 0
     head, _, event = param.partition(":")
-    if event == "3" or not head.isdigit():
+    n = _uint(head, 10)
+    ev_head = event.partition(":")[0]
+    if n is None or (_digits(ev_head) and ev_head.lstrip("0") == "3"):
         return None
-    m = max(int(head) - 1, 0)
-    return bool(m & 1), bool(m & 2), bool(m & 4), bool(m & 8 or m & 32)
+    m = max(n - 1, 0)
+    return bool(m & 1), bool(m & 2), bool(m & 4), bool(m & 8 or m & 32), m
 
 
 def _char_key(ch: str) -> Key:
@@ -101,67 +118,152 @@ def _with_alt(key: Key) -> Key:
     return Key(key.name, None, key.ctrl, True, key.shift, key.meta)
 
 
+def _other_key(code: int, mods: tuple[bool, bool, bool, bool]) -> Key | None:
+    """The key of a `modifyOtherKeys` sequence (`CSI 27;mods;code ~`)."""
+    shift, alt, ctrl, meta = mods
+    named = {27: "escape", 13: "enter", 9: "tab", 8: "backspace", 127: "backspace"}.get(code)
+    if named is not None:
+        return Key(named, ctrl=ctrl, alt=alt, shift=shift, meta=meta)
+    if code == 32:
+        text = None if (ctrl or alt or meta) else " "
+        return Key("space", text, ctrl=ctrl, alt=alt, shift=shift, meta=meta)
+    if code < 32 or 0x7F <= code < 0xA0 or code > 0x10FFFF:
+        return None
+    if 0xD800 <= code <= 0xDFFF or 57344 <= code <= 57454:
+        return None
+    ch = chr(code)
+    lower = ch.lower()
+    shift = shift or ch != lower
+    name = lower if len(lower) == 1 else ch
+    if ctrl or alt or meta:
+        return Key(name, ctrl=ctrl, alt=alt, shift=shift, meta=meta)
+    text = ch.upper() if shift else ch
+    return Key(name, text, shift=shift)
+
+
 def _csi(seq: str) -> Key | None:
     """Decodes the body of a CSI sequence (between `ESC [` and its end)."""
     final, body = seq[-1], seq[:-1]
     if body[:1] in ("?", "<", ">", "="):
         return None
     params = body.split(";") if body else []
+    # `CSI row;col R` is a cursor report, except tmux's modified F3, `CSI 1;mods R`.
+    if final == "R" and not (len(params) == 2 and params[0] == "1" and params[1] in _F3_MODS):
+        return None
     if final in _CSI_LETTER or final == "Z":
         mods = _mods(params[1]) if len(params) > 1 else _mods("")
         if mods is None:
             return None
-        shift, alt, ctrl, meta = mods
+        shift, alt, ctrl, meta, _ = mods
         if final == "Z":
             return Key("tab", shift=True, alt=alt, ctrl=ctrl, meta=meta)
         return Key(_CSI_LETTER[final], ctrl=ctrl, alt=alt, shift=shift, meta=meta)
     if final == "~":
-        if not params or not params[0].isdigit():
+        if not params:
             return None
-        name = _TILDE.get(int(params[0]))
+        code = _uint(params[0])
         mods = _mods(params[1]) if len(params) > 1 else _mods("")
-        if name is None or mods is None:
+        if code is None or mods is None:
             return None
-        shift, alt, ctrl, meta = mods
+        shift, alt, ctrl, meta, _ = mods
+        if code == 27:
+            char_code = _uint(params[2]) if len(params) > 2 else None
+            if char_code is None:
+                return None
+            return _other_key(char_code, (shift, alt, ctrl, meta))
+        name = _TILDE.get(code)
+        if name is None:
+            return None
         return Key(name, ctrl=ctrl, alt=alt, shift=shift, meta=meta)
     if final == "u":
         return _kitty(params)
     return None
 
 
+def _digits(s: str) -> bool:
+    return bool(s) and s.isascii() and s.isdigit()
+
+
+def _uint(s: str, max_digits: int = 7) -> int | None:
+    """Non-negative ASCII decimal bounded to `max_digits` significant digits, or `None`."""
+    if not _digits(s):
+        return None
+    digits = s.lstrip("0") or "0"
+    if len(digits) > max_digits:
+        return None
+    return int(digits)
+
+
+def _kitty_text_code(cp: int) -> bool:
+    return 0x20 <= cp <= 0x10FFFF and not 0x7F <= cp <= 0x9F and not 0xD800 <= cp <= 0xDFFF
+
+
+def _kitty_assoc(param: str) -> str | None:
+    """The associated text of a kitty key, or `None` when it has no valid character."""
+    chars: list[str] = []
+    for part in param.split(":"):
+        cp = _uint(part)
+        if cp is not None and _kitty_text_code(cp):
+            chars.append(chr(cp))
+    text = "".join(chars)
+    return text or None
+
+
+def _kitty_char(ch: str, ctrl: bool, alt: bool, shift: bool, meta: bool) -> Key:
+    """A kitty key typing single character `ch` under its lowercase name."""
+    if ch == " ":
+        return Key("space", ch, ctrl=ctrl, alt=alt, shift=shift, meta=meta)
+    lower = ch.lower()
+    name = lower if len(lower) == 1 else ch
+    return Key(name, ch, ctrl=ctrl, alt=alt, shift=shift, meta=meta)
+
+
 def _kitty(params: list[str]) -> Key | None:
-    """Decodes a kitty `CSI code[:shifted];mods[:event] u` key."""
+    """Decodes a kitty `CSI code[:shifted][;mods[:event]][;text] u` key."""
     if not params:
         return None
     codes = params[0].split(":")
-    if not codes[0].isdigit():
+    code = _uint(codes[0])
+    if code is None:
         return None
-    code = int(codes[0])
-    shifted = int(codes[1]) if len(codes) > 1 and codes[1].isdigit() else None
-    mod_param = params[1] if len(params) > 1 else ""
-    mods = _mods(mod_param)
-    if mods is None:
+    shifted: int | None = None
+    if len(codes) > 1:
+        sc = _uint(codes[1])
+        if sc is not None and _kitty_text_code(sc):
+            shifted = sc
+    parsed_mods = _mods(params[1] if len(params) > 1 else "")
+    if parsed_mods is None:
         return None
-    shift, alt, ctrl, meta = mods
+    shift, alt, ctrl, meta, bits = parsed_mods
+    assoc = _kitty_assoc(params[2]) if len(params) > 2 else None
     name = _KITTY.get(code)
     if name is not None:
-        return Key(name, ctrl=ctrl, alt=alt, shift=shift, meta=meta)
+        return Key(name, assoc, ctrl=ctrl, alt=alt, shift=shift, meta=meta)
     if 57376 <= code <= 57398:
-        return Key(f"f{code - 57376 + 13}", ctrl=ctrl, alt=alt, shift=shift, meta=meta)
-    text = _KEYPAD_TEXT.get(code)
-    if text is None:
-        if 57344 <= code <= 63743 or code < 32 or code > 0x10FFFF:
-            return None
-        ch = chr(code)
-        text = chr(shifted) if shift and shifted else (ch.upper() if shift else ch)
-        name = ch.lower()
+        return Key(f"f{code - 57376 + 13}", assoc, ctrl=ctrl, alt=alt, shift=shift, meta=meta)
+    keypad = _KEYPAD_TEXT.get(code)
+    if keypad is not None:
+        base = keypad
+        fallback = keypad
     else:
-        name = text
-    if name == " ":
-        name = "space"
-    if ctrl or alt or meta:
-        return Key(name, ctrl=ctrl, alt=alt, shift=shift, meta=meta)
-    return Key(name, text, shift=shift)
+        if code == 0:
+            if assoc is None:
+                return None
+            bk = _kitty_char(assoc[0], ctrl, alt, shift, meta)
+            if len(assoc) == 1:
+                return bk
+            return Key(bk.name, assoc, ctrl=ctrl, alt=alt, shift=shift, meta=meta)
+        if 57344 <= code <= 57454 or not _kitty_text_code(code):
+            return None
+        base = chr(code)
+        fallback = (chr(shifted) if shifted is not None else _us_shift(base)) if shift else base
+    typed = assoc
+    if typed is None and bits & 62 == 0:
+        typed = fallback
+    if typed is not None and len(typed) == 1:
+        return _kitty_char(typed, ctrl, alt, shift, meta)
+    bk = _kitty_char(base, ctrl, alt, shift, meta)
+    return Key(bk.name, typed, ctrl=ctrl, alt=alt, shift=shift, meta=meta)
 
 
 class KeyDecoder:
@@ -173,6 +275,7 @@ class KeyDecoder:
     def __init__(self) -> None:
         self._buf = bytearray()
         self._paste: bytearray | None = None
+        self._resume = 0  # where the scan for the end of a held CSI resumes
 
     @property
     def pending(self) -> bool:
@@ -208,7 +311,9 @@ class KeyDecoder:
                 continue
             key, used = self._one(buf, i, final)
             if used == 0:
+                self._resume = max(self._resume - i, 0)
                 break
+            self._resume = 0
             if key is not None:
                 out.append(key)
             i += used
@@ -225,12 +330,9 @@ class KeyDecoder:
             return (Key("escape"), 1) if final else (None, 0)
         nxt = buf[i + 1]
         if nxt == 0x5B:  # CSI
-            j = i + 2
-            while j < n and 0x30 <= buf[j] <= 0x3F:
-                j += 1
-            while j < n and 0x20 <= buf[j] <= 0x2F:
-                j += 1
+            j = csi_final(buf, max(i + 2, self._resume))
             if j >= n:
+                self._resume = j
                 return (None, n - i) if final else (None, 0)
             if not 0x40 <= buf[j] <= 0x7E:
                 return None, j - i
@@ -242,11 +344,24 @@ class KeyDecoder:
         if nxt == 0x4F:  # SS3
             if i + 2 >= n:
                 return (None, n - i) if final else (None, 0)
-            name = _CSI_LETTER.get(chr(buf[i + 2]))
+            ch = chr(buf[i + 2])
+            name = "enter" if ch == "M" else _CSI_LETTER.get(ch)
             return (Key(name) if name else None), 3
-        if nxt == 0x1B and i + 2 >= n and not final:
-            return None, 0
-        key, used = self._one(buf, i + 1, final) if nxt == 0x1B else _plain(buf, i + 1, final)
+        if nxt == 0x1B:
+            if i + 2 >= n:
+                return (Key("escape", alt=True), 2) if final else (None, 0)
+            if buf[i + 2] in (0x5B, 0x4F):
+                # One non-final call decodes a complete sequence once. On flush a
+                # bare introducer is Alt+Escape and a literal `[`/`O`; a sequence
+                # cut in its parameters is dropped, not typed.
+                key, used = self._one(buf, i + 1, False)
+                if used == 0:
+                    if not final:
+                        return None, 0
+                    return (Key("escape", alt=True), 2) if n == i + 3 else (None, n - i)
+                return (_with_alt(key) if key is not None else None), used + 1
+            return Key("escape", alt=True), 2
+        key, used = _plain(buf, i + 1, final)
         if used == 0:
             return None, 0
         return (_with_alt(key) if key is not None else None), used + 1

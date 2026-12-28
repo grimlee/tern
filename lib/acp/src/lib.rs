@@ -27,7 +27,8 @@
 //! `TERN_ACP_LOG=/path` also appends it to that file.
 //!
 //! The rest finds agents ([`catalog`], [`registry`]), installs their
-//! adapters ([`install`]) and builds their commands ([`launch`]).
+//! adapters ([`install`]), builds their commands ([`launch`]) and reads
+//! their release notes ([`news`]).
 
 use std::path::PathBuf;
 
@@ -38,6 +39,7 @@ pub mod host;
 mod i18n;
 pub mod install;
 pub mod launch;
+pub mod news;
 pub mod registry;
 pub mod rpc;
 pub mod traffic;
@@ -52,7 +54,7 @@ pub use rpc::{RpcError, SpawnError};
 pub struct Dirs {
 	/// Installed adapters, one directory per agent id.
 	pub agents: PathBuf,
-	/// The registry and its icons.
+	/// The registry and its icons, and the agents' release notes.
 	pub cache:  PathBuf,
 }
 

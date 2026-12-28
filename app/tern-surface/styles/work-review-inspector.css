@@ -103,19 +103,6 @@
 				}
 			}
 		}
-		.ki-stat {
-			flex: none;
-			display: inline-flex;
-			gap: 6px;
-			font: 500 11px var(--sans);
-			font-variant-numeric: tabular-nums;
-			.a {
-				color: var(--ok-ink, var(--ok-ink));
-			}
-			.d {
-				color: var(--bad-ink, var(--bad-ink));
-			}
-		}
 		/* Inset by padding, not margin (and over the git sheet's .ki .ki-list margin): the scroller reaches the sheet's
 		   edge, and its right padding is the lane of the engine's overlay thumb (6px wide, 2px off the padding edge),
 		   so the thumb never lands on a row's counts or review mark. */
@@ -188,31 +175,6 @@
 			text-overflow: ellipsis;
 			color: var(--t3);
 		}
-		.ki-st {
-			display: grid;
-			place-items: center;
-			flex: none;
-			width: 15px;
-			height: 15px;
-			border-radius: 4px;
-			font: 600 10px/1 var(--sans);
-			&.modified {
-				color: var(--warn-ink);
-				background: var(--warn-tint);
-			}
-			&.added {
-				color: var(--ok-ink);
-				background: var(--ok-tint);
-			}
-			&.deleted {
-				color: var(--bad-ink);
-				background: var(--bad-tint);
-			}
-			&.renamed {
-				color: var(--accent-ink);
-				background: var(--accent-tint);
-			}
-		}
 		.ki-folder {
 			font-weight: 500;
 			.ki-name {
@@ -243,32 +205,6 @@
 				color: var(--t4);
 			}
 		}
-		.ki-row .gr-rv {
-			flex: none;
-			display: grid;
-			place-items: center;
-			width: 18px;
-			height: 18px;
-			padding: 0;
-			border-radius: 5px;
-			color: var(--t4);
-			transition:
-				background-color 0.15s var(--ease),
-				color 0.15s var(--ease);
-			.ico {
-				width: 12px;
-				height: 12px;
-				stroke-width: 2.2;
-			}
-			&:hover {
-				color: var(--t2);
-				background-color: var(--fill-2);
-				transition: none;
-			}
-			&.on {
-				color: var(--ok-ink, var(--ok-ink));
-			}
-		}
 		.sf-work-review.touch & {
 			--ki-row: 48px;
 			.ki-head {
@@ -279,10 +215,6 @@
 				button {
 					width: 44px;
 				}
-			}
-			.ki-row .gr-rv {
-				width: 44px;
-				height: 44px;
 			}
 		}
 	}

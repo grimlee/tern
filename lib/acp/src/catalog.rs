@@ -5,7 +5,7 @@ use std::{ffi::OsStr, path::PathBuf};
 use crate::{
 	Dirs, install,
 	install::Installed,
-	launch,
+	launch, news,
 	registry::{self, Registry},
 };
 
@@ -96,6 +96,8 @@ pub struct Builtin {
 	/// Its id in the ACP registry (the source of its adapter's version and,
 	/// without a named icon, its icon).
 	pub registry: &'static str,
+	/// Where its own release notes are published.
+	pub news:     news::Source,
 	/// Its `stencil-icons` icon, if it has one.
 	pub icon:     Option<&'static str>,
 	/// The ACP entry point's binary name when it differs from the CLI a user
@@ -121,7 +123,8 @@ pub enum BuiltinLaunch {
 }
 
 const CLAUDE_ADAPTER: &str = "@agentclientprotocol/claude-agent-acp";
-const CODEX_ADAPTER: &str = "@agentclientprotocol/codex-acp";
+/// Codex's adapter package, which is also its `agentInfo.name`.
+pub(crate) const CODEX_ADAPTER: &str = "@agentclientprotocol/codex-acp";
 
 impl Launch {
 	/// Whether this adapter understands the AIR message-cut extension to
@@ -143,6 +146,9 @@ pub const BUILTINS: &[Builtin] = &[
 			cli_env: "CLAUDE_CODE_EXECUTABLE",
 		},
 		registry: "claude-acp",
+		news:     news::Source::Changelog(
+			"https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md",
+		),
 		icon:     Some("app-claude"),
 		acp_bin:  None,
 	},
@@ -155,6 +161,7 @@ pub const BUILTINS: &[Builtin] = &[
 			cli_env: "CODEX_PATH",
 		},
 		registry: "codex-acp",
+		news:     news::Source::Releases { repo: "openai/codex", prefix: "rust-v" },
 		icon:     Some("app-codex"),
 		acp_bin:  None,
 	},
@@ -163,6 +170,7 @@ pub const BUILTINS: &[Builtin] = &[
 		name:     "GitHub Copilot",
 		launch:   BuiltinLaunch::Native(&["--acp"]),
 		registry: "github-copilot-cli",
+		news:     news::Source::Releases { repo: "github/copilot-cli", prefix: "v" },
 		icon:     None,
 		acp_bin:  None,
 	},
@@ -171,6 +179,9 @@ pub const BUILTINS: &[Builtin] = &[
 		name:     "Antigravity",
 		launch:   BuiltinLaunch::Native(&["acp"]),
 		registry: "antigravity-acp",
+		news:     news::Source::Changelog(
+			"https://raw.githubusercontent.com/google-antigravity/antigravity-cli/main/CHANGELOG.md",
+		),
 		icon:     None,
 		acp_bin:  None,
 	},
@@ -179,10 +190,23 @@ pub const BUILTINS: &[Builtin] = &[
 		name:     "Mistral Vibe",
 		launch:   BuiltinLaunch::Native(&[]),
 		registry: "mistral-vibe",
+		news:     news::Source::Changelog(
+			"https://raw.githubusercontent.com/mistralai/mistral-vibe/main/CHANGELOG.md",
+		),
 		icon:     None,
 		acp_bin:  Some("vibe-acp"),
 	},
 ];
+
+impl Agent {
+	/// Where its release notes are published; `None` for the user's own.
+	pub fn news(&self) -> Option<news::Source> {
+		BUILTINS
+			.iter()
+			.find(|builtin| self.source == Source::BuiltIn && builtin.id == self.id)
+			.map(|builtin| builtin.news)
+	}
+}
 
 impl Builtin {
 	/// This built-in as found under `inputs`; `runner` is whether node or bun

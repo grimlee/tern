@@ -151,6 +151,12 @@ impl Registry {
 		Self { off: Arc::new(RwLock::new(off.to_vec())) }
 	}
 
+	/// Ids of the lenses turned off.
+	#[must_use]
+	pub fn off(&self) -> Vec<String> {
+		self.off.read().clone()
+	}
+
 	/// Turns off the lenses `off` names ([`Lens::id`]s; unknown ids are kept
 	/// and ignored) and turns every other back on, in this registry and its
 	/// clones; whether that changed anything. A command a lens turned off

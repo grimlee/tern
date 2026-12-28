@@ -419,7 +419,7 @@ pub fn lift_items(path: &str, staged: bool) -> Vec<LiftItem> {
 			false,
 			Rc::new(move |app: &mut Tern| {
 				if let Some(root) = super::repo(app) {
-					let path = root.root.join(&p);
+					let path = stencil_files::proto::join(&root.root, p.as_bytes());
 					let file = crate::session::file::FileRef { host: root.host, path };
 					let (label, restore) = super::back_to(app);
 					let back = crate::view::file::phone::Return { label, restore: Some(restore) };

@@ -199,13 +199,78 @@ use super::*;
 /// 90: windows honor a picker's `tap: "select"` on phones. Daemons omit
 /// `picker-tap` while a window below [`PICKER_TAP_LEVEL`] is attached.
 /// 91: [`ClientInfo::controls`] in [`Inspect`] ([`CONTROL_WINDOWS_LEVEL`]).
+/// 92: local windows learn their live PTY children in [`Reply::Synced`]
+/// ([`CHILD_PID_LEVEL`]).
+/// 93: a restarted pane may reopen itself, going on with what it runs
+/// ([`Spawn::reopens`] in [`Request::RestartPane`]).
+/// 94: [`Event::StatusChanged`], and whether a pane's question was answered
+/// ([`PaneInfo::settled`]).
+/// 95: omp sessions run `omp usage --json` for the usage widgets
+/// ([`super::super::omp::OmpRequest::Usage`], [`OMP_USAGE_LEVEL`]).
+/// 96: a mirror nobody viewed no longer keeps a window's programs running
+/// as it closes for good, and windows hear who does
+/// ([`Request::FollowViewers`], [`Request::Viewed`], [`Reply::Viewers`],
+/// [`VIEWERS_LEVEL`]).
+/// 97: a scrollback page names the request it answers
+/// ([`Request::HistoryPage`]'s and [`Reply::History`]'s `request`).
+/// 98: why omp gave no usage report comes typed, for the window to word
+/// ([`super::super::omp::OmpFailure`], [`OMP_FAILURE_LEVEL`]).
+/// 99: the web server's scripts say whom they act for
+/// ([`Request::ActFor`]).
+/// 100: direct native local clients mark their hello (`Hello.native`) and on
+/// Linux report their allowlisted graphical-session environment for panes they
+/// start ([`Request::SessionEnv`], [`SESSION_ENV_LEVEL`]).
+/// 101: the file hub takes back a note's text a window still held when the
+/// hub before went away without writing it
+/// (`crate::files::wire::Request::Recover`, [`RECOVER_LEVEL`]).
+/// 102: windows tell the file hub what they renamed, and its buffers follow
+/// (`crate::files::wire::Request::Moved`, [`MOVED_LEVEL`]).
+/// 103: a live screen carries the chunked message its program is in the
+/// middle of ([`SURFACE_CHUNKS_LEVEL`]).
 ///
 /// Bumped when a message, a field or a value is added, or a peer starts
 /// relying on new behavior, never a gate: peers of different levels serve
 /// each other, skipping what they do not know (the compatibility notes in
 /// `proto/daemon.proto`), and a window compares the daemon's to tell the
 /// user it is behind.
-pub const VERSION: u32 = 91;
+pub const VERSION: u32 = 103;
+
+/// The first level whose daemons send a live screen with the chunked surface
+/// message it half received.
+///
+/// A phone asks for whole screens over and over, as its chats show, only of
+/// these: an older one's, taken between two chunks, would lose that frame.
+pub const SURFACE_CHUNKS_LEVEL: u32 = 103;
+
+/// The first level whose daemons have open files follow a rename
+/// (`crate::files::wire::Request::Moved`). An older one is told nothing.
+pub const MOVED_LEVEL: u32 = 102;
+
+/// The first level whose daemons weigh a note's text a window gives back
+/// against the note's file (`crate::files::wire::Request::Recover`).
+pub const RECOVER_LEVEL: u32 = 101;
+
+/// The first level whose daemons take a local Linux client's allowlisted
+/// graphical-session environment for panes it starts
+/// ([`Request::SessionEnv`]).
+pub const SESSION_ENV_LEVEL: u32 = 100;
+
+/// The first level whose windows read
+/// [`OmpFailure::Failed`](super::super::omp::OmpFailure::Failed) and
+/// [`OmpFailure::Unread`](super::super::omp::OmpFailure::Unread).
+pub const OMP_FAILURE_LEVEL: u32 = 98;
+
+/// The first level whose windows say that their user viewed them
+/// ([`Request::Viewed`]) and whose daemons tell who does
+/// ([`Reply::Viewers`]).
+pub const VIEWERS_LEVEL: u32 = 96;
+
+/// The first level whose daemons run `omp usage --json` for a window
+/// ([`super::super::omp::OmpRequest::Usage`]).
+pub const OMP_USAGE_LEVEL: u32 = 95;
+
+/// The first level whose local windows receive a pane's live PTY child PID.
+pub const CHILD_PID_LEVEL: u32 = 92;
 
 /// The first level whose phone pickers can select without activating.
 pub const PICKER_TAP_LEVEL: u32 = 90;

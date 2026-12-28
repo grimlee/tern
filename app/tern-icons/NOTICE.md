@@ -101,5 +101,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+`provider-neuralwatt.svg` is the Terracotta logomark from [Neuralwatt's brand assets](https://neuralwatt.com/brand).
+
 Every `provider-*` logo, from LobeHub or drawn from the provider's own site or docs, is a
 trademark of its owner, shown only to name that provider.

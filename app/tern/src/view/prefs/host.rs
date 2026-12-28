@@ -21,8 +21,11 @@
 //! Either rebuilds as the hosts change ([`sync`]): a link's state, its next
 //! try, who acts there.
 
+#[cfg(native)]
+use std::cell::Cell;
 use std::rc::Rc;
 
+use stencil_i18n::tr;
 use stencil_kit::{MenuItem, prefs::section};
 use stencil_ui::{Document, Event, EventKind, NodeId, PointerButton, Tag, TimerId, ui};
 use tern_icons::Icon;
@@ -275,15 +278,17 @@ fn host_row(doc: &mut Document, prefs: kit::Prefs, rows: NodeId, item: &Item) {
 			}
 			ev.prevent();
 			ev.stop();
-			host_menu(doc, prefs, id, ev.x, ev.y);
+			host_menu(doc, prefs, hr, id, ev.x, ev.y);
 		});
 	}
 }
 
 /// A remote host's long-press menu: Trust new key (when its key changed),
-/// Move up / down on one row (where it can go), then Disconnect… and
+/// Rename…, Move up / down on one row (where it can go), then Disconnect… and
 /// Forget… (the host page's twins).
-fn host_menu(doc: &mut Document, prefs: kit::Prefs, id: HostId, x: f32, y: f32) {
+fn host_menu(doc: &mut Document, prefs: kit::Prefs, anchor: NodeId, id: HostId, x: f32, y: f32) {
+	#[cfg(wasm)]
+	let _ = anchor;
 	let Some((changed, can_up, can_down)) = super::with_model(doc, prefs, |m| {
 		m.hosts
 			.iter()
@@ -303,6 +308,19 @@ fn host_menu(doc: &mut Document, prefs: kit::Prefs, id: HostId, x: f32, y: f32) 
 		);
 		items.push(MenuItem::separator());
 	}
+	#[cfg(native)]
+	items.push(
+		MenuItem::new(stencil_i18n::tr!("phone.actions.rename"))
+			.lead(Icon::Pen)
+			.on_click(move |doc: &mut Document| {
+				crate::view::defer(doc, move |app| {
+					let Some(current) = app.session.host(id).map(|h| h.name.clone()) else {
+						return;
+					};
+					menus::rename_host(app, anchor, id, &current);
+				});
+			}),
+	);
 	let step = |up: bool| menus::RowButton {
 		icon:  if up { Icon::ArrowUp } else { Icon::ArrowDown },
 		title: if up {
@@ -318,8 +336,14 @@ fn host_menu(doc: &mut Document, prefs: kit::Prefs, id: HostId, x: f32, y: f32) 
 		.filter(|&(_, can)| can)
 		.map(|(up, _)| step(up))
 		.collect();
-	if !steps.is_empty() {
+	let movable = !steps.is_empty();
+	if movable {
 		items.push(menus::icon_row(stencil_i18n::tr!("core.menus.move"), Icon::Grip, steps));
+	}
+	#[cfg(native)]
+	items.push(MenuItem::separator());
+	#[cfg(wasm)]
+	if movable {
 		items.push(MenuItem::separator());
 	}
 	items.extend([
@@ -341,7 +365,8 @@ fn host_menu(doc: &mut Document, prefs: kit::Prefs, id: HostId, x: f32, y: f32) 
 	});
 }
 
-/// Saved hosts not in the window now, each with Connect; whether any.
+/// Saved hosts not in the window now, each with Rename and Connect; whether
+/// any.
 #[cfg(native)]
 fn saved(doc: &mut Document, _prefs: kit::Prefs, model: &TernPrefsModel, rows: NodeId) -> bool {
 	if model.ephemeral {
@@ -356,25 +381,44 @@ fn saved(doc: &mut Document, _prefs: kit::Prefs, model: &TernPrefsModel, rows: N
 		}
 		any = true;
 		let name = name.unwrap_or_else(|| spec.name());
-		let label = name.clone();
+		let rename_label =
+			stencil_i18n::tr!("prefs.hosts.rename_name", name = stencil_i18n::Arg::display(&name));
 		let hr = doc.create(Tag::Div);
 		doc.append(rows, hr);
+		// Settings rebuilds the row after a successful rename. Both entry
+		// points use the same spec and display name as the visible row.
+		let rename = {
+			let (spec, name) = (spec.clone(), name.clone());
+			move |doc: &mut Document| {
+				let (spec, name) = (spec.clone(), name.clone());
+				crate::view::defer(doc, move |app| menus::rename_saved_host(app, hr, spec, &name));
+			}
+		};
+		let rename_btn = rename.clone();
 		ui!(patch doc, hr =>
 			<div class="pf-row tn-hr off">
 				<span class="tn-hdot" aria-hidden="true"/>
 				<div class="tn-hr-who">
-					<div class="tn-hr-t"><span class="tn-hr-nm">{name}</span></div>
+					<div class="tn-hr-t"><span class="tn-hr-nm">{&name}</span></div>
 					<div class="tn-hr-s">{address.clone()}</div>
 				</div>
-				<button class="tn-hr-act tp-press tp-btn" on:click={move |doc: &mut Document, _| {
-					let address = address.clone();
-					crate::view::defer(doc, move |app| {
-						if let Err(error) = app.session.add_host(&address) {
-							stencil_kit::toast_level(&mut app.ui, stencil_kit::ToastLevel::Error, &stencil_i18n::tr!("prefs.host.could_not_connect"), &error);
-						}
-						app.render();
-					});
-				}}>{stencil_i18n::tr!("prefs.host.connect")}</button>
+				<div class="tn-hr-acts">
+					<button class="icon-btn tn-hr-rename tp-press tp-btn" type="button" data-key="rename"
+						aria-label={rename_label.clone()} title={rename_label}
+						on:click={move |doc: &mut Document, ev: &mut Event| {
+							ev.stop();
+							rename_btn(doc);
+						}}><i:pen/></button>
+					<button class="tn-hr-act tp-press tp-btn" type="button" on:click={move |doc: &mut Document, _| {
+						let address = address.clone();
+						crate::view::defer(doc, move |app| {
+							if let Err(error) = app.session.add_host(&address) {
+								stencil_kit::toast_level(&mut app.ui, stencil_kit::ToastLevel::Error, &stencil_i18n::tr!("prefs.host.could_not_connect"), &error);
+							}
+							app.render();
+						});
+					}}>{stencil_i18n::tr!("prefs.host.connect")}</button>
+				</div>
 			</div>
 		);
 		doc.on(hr, EventKind::PointerDown, move |doc: &mut Document, ev| {
@@ -384,16 +428,17 @@ fn saved(doc: &mut Document, _prefs: kit::Prefs, model: &TernPrefsModel, rows: N
 			ev.prevent();
 			ev.stop();
 			let (x, y) = (ev.x, ev.y);
-			let (spec, name) = (spec.clone(), label.clone());
+			let (spec, name) = (spec.clone(), name.clone());
 			let items = vec![
+				MenuItem::new(stencil_i18n::tr!("phone.actions.rename"))
+					.lead(Icon::Pen)
+					.on_click(rename.clone()),
 				MenuItem::new(stencil_i18n::tr!("prefs.host.forget_ellipsis"))
 					.lead(Icon::Trash)
 					.danger()
 					.on_click(move |doc: &mut Document| {
 						let (spec, name) = (spec.clone(), name.clone());
-						crate::view::defer(doc, move |app| {
-							confirm_forget_saved(app, spec, name);
-						});
+						crate::view::defer(doc, move |app| confirm_forget_saved(app, spec, name));
 					}),
 			];
 			crate::view::defer(doc, move |app| {
@@ -420,7 +465,10 @@ fn shared(doc: &mut Document, prefs: kit::Prefs, model: &TernPrefsModel) {
 			.iter()
 			.find(|h| h.id == offer.from)
 			.map_or_default(|h| h.name.as_str());
-		let (name, line) = (offer.name.clone(), format!("Saved on {from} · {}", offer.address));
+		let (name, line) = (
+			offer.name.clone(),
+			tr!("prefs.host.saved_on_address", from = from, address = offer.address.as_str()),
+		);
 		let offer = offer.clone();
 		let hr = doc.create(Tag::Div);
 		doc.append(rows, hr);
@@ -557,6 +605,25 @@ fn page(doc: &mut Document, prefs: kit::Prefs, _model: &TernPrefsModel, snap: &H
 	}
 	if !item.local {
 		let rows = section(doc, prefs, "");
+		#[cfg(native)]
+		{
+			let anchor = Rc::new(Cell::new(NodeId::default()));
+			let anchor_click = Rc::clone(&anchor);
+			let row = Row::new(stencil_i18n::tr!("phone.actions.rename"))
+				.icon(Icon::Pen)
+				.key("rename")
+				.on_click(move |doc| {
+					let anchor = anchor_click.get();
+					crate::view::defer(doc, move |app| {
+						let Some(current) = app.session.host(id).map(|h| h.name.clone()) else {
+							return;
+						};
+						menus::rename_host(app, anchor, id, &current);
+					});
+				})
+				.mount(doc, rows);
+			anchor.set(row);
+		}
 		let (up, down) = (snap.can_move_up, snap.can_move_down);
 		Row::new(stencil_i18n::tr!("prefs.host.move_up"))
 			.icon(Icon::ArrowUp)
@@ -573,10 +640,7 @@ fn page(doc: &mut Document, prefs: kit::Prefs, _model: &TernPrefsModel, snap: &H
 		let address = item.address.clone();
 		Row::new(stencil_i18n::tr!("prefs.host.notices"))
 			.icon(Icon::Bell)
-			.title(format!(
-				"Say when {} can't be reached or its connection drops; off, only its status shows it",
-				item.name
-			))
+			.title(tr!("prefs.host.notify_when_unreachable", name = item.name.as_str()))
 			.key("notices")
 			.switch(!snap.quiet, move |doc, on| {
 				let addr = address.clone();
@@ -734,8 +798,10 @@ struct Countdown {
 /// 2", the seconds rounded up.
 fn retrying(attempt: u32, left: Option<f64>) -> String {
 	match left.filter(|&ms| ms > 0.0) {
-		Some(ms) => format!("Retrying in {}s · try {attempt}", (ms / 1000.0).ceil()),
-		None => format!("Retrying now · try {attempt}"),
+		Some(ms) => {
+			tr!("prefs.host.retry_in_attempt", seconds = (ms / 1000.0).ceil(), attempt = attempt)
+		},
+		None => tr!("prefs.host.retry_now_attempt", attempt = attempt),
 	}
 }
 
@@ -934,7 +1000,7 @@ pub fn confirm_retrust(app: &mut Tern, id: HostId) {
 pub fn confirm_forget_saved(app: &mut Tern, spec: crate::daemon::remote::HostSpec, name: String) {
 	confirm(
 		app,
-		&format!("Forget {name}?"),
+		&tr!("prefs.host.forget_name_question", name = name.as_str()),
 		&stencil_i18n::tr!(
 			"prefs.host.removes_name_and_its_pinned_host_key",
 			name = stencil_i18n::Arg::display(&name)
@@ -1058,4 +1124,62 @@ fn unpin(app: &mut Tern, item: &Item) -> Vec<(String, String)> {
 		}
 	}
 	pins
+}
+
+#[cfg(all(test, native))]
+mod tests {
+	use std::path::PathBuf;
+
+	use super::*;
+	use crate::{session::Session, settings::Settings, view::prefs};
+
+	/// A host's page with a name and address that have no place to break
+	/// stays inside a phone's width, its actions stacked full-width rows. No
+	/// bottom sheet opened before it: the page brings the rows' styles itself.
+	#[test]
+	fn a_phone_host_page_wraps_a_long_address_and_stacks_its_actions() {
+		let mut app = Tern::new(Session::new(Settings::default(), PathBuf::from("/tmp"), true));
+		app.ui.set_viewport(390.0, 844.0, 3.0);
+		crate::view::phone::Script::Phone(None)
+			.run(&mut app)
+			.expect("the phone shell");
+		let id = app
+			.session
+			.stage_host(&format!("tester@{}.ts.net", "m".repeat(60)))
+			.expect("host");
+		app.session.set_host_state(id, HostState::Connected);
+		prefs::open(&mut app, Some(prefs::Page::Hosts));
+		app.render();
+		prefs::push_host(&mut app.ui, app.prefs.kit, id);
+		app.drain_deferred();
+		app.render();
+		app.ui.update(1000.0);
+		app.ui.update(2000.0);
+
+		let rects = |app: &mut Tern, selector: &str| {
+			let nodes = app.ui.query_all(selector).expect("selector");
+			nodes
+				.into_iter()
+				.map(|node| app.ui.rect(node).raw())
+				.collect::<Vec<_>>()
+		};
+		let card = rects(&mut app, ".tn-hp-card")[0];
+		let address = rects(&mut app, ".tn-hp-meta")[0];
+		assert!(
+			address.max().x <= card.max().x && address.max().y <= card.max().y,
+			"the address {address:?} stays in its card {card:?}"
+		);
+
+		let headings = rects(&mut app, ".pf-doc .pf-sec-t:not(:empty)");
+		let [connection, name] = [headings[0], *headings.last().expect("the name's heading")];
+		assert!(name.h > connection.h, "the name {name:?} wraps under {connection:?}");
+
+		let rows = rects(&mut app, ".pf-doc .ps-row");
+		assert!(rows.len() >= 7, "every action shows: {rows:?}");
+		assert!(rows.iter().all(|row| row.w >= card.w - 1.0), "full-width rows: {rows:?}");
+		assert!(
+			rows.array_windows().all(|[a, b]| b.y >= a.max().y - 0.5),
+			"rows stack without overlap: {rows:?}"
+		);
+	}
 }

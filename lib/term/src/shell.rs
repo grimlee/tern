@@ -143,6 +143,36 @@ const WSL_SHARED: &[&str] = &[
 	"TERN_PROMPT_FILE/up",
 ];
 
+/// The terminal's identity ([`crate::pty`]'s `child_env`), which WSL hands
+/// every program it starts from a pane, with or without the integration.
+#[cfg(any(windows, test))]
+const WSL_IDENTITY: &[&str] =
+	&["COLORTERM/u", "TERM_PROGRAM/u", "TERM_PROGRAM_VERSION/u", "KITTY_WINDOW_ID/u"];
+
+/// Lists the terminal's identity ([`WSL_IDENTITY`]) in `WSLENV`, after any
+/// variables the environment lists, so that a program in WSL detects Tern and
+/// its kitty graphics as one in a native pane does: a login shell, an agent
+/// block (`--shell-type login -- codex`), `wsl -e …`, a pane without the
+/// integration, or `wsl` typed in another shell. A variable already listed
+/// keeps its entry.
+#[cfg(any(windows, test))]
+pub(crate) fn share_identity_with_wsl(env: &mut Env) {
+	let listed = env.text("WSLENV").unwrap_or_default().to_owned();
+	let named = |entry: &str| entry.split('/').next().unwrap_or(entry).to_owned();
+	let present: Vec<String> = listed.split(':').map(named).collect();
+	let entries: Vec<&str> = listed
+		.split(':')
+		.filter(|entry| !entry.is_empty())
+		.chain(
+			WSL_IDENTITY
+				.iter()
+				.copied()
+				.filter(|entry| !present.contains(&named(entry))),
+		)
+		.collect();
+	env.set("WSLENV", entries.join(":"));
+}
+
 /// What wsl.exe runs (`--exec /bin/sh -c`) in place of the user's login
 /// shell: a POSIX `sh` script that starts that shell (its `/etc/passwd`
 /// entry, else `$SHELL`) as [`inject`] would on Linux. A wrapper the passwd
@@ -245,6 +275,8 @@ const SCRIPTS: &[(&str, &str)] = &[
 	// Sourced after the integration when they apply ([`nu_command`]).
 	("nu/ssh.nu", include_str!("../shell/nu/ssh.nu")),
 	("nu/acp.nu", include_str!("../shell/nu/acp.nu")),
+	// Read by the zsh and bash integrations.
+	("git/aliases.sh", include_str!("../shell/git/aliases.sh")),
 	// Run by every shell's `ssh` function; it keeps what each host got next to
 	// itself, in `ssh/hosts`.
 	("ssh/ssh.sh", include_str!("../shell/ssh/ssh.sh")),
@@ -646,12 +678,12 @@ fn inject_nu(args: &mut Vec<String>, env: &Env, dir: &Path, flags: &str) -> bool
 	true
 }
 
-/// What nu runs through `-e`: `source` the integration, then `ssh.nu` on
-/// Unix unless the flags have `no-ssh`, then `acp.nu` when `acp` (the pane
+/// What nu runs through `-e`: `source` the integration, then `ssh.nu`
+/// unless the flags have `no-ssh`, then `acp.nu` when `acp` (the pane
 /// has `TERN_ACP`). nu defines a command whatever the code around it says,
 /// so the ones that may not apply are files of their own, sourced or not.
 fn nu_command(dir: &Path, flags: &str, acp: bool) -> String {
-	let ssh = cfg!(unix) && !flags.split_whitespace().any(|flag| flag == "no-ssh");
+	let ssh = !flags.split_whitespace().any(|flag| flag == "no-ssh");
 	let files = [("tern-integration.nu", true), ("ssh.nu", ssh), ("acp.nu", acp)];
 	let sources: Vec<String> = files
 		.iter()
@@ -1154,6 +1186,37 @@ mod tests {
 	}
 
 	#[test]
+	fn every_wsl_spawn_gets_the_terminals_identity() {
+		let identity = WSL_IDENTITY.join(":");
+		let dir = scratch("wsl-identity");
+
+		// An agent block: the integration leaves the command alone, the
+		// identity still goes into WSL.
+		let mut env = Env::new(Some(&[]));
+		share_identity_with_wsl(&mut env);
+		let mut args: Vec<String> = ["--shell-type", "login", "--", "codex"]
+			.map(str::to_owned)
+			.to_vec();
+		assert!(!inject("wsl.exe", &mut args, &mut env, &dir));
+		assert_eq!(env.text("WSLENV"), Some(identity.as_str()));
+
+		// A login shell: the identity, then the integration's variables.
+		let mut args = Vec::new();
+		assert!(inject("wsl.exe", &mut args, &mut env, &dir));
+		let shared = format!("{identity}:{}", WSL_SHARED.join(":"));
+		assert_eq!(env.text("WSLENV"), Some(shared.as_str()));
+
+		// The caller's entries come first and keep their flags.
+		let mut env = Env::new(Some(&[("WSLENV".into(), "GOPATH/l:TERM_PROGRAM".into())]));
+		share_identity_with_wsl(&mut env);
+		assert_eq!(
+			env.text("WSLENV"),
+			Some("GOPATH/l:TERM_PROGRAM:COLORTERM/u:TERM_PROGRAM_VERSION/u:KITTY_WINDOW_ID/u"),
+		);
+		let _ = fs::remove_dir_all(&dir);
+	}
+
+	#[test]
 	fn a_wsl_spawn_starts_the_login_shell_through_the_integration() {
 		let dir = scratch("wsl");
 		let start = ["--exec", "/bin/sh", "-c", WSL_START].map(str::to_owned);
@@ -1600,11 +1663,7 @@ mod tests {
 			let mut env = base_env(Path::new("/tmp"));
 			let mut args: Vec<String> = given.iter().map(|arg| (*arg).to_owned()).collect();
 			assert!(inject("/opt/homebrew/bin/nu", &mut args, &mut env, &dir), "{given:?}");
-			let command = if cfg!(unix) {
-				format!("{integration}{ssh}")
-			} else {
-				integration.clone()
-			};
+			let command = format!("{integration}{ssh}");
 			let mut expected: Vec<&str> = given.to_vec();
 			expected.extend(["-e", command.as_str()]);
 			assert_eq!(args, expected, "the user's options come first, the integration last");
@@ -2430,6 +2489,71 @@ exit
 		let _ = fs::remove_dir_all(&integration);
 	}
 
+	/// Asserts the native prompt started. Only `native-prompt.bash` writes
+	/// this, so it proves the integration found the script beside it.
+	fn assert_native_prompt(output: &str) {
+		assert!(output.contains("\x1b_npp;s;"), "the native prompt did not start:\n{output:?}");
+	}
+
+	#[cfg(unix)]
+	#[test]
+	fn bash_finds_the_native_prompt_beside_a_path_with_a_backslash() {
+		// A Unix directory name may hold a literal `\`, even alongside spaces.
+		if !Path::new("/bin/bash").exists() {
+			return;
+		}
+		let integration = scratch("bash-cache\\dir with spaces");
+		install(&integration).expect("install");
+		let home = home("bash-backslash-home", ".bashrc");
+		let output =
+			run_shell("/bin/bash", &[], &home, &home, &integration, "exit\n", "native-prompt=rainbow");
+		assert_native_prompt(&output);
+		let _ = fs::remove_dir_all(&home);
+		let _ = fs::remove_dir_all(&integration);
+	}
+
+	#[cfg(windows)]
+	#[test]
+	fn bash_finds_the_native_prompt_beside_a_windows_env_path() {
+		// Tern passes `ENV` as the Windows spelling
+		// (`C:\Users\me\bash\kitty.bash`), where `%/*` finds no `/`.
+		let Some(bash) = git_bash() else {
+			return;
+		};
+		let integration = scratch("bash-windows-path with spaces");
+		install(&integration).expect("install");
+		let home = home("bash-windows-path-home", ".bashrc");
+		let mut env = base_env(&home);
+		env.set(FLAGS, "native-prompt=rainbow");
+		let mut args = vec!["--noprofile".to_owned(), "-il".to_owned()];
+		assert!(inject(&bash, &mut args, &mut env, &integration));
+		// Run the final prompt hook after login startup, routing its bytes to
+		// stdout instead of /dev/tty: the system ConPTY can swallow APCs.
+		let probe = r#"_ksi_emit() { builtin printf '%s' "$1"; }; _ksi_arm"#;
+		let output = std::process::Command::new(bash)
+			.args(args)
+			.args(["-c", probe])
+			.env_clear()
+			.envs(env.entries().iter().map(|(name, value)| (name, value)))
+			.current_dir(&home)
+			.output()
+			.expect("run Git Bash");
+		assert_native_prompt(&String::from_utf8_lossy(&output.stdout));
+		let _ = fs::remove_dir_all(&home);
+		let _ = fs::remove_dir_all(&integration);
+	}
+
+	/// Git for Windows' bash, which is what a Windows pane runs.
+	#[cfg(windows)]
+	fn git_bash() -> Option<String> {
+		let root = std::env::var_os("ProgramFiles")?;
+		["Git\\bin\\bash.exe", "Git\\usr\\bin\\bash.exe"]
+			.into_iter()
+			.map(|relative| Path::new(&root).join(relative))
+			.find(|path| path.is_file())
+			.map(|path| path.to_string_lossy().into_owned())
+	}
+
 	#[test]
 	fn bash_reports_its_prompts_and_commands() {
 		if !Path::new("/bin/bash").exists() {
@@ -2651,6 +2775,142 @@ exit
 		assert_eq!(output.matches("PAGER=[cat]").count(), 2, "{output:?}");
 		let _ = fs::remove_dir_all(&home);
 		let _ = fs::remove_dir_all(&integration);
+	}
+
+	/// What `shell` writes for `input` typed in a home with these git `aliases`
+	/// and `config`, where `git` prints the pager it was given and an ERR trap
+	/// tells when it fires; `None` without the shell or git.
+	fn run_git_aliases(
+		shell: &str,
+		name: &str,
+		aliases: &str,
+		config: &str,
+		rc: &str,
+		input: &str,
+	) -> Option<String> {
+		which("git")?;
+		if !Path::new(shell).exists() {
+			return None;
+		}
+		let integration = scratch(&format!("{}-{name}", &shell[5..]));
+		install(&integration).expect("install");
+		let home = scratch(&format!("{}-{name}-home", &shell[5..]));
+		fs::create_dir_all(home.join("bin")).expect("create home");
+		fs::write(home.join(".gitconfig"), format!("[alias]\n{aliases}{config}"))
+			.expect("write .gitconfig");
+		let script = format!(
+			"TERN_LENSES=1\nPATH=$HOME/bin:$PATH\nexport GIT_CONFIG_NOSYSTEM=1\ngit() {{ echo \
+			 \"PAGER=[${{GIT_PAGER-unset}}]\"; }}\nalias g=git\ntrap 'echo ERR_FIRED' ERR\n{rc}",
+		);
+		let file = if shell.ends_with("zsh") {
+			".zshrc"
+		} else {
+			".bashrc"
+		};
+		fs::write(home.join(file), script).expect("write rc");
+		let external = home.join("bin/git-ext");
+		fs::write(&external, "#!/bin/sh\n").expect("write git-ext");
+		#[cfg(unix)]
+		{
+			use std::os::unix::fs::PermissionsExt;
+			fs::set_permissions(&external, fs::Permissions::from_mode(0o755)).expect("chmod");
+		}
+		let output = run_shell(shell, &[], &home, &home, &integration, input, "enabled");
+		let _ = fs::remove_dir_all(&home);
+		let _ = fs::remove_dir_all(&integration);
+		// Only before the output mark: the prompt hooks are not under test.
+		let fired = "ERR_FIRED\r\n\x1b]133;C;";
+		assert!(!output.contains(fired), "{shell} fired the ERR trap: {output:?}");
+		Some(output)
+	}
+
+	#[test]
+	fn git_aliases_are_reported_expanded_and_hinted() {
+		// `git st` runs `git status`, which only git knows. The builtin `log`
+		// cannot be aliased, git runs a `git-ext` on PATH rather than the alias
+		// `ext`, `!` aliases are shell commands, and lines with lists are left
+		// alone. A name with no alias (`nope`) must not fire the user's ERR trap.
+		let aliases = "\tst = status\n\ts = st\n\tdw = diff -w --color\n\tlog = status\n\text = log \
+		               --oneline\n\tsh = !echo\n";
+		let input = "git st\ngit s -sb\ngit dw\ng st\ngit log\ngit ext\ngit sh\ngit st; true\ngit \
+		             nope\nexit\n";
+		for shell in ["/bin/zsh", "/bin/bash"] {
+			let Some(output) = run_git_aliases(shell, "git-alias", aliases, "", "", input) else {
+				continue;
+			};
+			for mark in [
+				r"cmdline=git\ st;cmdline_expanded=git\ status",
+				r"cmdline=git\ s\ -sb;cmdline_expanded=git\ status\ -sb",
+				r"cmdline=git\ dw;cmdline_expanded=git\ diff\ -w\ --color",
+				r"cmdline=g\ st;cmdline_expanded=git\ status",
+				r"cmdline=git\ log",
+				r"cmdline=git\ ext",
+				r"cmdline=git\ sh",
+				r"cmdline=git\ st\;\ true",
+				r"cmdline=git\ nope",
+			] {
+				let mark = format!("\x1b]133;C;{mark}\x07");
+				assert!(output.contains(&mark), "{shell} did not report {mark:?}:\n{output:?}");
+			}
+			// `dw` and `log` run `diff` and `log`, which page.
+			assert_eq!(output.matches("PAGER=[cat]").count(), 2, "{shell}: {output:?}");
+		}
+	}
+
+	/// The pager each git command in [`run_git_aliases`]'s `output` was given,
+	/// in order.
+	fn alias_pagers(output: &str) -> Vec<&str> {
+		output
+			.split("PAGER=[")
+			.skip(1)
+			.filter_map(|rest| rest.split_once(']'))
+			.map(|(pager, _)| pager)
+			.collect()
+	}
+
+	#[test]
+	fn git_aliases_keep_their_pager_unless_a_lens_shows_their_output() {
+		// The lenses read neither custom formats, nor changes beside `--graph`
+		// lanes, nor word diffs, nor what the shell has yet to expand.
+		let aliases = concat!(
+			"\tlg = log --graph --oneline --all\n",
+			"\tlast = log -5 --stat --author='A B'\n",
+			"\tbr = branch -vv\n",
+			"\tsl = stash list\n",
+			"\tfmt = log --graph --format=format:%h\n",
+			"\tgs = log --graph --stat\n",
+			"\twd = diff --word-diff\n",
+			"\tsc = shortlog -sn\n",
+		);
+		let input = "git lg\ngit last\ngit br\ngit sl\ngit sc\ngit fmt\ngit gs\ngit wd\ngit lg \
+		             --stat\ngit lg --pretty=%h\ngit lg $opts\nexit\n";
+		for shell in ["/bin/zsh", "/bin/bash"] {
+			let Some(output) = run_git_aliases(shell, "git-pager", aliases, "", "", input) else {
+				continue;
+			};
+			let expected = [&["cat"; 5][..], &["unset"; 6][..]].concat();
+			assert_eq!(alias_pagers(&output), expected, "{shell}: {output:?}");
+		}
+	}
+
+	#[test]
+	fn git_aliases_keep_their_pager_when_settings_change_what_a_lens_reads() {
+		// `format.pretty` reformats a plain log and `column.ui` the branches, an
+		// external diff tool prints its own, and `git.stash` is a lens turned
+		// off; `--oneline` overrides `format.pretty`.
+		let aliases = "\tl = log\n\tlo = log --oneline\n\tbr = branch\n\tdw = diff -w\n\tdi = diff \
+		               --no-ext-diff\n\tsl = stash list\n";
+		let config =
+			"[format]\n\tpretty = %h %s\n[column]\n\tui = auto\n[diff]\n\texternal = difft\n";
+		let input = "git l\ngit lo\ngit br\ngit dw\ngit di\ngit sl\nexit\n";
+		let rc = "TERN_LENSES_OFF='git.blame git.stash'\n";
+		for shell in ["/bin/zsh", "/bin/bash"] {
+			let Some(output) = run_git_aliases(shell, "git-config", aliases, config, rc, input) else {
+				continue;
+			};
+			let expected = ["unset", "cat", "unset", "unset", "cat", "unset"];
+			assert_eq!(alias_pagers(&output), expected, "{shell}: {output:?}");
+		}
 	}
 
 	#[test]
@@ -2964,6 +3224,13 @@ exit
 		assert!(!output.contains("\x1b]133;C\x1b\\"), "{output:?}");
 		// An empty line ran nothing, so nothing ended (and `exit` never does).
 		assert_eq!(output.matches("\x1b]133;D").count(), 1, "{output:?}");
+		// nu's cursor key reset would end a command's native view: it comes once
+		// the command has finished, before the next prompt.
+		let (_, ran) = output.split_once("\x1b]133;C;").expect("a command");
+		let (ran, after) = ran.split_once("\x1b]133;D;").expect("its end");
+		let (after, _) = after.split_once("\x1b]133;A").expect("the next prompt");
+		assert!(!ran.contains("\x1b[?1l"), "reset cursor keys in a command:\n{output:?}");
+		assert!(after.contains("\x1b[?1l"), "never reset cursor keys:\n{output:?}");
 		let _ = fs::remove_dir_all(&home);
 		let _ = fs::remove_dir_all(&cwd);
 		let _ = fs::remove_dir_all(&integration);

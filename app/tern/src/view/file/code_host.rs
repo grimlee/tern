@@ -32,6 +32,7 @@ pub(in crate::view) fn policy(id: u64) -> CodePolicy {
 	CodePolicy {
 		keeps: Some(Rc::new(crate::view::keys::kept_in_file)),
 		chord: crate::view::keys::code_chord,
+		keys: crate::view::keys::code_keys,
 		lsp_key: Some(Rc::new(move |doc, root, press| {
 			if !lsp::takes_key(doc, root, id, press) {
 				return false;
@@ -348,7 +349,12 @@ pub(in crate::view) fn refused(app: &mut Tern, id: u64) {
 			"files_carly.file_code_host.name_is_read_only",
 			name = stencil_i18n::Arg::display(&name)
 		),
-		&stencil_i18n::tr!("files_carly.file_code_host.save_as_to_keep_changes_s"),
+		&stencil_i18n::tr!(
+			"files_carly.file_code_host.save_as_to_keep_changes_s",
+			shortcut = crate::view::keymap::shown_label(&crate::view::keymap::Action::Run(
+				crate::view::commands::Command::SaveAs
+			))
+		),
 	);
 }
 

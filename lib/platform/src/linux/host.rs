@@ -267,6 +267,14 @@ impl Host {
 		self.window().show(true);
 	}
 
+	/// [`activate_app`](Self::activate_app) with another program's
+	/// `xdg_activation` token: a Wayland compositor that accepts it raises the
+	/// window though the user's focus is elsewhere. X11 activates as usual.
+	pub fn activate_app_with_token(&mut self, token: String) {
+		self.win.shared.activation_token.replace(Some(token));
+		self.window().show(true);
+	}
+
 	/// Gives the front back: minimizes the window (the server may ignore it).
 	pub fn hide_app(&mut self) {
 		self.window().mutate(Win::minimize);
@@ -332,7 +340,7 @@ impl Host {
 	pub fn set_text_input(&mut self, input: Option<&TextInput>) {
 		self
 			.win
-			.set_text_input(input.map(|input| input.caret.as_drect()));
+			.set_text_input(input.map(|input| (input.element, input.caret.as_drect())));
 	}
 
 	/// Always `false`: the input method reads no field
@@ -1129,6 +1137,15 @@ impl Host {
 	/// above the app's.
 	#[cfg(feature = "webview")]
 	pub const fn webview_in_scene(&self, _id: crate::WebViewId) -> bool {
+		false
+	}
+
+	/// Whether web view `id`'s page stops being presented while it is kept
+	/// live out of sight ([`WebViewLook::offstage`](crate::WebViewLook::offstage)),
+	/// so that it must leave that state as soon as nothing keeps it live:
+	/// no, a page here draws on, muted until it shows.
+	#[cfg(feature = "webview")]
+	pub const fn webview_suspends(&self, _id: crate::WebViewId) -> bool {
 		false
 	}
 

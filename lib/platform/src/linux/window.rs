@@ -35,7 +35,7 @@ use crate::{
 };
 
 /// GTK's default double-click time and distance.
-const MULTI_CLICK: MultiClick = MultiClick { interval: 0.4, slop: 5.0 };
+pub const MULTI_CLICK: MultiClick = MultiClick { interval: 0.4, slop: 5.0 };
 /// Points one wheel notch scrolls (Chromium's Linux wheel step).
 const NOTCH: f64 = 53.0;
 /// Width of the resize band inside the edges of a window that resizes from
@@ -173,56 +173,59 @@ macro_rules! native {
 /// A window and its app.
 pub struct Win {
 	/// Process-unique id (the user data of its protocol objects).
-	pub id:          u64,
+	pub id:            u64,
 	/// What all windows share.
-	pub shared:      Rc<Shared>,
+	pub shared:        Rc<Shared>,
 	/// The server's part of the window.
-	pub native:      Native,
+	pub native:        Native,
 	/// The user may resize the window.
-	pub resizable:   bool,
+	pub resizable:     bool,
 	/// The app; `None` before attach and while a callback runs.
-	client:          RefCell<Option<Client>>,
+	client:            RefCell<Option<Client>>,
 	/// The app is attached and the window not closed.
-	attached:        Cell<bool>,
+	attached:          Cell<bool>,
 	/// Work that arrived during a callback.
-	queued:          RefCell<Vec<Queued>>,
+	queued:            RefCell<Vec<Queued>>,
 	/// Content size in points.
-	pub size:        Cell<DSize>,
+	pub size:          Cell<DSize>,
 	/// The size asked for until the server dictates one.
-	wanted:          Cell<DSize>,
+	wanted:            Cell<DSize>,
 	/// Minimum content size.
-	pub min_size:    DSize,
+	pub min_size:      DSize,
 	/// The first configure arrived: frames may be presented.
-	configured:      Cell<bool>,
+	configured:        Cell<bool>,
 	/// States in effect.
-	pub states:      Cell<States>,
+	pub states:        Cell<States>,
 	/// Size and scale last delivered to [`App::resized`].
-	delivered:       Cell<Option<(DSize, f64)>>,
+	delivered:         Cell<Option<(DSize, f64)>>,
 	/// The app asked for a frame.
-	frame_wanted:    Cell<bool>,
+	frame_wanted:      Cell<bool>,
 	/// The user's frame ceiling in Hz.
-	pub frame_limit: Cell<Option<f64>>,
+	pub frame_limit:   Cell<Option<f64>>,
 	/// Frames wait for the server's pace (`true`) or run unpaced, as soon
 	/// as they are wanted (`false`).
-	paced:           Cell<bool>,
+	paced:             Cell<bool>,
 	/// Spaces unpaced frames under the user's cap.
-	unpaced:         crate::Unpaced,
+	unpaced:           crate::Unpaced,
 	/// When a `request_frame_after` timer is due.
-	deadline:        Cell<Option<f64>>,
+	deadline:          Cell<Option<f64>>,
 	/// The app's frame is running (its commit follows).
-	framing:         Cell<bool>,
+	framing:           Cell<bool>,
 	/// The server lost what the window showed (X11 expose, shown again):
 	/// the app's next frame draws everything ([`Win::take_exposed`]).
-	exposed:         Cell<bool>,
+	exposed:           Cell<bool>,
 	/// Caret rect of the focused text field; `Some` enables text input.
-	pub caret:       Cell<Option<DRect>>,
+	pub caret:         Cell<Option<DRect>>,
+	/// Focused input element id (`0` without one), so switching inputs restarts
+	/// the input method session.
+	pub input_element: Cell<u64>,
 	/// The input method takes text input while it is on
 	/// ([`Win::set_ime`]).
-	pub ime:         Cell<bool>,
+	pub ime:           Cell<bool>,
 	/// An input method or compose preedit is shown.
-	composing:       Cell<bool>,
+	composing:         Cell<bool>,
 	/// The preedit text shown while `composing`.
-	preedit:         RefCell<String>,
+	preedit:           RefCell<String>,
 	/// The preedit [`Win::discard_composition`] dropped after the app
 	/// committed it itself. Input methods may still commit it as they go
 	/// off: fcitx5 and `IBus` engines commit their preedit when deactivated,
@@ -230,33 +233,33 @@ pub struct Win {
 	/// stale, and X11 servers may commit on focus out. So the next
 	/// [`Win::ime_done`] drops a commit equal to it; that `done`, a key
 	/// press or a new compose preedit forgets it.
-	dropped:         RefCell<Option<String>>,
+	dropped:           RefCell<Option<String>>,
 	/// The cursor the app asked for.
-	pub cursor:      Cell<Cursor>,
+	pub cursor:        Cell<Cursor>,
 	/// Typing hid the pointer ([`Win::hide_pointer`]) until the mouse moves.
-	typing_hidden:   Cell<bool>,
+	typing_hidden:     Cell<bool>,
 	/// The pointer is locked ([`Win::set_pointer_lock`]).
-	pointer_locked:  Cell<bool>,
+	pointer_locked:    Cell<bool>,
 	/// The resize edge under the pointer.
-	edge:            Cell<Option<Edge>>,
+	edge:              Cell<Option<Edge>>,
 	/// The pointer is over the frame the host draws around the content
 	/// (Wayland's client-side shadow), which the app does not hear about.
-	on_frame:        Cell<bool>,
+	on_frame:          Cell<bool>,
 	/// Previous press, for click counting.
-	last_press:      Cell<Option<Press>>,
+	last_press:        Cell<Option<Press>>,
 	/// Previous tap, for tap counting.
-	last_tap:        Cell<Option<Press>>,
+	last_tap:          Cell<Option<Press>>,
 	/// A pointer press is being dispatched (drags and moves may start).
-	pub pressing:    Cell<bool>,
+	pub pressing:      Cell<bool>,
 	/// The resolved window menu, for its accelerators.
-	menu:            RefCell<Vec<Entry>>,
+	menu:              RefCell<Vec<Entry>>,
 	/// The app's name (the first title) for role labels.
-	app_name:        String,
+	app_name:          String,
 	/// The tray icon the app set.
 	#[cfg(feature = "tray")]
-	tray:            RefCell<Option<tray::Item>>,
+	tray:              RefCell<Option<tray::Item>>,
 	/// Its web views.
-	pub webviews:    WebViews,
+	pub webviews:      WebViews,
 }
 
 /// Opens window `id` with `options`, shown by `native` and driven by
@@ -291,6 +294,7 @@ pub fn open(
 		framing: Cell::new(false),
 		exposed: Cell::new(false),
 		caret: Cell::new(None),
+		input_element: Cell::new(0),
 		ime: Cell::new(true),
 		composing: Cell::new(false),
 		preedit: RefCell::new(String::new()),
@@ -1216,12 +1220,31 @@ impl Win {
 
 	/// Focuses (`Some`) or blurs text input: enables the input method with
 	/// the caret rect, or disables it.
-	pub fn set_text_input(&self, caret: Option<DRect>) {
+	pub fn set_text_input(&self, input: Option<(u64, DRect)>) {
+		let (element, caret) = match input {
+			Some((element, caret)) => (element, Some(caret)),
+			None => (0, None),
+		};
+		self.input_element.set(element);
 		self.caret.set(caret);
 		if caret.is_none() {
 			self.end_composition();
 		}
 		self.sync_text_input();
+	}
+
+	/// Clears any active composition and resets compose state when the
+	/// backend restarts the input method for a different field. The input
+	/// method's commit of the dropped text on the way goes nowhere
+	/// ([`Win::ime_done`]).
+	pub fn reset_composition(&self) {
+		if self.composing.get() {
+			self.dropped.replace(Some(self.preedit.take()));
+		}
+		if let Some(xkb) = self.shared.seat.xkb.borrow_mut().as_mut() {
+			xkb.reset_compose();
+		}
+		self.end_composition();
 	}
 
 	/// Turns the input method on (the default) or off for focused fields; a

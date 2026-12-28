@@ -90,6 +90,7 @@ pub use remote::At;
 use serde_json::{Value, json};
 #[cfg(native)]
 use stencil_harness::{CommandError, Settle};
+use stencil_i18n::tr;
 use stencil_kit::prefs::{self as kit, Form, Group, PrefsAction, PrefsModel, PrefsPolicy};
 use stencil_ui::{
 	Document, Event, EventKind, Key, Modifiers, NodeId, PointerButton, ScrollBehavior, ScrollBlock,
@@ -238,7 +239,7 @@ impl kit::Page for Page {
 			Self::Terminal => stencil_i18n::tr!("prefs.pages.terminal_title"),
 			Self::Lenses => stencil_i18n::tr!("prefs.pages.lenses_title"),
 			Self::Databases => stencil_i18n::tr!("prefs.pages.databases_title"),
-			Self::Disassembler => Cow::Borrowed("Disassembler"),
+			Self::Disassembler => tr!("prefs.disasm.title"),
 			Self::Notebooks => stencil_i18n::tr!("prefs.pages.notebooks_title"),
 			Self::Carly => stencil_i18n::tr!("prefs.pages.carly_title"),
 			Self::Keyboard => stencil_i18n::tr!("prefs.pages.keyboard_title"),
@@ -280,7 +281,7 @@ impl kit::Page for Page {
 			Self::Terminal => stencil_i18n::tr!("prefs.pages.terminal_headline"),
 			Self::Lenses => stencil_i18n::tr!("prefs.pages.lenses_headline"),
 			Self::Databases => stencil_i18n::tr!("prefs.pages.databases_headline"),
-			Self::Disassembler => Cow::Borrowed("Disassembler"),
+			Self::Disassembler => tr!("prefs.disasm.title"),
 			Self::Notebooks => stencil_i18n::tr!("prefs.pages.notebooks_headline"),
 			Self::Carly => stencil_i18n::tr!("prefs.pages.carly_headline"),
 			Self::Keyboard if MOBILE => stencil_i18n::tr!("prefs.pages.keyboard_mobile_headline"),
@@ -310,22 +311,23 @@ impl kit::Page for Page {
 				stencil_i18n::tr!("prefs.pages.lenses_lead")
 			},
 			Self::Databases => stencil_i18n::tr!("prefs.pages.databases_lead"),
-			Self::Disassembler => Cow::Borrowed(
-				"Binary analysis backends (IDA Pro, Ghidra, Binary Ninja), managed database store, \
-				 and view defaults.",
-			),
+			Self::Disassembler => tr!("prefs.disasm.lead"),
 			Self::Notebooks => {
 				stencil_i18n::tr!("prefs.pages.notebooks_lead")
 			},
-			Self::Carly => {
-				stencil_i18n::tr!("prefs.pages.carly_lead")
-			},
+			Self::Carly => stencil_i18n::tr!(
+				"prefs.pages.carly_lead",
+				key = crate::view::keymap::chord_label("cmd")
+			)
+			.into(),
 			Self::Keyboard if MOBILE => {
 				stencil_i18n::tr!("prefs.pages.keyboard_mobile_lead")
 			},
-			Self::Keyboard => {
-				stencil_i18n::tr!("prefs.pages.keyboard_lead")
-			},
+			Self::Keyboard => stencil_i18n::tr!(
+				"prefs.pages.keyboard_lead",
+				key = crate::view::keymap::chord_label("cmd")
+			)
+			.into(),
 			Self::Git => {
 				stencil_i18n::tr!("prefs.pages.git_lead")
 			},
@@ -386,7 +388,6 @@ pub(super) struct HostSnapshot {
 	pub(super) can_move_up:    bool,
 	pub(super) can_move_down:  bool,
 	pub(super) attached_here:  Vec<(String, String, String)>,
-	#[cfg(desktop)]
 	pub(super) service:        Option<crate::daemon::remote::Service>,
 	#[cfg(desktop)]
 	pub(super) update_status:  Option<crate::view::hosts::update::Status>,
@@ -718,6 +719,7 @@ fn discrete(settings: &Settings) -> Settings {
 		adjust_cell_width: stencil_kit::cell::CellAdjust::NONE,
 		adjust_cell_height: stencil_kit::cell::CellAdjust::NONE,
 		prefs_width: 0,
+		inspector_width: 0,
 		park_pile: 0.0,
 		park_pile_size: 0.0,
 		git: git::discrete(&settings.git),
@@ -731,6 +733,45 @@ fn discrete(settings: &Settings) -> Settings {
 		cloud: hosts::discrete(&settings.cloud),
 		..settings.clone()
 	}
+}
+
+/// A whole number field within `min..=max`: saved as typed while it
+/// holds one, marked while it doesn't, put back on blur.
+fn number(
+	doc: &mut Document,
+	prefs: kit::Prefs,
+	model: &TernPrefsModel,
+	sec: NodeId,
+	label: &str,
+	hint: &str,
+	get: kit::Get<Settings, u32>,
+	set: kit::Set<Settings, u32>,
+	min: u32,
+	max: u32,
+) {
+	let v = get(&model.settings);
+	let ctl = kit::row(doc, prefs, sec, label, hint);
+	let input = doc.create(Tag::Input);
+	doc.append(ctl, input);
+	ui!(patch doc, input =>
+		<input class="pf-in pf-db-num" autocomplete="off" spellcheck="false"
+			aria-label={label.to_owned()} title={format!("{min}–{max}")}
+			on:input={move |doc: &mut Document, ev: &mut Event| {
+				let typed = doc.input_value(ev.current).trim().replace([' ', '_', ','], "");
+				let n = typed.parse::<u32>().ok().filter(|n| (min..=max).contains(n));
+				doc.toggle_class(ev.current, "pf-db-bad", n.is_none());
+				if let Some(n) = n {
+					with_model(doc, prefs, |m| set(&mut m.settings, n));
+					kit::save_soon::<TernPrefsModel>(doc, prefs, At::Client);
+				}
+			}}
+			on:blur={move |doc: &mut Document, ev: &mut Event| {
+				let n = with_model(doc, prefs, |m| get(&m.settings));
+				doc.set_input_value(ev.current, &n.to_string());
+				doc.remove_class(ev.current, "pf-db-bad");
+			}}/>
+	);
+	doc.set_input_value(input, &v.to_string());
 }
 
 /// A switch in row slot `ctl`, named `label`, that is on while the id list
@@ -879,11 +920,15 @@ impl PrefsModel for TernPrefsModel {
 				|| plugins
 				|| cloud
 				|| delay(old) != delay(&next)
+				|| old.background.crossfade != next.background.crossfade
 				|| old.lsp.enabled != next.lsp.enabled
 				|| old.files.math_input != next.files.math_input
 				|| old.hibernate.enabled != next.hibernate.enabled
 				|| old.renderer != next.renderer;
+			let old_chrome = old.window_chrome();
+			let new_chrome = next.window_chrome();
 			app.session.settings = next;
+			app.session.apply_settings_chrome(&old_chrome, &new_chrome);
 			app.session.save_settings();
 			if keys {
 				super::keys::apply(app);
@@ -1065,7 +1110,6 @@ fn sync_from_app(app: &mut Tern, force_git: bool) {
 			can_move_up: app.session.can_move_host(h.id, true),
 			can_move_down: app.session.can_move_host(h.id, false),
 			attached_here: crate::view::hosts::attached_here(app, h.id),
-			#[cfg(desktop)]
 			service: h.service(),
 			#[cfg(desktop)]
 			update_status: super::hosts::update::status(app, h.id),
@@ -1619,6 +1663,23 @@ pub fn stage_resized(app: &mut Tern) {
 	}
 }
 
+#[cfg(native)]
+fn path_row(doc: &mut Document, prefs: kit::Prefs, sec: NodeId, label: &str, hint: &str) -> NodeId {
+	let ctl = kit::row(doc, prefs, sec, label, hint);
+	if !prefs.wide(doc) {
+		kit::stack(doc, ctl);
+	}
+	doc.add_class(ctl, "wide");
+	ctl
+}
+
+#[cfg(native)]
+fn mount_path(app: &mut Tern, ctl: NodeId, opts: &super::git::pathpick::Opts<'_>) -> NodeId {
+	let picker = super::git::pathpick::mount(app, ctl, opts);
+	app.prefs.git.pickers.push(picker);
+	picker.input
+}
+
 /// Rebuilds the mounted settings with the latest translations.
 pub(super) fn refresh(app: &mut Tern) {
 	if is_open(app) {
@@ -1650,6 +1711,7 @@ impl Reaction for Prefs {
 	// host.
 	const SHEET: Option<(&'static str, &'static Sheet)> = Some((kit::PREFS_HOST, &PREFS));
 	const SKINS: &'static [Sheet] = &[
+		super::phone_sheet::SHEET,
 		PHONE_SETTINGS,
 		PHONE_SETTINGS_APPEARANCE,
 		PHONE_SETTINGS_CARDS,

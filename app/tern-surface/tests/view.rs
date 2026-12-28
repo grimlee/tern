@@ -20,7 +20,7 @@ use stencil_ui::{
 use tern_surface::{
 	Attachment, AttachmentKind, Chat, ChatWidth, Checkout, CommitCard, EditOp, EditSent, Edited,
 	Env, Intro, OMP_RICHTEXT_FLAVOR, Output, Place, Ran, RunId, Shell, Tags,
-	kinds::editing::EXPECT_MS,
+	kinds::editing::{EXPECT_MS, HOLD_MS},
 	view::{DESIGN_FONT, TAB_WIDTH, View},
 };
 
@@ -54,6 +54,72 @@ fn phone_select_text_closes_on_the_first_outside_touch() {
 	assert!(all(&pane, ".sf-hold").is_empty());
 	pane.lift(outside);
 	assert!(pane.events().is_empty());
+}
+
+/// One document drawn by a wide and a narrow viewer: each wraps a row of `ch`
+/// bases by its own width and cell size.
+#[test]
+fn ch_basis_wraps_by_each_viewers_width() {
+	let row = json!({"id": "row", "k": "row", "p": {"wrap": true, "gap": "sm"}, "c": [
+		{"id": "a", "k": "col", "p": {"basis": "60ch", "grow": 1}, "c": [
+			{"id": "at", "k": "text", "p": {"text": "before ".repeat(40)}},
+		]},
+		{"id": "b", "k": "col", "p": {"basis": "60ch", "grow": 1}, "c": [
+			{"id": "bt", "k": "text", "p": {"text": "after"}},
+		]},
+	]});
+	let mut computer = Pane::new();
+	computer.app.ui.set_viewport(1440.0, 900.0, 1.0);
+	let mut phone = Pane::new();
+	phone.app.ui.set_viewport(390.0, 844.0, 1.0);
+	phone.cell = Size::new(7.0, 16.0);
+	for pane in [&mut computer, &mut phone] {
+		pane.main(std::slice::from_ref(&row));
+	}
+	let rects =
+		|pane: &mut Pane| ["row", "a", "b"].map(|id| pane.app.ui.rect(pane.el(id).unwrap()).raw());
+
+	let [row, a, b] = rects(&mut computer);
+	assert!(b.x >= a.x + a.w, "side by side: {a:?} {b:?}");
+	assert!((a.w - b.w).abs() < 1.0 && a.w >= 60.0 * 7.2, "equal columns: {a:?} {b:?}");
+	assert!((b.x + b.w - row.x - row.w).abs() < 1.0, "the line is filled: {b:?} in {row:?}");
+
+	let [row, a, b] = rects(&mut phone);
+	assert!(b.y >= a.y + a.h, "stacked: {a:?} {b:?}");
+	assert!(row.w < 60.0 * 7.0, "narrower than one basis: {row:?}");
+	for item in [a, b] {
+		assert!((item.w - row.w).abs() < 1.0, "as wide as there is room: {item:?} in {row:?}");
+	}
+
+	// The same viewer made wide unstacks without another frame from the program.
+	phone.app.ui.set_viewport(1440.0, 900.0, 1.0);
+	phone.sync();
+	let [_, a, b] = rects(&mut phone);
+	assert!(b.x >= a.x + a.w, "side by side again: {a:?} {b:?}");
+}
+
+#[test]
+fn basis_takes_extents_and_ignores_the_rest() {
+	let mut pane = Pane::new();
+	let bases = [json!("20ch"), json!(0.5), json!("-20ch"), json!("20px"), json!(-0.5), Value::Null];
+	let rows: Vec<Value> = bases
+		.iter()
+		.enumerate()
+		.map(|(i, basis)| {
+			json!({"id": format!("r{i}"), "k": "row", "c": [
+				{"id": format!("n{i}"), "k": "text", "p": {"text": "x", "basis": basis}},
+			]})
+		})
+		.collect();
+	pane.main(&rows);
+	let cell = pane.cell.w;
+	let mut width = |id: String| pane.app.ui.rect(pane.el(&id).unwrap()).raw().w;
+	assert!((width("n0".into()) - 20.0 * cell).abs() < 1.0);
+	assert!((width("n1".into()) - width("r1".into()) / 2.0).abs() < 1.0);
+	let own = width("n5".into());
+	for (i, basis) in bases.iter().enumerate().take(5).skip(2) {
+		assert_eq!(width(format!("n{i}")), own, "{basis} is ignored");
+	}
 }
 
 #[test]
@@ -1210,6 +1276,38 @@ fn clicking_inline_code_copies_it_but_a_drag_over_it_only_selects() {
 }
 
 #[test]
+fn clicking_a_url_as_inline_code_opens_it_instead_of_copying() {
+	let click = |code: &str, mods: Modifiers| {
+		let mut pane = Pane::new();
+		pane.plain = true;
+		pane.frame(json!([["add", "main", "s1", null, {"id": "main", "k": "col", "c": [
+			{"id": "m", "k": "md", "p": {"text": format!("Test `{code}` now.")}},
+		]}]]));
+		pane.sync();
+		pane.view.take();
+		let el = all(&pane, ".md code")[0];
+		pane.click_with(el, mods);
+		pane.sync();
+		pane.view.take()
+	};
+	let plain = Modifiers::default();
+	let alt = Modifiers { alt: true, ..plain };
+	let primary = Modifiers { primary: true, ..plain };
+	let page = "http://localhost:4301/tern#sandbox";
+	for mods in [plain, alt, primary] {
+		assert_eq!(click(page, mods), [Output::Open { target: page.into(), mods }]);
+	}
+	assert_eq!(click("localhost:4301/tern", plain), [Output::Open {
+		target: "http://localhost:4301/tern".into(),
+		mods:   plain,
+	}]);
+	// A command or a pattern around a URL is code to copy.
+	for code in ["curl http://localhost:4301", "http://<host>/tern", "https://"] {
+		assert_eq!(click(code, plain), [Output::Copy { text: code.into(), node: None }]);
+	}
+}
+
+#[test]
 fn a_double_click_runs_the_dblclick_action_without_selecting_a_word() {
 	let mut pane = Pane::new();
 	pane.main(&[json!({"id": "row", "k": "text", "p": {
@@ -2248,6 +2346,75 @@ fn shell_streaming_row_splices_preserve_source_spans_and_selection() {
 	assert_eq!(visual(&pane), [rows[0], extended[3], rows[2]]);
 	assert!(!pane.app.ui.contains(rows[1]));
 	assert_eq!(stencil_ui::input::selection_text(&pane.app.ui), selected);
+}
+
+#[test]
+fn shell_running_loop_holds_the_preview_until_the_playhead_leaves_it() {
+	let mut presentation = json!({"running": true, "rows": shell_rows(&[
+		(0, "echo start"),
+		(0, "echo ready"),
+		(0, "for i in 1 2 3:"),
+		(1, "echo a"),
+		(1, "echo b"),
+		(1, "echo c"),
+		(0, "echo finished"),
+		(0, "echo done"),
+	])});
+	presentation["rows"][3]["active"] = json!(true);
+	let mut pane = Pane::new();
+	pane.main(&[
+		json!({"id":"cmd","k":"shell","p":{"presentation": presentation, "preview": {"lines": 6}}}),
+	]);
+	pane.sync();
+	let initial = shell_visible(&mut pane);
+	assert_eq!(initial.last().map(String::as_str), Some("echo c"));
+	let mut step = |from: usize, to: usize| {
+		presentation["rows"][from]["active"] = json!(false);
+		presentation["rows"][to]["active"] = json!(true);
+		pane.frame(json!([["set", "cmd", {"presentation": presentation}]]));
+		pane.sync();
+		elapse(&mut pane, 250.0);
+		shell_visible(&mut pane)
+	};
+	for (from, to) in [(3, 4), (4, 5), (5, 3)] {
+		assert_eq!(step(from, to), initial, "loop step {from} → {to} moved the preview");
+	}
+	assert_eq!(step(3, 7).last().map(String::as_str), Some("echo done"));
+	assert_eq!(step(7, 0), initial, "follow the playhead back above the window");
+}
+
+/// A pin that shortens the view can push the playhead out of it; the preview
+/// then follows it for good instead of ending on another scope's pin.
+#[test]
+fn shell_running_preview_settles_when_a_pin_hides_the_playhead() {
+	let mut presentation = json!({"running": true, "rows": shell_rows(&[
+		(0, "r0"),
+		(0, "r1"),
+		(0, "r2"),
+		(0, "for i in 1 2 3:"),
+		(1, "r4"),
+		(1, "r5"),
+		(0, "r6"),
+		(0, "r7"),
+		(0, "r8"),
+		(0, "r9"),
+		(0, "r10"),
+		(0, "r11"),
+	])});
+	presentation["rows"][6]["active"] = json!(true);
+	let mut pane = Pane::new();
+	pane.main(&[
+		json!({"id":"cmd","k":"shell","p":{"presentation": presentation, "preview": {"lines": 6}}}),
+	]);
+	pane.sync();
+	assert_eq!(all(&pane, ".sf-shell-pins > .sf-shell-row").len(), 1, "the loop's head pins");
+	presentation["rows"][6]["active"] = json!(false);
+	presentation["rows"][9]["active"] = json!(true);
+	pane.frame(json!([["set", "cmd", {"presentation": presentation}]]));
+	pane.sync();
+	elapse(&mut pane, 250.0);
+	assert_eq!(shell_visible(&mut pane), ["r6", "r7", "r8", "r9", "r10", "r11"]);
+	assert!(all(&pane, ".sf-shell-pins > .sf-shell-row").is_empty());
 }
 
 #[test]
@@ -3517,10 +3684,9 @@ fn annotate_hands_the_host_the_picture_or_the_program_the_act() {
 
 #[test]
 fn raster_errors_become_truthful_placeholders_without_uploads() {
-	for (blob, wire) in [
-		image_blob(b"\x89PNG\r\n\x1a\nnot a valid PNG", "image/png"),
-		image_png(tern_surface::kinds::media::MAX_SIDE + 1, 1),
-	] {
+	for (blob, wire) in
+		[image_blob(b"\x89PNG\r\n\x1a\nnot a valid PNG", "image/png"), image_png(16_385, 1)]
+	{
 		let mut pane = Pane::new();
 		pane.screen.feed(&wire);
 		pane.frame(json!([["add", "main", "s1", null, {"id": "main", "k": "col", "c": [
@@ -4069,6 +4235,59 @@ fn a_paced_fill_ends_while_the_timeline_stands_still() {
 		}
 	}
 	panic!("the fill never ends while `now` stands at {}", pane.now);
+}
+
+#[test]
+fn replacing_user_cards_with_folded_calls_does_not_show_the_old_messages() {
+	for (ids, separate) in [(["u1", "u2"], false), (["t1", "t2"], false), (["u1", "u2"], true)] {
+		let mut pane = Pane::new();
+		pane.work = true;
+		pane.app.ui.set_reduced_motion(true);
+		pane.main(&[
+			json!({"id": "u1", "k": "card", "p": {"role": "omp.user"}, "c": [
+				{"id": "u1.body", "k": "md", "p": {"text": "Earlier message one"}}
+			]}),
+			json!({"id": "u2", "k": "card", "p": {"role": "omp.user"}, "c": [
+				{"id": "u2.body", "k": "md", "p": {"text": "Earlier message two"}}
+			]}),
+			answer("answer"),
+		]);
+		pane.pass(500.0);
+		let old = [pane.el("u1").unwrap(), pane.el("u2").unwrap()];
+		assert!(old.iter().all(|&el| pane.app.ui.node(el).layout().has_box));
+
+		let mut ops = vec![json!(["del", "u1"]), json!(["del", "u2"])];
+		if separate {
+			pane.frame(json!(std::mem::take(&mut ops)));
+			pane.sync();
+		}
+		ops.extend([
+			json!(["add", ids[0], "main", "answer", ran(ids[0], "First step", "done")]),
+			json!(["add", ids[1], "main", "answer", ran(ids[1], "Second step", "done")]),
+		]);
+		pane.frame(json!(ops));
+		pane.sync();
+
+		let ui = &pane.app.ui;
+		assert!(
+			!old
+				.iter()
+				.any(|&el| ui.contains(el) && ui.node(el).layout().has_box),
+			"deleted user cards must not be visible (ids: {ids:?}, separate frame: {separate})"
+		);
+		assert_eq!(work_lines(&pane), ["First step", "Second step"]);
+		for (id, step) in ids.into_iter().zip(["First step", "Second step"]) {
+			let output = format!("{id}.output");
+			assert!(
+				pane
+					.el(&output)
+					.is_none_or(|el| !pane.app.ui.node(el).layout().has_box)
+			);
+			pane.click(work_line(&pane, step));
+			pane.sync();
+			assert!(pane.app.ui.node(pane.el(&output).unwrap()).layout().has_box);
+		}
+	}
 }
 
 #[test]
@@ -5220,6 +5439,44 @@ fn a_command_prop_feeds_copy_command() {
 	assert_eq!(pane.view.take(), [Output::Copy { text: "ls -la".into(), node: Some("t".into()) }]);
 }
 
+/// omp's read takes a question after the path (`?q=`), and names the file
+/// itself (`href`) only once it has read it.
+#[test]
+fn a_running_reads_path_opens_the_file_without_its_question() {
+	let opens = |props: Value| {
+		let mut pane = Pane::new();
+		pane.frame(json!([["add", "main", "s1", null, {"id": "main", "k": "col", "c": [
+			{"id": "t", "k": "tool", "p": props},
+		]}]]));
+		pane.sync();
+		let head = pane.child(pane.el("t").expect("tool drawn"), "sf-tool-head");
+		let target = pane.child(pane.child(head, "sf-tool-line"), "sf-tool-target");
+		let shown = pane.app.ui.text_content(target);
+		pane.view.take();
+		pane.click(target);
+		let opened = pane.view.take().into_iter().find_map(|out| match out {
+			Output::Open { target, .. } => Some(target),
+			_ => None,
+		});
+		(shown, opened.expect("the path opens"))
+	};
+	let running = |name: &str, target: &str| {
+		opens(json!({"name": name, "target": target, "targetKind": "path", "status": "running"}))
+	};
+	for (target, file) in [
+		("work/shot.png", "work/shot.png"),
+		("work/shot.png?q=Describe a/b, at 10:30", "work/shot.png"),
+		("data.json?q=.a[0]#L3", "data.json"),
+		("src/a.rs:3-9?q=why", "src/a.rs#L3-L9"),
+	] {
+		assert_eq!(running("read", target), (target.to_owned(), file.to_owned()));
+	}
+	assert_eq!(running("write", "a?q=b.txt").1, "a?q=b.txt");
+	let read = json!({"name": "read", "target": "shot.png?q=at 10:30", "targetKind": "path",
+		"status": "done", "href": "file:///w/shot.png"});
+	assert_eq!(opens(read).1, "file:///w/shot.png");
+}
+
 #[test]
 fn selecting_an_open_tools_command_keeps_it_open_and_a_click_still_folds() {
 	// An agent's heredoc command: open, the head shows it whole to read and
@@ -5422,6 +5679,47 @@ fn an_ask_note_grows_with_its_lines_then_scrolls() {
 	let (five, visible, content) = measure("one\ntwo\nthree\nfour\nfive");
 	assert!(four > two && five == four && content > visible, "overflow stays inside the field");
 	assert_eq!(measure("short").0, one, "deleting lines releases the extra space");
+}
+
+/// A folded question's long note is cut inside the card, beside option pills
+/// (a wrapping row) and beside a typed answer, which stays whole.
+#[test]
+fn a_folded_questions_long_note_is_cut_inside_the_card() {
+	let mut pane = Pane::new();
+	pane.app.ui.set_viewport(420.0, 600.0, 1.0);
+	let long = "keep the old rows until the migration is done ".repeat(8);
+	let note = |id: &str| {
+		json!({"id": id, "k": "text", "p": {"role": "omp.ask.fold.note", "truncate": "end", "lines": 1,
+			"spans": [{"s": "dim", "t": "✎ "}, {"s": "em", "t": long}]}})
+	};
+	pane.main(&[json!({"id": "ask", "k": "col", "p": {"role": "omp.ask.card"}, "c": [
+		{"id": "picked", "k": "col", "p": {"role": "omp.ask.fold"}, "c": [
+			{"id": "pills", "k": "row", "p": {"role": "omp.ask.pills", "align": "center", "wrap": true}, "c": [
+				{"id": "pill", "k": "button", "p": {"role": "omp.ask.pill", "text": "Option A", "on": true}},
+				note("picked-note"),
+			]},
+		]},
+		{"id": "typed", "k": "col", "p": {"role": "omp.ask.fold"}, "c": [
+			{"id": "answered", "k": "row", "p": {"role": "omp.ask.pills", "align": "center"}, "c": [
+				{"id": "answer", "k": "text", "p": {"role": "omp.ask.fold.answer", "truncate": "end",
+					"lines": 1, "text": "SQLite"}},
+				note("typed-note"),
+			]},
+		]},
+	]})]);
+	for (fold, row, note) in
+		[("picked", "pills", "picked-note"), ("typed", "answered", "typed-note")]
+	{
+		let [fold, row, note] = [fold, row, note].map(|id| pane.el(id).expect(id));
+		let [outer, track, cut] = [fold, row, note].map(|el| pane.app.ui.rect(el).raw());
+		let edge = outer.x + outer.w;
+		assert!(track.x + track.w <= edge, "the row {track:?} leaves the question {outer:?}");
+		assert!(cut.x + cut.w <= edge, "the note {cut:?} leaves the question {outer:?}");
+		let text = pane.app.ui.text_content(note);
+		assert!(text.ends_with('…'), "the note is not cut: {text}");
+	}
+	let answer = pane.el("answer").expect("answer");
+	assert_eq!(pane.app.ui.text_content(answer), "SQLite", "the note gives way first");
 }
 
 #[test]
@@ -6298,6 +6596,40 @@ fn an_ime_composition_draws_at_the_focused_editors_caret() {
 	pane.view.compose(ui, None);
 	pane.sync();
 	assert!(!drawn(&pane, "ed").contains('['));
+	// A keyboard may start composing the word under the caret again on
+	// Backspace.
+	pane.frame(json!([["set", "ed", {"text": "a duplicates!", "cursor": 12}]]));
+	pane.sync();
+	pane
+		.view
+		.host_select(&mut pane.app.ui, 2, 12)
+		.expect("native selection");
+	for word in ["duplicates", "duplicate"] {
+		let marked = Preedit { text: word.into(), cursor: None };
+		pane.view.compose(&mut pane.app.ui, Some(&marked));
+		assert_eq!(drawn(&pane, "ed"), format!("a [{word}]|!"));
+	}
+	pane.view.compose(&mut pane.app.ui, None);
+	assert_eq!(drawn(&pane, "ed"), "a duplicates|!");
+
+	let marked = Preedit { text: "duplicate".into(), cursor: None };
+	pane.view.compose(&mut pane.app.ui, Some(&marked));
+	pane.view.compose(&mut pane.app.ui, None);
+	let commit = pane
+		.view
+		.edit(&mut pane.app.ui, EditOp::Insert("duplicate"))
+		.expect("commit over native selection");
+	assert_eq!(
+		commit.event,
+		Some(
+			json!({"ev": "edit", "sf": "s1", "id": "ed", "from": 2, "to": 12, "text": "duplicate", "cursor": 11, "len": 13})
+		)
+	);
+	let host = pane
+		.view
+		.host_text(&mut pane.app.ui, true)
+		.expect("published");
+	assert_eq!(host.text, "a duplicate!");
 }
 
 /// A click on an action commits the composition under way first: a
@@ -6505,6 +6837,72 @@ fn a_caret_after_a_wrapping_composition_draws_at_its_end() {
 }
 
 #[test]
+fn a_hosted_composer_publishes_only_the_edges_of_inline_references() {
+	let mut pane = Pane::new();
+	let mut config = *pane.app.ui.host_config();
+	config.caps.text_interaction = true;
+	pane.app.ui.set_host_config(config);
+	let chip = "\u{f41b} #200";
+	let before = format!("{chip}\niPad, as the recording shows.");
+	let text = format!("{before} {chip}");
+	let len = text.encode_utf16().count();
+	pane.frame(json!([
+		["add", "dock", "s1", null, {"id": "dock", "k": "col", "c": [
+			{"id": "ed", "k": "editor", "p": {"text": before, "cursor": len - 7,
+				"decor": [{"from": 0, "to": 6, "s": "success strong", "atom": true}]}},
+		]}],
+		["focus", "ed"],
+	]));
+	pane.sync();
+	let publish = |pane: &mut Pane| pane.view.host_text(&mut pane.app.ui, true).expect("hosted");
+	publish(&mut pane);
+	pane.sync();
+	pane.view.sent(&mut pane.app.ui, EditSent::Text(" #200"));
+	let query = format!("{before} #200");
+	pane.frame(json!([["set", "ed", {"text": query, "cursor": len - 2}]]));
+	pane.sync();
+	// Arrow Up changes the remote suggestion; Tab accepts it. Both
+	// reach the hosted editor as non-typing keys.
+	pane.view.sent(&mut pane.app.ui, EditSent::Other);
+	pane.sync();
+	let pending = publish(&mut pane);
+	assert_eq!(pending.selection, (query.len(), query.len()));
+	pane.view.sent(&mut pane.app.ui, EditSent::Other);
+	let decor = |atom: bool| {
+		json!([
+			{"from": 0, "to": 6, "s": "success strong", "atom": true},
+			{"from": len - 6, "to": len, "s": "success strong", "atom": atom}
+		])
+	};
+	pane.frame(json!([["set", "ed", {"text": text, "cursor": len, "decor": decor(true)}]]));
+	pane.sync();
+	let host = publish(&mut pane);
+	assert_eq!(host.selection, (text.len(), text.len()));
+	let [first, last] = host.lines.as_slice() else {
+		panic!("expected two lines: {:?}", host.lines);
+	};
+	assert!(matches!(first.stops.as_slice(), [(0, _), (b, _)] if *b == chip.len()));
+	let &[(start, _), (end, x)] = last.stops.last_chunk().expect("reference edges");
+	assert_eq!((start, end), (text.len() - chip.len(), text.len()));
+	assert!((host.caret.x - x).abs() < 2.0, "host and editor agree on the trailing edge");
+	pane.view.sent(&mut pane.app.ui, EditSent::Text(" next"));
+	pane.sync();
+	let typed = publish(&mut pane);
+	assert_eq!(typed.text, format!("{text} next"));
+	assert_eq!(typed.selection, (typed.text.len(), typed.text.len()));
+	assert!(typed.lines[1].stops.iter().any(|&(b, _)| b == end));
+
+	// Same text and style, but the label is now editable character by character.
+	pane.frame(json!([["set", "ed", {"text": typed.text, "cursor": len + 5}]]));
+	pane.sync();
+	publish(&mut pane);
+	pane.frame(json!([["set", "ed", {"decor": decor(false)}]]));
+	pane.sync();
+	let editable = publish(&mut pane);
+	assert!(editable.lines[1].stops.iter().any(|&(b, _)| b == end - 2));
+}
+
+#[test]
 fn line_ends_reach_past_an_image_chip() {
 	// omp's attachment tokens start with a Nerd icon, drawn as an inline
 	// block of its own: Home and End still reach the drawn line's ends,
@@ -6634,6 +7032,64 @@ fn native_editing_selects_by_layout_and_hands_the_program_one_edit() {
 	assert!(!pane.view.accepts(&pane.app.ui, up));
 }
 
+#[test]
+fn prompt_completions_publish_composing_edits_only_at_a_trigger() {
+	let mut pane = Pane::new();
+	pane.frame(json!([
+		["add", "dock", "s1", null, {"id": "dock", "k": "col", "c": [
+			{"id": "ed", "k": "editor", "p": {"role": "omp.editor"}},
+		]}],
+		["focus", "ed"],
+	]));
+	for (text, live) in [
+		("/", true),
+		("/review", true),
+		("/review draft", false),
+		("look at @src", true),
+		("é ^file", true),
+		("#issue", true),
+		("a@b", false),
+		("see /path", false),
+		("hello", false),
+	] {
+		pane.frame(json!([["set", "ed", {"text": text, "cursor": text.encode_utf16().count()}]]));
+		pane.sync();
+		let host = pane
+			.view
+			.host_text(&mut pane.app.ui, true)
+			.expect("published");
+		assert_eq!(host.live, live, "{text}");
+	}
+	for (text, marked, live) in [
+		("", "/rev", true),
+		("look at ", "@src", true),
+		("look at @", "src", true),
+		("mail", "@src", false),
+		("/review", " draft", false),
+		("/", "review draft", false),
+		("", "hello @src", false),
+	] {
+		pane.frame(json!([["set", "ed", {"text": text, "cursor": text.len()}]]));
+		pane.sync();
+		let preedit = stencil_ui::input::Preedit { text: marked.into(), cursor: None };
+		pane.view.compose(&mut pane.app.ui, Some(&preedit));
+		let host = pane
+			.view
+			.host_text(&mut pane.app.ui, true)
+			.expect("published");
+		assert_eq!(host.live, live, "{text}{marked}");
+		assert_eq!(host.text, text, "preedit stays out of the committed mirror");
+		pane.view.compose(&mut pane.app.ui, None);
+	}
+	pane.frame(json!([["set", "ed", {"role": "omp.editor.ask", "text": "@src", "cursor": 4}]]));
+	pane.sync();
+	let host = pane
+		.view
+		.host_text(&mut pane.app.ui, true)
+		.expect("published");
+	assert!(!host.live, "ordinary fields keep preedit");
+}
+
 /// Typing the program has yet to show: native edits and the host's text
 /// system work on the text it will hold, and its frames catch them up.
 #[test]
@@ -6706,9 +7162,9 @@ fn native_edits_fit_the_text_the_program_will_hold() {
 			json!({"ev": "edit", "sf": "s1", "id": "ed", "from": 5, "to": 5, "text": "", "cursor": 5, "len": 11})
 		)
 	);
-	// A key whose effect is unknown: the program's own text stands.
+	// Return sends the text: the program's own stands.
 	pane.view.sent(&mut pane.app.ui, EditSent::Text("!"));
-	pane.view.sent(&mut pane.app.ui, EditSent::Other);
+	pane.view.sent(&mut pane.app.ui, EditSent::Submit);
 	let host = pane.view.host_text(&mut pane.app.ui, false);
 	assert_eq!(host, None, "not shown to the host");
 	let host = pane
@@ -6743,8 +7199,9 @@ fn typing_drawn(pane: &Pane) -> String {
 /// stays however long the program draws nothing (still starting, or busy),
 /// with the program's ghost going on after it while the ghost leads with
 /// it, and goes when a frame shows it, or once the program drew on without
-/// showing it for the wait. A key of unknown effect (Return) leaves the
-/// program's own text.
+/// showing it for the wait. A key of unknown effect (an arrow, a paste)
+/// leaves it drawn until the program answers, for a shorter wait; Return
+/// leaves the program's own text.
 #[test]
 fn typing_draws_at_the_caret_until_the_program_shows_it() {
 	let mut pane = Pane::new();
@@ -6782,10 +7239,34 @@ fn typing_draws_at_the_caret_until_the_program_shows_it() {
 	assert_eq!(typing_drawn(&pane), "hey{!}|");
 	wait(&mut pane, 2.0);
 	assert_eq!(typing_drawn(&pane), "hey|");
+	// An arrow after typing: the typing stays until the program answers, and
+	// what is typed after it waits for the program to place it.
+	pane.view.sent(&mut pane.app.ui, EditSent::Text("?"));
+	pane.view.sent(&mut pane.app.ui, EditSent::Other);
+	pane.view.sent(&mut pane.app.ui, EditSent::Text("x"));
+	assert_eq!(typing_drawn(&pane), "hey{?}|");
+	pane.frame(json!([["set", "ed", {"text": "hey?", "cursor": 4}]]));
+	pane.sync();
+	assert_eq!(typing_drawn(&pane), "hey?|");
+	pane.frame(json!([["set", "ed", {"text": "heyx?", "cursor": 4}]]));
+	pane.sync();
+	assert_eq!(typing_drawn(&pane), "heyx|?");
+	// Read in one go, a word typed and deleted leaves the text as it was:
+	// the program draws on without a new one, and the short wait ends it.
+	pane.frame(json!([["set", "ed", {"text": "hey", "cursor": 3}]]));
+	pane.sync();
+	pane.view.sent(&mut pane.app.ui, EditSent::Text(" you"));
+	pane.view.sent(&mut pane.app.ui, EditSent::Other);
+	pane.frame(json!([["set", "ed", {"placeholder": "Ask anything"}]]));
+	pane.sync();
+	wait(&mut pane, HOLD_MS);
+	assert_eq!(typing_drawn(&pane), "hey{ you}|");
+	wait(&mut pane, 2.0);
+	assert_eq!(typing_drawn(&pane), "hey|");
 	// Return after typing: the program's own text until it shows what
 	// those did.
 	pane.view.sent(&mut pane.app.ui, EditSent::Text("?"));
-	pane.view.sent(&mut pane.app.ui, EditSent::Other);
+	pane.view.sent(&mut pane.app.ui, EditSent::Submit);
 	assert_eq!(typing_drawn(&pane), "hey|");
 	pane.frame(json!([["set", "ed", {"text": "", "cursor": 0}]]));
 	pane.sync();
@@ -8036,6 +8517,25 @@ fn the_composer_bar_shows_only_the_host_chips_it_takes() {
 	pane.frame(json!([["set", "bar", {"hostChips": null}]]));
 	pane.sync();
 	assert_eq!(shown(&pane), [true, true, true], "a bar naming none takes them all");
+}
+
+#[test]
+fn a_hibernated_composer_shows_its_last_generation_rate_on_first_paint() {
+	let mut pane = Pane::new();
+	pane.frame(json!([["add", "dock", "s1", null, {"id": "dock", "k": "col", "c": [
+		{"id": "n", "k": "col", "p": {"role": "omp.editor"}, "c": [
+			{"id": "bar", "k": "row", "p": {"role": "omp.composer.bar"}, "c": [
+				{"id": "rate", "k": "rate", "p": {"role": "omp.composer.rate", "value": 29.4, "unit": "tok/s"}},
+			]},
+		]},
+	]}]]));
+	assert!(pane.screen.hibernate_live_surfaces());
+	pane.sync();
+
+	let ui = &pane.app.ui;
+	let rate = pane.el("rate").expect("the last generation rate");
+	assert!(pane.shown(rate));
+	assert_eq!(ui.node(rate).style().computed.number(Property::Opacity), Some(1.0));
 }
 
 #[test]
@@ -10030,6 +10530,56 @@ fn clicks_resolve_actions_against_the_document() {
 	);
 }
 
+/// A click action keeps a node as wide as its content, but for a list and a
+/// folded question, whose rows are pressed anywhere across the column.
+#[test]
+fn clickable_lists_and_folded_questions_fill_their_column() {
+	let mut pane = Pane::new();
+	pane.main(&[json!({"id": "column", "k": "col", "c": [
+		{"id": "list", "k": "list", "p": {"actions": {"click": "select"}},
+			"c": [{"id": "i", "k": "item", "p": {"label": "short"}}]},
+		{"id": "fold", "k": "col", "p": {"role": "omp.ask.fold", "actions": {"click": "open"}},
+			"c": [{"id": "f", "k": "text", "p": {"text": "short"}}]},
+		{"id": "chip", "k": "row", "p": {"actions": {"click": "go"}},
+			"c": [{"id": "c", "k": "text", "p": {"text": "short"}}]},
+	]})]);
+	let [column, list, fold, chip] = ["column", "list", "fold", "chip"].map(|id| {
+		let el = pane.el(id).expect(id);
+		pane.app.ui.rect(el).raw().w
+	});
+	assert!((list - column).abs() < 1.0, "the list: {list} of {column}");
+	assert!(fold >= column, "the folded question: {fold} of {column}");
+	assert!(chip < column / 2.0, "the chip: {chip} of {column}");
+}
+
+/// A row longer than its pane wraps there instead of widening the list past
+/// the pane's edge, where its text was cut off.
+#[test]
+fn a_clickable_list_wraps_a_long_row_in_a_narrow_pane() {
+	let mut pane = Pane::new();
+	pane.app.ui.set_viewport(420.0, 600.0, 1.0);
+	let long = "Old hits are pruned from the front of the window on every call. ".repeat(4);
+	pane.frame(json!([["add", "layer", "s1", null, {"id": "layer", "k": "col"}],
+		["add", "ov", "layer", null, {"id": "ov", "k": "overlay", "p": {
+			"size": "full", "modal": true, "role": "omp.overlay.annotateText", "head": "Annotate text",
+		}, "c": [{"id": "body", "k": "col", "c": [
+			{"id": "pane", "k": "col", "p": {"role": "omp.review.pane", "grow": 1}, "c": [
+				{"id": "lines", "k": "list", "p": {"role": "omp.review.text", "actions": {"click": "select"}}, "c": [
+					{"id": "short", "k": "item", "p": {"label": "short", "value": "1"}},
+					{"id": "long", "k": "item", "p": {"label": long, "value": "2"}},
+				]},
+			]},
+		]}]}]]));
+	pane.sync();
+	let [column, list, short, long] = ["pane", "lines", "short", "long"].map(|id| {
+		let el = pane.el(id).expect(id);
+		pane.app.ui.rect(el).raw()
+	});
+	assert!((list.w - column.w).abs() < 1.0, "the list: {} of {}", list.w, column.w);
+	assert!(long.w <= column.w, "the long row: {} of {}", long.w, column.w);
+	assert!(long.h > short.h * 1.5, "it wraps: {} over {}", long.h, short.h);
+}
+
 #[test]
 fn an_items_field_edits_the_row_in_its_labels_place() {
 	let mut pane = Pane::new();
@@ -10067,6 +10617,32 @@ fn an_items_field_edits_the_row_in_its_labels_place() {
 	assert!(!pane.app.ui.has_class(label, "sf-hidden"), "the label is back");
 	assert!(pane.app.ui.has_class(field, "sf-hidden"));
 	assert_eq!(pane.app.ui.text_content(label), "Other: duckdb");
+}
+
+#[test]
+fn only_an_enabled_other_answer_asks_for_typing() {
+	let mut pane = Pane::new();
+	pane.main(&[json!({"id": "options", "k": "list", "p": {"role": "omp.ask.options"}, "c": [
+		{"id": "a/option:0", "k": "item", "p": {"role": "omp.ask.option", "label": "Postgres"}},
+		{"id": "a/other", "k": "item", "p": {"role": "omp.ask.other", "label": "Other…"}},
+		{"id": "b/other", "k": "item", "p": {"role": "omp.ask.option", "label": "Other…"}},
+		{"id": "c/other", "k": "item", "p": {"role": "omp.ask.check", "label": "Other…"}},
+		{"id": "docs/other", "k": "item", "p": {"label": "other"}}
+	]})]);
+	let types = |pane: &Pane, id: &str| pane.app.ui.has_class(pane.el(id).expect("row"), "sf-types");
+	for (id, typed) in [
+		("a/option:0", false),
+		("a/other", true),
+		("b/other", true),
+		("c/other", true),
+		("docs/other", false),
+	] {
+		assert_eq!(types(&pane, id), typed, "{id}");
+	}
+
+	pane.frame(json!([["set", "c/other", {"disabled": true}]]));
+	pane.sync();
+	assert!(!types(&pane, "c/other"), "a disabled row opens no field");
 }
 
 #[test]
@@ -10257,6 +10833,34 @@ fn a_cmd_click_on_a_markdown_link_opens_it() {
 		target: "https://google.com".into(),
 		mods:   cmd,
 	}]);
+}
+
+#[test]
+fn clicking_spaced_paths_in_markdown_opens_the_whole_path() {
+	for path in ["/home/me/My Docs/notes.txt", r"C:\dev\My Docs\notes.txt"] {
+		let shown = format!("{path}:3:2");
+		let href = format!("{path}#L3C2");
+		for text in [format!("Open \"{shown}\" next."), format!("Open `{shown}` next.")] {
+			let mut pane = Pane::new();
+			pane.plain = true;
+			pane.main(&[json!({"id": "m", "k": "md", "p": {"text": text}})]);
+			let links = pane.app.ui.query_all(".sf-md .sf-link").expect("selector");
+			let [link] = links[..] else {
+				panic!("expected one link for {text:?}")
+			};
+			assert_eq!(pane.app.ui.text_content(link), shown, "{text}");
+			pane.view.take();
+			pane.click(link);
+			pane.sync();
+			assert!(
+				pane
+					.view
+					.take()
+					.contains(&Output::Open { target: href.clone(), mods: Modifiers::default() }),
+				"{text}"
+			);
+		}
+	}
 }
 
 #[test]
@@ -10457,6 +11061,61 @@ fn a_picker_row_follows_its_item_and_redraws_only_when_its_item_changes() {
 			.as_deref(),
 		Some("a")
 	);
+}
+
+#[test]
+fn two_taps_on_a_phone_picker_row_dont_activate_it_three_times() {
+	let mut pane = Pane::new();
+	pane.phone = true;
+	open_picker(
+		&mut pane,
+		json!({
+			"title": "Snippets", "items": [{"id":"a","label":"Alpha"}, {"id":"b","label":"Beta"}],
+			"selected": "a"
+		}),
+	);
+	pane.pass(600.0);
+	pane.events();
+	let row = all(&pane, "#pk-b")[0];
+	let at = pane.middle(row);
+	for clicks in 1..=2 {
+		pane.app.ui.handle_input(InputEvent::PointerDown {
+			x: at.x,
+			y: at.y,
+			button: PointerButton::Primary,
+			clicks,
+			pointer: crate::support::FINGER,
+			mods: Modifiers::default(),
+		});
+		pane.lift(at);
+		pane.sync();
+		assert_eq!(pane.events(), [
+			json!({"ev":"select", "sf":"s1", "id":"pk", "item":"b"}),
+			json!({"ev":"activate", "sf":"s1", "id":"pk", "item":"b"}),
+		]);
+	}
+}
+
+#[test]
+fn picker_tree_bounds_indent_guides() {
+	let mut pane = Pane::new();
+	pane.frame(json!([["add", "layer", "s1", null, {"id": "layer", "k": "col"}],
+	["add", "pk", "layer", null, {"id": "pk", "k": "picker", "p": {
+		"layout": "tree", "items": [{"id": "a", "label": "Alpha", "depth": 0}],
+	}}]]));
+	pane.sync();
+	assert_eq!(only_text(&pane, "#pk-a .pk-label"), "Alpha");
+	assert!(all(&pane, "#pk-a .pk-g").is_empty());
+
+	// Check the first excess depth before u32::MAX so an uncapped renderer
+	// fails the assertion without attempting a huge allocation.
+	for (depth, guides) in [(2, 2), (32, 32), (33, 32), (u32::MAX, 32), (1, 1)] {
+		pane.frame(json!([["set", "pk", {
+			"items": [{"id": "a", "label": "Alpha", "depth": depth}],
+		}]]));
+		pane.sync();
+		assert_eq!(all(&pane, "#pk-a .pk-g").len(), guides, "depth {depth}");
+	}
 }
 
 #[test]
@@ -12292,6 +12951,228 @@ fn a_tabs_strip_selects_through_the_kit_tablist_and_keeps_its_label_spans() {
 	assert_eq!(all(&pane, ".sf-t-muted").len(), 1, "the label spans stay drawn");
 }
 
+/// Re-patching a `tabs` strip must not restore the kit's plain fallback text
+/// into a `label_slot` whose rich spans are unchanged.
+#[test]
+fn tabs_strip_with_multispan_labels_does_not_duplicate_on_repatch() {
+	let mut pane = Pane::new();
+	let items = |count: &str| {
+		json!([
+			{"id": "changing", "label": [{"t": "Count "}, {"t": count, "s": "muted"}]},
+			{"id": "static", "label": [{"t": "Static "}, {"t": "0", "s": "muted"}]},
+			{"id": "styled", "label": [{"t": "Styled", "s": "muted"}]},
+			{"id": "single", "label": [{"t": "Single"}]},
+			{"id": "plain", "label": "Plain"},
+		])
+	};
+	let texts = |pane: &Pane| -> Vec<String> {
+		all(pane, ".sf-tab")
+			.into_iter()
+			.map(|tab| pane.app.ui.text_content(tab))
+			.collect()
+	};
+
+	pane.main(&[json!({"id": "t", "k": "tabs", "p": {
+		"active": "changing",
+		"items": items("1"),
+	}})]);
+	assert_eq!(texts(&pane), ["Count 1", "Static 0", "Styled", "Single", "Plain"]);
+
+	// A second patch with unchanged items must not double any tab's label.
+	pane.frame(json!([["set", "t", {"active": "changing", "items": items("1")}]]));
+	pane.sync();
+	assert_eq!(texts(&pane), ["Count 1", "Static 0", "Styled", "Single", "Plain"]);
+
+	// Updating one multi-span tab leaves the other tabs rendered once.
+	pane.frame(json!([["set", "t", {"active": "static", "items": items("2")}]]));
+	pane.sync();
+	assert_eq!(texts(&pane), ["Count 2", "Static 0", "Styled", "Single", "Plain"]);
+}
+
+/// The jobs sheet with more tabs than its strip fits, `active` selected.
+fn job_tabs(active: &str) -> (Pane, NodeId, Vec<NodeId>) {
+	tabs_strip(active, "omp.jobs.tabs")
+}
+
+/// [`job_tabs`] with the strip mounted under `role`.
+fn tabs_strip(active: &str, role: &str) -> (Pane, NodeId, Vec<NodeId>) {
+	let mut pane = Pane::new();
+	let items: Vec<_> = (0..12)
+		.map(
+			|i| json!({"id": i.to_string(), "label": "Check the release build", "close": "Stop job"}),
+		)
+		.collect();
+	pane.frame(json!([["add", "layer", "s1", null, {"id": "layer", "k": "col"}],
+	["add", "ov", "layer", null, {"id": "ov", "k": "overlay", "p": {
+		"role": "omp.overlay.jobs", "size": "lg", "modal": true,
+	}, "c": [{"id": "bar", "k": "row", "p": {"role": "omp.jobs.bar"}, "c": [
+		{"id": "strip", "k": "tabs", "p": {"role": role, "items": items, "active": active}}
+	]}]}]]));
+	pane.sync();
+	pane.pass(1_000.0);
+	let strip = all(&pane, ".sf-tabs")[0];
+	let closes = all(&pane, ".kit-tab-close");
+	(pane, strip, closes)
+}
+
+/// Turns the wheel over `strip` and lets it glide out; returns how far that
+/// scrolled the strip. A `precise` one is a trackpad gesture of its own.
+fn wheel_strip(pane: &mut Pane, strip: NodeId, (dx, dy): (f32, f32), precise: bool) -> f32 {
+	let from = pane.app.ui.node(strip).scroll.x;
+	let at = pane.app.ui.rect(strip).raw().center();
+	pane.app.ui.handle_input(InputEvent::Wheel {
+		x: at.x,
+		y: at.y,
+		dx,
+		dy,
+		precise,
+		phase: if precise {
+			ScrollPhase::Began
+		} else {
+			ScrollPhase::None
+		},
+		momentum: ScrollPhase::None,
+		mods: Modifiers::default(),
+	});
+	for _ in 0..40 {
+		pane.pass(16.0);
+	}
+	pane.app.ui.node(strip).scroll.x - from
+}
+
+#[test]
+fn job_tabs_that_overflow_scroll_by_wheel_and_by_finger() {
+	let (mut pane, strip, _) = job_tabs("0");
+	wheel_strip(&mut pane, strip, (200.0, 0.0), true);
+	for precise in [false, true] {
+		for (step, want) in [
+			((40.0, 0.0), 40.0),
+			((0.0, 80.0), 80.0),
+			((0.0, -80.0), -80.0),
+			((40.0, -40.0), 40.0),
+			((-40.0, 60.0), -40.0),
+			((40.0, 40.0), 40.0),
+		] {
+			let by = wheel_strip(&mut pane, strip, step, precise);
+			assert!((by - want).abs() < 1.0, "{step:?}, precise {precise}: scrolled by {by}");
+		}
+	}
+	let from = pane.app.ui.node(strip).scroll.x;
+	let mid = pane.app.ui.rect(strip).raw().center();
+	pane.touch_down(mid);
+	for x in [20.0, 60.0, 120.0] {
+		pane.drag_to(mid - Vec2::new(x, 0.0));
+		pane.pass(16.0);
+	}
+	assert!(pane.app.ui.node(strip).scroll.x > from, "a swipe scrolls the strip");
+}
+
+#[test]
+fn each_trackpad_gesture_over_job_tabs_chooses_its_axis_once() {
+	use ScrollPhase::{Began, Changed, Ended, None};
+	let (mut pane, strip, _) = job_tabs("0");
+	let at = pane.app.ui.rect(strip).raw().center();
+	let mut step = |(dx, dy), phase, momentum, ms| {
+		pane.app.ui.handle_input(InputEvent::Wheel {
+			x: at.x,
+			y: at.y,
+			dx,
+			dy,
+			precise: true,
+			phase,
+			momentum,
+			mods: Modifiers::default(),
+		});
+		pane.pass(ms);
+		pane.app.ui.run_callbacks();
+		pane.app.ui.node(strip).scroll.x
+	};
+	assert_eq!(step((100.0, 0.0), Began, None, 16.0), 100.0);
+	assert_eq!(step((0.0, -30.0), Changed, None, 16.0), 100.0, "a turn midway");
+	assert_eq!(step((0.0, 0.0), Ended, None, 200.0), 100.0);
+	assert_eq!(step((2.0, -30.0), None, Began, 16.0), 102.0, "its momentum");
+	assert_eq!(step((0.0, -32.0), Began, None, 16.0), 70.0, "a new gesture");
+	assert_eq!(step((30.0, 0.0), Changed, None, 16.0), 70.0, "a turn midway");
+
+	// On the web a pause ends the gesture.
+	assert_eq!(step((0.0, 0.0), Began, None, 16.0), 70.0);
+	assert_eq!(step((30.0, 0.0), None, None, 16.0), 100.0);
+	assert_eq!(step((0.0, -30.0), None, None, 200.0), 100.0, "the same gesture");
+	assert_eq!(step((0.0, -30.0), None, None, 16.0), 70.0, "a new one after a pause");
+}
+
+/// A browser reports a mouse's notch as a trackpad step without phases, and a
+/// slow one is shorter than the travel a gesture chooses its axis after.
+#[test]
+fn slow_wheel_notches_in_a_browser_scroll_job_tabs() {
+	let (mut pane, strip, _) = job_tabs("0");
+	let at = pane.app.ui.rect(strip).raw().center();
+	let mut notch = |dx, dy, alt| {
+		pane.app.ui.handle_input(InputEvent::Wheel {
+			x: at.x,
+			y: at.y,
+			dx,
+			dy,
+			precise: true,
+			phase: ScrollPhase::None,
+			momentum: ScrollPhase::None,
+			mods: Modifiers { alt, ..Modifiers::default() },
+		});
+		pane.pass(200.0);
+		pane.app.ui.run_callbacks();
+		pane.app.ui.node(strip).scroll.x
+	};
+	let down: Vec<_> = (0..10).map(|_| notch(0.0, 4.0, false)).collect();
+	assert_eq!(down, [4.0, 8.0, 12.0, 16.0, 20.0, 24.0, 28.0, 32.0, 36.0, 40.0]);
+	assert_eq!(notch(0.0, -4.0, false), 36.0, "a notch back");
+	assert_eq!(notch(2.0, -3.0, false), 38.0, "a diagonal nudge goes sideways");
+	assert_eq!(notch(0.0, 4.0, true), 58.0, "⌥ scrolls faster");
+}
+
+#[test]
+fn a_tabs_strip_takes_a_vertical_wheel_only_while_it_holds_the_jobs_role() {
+	for mounted in ["omp.jobs.tabs", "omp.ask.questions"] {
+		let (mut pane, strip, _) = tabs_strip("0", mounted);
+		for role in ["omp.ask.questions", "omp.jobs.tabs", "omp.ask.questions"] {
+			pane.frame(json!([["set", "strip", {"role": role}]]));
+			pane.sync();
+			// Scrolls sideways under either role, so only the wheel tells them
+			// apart.
+			pane.app.ui.set_style(strip, "overflow-x:auto");
+			pane.pass(16.0);
+			assert!(pane.app.ui.user_scrollable(strip)[0], "{role} overflows");
+			let by = wheel_strip(&mut pane, strip, (0.0, 40.0), false);
+			let want = if role == "omp.jobs.tabs" { 40.0 } else { 0.0 };
+			assert!((by - want).abs() < 1.0, "mounted as {mounted}, now {role}: scrolled by {by}");
+		}
+	}
+}
+
+#[test]
+fn a_selected_job_tab_scrolls_clear_of_the_fading_ends() {
+	let clear = |pane: &mut Pane, strip: NodeId, close: NodeId| {
+		let (r, last) = (pane.app.ui.rect(strip).raw(), pane.app.ui.rect(close).raw());
+		assert!(last.x > r.x && last.x + last.w <= r.x + r.w - 15.5, "{last:?} in {r:?}");
+	};
+	let (mut pane, strip, closes) = job_tabs("0");
+	pane.frame(json!([["set", "strip", {"active": "11"}]]));
+	pane.sync();
+	clear(&mut pane, strip, closes[11]);
+	let (mut pane, strip, closes) = job_tabs("11");
+	clear(&mut pane, strip, closes[11]);
+}
+
+#[test]
+fn no_scrollbar_takes_a_press_on_a_job_tab() {
+	let (mut pane, strip, _) = job_tabs("0");
+	let (r, tab) = (pane.app.ui.rect(strip).raw(), all(&pane, ".sf-tab")[1]);
+	let t = pane.app.ui.rect(tab).raw();
+	let at = Vec2::new(t.center().x, (t.y + t.h).min(r.y + r.h) - 3.0);
+	pane.press(at, 1);
+	pane.release(at);
+	assert_eq!(pane.events(), [json!({"ev": "select", "id": "strip", "item": "1", "sf": "s1"})]);
+}
+
 #[test]
 fn closing_a_tab_reports_its_id_without_selecting_it() {
 	let mut pane = Pane::new();
@@ -12484,6 +13365,36 @@ fn a_program_sheet_error_is_reported_once() {
 	pane.sheet("ok", Some(".a { color: red }"));
 	pane.sync();
 	assert_eq!(pane.events(), [] as [Value; 0], "an unchanged sheet is not parsed again");
+}
+
+#[test]
+fn a_program_sheet_assembles_no_url_from_its_variables() {
+	// Neither value spells `url(`: substitution pastes it together.
+	const ASSEMBLED: &str = "--a: ur; --b: l(/evil.png); --c: none; background-image: \
+	                         var(--a)var(--b); display: var(--c)";
+	let mut pane = Pane::new();
+	pane.main(&[el("b", json!({"tag": "div", "class": "box", "text": "in"}), &[])]);
+	let body = pane.app.ui.body();
+	let outside = pane.app.ui.create(Tag::Div);
+	pane.app.ui.add_class(outside, "host");
+	pane.app.ui.append(body, outside);
+	// The `url()`s of an element's background, and whether the rule applied.
+	let background = |pane: &Pane, el: NodeId| {
+		let computed = &pane.app.ui.node(el).style().computed;
+		assert!(computed.is(Property::Display, Keyword::None), "the rule's var() applies");
+		computed.get(Property::BackgroundImage).to_string()
+	};
+	// In a sheet of the app's own, the text loads the image.
+	pane
+		.app
+		.ui
+		.add_sheet("host.css", &format!(".host {{ {ASSEMBLED} }}"));
+	pane.sheet("main", Some(&format!(".box {{ {ASSEMBLED} }}")));
+	pane.sync();
+	assert!(background(&pane, outside).contains("/evil.png"));
+	let inside = pane.el("b").expect("drawn");
+	let image = background(&pane, inside);
+	assert!(!image.contains("url("), "the program's sheet loads {image}");
 }
 
 #[test]
@@ -14119,12 +15030,14 @@ fn gutters_share_a_column_and_follow_wrapped_lines() {
 				"gutter": ["1 ", "100 "],
 			}},
 		]}],
+		["focus", "ed"],
 	]));
 	pane.sync();
 	let ui = &pane.app.ui;
 	let ed = pane.el("ed").expect("editor drawn");
 	let flow = ui.children(ui.children(ed)[0])[0];
-	let glyph = |text: &str| {
+	let glyph = |pane: &Pane, text: &str| {
+		let ui = &pane.app.ui;
 		let node = ui
 			.children(flow)
 			.iter()
@@ -14134,8 +15047,8 @@ fn gutters_share_a_column_and_follow_wrapped_lines() {
 		ui.caret_rect(TextPos::new(ui, node, 0))
 			.expect("source glyph laid out")
 	};
-	let first = glyph(&long);
-	let tail = glyph("tail");
+	let first = glyph(&pane, &long);
+	let tail = glyph(&pane, "tail");
 	assert!(tail.y - first.y > first.h * 2.0, "the source actually wraps");
 	assert!((tail.x - first.x).abs() < 0.5, "every line has the same text column");
 	for (gutter, row) in with_class(&pane, "sf-ed-gutter")
@@ -14147,6 +15060,61 @@ fn gutters_share_a_column_and_follow_wrapped_lines() {
 		assert!(rect.h <= row.h + 0.5, "gutter never wraps");
 		assert!(rect.x + rect.w <= row.x + 0.5, "gutter stays outside the source text");
 	}
+
+	pane.frame(json!([["set", "ed", {"anchor": 0, "cursor": 10}]]));
+	pane.sync();
+	let wrapped = stencil_ui::input::Preedit { text: long.clone().into(), cursor: None };
+	pane.view.compose(&mut pane.app.ui, Some(&wrapped));
+	pane.sync();
+	let ui = &pane.app.ui;
+	let gutter = with_class(&pane, "sf-ed-gutter")[0];
+	assert!(glyph(&pane, &long[10..]).y > first.y + first.h, "replacement wraps before the suffix");
+	assert!((ui.rect_now(gutter).raw().y - first.y).abs() < 0.5, "gutter stays on the first row");
+	pane.view.compose(&mut pane.app.ui, None);
+
+	pane.frame(json!([["set", "ed", {"anchor": 1, "cursor": long.len()}]]));
+	pane.sync();
+	let marked = stencil_ui::input::Preedit { text: "短".into(), cursor: None };
+	for preedit in [Some(&marked), None] {
+		pane.view.compose(&mut pane.app.ui, preedit);
+		pane.sync();
+		let ui = &pane.app.ui;
+		let gutter = with_class(&pane, "sf-ed-gutter")[1];
+		let row = glyph(&pane, "tail");
+		assert!((ui.rect_now(gutter).raw().y - row.y).abs() < 0.5, "gutter follows its source line");
+	}
+
+	for (anchor, cursor) in [(1, 4), (0, 4), (4, 0)] {
+		pane.frame(json!([["set", "ed", {
+			"text": "ab\ncd\nef", "anchor": anchor, "cursor": cursor, "gutter": ["1", "100", "3"],
+		}]]));
+		pane.sync();
+		let x = glyph(&pane, "ef").x;
+		pane.view.compose(&mut pane.app.ui, Some(&marked));
+		pane.sync();
+		assert_eq!(glyph(&pane, "ef").x, x, "hidden label keeps its column width");
+		let labels = with_class(&pane, "sf-ed-gutter")
+			.into_iter()
+			.map(|n| pane.app.ui.text_content(n))
+			.collect::<Vec<_>>();
+		assert_eq!(labels, ["1", "3"]);
+		pane.view.compose(&mut pane.app.ui, None);
+		pane.sync();
+		assert_eq!(glyph(&pane, "ef").x, x, "cancelling keeps the column aligned");
+	}
+
+	pane.frame(json!([["set", "ed", {"text": "abc", "anchor": 0, "cursor": 0, "gutter": ["9"]}]]));
+	pane.sync();
+	pane.view.compose(&mut pane.app.ui, Some(&marked));
+	pane.sync();
+	let narrow = glyph(&pane, "abc").x;
+	pane.frame(json!([["set", "ed", {"gutter": ["100"]}]]));
+	pane.sync();
+	assert!(glyph(&pane, "abc").x > narrow, "a wider label moves the text during composition");
+	pane.frame(json!([["set", "ed", {"gutter": []}]]));
+	pane.sync();
+	assert!(glyph(&pane, "abc").x < narrow, "removing the gutter releases its padding");
+	assert_eq!(with_class(&pane, "sf-ed-preedit").len(), 1);
 }
 
 #[test]
@@ -14247,6 +15215,14 @@ fn only_text(pane: &Pane, selector: &str) -> String {
 		panic!("one {selector}: {:?}", all(pane, selector))
 	};
 	pane.app.ui.text_content(el)
+}
+
+/// The word of the one Run button, an icon named by it.
+fn run_word(pane: &Pane) -> String {
+	let [run] = all(pane, ".code-run")[..] else {
+		panic!("one Run button: {:?}", all(pane, ".code-run"))
+	};
+	attr(pane, run, "aria-label").expect("a named icon button")
 }
 
 /// Presses the one Run button and returns the run it asked the host for.
@@ -14511,8 +15487,9 @@ fn markdown_copy_sticks_until_the_next_code_block() {
 }
 
 /// An `md` node's props shape its code blocks: `cwd` goes with the run it
-/// asks for, `icons` makes Run and Copy icons named by their words,
-/// `head = "always"` keeps the head shown, and `run = false` offers no Run.
+/// asks for, `icons` makes Run and Copy icons named by their words (`false`
+/// keeps the words), `head = "always"` keeps the head shown, and `run = false`
+/// offers no Run.
 #[test]
 fn md_props_set_the_run_folder_and_shape_the_code_head() {
 	let mut pane = Pane::new();
@@ -14521,7 +15498,7 @@ fn md_props_set_the_run_folder_and_shape_the_code_head() {
 		{"id": "m", "k": "md", "p": {
 			"text": "```sh\npwd\n```\n", "cwd": "/usr", "icons": true, "head": "always",
 		}},
-		{"id": "n", "k": "md", "p": {"text": "```sh\nls\n```\n", "run": false}},
+		{"id": "n", "k": "md", "p": {"text": "```sh\nls\n```\n", "run": false, "icons": false}},
 	]}]]));
 	pane.sync();
 	let [run] = all(&pane, ".code-run")[..] else {
@@ -14549,6 +15526,41 @@ fn md_props_set_the_run_folder_and_shape_the_code_head() {
 	assert_eq!(cwd.as_deref(), Some("/usr"));
 }
 
+/// Reader and Spine draw a code block's language and Copy as icons, Console
+/// spells them out, and a switch redraws the blocks on screen. A language
+/// without an icon keeps its word in every style.
+#[test]
+fn code_heads_are_icons_in_reader_and_spine_and_words_in_console() {
+	let mut pane = Pane::new();
+	pane.chat = Chat::Reader;
+	markdown(&mut pane, "```rust\nfn f() {}\n```\n\n```zzz\n1\n```\n\n```\nplain\n```\n");
+	for chat in [Chat::Reader, Chat::Console, Chat::Spine] {
+		pane.chat = chat;
+		pane.sync();
+		let icons = chat != Chat::Console;
+		let [rust, unknown, plain] = all(&pane, ".code-head > span")[..] else {
+			panic!("a language per code block")
+		};
+		let ui = &pane.app.ui;
+		let shown = [rust, unknown, plain].map(|label| ui.text_content(label));
+		let words = if icons {
+			["", "zzz", ""]
+		} else {
+			["rust", "zzz", "text"]
+		};
+		assert_eq!(shown, words, "{chat:?}");
+		assert_eq!(attr(&pane, rust, "title").as_deref(), icons.then_some("rust"));
+		assert_eq!(attr(&pane, plain, "title").as_deref(), icons.then_some("text"));
+		let tinted = [rust, unknown, plain].map(|label| ui.has_class(label, "tinted"));
+		assert_eq!(tinted, [icons, false, false], "only a language wears a color");
+		let copies: Vec<_> = all(&pane, ".code-copy")
+			.into_iter()
+			.map(|copy| ui.text_content(copy))
+			.collect();
+		assert_eq!(copies, [if icons { "" } else { "Copy" }; 3], "{chat:?}");
+	}
+}
+
 #[test]
 fn a_run_streams_its_output_under_the_code_and_says_how_it_ended() {
 	let mut pane = Pane::new();
@@ -14556,7 +15568,7 @@ fn a_run_streams_its_output_under_the_code_and_says_how_it_ended() {
 	markdown(&mut pane, "```bash\nmake test\n```\n");
 	let (id, shell, _) = press_run(&mut pane);
 	assert_eq!(shell, Shell::Bash);
-	assert_eq!(only_text(&pane, ".code-run"), "Stop");
+	assert_eq!(run_word(&pane), "Stop");
 	assert_eq!(only_text(&pane, ".code-out-state"), "Running");
 	let lines: Vec<String> = (1..=20).map(|i| format!("line {i}")).collect();
 	let (head, tail) = lines.split_at(10);
@@ -14588,7 +15600,7 @@ fn a_run_streams_its_output_under_the_code_and_says_how_it_ended() {
 	pane.sync();
 	assert_eq!(only_text(&pane, ".code-out-state"), "exit 2");
 	assert_eq!(only_text(&pane, ".code-out-time"), "1.5s");
-	assert_eq!(only_text(&pane, ".code-run"), "Run");
+	assert_eq!(run_word(&pane), "Run");
 	let card = all(&pane, ".code")[0];
 	assert!(pane.app.ui.has_class(card, "failed"));
 	assert!(!pane.app.ui.has_class(card, "running"));
@@ -14630,7 +15642,7 @@ fn stop_interrupts_a_run_and_clear_takes_its_output_away() {
 	pane.click(stop);
 	pane.sync();
 	assert_eq!(pane.view.take(), [Output::Stop(id)]);
-	assert_eq!(only_text(&pane, ".code-run"), "Stopping…");
+	assert_eq!(run_word(&pane), "Stopping…");
 	pane.click(stop);
 	pane.sync();
 	assert_eq!(pane.view.take(), [], "pressing Stop again while it stops asks nothing more");
@@ -14645,7 +15657,7 @@ fn stop_interrupts_a_run_and_clear_takes_its_output_away() {
 	pane.sync();
 	assert!(all(&pane, ".code-out").is_empty(), "Clear takes the output away");
 	assert_eq!(pane.view.run_status_visible(&mut pane.app.ui, id), None);
-	assert_eq!(only_text(&pane, ".code-run"), "Run");
+	assert_eq!(run_word(&pane), "Run");
 	pane.view.ran(&mut pane.app.ui, id, Ran::Output(b"late"));
 	pane.sync();
 	assert!(all(&pane, ".code-out").is_empty(), "a cleared run takes no more output");
@@ -14670,7 +15682,7 @@ fn a_run_follows_its_code_block_and_ends_when_the_code_does() {
 	// The block is drawn anew at another width: the output shows again.
 	pane.app.ui.set_viewport(500.0, 600.0, 1.0);
 	pane.sync();
-	assert_eq!(only_text(&pane, ".code-run"), "Stop");
+	assert_eq!(run_word(&pane), "Stop");
 	assert_eq!(all(&pane, ".code-out").len(), 1);
 	assert_eq!(pane.view.take(), []);
 	// Other code in the block: the run that ran the old code ends.
@@ -14680,7 +15692,7 @@ fn a_run_follows_its_code_block_and_ends_when_the_code_does() {
 	pane.sync();
 	assert_eq!(pane.view.take(), [Output::Forget(id)]);
 	assert!(all(&pane, ".code-out").is_empty());
-	assert_eq!(only_text(&pane, ".code-run"), "Run");
+	assert_eq!(run_word(&pane), "Run");
 	// A block whose node leaves the document ends its run too.
 	let (id, ..) = press_run(&mut pane);
 	pane.frame(json!([["del", "m"]]));
@@ -15627,10 +16639,11 @@ fn an_svg_read_fills_its_tile_and_appears_in_folded_work_when_its_blob_arrives()
 	folded.work = true;
 	folded.main(&[bash("t", "Inspect icons", "done"), reads, answer("a")]);
 	let shot = with_class(&folded, "sf-work-shot")[0];
-	assert!(folded.app.ui.children(shot).is_empty());
+	assert!(!folded.app.ui.has_class(shot, "sf-thumb-ready"));
 	folded.screen.feed(&wire);
 	folded.sync();
-	let frame = folded.app.ui.children(shot)[0];
+	assert!(folded.app.ui.has_class(shot, "sf-thumb-ready"));
+	let frame = *folded.app.ui.children(shot).last().expect("its picture");
 	assert_eq!(folded.app.ui.box_size(frame), folded.app.ui.box_size(shot));
 	folded.click(shot);
 	folded.sync();
@@ -16181,6 +17194,62 @@ fn empty_replies_of_requests_that_only_called_tools_keep_the_work_run_whole() {
 	assert_eq!(work_lines(&pane).len(), 4, "empty replies add no step, the thought is its own");
 }
 
+#[test]
+fn a_prompts_hover_buttons_never_take_clicks_on_the_work_head_below() {
+	let tool = |id: &str| json!({"id": id, "k": "tool", "p": {"role": "omp.tool.bash", "title": "Bash", "status": "done"}});
+	let prompt = json!({"id": "p", "k": "card", "p": {"role": "omp.user"}, "c": [
+		{"id": "p.tools", "k": "row", "p": {"role": "omp.user.tools", "align": "center"}, "c": [
+			{"id": "p.copy", "k": "icon", "p": {"name": "copy", "role": "omp.user.tool",
+				"actions": {"click": "copy-message"}}},
+			{"id": "p.edit", "k": "icon", "p": {"name": "pencil", "role": "omp.user.tool",
+				"actions": {"click": "edit-message"}}},
+		]},
+		{"id": "p.md", "k": "md", "p": {"text": "Build it"}},
+	]});
+	let empty = json!({"id": "r0", "k": "col", "p": {"role": "omp.assistant"}, "c": []});
+	for chat in [Chat::Reader, Chat::Spine, Chat::Console] {
+		let gap = |nodes: &[Value]| {
+			let mut pane = Pane::new();
+			pane.chat = chat;
+			pane.work = true;
+			pane.main(nodes);
+			pane.pass(1000.0);
+			let head = with_class(&pane, "sf-work-head")[0];
+			let card = pane.el("p").expect("drawn");
+			let ui = &mut pane.app.ui;
+			let gap = ui.rect(head).raw().y - ui.rect(card).raw().max().y;
+			(pane, head, card, gap)
+		};
+		let (.., plain) = gap(&[prompt.clone(), tool("t0"), tool("t1")]);
+		let (mut pane, head, card, after_empty) =
+			gap(&[prompt.clone(), empty.clone(), tool("t0"), tool("t1")]);
+		assert!(
+			(after_empty - plain).abs() < 0.5,
+			"{chat:?}: an empty reply moves the head from {plain} to {after_empty} under the prompt"
+		);
+
+		let over = pane.app.ui.rect(card).raw().center();
+		pane.move_to(over);
+		pane.pass(1000.0);
+		let edit = pane.el("p.edit").expect("drawn");
+		let ui = &mut pane.app.ui;
+		let x = ui.rect(edit).raw().center().x;
+		let top = ui.rect(head).raw().y;
+		let hit = ui.hit_test(x, top - 2.0).expect("a hit in the gap");
+		assert_eq!(
+			ui.closest(hit, "[data-role='omp.user.tool']"),
+			Some(edit),
+			"{chat:?}: Edit takes clicks in the gap"
+		);
+		let hit = ui.hit_test(x, top + 1.0).expect("a hit on the head");
+		assert_eq!(
+			ui.closest(hit, ".sf-work-head"),
+			Some(head),
+			"{chat:?}: the head takes clicks from its top edge"
+		);
+	}
+}
+
 /// A request interrupted before it answered (a model switch mid-turn, which
 /// omp continues after) leaves a reply holding at most thoughts and the
 /// turn's usage footer: the work on both sides is one run.
@@ -16279,6 +17348,37 @@ fn usage_lines_fold_with_their_run_and_take_a_line_of_their_own_under_the_answer
 			footer.y >= line.y + line.h - 0.5,
 			"{chat:?}: the turn footer ({footer:?}) hangs under the line ({line:?})"
 		);
+	}
+}
+
+#[test]
+fn a_toast_during_an_answer_keeps_the_turn_footer_below_request_metrics() {
+	for chat in Chat::ALL {
+		let mut pane = Pane::new();
+		pane.chat = chat;
+		pane.main(&[
+			json!({"id":"reply", "k":"col", "p":{"role":"omp.assistant"}, "c":[
+				{"id":"answer", "k":"md", "p":{"text":"Because."}},
+				{"id":"footer", "k":"row", "p":{"role":"omp.turn.usage"}, "c":[
+					{"id":"copy", "k":"icon", "p":{"role":"omp.turn.copy", "name":"copy"}},
+					{"id":"summary", "k":"text", "p":{"text":"6.2s this turn"}}
+				]}
+			]}),
+			json!({"id":"notice", "k":"toast", "p":{"text":"Thinking blocks: hidden"}}),
+			json!({"id":"second", "k":"toast", "p":{"text":"Agent finished"}}),
+			json!({"id":"usage", "k":"col", "c":[
+				{"id":"metrics", "k":"row", "p":{"role":"omp.usage.turn"}, "c":[
+					{"id":"time", "k":"text", "p":{"text":"16:04 · in 18K · out 640"}}
+				]}
+			]}),
+			json!({"id":"next", "k":"md", "p":{"text":"Next."}}),
+		]);
+		let [metrics, copy, next] = ["metrics", "copy", "next"].map(|id| {
+			let el = pane.el(id).expect("drawn");
+			pane.app.ui.rect(el).raw()
+		});
+		assert!(copy.y >= metrics.y + metrics.h - 0.5, "{chat:?}: {copy:?} covers {metrics:?}");
+		assert!(copy.y + copy.h <= next.y + 0.5, "{chat:?}: {copy:?} covers {next:?}");
 	}
 }
 
@@ -16561,6 +17661,266 @@ fn ran(id: &str, intent: &str, status: &str) -> Value {
 	call
 }
 
+/// An omp read call with the intent "Look". `props` override the defaults
+/// (`null` removes one); `body` gives it output to unfold.
+fn read_call(props: &Value, body: bool) -> Value {
+	let mut p = json!({"role": "omp.tool.read", "name": "read", "title": "Read",
+		"intent": "Look", "status": "done", "targetKind": "path"});
+	for (key, value) in props.as_object().expect("props") {
+		if value.is_null() {
+			p.as_object_mut().expect("props").remove(key);
+		} else {
+			p[key] = value.clone();
+		}
+	}
+	let mut call = json!({"id": "t0", "k": "tool", "p": p});
+	if body {
+		call["c"] = json!([{"id": "t0.output", "k": "ansi", "p": {"text": "ok"}}]);
+	}
+	call
+}
+
+/// A pane with a finished run: the [`read_call`] and a bash call, each folded
+/// to its line.
+fn folded_read(props: &Value, body: bool) -> Pane {
+	let mut pane = Pane::new();
+	pane.work = true;
+	pane.main(&[
+		json!({"id": "q", "k": "md", "p": {"text": "Why is it so?"}}),
+		read_call(props, body),
+		bash("t1", "Test it", "done"),
+		answer("a"),
+	]);
+	pane.pass(FOLDED_MS);
+	pane.view.take();
+	pane
+}
+
+/// The element holding the target's text on the line of step `text`.
+fn line_target(pane: &Pane, text: &str) -> NodeId {
+	let row = pane.child(work_line(pane, text), "sf-work-row");
+	let cmd = pane.child(row, "sf-work-cmd");
+	pane
+		.app
+		.ui
+		.children(cmd)
+		.first()
+		.copied()
+		.expect("missing inner command span")
+}
+
+/// Hovers `el` near its left edge, then clicks there holding `mods`.
+fn hover_and_click(pane: &mut Pane, el: NodeId, mods: Modifiers) {
+	let r = pane.app.ui.rect(el).raw();
+	pane.move_to(Vec2::new(r.x + 4.0, r.center().y));
+	pane.app.ui.update(pane.now);
+	pane.click_with(el, mods);
+	pane.sync();
+}
+
+/// Takes the queued outputs and returns the files they ask the host to open.
+fn take_opened(pane: &mut Pane) -> Vec<(String, Modifiers)> {
+	pane
+		.view
+		.take()
+		.into_iter()
+		.filter_map(|out| match out {
+			Output::Open { target, mods } => Some((target, mods)),
+			_ => None,
+		})
+		.collect()
+}
+
+#[test]
+fn clicking_the_path_of_a_failed_read_without_a_body_opens_the_file() {
+	let props = json!({"status": "error", "target": "work/shot.png",
+		"note": "Vision model returned no text output."});
+	let mut pane = folded_read(&props, false);
+	let line = work_line(&pane, "Look");
+	assert_eq!(attr_of(&pane, line, "role"), None, "the line itself is no button");
+	let path = line_target(&pane, "Look");
+	assert_eq!(pane.app.ui.text_content(path), "work/shot.png");
+	let mods = Modifiers { primary: true, ..Modifiers::default() };
+	for mods in [Modifiers::default(), mods] {
+		hover_and_click(&mut pane, path, mods);
+		assert_eq!(take_opened(&mut pane), [("work/shot.png".to_owned(), mods)]);
+	}
+	let text = pane.child(pane.child(line, "sf-work-row"), "sf-work-text");
+	hover_and_click(&mut pane, text, Modifiers::default());
+	assert_eq!(take_opened(&mut pane), []);
+	assert!(folds(&pane, "t0"));
+}
+
+#[test]
+fn clicking_the_path_opens_the_file_and_the_rest_of_the_line_toggles_the_step() {
+	let mut pane = folded_read(&json!({"target": "src/a.rs"}), true);
+	let path = line_target(&pane, "Look");
+	hover_and_click(&mut pane, path, Modifiers::default());
+	assert_eq!(take_opened(&mut pane), [("src/a.rs".to_owned(), Modifiers::default())]);
+	assert!(folds(&pane, "t0"), "clicking the path leaves the step folded");
+	// The empty space right of the path belongs to the line.
+	let line = work_line(&pane, "Look");
+	let row = pane.child(line, "sf-work-row");
+	let end = pane.app.ui.rect(path).raw().max().x;
+	let beside = Vec2::new(end + 20.0, pane.middle(row).y);
+	pane.move_to(beside);
+	pane.app.ui.update(pane.now);
+	pane.press(beside, 1);
+	pane.release(beside);
+	pane.sync();
+	pane.pass(FOLDED_MS);
+	assert!(!folds(&pane, "t0"));
+	let text = pane.child(row, "sf-work-text");
+	hover_and_click(&mut pane, text, Modifiers::default());
+	pane.pass(FOLDED_MS);
+	assert!(folds(&pane, "t0"));
+	assert_eq!(take_opened(&mut pane), []);
+}
+
+#[test]
+fn the_path_on_a_folded_line_opens_the_same_file_as_its_card() {
+	for (props, file) in [
+		(json!({"target": "shot.png?q=Describe a/b, at 10:30"}), "shot.png"),
+		(json!({"target": "src/a.rs:3-9?q=why"}), "src/a.rs#L3-L9"),
+		(json!({"target": "src/a.rs:3-9"}), "src/a.rs#L3-L9"),
+		(json!({"target": "src/a.rs", "meta": [":12"]}), "src/a.rs#L12"),
+		(json!({"target": "a.rs:7", "href": "file:///w/a.rs"}), "file:///w/a.rs#L7"),
+		(json!({"target": "a?q=b.txt", "name": "write"}), "a?q=b.txt"),
+		// Without a `name`, the role names the tool; with both, `name` wins.
+		(json!({"target": "shot.png?q=why", "name": null}), "shot.png"),
+		(json!({"target": "a?q=b.txt", "name": null, "role": "omp.tool.write"}), "a?q=b.txt"),
+		(json!({"target": "a.txt?q=why", "role": "omp.tool.write"}), "a.txt"),
+	] {
+		// The card, before its run folds.
+		let mut pane = Pane::new();
+		pane.main(&[read_call(&props, false)]);
+		let head = pane.child(pane.el("t0").expect("drawn"), "sf-tool-head");
+		let target = pane.child(pane.child(head, "sf-tool-line"), "sf-tool-target");
+		pane.click(target);
+		assert_eq!(
+			take_opened(&mut pane),
+			[(file.to_owned(), Modifiers::default())],
+			"card: {props}"
+		);
+
+		let mut pane = folded_read(&props, false);
+		let path = line_target(&pane, "Look");
+		assert_eq!(pane.app.ui.text_content(path), props["target"].as_str().expect("target"));
+		hover_and_click(&mut pane, path, Modifiers::default());
+		assert_eq!(
+			take_opened(&mut pane),
+			[(file.to_owned(), Modifiers::default())],
+			"line: {props}"
+		);
+	}
+}
+
+#[test]
+fn a_folded_line_without_a_path_target_has_no_link() {
+	for props in [
+		json!({"target": "fn main", "targetKind": "query"}),
+		json!({"target": "3 files", "targetKind": "text"}),
+		json!({"target": "make all", "targetKind": "command"}),
+		json!({"target": "src/a.rs", "command": "cat src/a.rs"}),
+	] {
+		let mut pane = folded_read(&props, true);
+		let target = line_target(&pane, "Look");
+		assert_eq!(attr_of(&pane, target, "role"), None, "{props}");
+		assert_eq!(attr_of(&pane, target, "tabindex"), None, "{props}");
+		hover_and_click(&mut pane, target, Modifiers::default());
+		pane.pass(FOLDED_MS);
+		assert_eq!(take_opened(&mut pane), [], "{props}");
+		assert!(!folds(&pane, "t0"), "{props}");
+	}
+}
+
+#[test]
+fn a_blank_path_target_is_no_link_on_the_line_or_the_card() {
+	let is_link = |pane: &Pane, el| {
+		attr_of(pane, el, "role").is_some() || attr_of(pane, el, "tabindex").is_some()
+	};
+	for target in ["", "  "] {
+		let props = json!({"target": target, "href": "file:///w/a.rs"});
+		let mut pane = Pane::new();
+		pane.main(&[read_call(&props, false)]);
+		let card = with_class(&pane, "sf-tool-target")
+			.into_iter()
+			.any(|el| is_link(&pane, el));
+
+		let pane = folded_read(&props, false);
+		let line = is_link(&pane, line_target(&pane, "Look"));
+		assert_eq!((card, line), (false, false), "(card, line) for {target:?}");
+	}
+}
+
+#[test]
+fn enter_and_space_on_the_path_open_the_file_without_toggling_the_step() {
+	let mut pane = folded_read(&json!({"target": "src/a.rs"}), true);
+	let path = line_target(&pane, "Look");
+	assert_eq!(attr_of(&pane, path, "role").as_deref(), Some("button"));
+	let shown = |pane: &mut Pane| {
+		pane.pass(FOLDED_MS);
+		let cmd = pane.app.ui.parent(path).expect("in the line");
+		let style = pane.app.ui.node(cmd).style();
+		style.computed.number(Property::Opacity) != Some(0.0)
+	};
+	assert!(!shown(&mut pane), "hidden beside the intent");
+	let line = work_line(&pane, "Look");
+	pane.app.ui.focus(line);
+	pane.key(stencil_ui::Key::Tab);
+	assert_eq!(pane.app.ui.focused(), Some(path), "Tab goes from the line to its path");
+	assert!(shown(&mut pane), "visible once focused");
+	assert_eq!(pane.app.ui.accessibility_tree(None).focus, stencil_ui::a11y::node_id(path));
+	for key in [stencil_ui::Key::Enter, stencil_ui::Key::Space] {
+		pane.key(key);
+		pane.sync();
+		assert_eq!(take_opened(&mut pane), [("src/a.rs".to_owned(), Modifiers::default())]);
+		assert!(folds(&pane, "t0"));
+	}
+	let line = work_line(&pane, "Look");
+	pane.app.ui.focus(line);
+	pane.key(stencil_ui::Key::Enter);
+	pane.sync();
+	pane.pass(FOLDED_MS);
+	assert_eq!(take_opened(&mut pane), []);
+	assert!(!folds(&pane, "t0"), "Enter on the line unfolds the step");
+}
+
+#[test]
+fn tapping_where_the_path_is_hidden_toggles_the_step() {
+	// Touch has no hover, so a line that shows its intent keeps the path hidden.
+	let mut pane = folded_read(&json!({"target": "src/a.rs"}), true);
+	let at = pane.middle(line_target(&pane, "Look"));
+	pane.tap_at(at);
+	pane.sync();
+	pane.pass(FOLDED_MS);
+	assert_eq!(take_opened(&mut pane), []);
+	assert!(!folds(&pane, "t0"));
+}
+
+#[test]
+fn tapping_an_always_visible_path_opens_the_file_and_tapping_the_title_toggles_the_step() {
+	// Without an intent the path is always shown (`.sf-work-line.bare`), so a
+	// tap on it opens the file without unfolding; tapping the title unfolds the
+	// step.
+	let mut pane = folded_read(&json!({"intent": null, "target": "src/a.rs"}), true);
+	let line = work_line(&pane, "Read");
+	let at = pane.middle(line_target(&pane, "Read"));
+	pane.tap_at(at);
+	pane.sync();
+	pane.pass(FOLDED_MS);
+	assert_eq!(take_opened(&mut pane), [("src/a.rs".to_owned(), Modifiers::default())]);
+	assert!(folds(&pane, "t0"));
+
+	let title = pane.child(pane.child(line, "sf-work-row"), "sf-work-text");
+	let at = pane.middle(title);
+	pane.tap_at(at);
+	pane.sync();
+	pane.pass(FOLDED_MS);
+	assert_eq!(take_opened(&mut pane), []);
+	assert!(!folds(&pane, "t0"));
+}
+
 /// omp's thought `id` in `role` (`omp.thinking`, or `omp.thinking.live`
 /// while it streams), a second long, its body `text`.
 fn thought(id: &str, role: &str, text: &str) -> Value {
@@ -16631,19 +17991,107 @@ fn a_runs_head_times_it_by_its_stamps_and_sums_the_lines_its_tools_changed() {
 	assert!(label.ends_with("0.3s"), "{label}");
 }
 
+/// A finished edit of `path`, its recorded patch `text`.
+fn recorded_edit(id: &str, path: &str, text: &str) -> Value {
+	json!({"id": id, "k": "tool", "p": {"name": "edit", "title": "Edit",
+		"status": "done", "targetKind": "path", "target": path, "meta": ["+1 −1"]},
+		"c": [{"id": format!("{id}.patch"), "k": "diff", "p": {"path": path, "text": text}}]})
+}
+
+/// A patch adding `lines` lines that read `word`.
+fn added(word: &str, lines: usize) -> String {
+	format!("@@ -0,0 +1,{lines} @@\n{}", format!("+{word}\n").repeat(lines))
+}
+
+/// Fits the open review until its scroll, rows and drawer rest.
+fn settle_review(pane: &mut Pane) {
+	for _ in 0..3 {
+		wait(pane, 400.0);
+		for _ in 0..8 {
+			if !pane.fit() && !pane.view.window_pending(&pane.app.ui) {
+				break;
+			}
+		}
+	}
+}
+
+/// A pane `width` px wide reviewing one run of `edits`.
+fn review(width: f32, edits: &[Value]) -> Pane {
+	let mut pane = Pane::new();
+	pane.app.ui.set_viewport(width, 800.0, 1.0);
+	pane.work = true;
+	let mut nodes = vec![json!({"id": "q", "k": "md", "p": {"text": "Change"}})];
+	nodes.extend_from_slice(edits);
+	pane.main(&nodes);
+	pane.sync();
+	pane.pass(FOLDED_MS);
+	pane.click(with_class(&pane, "sf-work-counter")[0]);
+	settle_review(&mut pane);
+	pane
+}
+
+/// The review's files in the order they stack, `false` for a folded one.
+fn review_files(pane: &Pane) -> Vec<(String, bool)> {
+	with_class(pane, "sf-wr-part")
+		.into_iter()
+		.map(|part| {
+			(attr(pane, part, "aria-label").expect("named"), !pane.app.ui.has_class(part, "shut"))
+		})
+		.collect()
+}
+
+/// The review's current file, which its list must show as current too.
+fn review_current(pane: &Pane) -> String {
+	let on: Vec<_> = with_class(pane, "sf-wr-part")
+		.into_iter()
+		.filter(|&part| pane.app.ui.has_class(part, "on"))
+		.map(|part| attr(pane, part, "aria-label").expect("named"))
+		.collect();
+	let listed: Vec<_> = with_class(pane, "sf-wr-file")
+		.into_iter()
+		.filter(|&row| pane.app.ui.has_class(row, "on"))
+		.map(|row| attr(pane, row, "title").expect("titled"))
+		.collect();
+	assert_eq!(on.len(), 1);
+	assert_eq!(on, listed, "the list follows the diff");
+	on.into_iter().next().expect("one")
+}
+
+/// How far (px) the header of file `path` sits below the top of the diff.
+fn header_offset(pane: &mut Pane, path: &str) -> f32 {
+	let part = with_class(pane, "sf-wr-part")
+		.into_iter()
+		.find(|&part| attr(pane, part, "aria-label").as_deref() == Some(path))
+		.expect("stacked");
+	let header = pane.child(part, "sf-wr-fh");
+	let viewport = with_class(pane, "sf-wr-viewport")[0];
+	pane.app.ui.rect(header).raw().y - pane.app.ui.rect(viewport).raw().y
+}
+
+/// Whether the review's file list shows whole inside its card.
+fn review_list_shown(pane: &mut Pane) -> bool {
+	let (card, side) = (with_class(pane, "sf-wr-card")[0], with_class(pane, "sf-wr-side")[0]);
+	let (card, side) = (pane.app.ui.rect(card).raw(), pane.app.ui.rect(side).raw());
+	side.x + side.w <= card.x + card.w + 0.5
+}
+
+/// The row of file `path` in the review's list.
+fn review_row(pane: &Pane, path: &str) -> NodeId {
+	with_class(pane, "sf-wr-file")
+		.into_iter()
+		.find(|&row| attr(pane, row, "title").as_deref() == Some(path))
+		.expect("listed")
+}
+
 #[test]
 fn work_counter_previews_its_run_and_reviews_a_frozen_copy_without_unfolding() {
 	use stencil_ui::Key;
 
 	let mut pane = Pane::new();
-	// Wide enough for the review to dock its file list beside the diff.
 	pane.app.ui.set_viewport(1280.0, 800.0, 1.0);
 	pane.work = true;
 	let edit = |id: &str, path: &str, after: &str| {
-		json!({"id": id, "k": "tool", "p": {"name": "edit", "title": "Edit",
-			"status": "done", "targetKind": "path", "target": path, "meta": ["+1 −1"]},
-			"c": [{"id": format!("{id}.patch"), "k": "diff", "p": {"path": path,
-				"text": format!("@@ -1 +1 @@\n-before\n+{after}")}}]})
+		recorded_edit(id, path, &format!("@@ -1 +1 @@\n-before\n+{after}"))
 	};
 	pane.main(&[
 		edit("old", "unrelated.rs", "earlier turn"),
@@ -16683,195 +18131,264 @@ fn work_counter_previews_its_run_and_reviews_a_frozen_copy_without_unfolding() {
 		("b.rs".into(), "+1".into(), "−1".into())
 	]);
 
-	// File and diff rows materialize from the scroll windows of the laid-out
-	// dialog.
-	let draw_review = |pane: &mut Pane| {
-		pane.sync();
-		for _ in 0..4 {
-			if !pane.view.window_pending(&pane.app.ui) {
-				break;
-			}
-			pane.fit();
-		}
-	};
-
 	pane.click(counter);
-	draw_review(&mut pane);
+	settle_review(&mut pane);
 	assert!(!pane.app.ui.has_class(heads[1], "open"));
 	assert!(with_class(&pane, "sf-work-preview").is_empty());
+	pane.click(with_class(&pane, "sf-wr-files")[0]);
+	settle_review(&mut pane);
 	let files = with_class(&pane, "sf-wr-file");
 	assert_eq!(files.len(), 2, "the previous turn is not in this review");
 	let folder = with_class(&pane, "sf-wr-folder")[0];
 	pane.click(folder);
-	draw_review(&mut pane);
+	settle_review(&mut pane);
 	assert!(with_class(&pane, "sf-wr-file").is_empty(), "collapsing src hides its file rows");
 	pane.click(with_class(&pane, "sf-wr-path-mode")[0]);
-	draw_review(&mut pane);
+	settle_review(&mut pane);
 	assert!(with_class(&pane, "sf-wr-folder").is_empty());
 	assert_eq!(
 		with_class(&pane, "sf-wr-file").len(),
 		2,
 		"flat mode keeps both files reachable despite the collapsed branch"
 	);
-	let file = |pane: &Pane, path: &str| {
-		with_class(pane, "sf-wr-file")
-			.into_iter()
-			.find(|&el| attr(pane, el, "title").as_deref() == Some(path))
-			.expect("file visible")
-	};
-	pane.click(file(&pane, "src/a.rs"));
-	pane.key(Key::Char('v'));
-	draw_review(&mut pane);
-	assert!(
+	pane.key(Key::Escape);
+	settle_review(&mut pane);
+	let shown = |pane: &Pane| {
 		pane
 			.app
 			.ui
-			.text_content(with_class(&pane, "gr-read")[0])
-			.starts_with("1 of 2")
+			.text_content(with_class(pane, "sf-wr-viewport")[0])
+	};
+	let text = shown(&pane);
+	assert!(
+		text.contains("first edit") && text.contains("second edit"),
+		"every file's diff is in the one scroll: {text}"
 	);
-	let selected_diff = |pane: &Pane| pane.app.ui.text_content(with_class(pane, "sf-wr-diff")[0]);
-	assert!(selected_diff(&pane).contains("first edit"));
 	let card = with_class(&pane, "sf-wr-card")[0];
 	let width = pane.app.ui.rect_now(card).raw().w;
 	let zoom = with_class(&pane, "sf-wr-zoom")[0];
 	pane.app.ui.focus(zoom);
 	pane.key(Key::Enter);
-	draw_review(&mut pane);
+	settle_review(&mut pane);
 	assert!(
 		pane.app.ui.rect_now(card).raw().w > width,
 		"Zoom expands the review without leaving it"
 	);
 	pane.key(Key::Space);
-	draw_review(&mut pane);
+	settle_review(&mut pane);
 	assert_eq!(pane.app.ui.rect_now(card).raw().w, width, "Space restores the review");
+	let position = |pane: &Pane| pane.app.ui.text_content(with_class(pane, "kd-hn")[0]);
 	let next = with_class(&pane, "sf-wr-next")[0];
+	assert_eq!(position(&pane), "1/3");
 	pane.click(next);
-	draw_review(&mut pane);
-	assert_eq!(pane.app.ui.text_content(with_class(&pane, "kd-hn")[0]), "2/2");
+	settle_review(&mut pane);
+	assert_eq!((position(&pane).as_str(), review_current(&pane).as_str()), ("2/3", "src/a.rs"));
+	pane.click(next);
+	settle_review(&mut pane);
+	assert_eq!(
+		(position(&pane).as_str(), review_current(&pane).as_str()),
+		("3/3", "src/b.rs"),
+		"changes step on into the next file"
+	);
+	let split = |pane: &Pane| {
+		with_class(pane, "sf-wr-diff")
+			.into_iter()
+			.map(|diff| pane.app.ui.has_class(diff, "split"))
+			.collect::<Vec<_>>()
+	};
 	pane.click(with_class(&pane, "kd-lay-s")[0]);
-	draw_review(&mut pane);
-	assert!(
-		pane
-			.app
-			.ui
-			.has_class(with_class(&pane, "sf-wr-diff")[0], "split")
-	);
+	settle_review(&mut pane);
+	assert_eq!(split(&pane), [true, true]);
 	pane.click(with_class(&pane, "kd-lay-u")[0]);
-	draw_review(&mut pane);
-	assert!(
-		!pane
-			.app
-			.ui
-			.has_class(with_class(&pane, "sf-wr-diff")[0], "split")
-	);
+	settle_review(&mut pane);
+	assert_eq!(split(&pane), [false, false]);
 	pane.frame(json!([["set", "b.patch", {"text": "@@ -1 +1 @@\n-before\n+later edit"}]]));
 	pane.sync();
-	pane.click(file(&pane, "src/b.rs"));
-	draw_review(&mut pane);
-	assert!(selected_diff(&pane).contains("second edit"), "even an unvisited file was frozen");
+	settle_review(&mut pane);
+	assert!(shown(&pane).contains("second edit"), "the review was frozen");
+	pane.app.ui.focus(with_class(&pane, "sf-wr-viewport")[0]);
 	pane.key(Key::Escape);
 	pane.sync();
 	assert!(with_class(&pane, "sf-work-review").is_empty());
 	assert_eq!(pane.app.ui.focused(), Some(counter));
 	pane.key(Key::Enter);
-	draw_review(&mut pane);
-	pane.click(file(&pane, "src/b.rs"));
-	draw_review(&mut pane);
-	assert!(selected_diff(&pane).contains("later edit"), "reopening takes a new snapshot");
-	pane.key(Key::Char('['));
-	draw_review(&mut pane);
-	assert!(selected_diff(&pane).contains("first edit"));
-	pane.key(Key::Char(']'));
-	draw_review(&mut pane);
-	assert!(selected_diff(&pane).contains("later edit"));
+	settle_review(&mut pane);
+	assert!(shown(&pane).contains("later edit"), "reopening takes a new snapshot");
 	pane.key(Key::Escape);
 	pane.sync();
 	pane.click(pane.child(heads[0], "sf-work-counter"));
-	draw_review(&mut pane);
-	assert!(selected_diff(&pane).contains("earlier turn"), "the completed run is still reviewable");
+	settle_review(&mut pane);
+	assert!(shown(&pane).contains("earlier turn"), "the completed run is still reviewable");
 }
 
 #[test]
-fn a_narrow_review_hides_its_file_list_until_pointed_at_or_docked() {
+fn a_reviews_file_list_waits_past_the_edge_until_asked_for() {
 	use stencil_ui::Key;
 
-	// 800px: narrower than a review docks its file list at.
-	let mut pane = Pane::new();
-	pane.work = true;
-	let edit = |id: &str, path: &str, after: &str| {
-		json!({"id": id, "k": "tool", "p": {"name": "edit", "title": "Edit",
-			"status": "done", "targetKind": "path", "target": path, "meta": ["+1 −1"]},
-			"c": [{"id": format!("{id}.patch"), "k": "diff", "p": {"path": path,
-				"text": format!("@@ -1 +1 @@\n-before\n+{after}")}}]})
-	};
-	pane.main(&[
-		json!({"id": "q", "k": "md", "p": {"text": "Change"}}),
-		edit("a", "src/a.rs", "first edit"),
-		edit("b", "src/b.rs", "second edit"),
+	// However wide, the list never takes room from the diff.
+	for width in [800.0, 1600.0] {
+		let mut pane = review(width, &[
+			recorded_edit("a", "src/a.rs", &added("alpha", 100)),
+			recorded_edit("b", "src/b.rs", &added("beta", 100)),
+		]);
+		let viewport = with_class(&pane, "sf-wr-viewport")[0];
+		let whole = pane.app.ui.rect(viewport).raw().w;
+		assert!(!review_list_shown(&mut pane), "the list waits past the card's edge");
+		assert_eq!(pane.app.ui.focused(), Some(viewport), "the diff takes the keyboard");
+
+		let lip = with_class(&pane, "sf-wr-lip")[0];
+		point_at_el(&mut pane, lip);
+		settle_review(&mut pane);
+		assert!(review_list_shown(&mut pane), "resting on the lip slides the list in");
+		let r = pane.app.ui.rect(viewport).raw();
+		pane.move_to(gfx::Vec2::new(r.x + 40.0, r.center().y));
+		settle_review(&mut pane);
+		assert!(!review_list_shown(&mut pane), "leaving it lets the list go");
+
+		pane.key(Key::Right);
+		settle_review(&mut pane);
+		assert!(review_list_shown(&mut pane), "the keyboard in the list shows it");
+		pane.key(Key::Escape);
+		settle_review(&mut pane);
+		assert!(
+			!with_class(&pane, "sf-work-review").is_empty(),
+			"Escape leaves the list, not the review"
+		);
+		assert_eq!(pane.app.ui.focused(), Some(viewport));
+		assert!(!review_list_shown(&mut pane));
+
+		let files = with_class(&pane, "sf-wr-files")[0];
+		pane.click(files);
+		settle_review(&mut pane);
+		assert!(review_list_shown(&mut pane), "Files opens the list, pointed at or not");
+		assert_eq!(pane.app.ui.rect(viewport).raw().w, whole, "over the diff, not beside it");
+		pane.click(review_row(&pane, "src/b.rs"));
+		settle_review(&mut pane);
+		assert_eq!(review_current(&pane), "src/b.rs");
+		assert_eq!(header_offset(&mut pane, "src/b.rs"), 0.0);
+		assert!(review_list_shown(&mut pane), "it stays under the pointer, to jump again");
+		pane.move_to(gfx::Vec2::new(r.x + 40.0, r.center().y));
+		settle_review(&mut pane);
+		assert!(!review_list_shown(&mut pane), "and goes once the pointer does");
+	}
+}
+
+#[test]
+fn a_reviews_files_stack_in_list_order_and_the_current_one_follows_the_scroll() {
+	use stencil_ui::Key;
+
+	let mut pane = review(1280.0, &[
+		recorded_edit("r", "README.md", &added("read", 3)),
+		recorded_edit("a", "src/a.rs", &added("alpha", 200)),
+		recorded_edit("n", "src/deep/n.rs", &added("nested", 200)),
+		recorded_edit("z", "src/z.rs", &added("zeta", 200)),
 	]);
-	pane.sync();
-	pane.pass(FOLDED_MS);
-	pane.click(with_class(&pane, "sf-work-counter")[0]);
-	wait(&mut pane, 0.0);
-	pane.fit();
-	wait(&mut pane, 0.0);
-	let card = with_class(&pane, "sf-wr-card")[0];
-	let side = with_class(&pane, "sf-wr-side")[0];
-	let lip = with_class(&pane, "sf-wr-lip")[0];
-	let viewport = with_class(&pane, "sf-wr-viewport")[0];
-	let shown = |pane: &mut Pane| {
-		let (card, side) = (pane.app.ui.rect(card).raw(), pane.app.ui.rect(side).raw());
-		side.x + side.w <= card.x + card.w + 0.5
-	};
-	assert!(!shown(&mut pane), "the list waits past the card's edge");
-	assert_eq!(pane.app.ui.focused(), Some(viewport), "the diff takes the keyboard");
-
-	point_at_el(&mut pane, lip);
-	wait(&mut pane, 500.0);
-	assert!(shown(&mut pane), "resting on the lip slides the list in");
-	let middle = pane.app.ui.rect(viewport).raw().center();
-	pane.move_to(middle);
-	wait(&mut pane, 0.0);
-	wait(&mut pane, 800.0);
-	assert!(!shown(&mut pane), "leaving it lets the list go");
-
-	pane.key(Key::Right);
-	wait(&mut pane, 0.0);
-	wait(&mut pane, 500.0);
-	assert!(shown(&mut pane), "the keyboard in the list shows it");
-	pane.key(Key::Escape);
-	wait(&mut pane, 0.0);
-	wait(&mut pane, 800.0);
-	assert!(
-		!with_class(&pane, "sf-work-review").is_empty(),
-		"Escape leaves the list, not the review"
-	);
-	assert_eq!(pane.app.ui.focused(), Some(viewport));
-	assert!(!shown(&mut pane));
-
-	pane.click(with_class(&pane, "sf-wr-files")[0]);
-	wait(&mut pane, 0.0);
-	pane.fit();
-	wait(&mut pane, 0.0);
-	let (diff, list) = (pane.app.ui.rect(viewport).raw(), pane.app.ui.rect(side).raw());
-	assert!(
-		shown(&mut pane) && diff.x + diff.w <= list.x + 0.5,
-		"Files docks the list beside the diff"
-	);
-	let second = with_class(&pane, "sf-wr-file")
+	let order = ["src/deep/n.rs", "src/a.rs", "src/z.rs", "README.md"];
+	assert_eq!(review_files(&pane), order.map(|path| (path.to_owned(), true)));
+	let listed: Vec<_> = with_class(&pane, "sf-wr-file")
 		.into_iter()
-		.find(|&row| attr(&pane, row, "title").as_deref() == Some("src/b.rs"))
-		.expect("listed");
-	pane.click(second);
-	wait(&mut pane, 0.0);
-	pane.fit();
+		.map(|row| attr(&pane, row, "title").expect("titled"))
+		.collect();
+	assert_eq!(listed, order, "the list and the diff agree");
+	assert!(
+		!pane
+			.app
+			.ui
+			.text_content(with_class(&pane, "sf-wr-viewport")[0])
+			.contains("zeta"),
+		"a file far below has no rows yet"
+	);
+
+	let viewport = with_class(&pane, "sf-wr-viewport")[0];
+	assert_eq!(review_current(&pane), order[0]);
+	for path in &order[1..3] {
+		pane.key(Key::Char(']'));
+		settle_review(&mut pane);
+		assert_eq!(review_current(&pane), *path);
+		assert_eq!(header_offset(&mut pane, path), 0.0, "{path} starts at the top");
+	}
+	// Its header stays while its own rows pass.
+	let y = pane.app.ui.node(viewport).scroll.y;
+	pane.app.ui.set_scroll(viewport, 0.0, y + 500.0);
+	settle_review(&mut pane);
+	assert_eq!(header_offset(&mut pane, order[2]), 0.0);
+	assert_eq!(review_current(&pane), order[2]);
+
+	// Three lines can't reach the top, and are current all the same...
+	pane.key(Key::Char(']'));
+	settle_review(&mut pane);
+	assert!(header_offset(&mut pane, order[3]) > 0.0);
+	assert_eq!(review_current(&pane), order[3]);
+	// ...until the user scrolls.
+	let y = pane.app.ui.node(viewport).scroll.y;
+	pane.app.ui.set_scroll(viewport, 0.0, y - 60.0);
+	settle_review(&mut pane);
+	assert_eq!(review_current(&pane), order[2]);
+	pane.key(Key::Home);
+	settle_review(&mut pane);
+	assert_eq!(review_current(&pane), order[0]);
+}
+
+#[test]
+fn a_reviewed_file_folds_to_its_header_and_the_next_unread_one_comes_up() {
+	use stencil_ui::Key;
+
+	let mut pane = review(1280.0, &[
+		recorded_edit("a", "a.rs", &added("alpha", 200)),
+		recorded_edit("b", "b.rs", &added("beta", 200)),
+		recorded_edit("c", "c.rs", &added("gamma", 200)),
+	]);
+	let open = |pane: &Pane| {
+		review_files(pane)
+			.into_iter()
+			.map(|(_, open)| open)
+			.collect::<Vec<_>>()
+	};
+	let viewport = with_class(&pane, "sf-wr-viewport")[0];
+	// Ticked from deep inside it, the file folds under its header, which stays.
+	pane.app.ui.set_scroll(viewport, 0.0, 1500.0);
+	settle_review(&mut pane);
+	pane.click(with_class(&pane, "sf-wr-fh")[0]);
+	settle_review(&mut pane);
+	assert_eq!(open(&pane), [false, true, true]);
+	assert_eq!(header_offset(&mut pane, "a.rs"), 0.0);
+	let height = pane.app.ui.rect(with_class(&pane, "sf-wr-fh")[0]).raw().h;
+	assert_eq!(header_offset(&mut pane, "b.rs"), height, "the next file is right under it");
+	pane.key(Key::Enter);
+	settle_review(&mut pane);
+	assert_eq!(open(&pane), [true, true, true], "Enter unfolds it again");
+
+	pane.key(Key::Char('v'));
+	settle_review(&mut pane);
+	assert_eq!(open(&pane), [false, true, true]);
+	assert_eq!(review_current(&pane), "b.rs");
+	assert_eq!(header_offset(&mut pane, "b.rs"), 0.0);
 	assert!(
 		pane
 			.app
 			.ui
-			.text_content(with_class(&pane, "sf-wr-diff")[0])
-			.contains("second edit")
+			.text_content(with_class(&pane, "gr-read")[0])
+			.starts_with("1 of 3")
 	);
+	// Changes in folded files are passed over.
+	pane.key(Key::Char(']'));
+	settle_review(&mut pane);
+	pane.key(Key::Char('v'));
+	settle_review(&mut pane);
+	assert_eq!(open(&pane), [false, true, false]);
+	pane.click(with_class(&pane, "sf-wr-prev")[0]);
+	settle_review(&mut pane);
+	assert_eq!(review_current(&pane), "b.rs");
+	assert!(attr(&pane, with_class(&pane, "sf-wr-prev")[0], "disabled").is_some());
+
+	// Picked from the list, a reviewed file opens to be read, still reviewed.
+	pane.click(with_class(&pane, "sf-wr-files")[0]);
+	settle_review(&mut pane);
+	pane.click(review_row(&pane, "a.rs"));
+	settle_review(&mut pane);
+	assert_eq!(open(&pane), [true, true, false]);
+	assert_eq!(review_current(&pane), "a.rs");
+	assert!(pane.app.ui.has_class(review_row(&pane, "a.rs"), "read"));
 }
 
 #[test]
@@ -16943,9 +18460,68 @@ fn what_the_reads_showed_rides_with_the_run_over_its_head_in_a_mosaic() {
 	assert_eq!(cells(&pane), loading, "the cells stay put as the pictures land");
 	for &b in &boxes {
 		let ui = &pane.app.ui;
-		let thumb = ui.children(b)[0];
+		let thumb = *ui.children(b).last().expect("its picture");
 		assert_eq!(ui.box_size(thumb), ui.box_size(b), "each covers its cell");
 	}
+}
+
+#[test]
+fn a_runs_page_long_screenshots_fill_their_tiles_and_a_broken_one_reads_its_name() {
+	let mut pane = Pane::new();
+	pane.work = true;
+	let blobs = [
+		image_png(1200, 5440),
+		image_png(5440, 300),
+		image_blob(b"\x89PNG\r\n\x1a\nnot a valid PNG", "image/png"),
+	];
+	for (_, wire) in &blobs {
+		pane.screen.feed(wire);
+	}
+	let image = |i: usize, name: &str| json!({"id": format!("i{i}"), "k": "image", "p": {"role": "omp.reads.image", "blob": blobs[i].0, "alt": name}});
+	pane.main(&[
+		json!({"id": "q", "k": "md", "p": {"text": "Why?"}}),
+		bash("t0", "Shoot it", "done"),
+		json!({"id": "g", "k": "col", "p": {"role": "omp.assistant"}, "c": [
+			{"id": "g.r", "k": "col", "p": {"role": "omp.reads"}, "c": [
+				{"id": "g.r.i", "k": "row", "p": {"role": "omp.reads.images"}, "c": [
+					image(0, "page.png"),
+					image(1, "strip.png"),
+					image(2, "broken.png"),
+				]},
+			]},
+		]}),
+		bash("t1", "Shoot again", "done"),
+		answer("a"),
+	]);
+	let tiles = with_class(&pane, "sf-work-shot");
+	assert_eq!(tiles.len(), 3);
+	let names = with_class(&pane, "sf-work-shot-ph");
+	pane.app.ui.update(pane.now);
+	let named = |pane: &Pane| -> Vec<bool> {
+		names
+			.iter()
+			.map(|&n| pane.app.ui.box_size(n).h > 0.0)
+			.collect()
+	};
+	assert_eq!(named(&pane), [false; 3], "quiet while they load");
+	image_callbacks_until(&mut pane, |pane| {
+		let has = |tile: NodeId, class: &str| pane.app.ui.has_class(tile, class);
+		has(tiles[0], "sf-thumb-ready")
+			&& has(tiles[1], "sf-thumb-ready")
+			&& has(tiles[2], "sf-thumb-failed")
+	});
+	pane.app.ui.update(pane.now);
+	assert_eq!(named(&pane), [false, false, true], "only what can't be drawn is named");
+	// The folded gallery's own `image` nodes hold no full-size copies.
+	let mut held: Vec<[u32; 2]> = pane
+		.app
+		.ui
+		.images
+		.values()
+		.map(|image| image.size)
+		.collect();
+	held.sort_unstable();
+	assert_eq!(held, [[768, 1536], [1200, 300]]);
 }
 
 /// The lightbox steps through tool results and read galleries in transcript
@@ -17031,6 +18607,123 @@ fn a_toast_between_steps_splits_no_run_and_still_shows_once_the_run_folds() {
 	]);
 	assert_eq!(with_class(&pane, "sf-work-head").len(), 1, "the toast splits no run");
 	assert_eq!(toasts(&pane).len(), 1, "it shows over the view all the same");
+}
+
+/// Calls as omp sends those of one reply with `display.toolActivity: concise`:
+/// in one gapless column.
+fn compact(id: &str, calls: &[Value]) -> Value {
+	json!({"id": id, "k": "col", "p": {"role": "omp.compact", "gap": "none"}, "c": calls})
+}
+
+/// The head and lines stand inside the column, which the window drops once
+/// scrolled away.
+#[test]
+fn a_packed_runs_head_and_lines_come_back_with_its_column() {
+	let bash = |id: &str, title: &str| {
+		json!({"id": id, "k": "tool", "p": {
+			"role": "omp.tool.bash", "title": title, "status": "done", "took": 2000
+		}})
+	};
+	let mut nodes = vec![compact("c", &[bash("t1", "Build it"), bash("t2", "Test it")])];
+	nodes.extend((0..200).map(
+		|i| json!({"id": format!("a{i}"), "k": "md", "p": {"text": format!("Answer {i}\n\nLine two.")}}),
+	));
+	let mut pane = Pane::new();
+	pane.work = true;
+	pane.clip(240.0);
+	pane.main(&nodes);
+	let shown =
+		|pane: &Pane| ["sf-work-head", "sf-work-line"].map(|class| with_class(pane, class).len());
+	let first = shown(&pane);
+	assert_eq!(first[0], 1, "{first:?}");
+	pane.scroll_end();
+	pane.fit();
+	assert_eq!(shown(&pane), [0, 0], "scrolled away");
+	pane.scroll_to(0.0);
+	pane.fit();
+	assert_eq!(shown(&pane), first, "scrolled back");
+}
+#[test]
+fn calls_in_a_compact_column_are_steps_of_the_run_around_it() {
+	// The lines sit in the column, before the call each stands for.
+	let lines = |pane: &Pane| {
+		let text = |line| pane.child_text(pane.child(line, "sf-work-row"), "sf-work-text");
+		let lines = with_class(pane, "sf-work-line").into_iter();
+		lines.map(|line| (text(line), line)).collect::<Vec<_>>()
+	};
+	let texts = |pane: &Pane| {
+		lines(pane)
+			.into_iter()
+			.map(|(text, _)| text)
+			.collect::<Vec<_>>()
+	};
+	let mut lint = bash("t2", "Lint it", "running");
+	lint["c"] = json!([{"id": "t2.out", "k": "text", "p": {"text": "No warnings."}}]);
+	let mut pane = Pane::new();
+	pane.work = true;
+	pane.main(&[
+		json!({"id": "q", "k": "md", "p": {"text": "Why?"}}),
+		bash("t0", "Build it", "done"),
+		compact("c", &[
+			bash("t1", "Test it", "done"),
+			json!({"id": "n1", "k": "text", "p": {"role": "omp.tool.spotlight",
+				"text": "spotlight: saved 1.2K toks"}}),
+			lint,
+		]),
+	]);
+	assert_eq!(with_class(&pane, "sf-work-head").len(), 1, "the column splits no run");
+	assert_eq!(texts(&pane), ["Build it", "Test it"]);
+	// A call that joins the column is a step too, and so is what follows it.
+	pane.frame(json!([
+		["set", "t2", {"status": "done"}],
+		["add", "t3", "c", null, bash("t3", "Ship it", "done")],
+		["add", "t4", "main", null, bash("t4", "Watch it", "done")],
+		["add", "a", "main", null, answer("a")],
+	]));
+	pane.sync();
+	// The call that showed whole closes before it folds.
+	pane.pass(FOLDED_MS);
+	pane.sync();
+	pane.pass(FOLDED_MS);
+	assert_eq!(with_class(&pane, "sf-work-head").len(), 1);
+	assert_eq!(texts(&pane), ["Build it", "Test it", "Lint it", "Ship it", "Watch it"]);
+	for id in ["t0", "t1", "n1", "t2", "t3", "t4"] {
+		assert!(folds(&pane, id), "{id} folds with its run");
+	}
+	// A line opens its own call and no other of the column.
+	let (_, line) = lines(&pane).swap_remove(2);
+	pane.click(line);
+	assert!(!folds(&pane, "t2") && folds(&pane, "t1") && folds(&pane, "t3"));
+	// Folded to its head, the run leaves nothing of the column.
+	pane.finished = true;
+	pane.click(line);
+	pane.sync();
+	pane.pass(FOLDED_MS);
+	assert!(texts(&pane).is_empty());
+}
+
+#[test]
+fn a_line_asks_for_the_body_its_call_holds_back() {
+	let mut pane = Pane::new();
+	pane.work = true;
+	let mut held = bash("t0", "Build it", "done");
+	held["p"]["collapsible"] = json!(true);
+	held["p"]["collapsed"] = json!(true);
+	pane.main(&[held, bash("t1", "Test it", "done"), answer("a")]);
+	let line = work_line(&pane, "Test it");
+	pane.click(line);
+	assert_eq!(pane.events(), Vec::<Value>::new(), "it has no more to show");
+	let line = work_line(&pane, "Build it");
+	pane.click(line);
+	pane.sync();
+	assert_eq!(pane.events(), [json!({"ev": "toggle", "id": "t0", "collapsed": false, "sf": "s1"})]);
+	// The body the program sends shows under the line.
+	pane.frame(json!([
+		["set", "t0", {"collapsed": false}],
+		["add", "t0.out", "t0", null, {"id": "t0.out", "k": "text", "p": {"text": "No warnings."}}],
+	]));
+	pane.sync();
+	assert!(!folds(&pane, "t0") && pane.el("t0.out").is_some());
 }
 
 #[test]
@@ -19216,6 +20909,147 @@ fn a_sheet_by_the_composer_hugs_the_rows_a_query_leaves() {
 	pane.frame(json!([["set", "pk", {"query": "", "items": rows(12), "selected": "i0"}]]));
 	settle(&mut pane);
 	assert!((pane.app.ui.rect(sheet).raw().h - full.h).abs() < 0.5);
+}
+
+/// Lets a model sheet place itself and its height ease out.
+fn settle_model_sheet(pane: &mut Pane) {
+	for _ in 0..3 {
+		pane.sync();
+		pane.now += 2000.0;
+		pane.app.ui.update(pane.now);
+	}
+}
+
+/// A model sheet (`pk`) of five rows by the composer under `lines` lines of
+/// chat, with the slider `level`.
+fn model_sheet(lines: usize, level: &Value) -> Pane {
+	let mut pane = Pane::new();
+	pane.app.ui.set_viewport(1200.0, 700.0, 1.0);
+	let chat: Vec<Value> = (0..lines)
+		.map(|i| json!({"id": format!("m{i}"), "k": "text", "p": {"text": format!("line {i}")}}))
+		.collect();
+	let items: Vec<Value> = (0..5)
+		.map(|i| json!({"id": format!("i{i}"), "label": format!("item {i}")}))
+		.collect();
+	pane.frame(json!([
+		["add", "main", "s1", null, {"id": "main", "k": "col", "c": chat}],
+		["add", "dock", "s1", null, {"id": "dock", "k": "col", "c": [
+			{"id": "composer", "k": "col", "p": {"composerPart": "composer"}, "c": [
+				{"id": "ed", "k": "editor", "p": {"text": "", "cursor": 0}},
+			]},
+		]}],
+		["add", "layer", "s1", null, {"id": "layer", "k": "col", "c": [
+			{"id": "pk", "k": "picker", "p": {"size": "md", "search": "list", "anchor": "composer",
+				"query": "", "items": items, "selected": "i0", "level": level}},
+		]}],
+	]));
+	settle_model_sheet(&mut pane);
+	pane
+}
+
+/// Whether the model sheet hangs under the composer.
+fn model_sheet_drops(pane: &Pane) -> bool {
+	let picker = pane.el("pk").expect("the picker");
+	pane.app.ui.has_class(picker, "drop")
+}
+
+/// A thinking slider at its first step, with a step per id.
+fn thinking(ids: &[&str]) -> Value {
+	let steps: Vec<Value> = ids
+		.iter()
+		.map(|id| json!({"id": id, "label": id}))
+		.collect();
+	json!({"label": "Thinking", "value": ids.first(), "steps": steps})
+}
+
+#[test]
+fn a_model_sheet_stays_on_its_side_of_the_composer_as_its_slider_goes() {
+	// The model switcher's slider goes while a model without thinking levels
+	// is highlighted. Where only the sheet without it fits over the composer,
+	// the shorter sheet jumped from under the composer to over it.
+	let level = thinking(&["low", "high"]);
+	let mut between = 0;
+	// Each line of chat seats the composer lower.
+	for lines in 1..20 {
+		let mut pane = model_sheet(lines, &level);
+		let side = model_sheet_drops(&pane);
+		between += usize::from(side != model_sheet_drops(&model_sheet(lines, &Value::Null)));
+		pane.frame(json!([["set", "pk", {"level": null, "selected": "i4"}]]));
+		settle_model_sheet(&mut pane);
+		assert_eq!(model_sheet_drops(&pane), side, "without the slider, {lines} lines");
+		pane.frame(json!([["set", "pk", {"level": level, "selected": "i0"}]]));
+		settle_model_sheet(&mut pane);
+		assert_eq!(model_sheet_drops(&pane), side, "with it again, {lines} lines");
+	}
+	assert!(between > 0, "no seat where only the shorter sheet fits over the composer");
+}
+
+#[test]
+fn a_model_sheet_stays_on_its_side_of_the_composer_as_its_slider_comes() {
+	// Opened on a model without thinking levels, the sheet grows by the slider
+	// of the next model highlighted: where only the shorter sheet fits over
+	// the composer, it jumped under it.
+	let level = thinking(&["low", "high"]);
+	let mut between = 0;
+	for lines in 1..20 {
+		let mut pane = model_sheet(lines, &json!({"steps": []}));
+		let side = model_sheet_drops(&pane);
+		between += usize::from(side != model_sheet_drops(&model_sheet(lines, &level)));
+		for (level, selected) in [(&level, "i4"), (&Value::Null, "i0"), (&level, "i4")] {
+			pane.frame(json!([["set", "pk", {"level": level, "selected": selected}]]));
+			settle_model_sheet(&mut pane);
+			assert_eq!(model_sheet_drops(&pane), side, "level {level}, {lines} lines");
+		}
+	}
+	assert!(between > 0, "no seat where only the shorter sheet fits over the composer");
+}
+
+#[test]
+fn a_slider_drag_ends_when_its_steps_are_replaced() {
+	// The keys move the highlight to another model while the pointer holds
+	// the slider: the release indexed the new steps with the old step.
+	/// Presses the slider's last step; returns where.
+	fn press_top(pane: &mut Pane) -> Vec2 {
+		let track = all(pane, ".pk-lv-track")[0];
+		let r = pane.app.ui.rect(track).raw();
+		let at = Vec2::new(r.right() - 2.0, r.center().y);
+		pane.press(at, 1);
+		assert!(pane.app.ui.has_class(all(pane, ".pk-level")[0], "drag"));
+		at
+	}
+	/// The steps the slider sent.
+	fn sent(pane: &mut Pane) -> Vec<Value> {
+		pane
+			.events()
+			.into_iter()
+			.filter(|ev| ev["act"] == "level")
+			.map(|ev| ev["value"].clone())
+			.collect()
+	}
+	let neon = thinking(&["low", "high", "xhigh"]);
+	let mut pane = model_sheet(3, &neon);
+	let at = press_top(&mut pane);
+	pane.release(at);
+	assert_eq!(sent(&mut pane), [json!("xhigh")]);
+
+	for next in [
+		thinking(&["low", "high"]),
+		thinking(&["low", "medium", "max"]),
+		json!({"steps": []}),
+		Value::Null,
+	] {
+		let mut pane = model_sheet(3, &neon);
+		let at = press_top(&mut pane);
+		pane.frame(json!([["set", "pk", {"level": next, "selected": "i4"}]]));
+		settle_model_sheet(&mut pane);
+		pane.release(at);
+		assert_eq!(sent(&mut pane), Vec::<Value>::new(), "{next}");
+		assert!(!pane.app.ui.has_class(all(&pane, ".pk-level")[0], "drag"), "{next}");
+		// Back on the first model the slider shows the program's step.
+		pane.frame(json!([["set", "pk", {"level": neon, "selected": "i0"}]]));
+		settle_model_sheet(&mut pane);
+		assert_eq!(only_text(&pane, ".pk-lv-name"), "low", "{next}");
+	}
 }
 
 #[test]

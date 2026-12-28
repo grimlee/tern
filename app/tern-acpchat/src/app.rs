@@ -6,8 +6,8 @@
 //! composer, and renders the whole view once per batch of input; the SDK
 //! diffs it into frame ops.
 //!
-//! The loop blocks in [`Session::next`] with no timeout: the agent's
-//! threads and the install thread wake it through the session's
+//! Unless another render is due, the loop blocks in [`Session::next`]:
+//! the agent's threads and the install thread wake it through the session's
 //! [`Waker`], and Tern animates spinners and timers itself.
 //!
 //! A closing pane (SIGHUP; SIGTERM too, and the console's close event on
@@ -21,6 +21,7 @@ use serde::Serialize;
 use serde_json::Value;
 use stencil_acp::{
 	Client, RpcError, acp,
+	catalog::Source,
 	ext::{self, legacy},
 	launch, traffic,
 };
@@ -52,7 +53,9 @@ mod answers;
 mod commands;
 mod events;
 mod input;
+mod news;
 mod prompts;
+mod quota;
 mod render;
 mod requests;
 mod rewind;
@@ -60,6 +63,7 @@ mod session;
 mod sign_in;
 
 use agent::Installing;
+use news::News;
 use prompts::Steer;
 use requests::{Request, Requests};
 use session::Place;
@@ -127,7 +131,10 @@ fn chat(launch: Launch) -> Exit {
 		// together and drawn once: a long transcript makes a render cost more
 		// than the gap between keys, and drawing after every key left typing
 		// further and further behind.
-		if read(&mut app, &mut ui, None) {
+		// Poll between picture batches. Waking ourselves instead would make
+		// `next` return before reading any keys waiting at the terminal.
+		let timeout = app.screen.dirty.then_some(Duration::ZERO);
+		if read(&mut app, &mut ui, timeout) {
 			while app.leave.exit.is_none()
 				&& app.sign_in.login.is_none()
 				&& read(&mut app, &mut ui, Some(Duration::ZERO))
@@ -140,6 +147,7 @@ fn chat(launch: Launch) -> Exit {
 			app.leave.exit = Some(Exit::Quit(code));
 		}
 		app.drain_install();
+		app.drain_news();
 		app.poll(&mut ui);
 		if let Some(method) = app.sign_in.login.take() {
 			let Some(next) = app.sign_in_here(ui, method) else {
@@ -212,6 +220,15 @@ impl Ui {
 			.map_or(Wake::Noop, |waker| Wake::new(move || waker.wake()))
 	}
 
+	/// Uploads an image of type `mime`; its blob id.
+	fn blob(&mut self, bytes: Vec<u8>, mime: &str) -> Option<String> {
+		self
+			.tern
+			.blob(bytes, Some(mime))
+			.map_err(|err| tracing::warn!(%err, "an image didn't upload"))
+			.ok()
+	}
+
 	/// Writes escape sequences outside TSP.
 	fn raw(&mut self, bytes: &[u8]) {
 		if let Err(err) = self.tern.write_raw(bytes) {
@@ -248,6 +265,8 @@ struct App {
 	draft:        Draft,
 	/// What the view keeps between renders.
 	screen:       Screen,
+	/// The agent's release notes being read.
+	news:         News,
 	/// Leaving the chat.
 	leave:        Leave,
 }
@@ -296,6 +315,9 @@ struct Quota {
 	/// limits in the dock. They belong to the connection, so replaying or
 	/// restoring a session's transcript never changes them.
 	limits:    Option<Limits>,
+	/// Bound to the identity at receipt, not at render.
+	snapshot:  Option<crate::quota::Snapshot>,
+	agy:       crate::agy::quota::Reader,
 }
 
 /// Signing in: the ways the agent offers, what a sign-in would send again,
@@ -368,6 +390,22 @@ struct Prompts {
 	/// The `_session/steering` sent into the running turn, not answered yet.
 	/// One at a time: while it is out everything else queues behind it.
 	steering: Option<Steer>,
+	/// Claude Code's cycles, for the turns it starts itself.
+	claude:   ClaudeCycle,
+}
+
+/// What Claude Code said about its cycles
+/// ([`stencil_acp::ext::ClaudeMessage`]).
+#[derive(Default)]
+struct ClaudeCycle {
+	/// A cycle started with no turn running and showed no output yet. Its first
+	/// output opens a turn: many cycles end without any.
+	begun:      bool,
+	/// The cycle opened a background turn. Its final cost still belongs to
+	/// it if Stop lets the next prompt go before the result arrives.
+	background: bool,
+	/// Each result can have a trailing idle, even past the next output.
+	owed_idles: usize,
 }
 
 /// The program status (OSC 7501): what was last reported and what it
@@ -430,8 +468,8 @@ struct Turn {
 	/// A prompt interrupted the turn to go next: it ends without an abort
 	/// error.
 	preempted: bool,
-	/// The agent started it on its own (`_qwencode/start_turn`): no prompt
-	/// answer ends it.
+	/// The agent started it on its own (`_qwencode/start_turn`, or Claude's
+	/// [`ClaudeCycle`]): no prompt answer ends it.
 	agent:     bool,
 }
 
@@ -522,6 +560,7 @@ impl App {
 				escaped:    None,
 			},
 			screen: Screen { main: Main::new(), child: None, logo, dirty: true },
+			news: News::new(&launch.tern_version),
 			leave: Leave::default(),
 			launch,
 		}
@@ -530,6 +569,11 @@ impl App {
 	/// The agent's name.
 	fn name(&self) -> &str {
 		&self.launch.agent.name
+	}
+
+	/// Whether the agent is Tern's own Antigravity entry.
+	fn agy(&self) -> bool {
+		self.launch.agent.id == "agy" && self.launch.agent.source == Source::BuiltIn
 	}
 
 	/// The limits the dock shows: the connection's quota snapshot, else the

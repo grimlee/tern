@@ -67,6 +67,11 @@ pub fn action(app: &mut Tern, id: u64, action: FileAction) {
 			if let Some(d) = doc.and_then(|doc| app.files.doc_mut(doc)) {
 				d.bar = Bar::None;
 				d.over = d.disk.map(|disk| disk.hash);
+				// A note has no save of its own to wait for: its hub holds it
+				// back until this choice.
+				if d.file.is_note() {
+					save_now(app, id);
+				}
 			}
 		},
 		FileAction::Compare => compare(app, id),
@@ -88,7 +93,12 @@ pub fn action(app: &mut Tern, id: u64, action: FileAction) {
 				&mut app.ui,
 				stencil_kit::ToastLevel::Info,
 				&stencil_i18n::tr!("files_carly.file_actions.a_note_has_no_file"),
-				&stencil_i18n::tr!("files_carly.file_actions.save_as_to_make_it_one_s"),
+				&stencil_i18n::tr!(
+					"files_carly.file_actions.save_as_to_make_it_one_s",
+					shortcut = crate::view::keymap::shown_label(&crate::view::keymap::Action::Run(
+						crate::view::commands::Command::SaveAs
+					))
+				),
 			);
 		},
 		FileAction::Reveal if local => app.system.reveal_path(&file.path),
@@ -154,6 +164,14 @@ pub fn action(app: &mut Tern, id: u64, action: FileAction) {
 		},
 	}
 	app.render();
+}
+
+fn on_off(on: bool) -> std::borrow::Cow<'static, str> {
+	stencil_i18n::tr!(if on {
+		"prefs.pages.on"
+	} else {
+		"prefs.pages.off"
+	})
 }
 
 /// Runs a file-block command on the focused file block.
@@ -230,28 +248,40 @@ pub fn command(app: &mut Tern, command: crate::view::commands::Command) {
 			files.git_blame_inline = !files.git_blame_inline;
 			let on = files.git_blame_inline;
 			app.session.save_settings();
-			stencil_kit::toast(&mut app.ui, "Inline Git Blame", if on { "On" } else { "Off" });
+			stencil_kit::toast(
+				&mut app.ui,
+				&stencil_i18n::tr!("prefs.files.git_blame_inline"),
+				&on_off(on),
+			);
 		},
 		Command::ToggleGitBlameGutter => {
 			let files = &mut app.session.settings.files;
 			files.git_blame_gutter = !files.git_blame_gutter;
 			let on = files.git_blame_gutter;
 			app.session.save_settings();
-			stencil_kit::toast(&mut app.ui, "Git Blame Gutter", if on { "On" } else { "Off" });
+			stencil_kit::toast(
+				&mut app.ui,
+				&stencil_i18n::tr!("prefs.files.git_blame_gutter"),
+				&on_off(on),
+			);
 		},
 		Command::ToggleMinimap => {
 			let files = &mut app.session.settings.files;
 			files.minimap = !files.minimap;
 			let on = files.minimap;
 			app.session.save_settings();
-			stencil_kit::toast(&mut app.ui, "Code Minimap", if on { "On" } else { "Off" });
+			stencil_kit::toast(&mut app.ui, &stencil_i18n::tr!("prefs.files.minimap"), &on_off(on));
 		},
 		Command::ToggleFontLigatures => {
 			let files = &mut app.session.settings.files;
 			files.font_ligatures = !files.font_ligatures;
 			let on = files.font_ligatures;
 			app.session.save_settings();
-			stencil_kit::toast(&mut app.ui, "Font Ligatures", if on { "On" } else { "Off" });
+			stencil_kit::toast(
+				&mut app.ui,
+				&stencil_i18n::tr!("prefs.files.font_ligatures"),
+				&on_off(on),
+			);
 		},
 		Command::CycleLineNumberMode => {
 			let files = &mut app.session.settings.files;
@@ -259,14 +289,22 @@ pub fn command(app: &mut Tern, command: crate::view::commands::Command) {
 			files.line_number_mode = next;
 			files.line_numbers = next.is_on();
 			app.session.save_settings();
-			stencil_kit::toast(&mut app.ui, "Line Numbers", next.label());
+			stencil_kit::toast(
+				&mut app.ui,
+				&stencil_i18n::tr!("prefs.files.line_numbers"),
+				&next.label(),
+			);
 		},
 		Command::CycleWhitespaceMode => {
 			let files = &mut app.session.settings.files;
 			let next = files.render_whitespace.cycle();
 			files.render_whitespace = next;
 			app.session.save_settings();
-			stencil_kit::toast(&mut app.ui, "Render Whitespace", next.label());
+			stencil_kit::toast(
+				&mut app.ui,
+				&stencil_i18n::tr!("prefs.files.whitespace"),
+				&next.label(),
+			);
 		},
 		Command::NextChange | Command::PrevChange => {
 			if let Some(handle) = file_handle(app, id) {

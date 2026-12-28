@@ -211,7 +211,7 @@ fn command(state: &State, snap: bool) -> Vec<El> {
 		(None, None) => (String::new(), String::new(), None),
 	};
 	let line = if line.is_empty() {
-		String::from("command")
+		tr!("widgets.skins_run.command_fallback").into_owned()
 	} else {
 		line
 	};
@@ -301,7 +301,7 @@ fn title(state: &State) -> String {
 				(Some(pct), _) => {
 					tr!("widgets.skins_run.runs_done", pct = stencil_i18n::Arg::display(&pct))
 				},
-				(None, true) => String::from("runs"),
+				(None, true) => tr!("widgets.skins_run.runs").into_owned(),
 				(None, false) => tr!("widgets.skins_run.runs_waiting").into_owned(),
 			};
 			lines.push(format!("{what} {how}"));

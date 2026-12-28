@@ -1,0 +1,14 @@
+# One package with a native sidebar panel and a block its host half draws: `[ui.rail]` is mounted in
+# `sidebar.panel` by the window half, and the Dashboard block, which names no `ui`, draws with `view` and
+# hears keys.
+size 1280 800
+ready
+tabs vertical
+plugins load "goldens/fixtures/plugin-mixed"
+palette "New Dashboard"
+key Enter
+plugins expect "Presses: 0"
+type "+"
+plugins expect "Presses: 1"
+click ".plugin-mount[data-plugin='mixed'] p"
+shot plugin-mixed

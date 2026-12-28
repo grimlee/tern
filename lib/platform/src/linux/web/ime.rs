@@ -343,7 +343,7 @@ impl Context {
 		unsafe { state(self.raw) }
 	}
 
-	fn sync(&self, text: &ZwpTextInputV3, web: &Web, enable: bool) {
+	fn sync(&self, text: &ZwpTextInputV3, web: &Web, enable: bool, commits: &mut u32) {
 		let state = self.state();
 		let rect = web.present.borrow().page();
 		let (w, h, _) = web.layout.get();
@@ -382,6 +382,7 @@ impl Context {
 		}
 		text.set_cursor_rectangle(area[0], area[1], area[2], area[3]);
 		text.commit();
+		*commits = commits.wrapping_add(1);
 	}
 
 	fn done(&self, win: &Win, ime: Ime) {
@@ -443,7 +444,12 @@ fn preedit_offset(text: &str, byte: i32) -> u32 {
 
 impl WebViews {
 	/// `true` when the keyboard belongs to a page, not an app text field.
-	pub fn sync_ime(&self, text: &ZwpTextInputV3, owner: &Cell<Option<WebViewId>>) -> bool {
+	pub fn sync_ime(
+		&self,
+		text: &ZwpTextInputV3,
+		owner: &Cell<Option<WebViewId>>,
+		commits: &mut u32,
+	) -> bool {
 		let Some(web) = self
 			.focused
 			.get()
@@ -453,6 +459,7 @@ impl WebViews {
 			if owner.take().is_some() {
 				text.disable();
 				text.commit();
+				*commits = commits.wrapping_add(1);
 			}
 			return false;
 		};
@@ -465,6 +472,7 @@ impl WebViews {
 			owner.set(None);
 			text.disable();
 			text.commit();
+			*commits = commits.wrapping_add(1);
 			return true;
 		};
 		let reset = context.state().reset.replace(false);
@@ -473,8 +481,9 @@ impl WebViews {
 			// Hyprland activates fcitx on the disabled -> enabled transition.
 			text.disable();
 			text.commit();
+			*commits = commits.wrapping_add(1);
 		}
-		context.sync(text, &web, enable);
+		context.sync(text, &web, enable, commits);
 		true
 	}
 

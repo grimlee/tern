@@ -26,8 +26,14 @@ type Object = Map<String, Value>;
 const STATE: &str = "state.json";
 
 /// Top-level settings that are state.
-const ROOT: &[&str] =
-	&["tabs_width", "widgets_hidden", "prefs_width", "park_pile", "park_pile_size"];
+const ROOT: &[&str] = &[
+	"tabs_width",
+	"widgets_hidden",
+	"prefs_width",
+	"inspector_width",
+	"park_pile",
+	"park_pile_size",
+];
 
 /// Fields of settings sections that are state.
 const SECTIONS: &[(&str, &[&str])] = &[

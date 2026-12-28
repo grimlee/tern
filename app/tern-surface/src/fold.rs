@@ -16,7 +16,8 @@
 //! chain [`crate::thoughts`] draws as one thought), and a single-job wait
 //! on the job the call right before it launched: its line would read the
 //! call's intent again, so it shows only when the step is opened
-//! ([`Step::take_wait`]). Pictures from tool
+//! ([`Step::take_wait`]). The calls omp packs in one column ([`COMPACT`])
+//! are a step each. Pictures from tool
 //! results and read galleries show together under the head ([`Shots`]).
 //! A toast shows over the view,
 //! not in it (omp's status lines, such as a service tier change): the fold
@@ -148,6 +149,7 @@ use std::{
 	cmp::Reverse,
 	hash::{Hash, Hasher},
 	rc::Rc,
+	sync::Arc,
 };
 
 use stencil_hash::{HashMap, HashSet};
@@ -161,13 +163,15 @@ use stencil_term::{
 	},
 };
 use stencil_ui::{
-	Document as UiDocument, EventKind, ExitTransition, InlineStyle, Key, NodeId, Tag,
+	Document as UiDocument, Event as UiEvent, EventKind, ExitTransition, InlineStyle, Key, NodeId,
+	Tag,
 	anim::Fill,
 	css::{Keyword, Length, Property, Transform, Value},
 };
 use tern_icons::Icon;
 
 use crate::{
+	Output,
 	clock::{self, Format},
 	icons,
 	kinds::{self, chips, md::Seat, media},
@@ -177,6 +181,10 @@ use crate::{
 	view::{self, Cx, State},
 	work_changes::{self, Changes},
 };
+
+/// The role of the column omp packs the calls it draws as one row each in
+/// (`display.toolActivity: concise`).
+const COMPACT: &str = "omp.compact";
 
 /// Steps a run shows above its last before the head holds the rest.
 const RECENT: usize = 4;
@@ -511,7 +519,8 @@ impl Head {
 /// The pictures a run's tools showed, in boxes
 /// shaped like them right under its head: `div.sf-deco.sf-work-shots >
 /// div.sf-work-shot×n`, each a thumbnail ([`media::thumb`]) a click zooms and
-/// a rest previews larger (the hover card) as its `image` node would.
+/// a rest previews larger (the hover card) as its `image` node would. One that
+/// can't be drawn reads its name instead (`div.sf-work-shot-ph`).
 struct Shots {
 	el:    NodeId,
 	/// The pictures drawn, a box each.
@@ -536,11 +545,17 @@ impl Shot {
 	/// Pictures from a tool body or a read gallery carried by the run, never an
 	/// answer.
 	pub(crate) fn of(doc: &Document, node: &Node) -> Vec<Self> {
+		if node.subtree_images() == 0 {
+			return Vec::new();
+		}
 		let mut shots = Vec::new();
 		if node.kind() == Kind::Tool || part::omp_tool(node).is_some() {
 			Self::collect(doc, node, &mut shots);
 		} else if reads_only(doc, node) {
-			for child in doc.children(node).filter(|n| gallery(n)) {
+			for child in doc
+				.children(node)
+				.filter(|n| n.subtree_images() > 0 && gallery(n))
+			{
 				Self::collect(doc, child, &mut shots);
 			}
 		}
@@ -550,11 +565,11 @@ impl Shot {
 	/// Collects pictures in display order, even when the fold never mounts the
 	/// tool body.
 	fn collect(doc: &Document, node: &Node, shots: &mut Vec<Self>) {
-		let p = Props(node.props());
-		if p.flag("hidden") {
+		if node.subtree_images() == 0 || node.is_hidden() {
 			return;
 		}
 		if node.kind() == Kind::Image {
+			let p = Props(node.props());
 			if let Some(blob) = p.str("blob").filter(|b| !b.is_empty()) {
 				shots.push(Self {
 					id:   node.id().to_owned(),
@@ -564,7 +579,7 @@ impl Shot {
 			}
 			return;
 		}
-		for child in doc.children(node) {
+		for child in doc.children(node).filter(|c| c.subtree_images() > 0) {
 			Self::collect(doc, child, shots);
 		}
 	}
@@ -621,6 +636,11 @@ fn sync_shots_dom(cx: &mut Cx<'_>, key: &str) {
 			ev.stop();
 			view::run_zoom(st, ui, &id, gallery.clone(), ev.mods);
 		});
+		let ph = el_in(cx.ui, b, Tag::Div, "sf-work-shot-ph");
+		let icon = el_in(cx.ui, ph, Tag::Span, "sf-img-ic");
+		chips::append_icon(cx.ui, icon, Icon::Image);
+		let name = el_in(cx.ui, ph, Tag::Span, "sf-img-alt");
+		cx.ui.append_text(name, &shot.name);
 		media::thumb(cx, &shot.key(), b, Some(&shot.blob), 8.0);
 		drawn.push(b);
 	}
@@ -656,7 +676,11 @@ impl More {
 	fn build(cx: &mut Cx<'_>, key: &str) -> Self {
 		let ui = &mut *cx.ui;
 		let el = deco(ui, "sf-work-more");
-		ui.set_attr(el, "title", tr!("fold.show_the_work"));
+		ui.set_attr(
+			el,
+			"title",
+			tr!("fold.show_the_work", shortcut = stencil_kit::named_chord(&["enter"])),
+		);
 		let icons = [(); Self::ICONS].map(|()| {
 			let ic = el_in(ui, el, Tag::Span, "sf-work-more-ic");
 			ui.set_attr(ic, "aria-hidden", "true");
@@ -940,17 +964,28 @@ impl Stat {
 	/// write whose meta counts no lines by its code
 	/// ([`work_changes::written_stat`]).
 	pub(crate) fn of(doc: &Document, node: &Node) -> Self {
+		if node.subtree_tools() == 0 {
+			return Self::default();
+		}
 		let tool = node.kind() == Kind::Tool || part::omp_tool(node).is_some();
-		let mut stat = Props(node.props())
-			.arr("meta")
-			.iter()
-			.filter(|_| tool)
-			.fold(Self::default(), |acc, meta| acc + Self::words(meta.as_str().unwrap_or_default()));
+		let mut stat = if tool && node.has_meta() {
+			Props(node.props())
+				.arr("meta")
+				.iter()
+				.fold(Self::default(), |acc, meta| acc + Self::words(meta.as_str().unwrap_or_default()))
+		} else {
+			Self::default()
+		};
 		if tool && stat == Self::default() {
 			stat = work_changes::written_stat(doc, node).unwrap_or_default();
 		}
-		doc.children(node)
-			.fold(stat, |acc, kid| acc + Self::of(doc, kid))
+		if node.subtree_tools() > u32::from(tool) {
+			doc.children(node)
+				.filter(|kid| kid.subtree_tools() > 0)
+				.fold(stat, |acc, kid| acc + Self::of(doc, kid))
+		} else {
+			stat
+		}
 	}
 
 	/// What meta string `meta` says changed: its `+N` and `−N` (`-N`) words.
@@ -1102,10 +1137,10 @@ impl Spot {
 	/// Note `node` (role `omp.tool.spotlight`) as a spot; `None` for other
 	/// blocks and a note without a figure in its words.
 	fn of(node: &Node) -> Option<Self> {
-		let p = Props(node.props());
-		if p.str("role") != Some("omp.tool.spotlight") {
+		if node.role() != Some("omp.tool.spotlight") {
 			return None;
 		}
+		let p = Props(node.props());
 		let spans = p.spans_or_text();
 		let icon = |s: &&Span| s.has("icon") || (!s.t.is_empty() && s.t.chars().all(text::is_icon));
 		let words: String = spans
@@ -1274,6 +1309,8 @@ struct Call {
 	job:         Option<String>,
 	/// The command or target, on one line.
 	cmd:         String,
+	/// The file a click on [`Self::cmd`] opens, when it is a path.
+	href:        Option<String>,
 	/// Its `status` (the line's `data-state`).
 	status:      String,
 	/// What it did to the machine, when the program says.
@@ -1322,7 +1359,7 @@ impl Event {
 	/// (with notes), itself alone in an `omp.activity`; `None` for anything
 	/// else.
 	fn of(doc: &Document, node: &Node) -> Option<Self> {
-		let role = Props(node.props()).str("role")?;
+		let role = node.role()?;
 		if node.kind() == Kind::Card && IRC.contains(&role) {
 			return Some(Self::irc(doc, node));
 		}
@@ -1461,11 +1498,11 @@ impl Ended {
 /// `omp.status-block` (its other children are notes), or those of the one
 /// block of an `omp.activity`; empty for anything else.
 fn receipts<'d>(doc: &'d Document, node: &'d Node) -> Vec<&'d Node> {
-	match Props(node.props()).str("role") {
+	match node.role() {
 		Some("omp.fleet.receipt") => vec![node],
 		Some("omp.status-block") => doc
 			.children(node)
-			.filter(|k| Props(k.props()).str("role") == Some("omp.fleet.receipt"))
+			.filter(|k| k.role() == Some("omp.fleet.receipt"))
 			.collect(),
 		Some("omp.activity") => {
 			let mut kids = doc.children(node);
@@ -1481,7 +1518,7 @@ fn receipts<'d>(doc: &'d Document, node: &'d Node) -> Vec<&'d Node> {
 /// `node`'s first descendant with role `role`, depth first.
 fn by_role<'d>(doc: &'d Document, node: &'d Node, role: &str) -> Option<&'d Node> {
 	doc.children(node).find_map(|kid| {
-		if Props(kid.props()).str("role") == Some(role) {
+		if kid.role() == Some(role) {
 			Some(kid)
 		} else {
 			by_role(doc, kid, role)
@@ -1545,7 +1582,9 @@ enum Work {
 
 /// A step's line: `div.sf-deco.sf-work-line > div.sf-work-row >
 /// [span.sf-work-ic, span.sf-work-text, span.sf-work-stat×2, span.sf-work-cmd,
-/// span.sf-work-time, span.sf-work-spot, span.sf-chev]`, `.thought` for
+/// span.sf-work-time, span.sf-work-spot, span.sf-chev]`. The command's text
+/// sits in an inner span, which is a button (`.sf-work-line-path`) when it is
+/// a path, so the empty space beside it still toggles the line. `.thought` for
 /// thoughts, `.bare` without an intent, `.open` while its step shows,
 /// `.expired` for a call that ran out its time (its icon struck), `.inert`
 /// (no button) when opening its step would show nothing new, an
@@ -1564,6 +1603,7 @@ struct LineBody {
 	text: NodeId,
 	/// The lines the step's tools changed ([`Stat::mount`]).
 	stat: [NodeId; 2],
+	/// The text inside `span.sf-work-cmd`.
 	cmd:  NodeId,
 	time: NodeId,
 	spot: SpotFigure,
@@ -1682,6 +1722,12 @@ pub fn sync(cx: &mut Cx<'_>, region: NodeId, changed: &[String], unfolded: bool)
 					if let Some(key) = transcript.fold_index.by_block.get(child.id()) {
 						include(key);
 					}
+				}
+			}
+			let packed = doc.get(id).and_then(|n| packed(doc, n));
+			for block in packed.into_iter().flatten() {
+				if let Some(key) = transcript.fold_index.by_block.get(&**block) {
+					include(key);
 				}
 			}
 		}
@@ -2119,7 +2165,7 @@ fn line(cx: &mut Cx<'_>, run: &str, step: &str) -> Line {
 				.and_then(|s| s.spot.as_ref()?.click.clone())
 		{
 			view::run_action(st, ui, &note, &act, ev);
-		} else {
+		} else if !open_path(ui, st, &key, &id, ev) {
 			toggle(ui, st, &key, &id);
 		}
 	});
@@ -2127,10 +2173,31 @@ fn line(cx: &mut Cx<'_>, run: &str, step: &str) -> Line {
 	cx.on(el, EventKind::KeyDown, move |st: &mut State, ui, ev| {
 		if matches!(ev.key, Some(Key::Enter | Key::Space)) {
 			ev.prevent();
-			toggle(ui, st, &key, &id);
+			if open_path(ui, st, &key, &id, ev) {
+				ev.stop();
+			} else {
+				toggle(ui, st, &key, &id);
+			}
 		}
 	});
 	Line { el, body: None, open: None }
+}
+
+/// If `ev` is on the path of a step's line, opens the file and returns
+/// `true`. `step` is the step's first block id, in the run at `key`.
+fn open_path(ui: &UiDocument, st: &mut State, key: &str, step: &str, ev: &UiEvent) -> bool {
+	if ui.closest(ev.target, ".sf-work-line-path").is_none() {
+		return false;
+	}
+	let steps = st.transcript.folds.get(key).map(|h| &h.steps);
+	let step = steps.and_then(|s| s.iter().find(|s| s.ids[0] == step));
+	let Some(Step { act: Act::Call(Call { href: Some(target), .. }), .. }) = step else {
+		return false;
+	};
+	let target = target.clone();
+	st.out.push(Output::Open { target, mods: ev.mods });
+	st.dirty = true;
+	true
 }
 
 /// Builds the row only once a mounted step has a line to show. The many
@@ -2142,12 +2209,14 @@ fn line_body(ui: &mut UiDocument, el: NodeId) -> LineBody {
 	let text = el_in(ui, row, Tag::Span, "sf-work-text");
 	let stat = Stat::mount(ui, row);
 	let cmd = el_in(ui, row, Tag::Span, "sf-work-cmd");
+	let cmd_text = ui.create(Tag::Span);
+	ui.append(cmd, cmd_text);
 	let time = el_in(ui, row, Tag::Span, "sf-work-time");
 	let spot = SpotFigure::mount(ui, row);
 	let chev = el_in(ui, row, Tag::Span, "sf-chev");
 	ui.set_attr(chev, "aria-hidden", "true");
 	chips::set_icon(ui, chev, Some(Icon::Chev));
-	LineBody { ic, text, stat, cmd, time, spot, icon: None }
+	LineBody { ic, text, stat, cmd: cmd_text, time, spot, icon: None }
 }
 
 /// Writes `step` into its line.
@@ -2222,11 +2291,23 @@ fn draw(ui: &mut UiDocument, el: NodeId, line: &mut LineBody, step: &Step) {
 			text
 		},
 	};
+	// A path is its own button, even when the line has nothing to unfold.
+	let path = matches!(&step.act, Act::Call(c) if c.href.is_some());
+	ui.toggle_class(line.cmd, "sf-work-line-path", path);
+	if path {
+		ui.set_attr(line.cmd, "role", "button");
+		ui.set_attr(line.cmd, "tabindex", "0");
+	} else {
+		ui.remove_attr(line.cmd, "role");
+		ui.remove_attr(line.cmd, "tabindex");
+	}
 	// A line with nothing to open is no button.
 	let opens = step.opens();
 	ui.toggle_class(el, "inert", !opens);
 	if opens {
-		ui.set_attr(el, "role", "button");
+		// A button is a leaf in the accessibility tree. Keep the line's
+		// click and expand actions, but expose its path as a separate button.
+		ui.set_attr(el, "role", if path { "group" } else { "button" });
 		ui.set_attr(el, "tabindex", "0");
 	} else {
 		ui.remove_attr(el, "role");
@@ -2270,6 +2351,7 @@ fn flip(ui: &mut UiDocument, st: &mut State, key: &str) {
 	head.show_all(all);
 	head.moving = true;
 	refold(ui, st, key);
+	st.folded_at(ui, st.regions[0], all);
 }
 
 /// The user clicks the line of step `step` (its first block id) of the run
@@ -2282,6 +2364,7 @@ fn toggle(ui: &mut UiDocument, st: &mut State, key: &str, step: &str) {
 	if head.opened.contains(step) {
 		head.moving = true;
 		fold_back(ui, st, key, step);
+		st.folded_at(ui, st.regions[0], false);
 		return;
 	}
 	let Some(found) = head.steps.iter().find(|s| s.ids[0] == step) else {
@@ -2312,6 +2395,7 @@ fn toggle(ui: &mut UiDocument, st: &mut State, key: &str, step: &str) {
 		}
 	}
 	refold(ui, st, key);
+	st.folded_at(ui, st.regions[0], true);
 }
 
 /// Opens disclosures of steps whose blocks were stubs or not mounted when
@@ -2363,7 +2447,7 @@ fn open_step(ui: &mut UiDocument, st: &mut State, ids: &[String]) -> Vec<String>
 		.collect();
 	for id in &collapsed {
 		if !st.nodes.get(id).is_some_and(kinds::previews) {
-			st.toggle(ui, id);
+			st.flip(ui, id);
 		}
 	}
 	collapsed
@@ -2469,15 +2553,16 @@ fn apply(ui: &mut UiDocument, st: &mut State, key: &str, model: bool) {
 			dom.more.draw(ui, &head.steps, plan, head.projection.held);
 		}
 		if dom.painted_all != Some(all) {
+			let enter = stencil_kit::named_chord(&["enter"]);
 			ui.toggle_class(dom.el, "open", all);
 			ui.set_attr(dom.label, "aria-expanded", expanded(all));
 			ui.set_attr(
 				dom.el,
 				"title",
 				if all {
-					tr!("fold.fold_the_work")
+					tr!("fold.fold_the_work", shortcut = enter)
 				} else {
-					tr!("fold.show_the_work")
+					tr!("fold.show_the_work", shortcut = enter)
 				},
 			);
 			dom.painted_all = Some(all);
@@ -2522,41 +2607,6 @@ fn apply(ui: &mut UiDocument, st: &mut State, key: &str, model: bool) {
 		// A thought shown in part: its rails' first steps stay out of sight,
 		// and a block whose every rail they cover folds with them.
 		let held = if show == Show::Inline { held } else { 0 };
-		if model {
-			let mut seated: Vec<Seat> = Vec::with_capacity(step.bodies.len());
-			let mut left = held;
-			// The last finished rail shown so far, which the next one joins.
-			let mut above: Option<usize> = None;
-			for body in &step.bodies {
-				let skip = left.min(body.steps);
-				left -= skip;
-				let mut seat = Seat { skip, ..Seat::default() };
-				if rail && skip < body.steps {
-					if body.live {
-						above = None;
-					} else {
-						if let Some(i) = above {
-							seated[i].below = true;
-							seat.above = true;
-						}
-						above = Some(seated.len());
-					}
-				}
-				seated.push(seat);
-			}
-			for (body, seat) in step.bodies.iter().zip(seated) {
-				if st
-					.transcript
-					.rail_seats
-					.get(&body.md)
-					.copied()
-					.unwrap_or_default()
-					!= seat
-				{
-					seats.push((body.md.clone(), seat));
-				}
-			}
-		}
 		let mut closing = false;
 		for (j, id) in step.ids.iter().enumerate() {
 			let el = st.nodes.get(id).map(|m| m.el);
@@ -2596,6 +2646,43 @@ fn apply(ui: &mut UiDocument, st: &mut State, key: &str, model: bool) {
 				ui.toggle_class(el, "sf-work-now", show == Show::Now);
 				ui.toggle_class(el, "sf-work-open", show == Show::Open);
 				ui.toggle_class(el, "sf-work-inline", inline);
+			}
+		}
+		// Keep a closing thought's rail seated as it showed until the closing
+		// finishes: resetting `skip` mid-close puts held steps back on screen.
+		if model && !closing {
+			let mut seated: Vec<Seat> = Vec::with_capacity(step.bodies.len());
+			let mut left = held;
+			// The last finished rail shown so far, which the next one joins.
+			let mut above: Option<usize> = None;
+			for body in &step.bodies {
+				let skip = left.min(body.steps);
+				left -= skip;
+				let mut seat = Seat { skip, ..Seat::default() };
+				if rail && skip < body.steps {
+					if body.live {
+						above = None;
+					} else {
+						if let Some(i) = above {
+							seated[i].below = true;
+							seat.above = true;
+						}
+						above = Some(seated.len());
+					}
+				}
+				seated.push(seat);
+			}
+			for (body, seat) in step.bodies.iter().zip(seated) {
+				if st
+					.transcript
+					.rail_seats
+					.get(&body.md)
+					.copied()
+					.unwrap_or_default()
+					!= seat
+				{
+					seats.push((body.md.clone(), seat));
+				}
 			}
 		}
 		// A reply whose opening thoughts show (opened under their line, read
@@ -2645,7 +2732,7 @@ fn apply(ui: &mut UiDocument, st: &mut State, key: &str, model: bool) {
 		.collect();
 	for id in shut {
 		if st.nodes.get(&id).and_then(kinds::collapsed) == Some(false) {
-			st.toggle(ui, &id);
+			st.flip(ui, &id);
 		}
 	}
 	for (md, seat) in seats {
@@ -3015,7 +3102,12 @@ fn runs(
 		}
 		from += 1;
 	}
-	for (i, id) in ids.iter().enumerate().skip(from) {
+	let blocks = ids.iter().enumerate().skip(from).flat_map(|(i, id)| {
+		let packed = doc.get(id).and_then(|n| packed(doc, n));
+		let blocks = packed.unwrap_or_else(|| std::slice::from_ref(id));
+		blocks.iter().map(move |id| (i, id))
+	});
+	for (i, id) in blocks {
 		let node = doc.get(id);
 		// A toast shows over the transcript, not in the run.
 		if node.is_some_and(|n| n.kind() == Kind::Toast) {
@@ -3123,13 +3215,25 @@ fn runs(
 	(out, state.waiting)
 }
 
+/// The blocks omp packed in one gapless column ([`COMPACT`]), if `node` is
+/// one and holds nothing but calls and what they carry: each is a block of
+/// the run as if it sat in `main`. No run ends in such a column, so no scan
+/// resumes inside one.
+fn packed<'d>(doc: &Document, node: &'d Node) -> Option<&'d [Arc<str>]> {
+	let work =
+		|n: &Node| n.kind() == Kind::Tool || n.kind() == Kind::Card && part::omp_tool(n).is_some();
+	(node.role() == Some(COMPACT)
+		&& !node.children().is_empty()
+		&& doc.children(node).all(|n| work(n) || carried(doc, n)))
+	.then(|| node.children())
+}
+
 /// Whether `node` answers: a reply holding more than thoughts and what its
 /// reads showed, and no failure (`interrupted`, omp's abort label, a failed
 /// request's card): an interrupted reply's partial text answers nothing.
 fn answer(doc: &Document, node: &Node) -> bool {
 	let failed = |n: &Node| {
-		Props(n.props())
-			.str("role")
+		n.role()
 			.is_some_and(|r| r.starts_with("omp.assistant.abort") || r.starts_with("omp.error"))
 	};
 	part::reply_shaped(node)
@@ -3165,7 +3269,7 @@ fn streams(doc: &Document, node: &Node) -> bool {
 
 /// Whether `node` is omp's gallery of what a turn's reads showed.
 pub(crate) fn gallery(node: &Node) -> bool {
-	Props(node.props()).str("role") == Some("omp.reads")
+	node.role() == Some("omp.reads")
 }
 
 /// Whether `node` is a reply holding only a reads gallery ([`gallery`]) and
@@ -3184,7 +3288,7 @@ fn reads_only(doc: &Document, node: &Node) -> bool {
 /// interrupted, or switched to another model, before it answered) answers
 /// nothing.
 pub(crate) fn footer(node: &Node) -> bool {
-	Props(node.props()).str("role") == Some("omp.turn.usage")
+	node.role() == Some("omp.turn.usage")
 }
 
 impl Step {
@@ -3397,7 +3501,7 @@ fn carried(doc: &Document, block: &Node) -> bool {
 		|| annotation(doc, block)
 		|| reads_only(doc, block)
 		|| empty_reply(doc, block)
-		|| Props(block.props()).flag("hidden")
+		|| block.is_hidden()
 }
 
 /// Whether `block` is a `col` omp wraps around a note on the work before
@@ -3409,7 +3513,7 @@ pub(crate) fn annotation(doc: &Document, block: &Node) -> bool {
 		&& doc
 			.children(block)
 			.next()
-			.and_then(|kid| Props(kid.props()).str("role"))
+			.and_then(Node::role)
 			.is_some_and(|role| role == "omp.usage.turn" || role.starts_with("omp.notice."))
 }
 
@@ -3514,13 +3618,13 @@ fn ended(doc: &Document, step: &Step) -> Option<f64> {
 /// ([`Event::of`]); `None` for everything else (messages, answers, notices)
 /// and hidden blocks.
 fn work(doc: &Document, node: &Node) -> Option<Work> {
-	let p = Props(node.props());
-	if p.flag("hidden") {
+	if node.is_hidden() {
 		return None;
 	}
 	if let Some(event) = Event::of(doc, node) {
 		return Some(Work::Event(event));
 	}
+	let p = Props(node.props());
 	match node.kind() {
 		Kind::Tool => Some(call(doc, node, p.str("title").or_else(|| p.str("name")))),
 		Kind::Card => part::omp_tool(node).map(|name| call(doc, node, Some(name))),
@@ -3561,9 +3665,17 @@ fn call(doc: &Document, node: &Node, title: Option<&str>) -> Work {
 	} else {
 		None
 	};
-	let cmd = match p.str("command").filter(|c| !c.is_empty()) {
-		Some(cmd) => cmd.to_owned(),
-		None => text::plain(&p.text("target")),
+	let (cmd, href) = match p.str("command").filter(|c| !c.is_empty()) {
+		Some(cmd) => (cmd.to_owned(), None),
+		None => (
+			text::plain(&p.text("target")),
+			// An omp tool drawn as a `card` has no link on its target.
+			if node.kind() == Kind::Tool {
+				kinds::tool::target_href(node)
+			} else {
+				None
+			},
+		),
 	};
 	let intent_only = kinds::tool::wait_with_details(p);
 	let call = Call {
@@ -3585,11 +3697,13 @@ fn call(doc: &Document, node: &Node, title: Option<&str>) -> Work {
 			.and_then(|spans| spans.first())
 			.map(|span| capitalized(span.t.trim())),
 		cmd: one_line(&cmd),
+		href,
 		status: p.str("status").unwrap_or_default().to_owned(),
 		access: p.str("access").and_then(Access::parse),
 		stat: Stat::of(doc, node),
 		expired: p.flag("expired"),
-		body: doc.children(node).next().is_some(),
+		// omp sends the body of a call it draws as one row only once it opens.
+		body: doc.children(node).next().is_some() || p.flag("collapsible") && p.flag("collapsed"),
 	};
 	Work::Call(call, p.num("took"))
 }

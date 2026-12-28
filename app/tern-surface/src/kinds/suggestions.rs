@@ -168,21 +168,19 @@ fn fill_item(ui: &mut Document, row: NodeId, item: &Value, i: usize, variant: Va
 	}
 	children.push(body);
 	if variant == Variant::Rows {
-		let keys: Vec<String> = match item.get("keys").and_then(Value::as_array) {
-			Some(keys) => keys
-				.iter()
-				.filter_map(Value::as_str)
-				.map(stencil_kit::keycap)
-				.collect(),
-			None if i < 9 => vec![(i + 1).to_string()],
-			None => Vec::new(),
+		let caps = match item.get("keys").and_then(Value::as_array) {
+			Some(keys) => {
+				let keys: Vec<_> = keys.iter().filter_map(Value::as_str).collect();
+				(!keys.is_empty()).then(|| stencil_kit::Kbds::default().named_keys(&keys))
+			},
+			None if i < 9 => Some(stencil_kit::Kbds::default().keys(&[(i + 1).to_string()])),
+			None => None,
 		};
-		if !keys.is_empty() {
+		if let Some(caps) = caps {
 			let k = ui.create(Tag::Span);
 			ui.add_class(k, "sf-sug-keys");
 			ui.set_attr(k, "aria-hidden", "true");
-			let glyphs: Vec<&str> = keys.iter().map(String::as_str).collect();
-			stencil_kit::Kbds::default().keys(&glyphs).mount_into(ui, k);
+			caps.mount_into(ui, k);
 			children.push(k);
 		}
 	}

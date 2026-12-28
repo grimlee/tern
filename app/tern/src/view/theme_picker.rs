@@ -82,7 +82,7 @@ pub fn mount(app: &mut Tern) {
 				<div class="ck-foot">
 					<span><Kbd key="↑"/><Kbd key="↓"/>{tr!("stage.theme_picker.preview")}</span>
 					<span><Kbd key="↵"/>{tr!("stage.theme_picker.apply")}</span>
-					<span><Kbd key="⇥"/>{tr!("stage.theme_picker.switch_appearance")}</span>
+					<span><Kbd key={super::keymap::chord_label("tab")}/>{tr!("stage.theme_picker.switch_appearance")}</span>
 					<span class="grow"><Kbd key="esc"/>{tr!("stage.theme_picker.restore")}</span>
 				</div>
 			</div>

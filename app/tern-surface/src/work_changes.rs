@@ -2,6 +2,7 @@
 //! it names the transcript's patch, not a file to reopen.
 
 use std::{
+	cmp::Ordering,
 	collections::{BTreeMap, VecDeque},
 	ops::Range,
 };
@@ -93,6 +94,13 @@ impl Changes {
 		Self::collect(doc, ids, dir, true)
 	}
 
+	/// Its files as a tree lists them: every folder's subfolders before its
+	/// loose files, each in name order.
+	pub(crate) fn folders_first(mut self) -> Self {
+		self.files.sort_by(|a, b| tree_order(&a.path, &b.path));
+		self
+	}
+
 	/// The same paths and totals for a preview, without copying patch lines.
 	pub(crate) fn summary<'a>(
 		doc: &Document,
@@ -129,6 +137,8 @@ impl Changes {
 		}
 	}
 
+	/// The children of the directory `offset` bytes into the paths of
+	/// `files`, a range in path or tree order ([`Self::folders_first`]).
 	pub(crate) fn branches(
 		&self,
 		Range { mut start, end }: Range<usize>,
@@ -194,6 +204,19 @@ impl Changes {
 		}
 		rows.sort_unstable_by_key(|(at, row)| (*at, row.depth));
 		(rows.into_iter().map(|(_, row)| row).collect(), omitted)
+	}
+}
+
+/// Compares two paths as a tree lists them: folders before files.
+fn tree_order(mut a: &str, mut b: &str) -> Ordering {
+	loop {
+		match (a.split_once('/'), b.split_once('/')) {
+			(Some((x, below_a)), Some((y, below_b))) if x == y => (a, b) = (below_a, below_b),
+			(Some((x, _)), Some((y, _))) => return x.cmp(y),
+			(Some(_), None) => return Ordering::Less,
+			(None, Some(_)) => return Ordering::Greater,
+			(None, None) => return a.cmp(b),
+		}
 	}
 }
 

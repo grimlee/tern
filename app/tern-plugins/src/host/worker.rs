@@ -175,10 +175,11 @@ enum Cmd {
 
 /// What the host API's Lua callbacks share with the worker.
 struct HostState {
-	/// Blocks publish a service model, not terminal output.
-	direct:          bool,
 	/// Block ids `plugin.toml` declares.
 	declared_blocks: Vec<String>,
+	/// Those of [`Self::declared_blocks`] a UI entry draws
+	/// ([`Entry::block_ui`]): they publish a service `model`, not a `view`.
+	ui_blocks:       Vec<String>,
 	/// Lens ids `plugin.toml` declares.
 	declared_lenses: Vec<String>,
 	/// `tern.block.define`d block types.
@@ -246,7 +247,11 @@ fn install(lua: &Lua, tern: &Table, host: &Rc<HostState>) -> mlua::Result<()> {
 			}
 			require_functions("tern.block.define", &id, &def, &[
 				"init",
-				if h.direct { "model" } else { "view" },
+				if h.ui_blocks.contains(&id) {
+					"model"
+				} else {
+					"view"
+				},
 			])?;
 			block_options(&id, &def)?;
 			h.blocks.borrow_mut().insert(id, def);
@@ -543,15 +548,17 @@ impl UserData for EffectCx {
 /// The `cx` of a plugin block (valid for the block's life, so timer, process
 /// and fetch callbacks may keep it).
 struct BlockCx {
-	live: Rc<Cell<bool>>,
+	live:   Rc<Cell<bool>>,
+	/// Whether a UI entry draws it, so it has no surface for TSP frames.
+	direct: bool,
 	/// The pane.
-	pane: u64,
+	pane:   u64,
 	/// Its working directory.
-	cwd:  Option<String>,
+	cwd:    Option<String>,
 	/// Its size in cells.
-	dims: Rc<Cell<(u16, u16)>>,
+	dims:   Rc<Cell<(u16, u16)>>,
 	/// The worker's queue.
-	host: Rc<HostState>,
+	host:   Rc<HostState>,
 }
 
 impl Effects for BlockCx {
@@ -599,7 +606,7 @@ impl UserData for BlockCx {
 		});
 		methods.add_method("frame", |_, this, ops: Value| {
 			this.live()?;
-			if this.host.direct {
+			if this.direct {
 				return Err(mlua::Error::runtime(
 					"direct pane UI is changed by its UI program, not TSP frames",
 				));
@@ -612,7 +619,7 @@ impl UserData for BlockCx {
 		});
 		methods.add_method("blob", |_, this, (bytes, mime): (LuaString, String)| {
 			this.live()?;
-			if this.host.direct {
+			if this.direct {
 				return Err(mlua::Error::runtime("TSP blobs require a surface block"));
 			}
 			let data = bytes.as_bytes().to_vec();
@@ -933,8 +940,13 @@ impl Worker {
 		vm.join(children);
 		let manifest = &package.manifest;
 		let host = Rc::new(HostState {
-			direct: !package.ui.is_empty(),
 			declared_blocks: manifest.blocks.iter().map(|b| b.id.clone()).collect(),
+			ui_blocks: entry
+				.blocks
+				.iter()
+				.filter(|b| entry.block_ui(b).is_some())
+				.map(|b| b.id.clone())
+				.collect(),
 			declared_lenses: manifest.lenses.iter().map(|l| l.id.clone()).collect(),
 			blocks: RefCell::default(),
 			lenses: RefCell::default(),
@@ -1028,7 +1040,7 @@ impl Worker {
 				due.and_then(|at| self.vm.clock().wait(at)),
 				self
 					.vm
-					.pause_end()
+					.notice_deadline()
 					.map(|at| at.saturating_duration_since(Instant::now())),
 			]
 			.into_iter()
@@ -1182,8 +1194,9 @@ impl Worker {
 		}
 	}
 
-	/// Calls `f` with `args` as hook `hook`; a failure is logged and toasted
-	/// to `target`.
+	/// Calls `f` with `args` as the package's hook `hook` (a lens, an event):
+	/// with a `target` pane it pauses per pane when the package has UI
+	/// entries; a failure is logged and toasted to `target`.
 	fn call<R: FromLuaMulti>(
 		&self,
 		hook: &str,
@@ -1191,11 +1204,33 @@ impl Worker {
 		f: &Function,
 		args: impl IntoLuaMulti,
 	) -> Option<R> {
+		self.call_scoped(!self.claims.plugins[0].ui.is_empty(), hook, target, f, args)
+	}
+
+	/// [`Self::call`] for hook `hook` of the block in `pane`: a UI block's
+	/// (`direct`) pauses per pane, a `view` block's per block type.
+	fn call_block<R: FromLuaMulti>(
+		&self,
+		direct: bool,
+		hook: &str,
+		pane: u64,
+		f: &Function,
+		args: impl IntoLuaMulti,
+	) -> Option<R> {
+		self.call_scoped(direct, hook, Target::Pane(pane), f, args)
+	}
+
+	fn call_scoped<R: FromLuaMulti>(
+		&self,
+		per_pane: bool,
+		hook: &str,
+		target: Target,
+		f: &Function,
+		args: impl IntoLuaMulti,
+	) -> Option<R> {
 		let budget = self.vm.context().budget();
 		let scoped;
-		let hook = if self.host.direct
-			&& let Target::Pane(pane) = &target
-		{
+		let hook = if per_pane && let Target::Pane(pane) = &target {
 			scoped = format!("{hook}#{pane}");
 			scoped.as_str()
 		} else {
@@ -1309,9 +1344,10 @@ impl Worker {
 				// way; only a `resize` handler can change the state to save.
 				match b.def.get::<Function>("resize") {
 					Ok(f) => {
-						let _: Option<()> = self.call(
+						let _: Option<()> = self.call_block(
+							b.direct.is_some(),
 							&format!("{id}.resize"),
-							Target::Pane(pane),
+							pane,
 							&f,
 							(state, cols, rows, cx),
 						);
@@ -1376,7 +1412,8 @@ impl Worker {
 			.as_ref()
 			.and_then(|def| block_options(&id, def).ok())
 			.unwrap_or_default();
-		if !self.host.direct {
+		let direct = self.host.ui_blocks.contains(&id);
+		if !direct {
 			let bytes = block::start(&block::Start {
 				plugin: &self.plugin,
 				block: &id,
@@ -1386,7 +1423,7 @@ impl Worker {
 			self.out.push(Out::PaneBytes { pane, bytes });
 		}
 		let Some(def) = def else {
-			self.end_block(pane, 1, Some(&tr!("host.no_block", kind = kind)));
+			self.end_block(pane, direct, 1, Some(&tr!("host.no_block", kind = kind)));
 			return;
 		};
 		let lua = self.vm.lua();
@@ -1395,6 +1432,7 @@ impl Worker {
 		let made = (|| {
 			let cx = lua.create_userdata(BlockCx {
 				live: live.clone(),
+				direct,
 				pane,
 				cwd,
 				dims: Rc::clone(&dims),
@@ -1412,11 +1450,11 @@ impl Worker {
 		let (cx, args, saved, saved_json, init) = match made {
 			Ok(made) => made,
 			Err(error) => {
-				self.end_block(pane, 1, Some(&error.to_string()));
+				self.end_block(pane, direct, 1, Some(&error.to_string()));
 				return;
 			},
 		};
-		let hook = if self.host.direct {
+		let hook = if direct {
 			format!("{id}.{pane}.init")
 		} else {
 			format!("{id}.init")
@@ -1430,7 +1468,7 @@ impl Worker {
 			Err(failure) => {
 				live.set(false);
 				self.fail(&failure, Target::Pane(pane));
-				self.end_block(pane, 1, Some(&failure.message));
+				self.end_block(pane, direct, 1, Some(&failure.message));
 				return;
 			},
 		};
@@ -1441,7 +1479,7 @@ impl Worker {
 			state,
 			cx,
 			dims,
-			direct: self.host.direct.then(|| Direct {
+			direct: direct.then(|| Direct {
 				epoch:   self.shared.generation(),
 				clients: Default::default(),
 				data:    None,
@@ -1489,8 +1527,9 @@ impl Worker {
 		self.render(pane);
 	}
 
-	/// Ends block `pane` with `status`, printing `error` first.
-	fn end_block(&mut self, pane: u64, status: i32, error: Option<&str>) {
+	/// Ends block `pane` with `status`, printing `error` first; `direct` when
+	/// a UI entry draws it, so no surface closes.
+	fn end_block(&mut self, pane: u64, direct: bool, status: i32, error: Option<&str>) {
 		let mut bytes = Vec::new();
 		let ended = self.take_block(pane);
 		// Its record goes as a program's does when it exits; `done` and
@@ -1501,7 +1540,7 @@ impl Worker {
 		}
 		// An inline surface stays as the dead pane's transcript, as a
 		// program's does when it exits.
-		if !self.host.direct {
+		if !direct {
 			block::close(&mut bytes, error, ended.is_some_and(|b| b.options.inline()));
 		} else if let Some(error) = error {
 			bytes.extend_from_slice(error.as_bytes());
@@ -1520,11 +1559,12 @@ impl Worker {
 			return;
 		};
 		let (id, state, cx) = (b.id.clone(), b.state.clone(), b.cx.clone());
+		let direct = b.direct.is_some();
 		let Ok(table) = key_table(self.vm.lua(), key) else {
 			return;
 		};
 		let handled: Option<Value> =
-			self.call(&format!("{id}.key"), Target::Pane(pane), &f, (state, table, cx));
+			self.call_block(direct, &format!("{id}.key"), pane, &f, (state, table, cx));
 		// `false` says the key changed nothing: no render, no save.
 		if !matches!(handled, Some(Value::Boolean(false))) {
 			self.after(pane);
@@ -1551,8 +1591,7 @@ impl Worker {
 		if !self.name_sender(&ev) {
 			return;
 		}
-		let _: Option<()> =
-			self.call(&format!("{id}.event"), Target::Pane(pane), &f, (state, ev, cx));
+		let _: Option<()> = self.call_block(false, &format!("{id}.event"), pane, &f, (state, ev, cx));
 		self.after(pane);
 	}
 
@@ -1581,20 +1620,25 @@ impl Worker {
 		};
 		let (id, def, state, cx) = (b.id.clone(), b.def.clone(), b.state.clone(), b.cx.clone());
 		let target = Target::Pane(pane);
-		if self.host.direct {
+		if b.direct.is_some() {
 			let hook = format!("{id}.{pane}.model");
 			if let Ok(f) = def.get::<Function>("model")
 				&& let Some(data) =
-					self.call::<Value>(&hook, target.clone(), &f, (state.clone(), cx.clone()))
+					self.call_block::<Value>(true, &hook, pane, &f, (state.clone(), cx.clone()))
 			{
 				match to_json(&data) {
 					Ok(data) => self.render_direct(pane, data),
-					Err(error) => self.bad_value(&hook, &error.to_string(), target.clone()),
+					Err(error) => self.bad_value(&hook, &error.to_string(), target),
 				}
 			}
 			if let Ok(f) = def.get::<Function>("title")
-				&& let Some(Some(title)) =
-					self.call::<Option<String>>(&format!("{id}.{pane}.title"), target, &f, state)
+				&& let Some(Some(title)) = self.call_block::<Option<String>>(
+					true,
+					&format!("{id}.{pane}.title"),
+					pane,
+					&f,
+					state,
+				)
 				&& let Some(b) = self.blocks.get_mut(&pane)
 				&& b.title.as_ref() != Some(&title)
 			{
@@ -1609,7 +1653,7 @@ impl Worker {
 			return;
 		};
 		let hook = format!("{id}.view");
-		let Some(view) = self.call::<Value>(&hook, target.clone(), &view_fn, (state.clone(), cx))
+		let Some(view) = self.call_block::<Value>(false, &hook, pane, &view_fn, (state.clone(), cx))
 		else {
 			return;
 		};
@@ -1625,7 +1669,7 @@ impl Worker {
 		};
 		let title = match def.get::<Function>("title") {
 			Ok(f) => self
-				.call::<Option<String>>(&format!("{id}.title"), target, &f, state)
+				.call_block::<Option<String>>(false, &format!("{id}.title"), pane, &f, state)
 				.flatten(),
 			Err(_) => None,
 		};
@@ -1822,8 +1866,7 @@ impl Worker {
 				return;
 			},
 		};
-		let _: Option<()> =
-			self.call(&format!("{id}.event"), Target::Pane(pane), &f, (state, ev, cx));
+		let _: Option<()> = self.call_block(true, &format!("{id}.event"), pane, &f, (state, ev, cx));
 		self.after(pane);
 	}
 
@@ -1835,9 +1878,10 @@ impl Worker {
 			d.clients.clear();
 		}
 		if let Ok(f) = b.def.get::<Function>("unmount") {
-			let _: Option<()> = self.call(
+			let _: Option<()> = self.call_block(
+				b.direct.is_some(),
 				&format!("{}.{pane}.unmount", b.id),
-				Target::Pane(pane),
+				pane,
 				&f,
 				(b.state.clone(), b.cx.clone()),
 			);
@@ -1856,7 +1900,7 @@ impl Worker {
 		};
 		let (id, state) = (b.id.clone(), b.state.clone());
 		let hook = format!("{id}.save");
-		let Some(value) = self.call::<Value>(&hook, Target::Pane(pane), &f, state) else {
+		let Some(value) = self.call_block::<Value>(b.direct.is_some(), &hook, pane, &f, state) else {
 			return;
 		};
 		let json = match to_json(&value) {
@@ -2338,8 +2382,8 @@ impl Worker {
 			Cmd::Render(pane) => self.after(pane),
 			Cmd::Save(pane) => self.save(pane),
 			Cmd::Exit(pane, status) => {
-				if self.blocks.contains_key(&pane) {
-					self.end_block(pane, status, None);
+				if let Some(b) = self.blocks.get(&pane) {
+					self.end_block(pane, b.direct.is_some(), status, None);
 				}
 			},
 			Cmd::Frame(pane, ops) => {

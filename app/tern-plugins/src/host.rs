@@ -646,6 +646,8 @@ struct BlockRecord {
 	cols:       u16,
 	/// Height in cells.
 	rows:       u16,
+	/// Whether a UI entry draws it (`Entry::block_ui`), not a surface.
+	direct:     bool,
 	/// Complete UI image for subscribers attaching after the last update.
 	checkpoint: Option<crate::replica::Frame>,
 	/// Its exit status, shared with its [`LuaLink`].
@@ -1228,12 +1230,16 @@ impl Runtime {
 
 	/// Starts every running block (of plugin `only`, when given) on its
 	/// plugin's new worker; ends those whose plugin or block type is gone.
+	/// Drops what a block showed as the other kind: its UI image, with the
+	/// frames still queued, once `view` draws it, its surface once a UI entry
+	/// does.
 	fn restart_blocks(&self, only: Option<&str>) {
 		let router = &self.shared.router;
 		let mut gone = Vec::new();
+		let mut outs = Vec::new();
 		{
-			let blocks = router.0.blocks.lock();
-			for (&pane, record) in blocks.iter() {
+			let mut blocks = router.0.blocks.lock();
+			for (&pane, record) in blocks.iter_mut() {
 				if only.is_some_and(|id| record.plugin != id) {
 					continue;
 				}
@@ -1246,14 +1252,29 @@ impl Runtime {
 					cols: record.cols,
 					rows: record.rows,
 				};
-				if self.catalog.block(&record.launch.kind).is_none()
-					|| !router.send(&record.plugin, start)
-				{
+				let Some((entry, ty)) = self.catalog.block(&record.launch.kind) else {
+					gone.push((pane, record.launch.kind.clone()));
+					continue;
+				};
+				let direct = entry.block_ui(ty).is_some();
+				if direct != record.direct {
+					record.direct = direct;
+					record.checkpoint = None;
+					if direct {
+						let mut bytes = Vec::new();
+						crate::block::close(&mut bytes, None, false);
+						outs.push(Out::PaneBytes { pane, bytes });
+					} else {
+						self.shared.outbox.lock().retain(|out| {
+							!matches!(out, Out::UiFrame { pane: p, .. } | Out::UiReplica { pane: p, .. } if *p == pane)
+						});
+					}
+				}
+				if !router.send(&record.plugin, start) {
 					gone.push((pane, record.launch.kind.clone()));
 				}
 			}
 		}
-		let mut outs = Vec::new();
 		for (pane, kind) in gone {
 			let mut bytes = Vec::new();
 			let error = tr!("host.no_block", kind = kind.as_str());
@@ -1320,13 +1341,14 @@ impl Runtime {
 			.map(|link| Box::new(link) as Box<dyn stencil_term::Link>);
 		}
 		let missing = || tr!("host.no_block", kind = launch.kind.as_str());
-		let (entry, _) = self.catalog.block(&launch.kind).ok_or_else(missing)?;
+		let (entry, ty) = self.catalog.block(&launch.kind).ok_or_else(missing)?;
 		let plugin = entry.id.clone();
 		let router = &self.shared.router;
 		let exit = ExitCell::default();
 		router.0.blocks.lock().insert(pane, BlockRecord {
 			plugin: plugin.clone(),
 			launch: launch.clone(),
+			direct: entry.block_ui(ty).is_some(),
 			checkpoint: None,
 			cols,
 			rows,

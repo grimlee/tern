@@ -129,7 +129,7 @@ impl Card for Version {
 					<span class="wgc-hint"/>
 					<button class="wgc-btn" title={tr!("widgets.cards_version.what_s_new_release_notes")}
 						on:click={|doc, ev| { ev.stop(); crate::view::defer(doc, |app| run(app, "release_notes")); }}>
-						<i:history/>"Release notes"
+						<i:history/>{tr!("widgets.cards_version.release_notes")}
 					</button>
 					<button class="wgc-btn" hidden={m.update.is_none()}
 						on:click={|doc, ev| {

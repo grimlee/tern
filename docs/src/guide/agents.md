@@ -61,14 +61,55 @@ interface. Settings › Agents › Custom agents adds any command that
 speaks ACP over stdio, and Settings › Agents › MCP servers gives agents in
 Tern's chat more tools.
 
+After one of these agents was updated, the next new chat with it opens with
+a **What's New** card: the release notes since the version you last used,
+folded by kind. Type `/changelog` to see the notes of the installed version
+and the four releases before it at any time; an agent with a `/changelog`
+command of its own runs that instead. A chat shows one such card: a new one
+replaces the last. The notes come from the agent's public repository
+on GitHub and are only shown to you, never sent to the agent. Turn the card
+off with Settings › Agents › ACP chats › Show What's New after an agent
+updates; then nothing is downloaded unless you type `/changelog`. Claude
+Code's card also stays away while `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`
+is set.
+
 In **Claude Code**, **Codex** and local **Antigravity** chats, each subagent
 gets a card above the composer. Click one to follow its tool calls and
 replies, or type `/agents` to pick from the list. The transcript is
 read-only. Click **Task** to find the launch in the main chat, or **Back**
 or Esc to return to your draft without stopping the parent. Finished cards
 fold into dots. Claude Code and Codex stream the work over ACP; for
-Antigravity, Tern reads the child transcripts saved on the machine running
-the chat.
+Antigravity, Tern reads the child transcripts, and the pictures the children
+looked at, saved on the machine running the chat.
+
+### Usage widgets
+
+Open a chat, then choose **Edit widgets…** in the palette and add its
+usage widget. You don't need omp. Tern uses the limits the agent reports
+over ACP, including from custom agents and chats on remote hosts. Both the
+window and the host running the chat need this version of Tern. An older
+chat can keep running; reopen it after upgrading to share its readings.
+
+Claude Code and Codex need an adapter that reports quota (for example,
+Claude Code 0.118.1 and Codex 2.16.1, not Codex 2.13.0). Copilot and Vibe
+won't show a widget unless their agent reports limits. Antigravity 1.6.1
+or later can use its own `agy usage` command instead: Tern checks when the
+chat opens and after a turn if the reading is over five minutes old.
+
+Tern also runs `omp usage --json` on each connected remote host while a
+usage widget shows, when both sides have this version of Tern. A widget
+shows one reading, never a sum across hosts or accounts, because two hosts
+may be signed in to the same account. It picks, in order:
+
+1. omp on the focused pane's host
+2. omp on this machine
+3. the newest open agent chat
+4. omp on another connected host
+
+A reading from a remote host names that host. The reading is the
+provider's, not necessarily the account the focused pane uses. When a chat
+closes or a host drops off, its reading dims and stays available for up to
+a day from when it was read.
 
 ### When an agent needs you
 
@@ -91,6 +132,14 @@ While Tern is in the background, an agent waiting for you, or finishing its
 turn, can post a system notification: Settings › Agents › Notifications ›
 Needs attention and Turn finished. On a paired phone they arrive as
 notifications; see [Remote Hosts and Phones](remote.md#phones-and-tablets).
+**Sound while Tern is in front** there (off by default) plays a sound
+instead while you are in Tern, for the same agents, unless you are already
+in their pane.
+
+On macOS, turn on Settings › Agents › Notifications › Dock badge to count
+panes with unread requests for input, finished turns or failed turns across
+Tern's windows. Each pane counts once. The badge follows the Notification
+Center and works even when system notifications are off.
 
 An agent in another tab or session that starts waiting for you comes to the
 middle of the window over the tab you are in, with the keys, so you can
@@ -102,6 +151,35 @@ cards peeking out
 above the front one; click one to bring it forward. While you type, a new one
 waits for a pause first. Turn it off under Settings › Agents › Notifications
 › Bring to the middle.
+
+## Agent Inspector
+
+Turn on **Agent Inspector** under Settings › Appearance › Programs or run
+**Show Agent Inspector** in the palette. The inspector follows the focused
+omp chat; while it is on, a button in the tab bar hides it. It needs
+**Agents tray** on the same settings page.
+
+- Each row shows the agent's name, current activity, model and thinking
+  effort when available. A dot next to the timer marks a running agent.
+- Click the magnifying glass or press `/` in the inspector to search by
+  agent, assignment, model or recent tool activity. Filter by
+  status or use the sliders button to sort siblings by status, recent activity
+  or name. Searching also looks inside collapsed branches. Switching chats
+  keeps the sort order and restores each pane's search, filter and selection.
+- Select an agent to see its task, context usage and cost when reported by
+  omp. Click the history icon to inspect recent tools and their targets.
+  The message button addresses a draft to that agent. It
+  doesn't send it. The other controls depend on what the agent offers, such
+  as switching its model, stopping a turn or retrying a failed run.
+- Press ↑ or ↓ in search to inspect a result and Enter to open it. Escape
+  clears the search, then returns to the chat. **Tape** opens the Tape of
+  the session. While the inspector is open the tray folds to
+  status dots unless a job is queued, running or failed. Its keyboard shortcut
+  still brings the cards back.
+- Drag the left edge to resize. Double-click the edge or press Home with
+  it focused to reset the width. The inspector folds when the chat needs
+  the room, then returns at your preferred width. Close it with × to leave
+  it off.
 
 ## Workplane
 

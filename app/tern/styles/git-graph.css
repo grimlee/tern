@@ -1197,8 +1197,8 @@
 	}
 
 	/* ---------- toolbar (toolbar.rs), a row across the top of the block: the branch, then
-   compact groups (sync, history, actions); fetch / pull / push spin while
-   they run and carry the behind / ahead counts. 34px like a file block's
+   compact groups (sync, history, actions); sync controls keep their counts
+   while a spinner replaces the icon. 34px like a file block's
    and a browser block's toolbars, so side by side their hairlines meet */
 	.gb-tools {
 		flex: none;
@@ -1288,7 +1288,8 @@
 		height: 22px;
 		border-radius: 6px;
 		color: var(--t3);
-		.ico {
+		.ico,
+		&.busy::before {
 			width: 13px;
 			height: 13px;
 		}
@@ -1329,14 +1330,20 @@
 		&.busy {
 			color: var(--accent-ink);
 			.ico {
-				animation: gbBusySpin 1.1s linear infinite;
+				display: none;
 			}
 		}
 	}
-	@keyframes gbBusySpin {
-		to {
-			transform: rotate(360deg);
-		}
+	.gb-tb.busy::before,
+	.gp-bar .gp-b.busy::before {
+		content: '';
+		flex: none;
+		box-sizing: border-box;
+		border: 1.5px solid currentColor;
+		border-top-color: transparent;
+		border-radius: 50%;
+		corner-shape: round;
+		animation: kgSpin 0.8s linear infinite;
 	}
 	/* The equal icons of a group abut (History, Actions), so one hover plate serves them: it is there on
    the frame the pointer enters, glides to the next icon on a snappy spring instead of flashing off

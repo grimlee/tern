@@ -66,11 +66,11 @@ pub fn sync_text_input(
 		&& let (Some(node), Some(caret), Some(input)) = (readable, doc.input().caret(), old.as_mut())
 		&& let Some(field) = input.field.as_mut()
 	{
-		let (caret, frame, selection) = if let Some(text) = doc.host_text(node) {
-			(gfx::Rect { w: caret.w, ..text.caret }, text.frame, text.selection)
+		let (caret, frame, selection, live) = if let Some(text) = doc.host_text(node) {
+			(gfx::Rect { w: caret.w, ..text.caret }, text.frame, text.selection, text.live)
 		} else {
 			let state = doc.node(node).input();
-			(caret, doc.rect_now(node).raw(), (state.anchor(), state.caret()))
+			(caret, doc.rect_now(node).raw(), (state.anchor(), state.caret()), false)
 		};
 		let autocorrect = doc.spellchecks(node);
 		let secret = doc.password_focused();
@@ -78,9 +78,11 @@ pub fn sync_text_input(
 			|| autocorrect != input.autocorrect
 			|| secret != input.secret
 			|| selection != field.selection
+			|| live != field.live
 			|| frame != field.frame;
 		field.frame = frame;
 		field.selection = selection;
+		field.live = live;
 		input.caret = caret;
 		input.autocorrect = autocorrect;
 		input.secret = secret;
@@ -115,6 +117,7 @@ fn text_field(doc: &Document, node: NodeId) -> platform::TextField {
 	let lines = doc.field_lines(node).iter().map(text_line).collect();
 	platform::TextField {
 		id: a11y::node_id(node).0,
+		live: false,
 		frame: doc.rect_now(node).raw(),
 		text: input.value().to_owned(),
 		selection: (input.anchor(), input.caret()),
@@ -127,6 +130,7 @@ fn text_field(doc: &Document, node: NodeId) -> platform::TextField {
 fn host_field(node: NodeId, host: &stencil_ui::HostText) -> platform::TextField {
 	platform::TextField {
 		id:        a11y::node_id(node).0,
+		live:      host.live,
 		frame:     host.frame,
 		text:      host.text.clone(),
 		selection: host.selection,
@@ -234,6 +238,7 @@ pub fn translate(event: Event) -> Option<InputEvent> {
 		Event::Key { key, code, unshifted, mods, down: false, .. } => {
 			InputEvent::KeyUp { key: key.lowercase(), mods, physical: Physical { code, unshifted } }
 		},
+		Event::KeyUnclaimed => InputEvent::KeyUnclaimed,
 		Event::Text(text) => InputEvent::Text(text),
 		Event::Preedit { cursor, text } => InputEvent::Preedit { text, cursor },
 		Event::Command(command) => InputEvent::Command(command),
@@ -258,6 +263,7 @@ pub fn translate(event: Event) -> Option<InputEvent> {
 		| Event::DifferentiateWithoutColor(_)
 		| Event::WindowMoved
 		| Event::CloseRequested
+		| Event::QuitRequested
 		| Event::Menu(_)
 		| Event::MenuClosed
 		| Event::AccessibilityActive(_)
@@ -310,6 +316,21 @@ mod tests {
 		let moved = old.as_ref().unwrap().field.as_ref().unwrap();
 		assert_eq!(moved.selection, (1, 4));
 		assert_eq!(moved.lines[0].stops.as_ptr(), stops, "same glyph snapshot");
+	}
+
+	#[test]
+	fn host_composition_policy_updates_without_new_glyphs() {
+		let mut doc = Document::new();
+		let field = doc.create(stencil_ui::Tag::Textarea);
+		doc.append(doc.body(), field);
+		doc.focus(field);
+		doc.update(0.0);
+		let (mut old, mut lines) = (None, None);
+		for live in [false, true, false] {
+			doc.set_host_text(field, Some(stencil_ui::HostText { live, ..Default::default() }));
+			assert!(sync_text_input(&doc, true, &mut old, &mut lines));
+			assert_eq!(old.as_ref().unwrap().field.as_ref().unwrap().live, live);
+		}
 	}
 
 	#[test]

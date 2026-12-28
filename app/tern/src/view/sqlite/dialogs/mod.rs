@@ -738,9 +738,14 @@ pub fn dropped(app: &mut Tern, id: u64, files: Vec<PathBuf>) {
 			)
 		},
 		detail:   Some(tr!("sqlite.dialogs.only_import_takes_more_than_one_file").into_owned()),
-		buttons:  ["Import CSV file(s)…", "Open Database or Project", "Attach Database…", "Cancel"]
-			.map(String::from)
-			.to_vec(),
+		buttons:  [
+			tr!("sqlite.dialogs.drop_import_csv"),
+			tr!("sqlite.dialogs.drop_open_database"),
+			tr!("sqlite.dialogs.drop_attach_database"),
+			tr!("sqlite.database.cancel"),
+		]
+		.map(std::borrow::Cow::into_owned)
+		.to_vec(),
 		default:  0,
 		cancel:   Some(3),
 		checkbox: None,

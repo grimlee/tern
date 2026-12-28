@@ -38,6 +38,7 @@ use wayland_protocols::{
 		fractional_scale::v1::client::wp_fractional_scale_v1::WpFractionalScaleV1,
 		idle_inhibit::zv1::client::zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1,
 		pointer_constraints::zv1::client::zwp_pointer_constraints_v1,
+		text_input::zv3::client::zwp_text_input_v3::ZwpTextInputV3,
 		viewporter::client::wp_viewport::WpViewport,
 	},
 	xdg::{
@@ -54,7 +55,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 };
 
 use super::{
-	Conn,
+	Conn, NativeInput, TextInputState,
 	frame::{self, Frame, Look},
 };
 use crate::{
@@ -1246,8 +1247,9 @@ impl Toplevel {
 		let Some(activation) = &wl.globals.activation else {
 			return;
 		};
-		// A notification's click carries its own token; one asked for now
-		// would name the window's last input, before it lost the focus.
+		// A notification's click or a launcher carries its own token; one
+		// asked for now would name the window's last input, before it lost
+		// the focus.
 		if let Some(token) = win.shared.activation_token.take() {
 			activation.activate(token, &self.surface);
 			return;
@@ -1395,30 +1397,37 @@ impl Toplevel {
 	/// here, and where.
 	pub fn sync_text_input(&self, win: &Win) {
 		let seat = &self.wl.seat;
-		let text = seat.text.borrow();
-		let Some(text) = text.as_ref() else {
-			return;
+		let switched = {
+			let text = seat.text.borrow();
+			let Some(text) = text.as_ref() else {
+				return;
+			};
+			if win.shared.seat.text_focus.get() != Some(win.id) {
+				return;
+			}
+			let mut state = seat.text_state.get();
+			#[cfg(feature = "webview")]
+			if win
+				.webviews
+				.sync_ime(text, &seat.web_input, &mut state.commits)
+			{
+				// A page owns the text input now: a native field enables it again.
+				state.clear_native();
+				seat.text_state.set(state);
+				return;
+			}
+			let next = win
+				.caret
+				.get()
+				.filter(|_| win.ime.get())
+				.map(|caret| (win.input_element.get(), caret));
+			let switched = state.sync_native(text, next);
+			seat.text_state.set(state);
+			switched
 		};
-		if win.shared.seat.text_focus.get() != Some(win.id) {
-			return;
+		if switched {
+			win.reset_composition();
 		}
-		#[cfg(feature = "webview")]
-		if win.webviews.sync_ime(text, &seat.web_input) {
-			return;
-		}
-		match win.caret.get().filter(|_| win.ime.get()) {
-			Some(caret) => {
-				text.enable();
-				text.set_cursor_rectangle(
-					caret.x.round() as i32,
-					caret.y.round() as i32,
-					caret.w.round().max(1.0) as i32,
-					caret.h.round().max(1.0) as i32,
-				);
-			},
-			None => text.disable(),
-		}
-		text.commit();
 	}
 
 	/// Web views move with the window's next commit.
@@ -1462,9 +1471,226 @@ fn on_grid(size: DSize, scale: f64, min: DSize) -> DSize {
 	DSize { w: snap(size.w, min.w), h: snap(size.h, min.h) }
 }
 
+/// Requests issued against a `zwp_text_input_v3` object.
+trait TextInputSink {
+	fn enable(&mut self);
+	fn disable(&mut self);
+	fn set_cursor_rectangle(&mut self, rect: [i32; 4]);
+	fn commit(&mut self);
+}
+
+impl TextInputSink for &ZwpTextInputV3 {
+	fn enable(&mut self) {
+		ZwpTextInputV3::enable(self);
+	}
+
+	fn disable(&mut self) {
+		ZwpTextInputV3::disable(self);
+	}
+
+	fn set_cursor_rectangle(&mut self, [x, y, w, h]: [i32; 4]) {
+		ZwpTextInputV3::set_cursor_rectangle(self, x, y, w, h);
+	}
+
+	fn commit(&mut self) {
+		ZwpTextInputV3::commit(self);
+	}
+}
+
+/// `caret` in whole surface pixels, at least one wide and tall.
+const fn caret_rect(caret: DRect) -> [i32; 4] {
+	[
+		caret.x.round() as i32,
+		caret.y.round() as i32,
+		caret.w.round().max(1.0) as i32,
+		caret.h.round().max(1.0) as i32,
+	]
+}
+
+impl TextInputState {
+	/// Synchronizes `sink` with the focused native input (`None`: disabled).
+	/// Returns `true` when focus switched directly from one native field to
+	/// another and restarted the input method session.
+	fn sync_native(&mut self, mut sink: impl TextInputSink, next: Option<(u64, DRect)>) -> bool {
+		let next = next.map(|(element, caret)| (element, caret_rect(caret)));
+		match (self.native, next) {
+			(None, None) => false,
+			(None, Some((element, rect))) => {
+				sink.enable();
+				sink.set_cursor_rectangle(rect);
+				sink.commit();
+				self.note_commit();
+				self.native = Some(NativeInput { element, rect, serial: self.commits });
+				false
+			},
+			(Some(was), Some((element, rect))) if was.element == element && was.rect == rect => false,
+			(Some(was), Some((element, rect))) if was.element == element => {
+				// Moving the caret inside the same field must not re-enable,
+				// which makes compositors reactivate the input method and can
+				// drop a key release in flight.
+				sink.set_cursor_rectangle(rect);
+				sink.commit();
+				self.note_commit();
+				self.native = Some(NativeInput { rect, ..was });
+				false
+			},
+			(Some(_), Some((element, rect))) => {
+				// Switching inputs on the same surface restarts the IME session.
+				sink.disable();
+				sink.commit();
+				self.note_commit();
+				sink.enable();
+				sink.set_cursor_rectangle(rect);
+				sink.commit();
+				self.note_commit();
+				self.native = Some(NativeInput { element, rect, serial: self.commits });
+				true
+			},
+			(Some(_), None) => {
+				sink.disable();
+				sink.commit();
+				self.note_commit();
+				self.native = None;
+				false
+			},
+		}
+	}
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+	enum TextRequest {
+		Enable,
+		Disable,
+		CursorRect([i32; 4]),
+		Commit,
+	}
+
+	impl TextInputSink for &mut Vec<TextRequest> {
+		fn enable(&mut self) {
+			self.push(TextRequest::Enable);
+		}
+
+		fn disable(&mut self) {
+			self.push(TextRequest::Disable);
+		}
+
+		fn set_cursor_rectangle(&mut self, rect: [i32; 4]) {
+			self.push(TextRequest::CursorRect(rect));
+		}
+
+		fn commit(&mut self) {
+			self.push(TextRequest::Commit);
+		}
+	}
+
+	#[test]
+	fn text_input_enables_once_moves_within_an_input_and_restarts_on_switch() {
+		let rect = |x, y, w, h| DRect { x, y, w, h };
+		let a = rect(10.0, 20.0, 1.0, 16.0);
+		let b = rect(19.0, 20.0, 1.0, 16.0);
+		let a_px = [10, 20, 1, 16];
+		let b_px = [19, 20, 1, 16];
+		let mut state = TextInputState::default();
+		let mut requests = Vec::new();
+
+		// Focusing an input enables once; typing then only moves the caret.
+		assert!(!state.sync_native(&mut requests, Some((1, a))));
+		assert_eq!(requests, [
+			TextRequest::Enable,
+			TextRequest::CursorRect(a_px),
+			TextRequest::Commit,
+		]);
+
+		requests.clear();
+		assert!(!state.sync_native(&mut requests, Some((1, b))));
+		assert_eq!(requests, [TextRequest::CursorRect(b_px), TextRequest::Commit]);
+
+		// Unchanged rounded rect and sub-pixel jitter send nothing.
+		requests.clear();
+		assert!(!state.sync_native(&mut requests, Some((1, b))));
+		assert!(requests.is_empty());
+		assert!(!state.sync_native(&mut requests, Some((1, rect(19.3, 20.1, 1.0, 16.2)))));
+		assert!(requests.is_empty());
+
+		// Switching to another input restarts the session even at the same rect.
+		assert!(state.sync_native(&mut requests, Some((2, b))));
+		assert_eq!(requests, [
+			TextRequest::Disable,
+			TextRequest::Commit,
+			TextRequest::Enable,
+			TextRequest::CursorRect(b_px),
+			TextRequest::Commit,
+		]);
+
+		// Blurring disables once; repeated blurs send nothing; refocus enables.
+		requests.clear();
+		assert!(!state.sync_native(&mut requests, None));
+		assert_eq!(requests, [TextRequest::Disable, TextRequest::Commit]);
+		requests.clear();
+		assert!(!state.sync_native(&mut requests, None));
+		assert!(requests.is_empty());
+		assert!(!state.sync_native(&mut requests, Some((2, a))));
+		assert_eq!(requests, [
+			TextRequest::Enable,
+			TextRequest::CursorRect(a_px),
+			TextRequest::Commit,
+		]);
+	}
+
+	#[test]
+	fn text_input_accepts_only_done_batches_from_the_active_field_session() {
+		let rect = |x, y| DRect { x, y, w: 1.0, h: 16.0 };
+		let mut state = TextInputState::default();
+		let mut requests = Vec::new();
+
+		assert!(!state.accepts_done(0));
+
+		// Field 1 enables at serial 1 and moves at serial 2.
+		assert!(!state.sync_native(&mut requests, Some((1, rect(10.0, 20.0)))));
+		assert!(!state.sync_native(&mut requests, Some((1, rect(19.0, 20.0)))));
+		// Smithay's serial for a batch that crossed a caret move.
+		assert!(state.accepts_done(0));
+		assert!(state.accepts_done(1));
+		assert!(state.accepts_done(2));
+		assert!(!state.accepts_done(3));
+
+		// Switching to field 2 commits disable (3) and enable (4).
+		assert!(state.sync_native(&mut requests, Some((2, rect(19.0, 20.0)))));
+		assert!(!state.accepts_done(1));
+		assert!(!state.accepts_done(2));
+		assert!(!state.accepts_done(3));
+		assert!(state.accepts_done(4));
+		assert!(!state.accepts_done(5));
+
+		// Clearing native input (e.g. Leave or webview handoff) rejects batches
+		// while preserving the commit serial counter.
+		state.clear_native();
+		state.note_commit();
+		assert!(!state.accepts_done(0));
+		assert!(!state.accepts_done(4));
+		assert!(!state.accepts_done(5));
+		assert_eq!(state.commits, 5);
+
+		// Wraparound across u32::MAX stays accurate.
+		state.commits = u32::MAX;
+		assert!(!state.sync_native(&mut requests, Some((3, rect(1.0, 2.0)))));
+		assert!(!state.sync_native(&mut requests, Some((3, rect(3.0, 4.0)))));
+		assert!(!state.accepts_done(u32::MAX));
+		assert!(state.accepts_done(0));
+		assert!(state.accepts_done(1));
+		assert!(!state.accepts_done(2));
+	}
+
+	#[test]
+	fn caret_rects_round_to_whole_pixels_at_least_one_pixel() {
+		let rect = |x, y, w, h| DRect { x, y, w, h };
+		assert_eq!(caret_rect(rect(10.4, 20.6, 0.0, 15.7)), [10, 21, 1, 16]);
+		assert_eq!(caret_rect(rect(-3.6, 0.2, 0.4, 0.0)), [-4, 0, 1, 1]);
+	}
 
 	#[test]
 	fn floating_sizes_cover_whole_device_pixels() {

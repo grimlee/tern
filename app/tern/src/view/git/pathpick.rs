@@ -18,11 +18,14 @@
 //! field has focus. Hosts register the inputs for polling; each input owns
 //! its listing, navigation and [`Opts::on_change`] callback.
 //!
-//! A picker lists where its [`Source`] is: this machine's folders at once,
-//! a remote host's through its daemon ([`poll`] shows them as they
-//! arrive; `~` is that host's home, and repositories are not marked
-//! there).
+//! A picker lists where its [`Source`] is: this machine's folders on a
+//! blocking worker, a remote host's through its daemon ([`poll`] shows
+//! them as they arrive; `~` is that host's home, and repositories are
+//! not marked there). Typing on in a listed folder narrows its rows at
+//! once; a Tab pressed before a new folder's rows arrive waits for them.
 
+#[cfg(native)]
+use std::sync::{Arc, Weak};
 use std::{
 	path::{Path, PathBuf},
 	rc::Rc,
@@ -40,6 +43,8 @@ use crate::{browse::Source, daemon::client::Depth, view::Tern};
 
 /// Most entries listed at once.
 const LIMIT: usize = 120;
+/// How long a folder may take to list before its picker says so (ms).
+const NOTE_MS: f64 = 100.0;
 
 /// What the picker completes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,19 +70,22 @@ pub struct Entry {
 /// resolve against `home` (else the current directory), absolute paths stay.
 pub fn expand(text: &str, home: Option<&Path>) -> PathBuf {
 	let text = text.trim();
-	let base = || home.map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+	let base = home.unwrap_or_else(|| Path::new("."));
 	if text.is_empty() || text == "~" {
-		return base();
+		return base.to_path_buf();
 	}
+	// A POSIX host's names may look like Windows drives (`~/C:/x`, `/C:/x`).
 	if let Some(rest) = text.strip_prefix("~/") {
-		return base().join(rest);
+		return stencil_files::proto::join(base, rest.as_bytes());
 	}
-	let path = Path::new(text);
-	if path.is_absolute() {
-		path.to_path_buf()
-	} else {
-		base().join(path)
+	let windows = base
+		.to_str()
+		.and_then(crate::pathlink::windows_absolute)
+		.is_some();
+	if text.starts_with('/') && !windows {
+		return PathBuf::from(text);
 	}
+	crate::pathlink::join(base, Path::new(text))
 }
 
 /// `path` for display, with the home directory shortened to `~`.
@@ -167,8 +175,6 @@ pub type OnChange = Rc<dyn Fn(&mut Tern, &str)>;
 struct Pending {
 	/// The listing.
 	listing: crate::daemon::client::Listing,
-	/// The typed name prefix it filters by.
-	prefix:  String,
 	/// The entries that arrived so far.
 	listed:  Vec<crate::browse::Entry>,
 }
@@ -185,11 +191,34 @@ struct Listing {
 	kind:       Kind,
 	source:     Source,
 	on_change:  OnChange,
+	/// The folder part and name prefix last listed ([`split`]).
+	asked:      (String, String),
+	/// That folder as its arrived listing named it.
+	here:       String,
+	/// The entries of `asked`; none from another folder.
 	entries:    Vec<Entry>,
+	/// `entries` are every match, so a longer prefix only narrows them.
+	whole:      bool,
+	/// The listing for `asked` has not arrived.
+	waiting:    bool,
+	/// Tab waits for that listing.
+	held:       bool,
 	completion: Option<Completion>,
 	/// Enter completes only after the user moved the highlight.
 	navigated:  bool,
 	pending:    Option<Pending>,
+}
+
+impl Listing {
+	/// The row Tab completes: the highlighted one while the user moved the
+	/// highlight or its name is not fully typed; else Tab moves focus on.
+	fn tab_row(&self, doc: &Document, input: NodeId) -> Option<usize> {
+		let row = self.completion?.sel(doc);
+		let entry = self.entries.get(row)?;
+		let value = doc.input_value(input);
+		(self.navigated || (!split(value).1.is_empty() && complete(value, entry) != value))
+			.then_some(row)
+	}
 }
 
 /// How to mount a picker.
@@ -246,7 +275,12 @@ pub fn mount(app: &mut Tern, parent: NodeId, opts: &Opts<'_>) -> Picker {
 		kind: opts.kind,
 		source: opts.source.clone(),
 		on_change: Rc::clone(&opts.on_change),
+		asked: Default::default(),
+		here: String::new(),
 		entries: Vec::new(),
+		whole: false,
+		waiting: false,
+		held: false,
 		completion: None,
 		navigated: false,
 		pending: None,
@@ -273,36 +307,185 @@ fn empty_note(kind: Kind, prefix: &str, missing: Option<String>) -> String {
 	}
 }
 
-/// Re-lists `picker`'s completions from its text: at once on this
-/// machine, as they arrive from a remote host ([`poll`]).
+/// The node owns the only strong reference. Replacing or dropping it
+/// retires a queued read as well as a result already on its way to the UI.
+#[cfg(native)]
+struct LocalRead(Arc<()>);
+
+/// Discard a local path answer when the user edits or clears its field.
+#[cfg(native)]
+pub(in crate::view) fn cancel_local(doc: &mut Document, owner: NodeId) {
+	doc.take_state::<LocalRead>(owner);
+}
+
+/// Only the latest filesystem read for `owner` may answer, even if the
+/// user edits a path and changes it back before the first read finishes.
+#[cfg(native)]
+pub(in crate::view) fn read_local<T: Send + 'static>(
+	doc: &mut Document,
+	owner: NodeId,
+	read: impl FnOnce() -> T + Send + 'static,
+	ready: fn(&mut Tern, NodeId, T),
+) -> std::io::Result<()> {
+	let request = LocalRead(Arc::new(()));
+	let live = Arc::downgrade(&request.0);
+	doc.set_state(owner, request);
+	let (tx, rx) = flume::bounded::<(Weak<()>, T)>(1);
+	let wake = doc.receive(owner, rx, move |doc, (live, value)| {
+		crate::view::defer_tracked(doc, move |app| {
+			if live.strong_count() != 0 {
+				cancel_local(&mut app.ui, owner);
+				ready(app, owner, value);
+			}
+		});
+	});
+	stencil_thread::blocking::run(stencil_thread::Qos::User, move || {
+		if live.strong_count() != 0 && tx.send((live, read())).is_ok() {
+			wake.wake();
+		}
+	})
+	.inspect_err(|_| cancel_local(doc, owner))
+}
+
+/// Re-lists `picker`'s completions from its text. The rows that still match
+/// stay usable meanwhile; no row of another folder is selectable.
 fn fill(doc: &mut Document, input: NodeId, picker: &mut Listing) {
-	let text = doc.input_value(input);
-	picker.navigated = false;
-	let (dir, prefix) = split(text);
-	if let Source::Remote(client) = &picker.source {
-		let dir_path = expand(&dir, Some(Path::new("~")));
-		let depth = Depth::Children { hidden: prefix.starts_with('.') };
-		let listing = client.list_dir(&dir_path.to_string_lossy(), depth, picker.kind == Kind::Dir);
+	let text = doc.input_value(input).to_owned();
+	let (dir, prefix) = split(&text);
+	let typed = prefix.to_lowercase();
+	let (last_dir, last_prefix) = &picker.asked;
+	let narrowed = picker.whole
+		&& *last_dir == dir
+		&& typed.starts_with(&last_prefix.to_lowercase())
+		&& typed.starts_with('.') == last_prefix.starts_with('.');
+	if narrowed {
+		picker
+			.entries
+			.retain(|e| e.name.to_lowercase().starts_with(&typed));
+	} else {
 		picker.entries.clear();
-		picker.pending = Some(Pending { listing, prefix, listed: Vec::new() });
-		render(doc, input, picker, &dir_path.to_string_lossy(), false, "", || {
-			tr!("git.pathpick.listing").into_owned()
+	}
+	picker.asked = (dir.clone(), prefix.clone());
+	picker.whole = narrowed;
+	picker.waiting = true;
+	picker.held = false;
+	picker.navigated = false;
+	let remote = matches!(picker.source, Source::Remote(_));
+	let home = if remote {
+		PathBuf::from("~")
+	} else {
+		crate::session::home_dir()
+	};
+	let dir_path = expand(&dir, Some(&home));
+	let here = if remote {
+		dir_path.to_string_lossy().into_owned()
+	} else {
+		tilde(&dir_path, Some(&home))
+	};
+	#[cfg(wasm)]
+	if !remote {
+		picker.waiting = false;
+		render(doc, input, picker, &here, false, &prefix, || {
+			tr!("git.pathpick.value_does_not_exist", value = &here)
 		});
 		return;
 	}
-	let home = crate::session::home_dir();
-	let dir_path = expand(&dir, Some(&home));
-	let target = expand(text, Some(&home));
-	let repo = target.is_dir() && is_repo(&target);
-	let here = tilde(&dir_path, Some(&home));
-	let kind = picker.kind;
-	picker.entries = list(&dir_path, &prefix, kind);
-	picker.pending = None;
-	render(doc, input, picker, &here, repo, &prefix, || {
-		let missing =
-			(!dir_path.is_dir()).then(|| tr!("git.pathpick.value_does_not_exist", value = &here));
-		empty_note(kind, &prefix, missing)
-	});
+	if narrowed {
+		let kind = picker.kind;
+		let repo = picker.entries.iter().any(|e| e.repo && e.name == prefix);
+		let here = picker.here.clone();
+		render(doc, input, picker, &here, repo, &prefix, || empty_note(kind, &prefix, None));
+	} else {
+		// Most folders list within a frame: the note would only flicker.
+		let here = here.clone();
+		doc.after_for(input, NOTE_MS, move |doc| {
+			doc.with_node_state(input, |doc, picker: &mut Listing| {
+				if picker.waiting && !picker.whole && picker.asked.0 == dir {
+					render(doc, input, picker, &here, false, "", || {
+						tr!("git.pathpick.listing").into_owned()
+					});
+				}
+			});
+		});
+	}
+	if let Source::Remote(client) = &picker.source {
+		let depth = Depth::Children { hidden: prefix.starts_with('.') };
+		let listing = client.list_dir(&dir_path.to_string_lossy(), depth, picker.kind == Kind::Dir);
+		picker.pending = Some(Pending { listing, listed: Vec::new() });
+		return;
+	}
+	#[cfg(native)]
+	{
+		let target = expand(&text, Some(&home));
+		let kind = picker.kind;
+		let started = read_local(
+			doc,
+			input,
+			move || {
+				let entries = list(&dir_path, &prefix, kind);
+				let missing = entries.is_empty() && !dir_path.is_dir();
+				let repo = target.is_dir() && is_repo(&target);
+				(here, entries, missing, repo)
+			},
+			|app, input, (here, entries, missing, repo)| {
+				app.ui.with_node_state(input, |doc, picker: &mut Listing| {
+					let missing =
+						missing.then(|| tr!("git.pathpick.value_does_not_exist", value = &here));
+					arrive(doc, input, picker, entries, &here, repo, missing);
+				});
+			},
+		);
+		if let Err(error) = started {
+			picker.waiting = false;
+			picker.whole = false;
+			picker.entries.clear();
+			render(doc, input, picker, "", false, "", || error.to_string());
+		}
+	}
+}
+
+/// Shows the `entries` listed for `picker` (`missing`: why there are none),
+/// keeping the row the user moved to, and answers a Tab that waited.
+fn arrive(
+	doc: &mut Document,
+	input: NodeId,
+	picker: &mut Listing,
+	entries: Vec<Entry>,
+	here: &str,
+	repo: bool,
+	missing: Option<String>,
+) {
+	let moved = picker
+		.completion
+		.filter(|_| picker.navigated)
+		.and_then(|c| picker.entries.get(c.sel(doc)))
+		.map(|e| e.name.clone());
+	here.clone_into(&mut picker.here);
+	picker.entries = entries;
+	picker.waiting = false;
+	picker.whole = missing.is_none() && picker.entries.len() < LIMIT;
+	let (kind, prefix) = (picker.kind, picker.asked.1.clone());
+	render(doc, input, picker, here, repo, &prefix, || empty_note(kind, &prefix, missing));
+	let row = moved.and_then(|name| picker.entries.iter().position(|e| e.name == name));
+	picker.navigated = row.is_some();
+	if let (Some(row), Some(completion)) = (row, picker.completion) {
+		completion.select(doc, row, ListboxReveal::Nearest);
+	}
+	if std::mem::take(&mut picker.held) {
+		crate::view::defer(doc, move |app| {
+			if app.ui.focused() != Some(input) {
+				return;
+			}
+			let Some(picker) = app.ui.state::<Listing>(input) else {
+				return;
+			};
+			if let Some(row) = picker.tab_row(&app.ui, input) {
+				apply(app, input, row);
+			} else {
+				app.ui.tab_focus(true);
+			}
+		});
+	}
 }
 
 /// Shows remote listings that finished in the pickers waiting for them.
@@ -322,29 +505,26 @@ pub fn poll(app: &mut Tern) {
 		}
 		let mut picker = doc.take_state::<Listing>(input).expect("pending picker");
 		let pending = picker.pending.take().expect("pending listing");
-		let want = pending.prefix.to_lowercase();
+		let want = picker.asked.1.to_lowercase();
 		let kind = picker.kind;
-		picker.entries.extend(
-			pending
-				.listed
-				.into_iter()
-				.filter(|e| e.name().to_lowercase().starts_with(&want))
-				.filter(|e| e.dir || kind == Kind::File)
-				.map(|e| Entry { name: e.name().to_owned(), dir: e.dir, repo: false }),
-		);
-		picker.entries.sort_by(|a, b| {
+		let mut entries: Vec<_> = pending
+			.listed
+			.into_iter()
+			.filter(|e| e.name().to_lowercase().starts_with(&want))
+			.filter(|e| e.dir || kind == Kind::File)
+			.map(|e| Entry { name: e.name().to_owned(), dir: e.dir, repo: false })
+			.collect();
+		entries.sort_by(|a, b| {
 			b.dir
 				.cmp(&a.dir)
 				.then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
 		});
-		picker.entries.truncate(LIMIT);
+		entries.truncate(LIMIT);
 		let here = pending.listing.root().unwrap_or_else(|| {
 			let (dir, _) = split(doc.input_value(input));
 			expand(&dir, Some(Path::new("~"))).display().to_string()
 		});
-		render(doc, input, &mut picker, &here, false, &pending.prefix, || {
-			empty_note(kind, &pending.prefix, pending.listing.error())
-		});
+		arrive(doc, input, &mut picker, entries, &here, false, pending.listing.error());
 		doc.set_state(input, picker);
 	}
 }
@@ -392,12 +572,12 @@ fn render(
 		old.list().set_anchor(doc, None);
 	}
 	let label = tr!("git.pathpick.paths");
-	let mut popup = None;
+	let (mut popup, mut scroller) = (None, None);
 	ui!(patch doc, picker.root => <div class:repo={repo} class:has={!rows.is_empty()}/>);
 	ui!(retain doc, picker.root =>
 		<div class="pp-pop">
 			<div class="pp-here">{here}</div>
-			<div class="pp-list">
+			<div ref={&mut scroller} class="pp-list">
 				if rows.is_empty() {
 					<Empty body={note()} size={EmptySize::Inline}
 						skin={stencil_kit::EmptySkin { root: "pp-empty", ..Default::default() }}/>
@@ -424,6 +604,9 @@ fn render(
 		.component_state::<Completion>(popup)
 		.expect("mounted path completions");
 	completion.attach_anchor(doc, input);
+	completion
+		.list()
+		.set_scroller(doc, scroller.expect("mounted path list"));
 	completion.select(doc, 0, ListboxReveal::Nearest);
 	for (i, row) in completion.list().shown_nodes(doc) {
 		let entry = &picker.entries[i];
@@ -483,11 +666,29 @@ fn keydown(doc: &mut Document, ev: &mut Event) {
 	let Some(picker) = doc.state::<Listing>(input) else {
 		return;
 	};
-	let Some(completion) = picker.completion else {
-		return;
-	};
 	let m = ev.mods;
 	let plain = !m.primary && !m.secondary && !m.alt;
+	let Some(completion) = picker.completion.filter(|_| !picker.entries.is_empty()) else {
+		// The rows are on their way. Tab waits for them and Enter for Tab; a
+		// second Tab leaves a folder that does not answer.
+		let hold = plain
+			&& picker.waiting
+			&& match ev.key {
+				Some(Key::Tab) => {
+					!m.shift && !picker.held && !split(doc.input_value(input)).1.is_empty()
+				},
+				Some(Key::Enter) => picker.held,
+				_ => return,
+			};
+		doc.state_mut::<Listing>(input)
+			.expect("mounted picker")
+			.held = hold;
+		if hold {
+			ev.prevent();
+			ev.stop();
+		}
+		return;
+	};
 	match ev.key {
 		Some(Key::Down | Key::Up) => {
 			let step = if ev.key == Some(Key::Down) { 1 } else { -1 };
@@ -498,14 +699,10 @@ fn keydown(doc: &mut Document, ev: &mut Event) {
 			completion.select(doc, sel, ListboxReveal::Nearest);
 		},
 		Some(Key::Tab) if plain && !m.shift => {
-			let sel = completion.sel(doc);
-			if !picker.navigated {
-				let value = doc.input_value(input);
-				if split(value).1.is_empty() || complete(value, &picker.entries[sel]) == value {
-					return;
-				}
-			}
-			crate::view::defer(doc, move |app| apply(app, input, sel));
+			let Some(row) = picker.tab_row(doc, input) else {
+				return;
+			};
+			crate::view::defer(doc, move |app| apply(app, input, row));
 		},
 		Some(Key::Enter) if plain && picker.navigated => {
 			let sel = completion.sel(doc);
@@ -520,8 +717,17 @@ fn keydown(doc: &mut Document, ev: &mut Event) {
 #[cfg(test)]
 mod tests {
 	use std::path::{Path, PathBuf};
+	#[cfg(native)]
+	use std::{cell::RefCell, rc::Rc, time::Duration};
+
+	#[cfg(native)]
+	use stencil_ui::{InputEvent, Key, Modifiers, NodeId};
 
 	use super::{Entry, Kind, complete, completions, expand, list, split, tilde};
+	#[cfg(native)]
+	use super::{Listing, LocalRead, Opts, Source, Tern, apply, input, mount};
+	#[cfg(native)]
+	use crate::{session::Session, settings::Settings};
 
 	/// A directory tree under the temp dir, removed on drop.
 	struct Tree(PathBuf);
@@ -579,6 +785,25 @@ mod tests {
 	}
 
 	#[test]
+	fn remote_completion_preserves_absolute_and_home_relative_directories() {
+		for (typed, expected) in [
+			("/home/me/repo", "/home/me/repo"),
+			("~/work/repo", "~/work/repo"),
+			("work/repo", "~/work/repo"),
+			("~/", "~"),
+			("~/C:/repo", "~/C:/repo"),
+			("/C:/repo", "/C:/repo"),
+			(r"C:\work\repo", r"C:\work\repo"),
+		] {
+			let path = expand(typed, Some(Path::new("~")));
+			assert_eq!(path.as_os_str(), expected);
+		}
+		let (dir, prefix) = split("work/re");
+		assert_eq!(expand(&dir, Some(Path::new("~"))).as_os_str(), "~/work/");
+		assert_eq!(prefix, "re");
+	}
+
+	#[test]
 	fn lists_matching_directories_first_and_marks_repositories() {
 		let tree = Tree::new("list", &["alpha", "Apps", "beta", ".hidden"], &["api"], &[
 			"archive.txt",
@@ -611,6 +836,118 @@ mod tests {
 		);
 		assert_eq!(names(&list(&tree.0, ".h", Kind::Dir)), [".hidden"], "shown when asked for");
 		assert!(list(&tree.0.join("missing"), "", Kind::Dir).is_empty());
+	}
+
+	/// A mounted, focused local picker and what its host last heard.
+	#[cfg(native)]
+	struct Mounted {
+		app:     Tern,
+		wakes:   flume::Receiver<()>,
+		field:   NodeId,
+		changed: Rc<RefCell<String>>,
+	}
+
+	#[cfg(native)]
+	impl Mounted {
+		fn new(tree: &Tree, value: &str) -> Self {
+			let mut app = Tern::new(Session::new(Settings::default(), tree.0.clone(), true));
+			let (tx, wakes) = flume::bounded(1);
+			app.ui.set_work_wake(stencil_thread::Wake::Channel(tx));
+			let changed = Rc::new(RefCell::new(String::new()));
+			let observed = Rc::clone(&changed);
+			let parent = app.ui.body();
+			let field = mount(&mut app, parent, &Opts {
+				value,
+				placeholder: "",
+				kind: Kind::Dir,
+				inline: true,
+				source: Source::Local,
+				on_change: Rc::new(move |_, text| text.clone_into(&mut observed.borrow_mut())),
+			})
+			.input;
+			app.ui.focus(field);
+			assert_eq!(app.ui.focused(), Some(field));
+			Self { app, wakes, field, changed }
+		}
+
+		/// Replaces the text as typing does; its listing has not arrived.
+		fn type_text(&mut self, text: &str) {
+			self.app.ui.set_input_value(self.field, text);
+			input(&mut self.app, self.field);
+		}
+
+		/// Delivers the listing under way, and those it leads to.
+		fn settle(&mut self) {
+			let deadline = std::time::Instant::now() + Duration::from_secs(5);
+			while self.app.ui.state::<LocalRead>(self.field).is_some() {
+				self.wakes.recv_deadline(deadline).expect("local listing");
+				self.app.poll();
+			}
+		}
+
+		fn press(&mut self, key: Key) {
+			self.app.ui.handle_input(InputEvent::KeyDown {
+				key,
+				mods: Modifiers::default(),
+				repeat: false,
+				physical: Default::default(),
+			});
+			self.app.drain_deferred();
+		}
+	}
+
+	#[cfg(native)]
+	#[test]
+	fn a_local_picker_completes_only_the_latest_directory() {
+		let tree = Tree::new("picker", &["old/other", "new/current"], &[], &[]);
+		let root = tree.0.display();
+		let mut m = Mounted::new(&tree, &format!("{root}/old/"));
+		m.type_text(&format!("{root}/new/c"));
+		m.settle();
+		let listing = m.app.ui.state::<Listing>(m.field).unwrap();
+		assert_eq!(names(&listing.entries), ["current"]);
+		apply(&mut m.app, m.field, 0);
+		assert_eq!(*m.changed.borrow(), format!("{root}/new/current/"));
+	}
+
+	#[cfg(native)]
+	#[test]
+	fn tab_right_after_typing_completes_once_the_folder_is_read() {
+		let tree = Tree::new("held-tab", &["work/stencil"], &[], &[]);
+		let root = tree.0.display();
+		let mut m = Mounted::new(&tree, "/");
+		m.type_text(&format!("{root}/work/st"));
+		m.press(Key::Tab);
+		assert_eq!(m.app.ui.focused(), Some(m.field), "Tab waits in the field");
+		m.settle();
+		assert_eq!(*m.changed.borrow(), format!("{root}/work/stencil/"));
+	}
+
+	#[cfg(native)]
+	#[test]
+	fn typing_on_in_a_listed_folder_completes_without_waiting() {
+		let tree = Tree::new("narrow", &["alpha", "beta"], &[], &[]);
+		let root = tree.0.display();
+		let mut m = Mounted::new(&tree, &format!("{root}/"));
+		m.settle();
+		m.type_text(&format!("{root}/B"));
+		assert!(m.app.ui.state::<LocalRead>(m.field).is_some(), "still reading");
+		m.press(Key::Tab);
+		assert_eq!(*m.changed.borrow(), format!("{root}/beta/"));
+	}
+
+	#[cfg(native)]
+	#[test]
+	fn a_listing_that_arrives_keeps_the_row_the_user_moved_to() {
+		let tree = Tree::new("moved", &["aa", "ab", "ac"], &[], &[]);
+		let root = tree.0.display();
+		let mut m = Mounted::new(&tree, &format!("{root}/"));
+		m.settle();
+		m.type_text(&format!("{root}/a"));
+		m.press(Key::Down);
+		m.settle();
+		m.press(Key::Enter);
+		assert_eq!(*m.changed.borrow(), format!("{root}/ab/"));
 	}
 
 	#[test]

@@ -7,7 +7,7 @@ use stencil_ui::{Document, NodeId, PointerButton, Tag, ui};
 use tern_icons::Icon;
 
 use super::{
-	super::{Tern, banners, deck, inbox::child, tabbar},
+	super::{Tern, banners, deck, inbox::child, keymap, tabbar},
 	Action,
 };
 use crate::{
@@ -89,15 +89,16 @@ impl Choice {
 /// approve and deny, a sign-in's code and link, Send Return for a
 /// notification. Empty for a failure and what can't be answered in a card.
 pub fn answers(item: &Item) -> Vec<Choice> {
+	let enter = keymap::chord_label("enter");
 	if let Some(prompt) = item.prompt.as_ref().filter(|p| p.answerable()) {
 		return match (&prompt.action, prompt.kind) {
 			(PromptAction::ToolApproval { scopes, .. }, _) => {
 				let mut out =
-					vec![Choice::new(tr!("stage.needs.allow_once"), "↵", Act::Answer(Answer::Once))];
+					vec![Choice::new(tr!("stage.needs.allow_once"), &enter, Act::Answer(Answer::Once))];
 				if *scopes {
 					out.push(Choice::new(
 						tr!("stage.needs.allow_for_this_session"),
-						"⇧↵",
+						&keymap::chord_label("shift+enter"),
 						Act::Answer(Answer::Session),
 					));
 				}
@@ -105,7 +106,7 @@ pub fn answers(item: &Item) -> Vec<Choice> {
 				out
 			},
 			(PromptAction::PlanReview { .. }, _) | (_, AskKind::Plan) => vec![
-				Choice::new(tr!("stage.needs.approve"), "↵", Act::Answer(Answer::Once)),
+				Choice::new(tr!("stage.needs.approve"), &enter, Act::Answer(Answer::Once)),
 				Choice::new(tr!("stage.needs.deny"), "", Act::Answer(Answer::Deny)),
 			],
 			_ if prompt.options.len() > MAX_PICK => Vec::new(),
@@ -137,7 +138,7 @@ pub fn answers(item: &Item) -> Vec<Choice> {
 		}
 	}
 	if item.notice {
-		out.push(Choice::new(tr!("stage.needs.send_return"), "↵", Act::SendReturn));
+		out.push(Choice::new(tr!("stage.needs.send_return"), &enter, Act::SendReturn));
 	}
 	out
 }

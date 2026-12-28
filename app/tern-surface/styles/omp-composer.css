@@ -2743,7 +2743,8 @@
 			}
 		}
 	}
-	.sf-dock [data-role='omp.composer.rate'] {
+	/* A restored rate already has a value; don't freeze its entrance at zero opacity. */
+	.sf-dock:not(.sf-hibernated) [data-role='omp.composer.rate'] {
 		animation: omp-act-fade 240ms var(--out) backwards;
 	}
 }
@@ -2861,17 +2862,16 @@
 	}
 }
 
-/* phone: the context meter runs inside the pill, a 2pt track along its bottom inner edge, inset by the radius;
-   share and window show only on hold */
+/* On phones only Reader has a pill. Spine and Console keep the context line on top. */
 @scope (.sf-region) {
-	html.tn-phone .sf-meter[data-role='omp.composer.context'] {
+	html.tn-phone :scope.sf-chat-reader .sf-meter[data-role='omp.composer.context'] {
 		top: auto;
 		bottom: 3px;
 		left: 16px;
 		right: 16px;
 		height: 2px;
 	}
-	html.tn-phone [data-role='omp.composer.context'] .sf-mt-track {
+	html.tn-phone :scope.sf-chat-reader [data-role='omp.composer.context'] .sf-mt-track {
 		top: 0;
 		height: 2px;
 	}

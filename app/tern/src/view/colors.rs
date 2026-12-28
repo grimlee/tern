@@ -154,7 +154,7 @@ pub(super) fn settings(doc: &mut Document, prefs: prefs::Prefs, colors: ColorAdj
 	doc.add_class(sec, "tn-color-settings");
 	let slots = Adjustment::ALL.map(|a| {
 		let row = prefs::row_frame(doc);
-		doc.set_attr(row, "data-q", a.label().to_lowercase());
+		doc.set_attr(row, "data-q", stencil_i18n::search_key(&a.label()));
 		doc.set_attr(row, "tabindex", "-1");
 		doc.append(sec, row);
 		row
@@ -162,7 +162,7 @@ pub(super) fn settings(doc: &mut Document, prefs: prefs::Prefs, colors: ColorAdj
 	let ctl = prefs::actions(doc, prefs, sec, "", "");
 	let row = doc.parent(ctl).expect("preference row");
 	let label = tr!("core.commands.reset_colors");
-	doc.set_attr(row, "data-q", label.to_lowercase());
+	doc.set_attr(row, "data-q", stencil_i18n::search_key(&label));
 	let button = ui!(retain doc, ctl => <button class="btn sm"><i:undo/>{label}</button>);
 	let sliders =
 		std::array::from_fn(|i| slider(doc, slots[i], Adjustment::ALL[i], colors, row, Some(prefs)));
@@ -273,5 +273,40 @@ pub(super) fn reset(app: &mut Tern) {
 		app.session.settings.color_adjustments = ColorAdjustments::default();
 		app.session.save_settings();
 		app.render();
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use std::{cell::RefCell, rc::Rc};
+
+	use super::*;
+	use crate::view::prefs::TernPrefsModel;
+
+	#[test]
+	fn turkish_color_rows_hold_the_text_a_search_looks_for() {
+		stencil_i18n::with_locale(stencil_i18n::Locale::parse("tr").unwrap(), || {
+			let mut doc = Document::new();
+			let body = doc.body();
+			let model = Rc::new(RefCell::new(TernPrefsModel::default()));
+			let opts =
+				prefs::Options { title: "Settings".into(), search: true, form: prefs::Form::Sheet };
+			let prefs = prefs::Prefs::mount_model(&mut doc, body, opts, model);
+			settings(&mut doc, prefs, ColorAdjustments::default());
+			let rows: Vec<String> = doc
+				.query_all_in(prefs.target(&doc), ".pf-row")
+				.unwrap()
+				.into_iter()
+				.filter_map(|row| Some(doc.attr(row, "data-q")?.text()?.into_owned()))
+				.collect();
+			let labels = Adjustment::ALL
+				.map(Adjustment::label)
+				.into_iter()
+				.chain([tr!("core.commands.reset_colors")]);
+			for label in labels {
+				let query = stencil_i18n::search_key(&label);
+				assert!(rows.contains(&query), "{label}: {rows:?}");
+			}
+		});
 	}
 }

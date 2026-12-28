@@ -26,7 +26,7 @@ use crate::{
 	Rect,
 	atlas::Lookup,
 	bins,
-	canvas::{Access, Canvas, FragViews, Published, View},
+	canvas::{Access, Canvas, FragViews, LayerLookup, Published, View, measured},
 	custom::{FilterKind, MAX_FILTER_PARAMS, MAX_SPATIAL_PARAMS, PaintFill, PaintKind, PaintRecord},
 	damage::{Feed, composite_params, filters_hash, hash_of, mix},
 	gpu,
@@ -64,4 +64,6 @@ mod types;
 pub use fragments::*;
 pub use geom::*;
 use glass::{GlassShape, GlassSlot};
+#[cfg(test)]
+pub use prims::WHOLE_RASTERS;
 pub use types::*;

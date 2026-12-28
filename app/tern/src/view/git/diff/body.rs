@@ -27,9 +27,10 @@
 //!
 //! A review (`git::review`) reads with a line cursor (`.kc`): one visual
 //! row of the open file's diff that ↓ / ↑ move ([`move_cursor`]) and a
-//! press puts under the pointer. A file it opens lands the cursor where the
-//! review asks ([`land`], [`Land`]) once its diff shows; the cursor stays on
-//! its row while the same file and side reload, and goes with them.
+//! press puts under the pointer, and Enter clicks the plugin's note it is on
+//! ([`enter`]). A file it opens lands the cursor where the review asks
+//! ([`land`], [`Land`]) once its diff shows; the cursor stays on its row
+//! while the same file and side reload, and goes with them.
 
 use std::{
 	collections::{BTreeMap, BTreeSet},
@@ -46,7 +47,7 @@ use stencil_git::{
 };
 use stencil_i18n::tr;
 use stencil_kit::MenuItem;
-use stencil_math::Size;
+use stencil_math::{Size, Vec2};
 use stencil_thread::Wake;
 use stencil_ui::{
 	Document, Event, ItemSelection, NodeId, PointerButton, ScrollBehavior, Tag, css::Length, ui,
@@ -56,6 +57,7 @@ use tern_icons::Icon;
 use super::{comments, font, minimap, snippet::Picked, split, surface, surface_mut};
 use crate::{
 	reviews::{self, Comment, Lines as Target},
+	session::git::annotations::{Note, Source, Tone},
 	view::{
 		Tern,
 		diff::{
@@ -152,9 +154,10 @@ pub struct Body {
 	rows:        Rows,
 	/// Measured width when wrapping code or comment text.
 	width:       Option<u32>,
-	/// Revision of the review comments placed in this layout.
-	annotations: Option<u64>,
-	/// The comments under the lines ([`Vis::Note`] rows), by note index.
+	/// Independent revisions let plugin updates anchor the view without changing
+	/// the behavior of Tern's own comments.
+	annotations: AnnotationRevisions,
+	/// The notes under the lines ([`Vis::Note`] rows), by note index.
 	notes:       Vec<NoteRow>,
 	/// A gutter drag: its anchor diff row and the row last reached.
 	drag:        Option<(usize, usize)>,
@@ -166,20 +169,109 @@ pub struct Body {
 	land:        Option<(Owner, Land)>,
 }
 
-/// A review's comment shown under its lines ([`Vis::Note`] rows): its
-/// header row, then a row per line of its text.
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct AnnotationRevisions {
+	review:  Option<u64>,
+	plugins: Option<u64>,
+}
+
+impl AnnotationRevisions {
+	fn any(self) -> bool {
+		self.review.is_some() || self.plugins.is_some()
+	}
+}
+
+/// A row and its wrapped segment, independent of inserted note rows.
+#[derive(Clone, Copy)]
+struct RowAnchor {
+	at:  usize,
+	vis: Vis,
+	seg: u32,
+}
+
+impl RowAnchor {
+	fn at(rows: &Rows, at: usize) -> Option<Self> {
+		let vis = *rows.layout.vis.get(at)?;
+		(!matches!(vis, Vis::Note { .. })).then(|| Self {
+			at,
+			vis,
+			seg: rows.seg.get(at).copied().unwrap_or_default(),
+		})
+	}
+
+	fn at_offset(rows: &Rows, top: f32) -> Option<Self> {
+		if top <= 0.0 || rows.rh <= 0.0 || rows.layout.is_empty() {
+			return None;
+		}
+		let at = ((top / rows.rh) as usize).min(rows.layout.len() - 1);
+		(at..rows.layout.len())
+			.find_map(|at| Self::at(rows, at))
+			.or_else(|| (0..at).rev().find_map(|at| Self::at(rows, at)))
+	}
+
+	fn locate(self, rows: &Rows) -> Option<usize> {
+		rows.layout.vis.iter().enumerate().position(|(at, &vis)| {
+			vis == self.vis && rows.seg.get(at).copied().unwrap_or_default() == self.seg
+		})
+	}
+
+	fn delta(self, rows: &Rows) -> f32 {
+		self
+			.locate(rows)
+			.map_or(0.0, |at| (at as f32 - self.at as f32) * rows.rh)
+	}
+}
+
+/// A note shown under its line ([`Vis::Note`] rows).
+#[derive(Debug)]
 struct NoteRow {
-	/// Its id ([`Comment::id`]).
-	id:       u64,
-	/// The lines it is on now ([`Comment::locate`]).
-	lines:    (u32, u32),
+	/// Whose it is.
+	kind: NoteKind,
 	/// Its text, wrapped to the rows.
-	text:     Vec<String>,
-	/// When it was written (Unix seconds).
-	at:       i64,
-	/// Its line reads otherwise now and was not found nearby.
-	outdated: bool,
+	text: Vec<String>,
+}
+
+/// Whose note a [`NoteRow`] is.
+#[derive(Debug)]
+enum NoteKind {
+	/// A review's comment: a header row, then a row per line of its text.
+	Review {
+		/// Its id ([`Comment::id`]).
+		id:       u64,
+		/// The lines it is on now ([`Target::locate`]).
+		lines:    (u32, u32),
+		/// When it was written (Unix seconds).
+		at:       i64,
+		/// Its line reads otherwise now and was not found nearby.
+		outdated: bool,
+	},
+	/// A plugin's note: optional heading, then the rows of its text.
+	Plugin {
+		/// The plugin that set it.
+		owner:   Arc<str>,
+		/// Its id in the plugin.
+		id:      Rc<str>,
+		/// Its leading glyph.
+		tone:    Tone,
+		/// The title and line label, shown only when supplied.
+		heading: Option<NoteHeading>,
+	},
+}
+
+#[derive(Debug)]
+struct NoteHeading {
+	title: Option<String>,
+	lines: String,
+}
+
+impl NoteKind {
+	/// What tells it from the other notes a row slot may show.
+	fn key(&self) -> impl Clone + Hash + Eq + use<> {
+		match self {
+			Self::Review { id, .. } => (Some(*id), None),
+			Self::Plugin { owner, id, .. } => (None, Some((Arc::clone(owner), Rc::clone(id)))),
+		}
+	}
 }
 
 /// Expanded context: the lines revealed around one file's hunks.
@@ -214,7 +306,10 @@ impl Body {
 
 	/// The lines comment `id` shows on, while it shows.
 	pub(super) fn note_lines(&self, id: u64) -> Option<(u32, u32)> {
-		self.notes.iter().find(|n| n.id == id).map(|n| n.lines)
+		self.notes.iter().find_map(|n| match n.kind {
+			NoteKind::Review { id: found, lines, .. } if found == id => Some(lines),
+			_ => None,
+		})
 	}
 }
 
@@ -259,6 +354,7 @@ pub(super) fn install(ui: &mut Document, root: NodeId, space: NodeId, id: u64) {
 		let action = action.clone();
 		crate::view::defer(doc, move |app| match action {
 			RowsAction::NoteMenu { comment, anchor } => note_menu(app, id, comment, anchor),
+			RowsAction::PluginNote { shape, note } => plugin_note(app, id, shape, note),
 			RowsAction::OpenFile => {
 				if let (Some(origin), Some(o)) = (Origin::block(app, id), super::open(app, id)) {
 					let path = o.request.path.clone();
@@ -300,6 +396,58 @@ enum RowsAction {
 	OpenFile,
 	/// Open the saved comment's action menu under `anchor`.
 	NoteMenu { comment: u64, anchor: NodeId },
+	/// Tell the plugin that set `note` of the layout [`Rows::shape`] numbers.
+	PluginNote { shape: u64, note: usize },
+}
+
+/// Hands a click (or Enter) on block `id`'s plugin note `note` to its
+/// plugin, unless the rows were laid out again or the plugin dropped the note
+/// since.
+fn plugin_note(app: &mut Tern, id: u64, shape: u64, note: usize) {
+	let Some(b) = surface(app, id)
+		.map(|d| &d.body)
+		.filter(|b| b.rows.shape == shape)
+	else {
+		return;
+	};
+	let Some(NoteKind::Plugin { owner, id: key, .. }) = b.notes.get(note).map(|n| &n.kind) else {
+		return;
+	};
+	let Some(doc) = b.doc_ref() else { return };
+	let path = &doc.request.path;
+	let source = annotation_scope(app, id, doc);
+	if !app.session.pane(id).is_some_and(|p| {
+		p.git_annotations
+			.notes(path, source)
+			.any(|(by, n)| by == owner && n.id == **key)
+	}) {
+		return;
+	}
+	let (owner, key, path) = (Arc::clone(owner), Rc::clone(key), path.clone());
+	crate::plugins::notes::git_event(app, id, &owner, &key, &path);
+}
+
+/// Enter on block `id`'s rows: a click on the plugin's note the line cursor
+/// is on. Rows a rendered Markdown diff hides take none.
+pub(super) fn enter(app: &mut Tern, id: u64) {
+	if super::rendered::shown(app, id) {
+		return;
+	}
+	let owner = owner(app, id);
+	let Some(b) = surface(app, id).map(|d| &d.body) else {
+		return;
+	};
+	let Some(cursor) = b
+		.cursor
+		.as_ref()
+		.filter(|c| Some(&c.owner) == owner.as_ref())
+	else {
+		return;
+	};
+	if let Some(&Vis::Note { note, .. }) = b.rows.layout.vis.get(cursor.vis) {
+		let shape = b.rows.shape;
+		plugin_note(app, id, shape, note);
+	}
 }
 
 fn note_menu(app: &mut Tern, id: u64, comment: u64, anchor: NodeId) {
@@ -447,8 +595,11 @@ pub fn sync(app: &mut Tern, id: u64) {
 	let is_diff = matches!(show, Show::Diff(_));
 	let split_rows = is_diff && diff::splits(app);
 	let wrap = is_diff && diff::wraps(app);
-	let annotations = is_diff.then(|| annotations(app, id)).flatten();
-	let width = (wrap || annotations.is_some()).then(|| wrap_width(app.ui.client_size(n.scroll)));
+	let annotations = match &show {
+		Show::Diff(doc) => annotations(app, id, doc),
+		_ => AnnotationRevisions::default(),
+	};
+	let width = (wrap || annotations.any()).then(|| wrap_width(app.ui.client_size(n.scroll)));
 	let size = font(app);
 	let pick = picks(open, crate::view::phone::on(app));
 	let rebuilt = content_changed
@@ -497,26 +648,44 @@ pub fn sync(app: &mut Tern, id: u64) {
 	minimap::marks(app, id);
 }
 
-/// Comments are repository data and may change in a sibling review. Hash
-/// the borrowed file subset, never a copy of the comment texts.
-fn annotations(app: &Tern, id: u64) -> Option<u64> {
-	if !git::review::is(app, id) {
+/// A selected review and the diff in view can temporarily disagree while
+/// loading, or deliberately disagree in file history.
+fn annotation_scope<'a>(app: &'a Tern, id: u64, doc: &'a DiffDoc) -> Option<Source<&'a str>> {
+	let open = super::open(app, id)?;
+	if open.mode != OpenMode::Diff || open.request != doc.request {
 		return None;
 	}
-	let view = git::view(app, id)?;
-	let notes = app.session.reviews.get(&view.root)?;
-	let source = git::review::notes_source(app, id);
-	let path = &super::open(app, id)?.request.path;
-	let mut comments = notes
-		.on(&source, path)
-		.filter(|c| c.lines.is_some())
-		.peekable();
-	comments.peek()?;
+	git::annotation_scope(app, id, &doc.request.scope)
+}
+
+fn note_revision(items: impl Iterator<Item = impl Hash>) -> Option<u64> {
+	let mut items = items.peekable();
+	items.peek()?;
 	let mut h = stencil_hash::hasher();
-	for comment in comments {
-		comment.hash(&mut h);
+	for item in items {
+		item.hash(&mut h);
 	}
 	Some(h.finish())
+}
+
+/// Hash only the borrowed notes on the open file.
+fn annotations(app: &Tern, id: u64, doc: &DiffDoc) -> AnnotationRevisions {
+	let path = &doc.request.path;
+	let plugins = app.session.pane(id).and_then(|pane| {
+		note_revision(
+			pane
+				.git_annotations
+				.notes(path, annotation_scope(app, id, doc)),
+		)
+	});
+	let review = git::review::is(app, id)
+		.then(|| {
+			let notes = git::view(app, id).and_then(|v| app.session.reviews.get(&v.root))?;
+			let source = git::review::notes_source(app, id);
+			note_revision(notes.on(&source, path).filter(|c| c.lines.is_some()))
+		})
+		.flatten();
+	AnnotationRevisions { review, plugins }
 }
 
 /// File comments live above the body: a binary diff has no visual rows.
@@ -882,7 +1051,7 @@ fn rebuild(
 	show: &Show,
 	content_changed: bool,
 	width: Option<u32>,
-	annotations: Option<u64>,
+	annotations: AnnotationRevisions,
 ) {
 	let _span = tracing::trace_span!("diff_layout", id).entered();
 	let context = match show {
@@ -897,7 +1066,20 @@ fn rebuild(
 	let font = f32::from(font(app));
 	let split_rows = matches!(show, Show::Diff(_)) && diff::splits(app);
 	let wrap = width.filter(|_| diff::wraps(app));
-	let source = annotations.map(|_| git::review::notes_source(app, id));
+	let source = annotations
+		.review
+		.map(|_| git::review::notes_source(app, id));
+	let snapshot = annotations.plugins.and_then(|_| {
+		app.session
+			.pane(id)
+			.map(|pane| pane.git_annotations.clone())
+	});
+	let plugins: Vec<_> = match (show, &snapshot) {
+		(Show::Diff(doc), Some(store)) => store
+			.notes(&doc.request.path, annotation_scope(app, id, doc))
+			.collect(),
+		_ => Vec::new(),
+	};
 	let Tern { ui, stage, session, .. } = app;
 	let Some(view) = stage.registered_mut::<git::GitView>(id) else {
 		return;
@@ -905,6 +1087,31 @@ fn rebuild(
 	let n = view.diff.n;
 	let b = &mut view.diff.body;
 	let split_changed = b.rows.split != split_rows;
+	let preserve_scroll = b.annotations.plugins != annotations.plugins
+		&& !content_changed
+		&& !split_changed
+		&& !b.fold.changed
+		&& b.rows.cw == font * ADVANCE
+		&& (b.rows.cols > 0) == wrap.is_some()
+		&& wrap.is_none_or(|width| b.width == Some(width));
+	let top = preserve_scroll
+		.then(|| RowAnchor::at_offset(&b.rows, ui.node(n.scroll).scroll[1]))
+		.flatten();
+	let going = preserve_scroll
+		.then(|| RowAnchor::at_offset(&b.rows, ui.scroll_target(n.scroll)?[1]))
+		.flatten();
+	let cursor = b.cursor.as_ref().map(|c| c.vis).filter(|_| {
+		!content_changed
+			&& !split_changed
+			&& (b.annotations.plugins.is_some() || annotations.plugins.is_some())
+	});
+	// On a note the cursor goes with the note, and once that is gone to the
+	// line it was under.
+	let cursor_note = cursor.and_then(|at| match *b.rows.layout.vis.get(at)? {
+		Vis::Note { note, line } => Some((b.notes.get(note)?.kind.key(), line)),
+		_ => None,
+	});
+	let cursor = cursor.and_then(|at| (0..=at).rev().find_map(|at| RowAnchor::at(&b.rows, at)));
 	b.rows.set_font(font);
 	b.width = width;
 	b.annotations = annotations;
@@ -943,12 +1150,26 @@ fn rebuild(
 	}
 	b.rows.shape(wrap);
 	b.notes.clear();
-	if let Show::Diff(doc) = show {
-		if let (Some(source), Some(notes), Some(width)) =
-			(source, session.reviews.get(&view.root), width)
-		{
-			place_notes(b, doc, notes.on(&source, &doc.request.path), width);
-		}
+	if let (Show::Diff(doc), Some(width)) = (show, width.filter(|_| annotations.any())) {
+		let comments = source
+			.as_ref()
+			.zip(session.reviews.get(&view.root))
+			.into_iter()
+			.flat_map(|(source, notes)| notes.on(source, &doc.request.path));
+		place_notes(b, doc, comments, &plugins, width);
+	}
+	let cursor_note = cursor_note.and_then(|(key, line)| {
+		let at = b.notes.iter().position(|n| n.kind.key() == key)?;
+		b.rows
+			.layout
+			.vis
+			.iter()
+			.rposition(|v| matches!(*v, Vis::Note { note, line: l } if note == at && l <= line))
+	});
+	if let Some(at) = cursor_note.or_else(|| cursor.and_then(|anchor| anchor.locate(&b.rows)))
+		&& let Some(cursor) = &mut b.cursor
+	{
+		cursor.vis = at;
 	}
 	let rows = b.rows.layout.len();
 	ui.style(n.root)
@@ -956,6 +1177,11 @@ fn rebuild(
 		.var("--kd-rh", Length::Px(b.rows.rh))
 		.var("--kd-gw", Length::Px(b.rows.gutter()));
 	ui.set_uniform_items(n.space, ItemSelection::Widget, rows, b.rows.rh);
+	let by = top.map_or(0.0, |anchor| anchor.delta(&b.rows));
+	let goal = going.map_or(0.0, |anchor| anchor.delta(&b.rows));
+	if by != 0.0 || goal != 0.0 {
+		ui.shift_scroll_ends(n.scroll, Vec2::new(0.0, by), Vec2::new(0.0, goal));
+	}
 	let text = matches!(show, Show::Diff(_) | Show::File(_) | Show::Stream(_));
 	let view = n.view(ui);
 	ui.toggle_class(view, "st", !text);
@@ -1005,15 +1231,24 @@ const fn wrap_width(size: Size) -> u32 {
 /// each under the last row showing a line up to the one it ends on now
 /// ([`Target::locate`]; a folded gap holding it, when hidden), its text
 /// wrapped to the available width.
+///
+/// `plugins`' notes (each with its plugin) go after them, under exactly the
+/// line they name; one whose line does not show is left out.
 fn place_notes<'a>(
 	b: &mut Body,
 	doc: &DiffDoc,
 	comments: impl Iterator<Item = &'a Comment>,
+	plugins: &[(&Arc<str>, &Note)],
 	width: u32,
 ) {
-	let known = model::known_lines(doc);
 	let cols = note_cols(b, width, b.rows.split);
 	let mut inserts = Vec::new();
+	let mut comments = comments.filter(|c| c.lines.is_some()).peekable();
+	let known = if comments.peek().is_some() {
+		model::known_lines(doc)
+	} else {
+		<[BTreeMap<_, _>; 2]>::default()
+	};
 	for c in comments {
 		let Some(lines) = &c.lines else { continue };
 		let now = lines.locate(|no| side_text(b.rows.sides.as_ref(), &known, lines.side, no));
@@ -1023,11 +1258,38 @@ fn place_notes<'a>(
 		let rows = u32::try_from(text.len() + 1).unwrap_or(u32::MAX);
 		inserts.push(layout::Insert { after, note: b.notes.len(), rows });
 		b.notes.push(NoteRow {
-			id: c.id,
-			lines: (start, end),
+			kind: NoteKind::Review {
+				id:       c.id,
+				lines:    (start, end),
+				at:       c.at,
+				outdated: now.is_none(),
+			},
 			text,
-			at: c.at,
-			outdated: now.is_none(),
+		});
+	}
+	let anchors =
+		model::note_anchors(doc, &b.rows.layout, plugins.iter().map(|(_, n)| (n.side, n.line)));
+	for &(owner, n) in plugins {
+		let side = usize::from(n.side == reviews::Side::New);
+		let Some(&Some(after)) = anchors[side].get(&n.line) else {
+			continue;
+		};
+		// The leading glyph and its gap take three cells.
+		let text = model::wrap_note(&n.text, cols - 3);
+		let heading = (n.from.is_some() || n.title.is_some()).then(|| NoteHeading {
+			title: n.title.clone(),
+			lines: Target::lines_label(n.from.unwrap_or(n.line), n.line),
+		});
+		let rows = u32::try_from(text.len() + usize::from(heading.is_some())).unwrap_or(u32::MAX);
+		inserts.push(layout::Insert { after, note: b.notes.len(), rows });
+		b.notes.push(NoteRow {
+			kind: NoteKind::Plugin {
+				owner: Arc::clone(owner),
+				id: Rc::from(n.id.as_str()),
+				tone: n.tone,
+				heading,
+			},
+			text,
 		});
 	}
 	inserts.sort_by_key(|i| i.after);
@@ -1436,13 +1698,13 @@ fn fill(app: &mut Tern, id: u64) {
 			.is_some_and(|((side, start, end), doc)| model::on_lines(doc, vis, side, start, end));
 		let seg = b.rows.seg.get(idx).copied().unwrap_or_default();
 		let note = match vis {
-			Vis::Note { note, .. } => Some(b.notes[note].id),
+			Vis::Note { note, .. } => Some(&b.notes[note].kind),
 			_ => None,
 		};
 		let mut node = NodeId::default();
 		ui!(patch ui, slot =>
 			<div class="kd-slot">
-				for _ in [()], key = (b.rows.revision, vis, seg, note, b.rows.split) {
+				for _ in [()], key = (b.rows.revision, vis, seg, note.map(NoteKind::key), b.rows.split) {
 					<div ref={&mut node} class="kd-r" class:wc={seg > 0}
 						class:pickable={change} class:pk={picked} class:hit={hit.is_some()}
 						class:cur={current} class:kc={cursor == Some(idx)} class:cm={commenting}/>
@@ -1467,12 +1729,15 @@ fn fill(app: &mut Tern, id: u64) {
 	scrolled(app, id);
 }
 
-/// Row `line` of comment `note` under its lines in review `id`: its
-/// header (the lines, when, Ask agent, Edit and Delete), else a row of its
-/// text.
+/// Row `line` of note `note` under its lines. A review's comment: its header
+/// (the lines, when, Ask agent, Edit and Delete), else a row of its text.
 fn note_row(ui: &mut Document, b: &Body, node: NodeId, note: usize, line: u32) {
 	let Some(n) = b.notes.get(note) else {
 		return;
+	};
+	let NoteKind::Review { id: comment, lines, at, outdated } = n.kind else {
+		let click = RowsAction::PluginNote { shape: b.rows.shape, note };
+		return plugin_note_row(ui, node, n, line as usize, click);
 	};
 	ui.add_class(node, "nt");
 	ui.toggle_class(node, "top", line == 0);
@@ -1491,9 +1756,8 @@ fn note_row(ui: &mut Document, b: &Body, node: NodeId, note: usize, line: u32) {
 		);
 		return;
 	}
-	let (comment, outdated) = (n.id, n.outdated);
-	let lines_lbl = Target::lines_label(n.lines.0, n.lines.1);
-	let date_str = fmt::short_date(n.at, fmt::now());
+	let lines_lbl = Target::lines_label(lines.0, lines.1);
+	let date_str = fmt::short_date(at, fmt::now());
 	ui!(patch ui, node =>
 		<div>
 		<span class="kd-w">
@@ -1515,6 +1779,68 @@ fn note_row(ui: &mut Document, b: &Body, node: NodeId, note: usize, line: u32) {
 				</span>
 			</span>
 		</span>
+		</div>
+	);
+}
+
+/// Row `line` of a plugin's note reading `text`. Its first row is the button,
+/// named by the whole text; the rows under it click as it does.
+fn plugin_note_row(
+	ui: &mut Document,
+	node: NodeId,
+	note: &NoteRow,
+	line: usize,
+	click: RowsAction,
+) {
+	let NoteKind::Plugin { tone, heading, .. } = &note.kind else {
+		return;
+	};
+	ui.add_class(node, "kd-ap");
+	let row = line
+		.checked_sub(usize::from(heading.is_some()))
+		.map_or("", |line| note.text[line].as_str());
+	let label = (line == 0 && (heading.is_some() || note.text.len() > 1)).then(|| {
+		let mut label = String::new();
+		if let Some(heading) = heading {
+			if let Some(title) = &heading.title {
+				label.push_str(title);
+				label.push_str(", ");
+			}
+			label.push_str(&heading.lines);
+		}
+		for row in &note.text {
+			if !label.is_empty() {
+				label.push(' ');
+			}
+			label.push_str(row);
+		}
+		label
+	});
+	let icon = match tone {
+		Tone::Info => Icon::Message,
+		Tone::Warning => Icon::Warn,
+		Tone::Error => Icon::XCircle,
+	};
+	ui!(patch ui, node =>
+		<div>
+			<span class="kd-nl"/>
+			if line == 0 {
+				<button class="kd-ap-text" type="button" aria-label={label}
+					class:warn={*tone == Tone::Warning} class:bad={*tone == Tone::Error}
+					on:click={click}>
+					<i:{icon} aria-hidden="true"/>
+					if let Some(heading) = heading {
+						if let Some(title) = &heading.title {
+							<span class="kd-ap-title">{title}</span>
+						}
+						<span class="kd-ap-lines">{&heading.lines}</span>
+					} else {
+						<span>{row}</span>
+					}
+				</button>
+			} else {
+				<div class="kd-ap-text cont" aria-hidden="true" on:click={click}><span>{row}</span></div>
+			}
 		</div>
 	);
 }
@@ -1546,9 +1872,10 @@ fn diff_row_at(app: &mut Tern, id: u64, y: f32) -> Option<(usize, bool)> {
 
 /// A press in block `id`'s rows: gutter presses pick (and start a drag
 /// pick), right-clicks open the rows menu, and a review line's comment
-/// button opens its composer. The saved comment's menu handles its own click.
+/// button opens its composer. The saved comment's menu and plugins' notes
+/// handle their own clicks.
 pub fn press(doc: &mut Document, id: u64, ev: &mut Event) {
-	if doc.closest(ev.target, ".kd-nb").is_some() {
+	if doc.closest(ev.target, ".kd-nb,.kd-ap-text").is_some() {
 		return;
 	}
 	if ev.button == PointerButton::Primary && doc.closest(ev.target, ".kd-ca").is_some() {
@@ -1887,4 +2214,102 @@ fn apply_hunk(app: &mut Tern, id: u64, revision: u64, header: usize, action: Row
 		touch::haptic(app, Haptic::Light);
 	}
 	app.render();
+}
+
+#[cfg(all(test, desktop))]
+mod tests {
+	use std::{fmt::Write, fs, time::Instant};
+
+	use stencil_git::{fixture, repos::Place};
+
+	use super::*;
+	use crate::{
+		session::{Session, git::annotations::Set},
+		settings::Settings,
+	};
+
+	#[test]
+	fn plugin_notes_keep_code_in_place_and_retarget_an_in_flight_scroll() {
+		let dir = tempfile::tempdir().unwrap();
+		let root = fixture::repo(dir.path()).unwrap();
+		let path = "src/graph.rs";
+		let mut text = String::new();
+		for i in 1..=240 {
+			writeln!(text, "// Replacement {i}").unwrap();
+		}
+		fs::write(root.join(path), text).unwrap();
+		let settings = Settings { shell: String::from("/bin/sh"), ..Settings::default() };
+		let mut app = Tern::new(Session::new(settings, root.clone(), true));
+		app.session.set_wake(Wake::Noop);
+		app.ui.set_viewport(1000.0, 620.0, 1.0);
+		let id = app.session.review_git(Place::local(root), None);
+
+		let start = Instant::now();
+		loop {
+			app.poll();
+			app.render();
+			app.ui.update(0.0);
+			if surface(&app, id).is_some_and(|d| d.body.rows.layout.len() > 200) {
+				break;
+			}
+			assert!(start.elapsed() < Duration::from_secs(10), "diff did not load");
+			std::thread::sleep(Duration::from_millis(5));
+		}
+
+		let diff = surface(&app, id).unwrap();
+		let (scroll, rows) = (diff.n.scroll, &diff.body.rows);
+		let stride = rows.rh;
+		let top_row = RowAnchor::at(rows, 95).unwrap();
+		let dest_row = RowAnchor::at(rows, 170).unwrap();
+		let top = (top_row.at as f32).mul_add(stride, 2.0);
+		let dest = (dest_row.at as f32).mul_add(stride, 5.0);
+		let doc = diff.body.doc_ref().unwrap();
+		let line_between = rows.layout.vis[120..170]
+			.iter()
+			.find_map(|&vis| model::side_line(doc, vis, reviews::Side::New))
+			.unwrap();
+		let note = |id: &str, line| Note {
+			id: id.to_owned(),
+			side: reviews::Side::New,
+			line,
+			from: None,
+			title: None,
+			text: String::from("Check this change."),
+			tone: Tone::Info,
+		};
+		let set = Set {
+			notes: BTreeMap::from([(path.to_owned(), vec![
+				note("above", 1),
+				note("between", line_between),
+			])]),
+			..Set::default()
+		};
+		app.ui.scroll_to(scroll, 0.0, top, ScrollBehavior::Instant);
+		app.ui.scroll_to(scroll, 0.0, dest, ScrollBehavior::Smooth);
+		app.ui.update(0.0);
+		assert_eq!(app.ui.scroll_target(scroll).unwrap()[1], dest);
+		app.session
+			.pane_mut(id)
+			.unwrap()
+			.git_annotations
+			.set("test", set);
+		app.session.version += 1;
+		app.render();
+
+		assert!((app.ui.node(scroll).scroll[1] - (top + stride)).abs() < 0.5);
+		assert!((app.ui.scroll_target(scroll).unwrap()[1] - (dest + 2.0 * stride)).abs() < 0.5);
+		app.ui.update(1000.0);
+		let rows = &surface(&app, id).unwrap().body.rows;
+		let y = dest_row.locate(rows).unwrap() as f32 * stride;
+		assert!((app.ui.node(scroll).scroll[1] - (y + 5.0)).abs() < 0.5);
+
+		app.session
+			.pane_mut(id)
+			.unwrap()
+			.git_annotations
+			.remove("test");
+		app.session.version += 1;
+		app.render();
+		assert!((app.ui.node(scroll).scroll[1] - dest).abs() < 0.5);
+	}
 }

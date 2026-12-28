@@ -212,6 +212,45 @@ _changed mode base:
     cargo nextest run "${flags[@]}" --tests --locked --no-tests=pass
     exec "{{ just_executable() }}" doctest "${packages[@]}"
 
+# Check plugin event types with the new solver (requires luau-lsp, tested with 1.71.0).
+[group('test')]
+test-plugin-types:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir=$(mktemp -d)
+    trap 'rm -rf "$dir"' EXIT
+    analyze() {
+        luau-lsp analyze --platform=standard --flag:LuauSolverV2=true \
+            --definitions=@tern=app/tern-plugins/types/tern.d.luau "$1"
+    }
+    cat > "$dir/valid.luau" <<'LUA'
+    --!strict
+    local function start(_cx: WindowCx) end
+    tern.on("window_start", start)
+    tern.on("canvas_action", function(_ev: CanvasAction, _cx: WindowCx) end)
+    tern.on("canvas_action", function(_ev: CanvasAction, _cx: WindowCx) return true end)
+    tern.on("spawn", function(spec: SpawnSpec) return spec end)
+    tern.on("spawn", function(_spec: SpawnSpec): SpawnResult? return { program = "fish" } end)
+    LUA
+    analyze "$dir/valid.luau"
+    reject() {
+        cat > "$dir/$1.luau"
+        if analyze "$dir/$1.luau" > "$dir/errors" 2>&1 || ! grep -Eq "$1\.luau\(.*\): TypeError:" "$dir/errors"; then
+            cat "$dir/errors" >&2
+            echo "Expected a type error in $1.luau" >&2
+            exit 1
+        fi
+    }
+    reject wrong_window_start <<'LUA'
+    --!strict
+    local function start(_cx: string) end
+    tern.on("window_start", start)
+    LUA
+    reject unguarded_cwd <<'LUA'
+    --!strict
+    tern.on("spawn", function(spec: SpawnSpec) local _cwd: string = spec.cwd end)
+    LUA
+
 # Fuzz Rust patch decoding or generation with ASan (apply, roundtrip).
 [group('test')]
 fuzz-hpatch-rust target="apply" seconds="60":
@@ -487,6 +526,19 @@ remote-bench *args:
 tern-icons:
     cargo run -p stencil-window --example app-icon --locked -- app/tern/assets/icon tern
     cargo run -p stencil-window --example mask --locked -- app/tern-icons/svg/tern.svg 36 app/tern/assets/tray.png
+
+# Rewrite the macOS bundle's checked-in files (app/tern/assets/macos/Tern.app), which package-tern.sh
+# fills with the executables, icons and version, after a change to what `tern bundle` declares.
+[group('tern')]
+tern-bundle:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    exe=$(mktemp -d)/tern
+    touch "$exe"
+    out=app/tern/assets/macos
+    cargo run -p tern --bin tern --locked -- bundle --exe "$exe" --helper "$exe" \
+        --icns app/tern/assets/icon/tern.icns --version @VERSION@ --out "$out"
+    find "$out" -type d \( -name MacOS -o -name Resources \) -prune -exec rm -r {} +
 
 # ---------------------------------------------------------------------------
 # UI bench

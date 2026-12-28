@@ -32,14 +32,17 @@
 use std::{
 	cell::{OnceCell, RefCell},
 	collections::VecDeque,
+	ops::Range,
 };
 
 use prost::{Message as _, encoding::encoded_len_varint};
+#[cfg(native)]
+use stencil_thread::Wake;
 
 use super::{
 	marks::SnapshotPage,
 	pack::{self, Codec, Corrupt},
-	packer::{Buffer, Packed},
+	packer::{Buffer, Packed, PageSlab},
 };
 use crate::{
 	cell::{Cell, Line},
@@ -50,11 +53,19 @@ use crate::{
 
 /// Lines per cold page.
 pub(crate) const PAGE: usize = 128;
-/// Recent lines kept unpacked (the tail holds up to `HOT + PAGE`).
-const HOT: usize = 128;
+/// Recent lines kept unpacked (the tail holds up to `HOT + PAGE`, or
+/// `HOT + BURST_PAGES * PAGE` once streaming past `BURST_THRESHOLD` cold
+/// pages).
+const HOT: usize = 32;
+/// Cold pages sealed together once a scrollback is in a streaming burst,
+/// amortizing packer wakeups while keeping peak unpacked lines bounded.
+const BURST_PAGES: usize = 2;
+/// Cold pages already present before switching from 1-page to [`BURST_PAGES`]
+/// sealing (keeps small scrollbacks under ~1,000 lines tightly paged).
+const BURST_THRESHOLD: usize = 8;
 /// Pages' worth of returned cell buffers kept for rows scrolling in at most
 /// (see [`Scrollback::push_back`]).
-const SPARE_PAGES: usize = 8;
+const SPARE_PAGES: usize = 2;
 /// Cold pages kept unpacked once read, the most recently read ones: a tall
 /// viewport spans two or three, the rest cover scrolling back and forth, a
 /// search's hits and a selection's ends, while an idle pane scrolled through
@@ -62,34 +73,127 @@ const SPARE_PAGES: usize = 8;
 const OPEN_PAGES: usize = 16;
 
 /// The lines of a page that the screen indexes on the side (surface
-/// anchors, prompt bars), by index within the page, ascending: what a page
-/// tells without being unpacked.
+/// anchors, prompt bars) and whether any line may carry an OSC 8 hyperlink,
+/// by index within the page, ascending: what a page tells without being
+/// unpacked.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Landmarks {
 	/// Lines anchoring a surface, with it.
-	anchors:  Box<[(u8, SurfaceId)]>,
+	anchors:   Box<[(u8, SurfaceId)]>,
 	/// Lines with a prompt bar above them.
-	bars:     Box<[u8]>,
+	bars:      Box<[u8]>,
 	/// Those of them whose command finished, with its exit status.
-	statuses: Box<[(u8, i32)]>,
+	statuses:  Box<[(u8, i32)]>,
+	/// Whether any line of the page may contain a non-zero hyperlink id
+	/// (in-memory only; restored snapshots default conservatively to `true`).
+	has_links: bool,
 }
 
 impl Landmarks {
-	/// The landmarks among `lines`.
+	/// The landmarks among `lines`, gathered in a single pass.
 	fn of(lines: &[Line]) -> Self {
-		let at = (0u8..).zip(lines);
+		let mut anchors = Vec::new();
+		let mut bars = Vec::new();
+		let mut statuses = Vec::new();
+		let mut has_links = false;
+		for (at, line) in (0u8..).zip(lines) {
+			has_links |= line.has_links();
+			if let Some(surface) = line.surface {
+				anchors.push((at, surface));
+			}
+			if let Some(bar) = &line.bar {
+				bars.push(at);
+				if let Some(status) = bar.status() {
+					statuses.push((at, status));
+				}
+			}
+		}
 		Self {
-			anchors:  at
-				.clone()
-				.filter_map(|(at, line)| Some((at, line.surface?)))
-				.collect(),
-			bars:     at
-				.clone()
-				.filter_map(|(at, line)| line.bar.as_ref().map(|_| at))
-				.collect(),
-			statuses: at
-				.filter_map(|(at, line)| Some((at, line.bar.as_ref()?.status()?)))
-				.collect(),
+			anchors: anchors.into_boxed_slice(),
+			bars: bars.into_boxed_slice(),
+			statuses: statuses.into_boxed_slice(),
+			has_links,
+		}
+	}
+
+	const fn is_empty(&self) -> bool {
+		self.anchors.is_empty() && self.bars.is_empty() && self.statuses.is_empty()
+	}
+}
+
+/// Compact cold-page landmark summary: most pages hold no surface anchors or
+/// prompt bars, so storing `Empty(has_links)` inline avoids reserving 56 bytes
+/// per page for three empty boxed slices (shrinking `Page` from 144 B to 72 B).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+enum PageLandmarks {
+	/// Unknown (restored from a snapshot written before landmarks were saved).
+	#[default]
+	Unknown,
+	/// Known to hold no anchors, bars, or bar statuses (`bool` = `has_links`).
+	Empty(bool),
+	/// Holds at least one anchor, bar, or status (also carries `has_links`).
+	Some(Box<Landmarks>),
+}
+
+impl PageLandmarks {
+	fn of(lines: &[Line]) -> Self {
+		let mut has_links = false;
+		let mut any_landmark = false;
+		for line in lines {
+			has_links |= line.has_links();
+			any_landmark |= line.surface.is_some() || line.bar.is_some();
+		}
+		if !any_landmark {
+			return Self::Empty(has_links);
+		}
+		let l = Landmarks::of(lines);
+		if l.is_empty() {
+			Self::Empty(has_links)
+		} else {
+			Self::Some(Box::new(l))
+		}
+	}
+
+	fn from_known(l: Landmarks) -> Self {
+		if l.is_empty() {
+			Self::Empty(l.has_links)
+		} else {
+			Self::Some(Box::new(l))
+		}
+	}
+
+	const fn is_unknown(&self) -> bool {
+		matches!(self, Self::Unknown)
+	}
+
+	const fn has_links(&self) -> bool {
+		match self {
+			Self::Unknown => true,
+			Self::Empty(has_links) => *has_links,
+			Self::Some(l) => l.has_links,
+		}
+	}
+
+	fn set_has_links(&mut self, value: bool) {
+		match self {
+			Self::Unknown => {},
+			Self::Empty(has_links) => *has_links = value,
+			Self::Some(l) => l.has_links = value,
+		}
+	}
+
+	const fn has_known_no_bars(&self) -> bool {
+		match self {
+			Self::Unknown => false,
+			Self::Empty(_) => true,
+			Self::Some(l) => l.bars.is_empty(),
+		}
+	}
+
+	fn known_anchors(&self) -> &[(u8, SurfaceId)] {
+		match self {
+			Self::Some(l) => &l.anchors,
+			Self::Unknown | Self::Empty(_) => &[],
 		}
 	}
 }
@@ -145,7 +249,7 @@ impl TryFrom<pb::Landmarks> for Landmarks {
 		{
 			return Err(Corrupt);
 		}
-		Ok(Self { anchors, bars, statuses })
+		Ok(Self { anchors, bars, statuses, has_links: true })
 	}
 }
 
@@ -162,26 +266,42 @@ pub(crate) enum Landmark<'a> {
 #[derive(Clone, Debug, Default)]
 struct Page {
 	/// The packed lines; `None` once they changed while unpacked.
-	packed:    Option<Packed>,
+	packed:        Option<Packed>,
 	/// The unpacked lines, while someone looks at them.
-	lines:     OnceCell<Vec<Line>>,
-	/// The packed lines' landmarks; `None` when unknown (a page restored
-	/// from a snapshot written before they were saved).
-	landmarks: Option<Landmarks>,
+	/// Boxed to keep cold [`Page`] compact (72 B vs 144 B).
+	#[allow(
+		clippy::box_collection,
+		reason = "keeps cold Page compact; lines_mut mutates Vec in place"
+	)]
+	lines:         OnceCell<Box<Vec<Line>>>,
+	/// The packed lines' landmarks; [`PageLandmarks::Unknown`] when restored
+	/// from a snapshot written before landmarks were saved.
+	landmarks:     PageLandmarks,
+	/// Whether packed hyperlink ids on this cold page were invalidated by a
+	/// full-pool scrollback clear (`compact_hyperlinks(false, ...)`). Any read,
+	/// snapshot save, or `remove_pages` strips link ids lazily, turning
+	/// full-pool scrollback clears from O(pages * bytes) into O(pages).
+	links_cleared: bool,
 }
 
 impl Page {
 	/// A page packing `lines`.
-	fn new(lines: Vec<Line>) -> Self {
-		let landmarks = Some(Landmarks::of(&lines));
-		Self { packed: Some(Packed::lines(lines)), lines: OnceCell::new(), landmarks }
+	fn new(lines: Vec<Line>, slab: &mut PageSlab) -> Self {
+		let landmarks = PageLandmarks::of(&lines);
+		Self {
+			packed: Some(Packed::lines_in(lines, slab)),
+			lines: OnceCell::new(),
+			landmarks,
+			links_cleared: false,
+		}
 	}
 
 	/// The surface line `index` anchors, unpacking only a page whose
 	/// landmarks are unknown.
 	fn anchor(&self, index: usize) -> Option<SurfaceId> {
 		match (self.lines.get(), &self.landmarks) {
-			(None, Some(known)) => known
+			(None, PageLandmarks::Empty(_)) => None,
+			(None, PageLandmarks::Some(known)) => known
 				.anchors
 				.iter()
 				.find(|(at, _)| usize::from(*at) == index)
@@ -193,7 +313,7 @@ impl Page {
 	/// The page's lines, unpacked on first use. A page that fails to
 	/// unpack (a corrupt snapshot) reads as blank lines.
 	fn lines(&self) -> &[Line] {
-		self.lines.get_or_init(|| self.unpack())
+		self.lines.get_or_init(|| Box::new(self.unpack()))
 	}
 
 	/// The packed lines, decoded, with the exit statuses their landmarks
@@ -204,28 +324,35 @@ impl Page {
 			.packed
 			.as_ref()
 			.and_then(|p| {
-				let raw = p
-					.raw()
-					.inspect_err(|e| {
-						tracing::warn!(error = %e, "cannot decompress scrollback page");
-					})
-					.ok()?;
-				let mut lines = pack::decode_lines(&raw)
+				let mut lines = p
+					.decode_lines()
 					.inspect_err(|e| {
 						tracing::warn!(error = %e, "cannot decode scrollback page");
 					})
 					.ok()?;
-				let statuses = self.landmarks.iter().flat_map(|known| {
-					known
+				if self.links_cleared {
+					for line in &mut lines {
+						if line.has_links() {
+							for cell in line.cells_mut() {
+								if cell.link() != 0 {
+									cell.set_link(0);
+								}
+							}
+							line.set_has_links(false);
+						}
+					}
+				}
+				if let PageLandmarks::Some(known) = &self.landmarks {
+					let statuses = known
 						.statuses
 						.iter()
-						.map(|&(at, status)| (usize::from(at), status))
-				});
-				pack::set_bar_statuses(&mut lines, statuses)
-					.inspect_err(|e| {
-						tracing::warn!(error = %e, "scrollback page statuses miss its bars");
-					})
-					.ok()?;
+						.map(|&(at, status)| (usize::from(at), status));
+					pack::set_bar_statuses(&mut lines, statuses)
+						.inspect_err(|e| {
+							tracing::warn!(error = %e, "scrollback page statuses miss its bars");
+						})
+						.ok()?;
+				}
 				Some(lines)
 			})
 			.filter(|lines| {
@@ -239,7 +366,7 @@ impl Page {
 
 	/// The lines, unpacked unless they already are.
 	fn into_lines(mut self) -> Vec<Line> {
-		self.lines.take().unwrap_or_else(|| self.unpack())
+		self.lines.take().map_or_else(|| self.unpack(), |b| *b)
 	}
 
 	/// The lines, unpacked for changing.
@@ -251,11 +378,11 @@ impl Page {
 
 	/// Packs changed lines and drops unpacked ones; true when the page went
 	/// back to the packers.
-	fn seal(&mut self) -> bool {
+	fn seal(&mut self, slab: &mut PageSlab) -> bool {
 		if let Some(lines) = self.lines.take()
 			&& self.packed.is_none()
 		{
-			*self = Self::new(lines);
+			*self = Self::new(*lines, slab);
 			return true;
 		}
 		false
@@ -263,20 +390,36 @@ impl Page {
 
 	/// The page as snapshots store it: its lines deflated, packing changed
 	/// ones on the way, and their landmarks, unpacking the page only when
-	/// those are unknown.
+	/// those are unknown or its bytes are corrupt (saved as it reads).
 	fn save(&self) -> (Box<[u8]>, pb::Landmarks) {
 		let bytes = match (&self.packed, self.lines.get()) {
-			(Some(packed), _) => packed.deflated(),
-			(None, Some(lines)) => pack::pack_lines(lines),
+			(Some(packed), _) => packed
+				.deflated(self.links_cleared)
+				.unwrap_or_else(|_| pack::pack_lines(self.unpack().as_slice())),
+			(None, Some(lines)) => pack::pack_lines(lines.as_slice()),
 			(None, None) => pack::pack_lines(&[]),
 		};
 		let landmarks = match (self.lines.get(), &self.landmarks) {
 			(Some(lines), _) => (&Landmarks::of(lines)).into(),
-			(None, Some(known)) => known.into(),
-			(None, None) => (&Landmarks::of(&self.unpack())).into(),
+			(None, PageLandmarks::Empty(_)) => pb::Landmarks::default(),
+			(None, PageLandmarks::Some(known)) => known.as_ref().into(),
+			(None, PageLandmarks::Unknown) => (&Landmarks::of(&self.unpack())).into(),
 		};
 		(bytes, landmarks)
 	}
+}
+
+/// Pops [`PAGE`] lines from the front of `hot` into a pre-sized `Vec`,
+/// avoiding `VecDeque::drain` back-shifting the remaining hot tail.
+fn take_page(hot: &mut VecDeque<Line>) -> Vec<Line> {
+	let n = hot.len().min(PAGE);
+	let mut page = Vec::with_capacity(n);
+	for _ in 0..n {
+		if let Some(line) = hot.pop_front() {
+			page.push(line);
+		}
+	}
+	page
 }
 
 /// A line count on the wire.
@@ -332,6 +475,8 @@ pub(crate) struct Scrollback {
 	/// Blank cell buffers of packed lines, for rows scrolling in
 	/// ([`Scrollback::spare`]).
 	spares:  Vec<Buffer>,
+	/// Contiguous FIFO slab backing this scrollback's cold pages.
+	slab:    PageSlab,
 	/// The number of `pages[0]` counting every page ever dropped from the
 	/// front: pages are named by these numbers below, which stay valid as
 	/// the front moves. A name past the end (a page popped from the back) is
@@ -345,12 +490,13 @@ pub(crate) struct Scrollback {
 
 impl Scrollback {
 	/// An empty scrollback.
-	pub(crate) const fn new() -> Self {
+	pub(crate) fn new() -> Self {
 		Self {
 			pages:   VecDeque::new(),
 			skip:    0,
 			hot:     VecDeque::new(),
 			spares:  Vec::new(),
+			slab:    PageSlab::default(),
 			base:    0,
 			pending: VecDeque::new(),
 			open:    RefCell::new(VecDeque::new()),
@@ -378,9 +524,10 @@ impl Scrollback {
 	pub(crate) fn trim_open(&mut self) {
 		let open = self.open.get_mut();
 		let excess = open.len().saturating_sub(OPEN_PAGES);
+		let slab = &mut self.slab;
 		for name in open.drain(..excess) {
 			if let Some(p) = page_mut(&mut self.pages, self.base, name)
-				&& p.seal()
+				&& p.seal(slab)
 			{
 				self.pending.push_back(name);
 			}
@@ -419,7 +566,7 @@ impl Scrollback {
 		if let Some(packed) =
 			page_mut(&mut self.pages, self.base, name).and_then(|p| p.packed.as_mut())
 		{
-			let Some(returned) = packed.poll() else {
+			let Some(returned) = packed.poll(&mut self.slab) else {
 				return false;
 			};
 			self.spares.extend(returned);
@@ -432,6 +579,97 @@ impl Scrollback {
 	/// bytes, the lines kept unpacked (the hot tail, cold pages being read)
 	/// and the spare cell buffers. A page whose job still packs it counts
 	/// nothing yet. A pass over the pages that unpacks none.
+	#[cfg(feature = "bench")]
+	pub(crate) fn mem_stats(&self) -> crate::bench::ScrollbackStats {
+		let mut packed_bytes = 0usize;
+		let mut packed_pages = 0usize;
+		let mut pending_pages = 0usize;
+		let mut open_pages = 0usize;
+		let mut open_bytes = 0usize;
+		let mut landmark_bytes = 0usize;
+		let mut raw_bytes = 0usize;
+		let mut min_packed = usize::MAX;
+		let mut max_packed = 0usize;
+		let mut page_buckets = [0usize; 5];
+		for p in &self.pages {
+			if let Some(packed) = &p.packed {
+				if let Some(len) = packed.packed_len() {
+					packed_bytes += len;
+					packed_pages += 1;
+					min_packed = min_packed.min(len);
+					max_packed = max_packed.max(len);
+					let bucket = if len <= 1024 {
+						0
+					} else if len <= 4096 {
+						1
+					} else if len <= 16384 {
+						2
+					} else if len <= 32768 {
+						3
+					} else {
+						4
+					};
+					page_buckets[bucket] += 1;
+					let (bytes, codec) = packed.shared();
+					if let Ok(raw) = codec.decompress(&bytes) {
+						raw_bytes += raw.len();
+					}
+				} else {
+					pending_pages += 1;
+				}
+			}
+			if let Some(lines) = p.lines.get() {
+				open_pages += 1;
+				open_bytes += lines
+					.iter()
+					.map(|l| size_of::<Line>() + l.heap_bytes())
+					.sum::<usize>();
+			}
+			if let PageLandmarks::Some(lm) = &p.landmarks {
+				landmark_bytes += size_of::<Landmarks>()
+					+ lm.anchors.len() * size_of::<(u8, SurfaceId)>()
+					+ lm.bars.len() * size_of::<u8>()
+					+ lm.statuses.len() * size_of::<(u8, i32)>();
+			}
+		}
+		if min_packed == usize::MAX {
+			min_packed = 0;
+		}
+		let hot_bytes: usize = self
+			.hot
+			.iter()
+			.map(|l| size_of::<Line>() + l.heap_bytes())
+			.sum();
+		let spares_bytes: usize = self
+			.spares
+			.iter()
+			.map(|(cells, _)| cells.capacity() * size_of::<Cell>())
+			.sum();
+		let page_vec_bytes = self.pages.capacity() * size_of::<Page>();
+		crate::bench::ScrollbackStats {
+			total_lines: self.len(),
+			pages_len: self.pages.len(),
+			packed_pages,
+			pending_pages,
+			open_pages,
+			packed_bytes,
+			raw_bytes,
+			min_packed,
+			max_packed,
+			page_buckets,
+			open_bytes,
+			hot_lines: self.hot.len(),
+			hot_bytes,
+			spares_len: self.spares.len(),
+			spares_bytes,
+			page_vec_bytes,
+			page_struct_size: size_of::<Page>(),
+			packed_struct_size: size_of::<Packed>(),
+			landmark_bytes,
+			pending_queue_len: self.pending.len(),
+		}
+	}
+
 	pub(crate) fn footprint(&self) -> usize {
 		let line = |l: &Line| size_of::<Line>() + l.heap_bytes();
 		let pages: usize = self
@@ -452,7 +690,7 @@ impl Scrollback {
 			.iter()
 			.map(|(cells, _)| cells.capacity() * size_of::<Cell>())
 			.sum();
-		pages + hot + spares
+		pages + self.slab.retained_bytes() + hot + spares
 	}
 
 	/// Lines in the cold pages.
@@ -486,35 +724,82 @@ impl Scrollback {
 		self.hot.get_mut(index - cold)
 	}
 
-	/// Appends the newest line, sealing a page once the tail is long.
+	/// Appends the newest line, sealing one or [`BURST_PAGES`] cold pages once
+	/// the hot tail reaches its threshold.
 	pub(crate) fn push_back(&mut self, line: Line) {
 		self.hot.push_back(line);
-		if self.hot.len() >= HOT + PAGE {
-			let page: Vec<Line> = self.hot.drain(..PAGE).collect();
-			self.trim_open();
-			let in_flight = self.pending.len();
-			let (pages, spares) = (&mut self.pages, &mut self.spares);
-			self.pending.retain(|&name| {
-				let Some(packed) = page_mut(pages, self.base, name).and_then(|p| p.packed.as_mut())
-				else {
-					return false;
-				};
-				let Some(returned) = packed.poll() else {
-					return true;
-				};
-				spares.extend(returned);
-				false
-			});
-			// The pages in flight return a page's worth each: keep two more
-			// than were in flight, so streaming output that keeps the
-			// packers behind still finds buffers while the next pages pack,
-			// and slower output gives the extra ones up.
-			self
-				.spares
-				.truncate((in_flight + 2).min(SPARE_PAGES) * PAGE);
-			self.pending.push_back(self.base + self.pages.len() as u64);
-			self.pages.push_back(Page::new(page));
+		let batch = if self.pages.len() >= BURST_THRESHOLD {
+			BURST_PAGES
+		} else {
+			1
+		};
+		if self.hot.len() >= HOT + batch * PAGE {
+			self.seal_hot(batch);
 		}
+	}
+
+	/// Polls every pending packer job non-blockingly, copying finished bytes
+	/// into `self.slab` and collecting returned cell buffers into `self.spares`.
+	fn poll_pending(&mut self) {
+		let (pages, spares, slab) = (&mut self.pages, &mut self.spares, &mut self.slab);
+		self.pending.retain(|&name| {
+			let Some(packed) = page_mut(pages, self.base, name).and_then(|p| p.packed.as_mut()) else {
+				return false;
+			};
+			let Some(returned) = packed.poll(slab) else {
+				return true;
+			};
+			spares.extend(returned);
+			false
+		});
+	}
+
+	/// Seals `count` pages from the front of `hot` and submits them together to
+	/// the packer thread.
+	fn seal_hot(&mut self, count: usize) {
+		self.trim_open();
+		let in_flight = self.pending.len();
+		self.poll_pending();
+		// Keep enough spare buffers to cover the next burst without hoarding
+		// unused cell allocations across the scrollback.
+		let spare_cap = (in_flight.min(1) + count).min(SPARE_PAGES) * PAGE;
+		self.spares.truncate(spare_cap);
+		if count == 1 {
+			let page = take_page(&mut self.hot);
+			let mut page = Page::new(page, &mut self.slab);
+			if let Some(returned) = page.packed.as_mut().and_then(|p| p.poll(&mut self.slab)) {
+				self.spares.extend(returned);
+				self.spares.truncate(spare_cap);
+			} else {
+				self.pending.push_back(self.base + self.pages.len() as u64);
+			}
+			self.pages.push_back(page);
+			return;
+		}
+		let mut raw_pages = Vec::with_capacity(count);
+		let mut landmarks = Vec::with_capacity(count);
+		for _ in 0..count {
+			let page = take_page(&mut self.hot);
+			landmarks.push(PageLandmarks::of(&page));
+			raw_pages.push(page);
+		}
+		for (mut packed, marks) in Packed::batch_in(raw_pages, &mut self.slab)
+			.into_iter()
+			.zip(landmarks)
+		{
+			if let Some(returned) = packed.poll(&mut self.slab) {
+				self.spares.extend(returned);
+			} else {
+				self.pending.push_back(self.base + self.pages.len() as u64);
+			}
+			self.pages.push_back(Page {
+				packed:        Some(packed),
+				lines:         OnceCell::new(),
+				landmarks:     marks,
+				links_cleared: false,
+			});
+		}
+		self.spares.truncate(spare_cap);
 	}
 
 	/// Removes the oldest line.
@@ -533,7 +818,7 @@ impl Scrollback {
 		if self.pages.is_empty() {
 			return self.hot.pop_front()?.surface;
 		}
-		if self.pages[0].landmarks.is_none() {
+		if self.pages[0].landmarks.is_unknown() {
 			// The landmarks of a page from an older snapshot are only known
 			// unpacked.
 			self.read(0);
@@ -543,11 +828,16 @@ impl Scrollback {
 		anchor
 	}
 
-	/// Steps past the first cold page's oldest line.
+	/// Steps past the first cold page's oldest line, recycling its backing
+	/// slab when it was the last slice referencing that slab.
 	fn advance_front(&mut self) {
 		self.skip += 1;
 		if self.skip == PAGE {
-			self.pages.pop_front();
+			if let Some(page) = self.pages.pop_front()
+				&& let Some(packed) = page.packed
+			{
+				packed.recycle_into(&mut self.slab);
+			}
 			self.base += 1;
 			self.skip = 0;
 		}
@@ -600,9 +890,14 @@ impl Scrollback {
 		self
 			.pages
 			.drain(first..first + count)
-			.map(|mut page| match page.packed.take() {
-				Some(packed) => packed,
-				None => Packed::here(page.into_lines()),
+			.map(|mut page| {
+				if page.links_cleared {
+					return Packed::here(page.into_lines());
+				}
+				match page.packed.take() {
+					Some(packed) => packed,
+					None => Packed::here(page.into_lines()),
+				}
 			})
 			.collect()
 	}
@@ -619,6 +914,49 @@ impl Scrollback {
 		self.pages.shrink_to_fit();
 		self.hot.shrink_to_fit();
 		self.pending.shrink_to_fit();
+		self.slab.drop_spares();
+	}
+
+	/// Non-blocking collection of finished packer results when a pane goes
+	/// quiet between pty reads, preventing finished cell buffers from sitting
+	/// uncollected until the next page seals. While pages still pack, `wake`
+	/// is woken after the last of them, for the owner to collect again.
+	pub(crate) fn poll_ready(&mut self, #[cfg(native)] wake: &Wake) {
+		self.poll_pending();
+		// The packer takes pages in the order they were sealed, so the newest
+		// one's end is the end of them all. One that ended since the poll is
+		// collected here instead.
+		#[cfg(native)]
+		while let Some(&name) = self.pending.back()
+			&& let Some(packed) =
+				page_mut(&mut self.pages, self.base, name).and_then(|p| p.packed.as_ref())
+			&& !packed.wake_when_done(wake)
+		{
+			self.poll_pending();
+		}
+		// Pages packed in place hand their buffers back without ever pending.
+		self.spares.truncate(PAGE);
+	}
+
+	/// Whether an idle scrollback has nothing left to collect or give back.
+	#[cfg(all(test, unix))]
+	pub(crate) const fn is_collected(&self) -> bool {
+		self.pending.is_empty() && self.spares.len() <= PAGE
+	}
+
+	/// Collects all finished packer answers into `self.slab` and `self.spares`,
+	/// matching the idle post-poll state [`Scrollback::poll_ready`] leaves
+	/// behind in production (keeping the slab and `PAGE` spare buffers intact).
+	#[cfg(feature = "bench")]
+	pub(crate) fn drain_pending(&mut self) {
+		while let Some(name) = self.pending.pop_front() {
+			if let Some(packed) =
+				page_mut(&mut self.pages, self.base, name).and_then(|p| p.packed.as_mut())
+			{
+				self.spares.extend(packed.finish(&mut self.slab));
+			}
+		}
+		self.spares.truncate(PAGE);
 	}
 
 	/// Calls `f` with the index of every line anchoring a surface or carrying
@@ -640,11 +978,8 @@ impl Scrollback {
 		for (i, page) in self.pages.iter_mut().enumerate() {
 			let from = if i == 0 { skip } else { 0 };
 			let index = |at: usize| i * PAGE + at - skip;
-			if page.lines.get().is_none()
-				&& let Some(known) = &page.landmarks
-				&& known.bars.is_empty()
-			{
-				for &(at, key) in &known.anchors {
+			if page.lines.get().is_none() && page.landmarks.has_known_no_bars() {
+				for &(at, key) in page.landmarks.known_anchors() {
 					let at = usize::from(at);
 					if at >= from {
 						f(index(at), Landmark::Anchor(key));
@@ -654,12 +989,12 @@ impl Scrollback {
 			}
 			let decoded;
 			let lines = if let Some(lines) = page.lines.get() {
-				lines
+				lines.as_slice()
 			} else {
 				decoded = page.unpack();
-				page
-					.landmarks
-					.get_or_insert_with(|| Landmarks::of(&decoded));
+				if page.landmarks.is_unknown() {
+					page.landmarks = PageLandmarks::of(&decoded);
+				}
 				&decoded
 			};
 			for (at, line) in lines.iter().enumerate().skip(from) {
@@ -691,19 +1026,41 @@ impl Scrollback {
 			.chain(self.hot)
 	}
 
-	/// The index of the newest line matching `pred`. Like
-	/// [`Scrollback::visit`] it decodes a cold page not unpacked already for
-	/// the search only, and it stops at the first match, so a match near the
-	/// end costs a page at most.
-	pub(crate) fn rposition(&self, mut pred: impl FnMut(&Line) -> bool) -> Option<usize> {
-		if let Some(at) = self.hot.iter().rposition(&mut pred) {
-			return Some(self.cold() + at);
+	/// The index of the newest line matching `pred`
+	/// ([`Scrollback::rposition_in`]).
+	pub(crate) fn rposition(&self, pred: impl FnMut(&Line) -> bool) -> Option<usize> {
+		self.rposition_in(0..self.len(), pred)
+	}
+
+	/// The index of the newest line among those at `range` matching `pred`.
+	/// Like [`Scrollback::visit`] it decodes a cold page not unpacked already
+	/// for the search only, and it stops at the first match, so a match near
+	/// the end costs a page at most.
+	pub(crate) fn rposition_in(
+		&self,
+		range: Range<usize>,
+		mut pred: impl FnMut(&Line) -> bool,
+	) -> Option<usize> {
+		let cold = self.cold();
+		let hot = |index: usize| index.saturating_sub(cold).min(self.hot.len());
+		let (from, to) = (hot(range.start), hot(range.end));
+		if from < to
+			&& let Some(at) = self.hot.range(from..to).rposition(&mut pred)
+		{
+			return Some(cold + from + at);
 		}
-		for (i, page) in self.pages.iter().enumerate().rev() {
-			let from = if i == 0 { self.skip } else { 0 };
+		// Where the range's cold lines sit among the pages' slots.
+		let (start, end) = (range.start.min(cold) + self.skip, range.end.min(cold) + self.skip);
+		if start >= end {
+			return None;
+		}
+		let pages = self.pages.iter().enumerate();
+		for (i, page) in pages.take(end.div_ceil(PAGE)).skip(start / PAGE).rev() {
+			let from = start.saturating_sub(i * PAGE);
+			let to = (end - i * PAGE).min(PAGE);
 			let found = match page.lines.get() {
-				Some(lines) => lines[from..].iter().rposition(&mut pred),
-				None => page.unpack()[from..].iter().rposition(&mut pred),
+				Some(lines) => lines[from..to].iter().rposition(&mut pred),
+				None => page.unpack()[from..to].iter().rposition(&mut pred),
 			};
 			if let Some(at) = found {
 				return Some(i * PAGE + from + at - self.skip);
@@ -717,8 +1074,161 @@ impl Scrollback {
 	/// line of it changed, packed again on this thread before the next, so
 	/// changing a long scrollback through (marking, renumbering hyperlinks)
 	/// holds one page of lines at a time.
+	#[cfg(test)]
 	pub(crate) fn for_each_mut(&mut self, f: impl FnMut(&mut Line) -> bool) {
 		self.change(|_| true, f);
+	}
+
+	/// Remaps or clears OSC 8 hyperlink ids across the scrollback, oldest
+	/// first. Cold [`Codec::Live`] and [`Codec::LiveLz4`] pages whose full line
+	/// range is live are rewritten directly in their packed bytes without
+	/// decoding into `Vec<Cell>`; link-free cold pages are skipped altogether.
+	pub(crate) fn remap_links(&mut self, mut remap_id: impl FnMut(u32) -> u32) {
+		fn apply_lines(lines: &mut [Line], remap_id: &mut impl FnMut(u32) -> u32) -> bool {
+			let mut any_changed = false;
+			for line in lines {
+				if !line.has_links() {
+					continue;
+				}
+				let mut any_link = false;
+				for cell in line.cells_mut() {
+					let old = cell.link();
+					if old == 0 {
+						continue;
+					}
+					let new = remap_id(old);
+					any_changed |= new != old;
+					any_link |= new != 0;
+					cell.set_link(new);
+				}
+				line.set_has_links(any_link);
+			}
+			any_changed
+		}
+		let skip = self.skip;
+		let mut decode_buf = Vec::new();
+		let mut rewrite_buf = Vec::new();
+		for (i, page) in self.pages.iter_mut().enumerate() {
+			let from = if i == 0 { skip } else { 0 };
+			if let Some(lines) = page.lines.get_mut() {
+				if apply_lines(&mut lines[from..], &mut remap_id) {
+					page.packed = None;
+				}
+				continue;
+			}
+			if page.links_cleared || !page.landmarks.has_links() {
+				continue;
+			}
+			if from == 0
+				&& let Some(packed) = &page.packed
+			{
+				let (bytes, codec) = packed.shared();
+				let remapped = match codec {
+					Codec::Wire | Codec::Live => {
+						pack::remap_live_links_into(&bytes, &mut rewrite_buf, &mut remap_id).ok()
+					},
+					Codec::WireLz4
+					| Codec::WireHuff
+					| Codec::WireUtf8Bp
+					| Codec::LiveLz4
+					| Codec::LiveHuff
+					| Codec::LiveUtf8Bp => codec
+						.decompress_into(&bytes, &mut decode_buf)
+						.and_then(|()| {
+							pack::remap_live_links_into(&decode_buf, &mut rewrite_buf, &mut remap_id)
+						})
+						.ok(),
+					Codec::Deflate => None,
+				};
+				drop(bytes);
+				if let Some(remapped) = remapped {
+					if remapped.changed {
+						if let Some(old) = page.packed.take() {
+							old.recycle_into(&mut self.slab);
+						}
+						page.packed = Some(Packed::repack_live_in(&rewrite_buf, codec, &mut self.slab));
+					}
+					page.landmarks.set_has_links(remapped.has_links);
+					continue;
+				}
+			}
+			let mut lines = page.unpack();
+			if !apply_lines(&mut lines[from..], &mut remap_id) {
+				page
+					.landmarks
+					.set_has_links(lines[from..].iter().any(Line::has_links));
+				continue;
+			}
+			let landmarks = PageLandmarks::of(&lines);
+			if let Some(old) = page.packed.take() {
+				old.recycle_into(&mut self.slab);
+			}
+			let mut packed = Packed::here_in(lines, &mut self.slab);
+			let room = (2 * PAGE).saturating_sub(self.spares.len());
+			self.spares.extend(
+				packed
+					.poll(&mut self.slab)
+					.unwrap_or_default()
+					.into_iter()
+					.take(room),
+			);
+			*page =
+				Page { packed: Some(packed), lines: OnceCell::new(), landmarks, links_cleared: false };
+		}
+		apply_lines(self.hot.make_contiguous(), &mut remap_id);
+	}
+
+	/// Clears every OSC 8 hyperlink id in the scrollback without rewriting
+	/// cold packed pages eagerly: unpacked lines and the hot tail are cleared
+	/// immediately, while cold pages are flagged `links_cleared` so any later
+	/// unpack, snapshot save, or extraction strips their stale link ids.
+	pub(crate) fn clear_links(&mut self) {
+		fn clear_lines(lines: &mut [Line]) -> bool {
+			let mut changed = false;
+			for line in lines {
+				if !line.has_links() {
+					continue;
+				}
+				for cell in line.cells_mut() {
+					if cell.link() != 0 {
+						changed = true;
+						cell.set_link(0);
+					}
+				}
+				line.set_has_links(false);
+			}
+			changed
+		}
+		let skip = self.skip;
+		for (i, page) in self.pages.iter_mut().enumerate() {
+			let from = if i == 0 { skip } else { 0 };
+			if let Some(lines) = page.lines.get_mut() {
+				if clear_lines(&mut lines[from..]) {
+					page.packed = None;
+					page.links_cleared = false;
+				}
+				page.landmarks.set_has_links(false);
+				continue;
+			}
+			if page.landmarks.has_links() {
+				page.links_cleared = true;
+				page.landmarks.set_has_links(false);
+			}
+		}
+		clear_lines(self.hot.make_contiguous());
+	}
+
+	/// Whether any cold page may currently carry OSC 8 hyperlinks.
+	pub(crate) fn has_linked_cold_pages(&self) -> bool {
+		self.pages.iter().any(|page| {
+			if let Some(lines) = page.lines.get() {
+				lines.iter().any(Line::has_links)
+			} else if page.links_cleared {
+				false
+			} else {
+				page.landmarks.has_links()
+			}
+		})
 	}
 
 	/// Removes the surface anchors `stray` picks, unpacking only the cold
@@ -756,20 +1266,33 @@ impl Scrollback {
 				}
 				continue;
 			}
-			if page.landmarks.as_ref().is_some_and(|known| !touches(known)) {
+			let skip_page = match &page.landmarks {
+				PageLandmarks::Unknown => false,
+				PageLandmarks::Empty(_) => !touches(&Landmarks::default()),
+				PageLandmarks::Some(known) => !touches(known),
+			};
+			if skip_page {
 				continue;
 			}
 			let mut lines = page.unpack();
 			if !apply(&mut lines[from..]) {
 				continue;
 			}
-			let landmarks = Some(Landmarks::of(&lines));
-			let mut packed = Packed::here(lines);
+			let landmarks = PageLandmarks::of(&lines);
+			if let Some(old) = page.packed.take() {
+				old.recycle_into(&mut self.slab);
+			}
+			let mut packed = Packed::here_in(lines, &mut self.slab);
 			let room = (2 * PAGE).saturating_sub(self.spares.len());
-			self
-				.spares
-				.extend(packed.poll().unwrap_or_default().into_iter().take(room));
-			*page = Page { packed: Some(packed), lines: OnceCell::new(), landmarks };
+			self.spares.extend(
+				packed
+					.poll(&mut self.slab)
+					.unwrap_or_default()
+					.into_iter()
+					.take(room),
+			);
+			*page =
+				Page { packed: Some(packed), lines: OnceCell::new(), landmarks, links_cleared: false };
 		}
 		apply(self.hot.make_contiguous());
 	}
@@ -940,14 +1463,18 @@ impl Scrollback {
 		if !history.landmarks.is_empty() && history.landmarks.len() != count {
 			return Err(Corrupt);
 		}
+		let mut slab = PageSlab::default();
 		let mut landmarks = history.landmarks.into_iter();
 		let pages = history
 			.pages
 			.into_iter()
 			.map(|packed| {
-				let packed = Some(Packed::new(packed.into_boxed_slice(), Codec::Deflate));
-				let landmarks = landmarks.next().map(Landmarks::try_from).transpose()?;
-				Ok(Page { packed, lines: OnceCell::new(), landmarks })
+				let packed = Some(Packed::new_in(&packed, Codec::Deflate, &mut slab));
+				let landmarks = match landmarks.next() {
+					Some(m) => PageLandmarks::from_known(Landmarks::try_from(m)?),
+					None => PageLandmarks::Unknown,
+				};
+				Ok(Page { packed, lines: OnceCell::new(), landmarks, links_cleared: false })
 			})
 			.collect::<Result<_, Corrupt>>()?;
 		let mut hot = pack::unpack_lines(&history.hot)?;
@@ -956,7 +1483,7 @@ impl Scrollback {
 		}
 		pack::set_bar_statuses(&mut hot, pack::status_pairs(&history.hot_statuses))?;
 		let skip = if count == 0 { 0 } else { skip };
-		let mut out = Self { pages, skip, ..Self::new() };
+		let mut out = Self { pages, skip, slab, ..Self::new() };
 		for line in hot {
 			out.push_back(line);
 		}
@@ -1051,11 +1578,10 @@ impl Scrollback {
 		// Never detach a page carrying landmarks (or unknown landmarks).
 		let mut safe = 0;
 		while safe < max_pages {
-			let Some(known) = &self.pages[safe].landmarks else {
-				break;
-			};
-			if !known.anchors.is_empty() || !known.bars.is_empty() {
-				break;
+			match &self.pages[safe].landmarks {
+				PageLandmarks::Empty(_) => {},
+				PageLandmarks::Some(known) if known.anchors.is_empty() && known.bars.is_empty() => {},
+				_ => break,
 			}
 			safe += 1;
 		}
@@ -1104,6 +1630,7 @@ impl Scrollback {
 			skip: prefix_skip,
 			hot: VecDeque::new(),
 			spares: Vec::new(),
+			slab: PageSlab::default(),
 			base: prefix_base,
 			pending: prefix_pending,
 			open: RefCell::new(prefix_open),
@@ -1390,6 +1917,19 @@ mod tests {
 	}
 
 	#[test]
+	fn corrupt_pages_with_cleared_links_save_as_blank_lines() {
+		let mut history = of((0..PAGE * 5).map(line).collect()).save();
+		// Not a deflate stream; a stream of bytes that are no lines.
+		history.pages[0] = vec![0xff; 8];
+		history.pages[1] = Codec::Deflate.compress(&[0xff; 8]).into_vec();
+		let mut sb = Scrollback::restore(history).expect("pages stay packed");
+		sb.clear_links();
+		let mut expected: Vec<Line> = (0..PAGE * 5).map(line).collect();
+		expected[..PAGE * 2].fill(Line::default());
+		assert_eq!(lines(Scrollback::restore(sb.save()).expect("a valid snapshot")), expected);
+	}
+
+	#[test]
 	fn clearing_gives_the_storage_back() {
 		let mut sb = Scrollback::new();
 		for n in 0..(PAGE * 8) {
@@ -1405,6 +1945,28 @@ mod tests {
 		);
 		sb.push_back(line(1));
 		assert_eq!(lines(sb), vec![line(1)]);
+	}
+
+	#[cfg(native)]
+	#[test]
+	fn an_idle_scrollback_is_woken_for_its_last_job_and_keeps_one_page_of_buffers() {
+		let (tx, woken) = flume::unbounded();
+		let wake = Wake::Channel(tx);
+		let mut sb = of((0..(HOT + 4 * PAGE)).map(line).collect());
+		sb.poll_ready(&wake);
+		while !sb.pending.is_empty() {
+			woken
+				.recv_timeout(std::time::Duration::from_secs(30))
+				.expect("the last job wakes the owner");
+			sb.poll_ready(&wake);
+		}
+		assert!(sb.spares.len() <= PAGE);
+
+		// Buffers of pages packed in place, with no job pending.
+		sb.spares
+			.extend((0..(2 * PAGE)).map(|n| line(n).into_buffer()));
+		sb.poll_ready(&wake);
+		assert_eq!(sb.spares.len(), PAGE);
 	}
 
 	#[test]
@@ -1430,6 +1992,12 @@ mod tests {
 		assert_eq!(sb.rposition(|l| l.surface == tag(2)), None, "dropped lines are gone");
 		let tenth = |l: &Line| l.surface.is_some_and(|s| s.get().is_multiple_of(10));
 		assert_eq!(sb.rposition(tenth), kept.iter().rposition(|&n| (n + 1).is_multiple_of(10)));
+		// Only among the lines asked for, whatever pages they start and end in.
+		let len = kept.len();
+		for range in [0..0, 0..4, 3..PAGE, 7..PAGE * 2 + 3, PAGE * 3..len - 2, len - 3..len] {
+			let want = range.clone().rfind(|&i| (kept[i] + 1).is_multiple_of(10));
+			assert_eq!(sb.rposition_in(range.clone(), tenth), want, "{range:?}");
+		}
 	}
 
 	#[test]

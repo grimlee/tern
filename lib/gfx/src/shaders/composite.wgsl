@@ -31,7 +31,7 @@ fn comp_vertex(c: Comp, v: u32, i: u32) -> COut {
 
 @vertex
 fn vs_comp(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> COut {
-	return comp_vertex(comps[i], v, i);
+	return comp_vertex(comps.at[i], v, i);
 }
 
 // The pathless pipeline shades like the general one (its fragment stage
@@ -40,37 +40,28 @@ fn vs_comp(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> CO
 // than passing its seven vectors as flat varyings.
 @vertex
 fn vs_comp_flat(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> COut {
-	return comp_vertex(comps[i], v, i);
+	return comp_vertex(comps.at[i], v, i);
 }
 
-fn mask_alpha(c: Comp, lp: vec2f) -> f32 {
-	let kind = c.params.w;
-	if kind < 0.5 {
-		return 1.0;
+// Where `lp` lies along a linear mask's axis: 0 at its start, 1 at its end.
+fn mask_linear_offset(mask: vec4f, lp: vec2f) -> f32 {
+	let d = mask.zw - mask.xy;
+	let l2 = dot(d, d);
+	return select(0.0, dot(lp - mask.xy, d) / l2, l2 > 0.0);
+}
+
+// `t` within the stops of a mask starting over every `span` past its first
+// offset; 0 or less: it does not repeat.
+fn mask_wrap(t: f32, first: f32, span: f32) -> f32 {
+	if span > 0.0 {
+		return first + fract((t - first) / span) * span;
 	}
-	var t: f32;
-	if kind < 1.5 {
-		let d = c.mask.zw - c.mask.xy;
-		let l2 = dot(d, d);
-		t = select(0.0, dot(lp - c.mask.xy, d) / l2, l2 > 0.0);
-	} else if kind < 2.5 {
-		t = length((lp - c.mask.xy) / max(c.mask.zw, vec2f(1e-6)));
-	} else {
-		t = conic_offset(lp, c.mask.xy, c.mask.z);
-	}
-	// Stop rows: offset, alpha, repeating flag.
-	let base = u32(c.extra.z);
-	let n = u32(c.extra.w);
-	if n == 0u {
-		return 1.0;
-	}
-	let head = data[base];
-	if head.z > 0.5 {
-		let span = data[base + n - 1u].x - head.x;
-		if span > 0.0 {
-			t = head.x + fract((t - head.x) / span) * span;
-		}
-	}
+	return t;
+}
+
+// Alpha at `t` of a mask with `n` stop rows from `base`, the first one's
+// offset and alpha in `head`.
+fn mask_stops(base: u32, n: u32, head: vec2f, t: f32) -> f32 {
 	if t <= head.x {
 		return head.y;
 	}
@@ -78,7 +69,7 @@ fn mask_alpha(c: Comp, lp: vec2f) -> f32 {
 	// as a rule: up to four, a scan reads fewer rows than a binary search
 	// followed by the segment's ends.
 	if n <= 4u {
-		var s0 = head;
+		var s0 = vec4f(head, 0.0, 0.0);
 		var i = 1u;
 		while (i < n) {
 			let s1 = data[base + i];
@@ -95,6 +86,38 @@ fn mask_alpha(c: Comp, lp: vec2f) -> f32 {
 		return data[base + n - 1u].y;
 	}
 	return stop_mix(data[base + i - 1u], data[base + i], t);
+}
+
+fn mask_alpha(c: Comp, lp: vec2f) -> f32 {
+	let kind = c.params.w;
+	if kind < 0.5 {
+		return 1.0;
+	}
+	var t: f32;
+	if kind < 1.5 {
+		t = mask_linear_offset(c.mask, lp);
+	} else if kind < 2.5 {
+		t = length((lp - c.mask.xy) / max(c.mask.zw, vec2f(1e-6)));
+	} else {
+		t = conic_offset(lp, c.mask.xy, c.mask.z);
+	}
+	// Stop rows: offset, alpha, repeating flag.
+	let base = u32(c.extra.z);
+	let n = u32(c.extra.w);
+	if n == 0u {
+		return 1.0;
+	}
+	let head = data[base];
+	if head.z > 0.5 {
+		t = mask_wrap(t, head.x, data[base + n - 1u].x - head.x);
+	}
+	return mask_stops(base, n, head.xy, t);
+}
+
+// Device px per local px along each axis of an upright `c`, limited as
+// `shade_comp` limits the reciprocal.
+fn upright_scale(c: Comp, inv_w: f32) -> vec2f {
+	return min(vec2f(abs(c.m[0].x), abs(c.m[1].y)) * (inv_w * g.scale), vec2f(1e6));
 }
 
 // A backdrop can have a ShapeSet of its own even when all its clips are
@@ -213,12 +236,12 @@ fn shade_comp(in: COut, c: Comp) -> vec4f {
 
 @fragment
 fn fs_comp(in: COut) -> @location(0) vec4f {
-	return shade_comp(in, comps[in.idx]);
+	return shade_comp(in, comps.at[in.idx]);
 }
 
 @fragment
 fn fs_comp_flat(in: COut) -> @location(0) vec4f {
-	return shade_comp(in, comps[in.idx]);
+	return shade_comp(in, comps.at[in.idx]);
 }
 
 @group(2) @binding(0) var blend_dst: texture_2d<f32>;
@@ -230,13 +253,13 @@ fn load_blend_dst(in: COut) -> vec4f {
 
 @fragment
 fn fs_comp_blend(in: COut) -> @location(0) vec4f {
-	let c = comps[in.idx];
+	let c = comps.at[in.idx];
 	return css_blend_source(u32(c.params.y) - 4u, shade_comp(in, c), load_blend_dst(in));
 }
 
 @fragment
 fn fs_comp_source_out(in: COut) -> @location(0) vec4f {
-	let c = comps[in.idx];
+	let c = comps.at[in.idx];
 	let src = shade_comp(in, c);
 	let px = max(max(length(dpdx(in.local)), length(dpdy(in.local))), 1e-6);
 	let cov = comp_clip(in, c, px);
@@ -247,9 +270,292 @@ fn fs_comp_source_out(in: COut) -> @location(0) vec4f {
 	return src * (1.0 - dst.a) + dst * (1.0 - cov);
 }
 
+struct BlitOut {
+	@builtin(position) pos: vec4f,
+	@location(0) uv: vec2f,
+	@location(1) @interpolate(flat) opacity: f32,
+};
+
+@vertex
+fn vs_comp_blit(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> BlitOut {
+	let c = comps.at[i];
+	let corner = vec2f(f32(v & 1u), f32(v >> 1u));
+	let lp = c.quad.xy + corner * c.quad.zw;
+	let h = c.m * vec4f(lp, 0.0, 1.0);
+	let d = (h.xy - g.origin * h.w) * g.scale;
+	var o: BlitOut;
+	o.pos = vec4f(d.x / g.size.x * 2.0 - h.w, h.w - d.y / g.size.y * 2.0, 0.0, h.w);
+	o.uv = (lp - c.src.xy) / c.src.zw * c.extra.xy;
+	o.opacity = c.params.x;
+	return o;
+}
+
 @fragment
-fn fs_comp_blit(in: COut) -> @location(0) vec4f {
-	let c = comps[in.idx];
-	let uv = (in.local - c.src.xy) / c.src.zw * c.extra.xy;
-	return textureSampleLevel(tex, lin, uv, 0.0) * c.params.x;
+fn fs_comp_blit(in: BlitOut) -> @location(0) vec4f {
+	return textureSampleLevel(tex, lin, in.uv, 0.0) * in.opacity;
+}
+
+struct CompBackdropOut {
+	@builtin(position) pos: vec4f,
+	@location(0) uv: vec2f,
+	@location(1) @interpolate(perspective, SAMPLING) local: vec2f,
+	@location(2) @interpolate(flat) shape: vec4f,
+	@location(3) @interpolate(flat) sr0: vec4f,
+	@location(4) @interpolate(flat) sr1: vec4f,
+	@location(5) @interpolate(flat) params: vec4f, // (opacity, exponent, inv_px, is_shape_set)
+};
+
+@vertex
+fn vs_comp_backdrop(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> CompBackdropOut {
+	let c = comps.at[i];
+	let corner = vec2f(f32(v & 1u), f32(v >> 1u));
+	let lp = c.quad.xy + corner * c.quad.zw;
+	let h = c.m * vec4f(lp, 0.0, 1.0);
+	let inv_w = 1.0 / h.w;
+	let d = (h.xy - g.origin * h.w) * g.scale;
+	var o: CompBackdropOut;
+	o.pos = vec4f(d.x / g.size.x * 2.0 - h.w, h.w - d.y / g.size.y * 2.0, 0.0, h.w);
+	o.uv = (d * inv_w - c.src.xy) * (c.extra.xy / c.src.zw);
+	o.local = lp;
+	let scale = upright_scale(c, inv_w);
+	let inv_px = min(scale.x, scale.y);
+	if c.shape.z < 0.0 {
+		let sidx = bitcast<u32>(c.sr0.x);
+		o.shape = data[sidx + 1u];
+		o.sr0 = data[sidx + 2u];
+		o.sr1 = data[sidx + 3u];
+		o.params = vec4f(c.params.x, data[sidx + 4u].x, inv_px, 1.0);
+	} else {
+		o.shape = c.shape;
+		o.sr0 = c.sr0;
+		o.sr1 = c.sr1;
+		o.params = vec4f(c.params.x, 2.0, inv_px, 0.0);
+	}
+	return o;
+}
+
+@fragment
+fn fs_comp_backdrop(in: CompBackdropOut) -> @location(0) vec4f {
+	let sd = select(
+		rrect_sd(in.local, in.shape, in.sr0, in.sr1, in.params.y),
+		shape_rrect_sample(in.local, in.shape, in.sr0, in.sr1, in.params.y).z,
+		in.params.w > 0.5,
+	);
+	let cov = edge_cov(sd * in.params.z);
+	return textureSampleLevel(tex, lin, in.uv, 0.0) * (in.params.x * cov);
+}
+
+@fragment
+fn fs_comp_backdrop_punch(in: CompBackdropOut) -> @location(0) vec4f {
+	let color = textureSampleLevel(tex, lin, in.uv, 0.0);
+	if color.a >= 1.0 {
+		return vec4f(0.0);
+	}
+	let sd = select(
+		rrect_sd(in.local, in.shape, in.sr0, in.sr1, in.params.y),
+		shape_rrect_sample(in.local, in.shape, in.sr0, in.sr1, in.params.y).z,
+		in.params.w > 0.5,
+	);
+	let cov = edge_cov(sd * in.params.z);
+	let k = in.params.x * cov;
+	let d = 1.0 - k * color.a;
+	let punch = select(0.0, clamp(k * (1.0 - color.a) / d, 0.0, 1.0), d > 1e-5);
+	return vec4f(0.0, 0.0, 0.0, punch);
+}
+
+struct CompEdgeBlitOut {
+	@builtin(position) pos: vec4f,
+	@location(0) uv: vec2f,
+	@location(1) @interpolate(perspective, SAMPLING) local: vec2f,
+	@location(2) @interpolate(flat) src_ch: vec4f,
+	@location(3) @interpolate(flat) inv_px_op: vec3f,
+	@location(4) @interpolate(flat) clip_ch: vec4f,
+};
+
+@vertex
+fn vs_comp_edge_blit(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> CompEdgeBlitOut {
+	let c = comps.at[i];
+	let corner = vec2f(f32(v & 1u), f32(v >> 1u));
+	let lp = c.quad.xy + corner * c.quad.zw;
+	let h = c.m * vec4f(lp, 0.0, 1.0);
+	let inv_w = 1.0 / h.w;
+	let d = (h.xy - g.origin * h.w) * g.scale;
+	var o: CompEdgeBlitOut;
+	o.pos = vec4f(d.x / g.size.x * 2.0 - h.w, h.w - d.y / g.size.y * 2.0, 0.0, h.w);
+	o.uv = (lp - c.src.xy) / c.src.zw * c.extra.xy;
+	o.local = lp;
+	let half = c.src.zw * 0.5;
+	o.src_ch = vec4f(c.src.xy + half, half);
+	o.inv_px_op = vec3f(upright_scale(c, inv_w), c.params.x);
+	o.clip_ch = c.mask;
+	return o;
+}
+
+@fragment
+fn fs_comp_edge_blit(in: CompEdgeBlitOut) -> @location(0) vec4f {
+	let d = (abs(in.local - in.src_ch.xy) - in.src_ch.zw) * in.inv_px_op.xy;
+	var cov = edge_cov(length(max(d, vec2f(0.0))) + min(max(d.x, d.y), 0.0));
+	if in.clip_ch.z >= 0.0 {
+		let cd = (abs(in.local - in.clip_ch.xy) - in.clip_ch.zw) * in.inv_px_op.xy;
+		cov *= edge_cov(length(max(cd, vec2f(0.0))) + min(max(cd.x, cd.y), 0.0));
+	}
+	return textureSampleLevel(tex, lin, in.uv, 0.0) * (in.inv_px_op.z * cov);
+}
+
+struct CompRRectOut {
+	@builtin(position) pos: vec4f,
+	@location(0) uv: vec2f,
+	@location(1) @interpolate(perspective, SAMPLING) local_clip: vec4f,
+	@location(2) @interpolate(flat) shape: vec4f,
+	@location(3) @interpolate(flat) sr0: vec4f,
+	@location(4) @interpolate(flat) sr1: vec4f,
+	@location(5) @interpolate(flat) src_ch: vec4f,
+	@location(6) @interpolate(flat) params: vec4f, // (opacity, exp1, inv_px, exp2 or -1.0 for ShapeSet)
+	@location(7) @interpolate(flat) src_scale: vec2f,
+	@location(8) @interpolate(flat) shape2: vec4f,
+	@location(9) @interpolate(flat) sr0_2: vec4f,
+	@location(10) @interpolate(flat) sr1_2: vec4f,
+};
+
+@vertex
+fn vs_comp_rrect(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> CompRRectOut {
+	let c = comps.at[i];
+	let corner = vec2f(f32(v & 1u), f32(v >> 1u));
+	let lp = c.quad.xy + corner * c.quad.zw;
+	let h = c.m * vec4f(lp, 0.0, 1.0);
+	let inv_w = 1.0 / h.w;
+	let d = (h.xy - g.origin * h.w) * g.scale;
+	var o: CompRRectOut;
+	o.pos = vec4f(d.x / g.size.x * 2.0 - h.w, h.w - d.y / g.size.y * 2.0, 0.0, h.w);
+	o.uv = (lp - c.src.xy) / c.src.zw * c.extra.xy;
+	let half = c.src.zw * 0.5;
+	o.src_ch = vec4f(c.src.xy + half, half);
+	o.src_scale = upright_scale(c, inv_w);
+	let clip = bitcast<u32>(c.params.z);
+	if clip != NONE {
+		o.local_clip = vec4f(lp, h.xy * inv_w);
+		o.shape = data[clip];
+		o.sr0 = data[clip + 1u];
+		o.sr1 = data[clip + 2u];
+		let clip2 = bitcast<u32>(c.mask.x);
+		if clip2 != NONE {
+			o.shape2 = data[clip2];
+			o.sr0_2 = data[clip2 + 1u];
+			o.sr1_2 = data[clip2 + 2u];
+			o.params = vec4f(c.params.x, data[clip + 3u].w, g.scale, data[clip2 + 3u].w);
+		} else {
+			o.shape2 = vec4f(0.0, 0.0, -1.0, -1.0);
+			o.sr0_2 = vec4f(0.0);
+			o.sr1_2 = vec4f(0.0);
+			o.params = vec4f(c.params.x, data[clip + 3u].w, g.scale, 2.0);
+		}
+	} else {
+		o.local_clip = vec4f(lp, lp);
+		o.shape2 = vec4f(0.0, 0.0, -1.0, -1.0);
+		o.sr0_2 = vec4f(0.0);
+		o.sr1_2 = vec4f(0.0);
+		let inv_px = min(o.src_scale.x, o.src_scale.y);
+		if c.shape.z < 0.0 {
+			let sidx = bitcast<u32>(c.sr0.x);
+			o.shape = data[sidx + 1u];
+			o.sr0 = data[sidx + 2u];
+			o.sr1 = data[sidx + 3u];
+			o.params = vec4f(c.params.x, data[sidx + 4u].x, inv_px, -1.0);
+		} else {
+			o.shape = c.shape;
+			o.sr0 = c.sr0;
+			o.sr1 = c.sr1;
+			o.params = vec4f(c.params.x, 2.0, inv_px, 2.0);
+		}
+	}
+	return o;
+}
+
+@fragment
+fn fs_comp_rrect(in: CompRRectOut) -> @location(0) vec4f {
+	let sd = (abs(in.local_clip.xy - in.src_ch.xy) - in.src_ch.zw) * in.src_scale;
+	let src_cov = edge_cov(length(max(sd, vec2f(0.0))) + min(max(sd.x, sd.y), 0.0));
+	let r_sd = select(
+		rrect_sd(in.local_clip.zw, in.shape, in.sr0, in.sr1, in.params.y),
+		shape_rrect_sample(in.local_clip.zw, in.shape, in.sr0, in.sr1, in.params.y).z,
+		in.params.w < 0.0,
+	);
+	var r_cov = edge_cov(r_sd * in.params.z);
+	if in.shape2.z >= 0.0 {
+		r_cov = min(r_cov, edge_cov(rrect_sd(in.local_clip.zw, in.shape2, in.sr0_2, in.sr1_2, in.params.w) * in.params.z));
+	}
+	return textureSampleLevel(tex, lin, in.uv, 0.0) * (in.params.x * src_cov * r_cov);
+}
+
+struct LinearMaskOut {
+	@builtin(position) pos: vec4f,
+	@location(0) uv: vec2f,
+	@location(1) @interpolate(perspective, SAMPLING) lp: vec2f,
+	@location(2) @interpolate(flat) opacity: f32,
+	@location(3) @interpolate(flat) stops: vec2u,
+	@location(4) @interpolate(flat) head: vec3f,
+	@location(5) @interpolate(flat) solid: vec2f,
+	@location(6) @interpolate(flat) mask: vec4f,
+};
+
+@vertex
+fn vs_comp_linear_mask(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> LinearMaskOut {
+	let c = comps.at[i];
+	let corner = vec2f(f32(v & 1u), f32(v >> 1u));
+	let lp = c.quad.xy + corner * c.quad.zw;
+	let h = c.m * vec4f(lp, 0.0, 1.0);
+	let d_pos = (h.xy - g.origin * h.w) * g.scale;
+	let base = u32(c.extra.z);
+	let n = u32(c.extra.w);
+	var o: LinearMaskOut;
+	o.pos = vec4f(d_pos.x / g.size.x * 2.0 - h.w, h.w - d_pos.y / g.size.y * 2.0, 0.0, h.w);
+	o.uv = (lp - c.src.xy) / c.src.zw * c.extra.xy;
+	o.lp = lp;
+	o.mask = c.mask;
+	o.opacity = c.params.x;
+	o.stops = vec2u(base, n);
+	if n == 0u {
+		o.head = vec3f(0.0, 1.0, 0.0);
+		o.solid = vec2f(-1e30, 1e30);
+	} else {
+		let head = data[base];
+		let span = select(0.0, data[base + n - 1u].x - head.x, head.z > 0.5);
+		o.head = vec3f(head.x, head.y, max(span, 0.0));
+		var best_lo = 1.0;
+		var best_hi = -1.0;
+		var run_lo = 0.0;
+		var run_hi = 0.0;
+		var in_run = false;
+		let limit = min(n, 32u);
+		var j = 0u;
+		while (j < limit) {
+			let s = data[base + j];
+			if s.y >= 1.0 {
+				if !in_run {
+					run_lo = s.x;
+					in_run = true;
+				}
+				run_hi = s.x;
+				if run_hi - run_lo > best_hi - best_lo {
+					best_lo = run_lo;
+					best_hi = run_hi;
+				}
+			} else {
+				in_run = false;
+			}
+			j += 1u;
+		}
+		o.solid = vec2f(best_lo, best_hi);
+	}
+	return o;
+}
+
+@fragment
+fn fs_comp_linear_mask(in: LinearMaskOut) -> @location(0) vec4f {
+	let color = textureSampleLevel(tex, lin, in.uv, 0.0);
+	let t = mask_wrap(mask_linear_offset(in.mask, in.lp), in.head.x, in.head.z);
+	if t > in.solid.x && t < in.solid.y {
+		return color * in.opacity;
+	}
+	return color * (in.opacity * mask_stops(in.stops.x, in.stops.y, in.head.xy, t));
 }

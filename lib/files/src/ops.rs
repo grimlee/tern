@@ -122,7 +122,8 @@ pub struct Outcome {
 	/// What undoes the part that succeeded; `None` when nothing succeeded or
 	/// the operation can't be undone (delete).
 	pub record:  Option<UndoRecord>,
-	/// The resulting entries, for the tree to select.
+	/// The resulting entries, for the tree to select; a delete lists the
+	/// removed ones.
 	pub done:    Vec<PathBuf>,
 	/// Each failed item with its message.
 	pub errors:  Vec<(PathBuf, String)>,

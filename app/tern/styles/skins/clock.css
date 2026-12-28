@@ -3,9 +3,9 @@
 
    .wg-clock-t       the time: .wg-clock-h, a dimmer .wg-clock-c colon,
                      .wg-clock-m, and .wg-clock-ap (12-hour's AM/PM)
-   .wg-clock-date    `Sun 27` before it (date, the default)
-                     .wg-clock-h and .wg-clock-date are readings, in the
-                     room of `00` and `Wed 28`
+                     (.wg-clock-h is a reading, in the room of `00`)
+   .wg-clock-date    `Sun 27` before it (date, the default), as wide as
+                     its text: it turns once a day
    svg.wg-clock-dial the analog dial: rim (shaded `.night`), quarter
                      ticks, hour and minute hands, pin
    .wg-clock-day     the time over a hairline track (.wg-clock-track >

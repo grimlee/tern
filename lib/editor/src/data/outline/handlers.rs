@@ -1100,6 +1100,15 @@ fn drag_end(doc: &mut Document, root: El, _ev: &mut Event) {
 	}
 }
 
+/// The outline yields to any host action, not only the editor's Copy.
+pub(super) fn copy_path_keys(doc: &Document, node: El) -> &'static [&'static str] {
+	if super::KeyClaims::get(doc, node).copy_path {
+		&[]
+	} else {
+		&["shift", "cmd", "c"]
+	}
+}
+
 /// The context menu of the selected row at viewport (`x`, `y`).
 fn menu(doc: &mut Document, root: El, x: f32, y: f32, invoker: El) {
 	let Some((editable, fix, has_key, has_node, can_comment, can_copy_value)) =
@@ -1123,48 +1132,65 @@ fn menu(doc: &mut Document, root: El, x: f32, y: f32, invoker: El) {
 	else {
 		return;
 	};
-	let item =
-		|label: std::borrow::Cow<'static, str>, keys: &str, act: Act, danger: bool| PopupItem::Row {
+	let item = |label: std::borrow::Cow<'static, str>, keys: &[&str], act: Act, danger: bool| {
+		PopupItem::Row {
 			label: label.into_owned(),
 			detail: None,
-			keys: Some(keys.to_owned()),
+			keys: (!keys.is_empty()).then(|| stencil_kit::named_chord(keys)),
 			icon: None,
 			checked: None,
 			radio: false,
 			disabled: false,
 			danger,
 			on_click: Rc::new(move |doc| act_on(doc, root, act)),
-		};
+		}
+	};
 	let mut items = Vec::new();
+	let keys = super::KeyClaims::get(doc, root).outline;
 	if editable && fix {
-		items.push(item(tr!("data_outline.menu_fix"), "⌘.", Act::Fix, false));
+		items.push(item(tr!("data_outline.menu_fix"), keys.fix_keys(), Act::Fix, false));
 		items.push(PopupItem::Separator);
 	}
 	if editable {
-		items.push(item(tr!("data_outline.menu_edit"), "⏎", Act::Activate, false));
+		items.push(item(tr!("data_outline.menu_edit"), &["enter"], Act::Activate, false));
 		if has_key {
-			items.push(item(tr!("data_outline.menu_rename"), "F2", Act::Rename, false));
+			items.push(item(tr!("data_outline.menu_rename"), &["F2"], Act::Rename, false));
 		}
-		items.push(item(tr!("data_outline.menu_insert"), "⌘⏎", Act::Insert, false));
+		items.push(item(tr!("data_outline.menu_insert"), keys.insert_keys(), Act::Insert, false));
 		if has_node {
-			items.push(item(tr!("data_outline.menu_duplicate"), "⌘D", Act::Duplicate, false));
-			items.push(item(tr!("data_outline.menu_move_up"), "⌘↑", Act::MoveBy(-1), false));
-			items.push(item(tr!("data_outline.menu_move_down"), "⌘↓", Act::MoveBy(1), false));
+			items.push(item(tr!("data_outline.menu_duplicate"), &["cmd", "d"], Act::Duplicate, false));
+			items.push(item(tr!("data_outline.menu_move_up"), &["cmd", "up"], Act::MoveBy(-1), false));
+			items.push(item(
+				tr!("data_outline.menu_move_down"),
+				&["cmd", "down"],
+				Act::MoveBy(1),
+				false,
+			));
 			if can_comment {
-				items.push(item(tr!("data_outline.menu_comment"), "⌥⏎", Act::Comment, false));
+				items.push(item(
+					tr!("data_outline.menu_comment"),
+					&["alt", "enter"],
+					Act::Comment,
+					false,
+				));
 			}
 		}
 		items.push(PopupItem::Separator);
 	}
-	items.push(item(tr!("data_outline.menu_copy_path"), "⇧⌘C", Act::CopyPath, false));
+	items.push(item(
+		tr!("data_outline.menu_copy_path"),
+		copy_path_keys(doc, root),
+		Act::CopyPath,
+		false,
+	));
 	if can_copy_value {
-		items.push(item(tr!("data_outline.menu_copy_value"), "⌘C", Act::CopyValue, false));
+		items.push(item(tr!("data_outline.menu_copy_value"), &["cmd", "c"], Act::CopyValue, false));
 	}
 	if editable {
 		items.push(PopupItem::Row {
 			label:    tr!("data_outline.menu_paste").into_owned(),
 			detail:   None,
-			keys:     Some(String::from("⌘V")),
+			keys:     Some(stencil_kit::primary_chord("V")),
 			icon:     None,
 			checked:  None,
 			radio:    false,
@@ -1176,7 +1202,7 @@ fn menu(doc: &mut Document, root: El, x: f32, y: f32, invoker: El) {
 		});
 		if has_node {
 			items.push(PopupItem::Separator);
-			items.push(item(tr!("data_outline.menu_delete"), "⌫", Act::Delete, true));
+			items.push(item(tr!("data_outline.menu_delete"), &["backspace"], Act::Delete, true));
 		}
 	}
 	open_popup(doc, root, x, y, Some(invoker), items);

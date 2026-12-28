@@ -138,7 +138,7 @@ impl RetainedComponent for ItemsPane {
 							aria-label={tr!("sqlite.dialogs_select_items.available_columns")}
 							on:keydown={move |doc, ev| list_key_at(doc, root, 0, ev)}>
 							if p.available.is_empty() {
-								<div class="sq-lt-empty"><div class="sq-lt-empty-b">"All columns chosen"</div></div>
+								<div class="sq-lt-empty"><div class="sq-lt-empty-b">{tr!("sqlite.dialogs_select_items.all_columns_chosen")}</div></div>
 							} else {
 								for (i, name) in p.available.iter().enumerate(), key = i {
 									<div class="it" class:on={p.hi == Some((0, i))} role="option"
@@ -155,10 +155,10 @@ impl RetainedComponent for ItemsPane {
 						</div>
 					</div>
 					<div class="mid">
-						<button class="icon-btn" title={tr!("sqlite.dialogs_select_items.add")}
+						<button class="icon-btn" title={tr!("sqlite.dialogs_select_items.add", shortcut = stencil_kit::named_chord(&["enter"]))}
 							aria-label={tr!("sqlite.dialogs_select_items.add_2")}
 							on:click={ItemsAct::Shift(0)}><i:chev-r/></button>
-						<button class="icon-btn" title={tr!("sqlite.dialogs_select_items.remove")}
+						<button class="icon-btn" title={tr!("sqlite.dialogs_select_items.remove", shortcut = stencil_kit::named_chord(&["enter"]))}
 							aria-label={tr!("sqlite.dialogs_select_items.remove_2")}
 							on:click={ItemsAct::Shift(1)}><i:back/></button>
 					</div>
@@ -168,7 +168,7 @@ impl RetainedComponent for ItemsPane {
 							aria-label={tr!("sqlite.dialogs_select_items.selected_columns")}
 							on:keydown={move |doc, ev| list_key_at(doc, root, 1, ev)}>
 							if p.selected.is_empty() {
-								<div class="sq-lt-empty"><div class="sq-lt-empty-b">"None yet"</div></div>
+								<div class="sq-lt-empty"><div class="sq-lt-empty-b">{tr!("sqlite.dialogs_select_items.none_yet")}</div></div>
 							} else {
 								for (i, name) in p.selected.iter().enumerate(), key = i {
 									<div class="it" class:on={p.hi == Some((1, i))} role="option"
@@ -186,10 +186,10 @@ impl RetainedComponent for ItemsPane {
 						</div>
 					</div>
 					<div class="side">
-						<button class="icon-btn" title={tr!("sqlite.dialogs_select_items.move_up")}
+						<button class="icon-btn" title={tr!("sqlite.dialogs_select_items.move_up", shortcut = stencil_kit::named_chord(&["alt", "up"]))}
 							aria-label={tr!("sqlite.dialogs_select_items.move_up_2")}
 							on:click={ItemsAct::Reorder(true)}><i:chev-up/></button>
-						<button class="icon-btn" title={tr!("sqlite.dialogs_select_items.move_down")}
+						<button class="icon-btn" title={tr!("sqlite.dialogs_select_items.move_down", shortcut = stencil_kit::named_chord(&["alt", "down"]))}
 							aria-label={tr!("sqlite.dialogs_select_items.move_down_2")}
 							on:click={ItemsAct::Reorder(false)}><i:chev/></button>
 					</div>

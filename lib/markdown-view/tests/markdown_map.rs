@@ -70,7 +70,8 @@ fn sources() -> Vec<(String, String)> {
 		"corpus".into(),
 		"# T\n\n- [ ] a *b* `c\nd`\n- [x] ![i](x.png) &amp; \\*\n\n| a | b \\| c |\n|-|-|\n| high | \
 		 $x$ |\n\n```\n\tcode\r\nmore\n```\n\n> quote  \n> break <br> #fff <b>x</b>\n\n<img \
-		 src=\"a.png\">\n  <img src=b.png width=\"50%\">\n\nsee <img src='c.png' height=2em> here\n"
+		 src=\"a.png\">\n  <img src=b.png width=\"50%\">\n\nsee <img src='c.png' height=2em> \
+		 here\n\nso [INFERENCE], [INFERENCE: a *b*], `[INFERENCE: c]` and [INFERENCE: d\n"
 			.into(),
 	));
 	out

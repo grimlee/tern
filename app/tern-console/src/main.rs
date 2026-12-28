@@ -80,8 +80,12 @@ fn unsupported_platform() -> String {
 /// Finding this launcher, starting `tern.exe` or waiting for it failed.
 #[cfg(windows)]
 fn run() -> std::io::Result<i32> {
-	use std::process::{Command, Stdio};
+	use std::{
+		os::windows::io::AsHandle as _,
+		process::{Command, Stdio},
+	};
 
+	use stencil_os::process::{Leaving, kill_on_close};
 	use windows_sys::Win32::System::Console::FreeConsole;
 
 	let exe = std::env::current_exe()?.with_file_name("tern.exe");
@@ -107,7 +111,10 @@ fn run() -> std::io::Result<i32> {
 		return Ok(0);
 	}
 	let mut child = command.env(LAUNCHER_ENV, WAITED).spawn().map_err(named)?;
-	let _job = kill_on_close(&child);
+	// `tern.exe` ends with this launcher, however it exits. What it starts
+	// (the session daemon, windows) leaves the job and outlives both. Without
+	// a job it merely outlives an interrupted launcher.
+	let _job = kill_on_close(child.as_handle(), Leaving::Silently);
 	// `code` is always there on Windows.
 	Ok(child.wait()?.code().unwrap_or(1))
 }
@@ -117,72 +124,126 @@ fn run() -> std::io::Result<i32> {
 /// launcher, which then has no console or one Windows opened for it alone)
 /// and every standard handle is that console's or missing. A pipe, a file
 /// or `NUL` there means a caller collects the output or waits for the exit
-/// code (a program starting `tern` with a hidden console of its own).
+/// code (a program starting `tern` with a hidden console of its own);
+/// `STARTF_USESTDHANDLES` on a console with one process means a
+/// pseudoconsole host (Tern's own PTY launcher, `wt.exe`) started this
+/// launcher directly as the pane's sole process and expects it to stay
+/// attached and wait.
 #[cfg(windows)]
 fn alone() -> bool {
 	use windows_sys::Win32::{
 		Foundation::INVALID_HANDLE_VALUE,
-		System::Console::{
-			GetConsoleMode, GetConsoleProcessList, GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE,
-			STD_OUTPUT_HANDLE,
+		System::{
+			Console::{
+				GetConsoleMode, GetConsoleProcessList, GetStdHandle, STD_ERROR_HANDLE,
+				STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+			},
+			Threading::{GetStartupInfoW, STARTF_USESTDHANDLES, STARTUPINFOW},
 		},
 	};
 
 	let mut attached = [0_u32; 2];
 	// SAFETY: a buffer of `attached.len()` process ids; 0 without a console,
 	// the number attached (which may exceed the buffer) otherwise.
-	let count = unsafe { GetConsoleProcessList(attached.as_mut_ptr(), attached.len() as u32) };
-	count <= 1
-		&& [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE]
-			.into_iter()
-			.all(|which| {
-				// SAFETY: one of the three standard handle ids.
-				let handle = unsafe { GetStdHandle(which) };
-				let mut mode = 0;
-				handle.is_null()
-					|| handle == INVALID_HANDLE_VALUE
-					// SAFETY: a handle this process holds and an out-parameter;
-					// fails for anything but a console handle.
-					|| unsafe { GetConsoleMode(handle, &raw mut mode) } != 0
-			})
+	let attached_processes =
+		unsafe { GetConsoleProcessList(attached.as_mut_ptr(), attached.len() as u32) };
+	let console_handles_only = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE]
+		.into_iter()
+		.all(|which| {
+			// SAFETY: one of the three standard handle ids.
+			let handle = unsafe { GetStdHandle(which) };
+			let mut mode = 0;
+			handle.is_null()
+				|| handle == INVALID_HANDLE_VALUE
+				// SAFETY: a handle this process holds and an out-parameter;
+				// fails for anything but a console handle.
+				|| unsafe { GetConsoleMode(handle, &raw mut mode) } != 0
+		});
+	let mut startup = STARTUPINFOW::default();
+	// SAFETY: valid mutable pointer to a `STARTUPINFOW` for this process;
+	// `GetStartupInfoW` initializes it and cannot fail.
+	unsafe { GetStartupInfoW(&raw mut startup) };
+	let explicit_std_handles = (startup.dwFlags & STARTF_USESTDHANDLES) != 0;
+	should_detach(ConsoleState { attached_processes, console_handles_only, explicit_std_handles })
 }
 
-/// A job holding `child` that ends it when the job's last handle (the one
-/// returned) closes, which the launcher's exit does however it exits. The
-/// processes `child` starts leave the job silently (the session daemon and
-/// windows outlive the command that started them); any it started before
-/// joining were never in it. `None` when the job can't be set up: `child`
-/// then merely outlives an interrupted launcher.
-#[cfg(windows)]
-fn kill_on_close(child: &std::process::Child) -> Option<std::os::windows::io::OwnedHandle> {
-	use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _, OwnedHandle};
+/// Process console attachment signals inspected by [`alone`].
+#[cfg(any(windows, test))]
+struct ConsoleState {
+	/// Result of `GetConsoleProcessList` (0 without a console).
+	attached_processes:   u32,
+	/// Whether all three standard handles are console handles or missing.
+	console_handles_only: bool,
+	/// Whether `STARTUPINFOW.dwFlags` has `STARTF_USESTDHANDLES` set.
+	explicit_std_handles: bool,
+}
 
-	use windows_sys::Win32::System::JobObjects::{
-		AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-		JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-		JobObjectExtendedLimitInformation, SetInformationJobObject,
-	};
+/// Whether `tern.com` should drop its console and spawn `tern.exe` detached:
+/// only when all standard handles are console handles (or missing) and either
+/// no console is attached (Windows 11 24H2+ Explorer/Run with the `detached`
+/// manifest policy) or this launcher is alone in a console Windows created
+/// without an explicit pseudoconsole host (`STARTF_USESTDHANDLES`).
+#[cfg(any(windows, test))]
+const fn should_detach(state: ConsoleState) -> bool {
+	state.console_handles_only
+		&& (state.attached_processes == 0
+			|| (state.attached_processes == 1 && !state.explicit_std_handles))
+}
 
-	// SAFETY: no attributes, no name.
-	let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
-	if job.is_null() {
-		return None;
+#[cfg(test)]
+mod tests {
+	use super::{ConsoleState, should_detach};
+
+	#[test]
+	fn detaches_without_console_or_in_unhosted_standalone_console() {
+		// Win 11 24H2+ Explorer/Run (detached manifest): no console attached.
+		assert!(should_detach(ConsoleState {
+			attached_processes:   0,
+			console_handles_only: true,
+			explicit_std_handles: false,
+		}));
+		// DETACHED_PROCESS with explicit INVALID_HANDLE_VALUE handles still has
+		// no console.
+		assert!(should_detach(ConsoleState {
+			attached_processes:   0,
+			console_handles_only: true,
+			explicit_std_handles: true,
+		}));
+		// Pre-24H2 Explorer/Run/shortcut (ConHost or Windows Terminal DefTerm)
+		// or `CREATE_NEW_CONSOLE`: Windows opened a console for this launcher
+		// alone without STARTF_USESTDHANDLES.
+		assert!(should_detach(ConsoleState {
+			attached_processes:   1,
+			console_handles_only: true,
+			explicit_std_handles: false,
+		}));
 	}
-	// SAFETY: `job` is a fresh handle this function owns.
-	let job = unsafe { OwnedHandle::from_raw_handle(job) };
-	let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-	limits.BasicLimitInformation.LimitFlags =
-		JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK;
-	// SAFETY: `limits` is the extended limit information the class names,
-	// alive for the call; both handles are open.
-	let joined = unsafe {
-		SetInformationJobObject(
-			job.as_raw_handle(),
-			JobObjectExtendedLimitInformation,
-			(&raw const limits).cast(),
-			size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-		) != 0
-			&& AssignProcessToJobObject(job.as_raw_handle(), child.as_raw_handle()) != 0
-	};
-	joined.then_some(job)
+
+	#[test]
+	fn stays_attached_in_conpty_shells_and_pipes() {
+		// Tern ConPTY (`ResumePlan::Direct`) or `wt.exe` direct launch:
+		// count == 1 with STARTF_USESTDHANDLES.
+		assert!(!should_detach(ConsoleState {
+			attached_processes:   1,
+			console_handles_only: true,
+			explicit_std_handles: true,
+		}));
+		// Inside a shell (PowerShell / cmd): another process shares the console.
+		assert!(!should_detach(ConsoleState {
+			attached_processes:   2,
+			console_handles_only: true,
+			explicit_std_handles: false,
+		}));
+		// Redirected stdio (pipe/file/NUL): caller collects output or waits.
+		assert!(!should_detach(ConsoleState {
+			attached_processes:   0,
+			console_handles_only: false,
+			explicit_std_handles: true,
+		}));
+		assert!(!should_detach(ConsoleState {
+			attached_processes:   1,
+			console_handles_only: false,
+			explicit_std_handles: false,
+		}));
+	}
 }

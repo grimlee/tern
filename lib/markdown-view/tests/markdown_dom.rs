@@ -25,10 +25,14 @@ use std::{
 };
 
 use serde_json::Value;
+use stencil_color::Rgba;
+use stencil_diagram_view::figure::settle_figures;
 use stencil_markdown_view::{MarkdownAction, MarkdownHandle, MarkdownView};
 use stencil_ui::{
 	Document, InlineStyle, InputEvent, Key, Modifiers, NodeId, NodeKind, Pointer, PointerButton,
-	ScrollBlock, css, input::selection_text,
+	ScrollBlock, css,
+	gfx::{Gpu, Renderer},
+	input::selection_text,
 };
 
 /// A normalized DOM node.
@@ -575,6 +579,42 @@ fn readme_html_draws_as_github_draws_it() {
 		.map(|&(t, _)| t)
 		.collect();
 	assert_eq!(inline, ["strong", "code"]);
+}
+
+#[test]
+fn inference_tags_draw_pills_in_prose_and_code_spans() {
+	let (doc, md) = mount(
+		"Bare [INFERENCE].\n\nNoted [INFERENCE: jobs *agree*].\n\nCode `[INFERENCE]`.\n\nBoth \
+		 `[inference: jobs agree]`.\n\nNot `[INFERENCE] x`, `a[INFERENCE]` or `[INFERENCE: x] y`.",
+	);
+	let drawn: Vec<_> = elements(&doc, md)
+		.iter()
+		.map(|&(_, p)| {
+			let pills: Vec<_> = with_class(&doc, p, "md-pill")
+				.iter()
+				.map(|&pill| doc.text_content(pill))
+				.collect();
+			(doc.text_content(p), pills.join("|"))
+		})
+		.collect();
+	let want = [
+		("Bare inference.", "inference"),
+		("Noted inference jobs agree.", "inference jobs agree"),
+		("Code inference.", "inference"),
+		("Both inference jobs agree.", "inference jobs agree"),
+		("Not [INFERENCE] x, a[INFERENCE] or [INFERENCE: x] y.", ""),
+	]
+	.map(|(text, pills)| (text.to_owned(), pills.to_owned()));
+	assert_eq!(drawn, want);
+}
+
+#[test]
+fn a_note_broken_over_lines_stays_one_pill() {
+	let (doc, md) = mount("So **[INFERENCE: one  \n*two  \nthree*]** on.");
+	let pills = with_class(&doc, md, "md-pill");
+	assert_eq!(pills.len(), 1);
+	assert_eq!(doc.text_content(pills[0]), "inference one two three");
+	assert!(with_class(&doc, md, "br").is_empty());
 }
 
 #[test]
@@ -1137,6 +1177,61 @@ d(x,y) = d(y,x)
 	handle.set_streaming(false);
 	handle.set_source(&mut doc, &format!("{open}\n```"));
 	assert_eq!(with_class(&doc, handle.root, "sfig").len(), 1, "closed: a figure");
+}
+
+#[test]
+fn streamed_svg_keeps_its_ink_through_new_lines_cards_and_the_final_frame() {
+	let gpu = Gpu::new().expect("GPU");
+	let mut renderer = Renderer::new(&gpu);
+	let mut doc = Document::new();
+	setup(&mut doc);
+	let body = doc.body();
+	let mut source = String::from(
+		"::::cards\n:::card First\n  ```svg\n  <svg viewBox=\"0 0 80 40\"><rect x=\"5\" y=\"15\" \
+		 width=\"70\" height=\"10\" fill=\"lime\"/>",
+	);
+	let mut view = MarkdownView::default()
+		.streaming(true)
+		.source(&source)
+		.mount(&mut doc, body);
+	// Get the first line on screen. The next indented line forces Markdown
+	// to join slices instead of borrowing the entire SVG from its source.
+	for now in [0.0, 16.0] {
+		doc.update(now);
+		doc.scene(&gpu, &mut renderer);
+		settle_figures();
+	}
+	let mut now = 500.0;
+	for delta in [
+		"\n",
+		"  <line x1=\"5\" y1=\"30\"",
+		" x2=\"75\" y2=\"30\" stroke=\"blue\" stroke-width=\"4\"/>",
+		"\n  <rect width=\"50\"",
+		" height=\"10\"/>",
+		"\n</svg>\n```\n:::\n:::card Second\n```svg\n<svg viewBox=\"0 0 80 40\">",
+		"<rect wid",
+		"th=\"40\" height=\"40\"/>",
+		"</svg>\n```\n:::\n::::",
+		"",
+	] {
+		source.push_str(delta);
+		view.set_streaming(!delta.is_empty());
+		view.set_source(&mut doc, &source);
+		// Check the first paint after each append, not a settled capture.
+		now += 100.0;
+		doc.update(now);
+		let first = with_class(&doc, view.root, "md-card")[0];
+		let center = doc
+			.rect(with_class(&doc, first, "sfig-body")[0])
+			.raw()
+			.center();
+		doc.scene(&gpu, &mut renderer);
+		let (scene, fonts) = doc.last_frame();
+		let image = renderer.render_to_image(&gpu, scene, fonts, 800, 600, 1.0, Rgba::WHITE);
+		let pixel = image.pixel(center.x as u32, center.y as u32);
+		assert!(pixel.0[1] > 240 && pixel.0[0] < 15, "after {delta:?}: {pixel:?}");
+		settle_figures();
+	}
 }
 
 #[test]
@@ -1864,4 +1959,77 @@ fn code_blocks_highlight_in_the_background() {
 			.all(|&(_, l)| elements(doc, l).is_empty()),
 		"an unknown language stays plain"
 	);
+}
+
+/// How far right of the document's left edge its leftmost glyph starts.
+fn leftmost_glyph(src: &str) -> f32 {
+	let (mut doc, md) = mount(src);
+	doc.glyph_info(md)
+		.iter()
+		.map(|glyph| glyph.position.x)
+		.reduce(f32::min)
+		.expect("a drawn glyph")
+}
+
+/// Numbers of several digits start no further left than a single digit does,
+/// so they stay inside whatever box holds the list.
+#[test]
+fn wide_list_numbers_stay_inside_the_list() {
+	let list = |first: usize, last: usize| {
+		(first..=last).fold(String::new(), |mut src, n| {
+			let _ = writeln!(src, "{n}. item");
+			src
+		})
+	};
+	let single = leftmost_glyph(&list(1, 9));
+	for (first, last) in [(1, 10), (98, 100), (9999, 10000)] {
+		let wide = leftmost_glyph(&list(first, last));
+		assert!(wide >= single - 0.5, "{last} starts at {wide}, a single digit at {single}");
+	}
+}
+
+/// A list hangs its markers on the side its source prose reads from: code
+/// blocks with their headers, inline code and commit chips do not decide.
+#[test]
+fn list_direction_comes_from_its_prose() {
+	let rtl = |src: &str| {
+		let (doc, md) = mount(src);
+		!with_class(&doc, md, "rtl").is_empty()
+	};
+	assert!(rtl("- שלום abc"));
+	assert!(rtl("- `f474651040` שלום."));
+	assert!(rtl("1. ```sh\n   ls\n   ```\n\n   שלום."));
+	assert!(rtl("- src/a.rs:4 שלום"));
+	assert!(!rtl("- abc שלום"));
+	assert!(!rtl("- `שלום` 12"));
+}
+
+#[test]
+fn a_right_to_left_marker_does_not_reverse_a_fenced_command() {
+	let (mut doc, md) = mount("1. שלום\n\n   ```text\n   --help\n   ```");
+	let item = with_class(&doc, md, "li-t")[0];
+	let li = doc.parent(item).unwrap();
+	let marker = doc.children(li)[0];
+	let pre = doc.query_all(".md pre").unwrap()[0];
+	let line = doc.rect(item).raw();
+	assert!(doc.rect(marker).raw().x >= line.right() - 1.0, "number on the right");
+	let code = doc.glyph_info(pre);
+	assert!(code.first().expect("command").position.x < line.w / 2.0);
+	assert!(code.iter().map(|g| g.source.start).is_sorted(), "dashes before help");
+}
+
+/// Inline code keeps its own order inside a right-to-left list.
+#[test]
+fn inline_code_reads_left_to_right_in_a_right_to_left_list() {
+	let (mut doc, md) = mount("- הריצו `--help` עכשיו");
+	doc.add_sheet("markdown.css", stencil_markdown_view::SHEET.css);
+	doc.update(0.0);
+	let list = with_class(&doc, md, "rtl")[0];
+	let glyphs = doc.glyph_info(list);
+	let code: Vec<usize> = glyphs
+		.iter()
+		.filter(|g| doc.text_content(g.node) == "--help")
+		.map(|g| g.source.start)
+		.collect();
+	assert_eq!(code, [0, 1, 2, 3, 4, 5], "source bytes in visual order");
 }

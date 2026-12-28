@@ -9,7 +9,10 @@
 use std::path::PathBuf;
 
 use serde_json::Value;
-use stencil_acp::ext::{AuthKind, AuthStatus, LimitStatus, RateLimit};
+use stencil_acp::{
+	acp,
+	ext::{AuthKind, AuthStatus, LimitStatus, RateLimit},
+};
 use tern_sdk::{
 	Node,
 	ui::{self, Actions},
@@ -32,6 +35,8 @@ pub struct Queued {
 	pub attachments: Vec<Attachment>,
 	/// When it reaches the agent.
 	pub delivery:    Delivery,
+	/// An interrupt waiting for a command to run, or the command itself.
+	pub held:        bool,
 }
 
 /// When a prompt submitted while a turn runs reaches the agent, as omp's
@@ -39,7 +44,9 @@ pub struct Queued {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Delivery {
 	/// Enter: now. The agent takes it into the turn as a steer when it can,
-	/// else the turn stops and the prompt goes next.
+	/// else the turn stops and the prompt goes next. A command the agent
+	/// can't run from a steer waits for the turn to end instead, as does what
+	/// follows it.
 	Interrupt,
 	/// Ctrl+Enter or Ctrl+Q: once the turn ends, behind every prompt that
 	/// interrupts it.
@@ -126,8 +133,9 @@ pub struct Dock<'a> {
 	pub now:         u64,
 	/// The model chip's text.
 	pub model:       &'a str,
-	/// The thought level, when the agent has one.
-	pub effort:      Option<&'a str>,
+	/// The thought level, when the agent has one: the ring draws its value,
+	/// the tooltip says its name.
+	pub effort:      Option<&'a acp::SessionConfigSelectOption>,
 	/// The mode's name, when there are two or more.
 	pub mode:        Option<&'a str>,
 	/// Context tokens used and the window, when known.
@@ -574,10 +582,10 @@ fn model(cx: &Dock<'_>) -> Node<Msg> {
 		.title(stencil_i18n::tr!("view_dock.model_title", model = cx.model))
 		.on_click(msg(Action::Model));
 	let lead: Node<Msg> = match cx.effort {
-		Some(effort) => ui::effort(effort.to_ascii_lowercase())
+		Some(effort) => ui::effort(&*effort.value.0)
 			.key("effort")
 			.role("omp.composer.model.effort")
-			.title(stencil_i18n::tr!("view_dock.thinking_title", effort = effort))
+			.title(stencil_i18n::tr!("view_dock.thinking_title", effort = effort.name.as_str()))
 			.on_click(msg(Action::Effort))
 			.into(),
 		None => ui::icon("model").key("icon").into(),
@@ -962,6 +970,64 @@ mod tests {
 		let sent = view::attachment(&prompt.media[0], "sent".into());
 		assert_eq!(sent.props()["name"], "voice note.mp3");
 		assert_eq!(sent.props()["mime"], "audio/mpeg");
+	}
+
+	#[test]
+	fn a_command_whose_terminal_stays_open_outlives_its_turn_until_the_terminal_exits() {
+		let mut t = Transcript::new();
+		t.submit("serve it", 0, 1_000);
+		let mut call = bash("s", "bun dev", false);
+		call["_meta"]["terminal_info"] = serde_json::json!({"terminal_id": "s"});
+		apply(&mut t, call, 2_000);
+		apply(
+			&mut t,
+			serde_json::json!({"sessionUpdate": "tool_call_update", "toolCallId": "s", "status": "completed",
+				"_meta": {"terminal_output": {"terminal_id": "s", "data": "Command running in background with ID: b1"}}}),
+			2_500,
+		);
+		t.end_turn(
+			crate::transcript::End::Response(serde_json::json!({"stopReason": "end_turn"})),
+			3_000,
+		);
+		assert_eq!(t.jobs().map(|j| j.id.as_str()).collect::<Vec<_>>(), ["s"]);
+
+		apply(
+			&mut t,
+			serde_json::json!({"sessionUpdate": "tool_call_update", "toolCallId": "s",
+				"_meta": {"terminal_exit": {"terminal_id": "s", "exit_code": null, "signal": null}}}),
+			9_000,
+		);
+		assert_eq!(t.jobs().count(), 0, "an exit without a code still ends it");
+	}
+
+	#[test]
+	fn a_monitor_watch_outlives_its_turn_until_the_agent_goes_away() {
+		let mut t = Transcript::new();
+		t.submit("watch the build", 0, 1_000);
+		apply(
+			&mut t,
+			serde_json::json!({"sessionUpdate": "tool_call", "toolCallId": "m", "title": "Monitor",
+				"kind": "other", "status": "in_progress",
+				"rawInput": {"command": "tail -f build.log", "description": "build progress"},
+				"_meta": {"claudeCode": {"toolName": "Monitor"}}}),
+			2_000,
+		);
+		assert_eq!(t.jobs().count(), 0);
+		apply(
+			&mut t,
+			serde_json::json!({"sessionUpdate": "tool_call_update", "toolCallId": "m", "status": "completed",
+				"_meta": {"claudeCode": {"toolName": "Monitor"}, "terminal_info": {"terminal_id": "m"}}}),
+			2_100,
+		);
+		t.end_turn(
+			crate::transcript::End::Response(serde_json::json!({"stopReason": "end_turn"})),
+			3_000,
+		);
+		assert_eq!(t.jobs().map(|j| j.id.as_str()).collect::<Vec<_>>(), ["m"]);
+
+		t.agent_gone(9_000);
+		assert_eq!(t.jobs().count(), 0);
+		assert!(!t.tool("m").is_some_and(crate::model::Tool::detached));
 	}
 
 	#[test]

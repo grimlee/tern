@@ -66,7 +66,7 @@ use stencil_term::{
 	Node,
 	surface::{Derived, EpochId, InstanceUid},
 };
-use stencil_ui::{Document, Event, EventKind, NodeId, ScrollBlock, Tag, css::Length, gfx};
+use stencil_ui::{Document, Event, EventKind, NodeId, Tag, css::Length, gfx};
 
 use crate::{
 	find::Query,
@@ -1570,7 +1570,7 @@ pub fn mount_patch(
 	}
 }
 
-/// A frozen patch in a local review. It shares the transcript's word
+/// One file's frozen patch in a local review. It shares the transcript's word
 /// emphasis, hunk layout and virtual rows, but never looks up a program node.
 pub(crate) struct RecordedDiff {
 	root:    NodeId,
@@ -1582,57 +1582,36 @@ pub(crate) struct RecordedDiff {
 }
 
 impl RecordedDiff {
-	/// Mounts a persistent row container, even while the selected file is empty.
-	pub(crate) fn new(cx: &mut Cx<'_>, root: NodeId) -> Self {
+	/// Mounts the row container of the file at `path`, changed by `hunks`,
+	/// into `root` and starts its highlight; [`Self::fit`] mounts the rows.
+	pub(crate) fn new(cx: &mut Cx<'_>, root: NodeId, path: &str, hunks: &[Hunk]) -> Self {
 		let dom = build(cx.ui, root);
 		cx.st.track_items(dom.body);
+		let model = Model::build(hunks, true);
+		let hl = (!model.headers.is_empty()).then(|| model.highlight(Grammar::Path(path.to_owned())));
 		Self {
 			root,
 			dom,
 			data: DiffState {
 				dom: Some(dom),
+				model,
+				hl,
 				wrap: Some(true),
 				epoch: Some(EpochId::new(InstanceUid::fresh(), 0)),
+				stale: true,
 				..Default::default()
 			},
 			anchors: Vec::new(),
 		}
 	}
 
-	/// Replaces only the selected file's model; no other file mounts rows.
-	pub(crate) fn select(&mut self, ui: &mut Document, path: &str, hunks: &[Hunk]) {
-		let s = &mut self.data;
-		s.discard(ui);
-		// The next revision of this review's model; a fresh identity when
-		// there is none to follow (or the sequence ran out), so the old
-		// layout can never index the new model.
-		s.epoch = Some(
-			s.epoch
-				.and_then(EpochId::next)
-				.unwrap_or_else(|| EpochId::new(InstanceUid::fresh(), 0)),
-		);
-		s.layout.clear();
-		self.anchors.clear();
-		s.model = Model::build(hunks, true);
-		s.hl =
-			(!s.model.headers.is_empty()).then(|| s.model.highlight(Grammar::Path(path.to_owned())));
-		ui.clear_items(self.dom.body);
-	}
-
 	pub(crate) fn highlight_pending(&self) -> bool {
 		self.data.hl.as_ref().is_some_and(Hl::running)
 	}
 
-	pub(crate) fn count(&self) -> usize {
-		self.data.model.headers.len()
-	}
-
-	pub(crate) fn current(&self) -> usize {
-		self.data.model.current
-	}
-
-	fn current_hunk(&mut self, ui: &mut Document, hunk: usize) {
-		let old = self.current();
+	/// Marks `hunk`'s header as the current one.
+	pub(crate) fn set_current(&mut self, ui: &mut Document, hunk: usize) {
+		let old = self.data.model.current;
 		if hunk != old {
 			if let Some(el) = self
 				.anchors
@@ -1652,27 +1631,21 @@ impl RecordedDiff {
 		}
 	}
 
-	pub(crate) fn jump(&mut self, ui: &mut Document, viewport: NodeId, hunk: usize) {
-		if let Some(&row) = self.anchors.get(hunk) {
-			self.current_hunk(ui, hunk);
-			// sf-diff clips its rounded transcript frame. It isn't the review's
-			// scroller: the review sheet lets its virtual body overflow into the
-			// viewport.
-			ui.reveal_item_within(self.dom.body, row, viewport, ScrollBlock::Start);
-		}
+	/// Where `hunk`'s header starts (px below the first row): estimated for
+	/// rows never laid out, 0 before the first [`Self::fit`].
+	pub(crate) fn hunk_top(&self, ui: &Document, hunk: usize) -> f32 {
+		self
+			.anchors
+			.get(hunk)
+			.map_or(0.0, |&row| ui.item_top(self.dom.body, row))
 	}
 
-	pub(crate) fn follow_scroll(&mut self, ui: &mut Document) {
-		if !self.anchors.is_empty() {
-			let row = ui.visible_items(self.dom.body).start;
-			self.current_hunk(
-				ui,
-				self
-					.anchors
-					.partition_point(|&i| i <= row)
-					.saturating_sub(1),
-			);
-		}
+	/// The hunk showing `y` px below the first row.
+	pub(crate) fn hunk_at(&self, ui: &Document, y: f32) -> usize {
+		self
+			.anchors
+			.partition_point(|&row| ui.item_top(self.dom.body, row) <= y)
+			.saturating_sub(1)
 	}
 
 	fn index_hunks(&mut self) {
@@ -1685,12 +1658,6 @@ impl RecordedDiff {
 				.enumerate()
 				.filter_map(|(i, row)| matches!(row, Line::Header(_)).then_some(i)),
 		);
-	}
-
-	pub(crate) fn set_layout(&mut self, ui: &mut Document, split: bool) {
-		ui.toggle_class(self.root, "split", split);
-		draw(ui, &mut self.data, self.dom, split);
-		self.index_hunks();
 	}
 
 	/// Follows the selected layout and the viewport; spans land on the same

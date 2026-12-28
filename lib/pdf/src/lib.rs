@@ -316,6 +316,76 @@ mod tests {
 	}
 
 	#[test]
+	fn destinations_nest_to_the_depth_limit_and_no_deeper() {
+		let nested =
+			|depth: usize| format!("{}[1 0 R /Fit]{}", "<< /D ".repeat(depth), " >>".repeat(depth));
+		let mut pdf = PdfBuilder::new();
+		pdf.add_object(b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>");
+		pdf.add_object(b"<< /Type /Pages /Kids [1 0 R] /Count 1 >>");
+		let catalog = format!(
+			"<< /Type /Catalog /Pages 2 0 R /Dests << /deepest {} /deeper {} >> >>",
+			nested(64),
+			nested(65)
+		);
+		let catalog_id = pdf.add_object(catalog.as_bytes());
+		let doc =
+			get_document(pdf.finish(catalog_id, None), DocumentOptions::default()).expect("open PDF");
+
+		let dests = doc.destinations();
+		assert_eq!(dests["deepest"].page_index, Some(0));
+		assert!(!dests.contains_key("deeper"));
+	}
+
+	#[test]
+	fn cyclic_destinations_resolve_to_none() {
+		let mut pdf = PdfBuilder::new();
+		// 1: refers to itself; 2 and 3: refer to each other; 4: valid.
+		pdf.add_object(b"<< /D 1 0 R >>");
+		pdf.add_object(b"<< /D 3 0 R >>");
+		pdf.add_object(b"<< /D 2 0 R >>");
+		pdf.add_object(b"<< /D << /D [5 0 R /Fit] >> >>");
+		let page_id = pdf.add_object(
+			b"<< /Type /Page /Parent 6 0 R /MediaBox [0 0 612 792] /Annots [\
+			<< /Subtype /Link /Rect [0 0 9 9] /Dest 1 0 R >> \
+			<< /Subtype /Link /Rect [0 0 9 9] /A << /S /GoTo /D 2 0 R >> >> \
+			<< /Subtype /Link /Rect [0 0 9 9] /Dest 4 0 R >>] >>",
+		);
+		assert_eq!(page_id, 5);
+		let pages_id = pdf.add_object(b"<< /Type /Pages /Kids [5 0 R] /Count 1 >>");
+		assert_eq!(pages_id, 6);
+		pdf.add_object(b"<< /Title (Loop) /Next 8 0 R /Dest 1 0 R >>");
+		pdf.add_object(b"<< /Title (Valid) /Dest 4 0 R >>");
+		let catalog_id = pdf.add_object(
+			b"<< /Type /Catalog /Pages 6 0 R /Outlines << /First 7 0 R /Last 8 0 R >> \
+			/Dests << /loop 1 0 R /pair 2 0 R /valid 4 0 R >> >>",
+		);
+		let doc =
+			get_document(pdf.finish(catalog_id, None), DocumentOptions::default()).expect("open PDF");
+
+		let dests = doc.destinations();
+		assert_eq!(dests.len(), 1);
+		assert_eq!(dests["valid"].page_index, Some(0));
+
+		let outline = doc.outline();
+		assert_eq!(outline.len(), 2);
+		assert_eq!(outline[0].dest, None);
+		assert_eq!(outline[1].dest.as_ref().and_then(|d| d.page_index), Some(0));
+
+		let annots = doc
+			.page(0)
+			.expect("page")
+			.annotations()
+			.expect("annotations");
+		assert_eq!(annots.len(), 3);
+		assert_eq!(annots[0].action, None);
+		assert_eq!(annots[1].action, None);
+		assert!(matches!(
+			&annots[2].action,
+			Some(AnnotationAction::GoTo(dest)) if dest.page_index == Some(0)
+		));
+	}
+
+	#[test]
 	fn text_only_mode_and_compile_uncached_parity() {
 		let mut pdf = PdfBuilder::new();
 
@@ -333,7 +403,7 @@ mod tests {
 				"/Type /XObject /Subtype /Form /BBox [0 0 200 50] /Matrix [1 0 0 1 100 500] \
 				 /Resources << /Font << /F1 {font_id} 0 R >> >>"
 			),
-			b"BT /F1 12 Tf 10 20 Td (Inside Form) Tj ET",
+			b"BT /F1 12 Tf 10 20 Td <01> Tj (Inside Form) Tj ET",
 		);
 		// 4: Content stream with vector path, image XObject, inline image, Form
 		// XObject, and text
@@ -341,7 +411,7 @@ mod tests {
 			q 10 0 0 10 0 0 cm /Im1 Do Q\n\
 			BI /W 1 /H 1 /CS /RGB /BPC 8 ID \xFF\x00\x00 EI\n\
 			q 1 0 0 1 0 0 cm /Fm1 Do Q\n\
-			BT /F1 14 Tf 50 700 Td (Main Stream Text) Tj ET\n";
+			BT /F1 14 Tf 50 700 Td (Main Stream Text) Tj <0203> Tj ET\n";
 		let content_id = pdf.add_stream("", page_ops);
 		// 5: Page
 		let page_id = pdf.add_object(
@@ -366,6 +436,10 @@ mod tests {
 		let doc_fast = get_document(bytes.clone(), DocumentOptions::default()).unwrap();
 		let page_fast = doc_fast.page(0).unwrap();
 		let text_only = page_fast.text_content().unwrap();
+		// Unmapped glyphs in both the form and the page contribute even when
+		// the entire string is unmapped and thus has no positioned text.
+		assert_eq!(text_only.unmapped_glyphs, 3);
+		assert_eq!(page_fast.text_content_uncached().unwrap(), *text_only);
 		assert!(text_only.full_text().contains("Inside Form"), "got: {}", text_only.full_text());
 		assert!(text_only.full_text().contains("Main Stream Text"), "got: {}", text_only.full_text());
 
@@ -395,7 +469,7 @@ mod tests {
 
 		// Directly verify TextOnly emits zero ops.
 		let xref = xref::XRef::parse(std::sync::Arc::from(build_rich_sample_pdf()), "").unwrap();
-		let (empty_ops, runs) = content::interpret_content_with_text(
+		let (empty_ops, text) = content::interpret_content_with_text(
 			b"q 0 0 100 100 re f Q BT 10 20 Td (Fast) Tj ET",
 			None,
 			&xref,
@@ -406,7 +480,7 @@ mod tests {
 			None,
 		);
 		assert!(empty_ops.ops.is_empty());
-		assert_eq!(runs.len(), 1);
+		assert_eq!(text.runs.len(), 1);
 	}
 
 	#[test]

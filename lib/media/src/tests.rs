@@ -1,19 +1,19 @@
-use std::{path::Path, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 
-use stencil_color::Rgba;
-use stencil_gfx::{Gpu, Rect, Renderer, Scene};
 use stencil_math::Affine2;
 use stencil_path::PathBuilder;
 use stencil_svg::{Font, FontFamily, FontStretch, TextFlow, TypesetSpan};
 use stencil_text::FontSystem;
 
-use crate::{Look, Svg, SvgFonts, probe};
+use crate::{Svg, SvgFonts};
 
-const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../text/tests/fixtures");
+fn fixtures() -> PathBuf {
+	stencil_checkout::crate_dir!().join("../text/tests/fixtures")
+}
 
 fn fixture_fonts() -> FontSystem {
 	let mut fonts = FontSystem::new();
-	fonts.load_dir(Path::new(FIXTURES));
+	fonts.load_dir(&fixtures());
 	fonts
 }
 
@@ -43,10 +43,7 @@ fn font_detection_finds_text_and_font_relative_units() {
 
 #[test]
 fn a_shape_only_svg_uses_the_registered_font_for_glyph_heights() {
-	const GEIST: &[u8] = include_bytes!(concat!(
-		env!("CARGO_MANIFEST_DIR"),
-		"/../text/tests/fixtures/GeistVariable.ttf"
-	));
+	const GEIST: &[u8] = include_bytes!("../../text/tests/fixtures/GeistVariable.ttf");
 	let table = |tag: &[u8; 4]| {
 		let count = u16::from_be_bytes([GEIST[4], GEIST[5]]);
 		let record = GEIST[12..]
@@ -165,8 +162,13 @@ fn stretch_does_not_scale_a_face_without_width_variants() {
 	assert_eq!(probe(FontStretch::ExtraCondensed), normal);
 }
 
+#[cfg(feature = "gfx")]
 #[test]
 fn parse_draws_text_and_an_embedded_png() {
+	use stencil_color::Rgba;
+	use stencil_gfx::{Gpu, Rect, Renderer, Scene};
+
+	use crate::{Look, probe};
 	let markup = br#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="32">
 		<text x="4" y="25" font-family="Geist" font-size="20">SVG</text>
 		<image x="64" y="4" width="8" height="8" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/5ncLrgAAAABJRU5ErkJggg=="/>
@@ -201,12 +203,7 @@ fn svg_fonts_are_shared_until_a_face_is_registered() {
 	assert!(Arc::ptr_eq(&before, &same));
 
 	fonts
-		.add_face(
-			"Another family",
-			&Path::new(FIXTURES).join("GeistVariable.ttf"),
-			(100.0, 900.0),
-			false,
-		)
+		.add_face("Another family", &fixtures().join("GeistVariable.ttf"), (100.0, 900.0), false)
 		.unwrap();
 	let after = SvgFonts::of(&mut fonts).typesetter();
 	assert!(!Arc::ptr_eq(&before, &after));

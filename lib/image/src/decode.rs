@@ -21,6 +21,22 @@ use crate::{Bitmap, Error, Format, Limits, Orientation, exif, jpeg, malformed, o
 /// (before any pixel is decoded), and with [`Error::Malformed`] for invalid
 /// or empty images.
 pub fn decode(format: Format, bytes: &[u8], limits: Limits) -> Result<Bitmap, Error> {
+	decode_impl(format, bytes, limits, true)
+}
+
+/// Like [`decode`], but keeps the stored axes and pixel order instead of
+/// applying EXIF orientation. Use this when coordinates refer to the encoded
+/// raster rather than the displayed image.
+pub fn decode_unoriented(format: Format, bytes: &[u8], limits: Limits) -> Result<Bitmap, Error> {
+	decode_impl(format, bytes, limits, false)
+}
+
+fn decode_impl(
+	format: Format,
+	bytes: &[u8],
+	limits: Limits,
+	upright: bool,
+) -> Result<Bitmap, Error> {
 	let span = tracing::debug_span!(
 		"decode",
 		format = ?format,
@@ -91,7 +107,11 @@ pub fn decode(format: Format, bytes: &[u8], limits: Limits) -> Result<Bitmap, Er
 	if bitmap.pixels.len() as u64 != len {
 		return Err(malformed(stencil_i18n::tr!("error.decoded_pixels_do_not_match_the_image_size")));
 	}
-	let bitmap = orient(bitmap, orientation);
+	let bitmap = if upright {
+		orient(bitmap, orientation)
+	} else {
+		bitmap
+	};
 	span
 		.record("width", bitmap.width)
 		.record("height", bitmap.height);
@@ -140,7 +160,7 @@ pub fn decode_page(
 }
 
 /// The orientation an EXIF block states (normal when it states none).
-fn orientation(block: Option<&[u8]>) -> Orientation {
+pub fn orientation(block: Option<&[u8]>) -> Orientation {
 	block
 		.and_then(|block| exif::parse(block).orientation)
 		.unwrap_or_default()
@@ -499,6 +519,9 @@ mod tests {
 		assert_eq!(bitmap.pixels, [Rgba8([255, 0, 0, 255]), Rgba8([0, 0, 255, 255])]);
 		let info = crate::info(&out).unwrap();
 		assert_eq!((info.width, info.height), (bitmap.width, bitmap.height));
+		let stored = decode_unoriented(Format::Png, &out, Limits::NONE).unwrap();
+		assert_eq!((stored.width, stored.height), (2, 1));
+		assert_eq!(stored.pixels, bitmap.pixels);
 	}
 
 	#[test]

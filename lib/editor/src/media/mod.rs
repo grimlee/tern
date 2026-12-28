@@ -15,8 +15,10 @@
 //!   draw under anything not uploaded yet) and, at the finest level, only the
 //!   tiles the viewport covers, premultiplied on the worker on demand, within
 //!   an LRU budget.
-//! - `anim`: animations. A worker decodes frames ahead into a ring of at most
-//!   [`limits::IMAGE_RING`] frames; the view shows each at its delay.
+//! - `stream`: animation decoding and timing for the viewer and looping
+//!   textures ([`AnimationStream`]).
+//! - `anim`: the viewer's ring of at most [`limits::IMAGE_RING`] animation
+//!   frames, with zoom, pixel readout and stepping.
 //! - `vector`: SVG. Parsed once on a worker; the stage, bitmap exports and
 //!   on-demand pixel readout share the vector source.
 //! - `backdrop`: what shows under an image's transparent pixels — black or
@@ -49,6 +51,7 @@ mod meta;
 mod model;
 mod paint;
 mod pyramid;
+mod stream;
 mod vector;
 mod view;
 
@@ -57,5 +60,6 @@ pub use external::{ExternalHandle, ExternalView};
 pub use image::{ImageFacts, ImageHandle, ImageView, Zoom, copy_color, copy_diagram, copy_image};
 pub use link::Link;
 pub use model::{ModelDetails, ModelFacts, ModelHandle, ModelMaterial, ModelView};
+pub use stream::AnimationStream;
 pub(crate) use view::Shown;
 pub use view::{Media, MediaFacts, MediaHandle, MediaView, tick, tick_handles};

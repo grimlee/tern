@@ -738,6 +738,10 @@ pub fn drawer_meta(app: &Tern) -> Option<String> {
 
 /// `path` as the location line spells it.
 fn tilde(path: &Path) -> String {
+	#[cfg(unix)]
+	if crate::daemon::demo::home().is_some_and(|home| path.starts_with(home)) {
+		return crate::session::display_path(path);
+	}
 	path.to_string_lossy().replace('\\', "/")
 }
 
@@ -804,8 +808,8 @@ pub fn back_to(app: &Tern) -> (String, BackTo) {
 	let label = title(app);
 	let back = p
 		.key
-		.clone()
-		.map(|key| (key.host, key.path.join(path_of(&p.dir))));
+		.as_ref()
+		.map(|key| (key.host, stencil_files::proto::join(&key.path, &p.dir)));
 	let scroll = app.ui.node(body_node(app)).scroll[1];
 	let dir = p.dir.clone();
 	(
@@ -996,11 +1000,6 @@ fn parts(rel: &[u8]) -> Vec<&str> {
 		.split('/')
 		.filter(|s| !s.is_empty())
 		.collect()
-}
-
-/// `rel` as a relative path.
-fn path_of(rel: &[u8]) -> PathBuf {
-	PathBuf::from(String::from_utf8_lossy(rel).into_owned())
 }
 
 /// `rel`'s last part, or the root's name.

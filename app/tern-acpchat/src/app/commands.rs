@@ -15,7 +15,13 @@ use crate::{
 	model::Tone,
 	osc,
 	overlay::{self, Feed},
-	overlays::{auth::SignOut, help::Help, picker::Picker, roster::Roster, traffic::Traffic},
+	overlays::{
+		auth::SignOut,
+		help::Help,
+		picker::{Level, Picker},
+		roster::Roster,
+		traffic::Traffic,
+	},
 	view,
 };
 
@@ -32,6 +38,7 @@ const COMMANDS: &[(&str, &str)] = &[
 	("agents", "commands.agents"),
 	("copy", "commands.copy"),
 	("log", "commands.log"),
+	("changelog", "commands.changelog"),
 	("logout", "commands.logout"),
 	("help", "commands.help"),
 	("quit", "commands.quit"),
@@ -113,9 +120,10 @@ impl App {
 						stencil_i18n::tr!("app_commands.has_no_settings_to_change", agent = self.name()),
 					);
 				} else {
+					let config = &self.transcript.session.config;
 					self
 						.overlays
-						.open(Picker::config(&self.transcript.session.config));
+						.open(Picker::config(config, self.thinking_slider().as_ref()));
 				}
 			},
 			"sessions" if self.agent.can_list() || self.session.index.is_some() => {
@@ -172,6 +180,7 @@ impl App {
 				},
 			},
 			"agents" => self.open_roster(),
+			"changelog" if self.has_news() => self.ask_news(),
 			"logout" if self.agent.can_logout() => {
 				let note = (self.launch.agent.id == CLAUDE).then(|| {
 					stencil_i18n::tr!("app_commands.this_also_signs_you_out_of_the_claude_command_line")
@@ -203,27 +212,46 @@ impl App {
 		let list = self.agent.can_list() || self.session.index.is_some();
 		let fork = self.agent.can_fork() && self.launch.fork.is_some();
 		let logout = self.agent.can_logout();
+		let news = self.has_news();
 		COMMANDS
 			.iter()
 			.filter(|(name, _)| match *name {
 				"sessions" => list,
 				"fork" => fork,
 				"logout" => logout,
+				"changelog" => news,
 				_ => true,
 			})
 			.map(|(n, d)| ((*n).to_owned(), stencil_i18n::tr!(d).into_owned()))
 			.collect()
 	}
 
+	/// Whether `/changelog` is the chat's: the agent publishes release notes
+	/// and has no command of that name itself.
+	fn has_news(&self) -> bool {
+		self.launch.agent.news().is_some()
+			&& !self
+				.transcript
+				.session
+				.commands
+				.iter()
+				.any(|c| c.name == "changelog")
+	}
+
 	/// The agent's commands a typed `/name` reaches: those named like one of
-	/// the chat's own run the chat's.
+	/// the chat's own run the chat's, except `/changelog`
+	/// ([`App::has_news`]).
 	fn agent_commands(&self) -> Vec<(String, String)> {
 		self
 			.transcript
 			.session
 			.commands
 			.iter()
-			.filter(|c| !COMMANDS.iter().any(|(name, _)| *name == c.name))
+			.filter(|c| {
+				!COMMANDS
+					.iter()
+					.any(|(name, _)| *name == c.name && *name != "changelog")
+			})
 			.map(|c| (c.name.clone(), c.description.clone()))
 			.collect()
 	}
@@ -323,19 +351,33 @@ impl App {
 		}
 	}
 
-	/// The model switcher over the `category: model` option's values, else
-	/// the legacy `models` state's, its slider over the thought level's.
-	pub(super) fn open_model(&mut self) {
+	/// The model switcher's thinking slider: the thought level option's
+	/// values, or with Antigravity each model's own levels.
+	fn thinking_slider(&self) -> Option<Level> {
 		let config = &self.transcript.session.config;
 		let effort = select_of(config, &acp::SessionConfigOptionCategory::ThoughtLevel)
 			.map(|(option, _)| option);
+		if self.agy()
+			&& let Some((_, models)) = select_of(config, &acp::SessionConfigOptionCategory::Model)
+			&& let Some(legacy) = &self.session.legacy
+		{
+			return Level::antigravity(effort, models, legacy);
+		}
+		effort.and_then(Level::of)
+	}
+
+	/// The model switcher over the `category: model` option's values, else
+	/// the legacy `models` state's, with its thinking slider.
+	pub(super) fn open_model(&mut self) {
+		let config = &self.transcript.session.config;
+		let level = self.thinking_slider();
 		let picker = match select_of(config, &acp::SessionConfigOptionCategory::Model) {
-			Some((option, _)) => Picker::models(option, effort),
+			Some((option, _)) => Picker::models(option, level),
 			None => self
 				.session
 				.legacy
 				.as_ref()
-				.map(|models| Picker::legacy_models(models, effort)),
+				.map(|models| Picker::legacy_models(models, level)),
 		};
 		match picker {
 			Some(picker) => self.overlays.open(picker),

@@ -404,6 +404,7 @@ impl From<SurfaceEnv> for pb::SurfaceEnv {
 			complete,
 			fold_lines,
 			no_tray,
+			keep_commands,
 		} = env;
 		Self {
 			enabled,
@@ -416,6 +417,7 @@ impl From<SurfaceEnv> for pb::SurfaceEnv {
 			whole_output: fold_lines.is_none(),
 			fold_lines: fold_lines.map_or_default(NonZeroU32::get),
 			no_tray,
+			keep_commands,
 		}
 	}
 }
@@ -432,6 +434,7 @@ impl From<pb::SurfaceEnv> for SurfaceEnv {
 			whole_output,
 			fold_lines,
 			no_tray,
+			keep_commands,
 		} = pb;
 		let fold_lines = if whole_output {
 			None
@@ -439,7 +442,17 @@ impl From<pb::SurfaceEnv> for SurfaceEnv {
 			// An older window sends no length: the default one.
 			NonZeroU32::new(fold_lines).or(NonZeroU32::new(profile::FOLD_OUTPUT_LINES))
 		};
-		Self { enabled, dark, reduce_motion, hour12, lenses, complete, fold_lines, no_tray }
+		Self {
+			enabled,
+			dark,
+			reduce_motion,
+			hour12,
+			lenses,
+			complete,
+			fold_lines,
+			no_tray,
+			keep_commands,
+		}
 	}
 }
 
@@ -751,6 +764,7 @@ impl From<&PaneInfo> for pb::PaneInfo {
 			hibernated:       pane.hibernated,
 			keep_awake:       pane.keep_awake,
 			can_sleep:        pane.can_sleep,
+			settled:          pane.settled,
 		}
 	}
 }
@@ -779,6 +793,7 @@ impl TryFrom<pb::PaneInfo> for PaneInfo {
 			hibernated:       pb.hibernated,
 			keep_awake:       pb.keep_awake,
 			can_sleep:        pb.can_sleep,
+			settled:          pb.settled,
 		})
 	}
 }
@@ -900,6 +915,9 @@ impl From<&Event> for pb::Event {
 			&Event::Bell { pane } => Kind::Bell(event::Bell { pane }),
 			&Event::PaneHibernated { pane } => Kind::PaneHibernated(event::PaneHibernated { pane }),
 			&Event::PaneWoke { pane } => Kind::PaneWoke(event::PaneWoke { pane }),
+			&Event::StatusChanged { pane, state } => {
+				Kind::StatusChanged(event::StatusChanged { pane, state: attention_code(state) })
+			},
 		};
 		Self { kind: Some(kind) }
 	}
@@ -929,6 +947,9 @@ impl TryFrom<pb::Event> for Event {
 			Kind::Bell(e) => Self::Bell { pane: e.pane },
 			Kind::PaneHibernated(e) => Self::PaneHibernated { pane: e.pane },
 			Kind::PaneWoke(e) => Self::PaneWoke { pane: e.pane },
+			Kind::StatusChanged(e) => {
+				Self::StatusChanged { pane: e.pane, state: attention_of(e.state)? }
+			},
 		})
 	}
 }

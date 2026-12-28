@@ -166,7 +166,7 @@ fn split_lines(src: &str) -> Vec<SrcLine<'_>> {
 
 /// Up to three spaces of indentation, then a run of three or more backticks
 /// or tildes: the run and the trimmed rest of the line.
-fn fence_line(text: &str) -> Option<(&str, &str)> {
+pub fn fence_line(text: &str) -> Option<(&str, &str)> {
 	let rest = text.trim_start_matches(' ');
 	if text.len() - rest.len() > 3 {
 		return None;
@@ -682,7 +682,7 @@ enum Unclosed<'a> {
 }
 
 /// A list marker at the start of a line's content.
-struct Marker {
+pub struct Marker {
 	/// Start number of an ordered marker.
 	start: Option<u64>,
 	/// Bullet character or ordered delimiter.
@@ -693,7 +693,7 @@ struct Marker {
 
 /// The list marker at the start of `rest`, followed by a space, tab or the
 /// line end.
-fn list_marker(rest: &str) -> Option<Marker> {
+pub fn list_marker(rest: &str) -> Option<Marker> {
 	let b = rest.as_bytes();
 	let (start, ch, width) = match b.first()? {
 		c @ (b'-' | b'+' | b'*') => (None, *c, 1),

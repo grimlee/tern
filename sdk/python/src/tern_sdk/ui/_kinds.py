@@ -337,7 +337,8 @@ def scroll(
     **common: Unpack[Common],
 ) -> Node:
     """A box that scrolls its children inside its bound; `stick="end"` keeps
-    it at the end while content grows (logs, chats) until the user scrolls up."""
+    it at the end while content grows (logs, chats) until the user scrolls up
+    or opens a fold that runs past it."""
     own = {"variant": variant, "stick": stick, "pinned": pinned, "bar": bar, "gap": gap, "noun": noun}
     return make("scroll", own, children, common)
 

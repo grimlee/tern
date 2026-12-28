@@ -133,3 +133,52 @@ fn agents_transcript_returns_only_the_requested_tail_in_conversation_order() {
 		] })
 	);
 }
+
+/// Run a real ACP client and a stand-in stdio agent through the pane's PTY.
+/// Headless Tern never runs omp, and this agent accepts no prompts.
+#[cfg(unix)]
+#[test]
+fn a_custom_agents_quota_reaches_the_widget_without_omp() {
+	let dir = tempfile::tempdir().unwrap();
+	let agent = dir.path().join("agent");
+	std::fs::write(&agent,r#"#!/bin/sh
+while IFS= read -r line; do
+  case "$line" in
+   *'"method":"initialize"'*) result='{"protocolVersion":1,"agentCapabilities":{"quota":{}}}' ;;
+   *'"method":"session/new"'*) result='{"sessionId":"case-1"}' ;;
+   *'"method":"quota/status"'*) result='{"pools":[{"poolId":"plan","meters":[{"label":"Session","usedPercent":41,"window":"PT5H"},{"label":"Weekly","usedPercent":18,"window":"P7D"}]}]}' ;;
+   *) continue ;;
+  esac
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+  printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "$id" "$result"
+done
+"#).unwrap();
+	let settings = json!({"agents":{"custom":[{"id":"atlas","name":"Atlas","command":"/bin/sh","args":[agent]}]}});
+	std::fs::write(dir.path().join("settings.json"), settings.to_string()).unwrap();
+	let command = format!(
+		"env TERN_CONFIG_DIR='{}' '{}' acp atlas",
+		dir.path().display(),
+		checkout::tern().display()
+	);
+	let mut window = session(dir.path());
+	for line in [
+		"ready",
+		&format!("agent-command {command:?}"),
+		"block agent",
+		"widgets set usage:acp-atlas",
+		"widgets card usage:acp-atlas",
+		"expect-node .wgc-usage-wp",
+	] {
+		run(&mut window, line);
+	}
+	let ui = &window.app().ui;
+	let text = |selector: &str| {
+		ui.query_all(selector)
+			.unwrap()
+			.iter()
+			.map(|&n| ui.text_content(n))
+			.collect::<Vec<_>>()
+	};
+	assert_eq!(text(".wgc-title"), ["Atlas"]);
+	assert_eq!(text(".wgc-usage-wp"), ["41%", "18%"]);
+}

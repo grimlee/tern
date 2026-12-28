@@ -543,10 +543,11 @@ fn list_installed() -> Arc<[FamilyInfo]> {
 		.iter()
 		.filter(|(_, name)| !name.starts_with('.') && *name != "LastResort")
 		.map(|(key, name)| FamilyInfo {
-			name:       name.clone(),
-			mono:       mono.contains(key),
-			symbol:     symbolic.contains(key) && symbolic_face(name),
-			registered: false,
+			name:         name.clone(),
+			display_name: None,
+			mono:         mono.contains(key),
+			symbol:       symbolic.contains(key) && symbolic_face(name),
+			registered:   false,
 		})
 		.collect()
 }
@@ -660,10 +661,11 @@ pub fn for_string(font: &CTFont, text: &str) -> CFRetained<CTFont> {
 
 /// Tables that only carry glyph images or outlines; shaping never needs them
 /// and some (sbix, CFF, `PingFang`'s `hvgl`) are tens of megabytes for system
-/// fallback fonts.
-const HEAVY_TABLES: [&[u8; 4]; 13] = [
-	b"glyf", b"loca", b"CFF ", b"CFF2", b"sbix", b"CBDT", b"CBLC", b"EBDT", b"EBLC", b"SVG ",
-	b"COLR", b"CPAL", b"hvgl",
+/// fallback fonts. `gvar` (most of the system UI font) moves the points of
+/// `glyf` outlines: no reader uses it without them.
+const HEAVY_TABLES: [&[u8; 4]; 14] = [
+	b"glyf", b"loca", b"gvar", b"CFF ", b"CFF2", b"sbix", b"CBDT", b"CBLC", b"EBDT", b"EBLC",
+	b"SVG ", b"COLR", b"CPAL", b"hvgl",
 ];
 
 /// Tables a glyph reader without CoreText draws glyphs from (stencil-svg:
@@ -1240,6 +1242,30 @@ mod tests {
 		let face = skrifa::FontRef::new(&data).expect("the copy parses");
 		assert!(face.table_data(Tag::new(b"hvgl")).is_none());
 		assert!(face.table_data(Tag::new(b"cmap")).is_some());
+	}
+
+	/// The system UI font's shaping copy leaves out its outline variations
+	/// (`gvar`, most of the font), and its advances still vary by weight as
+	/// the whole font's do.
+	#[test]
+	fn shaping_tables_keep_varied_advances() {
+		use skrifa::MetadataProvider as _;
+		let font = system_ui_font().expect("the system UI font");
+		let whole = sfnt_from_tables(&font, Tables::All);
+		let shaping = sfnt_from_tables(&font, Tables::Shaping);
+		let face = skrifa::FontRef::new(&shaping).expect("the copy parses");
+		assert!(face.table_data(Tag::new(b"gvar")).is_none());
+		let advances = |data: &[u8], weight: f32| {
+			let face = skrifa::FontRef::new(data).expect("the copy parses");
+			assert!(face.table_data(Tag::new(b"HVAR")).is_some());
+			let location = face.axes().location([("wght", weight)]);
+			let metrics = face.glyph_metrics(skrifa::instance::Size::unscaled(), &location);
+			(' '..='~')
+				.map(|ch| metrics.advance_width(face.charmap().map(ch)?))
+				.collect::<Vec<_>>()
+		};
+		assert_eq!(advances(&shaping, 700.0), advances(&whole, 700.0));
+		assert_ne!(advances(&shaping, 700.0), advances(&shaping, 400.0));
 	}
 
 	/// A folder's font files registered for the process resolve by family

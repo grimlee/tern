@@ -90,7 +90,7 @@ pub(super) fn download_for_focused(app: &mut Tern, id: u64) {
 			stencil_kit::toast_level(
 				&mut app.ui,
 				stencil_kit::ToastLevel::Info,
-				"No Tree-sitter grammar for this file",
+				&stencil_i18n::tr!("files_carly.editor.no_grammar"),
 				"",
 			);
 			return;
@@ -99,7 +99,10 @@ pub(super) fn download_for_focused(app: &mut Tern, id: u64) {
 			stencil_kit::toast_level(
 				&mut app.ui,
 				stencil_kit::ToastLevel::Info,
-				&format!("{} grammar is built in", lang.canonical_name()),
+				&stencil_i18n::tr!(
+					"files_carly.editor.grammar_builtin",
+					language = lang.canonical_name()
+				),
 				"",
 			);
 			return;
@@ -111,7 +114,10 @@ pub(super) fn download_for_focused(app: &mut Tern, id: u64) {
 			stencil_kit::toast_level(
 				&mut app.ui,
 				stencil_kit::ToastLevel::Info,
-				&format!("{} grammar is already installed", lang.canonical_name()),
+				&stencil_i18n::tr!(
+					"files_carly.editor.grammar_installed",
+					language = lang.canonical_name()
+				),
 				"",
 			);
 			return;
@@ -119,7 +125,10 @@ pub(super) fn download_for_focused(app: &mut Tern, id: u64) {
 		stencil_kit::toast_level(
 			&mut app.ui,
 			stencil_kit::ToastLevel::Info,
-			&format!("Downloading {} grammar…", lang.canonical_name()),
+			&stencil_i18n::tr!(
+				"files_carly.editor.grammar_download",
+				language = lang.canonical_name()
+			),
 			"stencil-hq/wasm-grammars",
 		);
 		app.files.grammars.attempted.insert(lang);
@@ -178,7 +187,10 @@ pub(super) fn poll(app: &mut Tern) -> bool {
 						stencil_kit::toast_level(
 							&mut app.ui,
 							stencil_kit::ToastLevel::Info,
-							&format!("Installed {} grammar", item.lang.canonical_name()),
+							&stencil_i18n::tr!(
+								"files_carly.editor.grammar_install_ok",
+								language = item.lang.canonical_name()
+							),
 							"",
 						);
 					}
@@ -193,7 +205,10 @@ pub(super) fn poll(app: &mut Tern) -> bool {
 						stencil_kit::toast_level(
 							&mut app.ui,
 							stencil_kit::ToastLevel::Error,
-							&format!("Could not download {} grammar", item.lang.canonical_name()),
+							&stencil_i18n::tr!(
+								"files_carly.editor.grammar_install_failed",
+								language = item.lang.canonical_name()
+							),
 							&err,
 						);
 					}

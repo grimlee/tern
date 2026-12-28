@@ -232,16 +232,30 @@ impl Screen {
 	/// ASCII can bypass the text loop entirely when it starts a new cell.
 	/// Inspect the actual anchor, not `last_char`: the cursor may have moved
 	/// to a cluster ending in Prepend, which takes even ASCII along with it.
+	#[inline]
 	fn can_draw_ascii(&self) -> bool {
-		!self.scroll.blocks
-			&& !self.modes.insert
-			&& self.vt.charsets[self.vt.shift] == Charset::Ascii
-			&& self.cursor.col < self.cols
-			&& (!self.cursor.wrap_pending || self.cursor.col + 1 == self.cols)
-			&& self.anchor().is_none_or(|(row, col)| {
-				let cell = self.grid[row].cell(col);
-				cell.is_plain() && cell.ch().is_ascii()
-			})
+		if self.scroll.blocks
+			|| self.modes.insert
+			|| self.vt.charsets[self.vt.shift] != Charset::Ascii
+			|| self.cursor.col >= self.cols
+			|| (self.cursor.wrap_pending && self.cursor.col + 1 != self.cols)
+		{
+			return false;
+		}
+		let x = self.cursor_x();
+		let (row, col) = if x > 0 {
+			(self.cursor.row, x - 1)
+		} else if self.cursor.row > 0 && self.grid[self.cursor.row - 1].wrapped {
+			(self.cursor.row - 1, self.cols - 1)
+		} else {
+			return true;
+		};
+		let line = &self.grid[row];
+		if line.known_blank(col, col + 1) {
+			return true;
+		}
+		let cell = line.cell(col);
+		cell.is_plain() && cell.ch().is_ascii()
 	}
 
 	/// Overwrites ordinary rows, dividing the input only where the cursor
@@ -738,6 +752,8 @@ impl Screen {
 		cell.set_width(Width::Wide);
 		self.cursor.row = row;
 		self.cursor.col = col;
+		// First, for its row may scroll and its new home be the same cells.
+		self.grid[row].set(col, Cell::default());
 		let moved = self.move_cursor_past(2);
 		if moved {
 			let (row, col) = (self.cursor.row, self.cursor.col);
@@ -750,7 +766,6 @@ impl Screen {
 			self.cursor.row = cell_row;
 			self.cursor.col = cell_col;
 		}
-		self.grid[row].set(col, Cell::default());
 		state.reinit(self);
 	}
 
@@ -778,7 +793,7 @@ impl Screen {
 			}
 			self.grid[row].cells_mut()[col].set_width(Width::Narrow);
 			if self.cursor.row == row && self.cursor.col > col {
-				self.cursor.col -= 1;
+				self.cursor_back(1, false);
 			}
 			state.prev = Some((row, col));
 			state.anchor_ok = true;
@@ -1051,15 +1066,18 @@ impl Screen {
 
 	/// Advances the cursor (wrapping, or backing up when autowrap is off) to
 	/// `width` consecutive columns that do not overlap a block from an earlier
-	/// row, clearing a block that starts on this row. Returns false when
-	/// `width` cannot fit on a row at all.
+	/// row, clearing a block that starts on this row. Blocks that leave no room
+	/// on the last row below the scroll region, which has no row after it and
+	/// scrolls nothing up, are cleared as well. Returns false when `width`
+	/// cannot fit on a row at all.
 	fn move_cursor_past(&mut self, width: usize) -> bool {
 		if width > self.cols {
 			return false;
 		}
 		loop {
 			let row = self.cursor.row;
-			let mut x = self.cursor_x();
+			let start = self.cursor_x();
+			let mut x = start;
 			while x + width <= self.cols {
 				if !self.has_block_from_above(row, x, width) {
 					self.cursor.col = x;
@@ -1069,14 +1087,21 @@ impl Screen {
 				}
 				x += 1;
 			}
-			if self.modes.autowrap || self.has_block_from_above(row, self.cols - width, width) {
-				self.wrap();
-			} else {
+			if !self.modes.autowrap && !self.has_block_from_above(row, self.cols - width, width) {
 				let x = self.cols - width;
 				self.cursor.col = x;
 				self.cursor.wrap_pending = false;
 				self.clear_under(row, x);
 				return true;
+			}
+			if start == 0 && row > self.vt.bottom && row + 1 == self.rows {
+				for x in 0..width {
+					self.nuke_block(row, x, true);
+					// Whatever is left of a block that was not whole.
+					self.grid[row].cells_mut()[x].clear_text();
+				}
+			} else {
+				self.wrap();
 			}
 		}
 	}
@@ -1111,7 +1136,11 @@ impl Screen {
 			return; // too big for the screen: the block is discarded
 		}
 		self.move_cursor_past(width);
-		if height > 1 {
+		if self.cursor.row > self.vt.bottom {
+			// Nothing scrolls below the region: the block ends on the last row
+			// at the lowest.
+			self.cursor.row = self.cursor.row.min(self.rows - height);
+		} else if height > 1 {
 			let available = self.vt.bottom + 1 - self.cursor.row;
 			if height > available {
 				let extra = height - available;
@@ -1951,6 +1980,16 @@ mod tests {
 	}
 
 	#[test]
+	fn narrowing_an_emoji_at_the_right_margin_frees_the_last_column() {
+		let mut s = screen(4, 2);
+		s.feed("ab\u{231a}\u{fe0e}".as_bytes());
+		assert!(!s.wrap_pending());
+		s.feed(b"cd");
+		assert_eq!(line(&s, 0), "ab\u{231a}\u{fe0e}c");
+		assert_eq!(line(&s, 1), "d");
+	}
+
+	#[test]
 	fn widened_emoji_wraps_to_the_next_row() {
 		let mut s = screen(3, 5);
 		let q = "*\u{fe0f}";
@@ -2234,6 +2273,68 @@ mod tests {
 		big_a(2, 1, true, false);
 		big_a(2, 2, false, true);
 		big_a(5, 1, false, true);
+	}
+
+	#[test]
+	fn a_block_filling_the_last_row_makes_way_below_the_scroll_region() {
+		// The block's second row fills the last row, and with the scroll region
+		// above it there is no row to go on to.
+		let blocked = |autowrap: &str| {
+			let mut s = screen(14, 4);
+			s.feed(autowrap.as_bytes());
+			goto(&mut s, 2, 0);
+			block_cmd(&mut s, "a", 7, 2, 0, 0, 0, 0);
+			assert_eq!(count_blocks(&s), 28);
+			s.feed(b"\x1b[1;2r");
+			s
+		};
+		for autowrap in ["\x1b[?7h", "\x1b[?7l"] {
+			for (text, col, end) in [("x", 0, 1), ("中", 0, 2), ("x", 13, 1), ("中", 13, 2)] {
+				let mut s = blocked(autowrap);
+				goto(&mut s, 3, col);
+				s.feed(text.as_bytes());
+				assert_eq!(line(&s, 3).trim_end(), text);
+				assert_eq!((cx(&s), cy(&s)), (end, 3));
+				assert_eq!(count_blocks(&s), 0, "the block is gone whole");
+			}
+		}
+		// A character of the row that widens stays where it is.
+		let mut s = screen(15, 4);
+		goto(&mut s, 2, 1);
+		block_cmd(&mut s, "a", 7, 2, 0, 0, 0, 0);
+		s.feed(b"\x1b[1;2r");
+		goto(&mut s, 3, 0);
+		s.feed("\u{25b6}\u{fe0f}".as_bytes());
+		assert_eq!(line(&s, 3).trim_end(), "\u{25b6}\u{fe0f}");
+		assert_eq!(s.grid[3].cells()[0].width(), Width::Wide);
+		assert_eq!((cx(&s), cy(&s)), (2, 3));
+	}
+
+	#[test]
+	fn a_block_below_the_scroll_region_scrolls_nothing() {
+		for (row, origin) in [(2, 2), (3, 2)] {
+			let mut s = screen(6, 4);
+			s.feed(b"one\r\ntwo\x1b[1;2r");
+			goto(&mut s, row, 1);
+			block_cmd(&mut s, "a", 0, 2, 0, 0, 0, 0);
+			assert_eq!((line(&s, 0), line(&s, 1)), ("one".into(), "two".into()));
+			assert!(block_at(&s, origin, 1).is_some_and(Multicell::is_origin));
+			assert_eq!(count_blocks(&s), 4);
+			assert_eq!((cx(&s), cy(&s)), (3, origin));
+		}
+	}
+
+	#[test]
+	fn a_character_widening_as_its_row_scrolls_away_moves_to_the_next() {
+		let mut s = screen(3, 2);
+		s.feed("\r\nab\u{25b6}\u{fe0f}".as_bytes());
+		assert_eq!((line(&s, 0), line(&s, 1)), ("ab".into(), "\u{25b6}\u{fe0f}".into()));
+		// With nowhere to wrap to, it moves back a column.
+		let mut s = screen(3, 2);
+		s.feed("\x1b[?7lab\u{25b6}\u{fe0f}".as_bytes());
+		assert_eq!(line(&s, 0), "a\u{25b6}\u{fe0f}");
+		assert_eq!(s.grid[0].cells()[1].width(), Width::Wide);
+		assert_eq!(s.grid[0].cells()[2].width(), Width::Spacer);
 	}
 
 	#[test]

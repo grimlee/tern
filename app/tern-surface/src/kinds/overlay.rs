@@ -80,6 +80,11 @@ const LIGHT_DISMISS: [&str; 8] = [
 	"omp.overlay.spotlight",
 ];
 
+/// omp's interactive console: a black terminal floating over the live view.
+/// It is modal for the program's keys only, so it neither dims nor holds
+/// what is under it (a phone's is a sheet like any other).
+const CONSOLE: &str = "omp.overlay.console";
+
 /// The composer a caret-anchored strip docks above on a phone: the dock's
 /// composer column (`composerPart: "composer"`, omp's editor column), or
 /// omp's field.
@@ -232,6 +237,8 @@ struct Ov {
 	files:        Option<mention_phone::Parts>,
 	/// An omp panel's phone parts ([`panels_phone`]).
 	panel:        panels_phone::Panel,
+	/// It floats over a live view ([`CONSOLE`]).
+	floats:       bool,
 	/// Props epoch last drawn.
 	props:        Derived<()>,
 }
@@ -252,6 +259,13 @@ fn parts(node: &Node) -> (Option<&str>, Option<&str>) {
 /// backdrop, is outside it); `None` for other kinds.
 pub(crate) fn card(m: &Mounted) -> Option<NodeId> {
 	m.get::<Ov>()?.card
+}
+
+/// Whether overlay `m` covers the view: a modal or full one, except the
+/// floating [`CONSOLE`].
+pub(crate) fn covers(ui: &Document, m: &Mounted) -> bool {
+	(ui.has_class(m.el, "modal") || ui.has_class(m.el, "sz-full"))
+		&& !m.get::<Ov>().is_some_and(|o| o.floats)
 }
 
 /// Builds or patches an overlay and places its children.
@@ -387,10 +401,12 @@ fn draw(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted, pass: Pass) {
 	}
 	ui.toggle_class(el, "inset", edge.is_some() && p.str("variant") == Some("inset"));
 	ui.toggle_class(el, "modal", modal);
-	ui.toggle_class(dim, "sf-hidden", !modal);
 	let role = p.str("role").unwrap_or_default();
 	let anchored = matches!(anchor, Anchor::Node { .. } | Anchor::Caret(_));
 	let sheet = cx.env.phone && !anchored;
+	o.floats = role == CONSOLE && !sheet;
+	ui.toggle_class(dim, "sf-hidden", !modal || o.floats);
+	ui.toggle_class(card, "tv-night", role == CONSOLE);
 	// A read-only panel's phone sheet closes with Done at its head's end.
 	let done = sheet && LIGHT_DISMISS.contains(&role);
 	ui.toggle_class(el, "ph", sheet);

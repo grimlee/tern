@@ -1,0 +1,8 @@
+# Words in Indic scripts, whose letters join: each draws whole and at one size
+# on the columns its letters have. A color inside a word and the find's match
+# across it leave its letters where they are.
+ready
+run "clear; printf '%b\\n' 'नमस्ते दुनिया' 'নমস্কার পৃথিবী' 'வணக்கம் உலகம்' 'నమస్కారం ప్రపంచం' 'ನಮಸ್ಕಾರ ಪ್ರಪಂಚ' 'നമസ്കാരം ലോകം' '\\e[32mनम\\e[31mस्ते\\e[0m'"
+shot indic-words
+find "मस्ते"
+shot indic-words-find

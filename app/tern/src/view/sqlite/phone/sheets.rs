@@ -57,11 +57,11 @@ struct Filter {
 
 /// The type segment's choices, as Edit Cell modes.
 const TYPES: [(&str, &str); 5] = [
-	("text", "Text"),
-	("number", "Number"),
-	("json", "JSON"),
-	("binary", "Binary"),
-	("image", "Image"),
+	("text", "sqlite.cell.text"),
+	("number", "sqlite.phone_sheets.number"),
+	("json", "sqlite.cell.json"),
+	("binary", "sqlite.cell.binary"),
+	("image", "sqlite.cell.image"),
 ];
 
 /// The segment's choice for `mode` and the edited `value`.
@@ -109,7 +109,7 @@ pub fn open_cell(app: &mut Tern, id: u64, cell: CellRef, sub: String) {
 			.options(
 				TYPES
 					.iter()
-					.map(|(v, l)| ((*v).to_owned(), (*l).to_owned()))
+					.map(|(v, key)| ((*v).to_owned(), tr!(*key).into_owned()))
 					.collect(),
 			)
 			.value(type_of(mode, &value));
@@ -478,7 +478,7 @@ fn filter_form(
 						crate::view::defer(doc, move |app| recount(app, id, page, foot));
 					}
 				}}/>
-			<div ref={&mut group} class="ps-group" role="group" aria-label="Options"/>
+			<div ref={&mut group} class="ps-group" role="group" aria-label={tr!("sqlite.phone_sheets.options")}/>
 		</div>
 	);
 	Some(group)
@@ -593,7 +593,7 @@ pub fn open_columns(app: &mut Tern, id: u64) {
 		let ui = &mut app.ui;
 		if let Some(p) = pin {
 			let name = cols.get(p - 1).map_or_default(|c| c.1.clone());
-			let group = phone_sheet::group(ui, parts.page, "Pinned");
+			let group = phone_sheet::group(ui, parts.page, &tr!("sqlite.phone_sheets.pinned"));
 			let t = table.clone();
 			Row::new(tr!(
 				"sqlite.phone_sheets.pin_name_first",
@@ -605,8 +605,8 @@ pub fn open_columns(app: &mut Tern, id: u64) {
 			})
 			.mount(ui, group);
 		}
-		phone_sheet::section(ui, parts.page, "Shown");
-		let group = phone_sheet::group(ui, parts.page, "Shown");
+		phone_sheet::section(ui, parts.page, &tr!("sqlite.phone_sheets.shown"));
+		let group = phone_sheet::group(ui, parts.page, &tr!("sqlite.phone_sheets.shown"));
 		for (col, name, shown) in cols {
 			let lead = pinned && pin.is_some_and(|p| col < p);
 			let t = table.clone();
@@ -679,7 +679,7 @@ pub fn open_goto(app: &mut Tern, id: u64) {
 			<input class="sqp-vin" type="text" inputmode="numeric" aria-label={tr!("sqlite.phone_sheets.row_number")}/>
 		);
 		field = Some(input);
-		phone_sheet::primary(ui, parts.foot, "Go", move |doc| {
+		phone_sheet::primary(ui, parts.foot, &tr!("sqlite.phone_sheets.go"), move |doc| {
 			let text = doc.input_value(input).trim().replace(',', "");
 			let Ok(n) = text.parse::<usize>() else {
 				return;

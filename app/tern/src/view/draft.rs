@@ -473,6 +473,9 @@ fn mount_file(
 		mode_keys,
 		waker: Some(Rc::new(move |_, _| waker.clone())),
 		markdown_chord: super::keys::markdown_chord,
+		// A draft only receives Markdown chords through keydown. Modifier
+		// taps dispatch to a file pane, not the overlay.
+		markdown_keys: |doc, chord| file::editor_host::markdown_keys(doc, chord, true),
 		..EditorPolicy::default()
 	});
 	ui.provide(root, super::keys::code_policy());
@@ -1059,6 +1062,40 @@ mod tests {
 	use stencil_ui::{Key, KeyPress, Modifiers};
 
 	use super::*;
+
+	#[test]
+	fn markdown_hints_skip_shadowed_bindings_and_modifier_taps_in_drafts() {
+		use stencil_editor::markdown::keys::Chord;
+
+		use crate::{settings::Binding, view::keys};
+
+		let dir = tempfile::tempdir().unwrap();
+		let settings = Settings {
+			keybinds: [
+				("ctrl".into(), Binding::One("markdown.move_block_up".into())),
+				("f6".into(), Binding::Many(vec!["palette".into(), "markdown.move_block_up".into()])),
+				(
+					"f7".into(),
+					Binding::Many(vec!["editor.select_line".into(), "markdown.move_block_up".into()]),
+				),
+			]
+			.into(),
+			..Settings::default()
+		};
+		let mut app =
+			Tern::new(crate::session::Session::new(settings, dir.path().to_path_buf(), true));
+		app.session.set_wake(stencil_thread::Wake::Noop);
+		app.ui.set_viewport(1280.0, 800.0, 1.0);
+		keys::apply(&mut app);
+		app.render();
+		let id = app.session.focus_id().unwrap();
+		open_local(&mut app, id, "First\n\nSecond", Source::Recovered);
+		mode(&mut app, Mode::Rendered);
+		keys::publish(&mut app);
+		let root = app.draft.open.as_ref().unwrap().view.root();
+		let policy = app.ui.context::<EditorPolicy>(root).unwrap();
+		assert_eq!((policy.markdown_keys)(&app.ui, Chord::MoveBlock(false)), "F7");
+	}
 
 	/// ⌃G in a shell (no composer, no draft) stays the program's: the
 	/// window neither keeps it nor opens anything.

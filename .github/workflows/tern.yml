@@ -3,10 +3,11 @@ name: Tern
 # Builds Tern for every platform omp ships on (macOS, Linux glibc and musl,
 # Windows; arm64 and x86_64 each) and for Android (arm64) when a release tag
 # `v<version>` is pushed (tools/build/release.sh), and publishes the
-# packages as one build to build.stencil.so (tools/build/upload.sh), where
-# granted Stencil accounts download them. Main pushes build three desktop
-# packages to warm release caches. Only release tags on main's history get
-# distribution credentials, run the packaged launch smoke and publish.
+# packages as one build to build.stencil.so (tools/build/upload.sh), then as
+# the tag's GitHub release (tools/build/github-release.sh), both with the
+# version's changelog section as notes. Only release tags on main's history
+# get distribution credentials, run the packaged launch smoke and publish; a
+# run dispatched on another ref builds the same packages for testing.
 # The binaries carry $GITHUB_SHA (package-tern.sh): installed
 # Tern updates itself to the newest build of another commit from the
 # portable archives (.zip, .tar.gz); people install from the installers: a
@@ -25,27 +26,24 @@ name: Tern
 # figures (cdn.stencil.so) aren't needed.
 # Nothing is published, to build.stencil.so or TestFlight, unless the
 # commit passes the CI gate (.github/workflows/ci.yml: formatting, clippy and
-# tests), which main's run or the `ci` job runs beside the builds, or the
+# tests), which the `ci` job runs beside the builds, or the
 # release skips the gate (a `CI: skip` line in the tag's message, from
 # tools/build/release.sh --skip-ci, or the run's `ci` input). Publishing
 # desktop packages also requires the packaged launch smoke, unless skipped
 # by that same emergency bypass. Every build job but `testflight` runs on
 # Linux: macOS, Windows and Android
 # builds are cross-compiled, signed, notarized and packaged there.
-# x86_64 Linux jobs run on vmon runners (`vmon-small`: the base `ci` image;
-# `vmon-*/from=stencil-ci`: tools/ci/vmon/stencil_ci_template.py, which
-# bakes the toolchains, SDKs, Docker images and a checkout at the workspace
-# path with every vmon leg's target/ pre-built, hence `clean: false`);
-# the macOS jobs run on GitHub's runners, which have the hosts vmon lacks.
-# The build legs run on vmon-large (8 vCPU, 16 GiB):
-# a release's ten legs together already saturate the cluster in the `tern`
-# link's ThinLTO, so 16-vCPU legs ran no faster, and at 32 GiB each the
-# ten overcommit the host's memory (one leg's VM was lost three times).
+# Jobs run on Namespace runners, the Linux ones in the image of
+# tools/ci/namespace/Dockerfile (toolchains and SDKs), except the Linux and
+# Windows smoke legs, on GitHub's. Each build leg keeps target/ on its own
+# cache volume. Run this by hand on main to warm the cache for a release.
+# Five legs build at a time, which leaves the CI gate room beside them.
 # The binaries ship stripped; each target's debug symbols (.dSYM, .debug,
 # .pdb, the unstripped libtern.so) are a -symbols archive beside its
 # packages, kept as a run artifact and, when publishing, on build.stencil.so
-# for admins. The `testflight` job builds Tern for iPhone and iPad on macOS
-# and, for a release tag, uploads it to App Store Connect for TestFlight.
+# for admins. The `ios` job compiles Tern for iPhone and iPad on Linux, and
+# `testflight` links and packages it on macOS; for a release tag,
+# `testflight-upload` sends it to App Store Connect for TestFlight.
 # Every published build carries tern-build-manifest.txt, a manifest of its
 # files signed with Stencil's release key (upload.sh, through Cloud KMS; the
 # scheme omp's updater shares), as two web files: installed Terns take no
@@ -53,7 +51,6 @@ name: Tern
 # the Windows signing mode.
 on:
    push:
-      branches: [main]
       tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
    workflow_dispatch:
       inputs:
@@ -87,22 +84,24 @@ defaults:
 jobs:
    version:
       if: github.repository == 'stencil-hq/tern'
-      runs-on: vmon-small
+      runs-on: namespace-profile-tern-linux-large
       outputs:
          version: ${{ steps.version.outputs.version }}
          publish: ${{ steps.version.outputs.publish }}
-         # Only main and release tags populate the web cache.
-         save_cache: ${{ github.ref == 'refs/heads/main' || steps.version.outputs.publish == 'true' }}
          signing: ${{ steps.version.outputs.signing }}
          sign_windows: ${{ steps.version.outputs.publish == 'true' && steps.version.outputs.signing != 'skip' }}
          ci: ${{ steps.version.outputs.ci }}
-         main_push: ${{ steps.version.outputs.main_push }}
-         build_matrix: ${{ steps.version.outputs.build_matrix }}
       steps:
          - &checkout
            uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
            with:
               persist-credentials: false
+
+         # Don't fan out a release onto stock Ubuntu during an image rollout.
+         - &image
+           name: Check the runner image
+           run: tools/ci/namespace/check.sh
+
          # A release tag names the version and publishes; any other ref
          # builds the workspace version for testing. The Windows signing mode
          # and the CI gate are the run's inputs, else the release tag's
@@ -149,60 +148,22 @@ jobs:
               skip) echo "::warning::publishing without the CI gate" ;;
               *) echo "::error::unknown CI gate $ci"; exit 1 ;;
               esac
-              main_push=false
-              if [[ $GITHUB_EVENT_NAME == push && $GITHUB_REF == refs/heads/main ]]; then
-                 main_push=true
-              fi
-
-              # Warm the desktop build caches on main without running the
-              # full release matrix.
-              targets=(macos-arm64 windows-x86_64 linux-x86_64)
-              if [[ $main_push == false ]]; then
-                 targets+=(macos-x86_64 windows-arm64 linux-musl-x86_64 linux-musl-arm64 linux-arm64 android-arm64 android-x86_64)
-              fi
-              matrix=$(python3 -c 'import json, sys; print(json.dumps({"target": sys.argv[1:]}))' "${targets[@]}")
               {
                  echo "signing=$signing"
                  echo "ci=$ci"
                  echo "publish=$publish"
                  echo "version=$version"
-                 echo "main_push=$main_push"
-                 echo "build_matrix=$matrix"
               } >>"$GITHUB_OUTPUT"
-   # The CI gate for this commit: `publish` and `testflight-upload` wait for
-   # it; the builds run beside it, so a passing release costs no extra time.
-   # release.sh and retag push main with the tag, so main's own ci.yml run
-   # usually gates this commit already: `main-ci` waits for its verdict
-   # (tools/build/await-ci.py), and `ci` runs the gate here only when main
-   # has no run on the commit or its run was cancelled. A release that skips
-   # the gate runs neither.
-   main-ci:
-      name: Wait for main's CI
-      needs: version
-      if: needs.version.outputs.ci != 'skip' && needs.version.outputs.main_push != 'true'
-      runs-on: vmon-small
-      permissions:
-         actions: read
-         contents: read
-      outputs:
-         passed: ${{ steps.wait.outputs.passed }}
-      steps:
-         - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-           with:
-              persist-credentials: false
-              sparse-checkout: tools/build/await-ci.py
-              sparse-checkout-cone-mode: false
-         - id: wait
-           env:
-              GH_TOKEN: ${{ github.token }}
-           run: tools/build/await-ci.py
 
+   # The CI gate for this commit: `publish` and `testflight-upload` wait for
+   # it; the builds run beside it. Main's own run on the commit, which
+   # release.sh and retag push with the tag, skips its jobs (ci.yml's `tagged`).
+   # Rerunning this run's failed jobs reruns a failed gate job, then publishes.
    ci:
       name: CI
-      needs: main-ci
-      if: needs.main-ci.outputs.passed != 'true'
+      needs: version
+      if: needs.version.outputs.ci != 'skip'
       uses: ./.github/workflows/ci.yml
-
 
    # The web client in release mode, as `just tern-web` builds it, and the
    # pane player, as `just tern-player` builds it; only their wasm-bindgen
@@ -210,87 +171,39 @@ jobs:
    web:
       name: Build the web client
       needs: version
-      if: needs.version.outputs.main_push != 'true'
-      runs-on: vmon-large/from=stencil-ci
+      runs-on: namespace-profile-tern-linux-large;overrides.cache-tag=tern-web
       steps:
-         - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-           with: &warm-checkout
-              persist-credentials: false
-              clean: false
+         - *checkout
 
-         # The pinned nightly with its wasm32-unknown-unknown target
-         # (rust-toolchain.toml).
-         - name: Install Rust
-           run: rustup toolchain install
+         - *image
 
-         # wasm-pack fetches the wasm-bindgen CLI matching Cargo.lock itself,
-         # and takes the wasm-opt on PATH (the next step's) over its own.
-         - name: Install wasm-pack
-           run: |
-              version=v0.15.0
-              [[ $(wasm-pack --version 2>/dev/null) == "wasm-pack ${version#v}" ]] && exit 0
-              archive=wasm-pack-$version-x86_64-unknown-linux-musl
-              curl -fsSL --retry 3 -o "$RUNNER_TEMP/wasm-pack.tar.gz" \
-                 "https://github.com/rustwasm/wasm-pack/releases/download/$version/$archive.tar.gz"
-              echo "c09f971ecaed9a2efc80fdcea7a00ef6b53c7fadc8c57d1f61b53a6aa66b668a  $RUNNER_TEMP/wasm-pack.tar.gz" | sha256sum -c -
-              tar -xzf "$RUNNER_TEMP/wasm-pack.tar.gz" -C "$RUNNER_TEMP"
-              echo "$RUNNER_TEMP/$archive" >>"$GITHUB_PATH"
-
-         # wasm-pack's own wasm-opt is binaryen version_117, a static musl
-         # build whose allocator stalls its threads: -O3 on this wasm took 21
-         # minutes. version_123 and later link mimalloc instead
-         # (WebAssembly/binaryen#5561). Both come with stencil-ci at these
-         # pins.
-         - name: Install binaryen
-           run: |
-              version=version_133
-              [[ $(wasm-opt --version 2>/dev/null) == *"($version)"* ]] && exit 0
-              curl -fsSL --retry 3 -o "$RUNNER_TEMP/binaryen.tar.gz" \
-                 "https://github.com/WebAssembly/binaryen/releases/download/$version/binaryen-$version-x86_64-linux.tar.gz"
-              echo "2dc9c7813f5375db93d96ead4b78222fcc3e2677bbb832297af4797782a37489  $RUNNER_TEMP/binaryen.tar.gz" | sha256sum -c -
-              tar -xzf "$RUNNER_TEMP/binaryen.tar.gz" -C "$RUNNER_TEMP"
-              echo "$RUNNER_TEMP/binaryen-$version/bin" >>"$GITHUB_PATH"
-
-         - name: Restore the build cache
-           id: cache
-           uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+         - &cache
+           name: Mount the build cache
+           uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1
            with:
               path: |
                  target
-                 ~/.cargo/registry/index
-                 ~/.cargo/registry/cache
-                 ~/.cargo/git/db
-              key: tern-ci-web-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
-              restore-keys: |
-                 tern-ci-web-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
-                 tern-ci-web-
+                 ~/.cargo/registry
+                 ~/.cargo/git
 
-         # On a miss the pre-built target matches the template's own mtimes.
-         - name: Restore unchanged files' mtimes
-           if: steps.cache.outputs.cache-matched-key != ''
+         - &mtimes
+           name: Restore unchanged files' mtimes
+           if: hashFiles('target/source-tree.json') != ''
            run: tools/build/cache-mtimes.py apply
 
+         # The image's wasm-pack and wasm-opt: binaryen 123 or later, as
+         # wasm-pack's own wasm-opt is version_117, a static musl build whose
+         # allocator stalls its threads (WebAssembly/binaryen#5561).
          - name: Build
            run: wasm-pack build app/tern-web --profile wasm-player --target web --no-pack --out-name stencil_tern_web --out-dir ../../target/tern-web/pkg
 
          - name: Build the pane player
            run: wasm-pack build app/tern-player --profile wasm-player --target web --no-pack --out-name tern_player --out-dir ../../target/tern-player/pkg
 
-         - name: Record the cache's source tree
-           id: record
-           if: needs.version.outputs.save_cache == 'true'
+         - &record
+           name: Record the cache's source tree
+           if: github.ref == 'refs/heads/main'
            run: tools/build/cache-mtimes.py record
-
-         - name: Save the build cache
-           if: steps.record.outcome == 'success' && hashFiles('target/.rustc_info.json') != ''
-           uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
-           with:
-              path: |
-                 target
-                 ~/.cargo/registry/index
-                 ~/.cargo/registry/cache
-                 ~/.cargo/git/db
-              key: tern-ci-web-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
          - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
            with:
@@ -315,16 +228,30 @@ jobs:
          VERSION: ${{ needs.version.outputs.version }}
          TARGET: ${{ matrix.target }}
          SIGN_WINDOWS: ${{ startsWith(matrix.target, 'windows-') && needs.version.outputs.sign_windows == 'true' }}
+         TERN_MACOS_SDK: &sdk /opt/macos-sdk/MacOSX15.5.sdk
+         TERN_CROSS_DIR: /opt/tern/cross
+         JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
       strategy:
          fail-fast: false
-         matrix: ${{ fromJSON(needs.version.outputs.build_matrix) }}
-      runs-on: vmon-large/from=stencil-ci
+         max-parallel: 5
+         matrix:
+            # Started in this order: the longest first.
+            target:
+               - macos-arm64
+               - macos-x86_64
+               - windows-x86_64
+               - windows-arm64
+               - linux-x86_64
+               - linux-arm64
+               - linux-musl-x86_64
+               - linux-musl-arm64
+               - android-arm64
+               - android-x86_64
+      runs-on: namespace-profile-tern-linux-large;overrides.cache-tag=tern-build-${{ matrix.target }}
       steps:
-         # Over stencil-ci's pre-built checkout, keeping its target/.
-         - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-           with: *warm-checkout
+         - *checkout
 
-         # stencil-ci carries the cross toolchains: LLVM (clang, lld,
+         # The image carries the cross toolchains: LLVM (clang, lld,
          # ld64.lld, lld-link, llvm-rc, llvm-objcopy), the macOS disk image's
          # tools, LLVM 20, and the JDK 17 the Android SDK's tools run on
          # (JAVA_HOME). Windows legs put LLVM 20 first on PATH: the MSVC STL
@@ -334,16 +261,12 @@ jobs:
            if: startsWith(matrix.target, 'windows-')
            run: echo /usr/lib/llvm-20/bin >>"$GITHUB_PATH"
 
-         # The pinned nightly, components and targets of rust-toolchain.toml
-         # (linux-x86_64 installs it inside its container).
-         - name: Install Rust
-           if: matrix.target != 'linux-x86_64'
-           run: rustup toolchain install
+         - *image
 
-         # The legs start from stencil-ci's pre-built target/ (every leg's,
-         # linux-x86_64's container one in target/almalinux), which
-         # .cargo/config.toml's checksum freshness reuses: a build recompiles
-         # only the crates changed since the template's commit.
+         # .cargo/config.toml's checksum freshness reuses the cached target/
+         # (linux-x86_64's container one in target/almalinux).
+         - *cache
+         - *mtimes
 
          # The Developer ID identity (PKCS #12) and the App Store Connect API
          # key as files; package-tern.sh signs, notarizes and staples with
@@ -407,6 +330,8 @@ jobs:
               if [[ $SIGN_WINDOWS == true ]]; then export TERN_WINDOWS_PAYLOAD_DIR=$RUNNER_TEMP/tern; fi
               tools/build/package-tern.sh "$TARGET" "$VERSION" dist
 
+         - *record
+
          - name: Remove distribution credentials
            if: always() && needs.version.outputs.publish == 'true' && (startsWith(matrix.target, 'macos-') || startsWith(matrix.target, 'android-'))
            run: rm -f "$RUNNER_TEMP"/{identity.p12,notary.p8,android.p12,google-services.json}
@@ -450,7 +375,7 @@ jobs:
       name: Sign ${{ matrix.target }}
       needs: [version, build]
       if: needs.version.outputs.sign_windows == 'true'
-      runs-on: vmon-large/from=stencil-ci
+      runs-on: namespace-profile-tern-linux-large
       permissions:
          contents: read
          id-token: write
@@ -506,8 +431,10 @@ jobs:
                - { leg: sway-gl, target: linux-x86_64, os: ubuntu-latest, display: sway, api: gl }
                - { leg: x11-vulkan, target: linux-x86_64, os: ubuntu-latest, display: x11, api: vulkan }
                - { leg: weston-vulkan-arm64, target: linux-arm64, os: ubuntu-22.04-arm, display: weston, api: vulkan }
+               # WARP can render offscreen on Namespace, but DXGI needs a
+               # desktop session to create the packaged app's swapchain.
                - { leg: windows-warp, target: windows-x86_64, os: windows-latest, api: d3d11, gpu: cpu, adapter: 'Microsoft Basic Render Driver.*Direct3D 11' }
-               - { leg: macos-metal, target: macos-arm64, os: macos-26, api: metal, adapter: '\(Metal[),]' }
+               - { leg: macos-metal, target: macos-arm64, os: namespace-profile-macos-small, api: metal, adapter: '\(Metal[),]' }
       runs-on: ${{ matrix.os }}
       timeout-minutes: 12
       defaults:
@@ -553,25 +480,23 @@ jobs:
               path: smoke-logs
               retention-days: 7
 
-   # Only after every package build, the web client and both gates succeed;
-   # `ci` is skipped when main's run gated the commit.
+   # Only after every package build, the web client and both gates succeed.
    publish:
       name: Publish to build.stencil.so
-      needs: [version, web, build, sign-windows, main-ci, ci, smoke]
+      needs: [version, web, build, sign-windows, ci, smoke]
       if: >-
          ${{ !cancelled() && needs.version.outputs.publish == 'true'
          && needs.web.result == 'success' && needs.build.result == 'success'
          && (needs.version.outputs.sign_windows == 'false' || needs.sign-windows.result == 'success')
-         && (needs.version.outputs.ci == 'skip' || (needs.smoke.result == 'success'
-         && needs.main-ci.result == 'success'
-         && (needs.main-ci.outputs.passed == 'true' || needs.ci.result == 'success'))) }}
-      # The base image has Bun and openssl, which the signed manifest needs;
+         && (needs.version.outputs.ci == 'skip'
+         || (needs.smoke.result == 'success' && needs.ci.result == 'success')) }}
+      # The image has Bun and openssl, which the signed manifest needs;
       # 8 vCPU hash, digest and upload the packages in parallel.
-      runs-on: vmon-large
+      runs-on: namespace-profile-tern-linux-large
       permissions:
          contents: read
          # The OIDC token build.stencil.so authenticates publishes with, and
-         # tools/build/codesign.ts reaches the Cloud KMS signing key with.
+         # tools/build/codesign.ts proves this run to the codesign service with.
          id-token: write
       steps:
          - *checkout
@@ -598,8 +523,7 @@ jobs:
            env:
               VERSION: ${{ needs.version.outputs.version }}
            run: |
-              awk -v head="## $VERSION" '$0 == head { on = 1; next } on && /^## / { exit } on' \
-                 app/tern/CHANGELOG.md >dist/notes.md
+              tools/build/release-notes.sh "$VERSION" >dist/notes.md
               export BUILD_NOTES=dist/notes.md
               specs=()
               for file in dist/Tern-"$VERSION"-*; do
@@ -625,17 +549,92 @@ jobs:
               )
               tools/build/upload.sh tern "$VERSION" "${specs[@]}"
 
-   # Tern for iPhone and iPad (tools/ios/testflight.sh), on macOS: the asset
-   # catalog compiler and codesign run nowhere else. Signed for the App
+   # The published packages again, as the tag's GitHub release. Without the
+   # debug symbols, which are for admins. SHA256SUMS.txt covers every package;
+   # GitHub attests each one's build (`gh attestation verify`), and
+   # SHA256SUMS.txt.p7s is a detached signature of the code signing
+   # certificate, made as the Windows signing mode says.
+   github-release:
+      name: Publish the GitHub release
+      needs: [version, publish]
+      if: ${{ !cancelled() && needs.publish.result == 'success' }}
+      runs-on: namespace-profile-tern-linux-large
+      permissions:
+         contents: write
+         id-token: write
+         attestations: write
+      env:
+         VERSION: ${{ needs.version.outputs.version }}
+      steps:
+         - *checkout
+
+         - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+           with:
+              pattern: tern-!(symbols-*|web|player)
+              path: dist
+              merge-multiple: true
+
+         - name: Write the checksums
+           working-directory: dist
+           run: sha256sum Tern-"$VERSION"-* >SHA256SUMS.txt
+
+         - name: Sign the checksums
+           if: needs.version.outputs.signing != 'skip'
+           continue-on-error: ${{ needs.version.outputs.signing != 'required' }}
+           run: bun tools/build/codesign.ts sign-detached dist/SHA256SUMS.txt
+
+         - name: Attest the packages
+           uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+           with:
+              subject-checksums: dist/SHA256SUMS.txt
+
+         - name: Publish
+           env:
+              GH_TOKEN: ${{ github.token }}
+           run: tools/build/github-release.sh "$VERSION" dist/*
+
+   # Tern for iPhone and iPad up to its link (tools/ios/compile.sh), the part
+   # that needs no Mac: GitHub's took over 100 minutes for it.
+   ios:
+      name: Compile for TestFlight
+      needs: version
+      runs-on: namespace-profile-tern-linux-large;overrides.cache-tag=tern-ios
+      env:
+         TERN_MACOS_SDK: *sdk
+      steps:
+         - *checkout
+         - *image
+
+         - *cache
+         - *mtimes
+
+         # Against the headers of the image's macOS SDK.
+         - name: Compile
+           env:
+              VERSION: ${{ needs.version.outputs.version }}
+           run: tools/ios/compile.sh "$VERSION" dist
+
+         - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+           with:
+              name: ios-objects
+              path: dist/Tern-${{ needs.version.outputs.version }}-ios-objects.tar
+              if-no-files-found: error
+              retention-days: 1
+              compression-level: 1
+
+         - *record
+
+   # Tern for iPhone and iPad (tools/ios/testflight.sh), linked and packaged
+   # from `ios`'s objects on macOS: the iOS SDK, the Swift and asset catalog
+   # compilers and codesign run nowhere else. Signed for the App
    # Store. The build number is the run's, new to App Store Connect every
    # run. Its artifacts are named apart from tern-*, which the publish job
    # uploads to build.stencil.so. It builds beside the CI gate, not after it:
    # `testflight-upload` sends a release tag's .ipa once the gate passed.
    testflight:
       name: Build for TestFlight
-      needs: version
-      if: needs.version.outputs.main_push != 'true'
-      runs-on: xcode-27
+      needs: [version, ios]
+      runs-on: namespace-profile-macos-large
       steps:
          - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
            with:
@@ -654,8 +653,10 @@ jobs:
               fi
               echo "DEVELOPER_DIR=$xcode/Contents/Developer" >>"$GITHUB_ENV"
 
-         - name: Install Rust
-           run: rustup toolchain install
+         - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+           with:
+              name: ios-objects
+              path: ${{ runner.temp }}
 
          # The Apple Distribution identity (PKCS #12) in a keychain of the
          # job's own, which codesign searches; the App Store Connect
@@ -734,7 +735,7 @@ jobs:
               VERSION: ${{ needs.version.outputs.version }}
               PUBLISH: ${{ needs.version.outputs.publish }}
            run: |
-              args=()
+              args=(--objects "$RUNNER_TEMP/Tern-$VERSION-ios-objects.tar")
               if [[ $PUBLISH != true ]]; then args+=(--unsigned); fi
               tools/ios/testflight.sh "$VERSION" dist "${args[@]}"
 
@@ -769,10 +770,9 @@ jobs:
       if: >-
          ${{ !cancelled() && needs.version.outputs.publish == 'true'
          && needs.testflight.result == 'success'
-         && (needs.version.outputs.ci == 'skip' || (needs.main-ci.result == 'success'
-         && (needs.main-ci.outputs.passed == 'true' || needs.ci.result == 'success'))) }}
-      needs: [version, testflight, main-ci, ci]
-      runs-on: xcode-27
+         && (needs.version.outputs.ci == 'skip' || needs.ci.result == 'success') }}
+      needs: [version, testflight, ci]
+      runs-on: namespace-profile-macos-large
       steps:
          - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
            with:

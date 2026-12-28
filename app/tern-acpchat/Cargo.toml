@@ -31,6 +31,7 @@ stencil-thread.workspace = true
 stencil-time.workspace = true
 tern-sdk.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
 tracing.workspace = true
 xutf.workspace = true
 

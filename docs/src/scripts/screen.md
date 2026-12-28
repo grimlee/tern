@@ -9,7 +9,7 @@ remote input without finding controls in the toolbar.
 | Command | Does |
 | --- | --- |
 | `screen open` | Opens a screen block beside the focused pane and focuses it; with no tab open, creates a tab of its own. |
-| `screen display <id>\|main` | Shares the named display, or the host's main display. |
+| `screen display <id>\|main` | Shares the named display, or the host's main display. `virtual` is a temporary display, on hosts that list it. |
 | `screen fit` | Fits the display inside the block, scaling down but never up. |
 | `screen actual` | Shows one display pixel per device pixel (100%), panned around the display's middle. |
 | `screen zoom fit\|in\|out` | Fits the display, or zooms one step in or out (steps from 25% to 800%; out past the fit, fits). |

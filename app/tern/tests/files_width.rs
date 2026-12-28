@@ -1,7 +1,10 @@
 //! Files pane layout and scrolling in a headless window.
 
 use stencil_harness::{Session, Viewport};
-use tern::view::{Tern, quicklook};
+use tern::{
+	filetree::FilesTab,
+	view::{Tern, quicklook},
+};
 
 /// Runs control line `line`; panics on an error.
 fn run(session: &mut Session<Tern>, line: &str) {
@@ -17,12 +20,7 @@ fn run(session: &mut Session<Tern>, line: &str) {
 /// report its directory: a login shell without Tern's integration (macOS's
 /// bash 3.2, CI's runners' login shell) never does.
 fn files(name: &str, width: f32) -> Session<Tern> {
-	let args = vec![String::from("--dir"), std::env::temp_dir().to_string_lossy().into_owned()];
-	let mut session = Session::<Tern>::new(args).expect("a GPU and a boot");
-	let viewport = Viewport { width, height: 700.0, scale: 1.0 };
-	session
-		.open(name, std::env::temp_dir().join(format!("stencil-{name}")), viewport, false, "")
-		.expect("tern boots");
+	let mut session = window(name, width);
 	// The session's own scratch directory: no other session sees it.
 	let tree = tern::session::scratch_dir().join(name);
 	for rel in ["src/main.rs", "docs/guide.md", "Cargo.toml", "README.md"] {
@@ -33,6 +31,17 @@ fn files(name: &str, width: f32) -> Session<Tern> {
 	for line in ["ready", &format!("files root {}", tree.display()), "files wait"] {
 		run(&mut session, line);
 	}
+	session
+}
+
+/// Opens an isolated headless window before choosing the Files pane's root.
+fn window(name: &str, width: f32) -> Session<Tern> {
+	let args = vec![String::from("--dir"), std::env::temp_dir().to_string_lossy().into_owned()];
+	let mut session = Session::<Tern>::new(args).expect("a GPU and a boot");
+	let viewport = Viewport { width, height: 700.0, scale: 1.0 };
+	session
+		.open(name, std::env::temp_dir().join(format!("stencil-{name}")), viewport, false, "")
+		.expect("tern boots");
 	session
 }
 
@@ -97,4 +106,89 @@ fn narrowing_a_wide_window_floats_the_pane() {
 	run(&mut session, "size 700 700");
 	run(&mut session, "wait 50");
 	assert!(floats(&mut session), "a 700px window is narrow");
+}
+
+#[test]
+fn the_side_tabs_switcher_stands_beside_hide_and_leaves_the_name_room() {
+	let mut session = window("files-side-room", 1280.0);
+	for line in [
+		"ready",
+		"layout studio",
+		"tabs vertical",
+		"git open fixture",
+		"files show",
+		"files width 256",
+	] {
+		run(&mut session, line);
+	}
+	let mut at = Vec::new();
+	for index in [2, 3, 1] {
+		run(&mut session, &format!("click \".ft-fv:not(.out) .fv-b:nth-child({index})\""));
+		run(&mut session, "wait 300");
+		let ui = &session.app().ui;
+		let rect = |selector: &str| ui.rect_now(ui.query_all(selector).unwrap()[0]).raw();
+		let (views, hide) = (rect(".ft-fv"), rect(".ft-hide"));
+		let gap = hide.x - (views.x + views.w);
+		assert!((0.0..=8.0).contains(&gap), "view {index}: {gap}px before Hide");
+		at.push(views.x);
+		// The pointer is in the pane, so the Files tab shows its tools.
+		if index == 1 {
+			let more = rect(".ft-tools > .ft-rv:not(.ft-opt)");
+			let room = more.x - rect(".ft-name").x;
+			assert!(more.x + more.w <= views.x, "More stands before the views");
+			assert!(room >= 56.0, "{room}px for the folder name");
+		}
+	}
+	assert!(at.iter().all(|x| (x - at[0]).abs() < 0.5), "the views moved: {at:?}");
+}
+
+#[test]
+fn side_tabs_keep_the_files_view_when_the_switcher_moves_to_the_dropdown() {
+	let mut session = window("files-side-views", 1280.0);
+	for line in [
+		"ready",
+		"layout studio",
+		"tabs vertical",
+		"git open fixture",
+		"files show",
+		"files width 320",
+	] {
+		run(&mut session, line);
+	}
+	let ui = &session.app().ui;
+	let buttons = ui.query_all(".ft-fv .fv-b").unwrap();
+	let &[files, changes, refs] = buttons.as_slice() else {
+		panic!("expected the three view buttons");
+	};
+	let [files, changes, refs] = [files, changes, refs].map(|n| ui.rect_now(n).raw().center());
+	for (index, tab, point) in
+		[(2, FilesTab::Changes, changes), (3, FilesTab::Refs, refs), (1, FilesTab::Files, files)]
+	{
+		run(&mut session, &format!("click {} {}", point.x, point.y));
+		assert_eq!(session.app().session.files.tab, tab);
+		let pressed = format!(".ft-fv:not(.out) .fv-b:nth-child({index})[aria-pressed=true]");
+		assert_eq!(session.app().ui.query_all(&pressed).unwrap().len(), 1);
+	}
+
+	run(&mut session, "files width 180");
+	run(&mut session, "click .ft-title");
+	run(&mut session, "wait 400");
+	run(&mut session, "click \".ft-views .ft-view:nth-child(2)\"");
+	assert_eq!(session.app().session.files.tab, FilesTab::Changes);
+
+	run(&mut session, "files width 320");
+	let selected = ".ft-fv:not(.out) .fv-b:nth-child(2)[aria-pressed=true]";
+	assert_eq!(session.app().ui.query_all(selected).unwrap().len(), 1);
+	run(&mut session, &format!("click \"{selected}\""));
+	assert!(!tern::view::files::is_open(session.app()), "clicking the active view hides Files");
+	run(&mut session, "files show");
+
+	let app = session.app();
+	app.session.settings.file_tree.view_tabs = false;
+	app.render();
+	run(&mut session, "wait 50");
+	run(&mut session, "click .ft-title");
+	run(&mut session, "wait 400");
+	run(&mut session, "click \".ft-views .ft-view:nth-child(3)\"");
+	assert_eq!(session.app().session.files.tab, FilesTab::Refs);
 }

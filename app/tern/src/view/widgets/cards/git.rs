@@ -27,7 +27,7 @@
 //! result wakes the window ([`super::super::feeds::Feeds::wake`]) and the
 //! next [`Card::read`] takes it.
 
-use std::{fmt::Write as _, path::PathBuf};
+use std::path::PathBuf;
 
 use jiff::Timestamp;
 use stencil_i18n::tr;
@@ -330,13 +330,13 @@ fn short(id: &str) -> &str {
 impl Operation {
 	fn title(&self) -> String {
 		let mut title = match self.kind {
-			"rebase" => String::from("Rebasing"),
-			"merge" => String::from("Merging"),
-			"cherry-pick" => String::from("Cherry-picking"),
-			_ => String::from("Reverting"),
+			"rebase" => tr!("widgets.cards_git.rebasing").into_owned(),
+			"merge" => tr!("widgets.cards_git.merging").into_owned(),
+			"cherry-pick" => tr!("widgets.cards_git.cherry_picking").into_owned(),
+			_ => tr!("widgets.cards_git.reverting").into_owned(),
 		};
 		if let Some((at, of)) = self.step {
-			let _ = write!(title, " · step {at} of {of}");
+			title.push_str(&tr!("widgets.cards_git.step", at = at, of = of));
 		}
 		title
 	}
@@ -363,8 +363,7 @@ impl Operation {
 
 impl Commit {
 	fn title(&self) -> String {
-		let zoned = self.time.to_zoned(zone());
-		let when = zoned.strftime("%a %-d %b %Y, %H:%M");
+		let when = stencil_time::date::stamp(self.time.to_zoned(zone()).datetime());
 		format!("{}\n{} · {when}", self.id, self.author)
 	}
 

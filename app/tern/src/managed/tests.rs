@@ -1016,7 +1016,7 @@ fn a_window_reports_the_offer_once_when_it_claims_it() {
 		std::thread::sleep(Duration::from_millis(300));
 		drop(jobs);
 		thread.join().expect("manager");
-		let manager = Manager { jobs: flume::unbounded().0, events };
+		let manager = Manager { jobs: flume::unbounded().0, events, asked: AtomicBool::new(false) };
 		manager.poll().expect("report")
 	};
 	let first = start(&root);

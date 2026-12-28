@@ -652,6 +652,7 @@ pub(super) fn press(st: &mut State, ui: &mut Document, id: &str, ev: &mut Event)
 	ev.stop();
 	let open = s.rail.is_open(ui, i);
 	set_open(st, ui, id, i, !open);
+	st.folded(ui, id, !open);
 }
 
 #[cfg(test)]

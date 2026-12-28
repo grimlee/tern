@@ -131,8 +131,9 @@ pub fn run(op: &Op, trash: &Trash) -> Outcome {
 		Op::Trash { items } => trash_items(&mut out, items, trash),
 		Op::Delete { items } => {
 			for item in items {
-				if let Err(e) = remove_tree(item) {
-					out.fail(item, os_message(&e));
+				match remove_tree(item) {
+					Ok(()) => out.done.push(item.clone()),
+					Err(e) => out.fail(item, os_message(&e)),
 				}
 				out.touch_parent(item);
 			}
@@ -1000,6 +1001,8 @@ mod tests {
 			run(&Op::Delete { items: vec![f.clone(), d.clone(), root.join("gone")] }, &sandbox(&root));
 		assert!(out.record.is_none());
 		assert_eq!(out.errors.len(), 1);
+		// What went is reported beside what failed.
+		assert_eq!(out.done, [f.clone(), d.clone()]);
 		assert!(!taken(&f) && !taken(&d));
 	}
 }

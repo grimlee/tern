@@ -4,10 +4,9 @@
 use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
-use serde_json::{Value, json};
+use serde_json::Value;
 use stencil_acp::{
-	acp,
-	catalog::Source,
+	RpcError, acp,
 	ext::{self, legacy},
 };
 
@@ -266,13 +265,14 @@ impl App {
 		}
 	}
 
-	/// `session/fork` of session `id` in the chat's folder, cut after the
-	/// message `at` names when given; the copy opens once forked.
-	pub(super) fn fork_session(&mut self, id: acp::SessionId, at: Option<&ForkPoint>) {
+	/// `session/fork` of session `id` in the chat's folder; the copy opens
+	/// once forked. For a rewind it is cut after the message `cut` names, with
+	/// the transcript entries to keep should the agent refuse.
+	pub(super) fn fork_session(&mut self, id: acp::SessionId, cut: Option<(&ForkPoint, usize)>) {
 		let dirs = self.launch.add_dirs.clone();
 		let (servers, dirs) = self.extras(&dirs);
 		let mut meta = self.session_meta();
-		if let Some(at) = at {
+		if let Some((at, _)) = cut {
 			let fork = ext::fork_meta(&at.message_id, at.fingerprint.as_deref(), at.occurrence);
 			meta = Some(merge_meta(meta, fork));
 		}
@@ -280,7 +280,8 @@ impl App {
 			.mcp_servers(servers)
 			.additional_directories(dirs)
 			.meta(meta);
-		self.request(acp::AGENT_METHOD_NAMES.session_fork, &request, Pending::Fork);
+		let keep = cut.map(|(_, keep)| keep);
+		self.request(acp::AGENT_METHOD_NAMES.session_fork, &request, Pending::Fork(keep));
 	}
 
 	/// `session/new`.
@@ -330,7 +331,7 @@ impl App {
 	/// or where it moves would reach the session it replaces.
 	pub(super) fn opening_session(&self) -> bool {
 		self.requests.in_flight(|p| {
-			matches!(p, Pending::New(..) | Pending::Fork | Pending::Load(_) | Pending::Resume(_))
+			matches!(p, Pending::New(..) | Pending::Fork(_) | Pending::Load(_) | Pending::Resume(_))
 		})
 	}
 
@@ -423,6 +424,7 @@ impl App {
 		let here = place.cwd == self.launch.cwd && place.add_dirs == self.launch.add_dirs;
 		self.session.moving = (!here).then(|| (id.clone(), place.clone()));
 		self.session.opening = Some(id.clone());
+		self.news.forget();
 		if load {
 			self.session.observer = None;
 			self.screen.child = None;
@@ -431,6 +433,9 @@ impl App {
 				self.session.kept = Some(self.transcript.set_aside());
 			} else {
 				self.transcript.clear();
+			}
+			if self.session.id.as_ref() != Some(&id) {
+				self.transcript.session.cost = None;
 			}
 			self.transcript.push(Entry::Welcome);
 			let (servers, dirs) = self.extras(&place.add_dirs);
@@ -447,6 +452,45 @@ impl App {
 				.meta(self.session_meta());
 			self.request(acp::AGENT_METHOD_NAMES.session_resume, &request, Pending::Resume(id));
 		}
+	}
+
+	/// Follows the saved directory reported by `OpenCode` on startup, not
+	/// when moving an open chat.
+	pub(super) fn retry_reopen_in_session_folder(
+		&mut self,
+		id: &acp::SessionId,
+		err: &RpcError,
+	) -> bool {
+		// A pending move already has a destination, from the picker or this
+		// retry.
+		if self.session.id.is_some()
+			|| self.session.moving.is_some()
+			|| err.code != RpcError::INVALID_PARAMS
+			|| !self
+				.agent
+				.init
+				.as_ref()
+				.and_then(|init| init.agent_info.as_ref())
+				.is_some_and(|info| info.name.eq_ignore_ascii_case("opencode"))
+		{
+			return false;
+		}
+		let Some(data) = &err.data else {
+			return false;
+		};
+		let Some(directory) = data.get("directory").and_then(Value::as_str).map(Path::new) else {
+			return false;
+		};
+		if !directory.is_absolute()
+			|| directory == self.launch.cwd
+			|| data.get("sessionId").and_then(Value::as_str) != Some(&id.0)
+			|| data.get("cwd").and_then(Value::as_str).map(Path::new) != Some(&self.launch.cwd)
+		{
+			return false;
+		}
+		let place = Place { cwd: directory.to_owned(), add_dirs: self.launch.add_dirs.clone() };
+		self.reopen_in(id.clone(), place);
+		true
 	}
 
 	/// Restore the original conversation before reporting a failed load or
@@ -611,6 +655,7 @@ impl App {
 			self.transcript.forget_observed();
 		}
 		if let Some(old) = self.session.id.take_if(|old| *old != id) {
+			self.prompts.claude = super::ClaudeCycle::default();
 			self.close_session(old);
 			self.status.clear(ui);
 		}
@@ -645,15 +690,7 @@ impl App {
 		self.session.id = Some(id);
 		self.sign_in.signed_out = false;
 		self.index_session(None);
-		// The agent reads the account's usage through a live session, so it
-		// has a full snapshot only once one exists.
-		if self.agent.quota.supported {
-			self.send(Request {
-				what:   Pending::QuotaStatus,
-				method: ext::QUOTA_STATUS,
-				params: json!({}),
-			});
-		}
+		self.ask_quota();
 		if let Some(saved) = default_model
 			&& let Some((model, effort)) =
 				saved_model(&self.transcript.session.config, self.session.legacy.as_ref(), saved)
@@ -678,6 +715,7 @@ impl App {
 					text,
 					attachments: Vec::new(),
 					delivery: Delivery::Interrupt,
+					held: false,
 				});
 			}
 		}
@@ -689,7 +727,7 @@ impl App {
 	/// Antigravity, also the one whose id the name spells).
 	pub(super) fn apply_model(&mut self, model: &str) {
 		let config = &self.transcript.session.config;
-		let agy = self.launch.agent.id == "agy" && self.launch.agent.source == Source::BuiltIn;
+		let agy = self.agy();
 		match config_pick(config, &acp::SessionConfigOptionCategory::Model, model) {
 			Some((_, _, true)) => {},
 			Some((id, value, false)) => {

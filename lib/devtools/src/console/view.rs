@@ -202,7 +202,7 @@ impl Panel {
 			<div class="dt-console" role="region" aria-label={tr!("console.panel_label")}
 				on:keydown={|doc, ev| with_front(doc, |_, dt| key(dt, ev))}>
 				<div class="dt-toolbar dc-bar" role="toolbar" aria-label={tr!("console.panel_label")}>
-					<button class="dt-tool" title={tr!("console.clear_shortcut")} aria-label={tr!("console.clear")}
+					<button class="dt-tool" title={tr!("console.clear_shortcut", shortcut = stencil_kit::primary_chord("K"))} aria-label={tr!("console.clear")}
 						on:click={|doc, _| with_front(doc, |_, dt| dt.send(Request::Clear.into()))}><i:slash-circle/></button>
 					<span class="dt-sep" aria-hidden="true"/>
 					<span ref={&mut search_host} class="dc-search-host"/>

@@ -169,7 +169,7 @@ pub use self::{
 	ghost::{Advance as GhostAdvance, GhostText},
 	host::{
 		AtomHover, CodeAction, CodeData, CodeHandle, CodePolicy, CodeSource, DocMut, Feel,
-		MenuContext, OpenTarget, Undoable,
+		MenuContext, OpenTarget, Undoable, chord_keys,
 	},
 	inlay::{CodeHover, InlayHint, InlayKind, InlayTooltip},
 	inline_ai::{AiHunk, HunkState, InlineAiRequest, InlineAiSession, InlineAiStatus},
@@ -842,7 +842,7 @@ impl CodeView {
 			<div class="ed-code" class:inline={layout == Layout::Inline} role="textbox" aria-multiline="true" spellcheck="false">
 				<div ref={&mut text} class="ed-text" aria-hidden="true"/>
 				<div ref={&mut minimap} class="ed-minimap" aria-hidden="true"/>
-				<div ref={&mut bar} class="ed-sbar" aria-hidden="true"/>
+				<div ref={&mut bar} class="kit-bar ed-sbar" aria-hidden="true"/>
 				<div ref={&mut find_host} class="ed-findhost"/>
 			</div>
 		);

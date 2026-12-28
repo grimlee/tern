@@ -1,5 +1,5 @@
-/* The same compact header vocabulary as Tern's git-diff.css. The surface
-   also runs without the Git block's sheets, so its chrome stands on its own. */
+/* The review's diff: a section per file in one scroll, each under a header that
+   sticks while its rows pass. */
 @scope (.sf-region, .sf-wr-surface) {
 	.sf-wr-surface {
 		position: absolute;
@@ -7,196 +7,8 @@
 		display: flex;
 		flex-direction: column;
 		background: var(--bg-3);
-		.kd {
-			display: flex;
-			flex-direction: column;
-			flex: 1;
-			min-height: 0;
-			min-width: 0;
-		}
-		.kd-head {
-			display: flex;
-			flex: none;
-			flex-direction: column;
-			box-shadow: inset 0 -1px 0 var(--l1);
-		}
-		.kd-h1,
-		.kd-id,
-		.kd-grp {
-			display: flex;
-			align-items: center;
-			min-width: 0;
-		}
-		/* One row: the file, then its layout and change controls. As tall as the file list's header, so their
-		   hairlines meet. */
-		.kd-head > .kd-h1 {
-			height: 36px;
-			gap: 8px;
-			padding: 0 6px 0 12px;
-		}
-		.kd-id {
-			flex: 1;
-			gap: 8px;
-			overflow: hidden;
-		}
-		.kd-fic {
-			display: grid;
-			place-items: center;
-			flex: none;
-			width: 22px;
-			height: 22px;
-			border-radius: 6px;
-			background: var(--fill-2);
-			color: var(--t2);
-			.ico {
-				width: 13px;
-				height: 13px;
-			}
-		}
-		.kd-path {
-			min-width: 0;
-			padding: 0;
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			-stencil-ellipsis-at: path;
-			font: 13px/18px var(--sans);
-			.dir {
-				color: var(--t3);
-			}
-			.nm {
-				font-weight: 550;
-				color: var(--t1);
-			}
-		}
-		.kd-stat {
-			display: inline-flex;
-			flex: none;
-			gap: 6px;
-			padding: 3px 6px;
-			background: var(--fill-2);
-			border-radius: 5px;
-			font: 500 11px/1 var(--sans);
-			font-variant-numeric: tabular-nums;
-			.a {
-				color: var(--ok-ink);
-			}
-			.d {
-				color: var(--bad-ink);
-			}
-		}
-		.kd-grp {
-			flex: none;
-		}
-		.kd-hn {
-			min-width: 28px;
-			text-align: center;
-			color: var(--t2);
-			font: 500 11px/1 var(--sans);
-			font-variant-numeric: tabular-nums;
-		}
-		.kd-grp .icon-btn {
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			width: 24px;
-			height: 24px;
-			border-radius: 7px;
-			color: var(--t3);
-			.ico {
-				width: 13px;
-				height: 13px;
-			}
-			&:hover {
-				background: var(--fill-2);
-				color: var(--t1);
-			}
-			&:active {
-				background: var(--row-press);
-			}
-			&[disabled] {
-				opacity: 0.35;
-				pointer-events: none;
-			}
-			&.kd-lay-u,
-			&.kd-lay-s {
-				width: 26px;
-			}
-			&.on {
-				color: var(--t1);
-				background: var(--fill-2);
-			}
-			&.kd-lay-u {
-				border-radius: var(--ctl-r-sm, 4px) 0 0 var(--ctl-r-sm, 4px);
-				box-shadow:
-					inset 1px 0 0 var(--l2),
-					inset 0 1px 0 var(--l2),
-					inset 0 -1px 0 var(--l2);
-			}
-			&.kd-lay-s {
-				border-radius: 0 var(--ctl-r-sm, 4px) var(--ctl-r-sm, 4px) 0;
-				box-shadow: inset 0 0 0 1px var(--l2);
-			}
-			&:focus-visible {
-				box-shadow: var(--row-focus);
-			}
-		}
-		.kd-cols {
-			display: flex;
-			height: 26px;
-			flex: none;
-			color: var(--t3);
-			box-shadow: inset 0 -1px 0 var(--l1);
-			font: 11px var(--sans);
-		}
-		.kd-col {
-			display: flex;
-			align-items: center;
-			flex: 1;
-			min-width: 0;
-			overflow: hidden;
-			white-space: nowrap;
-			gap: 7px;
-			padding: 0 12px;
-			.lb {
-				font-weight: 500;
-				color: var(--t2);
-			}
-			.lb.o {
-				color: var(--t3);
-			}
-			.ct {
-				font-variant-numeric: tabular-nums;
-				min-width: 0;
-				overflow: hidden;
-				text-overflow: ellipsis;
-			}
-			&.u .ct {
-				margin-left: auto;
-			}
-			&.u .ico {
-				width: 11px;
-				height: 11px;
-				color: var(--t4);
-			}
-			.pm {
-				font: 600 12px/1 var(--sans);
-			}
-			&.o {
-				box-shadow: inset -1px 0 0 var(--l1);
-				.pm {
-					color: var(--bad-ink);
-				}
-			}
-			&.n .pm {
-				color: var(--ok-ink);
-			}
-		}
-		.kd:not(.sf-wr-split) .kd-col:not(.u),
-		.kd.sf-wr-split .kd-col.u {
-			display: none;
-		}
 		.sf-wr-viewport {
+			position: relative;
 			min-width: 0;
 			min-height: 0;
 			flex: 1;
@@ -208,6 +20,74 @@
 			&:focus-visible {
 				box-shadow: var(--row-focus);
 			}
+		}
+		.sf-wr-part {
+			position: relative;
+			min-width: 0;
+		}
+		.sf-wr-fh {
+			position: sticky;
+			top: 0;
+			z-index: 2;
+			display: flex;
+			align-items: center;
+			height: 36px;
+			gap: 8px;
+			padding: 0 12px 0 6px;
+			background: var(--bg-4);
+			box-shadow: inset 0 -1px 0 var(--l1);
+			color: var(--t2);
+			font: 13px/18px var(--sans);
+			&:hover .sf-wr-fold {
+				color: var(--t1);
+			}
+		}
+		.sf-wr-fold {
+			display: grid;
+			place-items: center;
+			flex: none;
+			width: 24px;
+			height: 24px;
+			margin-right: -4px;
+			padding: 0;
+			color: var(--t3);
+			.ico {
+				width: 13px;
+				height: 13px;
+				transition: rotate 0.18s var(--ease);
+			}
+		}
+		.sf-wr-path {
+			min-width: 0;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			-stencil-ellipsis-at: path;
+			.dir {
+				color: var(--t3);
+			}
+			.nm {
+				font-weight: 550;
+				color: var(--t1);
+			}
+		}
+		.sf-wr-fh .gr-rv {
+			margin-left: auto;
+		}
+		.sf-wr-part.shut {
+			.sf-wr-fold .ico {
+				rotate: -90deg;
+			}
+			.sf-wr-pb {
+				display: none;
+			}
+			.sf-wr-path .nm {
+				color: var(--t2);
+			}
+		}
+		/* A file the scroll hasn't neared stands in at a line per row. */
+		.sf-wr-pb:not(.drawn) {
+			min-height: calc(var(--wr-rows) * var(--sf-lh, 20px));
 		}
 		.sf-wr-diff {
 			overflow: visible;
@@ -292,9 +172,6 @@
 			box-shadow:
 				inset 0 1px 0 var(--l1),
 				inset 0 -1px 0 var(--l1);
-			&.cur {
-				background: var(--row-cur);
-			}
 			.kd-hh {
 				flex: none;
 				color: var(--accent-ink);
@@ -306,11 +183,14 @@
 				color: var(--t2);
 			}
 		}
+		.sf-wr-part.on .sf-wr-hunk.cur {
+			background: var(--row-cur);
+		}
 		.sf-wr-gap {
 			padding-left: calc(2 * var(--wr-gw) + 20px);
 			background: var(--fill-1);
 		}
-		.sf-wr-split .sf-wr-gap {
+		&.sf-wr-split .sf-wr-gap {
 			padding-left: calc(var(--wr-gw) + 20px);
 		}
 		.sf-wr-empty {
@@ -319,8 +199,15 @@
 			font: 13px/18px var(--sans);
 		}
 	}
-	.sf-work-review.touch .sf-wr-surface .kd-grp .icon-btn {
-		width: 44px;
-		height: 44px;
+	.sf-work-review.touch .sf-wr-surface {
+		.sf-wr-fh {
+			height: 44px;
+			padding-right: 0;
+		}
+		.sf-wr-fold {
+			width: 44px;
+			height: 44px;
+			margin-right: -12px;
+		}
 	}
 }

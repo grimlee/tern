@@ -926,9 +926,9 @@ fn build(
 	];
 	let dialog = Dialog::new(title)
 		.subtitle(if new {
-			"Fields, keys and constraints of a new table"
+			tr!("sqlite.dialogs_edit_table.create_subtitle")
 		} else {
-			"Changes rebuild the table; its data comes along"
+			tr!("sqlite.dialogs_edit_table.edit_subtitle")
 		})
 		.icon(Icon::Grid)
 		.size(DialogSize::Lg)
@@ -1180,7 +1180,7 @@ impl RetainedComponent for EditTablePanes {
 				<div class="sq-callout sq-et-notice" role="alert" hidden={p.notice.is_none()}>
 					<i:info/><span>{p.notice.unwrap_or_default()}</span>
 					<span class="acts">
-						<button class="btn sm ghost" on:click={move |doc, _| doc.emit(root, EditTableAct::DismissNotice)}>"OK"</button>
+						<button class="btn sm ghost" on:click={move |doc, _| doc.emit(root, EditTableAct::DismissNotice)}>{tr!("sqlite.dialogs_edit_table.ok")}</button>
 					</span>
 				</div>
 				<section class="sq-et-pane" aria-label={tr!("sqlite.dialogs_edit_table.fields")} hidden={p.tab != Tab::Fields}>
@@ -1505,7 +1505,7 @@ impl RetainedComponent for KeysGrid {
 							<div data-k={format!("k{row}.type")}>
 								<Select sm options={vec![
 									SelectOption::new("pk".to_owned(), tr!("sqlite.dialogs_edit_table.primary_key")),
-									SelectOption::new("unique".to_owned(), "Unique"),
+									SelectOption::new("unique".to_owned(), tr!("sqlite.dialogs_edit_table.unique")),
 								]} value={if k.pk { "pk" } else { "unique" }.to_owned()}
 									on:action={move |doc, _, act: &SelectAction| {
 									let SelectAction::Change(v) = act;
@@ -2009,7 +2009,7 @@ fn render_head(ui: &mut Document, id: u64, d: &EditTable) {
 							<div class="fm-ctl" part="control">
 								<Checkbox label={tr!("sqlite.dialogs_edit_table.without_rowid")}
 									checked={d.model.table.without_rowid}
-									title="WITHOUT ROWID: the primary key is the storage key (needs a primary key without autoincrement)"
+									title={tr!("sqlite.dialogs_edit_table.without_rowid_hint")}
 									on:action={move |doc, _, act: &CheckAction| {
 										let CheckAction::Changed(on) = *act;
 										crate::view::defer(doc, move |app| update(app, id, move |d| d.model.set_without_rowid(on)));
@@ -2044,7 +2044,7 @@ fn render_head(ui: &mut Document, id: u64, d: &EditTable) {
 										true
 									}}/>
 							</div>
-							<p class="fm-note" part="note">"The primary key's ON CONFLICT"</p>
+							<p class="fm-note" part="note">{tr!("sqlite.dialogs_edit_table.primary_key_on_conflict")}</p>
 						</div>
 					</div>
 				</div>
@@ -2466,9 +2466,9 @@ pub(super) fn accept(app: &mut Tern, id: u64) {
 	};
 	if !d.model.valid() {
 		let text = if d.model.table.name.trim().is_empty() {
-			"The table needs a name."
+			tr!("sqlite.dialogs_edit_table.needs_name")
 		} else {
-			"The table needs at least one field."
+			tr!("sqlite.dialogs_edit_table.needs_fields")
 		};
 		notify(app, id, Some(String::from(text)));
 		return;
@@ -2502,10 +2502,10 @@ pub(super) fn accept(app: &mut Tern, id: u64) {
 			Ok(altered) => {
 				super::close(app, id);
 				let (title, detail) = match &altered {
-					None => ("Created table", name.to_string()),
-					Some(_) => ("Modified table", name.to_string()),
+					None => (tr!("sqlite.dialogs_edit_table.created_table"), name.to_string()),
+					Some(_) => (tr!("sqlite.dialogs_edit_table.modified_table"), name.to_string()),
 				};
-				stencil_kit::toast_level(&mut app.ui, ToastLevel::Success, title, &detail);
+				stencil_kit::toast_level(&mut app.ui, ToastLevel::Success, &title, &detail);
 				if let Some(text) = altered.as_ref().and_then(Altered::message) {
 					notice_box(app, id, MessageKind::Warning, &text);
 				}

@@ -205,6 +205,7 @@ mod tests {
 			top: 0,
 			more: false,
 			generation: 0,
+			request: 0,
 		}
 	}
 
@@ -283,6 +284,7 @@ mod tests {
 			replayed:   false,
 			gone:       true,
 			generation: 0,
+			child_pid:  None,
 		};
 		gate.pass(gone.clone(), |r| applied.push(r));
 		assert!(!gate.is_shown(2));
@@ -296,6 +298,7 @@ mod tests {
 			replayed:   true,
 			gone:       false,
 			generation: 1,
+			child_pid:  None,
 		};
 		gate.pass(synced.clone(), |r| applied.push(r));
 		assert!(gate.is_shown(2));

@@ -20,6 +20,7 @@ use stencil_editor::{
 	EditorAction, EditorPolicy, EditorSource, Failure, FileHandle, Load, Status, human_size,
 	markdown::Parsed,
 };
+use stencil_i18n::tr;
 use stencil_textbuf::Rope;
 use stencil_ui::{Document as UiDocument, NodeId, RetainedComponent, ui};
 
@@ -31,7 +32,7 @@ use crate::{
 /// Decoded result ready for the preview `FileView`.
 enum Ready {
 	Text { text: Rope, meta: FileMeta, size: u64, cut: bool },
-	Bytes(Arc<[u8]>, Option<String>),
+	Bytes { bytes: Arc<[u8]>, size: u64 },
 }
 
 /// Off-thread text decoding / binary wrapping.
@@ -344,7 +345,14 @@ pub fn tick(app: &mut Tern, pane_id: u64, window: bool) -> bool {
 		Some(Ready::Text { text, meta, size, cut }) => {
 			show_text(app, pane_id, text, meta, size, cut);
 		},
-		Some(Ready::Bytes(bytes, note)) => {
+		Some(Ready::Bytes { bytes, size }) => {
+			let note = ((bytes.len() as u64) < size).then(|| {
+				tr!(
+					"files_carly.explorer.showing_first",
+					amount = human_size(bytes.len() as u64).as_str(),
+					size = human_size(size).as_str()
+				)
+			});
 			set_status(app, pane_id, Load::Ready, note);
 			let Tern { ui, stage, .. } = app;
 			if let Some(handle) = stage
@@ -424,7 +432,11 @@ fn on_fetched(
 				.and_then(|v| v.preview.view)
 			{
 				handle.with_view(&mut app.ui, |ui, fv| {
-					fv.show_external(ui, path, "Remote media can be opened in a File block");
+					fv.show_external(
+						ui,
+						path,
+						&tr!("files_carly.explorer.remote_media_can_be_opened_in_a_file_block"),
+					);
 				});
 			}
 			return set_status(app, pane_id, Load::Ready, None);
@@ -434,7 +446,7 @@ fn on_fetched(
 				app,
 				pane_id,
 				Load::Ready,
-				Some(format!("{} is too large to preview", human_size(size))),
+				Some(tr!("files_carly.explorer.too_large", size = human_size(size).as_str())),
 			);
 		},
 	};
@@ -520,13 +532,16 @@ fn present_text(
 	cut: bool,
 	parsed: Option<Parsed>,
 ) {
-	meta.read_only = Some(String::from("Preview — double-click or press ⏎ to open"));
+	meta.read_only = Some(tr!(
+		"files_carly.explorer.preview_double_click_or_press_to_open",
+		shortcut = stencil_kit::named_chord(&["enter"]),
+	));
 	// Data views skip a document that still reports itself as opening.
 	let note = cut.then(|| {
-		format!(
-			"Showing first {} of {} — open file to view all",
-			human_size(file::TEXT_BYTES),
-			human_size(size)
+		tr!(
+			"files_carly.explorer.showing_first_open",
+			amount = human_size(file::TEXT_BYTES).as_str(),
+			size = human_size(size).as_str()
 		)
 	});
 	set_status(app, pane_id, Load::Ready, note);
@@ -563,7 +578,7 @@ fn set_status(app: &mut Tern, pane_id: u64, load: Load, note: Option<String>) {
 		let status = Status {
 			path: target.path.to_string_lossy().into_owned(),
 			load,
-			read_only: Some(String::from("Preview")),
+			read_only: Some(tr!("files_carly.explorer.preview").into_owned()),
 			..Status::default()
 		};
 		handle.with_view(ui, |ui, fv| fv.status(ui, &status, now));
@@ -578,9 +593,6 @@ fn prepare_bytes(bytes: Vec<u8>, path: String, kind: Kind, size: u64) -> Ready {
 		meta.detect_interpreter(&bytes);
 		Ready::Text { text: decoded.rope, meta, size, cut }
 	} else {
-		let note = cut.then(|| {
-			format!("Showing first {} of {}", human_size(bytes.len() as u64), human_size(size))
-		});
-		Ready::Bytes(Arc::from(bytes), note)
+		Ready::Bytes { bytes: Arc::from(bytes), size }
 	}
 }

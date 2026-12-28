@@ -25,6 +25,10 @@ stencil-thread.workspace = true
 sysinfo.workspace = true
 tracing.workspace = true
 
+# Optional NVIDIA driver counters.
+[target.'cfg(target_os = "linux")'.dependencies]
+libloading.workspace = true
+
 # Per-process GPU time and device utilization (IOAccelerator registry entries),
 # thread counts (`proc_pidinfo`).
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -40,6 +44,10 @@ windows-sys.workspace = true
 [dev-dependencies]
 # The monitor tests' handshakes with a sampler thread.
 flume.workspace = true
+
+# Sysfs fixtures for the NVIDIA reader.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

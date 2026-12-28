@@ -171,11 +171,7 @@ fn drag(app: &mut Tern, path: &Path, button: PointerButton) {
 	if button != PointerButton::Primary {
 		return;
 	}
-	let data = DragData {
-		files: vec![path.to_path_buf()],
-		urls: stencil_os::path::file_url(path).into_iter().collect(),
-		..DragData::default()
-	};
+	let data = DragData { files: vec![path.to_path_buf()], ..DragData::default() };
 	app.ui
 		.start_drag(data, None, DragOps::COPY.with(DropOp::Link));
 }

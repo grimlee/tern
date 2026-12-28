@@ -17,7 +17,7 @@
 //! tree, the repository's status, the view settings or the page's marks
 //! change; mounted rows refill in place.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, ops::Range};
 
 use stencil_files::{
 	kind::FileKind,
@@ -217,7 +217,7 @@ fn build(session: &Session, p: &super::Page, git: &Git) -> Vec<Entry> {
 	if !tree.is_live(node) || !tree.kind(node).is_dir() || tree.load(node) != Load::Loaded {
 		return Vec::new();
 	}
-	let view = filetree::view_of(&session.settings.file_tree);
+	let view = filetree::view_of(session);
 	let mut out = Vec::with_capacity(tree.kids(node).len());
 	for &kid in tree.kids(node) {
 		if !view.shows(tree, kid) {
@@ -362,21 +362,38 @@ fn title_parts(title: &RowTitle) -> Vec<(NamePartKind, String)> {
 	}
 }
 
-fn marked_parts(name: &str, query: &str) -> Vec<(NamePartKind, String)> {
-	let lower = name.to_lowercase();
-	let ql = query.to_lowercase();
-	let leaf_q = ql.rsplit('/').next().unwrap_or(&ql);
-	if let Some(at) = lower
-		.find(leaf_q)
-		.filter(|_| !leaf_q.is_empty() && lower.len() == name.len())
-	{
-		let mut out = Vec::new();
-		if at > 0 {
-			out.push((NamePartKind::Text, name[..at].to_owned()));
+/// The bytes of `name` whose [`stencil_i18n::search_key`] form covers the
+/// bytes `folded` of its key: folding can change a character's length.
+fn unfolded(name: &str, folded: Range<usize>) -> Range<usize> {
+	let mut at = 0;
+	let mut start = None;
+	for (i, c) in name.char_indices() {
+		if at >= folded.end {
+			return start.unwrap_or(i)..i;
 		}
-		out.push((NamePartKind::Mark, name[at..at + leaf_q.len()].to_owned()));
-		if at + leaf_q.len() < name.len() {
-			out.push((NamePartKind::Text, name[at + leaf_q.len()..].to_owned()));
+		at += stencil_i18n::search_lowercase(c)
+			.map(char::len_utf8)
+			.sum::<usize>();
+		if at > folded.start && start.is_none() {
+			start = Some(i);
+		}
+	}
+	start.unwrap_or(name.len())..name.len()
+}
+
+fn marked_parts(name: &str, query: &str) -> Vec<(NamePartKind, String)> {
+	let lower = stencil_i18n::search_key(name);
+	let ql = stencil_i18n::search_key(query);
+	let leaf_q = ql.rsplit('/').next().unwrap_or(&ql);
+	if let Some(at) = lower.find(leaf_q).filter(|_| !leaf_q.is_empty()) {
+		let hit = unfolded(name, at..at + leaf_q.len());
+		let mut out = Vec::new();
+		if hit.start > 0 {
+			out.push((NamePartKind::Text, name[..hit.start].to_owned()));
+		}
+		out.push((NamePartKind::Mark, name[hit.clone()].to_owned()));
+		if hit.end < name.len() {
+			out.push((NamePartKind::Text, name[hit.end..].to_owned()));
 		}
 		return out;
 	}
@@ -384,11 +401,11 @@ fn marked_parts(name: &str, query: &str) -> Vec<(NamePartKind, String)> {
 	let mut want = leaf_q.chars().peekable();
 	let mut plain = String::new();
 	for c in name.chars() {
-		if want
-			.peek()
-			.is_some_and(|w| c.to_lowercase().eq(w.to_lowercase()))
-		{
-			want.next();
+		let mut hit = false;
+		for l in stencil_i18n::search_lowercase(c) {
+			hit |= want.next_if_eq(&l).is_some();
+		}
+		if hit {
 			if !plain.is_empty() {
 				out.push((NamePartKind::Text, std::mem::take(&mut plain)));
 			}
@@ -735,7 +752,7 @@ pub(super) fn sync(app: &mut Tern, repo: Option<&Place>) {
 			.map(|r| (r.tree.generation(), r.repaint)),
 		p.dir.clone(),
 		p.sort,
-		filetree::view_of(&app.session.settings.file_tree),
+		filetree::view_of(&app.session),
 		repo.cloned(),
 		app.session.repos.version,
 		stencil_i18n::revision(),
@@ -923,6 +940,28 @@ mod tests {
 		assert_eq!(git.under("src/view"), 1);
 		assert_eq!(git.under(""), 4);
 		assert_eq!(git.under("lib"), 0);
+	}
+
+	#[test]
+	fn a_search_marks_the_word_where_folding_changes_its_length() {
+		let marked = |name: &str, query: &str| -> String {
+			marked_parts(name, query)
+				.into_iter()
+				.map(|(kind, text)| match kind {
+					NamePartKind::Mark => format!("[{text}]"),
+					NamePartKind::Text | NamePartKind::Ext | NamePartKind::Dim => text,
+				})
+				.collect()
+		};
+		stencil_i18n::with_locale(stencil_i18n::Locale::parse("tr").unwrap(), || {
+			assert_eq!(marked("kış ışık.txt", "IŞIK"), "kış [ışık].txt");
+			assert_eq!(marked("İmleç.txt", "imleç"), "[İmleç].txt");
+		});
+		stencil_i18n::with_locale(stencil_i18n::Locale::parse("en").unwrap(), || {
+			assert_eq!(marked("İ Log.txt", "log"), "İ [Log].txt");
+			assert_eq!(marked("aİb", "i"), "a[İ]b");
+			assert_eq!(marked("İzmir", "İr"), "[İ]zmi[r]");
+		});
 	}
 
 	#[test]

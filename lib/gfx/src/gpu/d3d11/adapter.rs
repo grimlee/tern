@@ -477,6 +477,7 @@ impl Adapter {
 			fragment_storage:   REGISTERS[Class::Resource as usize],
 			timestamps:         true,
 			parallel_pipelines: true,
+			parallel_recording: true,
 		};
 		let (offsetting, partial_constant_update) = constant_buffers(&device);
 		let tearing = tearing(&factory);

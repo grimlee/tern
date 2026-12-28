@@ -38,7 +38,7 @@ use stencil_markdown::{
 	},
 };
 use stencil_math::Size;
-use stencil_platform::{AccelMods, Accelerator, Keymap};
+use stencil_platform::{AccelMods, Accelerator};
 use stencil_ui::{
 	Document, Event, EventKind, Key, KeyPress, NodeId, Tag,
 	css::Property as P,
@@ -252,7 +252,7 @@ impl Mark {
 /// its menus show it (`⌘B`, `⇧⌘X`, `Ctrl+B`, `Ctrl+Shift+X`).
 fn mod_key(key: char, shift: bool) -> String {
 	let mods = AccelMods { shortcut: true, shift, ..AccelMods::default() };
-	Accelerator::new(stencil_platform::Key::Char(key), mods).label(Keymap::HOST)
+	Accelerator::new(stencil_platform::Key::Char(key), mods).label(stencil_kit::shortcut_keymap())
 }
 
 /// What a bar button does.

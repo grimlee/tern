@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use stencil_settings::settings;
 use stencil_term::{ClipboardPolicy, PromptConfig, PromptStyle};
-use stencil_termview::{Pointer, Scrollbar as GridScrollbar};
+use stencil_termview::{Pointer, RightClick as GridRightClick, Scrollbar as GridScrollbar};
 use stencil_window::grammar::Grammar;
 
 use super::{Settings, agents};
@@ -15,6 +15,13 @@ use super::{Settings, agents};
 /// Set to `1` in a pane's environment while command lenses are on, so the
 /// shell integration exports pager hints for recognized commands.
 pub const LENSES_ENV: &str = "TERN_LENSES";
+
+/// Set in a pane's environment to the ids of the command lenses turned off one
+/// by one, space-separated.
+///
+/// The shell integration leaves a git alias its pager when the lens that would
+/// show its output is among them.
+pub const LENSES_OFF_ENV: &str = "TERN_LENSES_OFF";
 
 /// Set to `1` in a pane's environment while native completion is on, so the
 /// shell's Tab widget sends its candidates to Tern.
@@ -57,17 +64,18 @@ pub fn acp_var(agents: &agents::AgentSettings) -> (String, String) {
 	(String::from(ACP_ENV), String::from(value))
 }
 
-/// Environment variables for a new pane: [`EXE_ENV`], [`LENSES_ENV`] and
-/// [`COMPLETE_ENV`].
+/// Environment variables for a new pane: [`EXE_ENV`], [`LENSES_ENV`],
+/// [`LENSES_OFF_ENV`] (the lenses `off`) and [`COMPLETE_ENV`].
 ///
 /// The executable is empty when the system can't say; the flags are `1` when on
 /// and empty when off, so a pane never inherits them from the Tern pane this
 /// process (a window, the daemon) was started in.
-pub fn pane_vars(lenses: bool, complete: bool) -> [(String, String); 3] {
+pub fn pane_vars(lenses: bool, off: &[String], complete: bool) -> [(String, String); 4] {
 	let flag = |on: bool| String::from(if on { "1" } else { "" });
 	[
 		(String::from(EXE_ENV), String::from(crate::exe().unwrap_or_default())),
 		(String::from(LENSES_ENV), flag(lenses)),
+		(String::from(LENSES_OFF_ENV), off.join(" ")),
 		(String::from(COMPLETE_ENV), flag(complete)),
 	]
 }
@@ -90,7 +98,7 @@ pub enum TabDir {
 #[serde(rename_all = "snake_case")]
 pub enum SplitDir {
 	/// Where the tab has room ([`crate::layout::Node::placement`]): side by
-	/// side first, then in rows.
+	/// side first, then stacked, the right column before the left.
 	#[default]
 	Auto,
 	/// Right of the focused block, its row sharing the width evenly.
@@ -206,6 +214,31 @@ impl MiddlePaste {
 			Self::Desktop => None,
 			Self::On => Some(true),
 			Self::Off => Some(false),
+		}
+	}
+}
+
+/// What a plain right-click in a terminal does (Windows; Settings › General ›
+/// Selection).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RightClick {
+	/// Pastes when there is no selection or link (the default, matching
+	/// Windows Terminal); on a selection or link, opens the context menu
+	/// unless a program tracks the mouse. Shift+right-click always opens the
+	/// context menu.
+	#[default]
+	Paste,
+	/// Opens the context menu.
+	ContextMenu,
+}
+
+impl RightClick {
+	/// The grid's right-click behavior.
+	pub const fn right_click(self) -> GridRightClick {
+		match self {
+			Self::Paste => GridRightClick::Paste,
+			Self::ContextMenu => GridRightClick::Menu,
 		}
 	}
 }

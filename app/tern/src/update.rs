@@ -97,8 +97,9 @@
 //! Going back ([`go_back`]): before an install swaps a build in, the build
 //! on disk is kept in `<cache>/updates/kept/<stamp>/root`, laid out as its
 //! package unpacks ([`Install::pack`]: files hard-linked where the volume
-//! allows, else copied), and [`Shared`] names it with the installation it
-//! came from ([`Previous`]). While the build that install brought is still
+//! allows, else copied; a bundle under a hidden name, so `LaunchServices`
+//! doesn't list a second Tern), and [`Shared`] names it with the installation
+//! it came from ([`Previous`]). While the build that install brought is still
 //! on disk ([`way_back`]) the window offers to go back to it: the kept build
 //! is swapped in as an update is, the build it replaces is skipped (no check
 //! downloads it again; a newer build installs as usual, which ends the skip),
@@ -134,7 +135,7 @@ use std::{
 	path::{Path, PathBuf},
 	process::{Command, Stdio},
 	sync::{
-		LazyLock, OnceLock,
+		Arc, LazyLock, OnceLock,
 		atomic::{AtomicBool, Ordering},
 	},
 	time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -570,7 +571,7 @@ pub(crate) fn exact(base: &str, target: &str, version: &str) -> Result<Option<Of
 
 /// A `GET url` of the build service, answered in JSON.
 fn request(url: &str) -> ureq::RequestBuilder<ureq::typestate::WithoutBody> {
-	account::http_agent(Some(API_TIMEOUT))
+	account::build_http_agent(url, Some(API_TIMEOUT))
 		.get(url)
 		.header("Accept", stencil_filetype::mime::APPLICATION_JSON)
 }
@@ -937,7 +938,8 @@ impl Install {
 	}
 
 	/// Puts what an update replaces at this installation into `root` (which
-	/// doesn't exist yet) as its package unpacks: on macOS the bundle,
+	/// doesn't exist yet) as its package unpacks: on macOS the bundle, hidden
+	/// as `.<name>` (`LaunchServices` would list it as a second Tern),
 	/// elsewhere the [`Install::names`] present in a `tern/` folder (the
 	/// executable as [`PACKAGED_EXE`]; the [`NOTICES`] only where
 	/// [`Install::keeps_notices`]), so [`Install::entries`] swaps them
@@ -949,7 +951,7 @@ impl Install {
 	fn pack(&self, root: &Path) -> io::Result<()> {
 		fs::create_dir_all(root)?;
 		if let Some(bundle) = &self.bundle {
-			return link_tree(&self.dir.join(bundle), &root.join(bundle));
+			return link_tree(&self.dir.join(bundle), &root.join(format!(".{bundle}")));
 		}
 		let folder = root.join("tern");
 		fs::create_dir(&folder)?;
@@ -1493,6 +1495,11 @@ impl Store {
 			.unwrap_or_default()
 	}
 
+	/// [`awaits_restart`], as this store's state has it.
+	fn awaits_restart(&self, install: &Install, commit: &str) -> bool {
+		restart_pending(&self.load(), install).is_some_and(|release| release.commit == commit)
+	}
+
 	/// Replaces the shared state (a rename: readers never see half).
 	fn save(&self, shared: &Shared) -> io::Result<()> {
 		let tmp = self.dir.join(format!("state.json.{}", std::process::id()));
@@ -1579,6 +1586,24 @@ impl Store {
 			if keep.is_none_or(|k| entry.file_name() != k) && !runs_from(&entry.path()) {
 				let _ = remove(&entry.path());
 			}
+		}
+	}
+
+	/// Hides the macOS bundle in kept build `folder` as [`Install::pack`]
+	/// does: Tern 1.0.2 and earlier kept it under its visible name. Not while
+	/// a process runs from it ([`runs_from`]).
+	fn hide_kept(&self, folder: &str) {
+		let Ok(bundle) = staged_bundle(&self.kept_root(folder)) else {
+			return;
+		};
+		let Some(name) = bundle.file_name().and_then(|n| n.to_str()) else {
+			return;
+		};
+		if !name.starts_with('.')
+			&& !runs_from(&bundle)
+			&& let Err(error) = fs::rename(&bundle, bundle.with_file_name(format!(".{name}")))
+		{
+			tracing::warn!(error = %error, "cannot hide the build kept to go back to");
 		}
 	}
 }
@@ -1690,6 +1715,13 @@ fn restart_pending(shared: &Shared, install: &Install) -> Option<Release> {
 	(Some(installed.release.commit.as_str()) != crate::commit()
 		&& Stamp::of(&install.exe) == Some(installed.stamp))
 	.then(|| installed.release.clone())
+}
+
+/// Whether an update already put build `commit` on disk at `install`, while
+/// this process still runs the one it replaced: starting again is enough to
+/// run it. `false` when nothing recorded which build is there.
+pub(crate) fn awaits_restart(install: &Install, commit: &str) -> bool {
+	Store::open().is_ok_and(|store| store.awaits_restart(install, commit))
 }
 
 /// Go back: installs the build the one on disk replaced ([`way_back`]) and
@@ -1817,6 +1849,9 @@ enum Job {
 	Check,
 	/// Automatic checks on or off.
 	Auto(bool),
+	/// Keep asking for the build whose patch a check found pending
+	/// ([`Updater::follow`]).
+	Follow,
 }
 
 /// The updater: a thread that checks, downloads and unpacks, reporting
@@ -1824,11 +1859,14 @@ enum Job {
 #[derive(Debug)]
 pub struct Updater {
 	/// Work to do.
-	jobs:   Sender<Job>,
+	jobs:      Sender<Job>,
 	/// What it reports.
-	events: Receiver<Status>,
+	events:    Receiver<Status>,
 	/// The way back, as it changes.
-	backs:  Receiver<Back>,
+	backs:     Receiver<Back>,
+	/// Its last check found the patch of a newer build pending, so it asks
+	/// again on the wait's schedule ([`Updater::following`]).
+	following: Arc<AtomicBool>,
 }
 
 impl Updater {
@@ -1843,9 +1881,11 @@ impl Updater {
 		let (jobs, rx) = flume::unbounded();
 		let (tx, events) = flume::unbounded();
 		let (back_tx, backs) = flume::unbounded();
+		let following = Arc::new(AtomicBool::new(false));
+		let follows = following.clone();
 		stencil_thread::Builder::new("tern-update", stencil_thread::Qos::Background)
-			.spawn(move || run(&access, auto, &rx, &tx, &back_tx, &wake))?;
-		Ok(Self { jobs, events, backs })
+			.spawn(move || run(&access, auto, &rx, &tx, &back_tx, &follows, &wake))?;
+		Ok(Self { jobs, events, backs, following })
 	}
 
 	/// Checks now, whatever the schedule.
@@ -1871,6 +1911,21 @@ impl Updater {
 	pub fn poll_back(&self) -> Option<Back> {
 		self.backs.try_iter().last()
 	}
+
+	/// Whether it keeps asking for a build whose patch its last check found
+	/// pending, automatic checks on or off: what a manual check leaves
+	/// under way.
+	pub fn following(&self) -> bool {
+		self.following.load(Ordering::Relaxed)
+	}
+
+	/// Keeps asking for the build whose patch the updater before this one
+	/// found pending ([`Updater::following`]), without a check now and
+	/// without turning automatic checks on: the window it ran in closed,
+	/// and this one took over.
+	pub fn follow(&self) {
+		let _ = self.jobs.send(Job::Follow);
+	}
 }
 
 /// The updater thread; ends when the [`Updater`] goes.
@@ -1880,6 +1935,7 @@ fn run(
 	jobs: &Receiver<Job>,
 	events: &Sender<Status>,
 	backs: &Sender<Back>,
+	follows: &AtomicBool,
 	wake: &Wake,
 ) {
 	let mut last = None;
@@ -1902,7 +1958,7 @@ fn run(
 			return;
 		},
 	};
-	install.sweep();
+	let lock = sweep_idle(install, &store);
 	let mut last_back = None;
 	let mut offer_back = |shared: &Shared| {
 		let way = back(&store, install, shared);
@@ -1913,11 +1969,16 @@ fn run(
 			}
 		}
 	};
-	if let Ok(_lock) = store.state_lock() {
+	if lock.is_ok() {
 		let shared = store.load();
-		store.sweep_kept(shared.previous.as_ref().map(|p| p.folder.as_str()));
+		let kept = shared.previous.as_ref().map(|p| p.folder.as_str());
+		store.sweep_kept(kept);
+		if let Some(folder) = kept {
+			store.hide_kept(folder);
+		}
 		offer_back(&shared);
 	}
+	drop(lock);
 	// The system keeps this user's remote service running across updates:
 	// still on the build an install replaced, it would serve phones an older
 	// protocol and, on macOS, lack the Local Network approval that follows
@@ -1936,6 +1997,11 @@ fn run(
 				auto = on;
 				false
 			},
+			Ok(Job::Follow) => {
+				following = true;
+				follows.store(true, Ordering::Relaxed);
+				false
+			},
 			Err(RecvTimeoutError::Timeout) => false,
 			Err(RecvTimeoutError::Disconnected) => return,
 		};
@@ -1945,6 +2011,7 @@ fn run(
 			let shared = store.load();
 			next_try = Instant::now() + shared.retry();
 			following = shared.waiting.is_some();
+			follows.store(following, Ordering::Relaxed);
 			emit(status);
 			offer_back(&shared);
 		} else {
@@ -1952,6 +2019,18 @@ fn run(
 			offer_back(&shared);
 		}
 	}
+}
+
+/// Deletes what earlier installs set aside in `install`
+/// ([`Install::sweep`]) under `store`'s state lock, which it returns: an
+/// install under way holds that lock (Restart to Update in a window that
+/// closed since, another Tern), and what it set aside is its way back until
+/// it is done. Without the lock (the store cannot be written) no install
+/// runs either.
+fn sweep_idle(install: &Install, store: &Store) -> io::Result<File> {
+	let lock = store.state_lock();
+	install.sweep();
+	lock
 }
 
 /// One check at build service `base`: asks for the newest build and
@@ -2185,12 +2264,15 @@ pub(crate) fn download(
 ) -> Result<(), String> {
 	let _span = tracing::debug_span!("update_download", bytes = size).entered();
 	tracing::info!(bytes = size, "update download started");
-	let mut response = account::http_agent(None).get(url).call().map_err(|e| {
-		stencil_i18n::tr!(
-			"core.update.couldn_t_download_the_update_e",
-			e = stencil_i18n::Arg::display(&e)
-		)
-	})?;
+	let mut response = account::build_http_agent(url, None)
+		.get(url)
+		.call()
+		.map_err(|e| {
+			stencil_i18n::tr!(
+				"core.update.couldn_t_download_the_update_e",
+				e = stencil_i18n::Arg::display(&e)
+			)
+		})?;
 	let status = response.status().as_u16();
 	if status != 200 {
 		tracing::warn!(status, "update download rejected");
@@ -2592,7 +2674,13 @@ pub fn relaunch(why: Relaunch, windows: &[String], place: &Place) -> Result<(), 
 			e = stencil_i18n::Arg::display(&e)
 		)
 	})?;
+	#[cfg(target_os = "macos")]
+	let restart = bundle_restart::publish(Path::new(command.get_program()), why, windows);
 	command.spawn().map_err(|e| {
+		#[cfg(target_os = "macos")]
+		if let Some(path) = restart {
+			let _ = fs::remove_file(path);
+		}
 		stencil_i18n::tr!(
 			"core.update.couldn_t_start_tern_again_e",
 			e = stencil_i18n::Arg::display(&e)
@@ -2649,9 +2737,14 @@ pub fn restored_windows() -> Option<Vec<String>> {
 /// twice) would otherwise be replaced by as many windows; of those, the
 /// first to get here opens the window.
 ///
-/// False for a Tern nobody restarted. A claim that can't be made counts as
-/// won: a missing window is worse than a doubled one.
+/// On macOS opening the bundle while the restart starts can race it
+/// (`bundle_restart`). A claim that can't be made counts as won: a
+/// missing window is worse than a doubled one.
 pub fn superseded() -> bool {
+	#[cfg(target_os = "macos")]
+	if let Some(lost) = bundle_restart::superseded() {
+		return lost;
+	}
 	let Some(from) = RESTARTED_FROM.get() else {
 		return false;
 	};
@@ -2662,6 +2755,229 @@ pub fn superseded() -> bool {
 	// claim.
 	let key = from.map_or_else(|| String::from("legacy"), |pid| pid.to_string());
 	!claim_restart(&store.dir, &key, SystemTime::now()).unwrap_or(true)
+}
+
+/// Launch Services can't see a program started by path until it checks
+/// in. A Dock open during macOS's first scan of an update can thus start
+/// a second Tern, without the restart environment. Give either one the
+/// same window keys and the same claim before starting the first.
+#[cfg(target_os = "macos")]
+mod bundle_restart {
+	use std::os::unix::fs::MetadataExt as _;
+
+	use super::*;
+
+	pub(super) const PREFIX: &str = "restart-bundle-";
+
+	/// Launch Services names a normal instance after the bundle and its
+	/// executable. A forced new instance (`open -n`) has an extra UUID.
+	/// Don't guess when the name doesn't match.
+	fn path(dir: &Path, exe: &Path, socket: &Path, service: Option<&str>) -> Option<PathBuf> {
+		let bundle = crate::firstrun::bundle_of(exe)?;
+		let app = fs::metadata(bundle).ok()?.ino();
+		let bin = fs::metadata(exe).ok()?.ino();
+		if let Some(service) = service
+			&& service != format!("application.so.stencil.tern.{app}.{bin}")
+		{
+			return None;
+		}
+		let daemon = stencil_hash::stable_hash(socket.as_os_str().as_encoded_bytes());
+		Some(dir.join(format!("{PREFIX}{app}-{bin}-{daemon:016x}")))
+	}
+
+	pub(super) fn publish(exe: &Path, why: Relaunch, windows: &[String]) -> Option<PathBuf> {
+		let dir = Store::open().ok()?.dir;
+		let path = path(&dir, exe, &crate::daemon::socket_path()?, None)?;
+		share(&path, std::process::id(), why, windows).ok()?;
+		Some(path)
+	}
+
+	fn share(path: &Path, from: u32, why: Relaunch, windows: &[String]) -> io::Result<()> {
+		let tmp = path.with_extension(from.to_string());
+		// Either restart can install on quit, but only Restart to Update
+		// lets the new window replace an outdated daemon without asking.
+		fs::write(&tmp, serde_json::to_vec(&(from, why == Relaunch::Update, windows))?)?;
+		fs::rename(tmp, path)
+	}
+
+	struct Restart {
+		file:      File,
+		inode:     u64,
+		published: SystemTime,
+		pid:       u32,
+		update:    bool,
+		windows:   Vec<String>,
+		dock:      bool,
+	}
+
+	impl Restart {
+		fn read(path: &Path, from: Option<u32>) -> Option<Self> {
+			let file = File::open(path).ok()?;
+			let (pid, update, windows) = serde_json::from_reader(&file).ok()?;
+			if from.is_some_and(|other| other != pid) {
+				return None;
+			}
+			let metadata = file.metadata().ok()?;
+			Some(Self {
+				file,
+				inode: metadata.ino(),
+				published: metadata.modified().ok()?,
+				pid,
+				update,
+				windows,
+				dock: from.is_none(),
+			})
+		}
+
+		/// Whether this launch won. A live winner counts at any age, but
+		/// a stale claim must not turn away a reopen after a quit or crash.
+		fn claim(&self, dir: &Path, now: SystemTime) -> Option<bool> {
+			match self.file.try_lock() {
+				Ok(()) => {},
+				Err(fs::TryLockError::WouldBlock) => return Some(false),
+				Err(fs::TryLockError::Error(_)) => return None,
+			}
+			if now.duration_since(self.published).ok()? >= CLAIM_FOR * 6 {
+				return None;
+			}
+			// An unlocked file with a claim made since publication means the
+			// winner has quit. A claim from a previous use of the pid doesn't.
+			if self.dock
+				&& let Ok(previous) = fs::metadata(dir.join(format!("restart-{}", self.pid)))
+				&& previous.modified().ok()? >= self.published
+			{
+				return None;
+			}
+			claim_restart(dir, &self.pid.to_string(), now).ok()
+		}
+	}
+
+	pub(super) fn superseded() -> Option<bool> {
+		static CLAIM: OnceLock<File> = OnceLock::new();
+		let (from, service) = match RESTARTED_FROM.get() {
+			Some(Some(pid)) => (Some(*pid), None),
+			None if std::env::args_os().nth(1).is_none() && !crate::view::world::typed() => {
+				(None, Some(std::env::var("XPC_SERVICE_NAME").ok()?))
+			},
+			_ => return None,
+		};
+		let dir = Store::open().ok()?.dir;
+		let path = path(
+			&dir,
+			&std::env::current_exe().ok()?,
+			&crate::daemon::socket_path()?,
+			service.as_deref(),
+		)?;
+		let restart = Restart::read(&path, from)?;
+		// A Launch Services open can carry files or URLs as an Apple event,
+		// not arguments. Listen before taking the lock so a losing launch
+		// can already forward them. Each publication has its own inode.
+		let instance = format!("tern-r{:x}", restart.inode);
+		if !restart.dock {
+			stencil_platform::claim_instance(&instance);
+		}
+		if !restart.claim(&dir, SystemTime::now())? {
+			return Some(!restart.dock || !stencil_platform::single_instance(&instance, Vec::new()));
+		}
+		let _ = CLAIM.set(restart.file);
+		if restart.dock {
+			let _ = RESTARTED_FROM.set(Some(restart.pid));
+			if !restart.windows.is_empty() {
+				let _ = RESTARTED_WINDOWS.set(restart.windows);
+			}
+			RESTARTED.store(restart.update, Ordering::Relaxed);
+		}
+		Some(false)
+	}
+
+	#[cfg(test)]
+	mod tests {
+		use super::*;
+
+		fn opens_once(why: Relaunch, first: Option<u32>, second: Option<u32>) {
+			let tmp = tempfile::tempdir().expect("tmp");
+			let dir = tmp.path();
+			let path = dir.join("restart-bundle");
+			let keys = [String::new(), String::from("7")];
+			File::create(dir.join("restart-41"))
+				.and_then(|old| old.set_modified(UNIX_EPOCH))
+				.expect("old claim from a recycled pid");
+			share(&path, 41, why, &keys).expect("publish");
+			let now = SystemTime::now();
+			let owner = Restart::read(&path, first).expect("first launch");
+			assert_eq!(owner.claim(dir, now), Some(true));
+			assert_eq!(owner.pid, 41);
+			assert_eq!(owner.windows, keys);
+			assert_eq!(owner.update, why == Relaunch::Update);
+			let claim = |from, at| {
+				let launch = Restart::read(&path, from)?;
+				let result = launch.claim(dir, at);
+				if result.is_none() {
+					launch.file.unlock().expect("unlock stale claim");
+				}
+				result
+			};
+			assert_eq!(claim(second, now), Some(false));
+			assert_eq!(claim(second, now + CLAIM_FOR * 7), Some(false));
+			// No claim on a restart from another process.
+			assert!(claim(Some(42), now).is_none());
+			// As when the winner exits. Closing its file isn't enough here: a
+			// program another test is just starting still has it open.
+			owner.file.unlock().expect("unlock");
+			// Reopening after a crash, even straight away, is a fresh launch.
+			assert!(claim(None, now).is_none());
+			assert!(claim(None, now + CLAIM_FOR * 2).is_none());
+		}
+
+		#[test]
+		fn dock_open_wins_the_update_restart() {
+			opens_once(Relaunch::Update, None, Some(41));
+		}
+
+		#[test]
+		fn update_restart_beats_the_dock_open() {
+			opens_once(Relaunch::Update, Some(41), None);
+		}
+
+		#[test]
+		fn a_plain_restart_keeps_the_daemon_question_in_either_order() {
+			opens_once(Relaunch::Restart, None, Some(41));
+			opens_once(Relaunch::Restart, Some(41), None);
+		}
+
+		#[test]
+		fn only_an_ordinary_open_of_the_updated_bundle_shares_its_restart() {
+			let tmp = tempfile::tempdir().expect("tmp");
+			let dir = tmp.path();
+			let bundle = dir.join("Tern.app");
+			let exe = bundle.join("Contents/MacOS/tern");
+			fs::create_dir_all(exe.parent().expect("folder")).expect("bundle");
+			fs::write(&exe, "update").expect("executable");
+			let service = format!(
+				"application.so.stencil.tern.{}.{}",
+				fs::metadata(&bundle).expect("app").ino(),
+				fs::metadata(&exe).expect("exe").ino()
+			);
+			let socket = dir.join("daemon.sock");
+			let restart = path(dir, &exe, &socket, None).expect("restart");
+			share(&restart, 41, Relaunch::Update, &[]).expect("publish");
+			let open =
+				|socket: &Path, name: &str| Restart::read(&path(dir, &exe, socket, Some(name))?, None);
+			assert!(open(&socket, &format!("{service}.new-instance")).is_none());
+			assert!(open(&dir.join("other.sock"), &service).is_none());
+			let now = SystemTime::now();
+			let later = now + CLAIM_FOR * 7;
+			let stale = Restart::read(&restart, None).expect("unclaimed");
+			assert!(stale.claim(dir, later).is_none());
+			stale.file.unlock().expect("unlock");
+			let owner = open(&socket, &service).expect("ordinary open");
+			assert_eq!(owner.claim(dir, now), Some(true));
+			// Another restart sweeping old claims must leave the live one.
+			assert!(claim_restart(dir, "42", later).expect("sweep"));
+			let child = Restart::read(&restart, Some(41)).expect("live winner");
+			assert_eq!(child.claim(dir, later), Some(false));
+		}
+	}
 }
 
 /// Waits, up to [`PREDECESSOR_EXIT`], for the Tern that restarted into this
@@ -2727,7 +3043,16 @@ fn claim_restart(dir: &Path, key: &str, now: SystemTime) -> io::Result<bool> {
 	};
 	for entry in fs::read_dir(dir)?.flatten() {
 		let path = entry.path();
-		if entry.file_name().to_string_lossy().starts_with(PREFIX) && age(&path) >= CLAIM_FOR * 6 {
+		let name = entry.file_name();
+		let name = name.to_string_lossy();
+		if name.starts_with(PREFIX) && age(&path) >= CLAIM_FOR * 6 {
+			#[cfg(target_os = "macos")]
+			if name.starts_with(bundle_restart::PREFIX)
+				&& let Ok(file) = File::open(&path)
+				&& file.try_lock().is_err()
+			{
+				continue;
+			}
 			let _ = fs::remove_file(path);
 		}
 	}
@@ -2890,6 +3215,50 @@ pub(crate) mod tests {
 		assert_eq!(names(&apps), ["a.app", "b.app"]);
 	}
 
+	/// macOS: the bundle kept to go back to is hidden from `LaunchServices`,
+	/// also one an earlier Tern kept visible, and going back installs it
+	/// under the installed bundle's own name.
+	#[cfg(target_os = "macos")]
+	#[test]
+	fn a_kept_bundle_is_hidden_until_going_back_installs_it() {
+		let tmp = tempfile::tempdir().expect("tmp");
+		let apps = tmp.path().join("Applications");
+		let exe = bundle(&apps, "Tern.app", "old").join("Contents/MacOS/tern");
+		let install = Install {
+			dir:    apps.clone(),
+			exe:    exe.clone(),
+			bundle: Some(String::from("Tern.app")),
+		};
+		let store = Store { dir: tmp.path().join("updates") };
+		let installed = |release: Release| {
+			let stamp = Stamp::of(&exe).expect("stamp");
+			Some(Installed { release, stamp })
+		};
+		let old = release("a", "aaaaaaaaaa");
+		let before = Shared { installed: installed(old.clone()), ..Shared::default() };
+		let previous = keep(&install, &store, &before, 7).expect("kept");
+		let root = store.kept_root(&previous.folder);
+		assert_eq!(names(&root), [".Tern.app"]);
+
+		fs::rename(root.join(".Tern.app"), root.join("Tern.app")).expect("rename");
+		store.hide_kept(&previous.folder);
+		assert_eq!(names(&root), [".Tern.app"]);
+
+		// A new bundle, not a write in place: the kept files are hard links.
+		fs::remove_dir_all(&apps).expect("rm");
+		bundle(&apps, "Tern.app", "new");
+		store
+			.save(&Shared {
+				installed: installed(release("b", "bbbbbbbbbb")),
+				previous: Some(previous),
+				..Shared::default()
+			})
+			.expect("save");
+		assert_eq!(go_back_to(&install, &store).expect("go back"), old);
+		assert_eq!(fs::read_to_string(&exe).expect("exe"), "old");
+		assert_eq!(names(&apps), ["Tern.app"]);
+	}
+
 	#[test]
 	fn sweep_deletes_only_what_installs_set_aside() {
 		let tmp = tempfile::tempdir().expect("tmp");
@@ -2907,6 +3276,39 @@ pub(crate) mod tests {
 			.collect();
 		left.sort();
 		assert_eq!(left, [".ternx.old-1", "notes.txt", "tern"]);
+	}
+
+	/// An updater starting while an install is under way (the window that
+	/// started it closed, and another took the updater over) leaves what
+	/// the install set aside, its way back, until the install is done.
+	#[test]
+	fn a_starting_updater_sweeps_only_once_an_install_under_way_is_done() {
+		let tmp = tempfile::tempdir().expect("tmp");
+		let dir = tmp.path().join("bin");
+		let store = Store { dir: tmp.path().join("updates") };
+		fs::create_dir_all(&dir).expect("bin");
+		fs::create_dir_all(&store.dir).expect("updates");
+		let aside = dir.join(".tern.old-1");
+		for path in [&dir.join("tern"), &aside] {
+			fs::write(path, "").expect("write");
+		}
+		let install = Install { dir: dir.clone(), exe: dir.join("tern"), bundle: None };
+		let installing = store.state_lock().expect("the install's lock");
+		let (started, starts) = flume::bounded(0);
+		std::thread::scope(|scope| {
+			let sweeper = stencil_thread::Builder::new("test-sweep", stencil_thread::Qos::User)
+				.spawn_scoped(scope, || {
+					started.send(()).expect("started");
+					drop(sweep_idle(&install, &store));
+				})
+				.expect("spawn sweeper");
+			starts.recv().expect("started");
+			std::thread::sleep(Duration::from_millis(100));
+			assert!(aside.exists(), "kept while the install holds the lock");
+			drop(installing);
+			sweeper.join().expect("swept");
+		});
+		assert!(!aside.exists(), "swept once the install is done");
 	}
 
 	/// A folder install in `<tmp>/bin` of an executable "old" and an
@@ -3177,13 +3579,22 @@ pub(crate) mod tests {
 					// Exactly the version every answer names, 0.1.0, is published.
 					let (status, body) = if path.starts_with("/api/products/tern/versions/0.1.0/") {
 						("200 OK", latest.clone().into_bytes())
-					} else if path.starts_with("/web/tern/0.1.0/tern-build-manifest.txt") {
-						if !signed.load(Ordering::SeqCst) {
+					} else if path == "/web/tern/0.1.0/tern-build-manifest.txt" {
+						let _ = (&stream).write_all(
+							b"HTTP/1.1 302 Found\r\nLocation: manifest.txt\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+						);
+						continue;
+					} else if path == "/web/tern/0.1.0/manifest.txt" {
+						if signed.load(Ordering::SeqCst) {
+							("200 OK", manifest.lock().clone())
+						} else {
 							("404 Not Found", Vec::new())
-						} else if path == "/web/tern/0.1.0/tern-build-manifest.txt.sig" {
+						}
+					} else if path == "/web/tern/0.1.0/tern-build-manifest.txt.sig" {
+						if signed.load(Ordering::SeqCst) {
 							("200 OK", signature.lock().clone())
 						} else {
-							("200 OK", manifest.lock().clone())
+							("404 Not Found", Vec::new())
 						}
 					} else if path.starts_with("/api/products/tern/latest/") {
 						queries
@@ -4041,6 +4452,27 @@ pub(crate) mod tests {
 		// Something else was installed over it since.
 		fs::write(&exe, "build c, longer").expect("write");
 		assert_eq!(restart_pending(&shared, &install), None);
+	}
+
+	#[test]
+	fn only_the_build_an_update_left_on_disk_awaits_a_restart() {
+		let tmp = tempfile::tempdir().expect("tmp");
+		let exe = tmp.path().join("tern");
+		fs::write(&exe, "build b").expect("write");
+		let install = Install { dir: tmp.path().to_path_buf(), exe: exe.clone(), bundle: None };
+		let store = Store { dir: tmp.path().to_path_buf() };
+		assert!(!store.awaits_restart(&install, "bbbbbbbbbb"));
+		let stamp = Stamp::of(&exe).expect("stamp");
+		let shared = Shared {
+			installed: Some(Installed { release: release("b", "bbbbbbbbbb"), stamp }),
+			..Shared::default()
+		};
+		store.save(&shared).expect("save");
+		assert!(store.awaits_restart(&install, "bbbbbbbbbb"));
+		assert!(!store.awaits_restart(&install, "cccccccccc"));
+		// Something else was installed over it since: which build is unknown.
+		fs::write(&exe, "build c, longer").expect("write");
+		assert!(!store.awaits_restart(&install, "bbbbbbbbbb"));
 	}
 
 	#[test]

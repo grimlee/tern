@@ -7,14 +7,20 @@
    .wgc-usage-pool > .wgc-usage-win  a pooled window: name · reset · share,
      .wgc-usage-track > .wgc-usage-fill + .wgc-usage-tick (pooled: the share of the account
        that resets first)
+   .wgc-usage-pace(data-tone=warn)  a single account's pace in it, warn when
+     it runs out before the reset
    .wgc-usage-accts > .wgc-usage-acct  an account: .wgc-usage-who, then a
      .wgc-usage-cell per window (`.bind`: the one that stops it first; `.none`:
      no limit there, its column's label line kept unseen to size it)
+   .wgc-usage-cr(data-tone=warn)  a cell's time to its reset; over pace, a
+     flame and the time until it runs out
    .wgc-usage-others > .wgc-usage-other  an account without a window
    `data-level` ok/warn/bad on windows and cells sets `--u`. */
 
 .wgc[data-widget^='usage:'] {
 	width: 352px;
+	/* in a short window the accounts give way first, then the sections scroll */
+	max-height: calc(100vh / var(--tn-zoom, 1) - 56px);
 	/* --u tints fills and cells; --u-ink is the same tone as readable text */
 	--u: var(--t2);
 	--u-ink: var(--t1);
@@ -52,9 +58,12 @@
 	}
 
 	.wgc-usage-main {
-		flex: none;
+		flex: 0 1 auto;
 		display: flex;
 		flex-direction: column;
+		min-height: 0;
+		overflow-y: auto;
+		scrollbar-width: none;
 	}
 
 	/* ---------- pooled windows */
@@ -88,6 +97,16 @@
 	.wgc-usage-wa {
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+	.wgc-usage-pace {
+		font-family: var(--sans);
+		font-size: 11px;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		color: var(--t3);
+		&[data-tone='warn'] {
+			color: var(--warn-ink);
+		}
 	}
 	.wgc-usage-wp {
 		min-width: 34px;
@@ -146,6 +165,9 @@
 
 	/* ---------- accounts */
 	.wgc-usage-accts {
+		/* never less than two accounts */
+		flex: 0 1 auto;
+		min-height: 80px;
 		max-height: 336px;
 		overflow-y: auto;
 		scrollbar-width: none;
@@ -245,10 +267,21 @@
 		color: var(--u-ink);
 	}
 	.wgc-usage-cr {
+		display: flex;
+		align-items: center;
+		gap: 3px;
 		font: 11px/13px var(--sans);
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 		color: var(--t3);
+		&[data-tone='warn'] {
+			color: var(--warn-ink);
+		}
+		svg {
+			flex: none;
+			width: 10px;
+			height: 10px;
+		}
 	}
 
 	/* ---------- other accounts */

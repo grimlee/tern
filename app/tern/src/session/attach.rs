@@ -303,6 +303,9 @@ pub(super) struct Attached {
 	/// for that no window shows, for the view to open (the first window,
 	/// as it attaches at launch).
 	reopen:                  StartupWindows,
+	/// Panes (tagged ids) whose whole screens a phone's view uses, in the
+	/// current tab or not ([`Session::keep_whole`]); `None` off a phone.
+	kept_whole:              Option<Vec<u64>>,
 	/// Scrollback pages that came, by pane (tagged id), oldest first: a poll
 	/// puts one on its pane's screen once that has a terminal
 	/// ([`Session::restore_history`]).
@@ -311,9 +314,9 @@ pub(super) struct Attached {
 	/// terminal is replaced as [`Session::restore_screens`] gets to them.
 	resyncs:                 HashSet<u64>,
 	/// Program panes (tagged ids) [`Session::start_waiting`] left to their
-	/// daemon, which runs them, until their screen comes: one the daemon
-	/// says it runs no more starts as `start_waiting` would have started it
-	/// ([`Session::start_gone`]).
+	/// daemon, which runs them or is being redialled, until their screen
+	/// comes: one the daemon says it runs no more starts as `start_waiting`
+	/// would have started it ([`Session::start_gone`]).
 	pub(super) deferred:     HashSet<u64>,
 	/// Screens or scrollback wait for a later poll
 	/// ([`Session::backlogged`]).
@@ -627,6 +630,9 @@ pub struct Structure {
 	/// restores to, then maximizes it.
 	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
 	pub(crate) window_zoomed: bool,
+	/// Saved window chrome (local only); absent chrome uses settings defaults.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub(crate) chrome:        Option<crate::settings::WindowChrome>,
 	/// The keys of the other windows whose sessions the daemon keeps but no
 	/// window shows (the first window's welcome only; windows never
 	/// publish it): the first window opens them.
@@ -638,28 +644,31 @@ pub struct Structure {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SavedSpace {
 	/// Id.
-	pub(crate) id:        u64,
+	pub(crate) id:         u64,
 	/// Name.
-	pub(crate) name:      String,
+	pub(crate) name:       String,
+	/// The first tab that inherits the name, absent for independent names.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub(crate) shared_tab: Option<u64>,
 	/// Its website data key ([`Space::key`]; older structures have none,
 	/// and get one as a window adopts them).
 	#[serde(default, skip_serializing_if = "String::is_empty")]
-	pub(crate) key:       String,
+	pub(crate) key:        String,
 	/// Locked against closing ([`Space::locked`]).
 	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
-	pub(crate) locked:    bool,
+	pub(crate) locked:     bool,
 	/// Native IDs in the lock snapshot. Absent for pre-snapshot locks.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
-	pub(crate) protected: Option<Vec<u64>>,
+	pub(crate) protected:  Option<Vec<u64>>,
 	/// Folded in the vertical tab list ([`Space::folded`]).
 	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
-	pub(crate) folded:    bool,
+	pub(crate) folded:     bool,
 	/// Its note (`note:<id>`; older structures have none).
 	#[serde(default, skip_serializing_if = "Option::is_none")]
-	pub(crate) note:      Option<String>,
+	pub(crate) note:       Option<String>,
 	/// Its parked panes ([`Space::park`]; older structures have none).
 	#[serde(default, skip_serializing_if = "Park::is_empty")]
-	pub(crate) park:      Park,
+	pub(crate) park:       Park,
 }
 
 /// A saved [`Tab`].
@@ -1022,14 +1031,32 @@ impl Session {
 	/// programs wait for the welcome, not its first frame.
 	#[cfg(native)]
 	pub fn attach_daemon(&mut self) {
-		self.daemon.restore.get_or_insert_default();
+		let intent = if self.attached.restore {
+			hosts::RestoreIntent::Restore
+		} else {
+			hosts::RestoreIntent::Launch
+		};
+		self
+			.daemon
+			.restore
+			.get_or_insert(hosts::Restore { intent, shown: None, only: None });
 		self.connect_daemon(DialMode::Launch);
 	}
 
 	/// A secondary window opens only once its worker has joined the daemon.
 	#[cfg(any(target_os = "macos", target_os = "linux", windows))]
-	pub(crate) fn join_daemon(&mut self, client: Client, welcome: Welcome) {
-		self.daemon.restore.get_or_insert_default();
+	pub(crate) fn join_daemon(
+		&mut self,
+		client: Client,
+		welcome: Welcome,
+		intent: hosts::RestoreIntent,
+	) {
+		if intent != hosts::RestoreIntent::Fresh {
+			self
+				.daemon
+				.restore
+				.get_or_insert(hosts::Restore { intent, shown: None, only: None });
+		}
 		self.attach(client, welcome);
 	}
 
@@ -1440,7 +1467,8 @@ impl Session {
 	/// Tells host `host`'s daemon, reached through `client` at protocol
 	/// `level`, what this window does for it: runs its scripts' browser
 	/// ops, hosts its panes' live audio, takes its opens, control lines and
-	/// restarts. Said on joining; the client says it again to each new
+	/// restarts, and hears who else views its sessions, for the question
+	/// closing it asks. Said on joining; the client says it again to each new
 	/// connection a reconnected link reaches (`Shared::reconnected`), whose
 	/// daemon heard none of it, so scripts there would get `no_window`.
 	fn offer(&self, host: HostId, client: &Client, level: u32) {
@@ -1450,6 +1478,10 @@ impl Session {
 		#[cfg(desktop)]
 		if host != LOCAL && level >= crate::daemon::wire::LIVE_AUDIO_LEVEL {
 			client.offer_live_audio();
+		}
+		#[cfg(desktop)]
+		if level >= crate::daemon::wire::VIEWERS_LEVEL {
+			client.follow_viewers();
 		}
 		// Only a view that consumes opens takes them away from the daemon's
 		// structure-edit path; a session alone cannot answer relayed calls.
@@ -1509,6 +1541,12 @@ impl Session {
 		} else {
 			welcome.window.clone()
 		};
+		#[cfg(native)]
+		let asked_key = if host == LOCAL {
+			self.window_key.clone()
+		} else {
+			String::new()
+		};
 		if host == LOCAL
 			&& let Some(key) = welcome.window
 		{
@@ -1531,6 +1569,14 @@ impl Session {
 		#[cfg(native)]
 		if let Some(given) = &given {
 			self.picked_gone(host, given);
+		}
+		// Its user chose this window of the host, on screen or not.
+		#[cfg(native)]
+		if let Some(h) = self.host(host)
+			&& h.picked.is_some()
+			&& let Some(client) = h.link.client()
+		{
+			client.viewed();
 		}
 		// Its repositories run there, through this connection, when its
 		// daemon runs git sessions (sessions kept from a connection before
@@ -1580,6 +1626,10 @@ impl Session {
 		// Only a native window reconnects the remote hosts it showed,
 		// one whose sessions were all on a remote host (it kept none
 		// here) included.
+		#[cfg(desktop)]
+		let has_workspace = saved
+			.as_ref()
+			.is_some_and(|s| !s.spaces.is_empty() || s.shown.is_some());
 		#[cfg(native)]
 		let shown_remote = if host == LOCAL
 			&& !rejoin
@@ -1592,6 +1642,33 @@ impl Session {
 		} else {
 			None
 		};
+		// Fresh desktop windows, first-use/local-only Quick Terminals, and
+		// primary launches given a freshly minted numbered key start
+		// local-only instead of reconnecting every saved remote host.
+		#[cfg(desktop)]
+		if host == LOCAL && !rejoin {
+			let keep = match self.daemon.restore.as_mut() {
+				None => false,
+				Some(restore) => match restore.intent {
+					hosts::RestoreIntent::Fresh => false,
+					hosts::RestoreIntent::Restore => true,
+					hosts::RestoreIntent::Launch => {
+						has_workspace || !asked_key.is_empty() || self.window_key.is_empty()
+					},
+					hosts::RestoreIntent::Quick => {
+						if let Some(shown) = &restore.shown {
+							restore.only = Some(shown.host.clone());
+							true
+						} else {
+							false
+						}
+					},
+				},
+			};
+			if !keep {
+				self.daemon.restore = None;
+			}
+		}
 		let saved = saved.filter(|s| !s.spaces.is_empty());
 		let rebased = edits.is_some() && saved.is_some();
 		let saved = match (saved, edits) {
@@ -1611,13 +1688,16 @@ impl Session {
 			None if reattach => Adopt::Update,
 			None => Adopt::Join,
 		};
-		if let Some(structure) = saved {
+		if let Some(mut structure) = saved {
 			if host == LOCAL && !rejoin {
 				self.attached.geometry.opens_at(
 					structure.window,
 					structure.window_at,
 					structure.window_zoomed,
 				);
+				if let Some(chrome) = structure.chrome.take() {
+					self.land_window_chrome(chrome);
+				}
 			}
 			self.adopt(host, structure, mode);
 			// Edits made again are no way of showing the welcome's: the
@@ -1647,8 +1727,14 @@ impl Session {
 			#[cfg(native)]
 			let waits = host == LOCAL && {
 				let reconnects = !self.ephemeral && self.settings.reconnect_hosts;
+				let only = self
+					.daemon
+					.restore
+					.as_ref()
+					.and_then(|restore| restore.only.clone());
 				self.wait_for_remote(shown_remote, |address| {
 					reconnects
+						&& only.as_deref().is_none_or(|only| only == address)
 						&& crate::daemon::remote::hosts()
 							.iter()
 							.any(|saved| saved.spec.to_string() == address)
@@ -1802,6 +1888,7 @@ impl Session {
 		self.spaces.push(Space {
 			id,
 			name,
+			shared_tab: None,
 			key: super::webdata::space_key(),
 			locked: false,
 			protected: Vec::new(),
@@ -1819,6 +1906,7 @@ impl Session {
 		for (cwd, command) in launch {
 			self.open_launch(id, cwd, command);
 		}
+		self.share_first_tab_name(id);
 		if matches!(mode, Adopt::Show(_)) || self.space_of(current).is_none() {
 			self.switch_space(id);
 		} else {
@@ -1909,15 +1997,15 @@ impl Session {
 	}
 
 	/// Closes this window for good, not as the app quits: each host's
-	/// daemon ends its sessions there (unless another window mirrors them)
-	/// and forgets them, so no launch reopens them. This machine's daemon
-	/// hears it, then the window's connection there ends (its reader would
-	/// hold it open until the process exits, the window still listed as
-	/// attached); a remote host, which may be out of reach now, through a
-	/// worker that outlives the window ([`Session::close_remote`]). While
-	/// this machine's daemon is being redialled, the redial's worker says
-	/// it there once it reaches one ([`Redial::closed`]). The window
-	/// publishes nothing more.
+	/// daemon ends its sessions there (unless another window holds them:
+	/// [`Session::close_fate`]) and forgets them, so no launch reopens them.
+	/// This machine's daemon hears it, then the window's connection there
+	/// ends (its reader would hold it open until the process exits, the
+	/// window still listed as attached); a remote host, which may be out of
+	/// reach now, through a worker that outlives the window
+	/// ([`Session::close_remote`]). While this machine's daemon is being
+	/// redialled, the redial's worker says it there once it reaches one
+	/// ([`Redial::closed`]). The window publishes nothing more.
 	pub fn close_window(&mut self) {
 		#[cfg(native)]
 		{
@@ -2038,16 +2126,17 @@ impl Session {
 				.iter()
 				.filter(|s| on(s.id))
 				.map(|s| SavedSpace {
-					id:        native(s.id),
-					name:      s.name.clone(),
-					key:       s.key.clone(),
-					locked:    s.locked,
-					protected: s
+					id:         native(s.id),
+					name:       s.name.clone(),
+					shared_tab: s.shared_tab.map(native),
+					key:        s.key.clone(),
+					locked:     s.locked,
+					protected:  s
 						.locked
 						.then(|| s.protected.iter().copied().map(native).collect()),
-					folded:    s.folded,
-					note:      s.note.clone(),
-					park:      s.park.filter_map(|id| on(id).then_some(native(id))),
+					folded:     s.folded,
+					note:       s.note.clone(),
+					park:       s.park.filter_map(|id| on(id).then_some(native(id))),
 				})
 				.collect(),
 			space: space.map_or_default(native),
@@ -2111,6 +2200,7 @@ impl Session {
 				.then(|| self.attached.geometry.kept_at())
 				.flatten(),
 			window_zoomed: host == LOCAL && self.attached.geometry.kept_zoomed(),
+			chrome: (host == LOCAL).then(|| self.window_chrome.clone()),
 			windows: Vec::new(),
 		}
 	}
@@ -2294,25 +2384,26 @@ impl Session {
 			.spaces
 			.into_iter()
 			.map(|x| Space {
-				id:        tag(x.id),
-				name:      x.name,
-				key:       if x.key.is_empty() {
+				id:         tag(x.id),
+				name:       x.name,
+				shared_tab: x.shared_tab.map(tag),
+				key:        if x.key.is_empty() {
 					keys
 						.remove(&tag(x.id))
 						.unwrap_or_else(super::webdata::space_key)
 				} else {
 					x.key
 				},
-				locked:    x.locked,
-				protected: x
+				locked:     x.locked,
+				protected:  x
 					.protected
 					.unwrap_or_default()
 					.into_iter()
 					.map(tag)
 					.collect(),
-				folded:    x.folded,
-				note:      x.note,
-				park:      x.park.filter_map(|id| Some(tag(id))),
+				folded:     x.folded,
+				note:       x.note,
+				park:       x.park.filter_map(|id| Some(tag(id))),
 			})
 			.collect();
 		self.spaces.splice(at..at, spaces);
@@ -2635,6 +2726,7 @@ impl Session {
 	/// Tells each host's daemon the order of its panes `order` (tagged ids,
 	/// the first `shown` on screen) ([`Client::prioritize`]).
 	fn prioritize(&self, order: &[u64], shown: usize) {
+		let front = &order[..shown];
 		// A window out of sight shows none of them.
 		let shown = if self.window_shown { shown } else { 0 };
 		for host in &self.hosts {
@@ -2648,7 +2740,116 @@ impl Session {
 					.collect()
 			};
 			let shown = of_host(&order[..shown]).len();
-			client.prioritize_layout(&of_host(order), shown);
+			let whole = self
+				.outlines(client)
+				.then(|| self.whole_panes(host.id, front));
+			client.prioritize_layout(&of_host(order), shown, whole.as_deref());
+			if shown > 0 {
+				client.viewed();
+			}
+		}
+	}
+
+	/// Whether the panes of `client`'s daemon that nothing shows are kept as
+	/// outlines: on a phone ([`Self::keep_whole`]), of a host whose every
+	/// session it lists and whose screens can be asked for again at any time
+	/// ([`Client::sends_chunks`]).
+	fn outlines(&self, client: &Client) -> bool {
+		self.attached.kept_whole.is_some() && client.shows_every() && client.sends_chunks()
+	}
+
+	/// The panes of host `host` (its daemon's ids) a phone keeps whole, with
+	/// the tmux panes they mirror: those of `front`, the current tab, and
+	/// those something reads the screen of ([`Self::needs_whole`]).
+	fn whole_panes(&self, host: HostId, front: &[u64]) -> Vec<u64> {
+		self
+			.panes
+			.iter()
+			.filter(|p| host_of(p.id) == host && (front.contains(&p.id) || self.needs_whole(p)))
+			.flat_map(|p| {
+				let mirrors = p.tmux.iter().flat_map(|t| t.mirrors.iter().map(|m| m.id));
+				std::iter::once(p.id).chain(mirrors).map(native)
+			})
+			.collect()
+	}
+
+	/// Whether something reads what pane `pane`'s program draws while the
+	/// pane is out of the current tab: the view ([`Self::keep_whole`]), an
+	/// answer to what it asks, input or a prompt waiting for its composer,
+	/// Carly for its reply, or a plugin's block, which is nothing but its
+	/// surfaces.
+	fn needs_whole(&self, pane: &Pane) -> bool {
+		self
+			.attached
+			.kept_whole
+			.as_ref()
+			.is_none_or(|kept| kept.contains(&pane.id))
+			|| pane.state() == Some(stencil_term::status::State::Blocked)
+			|| pane.waking
+			|| pane.restarting
+			|| pane.handing_over()
+			|| pane.agent.prompt.is_some()
+			|| pane.agent.carly_turn
+			|| pane.plugin.is_some()
+	}
+
+	/// A phone's view uses the whole screens of `panes` (tagged ids), in the
+	/// current tab or not. From the first call on, every other pane's comes
+	/// as its outline, or is cut down to it as the view lets go of it
+	/// ([`Self::outline_pane`]).
+	pub(crate) fn keep_whole(&mut self, panes: Vec<u64>) {
+		if self.attached.kept_whole.as_ref() != Some(&panes) {
+			self.attached.kept_whole = Some(panes);
+			let (order, shown) = self.sync_order();
+			self.prioritize(&order, shown);
+		}
+	}
+
+	/// Whether pane `id`, out of sight on a phone, holds a screen it can
+	/// load again when it shows, and no input for its program that waits.
+	pub(crate) fn can_outline(&self, id: u64) -> bool {
+		self
+			.client_of(id)
+			.filter(|client| self.outlines(client))
+			.zip(self.pane(id))
+			.is_some_and(|(client, pane)| {
+				let whole = |id: u64, term: &Option<stencil_term::Terminal>| {
+					term
+						.as_ref()
+						.is_some_and(|term| !term.deferring_input() && !term.input_held())
+						&& client.can_outline(native(id))
+				};
+				whole(id, &pane.term)
+					|| pane
+						.tmux
+						.iter()
+						.flat_map(|t| &t.mirrors)
+						.any(|m| whole(m.id, &m.term))
+			})
+	}
+
+	/// Cuts pane `id`'s screen, and those of the tmux panes it mirrors, down
+	/// to outlines ([`Client::outline`]) where it can
+	/// ([`Self::can_outline`]): its status, title and end still arrive, and
+	/// its screen loads again as it shows.
+	pub(crate) fn outline_pane(&mut self, id: u64) {
+		if !self.can_outline(id) {
+			return;
+		}
+		let Some(client) = self.client_of(id).cloned() else {
+			return;
+		};
+		let Some(pane) = self.panes.iter_mut().find(|p| p.id == id) else {
+			return;
+		};
+		let mirrors = pane.tmux.iter_mut().flat_map(|t| &mut t.mirrors);
+		let terms = std::iter::once((id, &mut pane.term)).chain(mirrors.map(|m| (m.id, &mut m.term)));
+		for (id, term) in terms {
+			if let Some(term) = term
+				&& client.outline(native(id), term)
+			{
+				self.attached.histories.retain(|(of, ..)| *of != id);
+			}
 		}
 	}
 
@@ -2682,15 +2883,19 @@ impl Session {
 		if self.attached.histories.is_empty() {
 			return false;
 		}
-		// Pages of panes since closed go; those of panes whose terminal is
-		// still to come keep for a later poll.
+		// Pages of panes since closed or from retired instances go; those of
+		// panes whose snapshot for `inst` is still decoding keep for a later
+		// poll and wait until that instance is installed.
 		let mut pages = std::mem::take(&mut self.attached.histories);
 		pages.retain(|(id, inst, _)| {
-			self.pane(*id).is_some_and(|p| p.instance == *inst) || self.mirror_host(*id).is_some()
+			self.pane(*id).is_some_and(|p| *inst >= p.instance) || self.mirror_host(*id).is_some()
 		});
-		let ready = pages.iter().position(|(id, ..)| self.has_terminal(*id));
+		let is_ready = |id: u64, inst: u64| {
+			self.has_terminal(id) && self.pane(id).is_none_or(|p| p.instance == inst)
+		};
+		let ready = pages.iter().position(|&(id, inst, _)| is_ready(id, inst));
 		let page = ready.and_then(|at| pages.remove(at));
-		self.attached.restoring |= pages.iter().any(|(id, ..)| self.has_terminal(*id));
+		self.attached.restoring |= pages.iter().any(|&(id, inst, _)| is_ready(id, inst));
 		self.attached.histories = pages;
 		let Some((id, _, bytes)) = page else {
 			return false;
@@ -2725,6 +2930,12 @@ impl Session {
 			.is_some_and(|client| client.screen_due(native(id)))
 	}
 
+	/// Whether pane `id`'s daemon is this machine's, which went away and is
+	/// being redialled: whether it runs the pane is known once it is back.
+	pub(super) fn redialling(&self, id: u64) -> bool {
+		host_of(id) == LOCAL && self.attached.redial.is_some()
+	}
+
 	/// Starts the panes of host `host` that [`Session::start_waiting`] left
 	/// to `daemon` once it says it runs them no more (it listed the panes
 	/// it runs without them, or found one gone as the window asked for its
@@ -2743,10 +2954,11 @@ impl Session {
 			.collect();
 		let mut started = false;
 		for id in ids {
-			// A sleeping pane runs there still: it never starts here.
-			let waits = self
-				.pane(id)
-				.is_some_and(|p| p.term.is_none() && p.body.is_program() && p.alive() && !p.hibernated);
+			// A sleeping pane runs there still: it never starts here. One
+			// that waited for a redial shows its daemon's loss as its error.
+			let waits = self.pane(id).is_some_and(|p| {
+				p.term.is_none() && p.body.is_program() && p.exited.is_none() && !p.hibernated
+			});
 			if !waits {
 				self.attached.deferred.remove(&id);
 			} else if !daemon.screen_due(native(id)) {
@@ -2788,7 +3000,7 @@ impl Session {
 						|| p.restarting
 						|| p.hibernated
 						|| p.waking
-						|| (p.term.is_none() && p.body.is_program() && p.exited.is_none()))
+						|| (p.term.is_none() && p.body.is_program()))
 					&& daemon.screen_ready(native(p.id))
 			})
 			.map(|(i, p)| (place(p.id), i))
@@ -2891,17 +3103,19 @@ impl Session {
 				"daemon message received"
 			);
 			match update {
-				Update::History { pane, bytes } => {
+				Update::History { pane, bytes, instance } => {
 					let id = tag(pane);
-					let inst = self.pane(id).map_or(0, |p| p.instance);
-					self.attached.histories.push_back((id, inst, bytes));
+					self.attached.histories.push_back((id, instance, bytes));
 				},
 				Update::Layout { json, revision } => {
 					if let Ok(structure) =
 						serde_json::from_str::<Structure>(&json).inspect_err(|error| {
 							tracing::warn!(host, error = %error, "cannot decode daemon layout");
 						})
-						&& !structure.spaces.is_empty()
+						// Take a host's empty layout if another host still
+						// has a session the window can show.
+						&& (!structure.spaces.is_empty()
+							|| self.spaces.iter().any(|space| host_of(space.id) != host))
 					{
 						let reveal = structure.reveal;
 						self.note_changed_tabs(host, &structure);
@@ -2938,8 +3152,7 @@ impl Session {
 							}
 						}
 					} else if let Some(h) = self.host_mut(host) {
-						// Not taken (it has no session): this window's next
-						// edit goes over it.
+						// Keep the revision for the window's next edit.
 						h.ids.sync.took(revision, json);
 					}
 				},
@@ -2951,8 +3164,11 @@ impl Session {
 						h.ids.sync.answered(id, swapped, revision);
 					}
 				},
-				Update::Failed { pane, error, terminal: _, restart_id } => {
+				Update::Failed { pane, error, terminal, restart_id } => {
 					tracing::warn!(host, id = pane, error = %error, "daemon could not start pane");
+					if terminal && let Some(run) = daemon.run() {
+						self.exits.forget(run, pane);
+					}
 					let mut what = "shell";
 					if let Some(p) = self.pane_mut(tag(pane)) {
 						// A plugin is keyed by pane id; launching its replacement
@@ -3353,11 +3569,14 @@ impl Session {
 			(
 				stencil_i18n::tr!("cli.session_attach.lost_the_session_daemon").into_owned(),
 				// A browser tab has no programs of its own to restart.
-				String::from(if cfg!(wasm) {
-					"Reconnecting…"
+				if cfg!(wasm) {
+					String::from("Reconnecting…")
 				} else {
-					"Reconnecting… · press ↵ in a pane to restart it here"
-				}),
+					format!(
+						"Reconnecting… · press {} in a pane to restart it here",
+						crate::view::keymap::chord_label("enter")
+					)
+				},
 			)
 		} else {
 			(
@@ -3385,6 +3604,8 @@ impl Session {
 		self.attached.resyncs.retain(|id| host_of(*id) != host);
 		for pane in self.panes.iter_mut().filter(|p| host_of(p.id) == host) {
 			pane.cancel_restart();
+			// The next daemon counts screens from 1 again.
+			pane.instance = 0;
 			// Its sleep went with the daemon that kept it; a reattach says
 			// again whether it sleeps.
 			if std::mem::take(&mut pane.hibernated) {
@@ -3722,6 +3943,9 @@ impl Session {
 	/// Counts the tabs of host `host` that another client's structure `s`
 	/// adds or changes, for the tab bar to flash.
 	fn note_changed_tabs(&mut self, host: HostId, s: &Structure) {
+		if s.tabs.is_empty() {
+			return;
+		}
 		let mine = self.structure(host);
 		for tab in &s.tabs {
 			let same = mine.tabs.iter().find(|t| t.id == tab.id).is_some_and(|t| {
@@ -3871,8 +4095,7 @@ fn rests(pane: &wire::PaneInfo, process: Option<&wire::ProcessInfo>) -> bool {
 	};
 	if front.pid == child.pid {
 		let name = profile::shell_name(&child.name);
-		let shell =
-			matches!(name.as_str(), "powershell" | "cmd") || Program::named(&name) == Program::Shell;
+		let shell = Program::named(&name) == Program::Shell;
 		let command = profile::command_flag(&pane.program);
 		return shell && !pane.args.iter().any(|arg| arg == command);
 	}
@@ -4095,6 +4318,32 @@ impl Session {
 	/// Host `id`'s daemon client, for pane `id` (tagged).
 	pub(super) fn client_of(&self, id: u64) -> Option<&Client> {
 		self.host(host_of(id)).and_then(|h| h.link.client())
+	}
+
+	/// The live local PTY child for `pane`, not its foreground command.
+	/// A window's daemon confirms it in the pane stream; inspection never
+	/// asks the daemon or looks up an OS process.
+	#[cfg(native)]
+	pub(crate) fn local_child_pid(&self, pane: &Pane) -> Option<u32> {
+		if !super::hosts::on_this_machine(host_of(pane.id))
+			|| !pane.body.is_program()
+			|| pane.plugin.is_some()
+			|| pane.exited.is_some()
+			|| pane.hibernated
+		{
+			return None;
+		}
+		pane
+			.term
+			.as_ref()
+			.and_then(|term| term.child_pid())
+			.or_else(|| self.client_of(pane.id)?.local_child_pid(native(pane.id)))
+	}
+
+	/// A browser window has no local PTY.
+	#[cfg(wasm)]
+	pub(crate) const fn local_child_pid(&self, _pane: &Pane) -> Option<u32> {
+		None
 	}
 
 	/// Whether this window can offer the pane's daemon-backed sleep commands.
@@ -4342,7 +4591,7 @@ impl stencil_term::Link for Asleep {
 /// request id matches.
 fn install_taken_terminal(
 	pane: &mut Pane,
-	taken: crate::daemon::client::TakenTerminal,
+	mut taken: crate::daemon::client::TakenTerminal,
 	daemon: &Client,
 	histories: Option<&mut VecDeque<(u64, u64, Bytes)>>,
 ) {
@@ -4354,6 +4603,11 @@ fn install_taken_terminal(
 		pane.wake_error = None;
 	}
 	pane.instance = taken.instance;
+	if taken.term.exit_status().is_none() {
+		// Restarted elsewhere: it runs.
+		pane.exited = None;
+		pane.ended = None;
+	}
 	if let Some(histories) = histories {
 		histories.retain(|(id, inst, _)| *id != pane.id || *inst == taken.instance);
 	}
@@ -4540,4 +4794,4 @@ fn redial_with(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

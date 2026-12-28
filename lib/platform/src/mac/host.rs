@@ -585,6 +585,22 @@ impl Host {
 		self.view.set_pc_keys(on);
 	}
 
+	/// Whether the key press being delivered goes to the menu bar next
+	/// should the app leave it, so the app can hold it
+	/// ([`hold_key`](Self::hold_key)).
+	pub fn menus_next(&self) -> bool {
+		self.view.menus_next()
+	}
+
+	/// Gives the menu bar the key press being delivered before the app acts
+	/// on it: a shortcut the app did not give a menu item itself (one of
+	/// macOS's window tiling, or set in System Settings › Keyboard › App
+	/// Shortcuts) performs its item; any other key comes back as
+	/// [`Event::KeyUnclaimed`](crate::Event::KeyUnclaimed).
+	pub fn hold_key(&mut self) {
+		self.view.hold_key();
+	}
+
 	/// Drops the composition the input system holds, committing nothing:
 	/// the app committed it itself (`discardMarkedText`).
 	pub fn end_composition(&mut self) {
@@ -997,9 +1013,25 @@ impl Host {
 			.start_drag(data, image.map(|(image, at)| (image, at.as_dvec2())), allowed);
 	}
 
-	/// Terminates the application after the current callback returns.
+	/// Terminates the application after the current callback returns: also
+	/// the yes to [`Event::QuitRequested`](crate::Event::QuitRequested). It
+	/// holds though this window closes meanwhile.
 	pub fn quit(&mut self) {
-		self.view.defer(Deferred::Quit);
+		self.answer_quit(window::terminate);
+	}
+
+	/// The no to an [`Event::QuitRequested`](crate::Event::QuitRequested)
+	/// the app consumed: a logout, restart or shutdown waiting for it stops.
+	/// It holds though this window closes meanwhile.
+	pub fn cancel_quit(&mut self) {
+		self.answer_quit(window::cancel_quit);
+	}
+
+	/// Runs `answer` after the current callback returns, whatever becomes of
+	/// this window: the system waits for the app, not for a window.
+	fn answer_quit(&self, answer: fn(MainThreadMarker)) {
+		let command = QueuedCommand(CommandTarget::App(self.view.mtm(), answer));
+		crate::window_commands::submit(command);
 	}
 
 	/// Brings the app to the front from wherever the user is (a global
@@ -1465,6 +1497,16 @@ impl Host {
 		self.wpe.has(id)
 	}
 
+	/// Whether web view `id`'s page stops being presented while it is kept
+	/// live out of sight ([`WebViewLook::offstage`](crate::WebViewLook::offstage)),
+	/// so that it must leave that state as soon as nothing keeps it live. An
+	/// `ABHost`'s pages do; one an engine draws in the app's process, and
+	/// `WKWebView`'s, draw on, muted until they show.
+	#[cfg(feature = "webview")]
+	pub fn webview_suspends(&self, id: crate::WebViewId) -> bool {
+		self.wpe.hosted(id)
+	}
+
 	/// The timestamp of the input event being delivered (seconds on
 	/// [`now`](Self::now)'s clock: `NSEvent.timestamp`), `None` outside one.
 	pub fn event_time(&self) -> Option<f64> {
@@ -1520,6 +1562,8 @@ enum Mutation {
 enum CommandTarget {
 	View(Retained<StencilView>, Deferred),
 	Window(Window, Mutation),
+	/// For the whole app: no window has to be open for it.
+	App(MainThreadMarker, fn(MainThreadMarker)),
 }
 
 pub(crate) struct QueuedCommand(CommandTarget);
@@ -1558,6 +1602,7 @@ impl QueuedCommand {
 				},
 			},
 			CommandTarget::Window(..) => {},
+			CommandTarget::App(mtm, action) => action(mtm),
 		}
 	}
 }

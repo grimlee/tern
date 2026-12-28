@@ -84,6 +84,8 @@ mod mac;
 #[cfg(any(windows, test))]
 mod win;
 
+#[cfg(target_os = "linux")]
+pub use linux::hold_restores;
 pub use mirror::{Mirror, Region};
 #[cfg(desktop)]
 pub use server::Server;
@@ -124,7 +126,8 @@ pub enum Os {
 pub struct Display {
 	/// Stable id on its host: the `CGDirectDisplayID` on macOS, the output's
 	/// device name on Windows (`\\.\DISPLAY1`), the `RandR` output name on X11
-	/// (`DP-1`), `portal` on Wayland (the host picks in the portal's dialog).
+	/// (`DP-1`), `portal` on Wayland (the host picks in the portal's dialog),
+	/// or `virtual` ([`Display::VIRTUAL_ID`]).
 	pub id:      String,
 	/// What people call it ("Built-in Retina Display", "DELL U2720Q").
 	pub name:    String,
@@ -141,6 +144,10 @@ pub struct Display {
 impl Display {
 	/// The display chosen at the host's Wayland sharing dialog.
 	pub const PORTAL_ID: &'static str = "portal";
+	/// A temporary display the host's desktop makes for the session and
+	/// removes when it ends, for hosts with no monitor on. Listed only where
+	/// the host can make one, and never its main display.
+	pub const VIRTUAL_ID: &'static str = "virtual";
 }
 
 /// Modifier keys held, as a viewer reports them with each input event.

@@ -117,6 +117,9 @@
 			--row-press: rgb(from var(--dock-fg) r g b/20%);
 			--sel-bg: var(--fill-3);
 			--accent-ink: color-mix(in oklab, var(--accent), var(--dock-fg) 35%);
+			/* a pane's state marks (deck.css): a light theme's own hues are too dark on ink */
+			--st-live: var(--live-ink);
+			--st-ok: var(--ok-ink);
 			/* glass tinted the ink at 90%: what lies behind shows only as color */
 			--pop-fill: transparent;
 			--pop-filter: glass(var(--glass-frost), rgb(from var(--dock-ink) r g b/90%));
@@ -129,6 +132,11 @@
 			--rim: var(--dock-rim);
 			--ov-frost: none;
 			color: var(--t1);
+		}
+		/* a diagram on an ink sheet takes the sheet's ink, not the light theme's */
+		.tn-pane :is(.pk-sheet, .sf-ov-card, .sf-prefs.sf-window > .pf) .mmd {
+			--fig-fg: var(--t1);
+			--fig-muted: var(--t2);
 		}
 		/* a bar pinned in an ink sheet is ink: frosting it would blur the pane's light in at its corners */
 		:scope
@@ -263,6 +271,8 @@
 		}
 		#tabbar .tt.on {
 			color: var(--tt-ink-on);
+			/* a working icon's own hue would sink into the accent's fill */
+			--st-live: var(--tt-ink-on);
 			transition: box-shadow 0.12s var(--ease);
 		}
 		.tt.on[data-tc],

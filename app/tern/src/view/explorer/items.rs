@@ -11,6 +11,7 @@ use std::{
 };
 
 use stencil_files::model::Load;
+use stencil_i18n::tr;
 use stencil_ui::{
 	Document, Event, EventKind, ItemSelection, Key, Modifiers, NodeId, PointerButton, PointerType,
 	RetainedComponent, ScrollBlock, Tag, css::Length, ui,
@@ -114,7 +115,7 @@ pub(super) enum RenameAct {
 pub(super) enum Card {
 	Loading,
 	Failed(String),
-	Empty(&'static str, &'static str),
+	Empty(String, String),
 }
 
 /// Bookkeeping kept on [`ExplorerView`] for row-of-tiles keyboard stepping
@@ -233,15 +234,22 @@ pub(super) fn card(view: &ExplorerView, block: &ExplorerBlock, rec: bool) -> Opt
 		return Some(Card::Loading);
 	}
 	Some(if rec {
-		Card::Empty("No matching files", "Try a shorter search query or clear the filter.")
+		Card::Empty(
+			tr!("files_carly.explorer.no_matching_files").into_owned(),
+			tr!("files_carly.explorer.try_a_shorter_search_query_or_clear_the_filter").into_owned(),
+		)
 	} else if block.mode == ViewMode::Columns {
 		return None;
 	} else if !view.filter.is_empty() {
-		Card::Empty("No matching items", "Nothing in this folder matches your filter.")
+		Card::Empty(
+			tr!("files_carly.explorer.no_matching_items").into_owned(),
+			tr!("files_carly.explorer.nothing_in_this_folder_matches_your_filter").into_owned(),
+		)
 	} else {
 		Card::Empty(
-			"This folder is empty",
-			"Create a new folder or file from the toolbar or context menu.",
+			tr!("files_carly.explorer.this_folder_is_empty").into_owned(),
+			tr!("files_carly.explorer.create_a_new_folder_or_file_from_the_toolbar_or_context_menu")
+				.into_owned(),
 		)
 	})
 }
@@ -530,11 +538,11 @@ pub(super) fn build_stage_props(
 							let cur = view.cursor == Some(idx);
 							let rename = rename_for(entry);
 							let sub = if entry.is_dir() {
-								String::from("Folder")
+								tr!("files_carly.files_phone_acts.folder").into_owned()
 							} else if entry.has_meta {
 								format_size(entry.size)
 							} else {
-								entry.kind_label.to_owned()
+								entry.display_kind().into_owned()
 							};
 							entry_stamp(entry).hash(&mut hasher);
 							(cx.host, idx, cut, sel, cur, rename.is_some()).hash(&mut hasher);
@@ -749,7 +757,7 @@ pub(super) fn build_stage_props(
 fn entry_stamp(e: &EntryItem) -> u64 {
 	stencil_hash::hash((
 		(&e.path, e.size, e.mtime, e.mode, e.has_meta),
-		(e.status, e.kind_label),
+		(e.status, e.kind_label, stencil_i18n::revision()),
 		(e.is_ignored(), e.is_hidden(), e.is_link()),
 	))
 }
@@ -1126,23 +1134,23 @@ impl RetainedComponent for StagePane {
 						</div>,
 						Card::Failed(error) => <div class="ex-state">
 							<span class="ex-state-ico" aria-hidden="true"><i:warn/></span>
-							<div class="ex-state-title">"Cannot open folder"</div>
+							<div class="ex-state-title">{tr!("files_carly.explorer.cannot_open_folder")}</div>
 							<div class="ex-state-sub">{error.clone()}</div>
 						</div>,
 						Card::Empty(title, detail) => <div class="ex-state">
 							<span class="ex-state-ico" aria-hidden="true"><i:folder/></span>
-							<div class="ex-state-title">{*title}</div>
-							<div class="ex-state-sub">{*detail}</div>
+							<div class="ex-state-title">{title.as_str()}</div>
+							<div class="ex-state-sub">{detail.as_str()}</div>
 						</div>,
 					}
 				} else if props.rec || props.mode == ViewMode::List {
 					<div class="ex-list-wrap">
 						<div class="ex-cols-head" role="row">
 							for (key, label, col_cls) in [
-								(SortKey::Name, "Name", "ex-ch-name"),
-								(SortKey::Modified, "Date Modified", "ex-ch-date"),
-								(SortKey::Size, "Size", "ex-ch-size"),
-								(SortKey::Kind, "Kind", "ex-ch-kind"),
+								(SortKey::Name, SortKey::Name.label(), "ex-ch-name"),
+								(SortKey::Modified, SortKey::Modified.label(), "ex-ch-date"),
+								(SortKey::Size, SortKey::Size.label(), "ex-ch-size"),
+								(SortKey::Kind, SortKey::Kind.label(), "ex-ch-kind"),
 							], key = key {
 								<button class={format!("ex-ch {col_cls}")} class:on={props.sort == key} type="button"
 									on:click={StageAct::ToggleSort(key)}>
@@ -1192,7 +1200,7 @@ impl RetainedComponent for StagePane {
 													<span class="ex-row-name">{r.entry.name.clone()}</span>
 												}
 												if r.entry.is_link() {
-													<span class="ex-link-tag" title="Symbolic link">"↗"</span>
+													<span class="ex-link-tag" title={tr!("files_carly.explorer.symbolic_link")}>"↗"</span>
 												}
 												if let Some((letter, tone)) = git_badge(r.entry.status) {
 													<span class={format!("ex-git-b {tone}")}>{letter}</span>
@@ -1201,7 +1209,7 @@ impl RetainedComponent for StagePane {
 										</div>
 										<div class="ex-c-date">{r.date.clone()}</div>
 										<div class="ex-c-size">{r.size.clone()}</div>
-										<div class="ex-c-kind">{r.entry.kind_label}</div>
+										<div class="ex-c-kind">{r.entry.display_kind()}</div>
 									</div>,
 									LineKind::Tiles(ref tiles) => <div class="ex-grid-row">
 										for tile in tiles.iter(), key = tile.key {
@@ -1258,11 +1266,11 @@ impl RetainedComponent for StagePane {
 													on:click={|doc, ev| {
 														doc.emit(ev.current, DetailAct::Open { beside: false, alt: ev.mods.alt });
 													}}>
-													{if is_dir { "Open Folder" } else { "Open" }}
+													{if is_dir { tr!("files_carly.explorer.open_folder") } else { tr!("files_carly.files_menu.open") }}
 												</button>
 											</div>
 										} else {
-											<div class="ex-meta-sub">"Select a file to preview"</div>
+											<div class="ex-meta-sub">{tr!("files_carly.explorer.select_a_file_to_preview")}</div>
 										}
 									}
 								</div>
@@ -1277,13 +1285,13 @@ impl RetainedComponent for StagePane {
 									<span class="ex-gal-name" title={item.name.clone()}>{item.name.clone()}</span>
 									<span class="ex-gal-meta">{item.summary.clone()}</span>
 									<span class="ex-spacer"/>
-									<button class="btn sm" type="button" title="Full-pane preview (Space)"
-										on:click={DetailAct::ToggleQuickLook}>"Expand"</button>
-									<button class="btn sm" type="button" title="Open beside"
-										on:click={DetailAct::Open { beside: true, alt: false }}>"Beside"</button>
-									<button class="btn sm accent" type="button" title="Open (⏎)"
+									<button class="btn sm" type="button" title={tr!("files_carly.explorer.full_pane_preview_shortcut")}
+										on:click={DetailAct::ToggleQuickLook}>{tr!("files_carly.explorer.expand")}</button>
+									<button class="btn sm" type="button" title={tr!("files_carly.explorer.open_beside")}
+										on:click={DetailAct::Open { beside: true, alt: false }}>{tr!("files_carly.explorer.beside")}</button>
+									<button class="btn sm accent" type="button" title={tr!("files_carly.explorer.open_shortcut", shortcut = stencil_kit::named_chord(&["enter"]))}
 										on:click={DetailAct::Open { beside: false, alt: false }}>
-										{if item.is_dir { "Open Folder" } else { "Open" }}
+										{if item.is_dir { tr!("files_carly.explorer.open_folder") } else { tr!("files_carly.files_menu.open") }}
 									</button>
 								}
 							</div>

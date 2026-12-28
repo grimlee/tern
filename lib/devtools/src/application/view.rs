@@ -67,7 +67,7 @@ impl Panel {
 								let on = !dt.model().application.auto;
 								dt.send(Top::Application(Request::Auto(on)));
 							})}><i:repeat/></button>
-						<button class="dt-tool sm" title={tr!("application.refresh_shortcut")} aria-label={tr!("application.refresh")}
+						<button class="dt-tool sm" title={tr!("application.refresh_shortcut", shortcut = stencil_kit::primary_chord("R"))} aria-label={tr!("application.refresh")}
 							on:click={|doc, _| with_front(doc, |_, dt| dt.send(Top::Application(Request::Refresh)))}>
 							<i:refresh/></button>
 					</div>

@@ -10,6 +10,9 @@ paste. A focused `editor` or `input` (the `focus` op) shows Tern's caret, but
 the text model is yours: you answer keys with `text` or `splice` ops and a new
 `cursor`. IME composition happens in Tern's hidden text area, is drawn as
 preedit at the field's caret, and is committed to the pty as typed text.
+On Android, a prompt composer's leading slash command and tokens starting with
+`@`, `^` or `#` reach the program during composition: appended characters arrive
+as typing and rewrites as selection replacements.
 
 The exceptions are native editing below: keys acting on Tern's selection
 become an `edit` event, and the undo key an `undo` event. And in an inline

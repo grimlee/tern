@@ -949,9 +949,11 @@ pub fn folds(nodes: &[Inline<'_>]) -> bool {
 fn holds_html(node: &Inline<'_>) -> bool {
 	match node {
 		Inline::Html(_) => true,
-		Inline::Strong(c) | Inline::Em(c) | Inline::Del(c) | Inline::Link { content: c, .. } => {
-			c.iter().any(holds_html)
-		},
+		Inline::Strong(c)
+		| Inline::Em(c)
+		| Inline::Del(c)
+		| Inline::Link { content: c, .. }
+		| Inline::Note { content: c, .. } => c.iter().any(holds_html),
 		_ => false,
 	}
 }
@@ -983,6 +985,15 @@ fn fold_list<'a>(nodes: &[Inline<'a>]) -> Vec<Inline<'a>> {
 					href:     href.clone(),
 					title:    title.clone(),
 					internal: *internal,
+				});
+				continue;
+			},
+			Inline::Note { pill, tag, content, closed } => {
+				out.push(Inline::Note {
+					pill:    *pill,
+					tag:     tag.clone(),
+					content: fold_list(content),
+					closed:  *closed,
 				});
 				continue;
 			},
@@ -1060,6 +1071,13 @@ fn plain(nodes: &[Inline<'_>], out: &mut String) {
 			| Inline::Code { text: t, .. }
 			| Inline::Html(t)
 			| Inline::Pill { text: t, .. } => out.push_str(t),
+			Inline::Note { tag, content, closed, .. } => {
+				out.push_str(tag);
+				plain(content, out);
+				if *closed {
+					out.push(']');
+				}
+			},
 			Inline::Swatch { text, .. } => out.push_str(text),
 			Inline::Math { tex, .. } => out.push_str(tex),
 			Inline::SoftBreak | Inline::Break => out.push(' '),

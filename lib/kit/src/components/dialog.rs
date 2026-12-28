@@ -750,7 +750,7 @@ impl RetainedComponent for Dialog {
 		doc.toggle_class(handle.foot, "stack", alert && buttons > 2);
 		let primary = props.primary.as_ref().map(|(label, _)| label);
 		let chord = if alert {
-			String::from("⏎")
+			super::keycap("enter")
 		} else {
 			primary_chord("Enter")
 		};

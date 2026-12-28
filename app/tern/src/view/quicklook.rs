@@ -52,7 +52,10 @@ use stencil_editor::{
 };
 use stencil_i18n::tr;
 use stencil_icons::Icon;
-use stencil_kit::browser::{Browser, BrowserView, Page, Tabs};
+use stencil_kit::{
+	Kbd,
+	browser::{Browser, BrowserView, Page, Tabs},
+};
 use stencil_textbuf::Rope;
 use stencil_ui::{
 	Document as UiDocument, Event, EventKind, InlineStyle, Key, NodeId, TimerId, css::Property as P,
@@ -466,9 +469,15 @@ pub fn open(app: &mut Tern, owner: u64, target: &OpenTarget, at: Rect) -> bool {
 	};
 	let label = tr!("stage.quicklook.quick_look", name = AsRef::<str>::as_ref(&name));
 	let title = format!("{dir}{name}{at_text}");
+	let open = stencil_kit::named_chord(&["enter"]);
+	let beside = stencil_kit::named_chord(&["alt", "enter"]);
 	let open_title = match target {
-		Target::File(..) => tr!("stage.quicklook.open_file_shortcuts"),
-		Target::Url(_) => tr!("stage.quicklook.open_url_shortcuts"),
+		Target::File(..) => {
+			tr!("stage.quicklook.open_file_shortcuts", shortcut = open.as_str(), beside = beside)
+		},
+		Target::Url(_) => {
+			tr!("stage.quicklook.open_url_shortcuts", shortcut = open.as_str(), beside = beside)
+		},
 	};
 	let ui = &mut app.ui;
 	let r = mount_card(ui, "dialog", &label, |ui, root| {
@@ -479,7 +488,7 @@ pub fn open(app: &mut Tern, owner: u64, target: &OpenTarget, at: Rect) -> bool {
 				<button class="btn sm tn-ql-open" title={open_title}
 					on:pointerdown={|_, ev| ev.stop()}
 					on:click={move |doc, ev| open_target(doc, n, ev.mods.alt)}>
-					{tr!("stage.quicklook.open")}<span class="kbd">"⏎"</span>
+					{tr!("stage.quicklook.open")}<Kbd key={open}/>
 				</button>
 			</div>
 		);
@@ -1187,7 +1196,10 @@ fn present_text(
 	cut: bool,
 	parsed: Option<Parsed>,
 ) {
-	meta.read_only = Some(tr!("stage.quicklook.a_peek_is_read_only_open_it").into_owned());
+	meta.read_only = Some(tr!(
+		"stage.quicklook.a_peek_is_read_only_open_it",
+		shortcut = stencil_kit::named_chord(&["enter"])
+	));
 	// Structured views only consume a ready document. Unlike a file block,
 	// a peek presents its text once, not again on the next frame.
 	let note = cut.then(|| {

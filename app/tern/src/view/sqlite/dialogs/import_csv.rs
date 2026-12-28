@@ -987,40 +987,39 @@ fn encoding_options() -> Vec<SelectOption<String>> {
 	options
 }
 
-fn advanced(d: &ImportCsv) -> [(Flag, &'static str, &'static str, bool); 5] {
+fn advanced(
+	d: &ImportCsv,
+) -> [(Flag, std::borrow::Cow<'static, str>, std::borrow::Cow<'static, str>, bool); 5] {
 	let opts = &d.opts;
 	[
 		(
 			Flag::NoTypes,
-			"Disable data type detection",
-			"Disable the automatic data type detection when creating a new table.",
+			tr!("sqlite.dialogs_import_csv.disable_type_detection"),
+			tr!("sqlite.dialogs_import_csv.disable_type_detection_hint"),
 			opts.no_type_detection,
 		),
 		(
 			Flag::Local,
-			"Use local number conventions",
-			"Use decimal and thousands separators according to the system locale.",
+			tr!("sqlite.dialogs_import_csv.local_number_conventions"),
+			tr!("sqlite.dialogs_import_csv.local_number_conventions_hint"),
 			opts.local_conventions,
 		),
 		(
 			Flag::FailMissing,
-			"Fail on missing values",
-			"Activate this option to stop the import when trying to import an empty value into a NOT \
-			 NULL column without a default value.",
+			tr!("sqlite.dialogs_import_csv.fail_on_missing"),
+			tr!("sqlite.dialogs_import_csv.fail_on_missing_hint"),
 			opts.fail_on_missing,
 		),
 		(
 			Flag::IgnoreDefaults,
-			"Ignore default values",
-			"When importing an empty value from the CSV file into an existing table with a default \
-			 value for this column, that default value is inserted. Activate this option to insert \
-			 an empty value instead.",
+			tr!("sqlite.dialogs_import_csv.ignore_defaults"),
+			tr!("sqlite.dialogs_import_csv.ignore_defaults_hint"),
 			opts.ignore_defaults,
 		),
 		(
 			Flag::Sanitize,
-			"Replace non-alphanumeric in column name",
-			"Replace non-alphanumeric characters in column name with an underscore.",
+			tr!("sqlite.dialogs_import_csv.sanitize_column_names"),
+			tr!("sqlite.dialogs_import_csv.sanitize_column_names_hint"),
 			opts.sanitize_names,
 		),
 	]
@@ -1106,9 +1105,7 @@ fn options(doc: &mut Document, root: NodeId, d: &ImportCsv) {
 						</div>
 					}
 					<div class="fm-row" memo={opts.conflict}
-						title="When importing into an existing table with a primary key, unique constraints or a unique \
-						 index there is a chance for a conflict. By default the import is aborted and rolled back, \
-						 but you can also ignore conflicting rows or replace the existing row in the table.">
+						title={tr!("sqlite.dialogs_import_csv.conflict_hint")}>
 						<label class="fm-lbl" part="label">{tr!("sqlite.dialogs_import_csv.on_conflict")}</label>
 						<div class="fm-cell"><div class="fm-ctl" part="control">
 							<Select label={tr!("sqlite.dialogs_import_csv.conflict_strategy")}

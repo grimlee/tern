@@ -4,6 +4,7 @@
 use stencil_disasm::BackendChoice;
 #[cfg(native)]
 use stencil_disasm::{BackendConfig, BackendId, BackendProbe};
+use stencil_i18n::tr;
 use stencil_kit::prefs::{self as kit, section, segmented, switch, text};
 #[cfg(native)]
 use stencil_kit::prefs::{PrefsAction, row};
@@ -38,15 +39,14 @@ pub fn discrete(settings: &DisasmSettings) -> DisasmSettings {
 
 /// General: opening behavior, backend selection, and live detected backends.
 fn general(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) {
-	let sec = section(doc, prefs, "General");
+	let sec = section(doc, prefs, &tr!("prefs.disasm.general"));
 	switch(
 		doc,
 		prefs,
 		model,
 		sec,
-		"Open executables in Disassembler workspace",
-		"Open ELF, Mach-O, PE, WebAssembly binaries and .i64/.idb/.bndb databases in the \
-		 Disassembler block. Quick preview stays on the metadata card.",
+		&tr!("prefs.disasm.open_executables_in_disassembler_workspace"),
+		&tr!("prefs.disasm.open_executables_hint"),
 		|s| s.disasm.open_executables,
 		|s, v| s.disasm.open_executables = v,
 	);
@@ -55,14 +55,14 @@ fn general(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) {
 		prefs,
 		model,
 		sec,
-		"Active backend",
-		"Auto prefers IDA Pro when installed, then Ghidra. Binary Ninja is opt-in.",
+		&tr!("prefs.disasm.active_backend"),
+		&tr!("prefs.disasm.active_backend_hint"),
 		&[
-			(BackendChoice::Auto, "Auto"),
+			(BackendChoice::Auto, &tr!("prefs.disasm.auto")),
 			(BackendChoice::Ida, "IDA Pro"),
 			(BackendChoice::Ghidra, "Ghidra"),
 			(BackendChoice::Binja, "Binary Ninja"),
-			(BackendChoice::StaticOnly, "Static"),
+			(BackendChoice::StaticOnly, &tr!("prefs.disasm.static")),
 		],
 		|s| s.disasm.backend,
 		|s, v| s.disasm.backend = v,
@@ -132,8 +132,8 @@ impl Status {
 	/// Shown until the first probe answers.
 	fn checking() -> Self {
 		Self {
-			hint: String::from("Looking for an installation"),
-			pill: String::from("Checking…"),
+			hint: tr!("prefs.disasm.looking_for_an_installation").into_owned(),
+			pill: tr!("prefs.disasm.checking").into_owned(),
 			tone: None,
 		}
 	}
@@ -146,14 +146,14 @@ impl Status {
 		};
 		let (pill, tone) = if probe.available {
 			let label = match &probe.version {
-				Some(ver) if !ver.is_empty() => format!("Ready · {ver}"),
-				_ => String::from("Ready"),
+				Some(ver) if !ver.is_empty() => tr!("prefs.disasm.ready_version", ver = ver.as_str()),
+				_ => tr!("prefs.disasm.ready").into_owned(),
 			};
 			(label, "is-ok")
 		} else if probe.provisionable {
-			(String::from("Auto-provision"), "is-warn")
+			(tr!("prefs.disasm.auto_provision").into_owned(), "is-warn")
 		} else {
-			(String::from("Not found"), "is-off")
+			(tr!("prefs.disasm.not_found").into_owned(), "is-off")
 		};
 		Self { hint, pill, tone: Some(tone) }
 	}
@@ -297,7 +297,7 @@ fn arrived(
 /// Rewrites a built row for `status`, as [`row`] builds it.
 #[cfg(native)]
 fn show(doc: &mut Document, r: &ProbeRow, status: &Status) {
-	let q = format!("{} {}", r.backend.label(), status.hint).to_lowercase();
+	let q = stencil_i18n::search_key(&format!("{} {}", r.backend.label(), status.hint));
 	doc.set_attr(r.line, "data-q", q);
 	if let Some(hint) = r.hint {
 		doc.set_text(hint, &status.hint);
@@ -316,15 +316,14 @@ fn paint(doc: &mut Document, pill: NodeId, status: &Status) {
 
 /// Storage: shared database store with `omp`/`pi` or custom store location.
 fn storage(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) {
-	let sec = section(doc, prefs, "Storage");
+	let sec = section(doc, prefs, &tr!("prefs.disasm.storage"));
 	switch(
 		doc,
 		prefs,
 		model,
 		sec,
-		"Share database store with omp/pi (~/.omp/agent)",
-		"Reuse .i64, Ghidra projects, and .bndb databases alongside coding agents. When off, stores \
-		 databases inside Tern's config directory.",
+		&tr!("prefs.disasm.share_database_store_with_omp_pi_omp_agent"),
+		&tr!("prefs.disasm.shared_store_hint"),
 		|s| s.disasm.share_agent_store,
 		|s, v| s.disasm.share_agent_store = v,
 	);
@@ -333,9 +332,9 @@ fn storage(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) {
 		prefs,
 		model,
 		sec,
-		"Custom store directory",
-		"Overrides the default database store location when set.",
-		"~/.omp/agent (default)",
+		&tr!("prefs.disasm.custom_store_directory"),
+		&tr!("prefs.disasm.custom_store_hint"),
+		&tr!("prefs.disasm.omp_agent_default"),
 		|s| s.disasm.store_dir.clone(),
 		|s, v| s.disasm.store_dir = v,
 	);
@@ -343,15 +342,15 @@ fn storage(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) {
 
 /// Backends: explicit install directories and Python interpreters.
 fn backends(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) {
-	let sec = section(doc, prefs, "Backends");
+	let sec = section(doc, prefs, &tr!("prefs.disasm.backends"));
 	text(
 		doc,
 		prefs,
 		model,
 		sec,
-		"IDA install directory",
-		"Directory containing libidalib. Leave empty to auto-detect.",
-		"Auto-detect",
+		&tr!("prefs.disasm.ida_install_directory"),
+		&tr!("prefs.disasm.ida_install_dir_hint"),
+		&tr!("prefs.disasm.auto_detect"),
 		|s| s.disasm.ida_install_dir.clone(),
 		|s, v| s.disasm.ida_install_dir = v,
 	);
@@ -360,9 +359,9 @@ fn backends(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) {
 		prefs,
 		model,
 		sec,
-		"IDA Python",
-		"Python interpreter with idapro and ida_domain installed. Leave empty to auto-detect.",
-		"Auto-detect",
+		&tr!("prefs.disasm.ida_python"),
+		&tr!("prefs.disasm.ida_python_hint"),
+		&tr!("prefs.disasm.auto_detect"),
 		|s| s.disasm.ida_python.clone(),
 		|s, v| s.disasm.ida_python = v,
 	);
@@ -371,9 +370,9 @@ fn backends(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) {
 		prefs,
 		model,
 		sec,
-		"Ghidra install directory",
-		"Ghidra 12+ installation directory. Leave empty to auto-detect or provision.",
-		"Auto-detect",
+		&tr!("prefs.disasm.ghidra_install_directory"),
+		&tr!("prefs.disasm.ghidra_install_dir_hint"),
+		&tr!("prefs.disasm.auto_detect"),
 		|s| s.disasm.ghidra_install_dir.clone(),
 		|s, v| s.disasm.ghidra_install_dir = v,
 	);
@@ -382,9 +381,8 @@ fn backends(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) {
 		prefs,
 		model,
 		sec,
-		"Auto-provision Ghidra 12 & JDK",
-		"Automatically download and configure Ghidra 12, Temurin JDK, and PyGhidra when IDA Pro is \
-		 unavailable.",
+		&tr!("prefs.disasm.auto_provision_ghidra_12_jdk"),
+		&tr!("prefs.disasm.auto_provision_hint"),
 		|s| s.disasm.auto_provision_ghidra,
 		|s, v| s.disasm.auto_provision_ghidra = v,
 	);
@@ -393,9 +391,9 @@ fn backends(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) {
 		prefs,
 		model,
 		sec,
-		"Binary Ninja install directory",
-		"Binary Ninja installation directory or .app bundle. Leave empty to auto-detect.",
-		"Auto-detect",
+		&tr!("prefs.disasm.binary_ninja_install_directory"),
+		&tr!("prefs.disasm.binja_install_dir_hint"),
+		&tr!("prefs.disasm.auto_detect"),
 		|s| s.disasm.binja_install_dir.clone(),
 		|s, v| s.disasm.binja_install_dir = v,
 	);
@@ -404,9 +402,9 @@ fn backends(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) {
 		prefs,
 		model,
 		sec,
-		"Binary Ninja Python",
-		"Python interpreter with the binaryninja module. Leave empty to auto-detect.",
-		"Auto-detect",
+		&tr!("prefs.disasm.binary_ninja_python"),
+		&tr!("prefs.disasm.binja_python_hint"),
+		&tr!("prefs.disasm.auto_detect"),
 		|s| s.disasm.binja_python.clone(),
 		|s, v| s.disasm.binja_python = v,
 	);
@@ -415,17 +413,17 @@ fn backends(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) {
 /// Display: default workspace surface, split pseudocode, opcode bytes, and
 /// demangling.
 fn display(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) {
-	let sec = section(doc, prefs, "Display");
+	let sec = section(doc, prefs, &tr!("prefs.disasm.display"));
 	segmented(
 		doc,
 		prefs,
 		model,
 		sec,
-		"Default view",
-		"Primary disassembly surface opened for new binaries.",
+		&tr!("prefs.disasm.default_view"),
+		&tr!("prefs.disasm.default_view_hint"),
 		&[
-			(DefaultDisasmView::Linear, DefaultDisasmView::Linear.label()),
-			(DefaultDisasmView::Graph, DefaultDisasmView::Graph.label()),
+			(DefaultDisasmView::Linear, &tr!("prefs.disasm.linear")),
+			(DefaultDisasmView::Graph, &tr!("prefs.disasm.graph")),
 		],
 		|s| s.disasm.default_view,
 		|s, v| s.disasm.default_view = v,
@@ -435,8 +433,8 @@ fn display(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) {
 		prefs,
 		model,
 		sec,
-		"Open Pseudocode split by default",
-		"Show the synchronized decompiler beside disassembly on wide panes.",
+		&tr!("prefs.disasm.open_pseudocode_split_by_default"),
+		&tr!("prefs.disasm.pseudocode_split_hint"),
 		|s| s.disasm.split_pseudocode,
 		|s, v| s.disasm.split_pseudocode = v,
 	);
@@ -445,8 +443,8 @@ fn display(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) {
 		prefs,
 		model,
 		sec,
-		"Show raw opcode bytes",
-		"Display the hex instruction bytes column in Linear Disassembly.",
+		&tr!("prefs.disasm.show_raw_opcode_bytes"),
+		&tr!("prefs.disasm.show_raw_opcode_bytes_hint"),
 		|s| s.disasm.show_bytes,
 		|s, v| s.disasm.show_bytes = v,
 	);
@@ -455,8 +453,8 @@ fn display(doc: &mut Document, prefs: kit::Prefs, model: &mut TernPrefsModel) {
 		prefs,
 		model,
 		sec,
-		"Demangle symbol names",
-		"Display human-readable C++, Rust, and Swift symbol names when available.",
+		&tr!("prefs.disasm.demangle_symbol_names"),
+		&tr!("prefs.disasm.demangle_hint"),
 		|s| s.disasm.demangle_names,
 		|s, v| s.disasm.demangle_names = v,
 	);

@@ -25,7 +25,7 @@ const LANGS: &[&str] = &["obj", "ply", "wrl", "vrml", "x3dv", "stl", "gltf", "us
 
 /// Kit markdown's renderer of model fences.
 pub fn embed() -> Embed {
-	Embed { langs: LANGS, class: "m3d", render, height }
+	Embed { langs: LANGS, render, height }
 }
 
 /// The extent of a model figure's body: its stage's fixed height, unless
@@ -43,7 +43,7 @@ fn render(b: &mut Builder<'_>, parent: NodeId, fence: &EmbedFence<'_>) -> Option
 	let format = Format::from_name(lang)?;
 	crate::adopt_fonts(&b.doc().fonts);
 	let root = b.doc().closest(parent, ".md").unwrap_or(parent);
-	let at = b.fence_at(source, root);
+	let at = b.next_figure();
 	let state = match fence::fence(b.doc(), root, at, format, source, partial) {
 		fence::Fence::Model(state) => state,
 		fence::Fence::Code => return None,

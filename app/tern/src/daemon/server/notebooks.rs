@@ -320,7 +320,7 @@ fn stop(kernels: Vec<Hosted>) {
 }
 
 /// Sends notebook session `id` `reply`.
-fn send_notebook(tx: &Outbox, id: u64, reply: &NotebookReply) {
+pub(super) fn send_notebook(tx: &Outbox, id: u64, reply: &NotebookReply) {
 	match serde_json::to_string(reply) {
 		Ok(json) => {
 			queue(tx, &Reply::Notebook { id, json });
@@ -876,6 +876,7 @@ mod tests {
 			window:   String::from("w"),
 			fresh:    false,
 			every:    false,
+			native:   false,
 		}));
 		if let Some(identity) = identity {
 			daemon.clients.get_mut(&id).expect("joined").conn.identity = identity;

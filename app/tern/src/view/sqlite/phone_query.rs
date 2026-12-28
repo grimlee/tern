@@ -97,7 +97,7 @@ impl RetainedComponent for PageHead {
 				</div>
 				<span class="sqq-hb-w">
 					if props.log {
-						<button class="sqq-hb tp-press tp-btn" type="button" aria-label="SQL log"
+						<button class="sqq-hb tp-press tp-btn" type="button" aria-label={tr!("sqlite.phone_query.sql_log")}
 							on:click={HeadAction::Log}><i:history aria-hidden="true"/></button>
 					}
 					if let Some(label) = props.menu {
@@ -493,7 +493,7 @@ fn compact_sheet(app: &mut Tern, id: u64) {
 					})
 					.mount(ui, g);
 			}
-			phone_sheet::primary(ui, parts.foot, "Compact", move |doc| {
+			phone_sheet::primary(ui, parts.foot, &tr!("sqlite.tools.compact"), move |doc| {
 				let Some(Selected(picks)) = doc.state::<Selected>(page) else {
 					return;
 				};

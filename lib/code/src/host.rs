@@ -239,6 +239,9 @@ pub struct CodePolicy {
 	/// The code view chord `press` presses (asked after `keeps`). Defaults to
 	/// [`crate::keys::chord`].
 	pub chord:          fn(&stencil_ui::Document, NodeId, &KeyPress) -> Option<Chord>,
+	/// Shortcut shown for a code view chord, empty when unbound. Defaults to
+	/// the chord's first default key.
+	pub keys:           fn(&stencil_ui::Document, Chord) -> String,
 	/// Reads plain text currently on the system clipboard, if available (for Vim
 	/// `"+p` / `"*p` and snippet `$CLIPBOARD`).
 	pub clipboard_text: Option<Rc<dyn Fn(&stencil_ui::Document, NodeId) -> Option<String>>>,
@@ -268,11 +271,27 @@ fn default_chord(_doc: &stencil_ui::Document, _root: NodeId, press: &KeyPress) -
 	crate::keys::chord(press)
 }
 
+fn default_keys(_doc: &stencil_ui::Document, chord: Chord) -> String {
+	chord
+		.keys()
+		.first()
+		.map_or_default(|keys| stencil_kit::named_chord(&keys.split('+').collect::<Vec<_>>()))
+}
+
+/// The shortcut to show for `chord` at `node` ([`CodePolicy::keys`]).
+pub fn chord_keys(doc: &stencil_ui::Document, node: NodeId, chord: Chord) -> String {
+	let keys = doc
+		.context::<CodePolicy>(node)
+		.map_or(default_keys as fn(&stencil_ui::Document, Chord) -> String, |p| p.keys);
+	keys(doc, chord)
+}
+
 impl Default for CodePolicy {
 	fn default() -> Self {
 		Self {
 			keeps:          None,
 			chord:          default_chord,
+			keys:           default_keys,
 			clipboard_text: None,
 			lsp_key:        None,
 			lsp_click:      None,
@@ -295,6 +314,7 @@ impl PartialEq for CodePolicy {
 	fn eq(&self, other: &Self) -> bool {
 		opt_rc_eq(&self.keeps, &other.keeps)
 			&& std::ptr::fn_addr_eq(self.chord, other.chord)
+			&& std::ptr::fn_addr_eq(self.keys, other.keys)
 			&& opt_rc_eq(&self.clipboard_text, &other.clipboard_text)
 			&& opt_rc_eq(&self.lsp_key, &other.lsp_key)
 			&& opt_rc_eq(&self.lsp_click, &other.lsp_click)

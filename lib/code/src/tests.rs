@@ -15,7 +15,7 @@ use std::{
 };
 
 use stencil_math::Vec2;
-use stencil_textbuf::{ChangeSet, Rope, Selection, Selections, encoding};
+use stencil_textbuf::{ChangeSet, EditKind, Rope, Selection, Selections, Transaction, encoding};
 use stencil_thread::Wake;
 use stencil_ui::{
 	Document as UiDocument, EditCommand, HostRequest, InputEvent, Pointer, PointerButton,
@@ -169,6 +169,28 @@ fn wheel_keeps_travel_when_edits_arrive_before_the_next_frame() {
 	}
 	let view = app.code.view(&app.ui).unwrap();
 	assert!((view.offset() - 3.0 * view.row_h()).abs() < 1e-4);
+}
+
+#[test]
+fn wrapped_paste_leaves_a_pending_deletion_below_the_last_line() {
+	let (mut app, _) = app_as("paste.md", "# Title\nLast line", Layout::Block, 320.0, 200.0);
+	frame(&mut app, 0.0);
+	app.code.with(&mut app.ui, |ui, view, doc| {
+		view.focus(ui);
+		view.set_wrap(ui, doc, WrapMode::Whitespace);
+		let base = Rope::from("# Title\nDeleted line\nLast line");
+		let hunks = crate::git::hunks(&base, &doc.text);
+		view.set_git_diff(ui, doc, base, hunks);
+		view.set_selections(ui, doc, Selections::single(Selection::new(0, doc.text.len())));
+	});
+	// Until the diff refreshes, the deletion above line two sits past EOF.
+	app.ui.handle_input(InputEvent::Paste("Pasted".into()));
+	frame(&mut app, 16.0);
+	let view = app.code.view(&app.ui).expect("mounted");
+	let painted = view.rows.frame.borrow();
+	assert_eq!(painted.rows[0].text, "Pasted");
+	assert_eq!(painted.rows[1].phantom_kind, crate::paint::PHANTOM_GIT);
+	assert_eq!(painted.rows[1].text, "Deleted line");
 }
 
 #[test]
@@ -1126,6 +1148,58 @@ mod folding {
 			assert_eq!(view.chip_at(doc, view.text.map.row_of(4), 9.5), None, "an unfolded line");
 		});
 	}
+}
+
+#[test]
+fn replace_selects_the_next_match_once() {
+	let (mut app, _) = app("foo foo foo", Layout::Block, 320.0, 200.0);
+	app.code
+		.with(&mut app.ui, |ui, view, doc| {
+			view.search(ui, doc, "foo", true, false);
+			ui.set_input_value(view.search.find.nodes().replace, "bar");
+			view.find_replace(ui, doc, false).expect("first match");
+			assert_eq!(view.selections().primary().range(), 4..7);
+
+			ui.set_input_value(view.search.find.nodes().replace, "foobar");
+			view.find_replace(ui, doc, false).expect("second match");
+			assert_eq!(doc.text.text(0..doc.text.len()), "bar foobar foo");
+			assert_eq!(view.selections().primary().range(), 11..14);
+		})
+		.expect("mounted");
+}
+
+#[test]
+fn replace_stays_in_the_selection_as_it_shrinks() {
+	let (mut app, _) = app("foofoofoo", Layout::Block, 320.0, 200.0);
+	app.code
+		.with(&mut app.ui, |ui, view, doc| {
+			view.set_selections(ui, doc, Selections::single(Selection::new(0, 6)));
+			view.search.find.opts.within = true;
+			view.search(ui, doc, "foo", true, false);
+			view.find_step(ui, doc, false);
+			assert_eq!(view.selections().primary().range(), 3..6);
+
+			ui.set_input_value(view.search.find.nodes().replace, "");
+			view.find_replace(ui, doc, false).expect("second match");
+			assert_eq!(doc.text.text(0..doc.text.len()), "foofoo");
+			assert_eq!(view.selections().primary().range(), 0..3, "3..6 was never selected");
+		})
+		.expect("mounted");
+}
+
+#[test]
+fn replace_goes_on_after_the_replacement_wherever_the_caret_is() {
+	let (mut app, _) = app("x foo foo", Layout::Block, 320.0, 200.0);
+	app.code
+		.with(&mut app.ui, |ui, view, doc| {
+			view.search(ui, doc, "foo", true, false);
+			view.set_selections(ui, doc, Selections::single(Selection::new(0, 0)));
+			ui.set_input_value(view.search.find.nodes().replace, "foobar");
+			view.find_replace(ui, doc, false).expect("first match");
+			assert_eq!(doc.text.text(0..doc.text.len()), "x foobar foo");
+			assert_eq!(view.selections().primary().range(), 9..12);
+		})
+		.expect("mounted");
 }
 
 /// The selection's other occurrences on a mounted block view: tinted rows
@@ -2106,6 +2180,44 @@ fn vim_mode_updates_caret_shape_facts_and_edits() {
 	let esc = KeyPress::new(Key::Escape, Modifiers::default());
 	assert!(crate::vim::handle_keydown(&mut app.ui, app.code.root(), &esc));
 	assert_eq!(app.code.view(&app.ui).unwrap().effective_cursor_shape(), Some(CaretShape::Block));
+}
+
+#[test]
+fn a_pending_vim_block_surround_follows_edits_from_elsewhere() {
+	use stencil_ui::{Key, KeyPress, Modifiers};
+
+	let (mut app, _) = app("hello\nworld", Layout::Block, 320.0, 200.0);
+	frame(&mut app, 0.0);
+	app.code.with(&mut app.ui, |ui, view, doc| {
+		view.set_vim_mode(ui, true);
+		view.set_caret(ui, doc, 0);
+	});
+	let press = |app: &mut App, c, mods| {
+		assert!(crate::vim::handle_keydown(
+			&mut app.ui,
+			app.code.root(),
+			&KeyPress::new(Key::Char(c), mods)
+		));
+	};
+	// Ctrl is the shortcut key on PC keyboards and the other one on Apple's.
+	let apple = stencil_ui::Keymap::HOST == stencil_ui::Keymap::Apple;
+	press(&mut app, 'v', Modifiers { primary: !apple, secondary: apple, ..Default::default() });
+	press(&mut app, 'j', Modifiers::default());
+	press(&mut app, 's', Modifiers { shift: true, ..Default::default() });
+	{
+		let mut doc = app.doc.borrow_mut();
+		let caret = Selections::caret(0);
+		let changes = ChangeSet::insert(doc.text.len(), 0, "ab\n");
+		doc.apply(&Transaction {
+			after: caret.mapped(&changes),
+			changes,
+			before: caret,
+			kind: EditKind::Other,
+			at_ms: 0.0,
+		});
+	}
+	press(&mut app, ')', Modifiers::default());
+	assert_eq!(app.doc.borrow().text.to_string(), "ab\n(h)ello\n(w)orld");
 }
 
 #[test]

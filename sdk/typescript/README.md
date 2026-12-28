@@ -150,7 +150,7 @@ Each layer is usable without the ones above it.
 | Layer | Module | What |
 | --- | --- | --- |
 | Wire | `wire.ts` | Constants (`KINDS`, `TEXT_KINDS`, features, limits), typed messages both ways, `encodeMessage`/`encodeJson` (chunking at the APC limit), `encodeBlob`, `decodeEvent`/`decodeReply` |
-| Input | `input.ts`, `keys.ts` | `InputParser` splits replies, events and DA1 answers out of the pty input; `KeyDecoder` turns key bytes into `Key`s (legacy xterm, kitty `CSI u`, bracketed paste) |
+| Input | `input.ts`, `keys.ts` | `InputParser` splits replies, events, OSC 5522 clipboard packets and DA1 answers out of the pty input; `KeyDecoder` turns key bytes into `Key`s (legacy xterm, kitty `CSI u`, bracketed paste) |
 | Nodes | `nodes.ts`, `props.ts`, `ui.ts`, `jsx-runtime.ts` | `Node`, `span()`, typed props by kind, `ui.<kind>(props, …children)`, `html.<tag>`, untyped `node(kind, props, children)`, TSX |
 | Reconcile | `reconcile.ts` | `View.from(view)` and `view.ops(next, surface)`: Tern's plugin diff with ids derived from keys and positions |
 | Session | `session.ts`, `surface.ts` | `connect`, raw mode, modes, surfaces, credit flow control, blobs, input loop, recording, clean exit |
@@ -225,8 +225,11 @@ note), `uncomment` the `comment` id and `editing` its `on` state.
 Events route by `sf` and `id` to the node with that id in the view last
 rendered (a list's `select`/`activate` go to the list). Handlers run before
 anything is yielded; a handled event is consumed, everything else reaches
-`for await (const input of session)` as `{ type: 'event', event }`, and keys
-as `{ type: 'key', key }`. A handler that throws rejects the next read.
+`for await (const input of session)` as `{ type: 'event', event }`, keys as
+`{ type: 'key', key }`, and OSC 5522 clipboard packets as
+`{ type: 'clipboard', bytes }` (the bytes after `5522;` and before the
+terminator; a packet inside a bracketed paste stays part of the paste
+`key` input). A handler that throws rejects the next read.
 
 Named click/double-click actions such as `sort=name` match both the event's
 `act` and `value`. `open({forwardActions: ['submit']})` also yields those
@@ -234,7 +237,9 @@ actions after their node handlers run; `ask` uses this so a handled submit
 still answers the question.
 
 Input is asynchronous (no caller poll timeout). Undecided prefixes flush
-after 30 ms without input. Incomplete key sequences are dropped, but a
+after 30 ms without input. A clipboard packet that never ends is dropped at
+the next control byte (Ctrl+C, the ESC of a key), which is read as a key, or
+after 2 s without input. Incomplete key sequences are dropped, but a
 bracketed paste waits for its terminator across idle flushes. Printable
 Unicode is preserved; unmapped kitty functional codes are dropped.
 
@@ -249,11 +254,17 @@ types:
 | Letters | lowercase: `'a'` (Shift+A is `'a'` with `shift: true`) | `'a'`, `'A'` |
 | Digits, punctuation, other characters | the character: `'1'`, `'+'`, `'é'` | the same |
 | Space | `'space'` | `' '` |
-| Named keys | `'enter'`, `'escape'`, `'tab'`, `'backspace'`, `'up'`, `'down'`, `'left'`, `'right'`, `'home'`, `'end'`, `'page_up'`, `'page_down'`, `'insert'`, `'delete'`, `'f1'`… | none |
+| Named keys | `'enter'`, `'escape'`, `'tab'`, `'backspace'`, `'up'`, `'down'`, `'left'`, `'right'`, `'home'`, `'end'`, `'page_up'`, `'page_down'`, `'insert'`, `'delete'`, `'f1'`… | none, unless kitty associated text is reported |
 | Bracketed paste | `'paste'` | the pasted text |
 
-With Ctrl, Alt or Meta held a key has no `text` (`Ctrl+C` is
-`{ name: 'c', ctrl: true }`).
+With Ctrl, Alt or Meta held a key normally has no `text` (`Ctrl+C` is
+`{ name: 'c', ctrl: true }`). Kitty associated text, when reported and
+printable (C0 and C1 control codes in it are skipped), still supplies
+`text` on named keys and with Ctrl, Alt, Meta (including Super) held. A
+single-character associated text also names the key after that character
+(`CSI 97;3;229u` gives `name: 'å', text: 'å', alt: true`), while
+multi-character associated text keeps the key's base name and carries
+`text` (`CSI 97;1;104:105u` gives `name: 'a', text: 'hi'`).
 
 ## Helpers
 

@@ -50,6 +50,14 @@ fn live_prompt_shows_previews_and_counts_only_missing_ones() {
 	assert!(at(&nodes, "main.e0.images").is_some());
 }
 
+/// A 1×1 PNG.
+fn pixel() -> Vec<u8> {
+	stencil_encoding::base64::decode_forgiving(
+		b"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+	)
+	.expect("base64")
+}
+
 /// Applies `update` of thread `thread` at `now`; whether a call claims
 /// the thread.
 fn thread(t: &mut Transcript, thread: &str, update: Value, now: u64) -> bool {
@@ -286,19 +294,91 @@ fn a_rewind_without_a_native_cut_carries_only_prior_dialogue_once() {
 	t.end_turn(done(), 3_100);
 	t.start_session(2);
 	assert_eq!(t.items().len(), 2);
-	let context = t.rewind_context().unwrap();
+	let context = t.rewind_context(usize::MAX).unwrap();
 	assert!(crate::model::assistant_only(&context));
 	let acp::ContentBlock::Text(history) = context else {
 		panic!("text context")
 	};
 	assert!(history.text.contains("first") && history.text.contains("reply"));
-	for excluded in ["private", "replace", "later"] {
+	for excluded in ["private", "replace", "later", "left out"] {
 		assert!(!history.text.contains(excluded));
 	}
 	t.submit("edited", 0, 4_000);
 	t.end_turn(done(), 4_100);
-	assert!(t.rewind_context().is_none());
+	assert!(t.rewind_context(usize::MAX).is_none());
 	assert_eq!(t.user_text(2), Some("edited"));
+}
+
+/// Antigravity drops what is past 190 KB of a prompt: the newest messages, and
+/// the prompt itself.
+#[test]
+fn a_rewind_of_a_long_chat_carries_its_newest_messages() {
+	let mut t = Transcript::new();
+	let filler = "\"quoted\"\n".repeat(60);
+	for n in 0..400 {
+		t.submit(format!("question {n}. {filler}"), 0, 1_000);
+		let text = format!("reply {n}. {filler}");
+		apply(
+			&mut t,
+			json!({"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":text}}),
+			1_100,
+		);
+		t.end_turn(End::Response(json!({"stopReason":"end_turn"})), 1_200);
+	}
+	let text = carried(&mut t, 128 << 10);
+	assert!(text.len() < 132_000, "{} bytes", text.len());
+	let at = |what: &str| text.find(what);
+	assert!(at("question 398.") < at("reply 398.") && at("reply 398.") < at("question 399."));
+	assert!(at("question 399.") < at("reply 399.") && at("question 398.").is_some());
+	assert!(at("question 0.").is_none());
+	let kept = text.matches("User: ").count() + text.matches("Assistant: ").count();
+	assert!(text.contains(&format!("({} older messages are left out.)", 800 - kept)));
+	let all = carried(&mut t, usize::MAX);
+	assert!(all.contains("question 0.") && !all.contains("left out") && !all.contains("truncated"));
+}
+
+/// The conversation so far as a new session gets it in `room` bytes.
+fn carried(t: &mut Transcript, room: usize) -> String {
+	let entries = t.items().len();
+	t.start_session(entries);
+	match t.rewind_context(room) {
+		Some(acp::ContentBlock::Text(history)) => history.text,
+		other => panic!("no text context: {other:?}"),
+	}
+}
+
+#[test]
+fn a_rewind_keeps_both_ends_of_a_message_that_fits_only_in_part() {
+	// What JSON quotes in two or six bytes, and characters of several.
+	let log = "\"\\\n\r\t\u{8}\u{c}\u{1b} é 漢 🦉".repeat(5_000);
+	let paste = format!("Why does this fail? {log} The last line is new.");
+	for reply in ["", "a short reply"] {
+		let mut t = Transcript::new();
+		for (text, reply) in [("old", "an old reply"), (paste.as_str(), reply)] {
+			t.submit(text, 0, 1_000);
+			if !reply.is_empty() {
+				let chunk = json!({"type":"text","text":reply});
+				apply(&mut t, json!({"sessionUpdate":"agent_message_chunk","content":chunk}), 1_100);
+			}
+			t.end_turn(End::Response(json!({"stopReason":"end_turn"})), 1_200);
+		}
+		for room in (3_000..3_040).chain([60_000]) {
+			let text = carried(&mut t, room);
+			assert!((room - 100..room + 110).contains(&text.len()), "{} of {room}", text.len());
+			assert!(text.contains("(2 older messages are left out.)"));
+			assert_eq!(text.contains("Assistant: \"a short reply\""), !reply.is_empty());
+			let user = text.lines().find_map(|line| line.strip_prefix("User: "));
+			let user: String = serde_json::from_str(user.expect("the paste")).expect("JSON");
+			let (start, rest) = user.split_once("<truncated ").expect("a note of the cut");
+			let (gone, end) = rest.split_once(" bytes>").expect("how much is gone");
+			assert!(start.starts_with("Why does this fail?") && paste.starts_with(start));
+			assert!(end.ends_with("The last line is new.") && paste.ends_with(end));
+			assert_eq!(start.len() + gone.parse::<usize>().unwrap() + end.len(), paste.len());
+		}
+		// No room for anything but the note.
+		let text = carried(&mut t, 0);
+		assert!(!text.contains("User: ") && !text.contains("Assistant: "));
+	}
 }
 
 #[test]
@@ -1176,6 +1256,23 @@ fn a_steer_before_any_output_or_without_a_turn_is_only_a_user_card() {
 	assert!(t.get(4).is_none());
 }
 
+#[test]
+fn rewinding_an_early_steer_keeps_the_prompt_before_it() {
+	let mut t = Transcript::new();
+	let done = || End::Response(json!({"stopReason": "end_turn"}));
+	t.submit("first", 0, 1_000);
+	let answer = json!({"sessionUpdate": "agent_message_chunk", "messageId": "m1",
+		"content": {"type": "text", "text": "One"}});
+	apply(&mut t, answer, 1_100);
+	t.end_turn(done(), 1_200);
+	t.submit("second", 0, 2_000);
+	t.steer("third", 0, 2_050);
+	apply(&mut t, said("Two."), 2_100);
+	t.end_turn(done(), 2_200);
+	assert_eq!((t.user_text(2), t.user_text(3)), (Some("second"), Some("third")));
+	assert!(matches!(t.rewind_point(2, true), Some(Rewind::At(_))));
+	assert_eq!(t.rewind_point(3, true), Some(Rewind::WithContext(3)));
+}
 #[test]
 fn a_steer_keeps_its_images() {
 	let mut t = Transcript::new();

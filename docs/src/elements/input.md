@@ -210,6 +210,10 @@ typed text. The field must be the `focus` for the composition to appear at its
 caret. A block's `key` handler gets the committed text like typing: one key per
 character, each with its `text`.
 
+On Android, prompt composers receive edits while the keyboard is still composing
+a leading slash command or a token starting with `@`, `^` or `#`, so suggestions
+can update before the keyboard commits the word.
+
 ## `editor`
 
 A multi-line field. Text soft-wraps (`white-space: pre-wrap`, breaking
@@ -586,8 +590,8 @@ from its start (a long value scrolls to the caret only while focused), as
 kit's fields do; the `well` look keeps its dim idle caret and its scroll.
 
 **Inside the field.** `icon` leads the text (`--t3`, `--t2` while focused).
-`keys` draws one keycap for the chord at the end (`["cmd","f"]` reads ⌘F)
-while the field is idle and empty (it says how to reach the field, so it
+`keys` draws one keycap for the chord at the end (`["cmd","f"]` reads ⌘F,
+`Ctrl` `F` on PCs; the names are [`kbd`](data.md#kbd)'s) while the field is idle and empty (it says how to reach the field, so it
 leaves once the field has the keys or text). `clear: true`
 draws a filled circled × at the end while the field has text and is not
 `readonly`; a click sends `action` `clear`, and your program empties `text`.
@@ -715,7 +719,7 @@ The same in TSX (TypeScript SDK):
 | --- | --- | --- | --- |
 | `variant` | `"well"` \| `"field"` | `"field"` with any addon, else `"well"` | The look; unknown values read as the default |
 | `icon` | string (icon name) | none | Leading icon; unknown names draw none |
-| `keys` | string \| string[] (key names) | none | One keycap for the chord at the end while the field is idle and empty (`["cmd","f"]` draws ⌘F) |
+| `keys` | string \| string[] (key names) | none | One keycap for the chord at the end while the field is idle and empty (`["cmd","f"]` draws ⌘F, `Ctrl` `F` on PCs), named as in [`kbd`](data.md#kbd) |
 | `mono` | boolean | `false` | In a sans region, a `field` keeps the terminal's mono face for its text (a URL, a token) |
 | `clear` | boolean | `false` | A circled × at the end while the text is not empty and the field not `readonly`; sends `action` `clear` |
 | `prefix` | string | none | A well before the text, attached to the ring |
@@ -753,7 +757,7 @@ draw but send nothing and the eye does not flip.
 
 **Keyboard model.** Addons are pointer-only, like `button`: a press never
 takes the keys from your program. Bind keys yourself and drive the props:
-⌘F focuses the field (`focus` op; `keys` only shows the keycap), Esc empties
+⌘F (Ctrl+F on PCs) focuses the field (`focus` op; `keys` only shows the keycap), Esc empties
 `text` as `clear` would, ↑/↓ change the value as `inc`/`dec` would, Enter
 sends as the Send button would, and a "show password" key sets `reveal`.
 
@@ -1858,7 +1862,7 @@ Copying a view writes a button as `[Label]`.
 
 ```html
 <button class="sf sf-button" data-id="main.bar.deploy" data-variant="primary" data-size="md"
-	title="Deploy  ⌘ ⏎">
+	title="Deploy  ⌘⏎">
 	<span class="sf-btn-ic"><svg class="ico">…</svg></span>   <!-- busy: <span class="sf-orbit"><i></i></span> -->
 	<span class="sf-btn-label">Deploy</span>
 	<span class="sf-kbd kbds"><span class="kbd">⌘</span><span class="kbd">⏎</span></span>

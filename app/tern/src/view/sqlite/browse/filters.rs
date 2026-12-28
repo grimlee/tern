@@ -38,13 +38,15 @@ struct Field {
 /// The filter fields of the shown tab and the global filter.
 pub struct Filters {
 	/// The column fields.
-	fields:     Vec<Field>,
+	fields:       Vec<Field>,
 	/// The global filter field (column tools).
-	pub global: FieldHandle,
+	global:       FieldHandle,
+	/// The shared hint for columns without a filter error.
+	column_title: String,
 	/// Pending delayed applies, by grid column (`usize::MAX`: global).
-	timers:     Vec<(usize, TimerId)>,
+	timers:       Vec<(usize, TimerId)>,
 	/// The grammar popover.
-	help:       Option<NodeId>,
+	help:         Option<NodeId>,
 }
 
 /// The global filter's timer key.
@@ -65,7 +67,6 @@ impl Filters {
 			.sm(true)
 			.placeholder(tr!("sqlite.browse_filters.filter_in_any_column"))
 			.label(tr!("sqlite.browse_filters.filter_in_any_column"))
-			.keys("⇧⌘F")
 			.render(ui, tools);
 		ui.add_class(global.root, "sq-gfilter");
 		ui.set_attr(global.input, "spellcheck", "false");
@@ -103,7 +104,29 @@ impl Filters {
 			});
 			true
 		});
-		Self { fields: Vec::new(), global, timers: Vec::new(), help: None }
+		Self {
+			fields: Vec::new(),
+			global,
+			column_title: String::new(),
+			timers: Vec::new(),
+			help: None,
+		}
+	}
+
+	pub(in crate::view::sqlite) fn set_keys(
+		&mut self,
+		ui: &mut Document,
+		global: String,
+		mut column: String,
+	) {
+		self.global.set_keys(ui, global);
+		if !column.is_empty() {
+			column.insert_str(0, "  ");
+		}
+		self.column_title = tr!(
+			"sqlite.browse_filters.filter_right_click_for_expressions",
+			shortcut = stencil_i18n::Arg::display(&column)
+		);
 	}
 
 	/// The field of grid column `col`.
@@ -182,7 +205,7 @@ pub fn sync(
 		};
 		let text = filters.get(name).map_or_default(String::as_str);
 		field.handle.sync_value(ui, name, text);
-		mark(ui, field.handle, text);
+		mark(ui, field.handle, text, &state.column_title);
 	}
 	state.global.sync_value(ui, uid, &global.join(" "));
 }
@@ -190,7 +213,7 @@ pub fn sync(
 /// Marks a field whose `/regex/` does not compile (it would fail the
 /// query) invalid, titled with why, and one holding a filter `has-text`
 /// (it keeps its box at rest, sqlite-columns.css).
-fn mark(ui: &mut Document, field: FieldHandle, text: &str) {
+fn mark(ui: &mut Document, field: FieldHandle, text: &str, title: &str) {
 	let error = invalid(text);
 	field.set_invalid(ui, error.is_some());
 	ui.toggle_class(field.root, "has-text", !text.is_empty());
@@ -203,11 +226,7 @@ fn mark(ui: &mut Document, field: FieldHandle, text: &str) {
 				e = stencil_i18n::Arg::display(&(e))
 			),
 		),
-		None => ui.set_attr(
-			field.input,
-			"title",
-			tr!("sqlite.browse_filters.filter_f_right_click_for_expressions"),
-		),
+		None => ui.patch_attr(field.input, "title", title),
 	}
 }
 

@@ -79,13 +79,13 @@ pub fn face(cx: &Cx<'_>, style: &str) -> Face {
 		let _ = write!(title, " · {w} × {h} px");
 	}
 	if grid.count > 1 {
-		let _ = write!(title, " · pane {} of {}", grid.index, grid.count);
+		title.push_str(&tr!("widgets.skins_size.pane_count", index = grid.index, total = grid.count));
 	}
 	if grid.zoomed {
-		title.push_str(" (zoomed)");
+		title.push_str(&tr!("widgets.skins_size.zoomed"));
 	}
 	if short.0 || short.1 {
-		title.push_str(" · smaller than 80 × 24");
+		title.push_str(&tr!("widgets.skins_size.small_grid"));
 	}
 	Face::Tree(Tree {
 		els,

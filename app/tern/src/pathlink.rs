@@ -36,32 +36,41 @@ use crate::session::hosts::{self, HostId};
 /// Windows host's pane): split at `\` and `/`, written with `\`.
 pub fn resolve(into: &mut PathBuf, path: &str, cwd: &Path, home: &Path) {
 	into.as_mut_os_string().clear();
-	if path != "~"
-		&& !path.starts_with("~/")
-		&& let Some(native) = resolve_windows(path, cwd)
-	{
+	if path == "~" {
+		into.as_mut_os_string().push(home);
+		return;
+	}
+	// Below a POSIX home `C:` is a name (`~/C:/x`).
+	let (path, base, windows) = match path.strip_prefix("~/") {
+		Some(rest) => (rest, home, home.to_str().and_then(windows_absolute).is_some()),
+		None => (path, cwd, true),
+	};
+	if windows && let Some(native) = resolve_windows(path, base) {
 		into.as_mut_os_string().push(native);
 		return;
 	}
-	let rest = if path == "~" {
-		into.push(home);
-		""
-	} else if let Some(rest) = path.strip_prefix("~/") {
-		into.push(home);
-		rest
+	// Windows treats `/home` as drive-relative and `PathBuf::push` inserts
+	// backslashes. Keep the host's spelling in the link and its lookup key.
+	into.as_mut_os_string().push(if path.starts_with('/') {
+		Path::new("/")
 	} else {
-		if Path::new(path).is_relative() {
-			into.push(cwd);
-		}
-		path
-	};
-	for part in Path::new(rest).components() {
+		base
+	});
+	for part in path.split('/') {
 		match part {
-			Component::CurDir => {},
-			Component::ParentDir => up(into),
-			other => into.push(other),
+			"" | "." => {},
+			".." => up(into),
+			name => push_posix(into, Path::new(name)),
 		}
 	}
+}
+
+fn push_posix(into: &mut PathBuf, path: &Path) {
+	let text = into.as_mut_os_string();
+	if !text.is_empty() && !text.as_encoded_bytes().ends_with(b"/") {
+		text.push("/");
+	}
+	text.push(path);
 }
 
 /// [`resolve`] for a Windows path, or a relative path under a Windows `cwd`;
@@ -89,6 +98,8 @@ fn resolve_windows(path: &str, cwd: &Path) -> Option<String> {
 			fold(&mut names, above);
 			(root, path)
 		},
+		// A Windows client reads `/x` as on the directory's drive too.
+		None if cfg!(windows) => (cwd.filter(|(root, _)| !root.is_empty())?.0, path),
 		None => return None,
 	};
 	fold(&mut names, rest);
@@ -120,7 +131,9 @@ fn windows_root(path: &str) -> Option<(&str, &str)> {
 	}
 	if path.starts_with(r"\\") {
 		let end = |from: usize| path[from..].find(sep).map_or(path.len(), |at| from + at);
-		let server = end(2);
+		// A verbatim share has the same server and share after its longer prefix.
+		let unc = r"\\?\UNC\";
+		let server = end(if path.starts_with(unc) { unc.len() } else { 2 });
 		let share = if server < path.len() {
 			end(server + 1)
 		} else {
@@ -258,13 +271,43 @@ pub fn wsl_server(server: &str) -> bool {
 /// `path` under directory `dir` when relative.
 ///
 /// A Windows path rooted at a drive or a server ([`windows_absolute`])
-/// stays whole on any machine: a remote Windows host's path, which
-/// [`Path::join`] on a Mac would put under `dir`.
+/// stays whole on any machine. Under a Windows directory the path joins as
+/// [`stencil_files::proto::join`] spells file tree entries, so the result
+/// stays under its tree's root; a POSIX root or an unexpanded remote home
+/// keeps `/` even on Windows, before the path reaches the file service.
 pub fn join(dir: &Path, path: &Path) -> PathBuf {
-	match path.to_str().and_then(windows_absolute) {
-		Some(windows) => PathBuf::from(windows),
-		None => dir.join(path),
+	if let Some(windows) = path.to_str().and_then(windows_absolute) {
+		return PathBuf::from(windows);
 	}
+	if dir.to_str().and_then(windows_absolute).is_some() {
+		return dir.join(path);
+	}
+	if path.has_root() {
+		return path.to_path_buf();
+	}
+	let mut out = dir.to_path_buf();
+	if !path.is_empty() {
+		push_posix(&mut out, path);
+	}
+	out
+}
+
+/// The folder holding `path`, by the rules of the host that owns it; `None`
+/// for a root, a Windows host's (`C:\`) on any machine too.
+pub fn parent(path: &Path) -> Option<&Path> {
+	match path.to_str().filter(|text| !text.starts_with('/')) {
+		Some(text) if windows_absolute(text).is_some() => {
+			windows_split(text).map(|(dir, _)| Path::new(dir))
+		},
+		_ => path.parent(),
+	}
+}
+
+/// `path`'s sibling `name`, spelled as the file tree spells its entries.
+/// `name` is one name whatever it looks like: a POSIX host may hold a file
+/// called `C:`.
+pub fn with_file_name(path: &Path, name: &str) -> PathBuf {
+	stencil_files::proto::join(parent(path).unwrap_or(path), name.as_bytes())
 }
 
 /// Local file trees run in the window, bypassing the daemon's translation
@@ -466,7 +509,7 @@ pub fn up(into: &mut PathBuf) {
 			into.pop();
 		},
 		Some(Component::RootDir | Component::Prefix(_)) => {},
-		_ => into.push(".."),
+		_ => push_posix(into, Path::new("..")),
 	}
 }
 
@@ -614,6 +657,14 @@ impl Exists {
 		self.known.clear();
 	}
 
+	/// Forgets which paths were missing, to ask about them again; those found
+	/// stay known.
+	pub fn forget_missing(&mut self) {
+		for known in self.known.values_mut() {
+			known.retain(|_, kind| *kind != Kind::Missing);
+		}
+	}
+
 	/// Takes the worker's answers; true when any arrived.
 	#[cfg(native)]
 	pub fn poll(&mut self) -> bool {
@@ -691,6 +742,44 @@ mod tests {
 	}
 
 	#[test]
+	fn remote_paths_keep_the_hosts_spelling_before_serialization() {
+		let cwd = Path::new("/home/me/project");
+		let home = Path::new("~");
+		let mut out = PathBuf::new();
+		for (written, expected) in [
+			("/etc/hosts", "/etc/hosts"),
+			("src/../lib/main.rs", "/home/me/project/lib/main.rs"),
+			("~/src/../../file", "~/../file"),
+			("../../../..", "/"),
+		] {
+			resolve_in(&mut out, 7, written, cwd, home);
+			assert_eq!(out.as_os_str(), expected);
+		}
+		let file = join(cwd, Path::new("src/main.rs"));
+		assert_eq!(file.as_os_str(), "/home/me/project/src/main.rs");
+		assert_eq!(with_file_name(&file, "lib.rs").as_os_str(), "/home/me/project/src/lib.rs");
+		assert_eq!(join(home, Path::new("src")).as_os_str(), "~/src");
+		assert_eq!(join(cwd, Path::new("/tmp/a")).as_os_str(), "/tmp/a");
+		// A POSIX host's names may look like Windows drives.
+		assert_eq!(with_file_name(&file, "C:").as_os_str(), "/home/me/project/src/C:");
+		for home in ["~", "/home/me"] {
+			resolve_in(&mut out, 7, "~/C:/notes.txt", cwd, Path::new(home));
+			assert_eq!(out.as_os_str(), format!("{home}/C:/notes.txt").as_str());
+		}
+		// A Windows host's tree entry, renamed or created beside, stays
+		// under its root on any client (the duplicate-name check finds it).
+		for root in [r"C:\repo", r"\\box\share"] {
+			let root = Path::new(root);
+			let entry = stencil_files::proto::join(root, b"src/a");
+			let renamed = with_file_name(&entry, "b");
+			assert_eq!(stencil_files::proto::rel_of(root, &renamed).as_deref(), Some(&b"src/b"[..]));
+			let parent = stencil_files::proto::join(root, b"src");
+			let created = join(&parent, Path::new("c"));
+			assert_eq!(stencil_files::proto::rel_of(root, &created).as_deref(), Some(&b"src/c"[..]));
+		}
+	}
+
+	#[test]
 	fn windows_paths_resolve_by_windows_rules_on_any_machine() {
 		let (cwd, home) = (Path::new(r"C:\proj"), Path::new("/home/me"));
 		let mut out = PathBuf::new();
@@ -712,8 +801,27 @@ mod tests {
 		assert_eq!(at("x", Path::new(r"\\server\share")), Path::new(r"\\server\share\x"));
 		// A rooted path with no drive is on the directory's.
 		assert_eq!(at(r"\x\y", Path::new(r"D:\proj")), Path::new(r"D:\x\y"));
+		#[cfg(windows)]
+		assert_eq!(at("/x/y", Path::new(r"D:\proj")).as_os_str(), r"D:\x\y");
 		// `~` is still the home directory.
 		assert_eq!(at("~/notes.txt", cwd), Path::new("/home/me/notes.txt"));
+	}
+
+	#[test]
+	fn a_folder_s_parent_follows_its_hosts_rules_on_any_machine() {
+		for (path, expected) in [
+			("/home/me/project", Some("/home/me")),
+			("/home/me/C:", Some("/home/me")),
+			("/", None),
+			(r"C:\Users\me", Some(r"C:\Users")),
+			(r"C:\Users", Some(r"C:\")),
+			(r"C:\", None),
+			(r"\\box\share", None),
+			(r"\\?\UNC\box\share\src", Some(r"\\?\UNC\box\share\")),
+			(r"\\?\UNC\box\share", None),
+		] {
+			assert_eq!(parent(Path::new(path)), expected.map(Path::new), "{path}");
+		}
 	}
 
 	#[test]
@@ -930,6 +1038,24 @@ mod tests {
 			8
 		});
 		assert!(asked, "a fresh hover asks again");
+	}
+
+	#[test]
+	fn only_missing_paths_are_asked_again_without_a_fresh_hover() {
+		let mut exists = Exists::default();
+		let (host, found, missing) = (3, Path::new("~/src/a.rs"), Path::new("~/src/b.rs"));
+		exists.ask(host, found, |_| 7);
+		exists.ask(host, missing, |_| 8);
+		assert!(exists.answer(7, Kind::File) && exists.answer(8, Kind::Missing));
+		exists.forget_missing();
+		exists.ask(host, found, |_| unreachable!("its answer is known"));
+		assert_eq!(exists.get(host, found), Some(Kind::File));
+		let mut asked = false;
+		exists.ask(host, missing, |_| {
+			asked = true;
+			9
+		});
+		assert!(asked, "it may have been written since");
 	}
 
 	#[test]

@@ -154,11 +154,7 @@ impl FileView {
 					.unwrap_or(&status.path)
 			};
 			set_text(ui, self.head.loc_name, name);
-			ui.set_attr(
-				self.head.loc,
-				"title",
-				tr!("file_toolbar.location_title", path = &status.path),
-			);
+			self.sync_location_title(ui, status);
 			ui.set_attr(
 				self.head.loc,
 				"aria-label",
@@ -169,7 +165,8 @@ impl FileView {
 			// A note's title names no file to browse beside.
 			ui.set_attr(self.head.loc_name, "disabled", status.note);
 		}
-		if first || old.dirty != status.dirty || old.saving != status.saving {
+		let dirty_changed = first || old.dirty != status.dirty || old.saving != status.saving;
+		if dirty_changed {
 			let on = status.dirty || status.saving;
 			ui.toggle_class(self.head.loc_dot, "on", on);
 			ui.toggle_class(self.head.loc_dot, "saving", status.saving);
@@ -185,29 +182,26 @@ impl FileView {
 						tr!("file_status.edited")
 					},
 				);
-				ui.set_attr(
-					self.head.loc_dot,
-					"title",
-					if status.saving {
-						tr!("file_status.saving_hint")
-					} else {
-						tr!("file_status.unsaved_hint")
-					},
-				);
+				if status.saving {
+					ui.set_attr(self.head.loc_dot, "title", tr!("file_status.saving_hint"));
+				}
 			} else {
+				ui.remove_attr(self.head.loc_dot, "title");
 				ui.set_attr(self.head.loc_dot, "aria-hidden", "true");
 			}
 		}
-		let chips =
-			|s: &Status| (s.new_file, s.restored, s.updated, s.read_only.is_some(), s.large.is_some());
-		if first
+		let chips_changed = first
+			|| old.new_file != status.new_file
+			|| old.restored != status.restored
+			|| old.updated != status.updated
+			|| old.read_only != status.read_only
+			|| old.fallback != status.fallback
+			|| old.large != status.large;
+		if dirty_changed
+			|| chips_changed
 			|| old.path != status.path
 			|| old.crumbs != status.crumbs
 			|| old.note != status.note
-			|| old.dirty != status.dirty
-			|| old.saving != status.saving
-			|| old.fallback != status.fallback
-			|| chips(&old) != chips(status)
 		{
 			// Something in the bar changed width: measure it again.
 			self.head.fitting.widths = None;
@@ -226,10 +220,14 @@ impl FileView {
 		if first || old.bar != status.bar || old.save_failed != status.save_failed {
 			self.sync_bar(ui, status.bar, status.save_failed.as_ref());
 		}
-		if let Some(chip) = self.sync_chips(ui, status, (!first).then_some(&old))
+		if chips_changed
+			&& let Some(chip) = self.sync_chips(ui, status)
 			&& !old.updated
 		{
 			self.head.updated = Some((now, chip));
+		}
+		if dirty_changed || chips_changed {
+			self.sync_save_titles(ui, status);
 		}
 		ui.toggle_class(self.root, "read-only", status.read_only.is_some());
 		// The facts' tooltip: the rest of what is known about the file.
@@ -332,6 +330,7 @@ impl FileView {
 				self.show_document_text(ui, doc);
 			}
 			self.tick_data(ui, Some(doc));
+			self.sync_contents(ui, doc);
 		} else {
 			self.tick_data(ui, None);
 		}
@@ -427,14 +426,98 @@ impl FileView {
 		if let Some(slides) = self.views.slides.filter(|_| self.mode == Mode::Slides) {
 			slides.with(ui, |ui, s| s.fit(ui));
 		}
+		self.reclaim_focus(ui);
 		self.fit_bar(ui);
 	}
 
-	/// Relabels the mode control's tooltips from the host's current
-	/// [`EditorPolicy::mode_keys`]. The app calls this after its keymap
-	/// changes, so a rebind shows at once instead of at the next mount.
+	/// Gives the shown view the keyboard when the toolbar control holding it
+	/// was disabled or is out of this frame's layout: a control keeps focus
+	/// while hidden, and typing would go nowhere.
+	fn reclaim_focus(&mut self, ui: &mut UiDocument) {
+		// On touch the text's focus raises the keyboard, which is the user's
+		// to ask for.
+		if self.touch.on {
+			return;
+		}
+		let bar = self.head.bar;
+		let Some(held) = ui.focused().filter(|&f| ui.ancestors(f).any(|a| a == bar)) else {
+			return;
+		};
+		let shown = |node: NodeId| ui.rect_now(node).raw().w > 0.0;
+		// A bar out of sight as a whole (a PiP strip) lost no control.
+		if shown(bar) && (!shown(held) || ui.attr(held, "disabled").is_some()) {
+			self.focus(ui);
+		}
+	}
+
+	/// Relabels mounted controls after the host's keymap changes.
 	pub fn refresh_keys(&mut self, ui: &mut UiDocument) {
 		self.apply_chrome(ui);
+		if let Some(data) = self.data().and_then(|h| h.view(ui)) {
+			let outline = data.outline_handle();
+			let rules = data.rules_handle();
+			if let Some(outline) = outline {
+				outline.with(ui, |ui, view| view.refresh_keys(ui));
+			}
+			if let Some(rules) = rules {
+				rules.with(ui, |ui, view| view.refresh_keys(ui));
+			}
+		}
+		self.refresh_status_keys(ui);
+		self.patch_git_chip(ui);
+	}
+
+	fn save_keys(&self, ui: &UiDocument) -> Vec<Cow<'static, str>> {
+		let keys = ui
+			.context::<EditorPolicy>(self.root)
+			.map(|p| p.save_keys)
+			.unwrap_or(crate::host::default_save_keys);
+		keys(ui, self.kind, self.mode)
+	}
+
+	fn sync_location_title(&self, ui: &mut UiDocument, status: &Status) {
+		let keys = ui
+			.context::<EditorPolicy>(self.root)
+			.map(|p| p.location_keys)
+			.unwrap_or(crate::host::default_location_keys);
+		let title = shortcut_title(&status.path, &keys(ui, self.mode));
+		ui.set_attr(self.head.loc, "title", title);
+	}
+
+	fn sync_save_titles(&self, ui: &mut UiDocument, status: &Status) {
+		let unsaved = status.dirty && !status.saving;
+		if !unsaved && self.head.new_file.is_none() {
+			return;
+		}
+		let keys = if status.read_only.is_some() {
+			String::new()
+		} else {
+			stencil_kit::caps_label(&self.save_keys(ui), stencil_kit::shortcut_keymap())
+		};
+		if unsaved {
+			ui.set_attr(
+				self.head.loc_dot,
+				"title",
+				shortcut_title(&tr!("file_status.unsaved_hint"), &keys),
+			);
+		}
+		if let Some(chip) = self.head.new_file {
+			ui.set_attr(chip, "title", shortcut_title(&tr!("file_status.new_file_hint"), &keys));
+		}
+	}
+
+	/// A rebind or mode switch can change whether Save and the location field
+	/// have a shortcut.
+	fn refresh_status_keys(&mut self, ui: &mut UiDocument) {
+		let Some(status) = &self.disk.shown else {
+			return;
+		};
+		self.sync_location_title(ui, status);
+		self.sync_save_titles(ui, status);
+		if !self.touch.on && matches!(status.bar, Bar::Deleted { .. }) {
+			let failed = status.save_failed.clone();
+			self.sync_bar(ui, status.bar, failed.as_ref());
+		}
 	}
 
 	/// Applies the toolbar spec of the current kind and mode ([`chrome`]):
@@ -490,8 +573,7 @@ impl FileView {
 		let keys = if spec.modes.contains(&Mode::Table) {
 			""
 		} else {
-			ui.context::<EditorPolicy>(self.root)
-				.map_or("⌘E", |p| p.mode_keys.as_str())
+			crate::host::policy_mode_keys(ui, self.root)
 		};
 		let old = self.head.chrome.replace(spec);
 		let keys_changed = self.head.mode_keys != keys;
@@ -500,8 +582,12 @@ impl FileView {
 		} else if old == Some(spec) {
 			return;
 		}
+		if old.is_some_and(|old| old.kind != spec.kind || old.mode != spec.mode) {
+			self.refresh_status_keys(ui);
+		}
 		ui.set_attr(self.root, "data-kind", kind_name(spec.kind));
 		ui.set_attr(self.root, "data-mode", spec.mode.name());
+		self.sync_contents_button(ui);
 		ui.toggle_class(self.head.tools, "ed-off", !spec.tools);
 		self.head.fitting.widths = None;
 		self.sync_mode_toggle(ui, spec, &self.head.mode_keys);
@@ -525,7 +611,7 @@ impl FileView {
 				// A thumb reads words: Preview | Source, Picture | Source.
 				seg.option(mode.name(), touch_label(spec.kind, mode))
 			} else {
-				let title = mode_title(&mode_label(spec.kind, mode), &self.head.mode_keys);
+				let title = shortcut_title(&mode_label(spec.kind, mode), &self.head.mode_keys);
 				seg.icon_option(mode.name(), mode_icon(spec.kind, mode), title)
 			};
 		}
@@ -547,7 +633,7 @@ impl FileView {
 
 	/// Syncs the folded mode control: one button switching to the mode
 	/// not shown (`Show Source`, with the host's keys appended by
-	/// [`mode_title`]), shown instead of the control when the block is
+	/// [`shortcut_title`]), shown instead of the control when the block is
 	/// narrow ([`fit::Step::Compact`]).
 	pub(super) fn sync_mode_toggle(&self, ui: &mut UiDocument, spec: Chrome, keys: &str) {
 		let root = self.root;
@@ -558,7 +644,7 @@ impl FileView {
 			.find(|&m| m != spec.mode)
 			.map(|mode| {
 				let label = show_mode_label(spec.kind, mode);
-				let title = mode_title(&label, keys);
+				let title = shortcut_title(&label, keys);
 				(mode, label, title, mode_icon(spec.kind, mode))
 			});
 		ui!(patch ui, self.head.mode_t =>
@@ -1080,6 +1166,11 @@ impl FileView {
 		ui.toggle_class(self.root, "barred", bar != Bar::None || failed.is_some());
 		let root = self.root;
 		let desktop_bar = if self.touch.on { Bar::None } else { bar };
+		let save_keys = if matches!(desktop_bar, Bar::Deleted { .. }) {
+			self.save_keys(ui)
+		} else {
+			Vec::new()
+		};
 		let disk_card = self.prepare_disk_card(if self.touch.on { bar } else { Bar::None });
 		let mut disk_note = NodeId::default();
 		let has_conflict = matches!(disk_card, Some((Bar::Conflict, _)));
@@ -1151,7 +1242,12 @@ impl FileView {
 							<span class="ed-bar-t">{tr!("file_disk.deleted_bar")}</span>
 							<span class="ed-sp"/>
 							<span>
-								<button class="btn sm" class:quiet={!dirty} on:click={move |ui, _| ui.emit(root, EditorAction::File(FileAction::Recreate))}>{tr!("file_actions.recreate")}<Kbds keys={&["⌘", "S"]}/></button>
+								<button class="btn sm" class:quiet={!dirty} on:click={move |ui, _| ui.emit(root, EditorAction::File(FileAction::Recreate))}>
+									{tr!("file_actions.recreate")}
+									if !save_keys.is_empty() {
+										<Kbds keys={&save_keys}/>
+									}
+								</button>
 							</span>
 							<button class="btn sm quiet" on:click={move |ui, _| ui.emit(root, EditorAction::File(FileAction::Close))}>{tr!("file_actions.close")}</button>
 						</div>
@@ -1164,24 +1260,9 @@ impl FileView {
 
 	/// Syncs the toolbar chips; returns the "Updated from disk" chip when
 	/// it was mounted now.
-	pub(super) fn sync_chips(
-		&mut self,
-		ui: &mut UiDocument,
-		status: &Status,
-		old: Option<&Status>,
-	) -> Option<NodeId> {
-		let same = old.is_some_and(|o| {
-			o.new_file == status.new_file
-				&& o.read_only == status.read_only
-				&& o.restored == status.restored
-				&& o.updated == status.updated
-				&& o.fallback == status.fallback
-				&& o.large == status.large
-		});
-		if same {
-			return None;
-		}
+	fn sync_chips(&mut self, ui: &mut UiDocument, status: &Status) -> Option<NodeId> {
 		let root = self.root;
+		let mut new_chip = NodeId::default();
 		let mut ro_chip = NodeId::default();
 		let mut updated_chip = NodeId::default();
 		ui!(patch ui, self.head.chips =>
@@ -1193,10 +1274,9 @@ impl FileView {
 						.title(reason.clone())}/>
 				}
 				if status.new_file {
-					<Chip props={Chip::default()
+					<Chip ref={&mut new_chip} props={Chip::default()
 						.class("ed-chip")
-						.label(tr!("file_status.new_file"))
-						.title(tr!("file_status.new_file_hint"))}/>
+						.label(tr!("file_status.new_file"))}/>
 				}
 				if let Some(name) = &status.fallback {
 					<button class="ed-chip warn" on:click={move |ui, ev| encoding_menu(ui, root, ev)}>
@@ -1227,6 +1307,7 @@ impl FileView {
 				}
 			</span>
 		);
+		self.head.new_file = status.new_file.then_some(new_chip);
 		if status.read_only.is_some() {
 			ui.set_attr(ro_chip, "role", "img");
 			ui.set_attr(ro_chip, "aria-label", tr!("file_status.read_only"));

@@ -1008,7 +1008,7 @@ fn grid_menu(app: &mut Tern, id: u64, x: f32, y: f32) {
 		items.extend([
 			copy_row(
 				&tr!("sqlite.execute_results.copy"),
-				crate::view::menus::glyphs("⌘C"),
+				crate::view::menus::keycaps(crate::view::commands::Command::Copy),
 				CopyMode::Plain,
 			),
 			copy_row(

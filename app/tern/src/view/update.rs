@@ -198,6 +198,27 @@ pub fn start(app: &mut Tern, wake: stencil_thread::Wake) {
 	}
 }
 
+/// Whether the window's updater keeps asking for a build whose patch its
+/// last check found pending ([`Updater::following`]): what the window that
+/// takes over from this one resumes ([`resume`]).
+#[cfg(desktop)]
+pub(super) fn following(app: &Tern) -> bool {
+	app.desktop
+		.update
+		.updater
+		.as_ref()
+		.is_some_and(Updater::following)
+}
+
+/// Has the updater this window started go on with what the window before
+/// it left under way ([`following`]).
+#[cfg(desktop)]
+pub(super) fn resume(app: &Tern) {
+	if let Some(updater) = &app.desktop.update.updater {
+		updater.follow();
+	}
+}
+
 /// Applies what the updater reported since the last poll, and Restart to
 /// Update's install once it is done.
 pub fn poll(app: &mut Tern) {
@@ -822,13 +843,12 @@ pub fn section<M: PrefsModel<Settings = crate::settings::Settings>>(
 		model,
 		sec,
 		&stencil_i18n::tr!("core.update_view.update_automatically"),
-		"Check for Tern updates every hour and download them in the background.",
+		&stencil_i18n::tr!("core.update_view.check_hourly"),
 		Some(|on| {
 			if on {
-				"Tern installs downloaded updates when you quit."
+				stencil_i18n::tr!("core.update_view.install_on_quit")
 			} else {
-				"Choose Check for updates to download a new build, then Restart to update to install \
-				 it."
+				stencil_i18n::tr!("core.update_view.manual_update")
 			}
 		}),
 		|s| s.auto_update,
@@ -840,13 +860,12 @@ pub fn section<M: PrefsModel<Settings = crate::settings::Settings>>(
 		model,
 		sec,
 		&stencil_i18n::tr!("core.update_view.update_tools_automatically"),
-		"Keep Tern’s managed tools up to date in the background.",
+		&stencil_i18n::tr!("core.update_view.keep_tools_updated"),
 		Some(|on| {
 			if on {
-				"Tern installs new builds of omp, ovnfs and ABKit as it finds them."
+				stencil_i18n::tr!("core.update_view.install_tools")
 			} else {
-				"Tern still manages these tools. Choose Check for updates in a tool’s section to \
-				 install a new build."
+				stencil_i18n::tr!("core.update_view.manual_tools")
 			}
 		}),
 		|s| s.update_tools,
@@ -858,8 +877,7 @@ pub fn section<M: PrefsModel<Settings = crate::settings::Settings>>(
 		model,
 		sec,
 		&stencil_i18n::tr!("core.update_view.show_whats_new_after_updating"),
-		"Open the release notes of the versions you skipped once Tern starts on a new one. The \
-		 palette's What's new shows them any time.",
+		&stencil_i18n::tr!("core.update_view.whats_new_hint"),
 		|s| s.whats_new,
 		|s, v| s.whats_new = v,
 	);

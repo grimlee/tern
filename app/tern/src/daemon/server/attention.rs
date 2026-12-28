@@ -13,18 +13,18 @@
 use std::time::SystemTime;
 use std::{
 	path::Path,
+	sync::Arc,
 	time::{Duration, Instant},
 };
 
-use stencil_term::{Notification, Screen, status::Update};
+use stencil_term::{MouseAction, MouseButton, Notification, Screen, status::Update};
 
-#[cfg(doc)]
-use super::Request;
 use super::{
-	ClientKind, Daemon, Pane, Reply, framed,
+	ClientKind, Daemon, Pane, Reply, Request, framed, live,
 	wire::{ClientSummary, PaneSummary, Summary},
 };
 use crate::{
+	agent_snapshot,
 	attention::{self, AttentionState, Prompt},
 	daemon::QUICK_WINDOW,
 };
@@ -34,37 +34,124 @@ use crate::{
 /// it stood at its end.
 pub(super) const SUMMARY_EVERY: Duration = Duration::from_millis(250);
 
+/// How long a question its user acted on counts as answered while its
+/// program still shows it: one open longer was not answered (an arrow key,
+/// a half-typed reply).
+pub(super) const ANSWER_SETTLES: Duration = Duration::from_secs(10);
+
+/// The events of a surface that can answer its program's question; the
+/// others tell what the view does (acks, focus, sizes) or edit a field.
+const ANSWERS: [&[u8]; 5] = [b"action\"", b"activate\"", b"change\"", b"select\"", b"send\""];
+
+/// The pane in which `request` has its user act on what its program shows:
+/// a key, a paste, a click or an action in its surface, not what a view
+/// says on its own or the pointer passing over it.
+pub(super) fn acted_in(request: &Request) -> Option<u64> {
+	match request {
+		Request::Key { pane, .. } | Request::Paste { pane, .. } => Some(*pane),
+		Request::Mouse {
+			pane,
+			action: MouseAction::Press,
+			button: Some(MouseButton::Left | MouseButton::Middle | MouseButton::Right),
+			..
+		} => Some(*pane),
+		Request::Input { pane, bytes } if acts(bytes) => Some(*pane),
+		_ => None,
+	}
+}
+
+/// Whether `bytes` a client sent a pane ([`Request::Input`]) are its user
+/// acting ([`acted_in`]).
+fn acts(bytes: &[u8]) -> bool {
+	const EV: &[u8] = b"\"ev\":\"";
+	// A mouse report's button code: 32 marks a motion, 64 the wheel.
+	let clicked = |code: u32| code & (32 | 64) == 0;
+	if let Some(report) = bytes.strip_prefix(b"\x1b[<") {
+		return clicked(
+			report
+				.iter()
+				.take_while(|b| b.is_ascii_digit())
+				.fold(0, |code: u32, b| code.wrapping_mul(10).wrapping_add(u32::from(b - b'0'))),
+		);
+	}
+	if let Some([code, ..]) = bytes.strip_prefix(b"\x1b[M") {
+		return clicked(u32::from(code.wrapping_sub(32)));
+	}
+	live::typed(bytes)
+		|| bytes
+			.windows(EV.len())
+			.enumerate()
+			.filter(|(_, key)| *key == EV)
+			.any(|(at, _)| {
+				ANSWERS
+					.iter()
+					.any(|name| bytes[at + EV.len()..].starts_with(name))
+			})
+}
+
+/// A batch of just TSP frame acknowledgments. Any other input in the
+/// same write, including a partial event, keeps the normal input path.
+pub(super) fn frame_acks(mut bytes: &[u8]) -> bool {
+	#[derive(serde::Deserialize)]
+	struct Kind<'a> {
+		ev: &'a str,
+	}
+	while let Some(body) = bytes.strip_prefix(b"\x1b_tsp;e;") {
+		let Some(end) = body.iter().position(|&b| b == 0x1b) else {
+			return false;
+		};
+		let Some(rest) = body[end..].strip_prefix(b"\x1b\\") else {
+			return false;
+		};
+		if !serde_json::from_slice::<Kind<'_>>(&body[..end]).is_ok_and(|event| event.ev == "ack") {
+			return false;
+		}
+		if rest.is_empty() {
+			return true;
+		}
+		bytes = rest;
+	}
+	false
+}
+
 /// What a pane's program asks of its user.
 #[derive(Debug)]
 pub(super) struct Attention {
 	/// What it is doing.
-	state:    AttentionState,
+	state:            AttentionState,
+	/// What its status reports alone say it is doing.
+	status:           AttentionState,
 	/// What it said of that: its status report's `msg`, or the
 	/// notification it waits with.
-	message:  String,
+	message:          String,
 	/// When it entered `state`.
-	since:    Instant,
+	pub(super) since: Instant,
 	/// The structured prompt it waits on (approval, question, or plan review).
-	prompt:   Option<Prompt>,
+	prompt:           Option<Prompt>,
 	/// It waits with a notification, not a status report: no report will
 	/// say it stopped, so the user typing into it does.
-	noticed:  bool,
+	noticed:          bool,
+	/// When its user last acted in it ([`acted_in`]); `None` since it asked
+	/// something else.
+	acted:            Option<Instant>,
+	/// The question and permission overlays its chat showed.
+	overlays:         Vec<Arc<str>>,
 	/// The states it entered since the push policy last looked, oldest
 	/// first, each with what it said of it ([`Attention::take_entered`]):
 	/// every change exactly once, however many one stretch of output made.
 	#[cfg(hosts)]
-	entered:  Vec<(AttentionState, String)>,
+	entered:          Vec<(AttentionState, String)>,
 	/// Which of its questions `approval` is: it counts every change of
 	/// its state and of the approval it waits on, so an answer meant for
 	/// an earlier question is told from one for this
 	/// ([`Attention::question`]).
 	#[cfg(hosts)]
-	question: u64,
+	question:         u64,
 	/// When it entered `state` by the wall clock, which a phone's live
 	/// surface counts from: the same at every look, and right after the
 	/// machine slept.
 	#[cfg(hosts)]
-	began:    SystemTime,
+	began:            SystemTime,
 }
 
 /// The most state changes of a pane kept for the push policy's next look
@@ -77,10 +164,13 @@ impl Attention {
 	pub(super) fn new() -> Self {
 		Self {
 			state:                  AttentionState::Idle,
+			status:                 AttentionState::Idle,
 			message:                String::new(),
 			since:                  Instant::now(),
 			prompt:                 None,
 			noticed:                false,
+			acted:                  None,
+			overlays:               Vec::new(),
 			#[cfg(hosts)]
 			entered:                Vec::new(),
 			#[cfg(hosts)]
@@ -114,6 +204,11 @@ impl Attention {
 		self.state
 	}
 
+	/// What its status reports alone say it is doing.
+	pub(super) const fn status(&self) -> AttentionState {
+		self.status
+	}
+
 	/// What it said of that.
 	#[cfg(hosts)]
 	pub(super) fn message(&self) -> &str {
@@ -138,7 +233,7 @@ impl Attention {
 	#[cfg(unix)]
 	pub(super) fn of(screen: &Screen) -> Self {
 		let mut taken = Self::new();
-		taken.reported(Update { record: screen.status().current().cloned(), entered: true });
+		taken.reported(screen.status().update(true));
 		taken.settle(screen);
 		// How it stood before the takeover is no news to a phone.
 		#[cfg(hosts)]
@@ -146,16 +241,21 @@ impl Attention {
 		taken
 	}
 
-	/// Its current program status changed, including task and message edits.
-	pub(super) fn reported(&mut self, update: Update) {
+	/// Its current program status changed, including task and message edits;
+	/// returns the state its reports are in now if that is another one.
+	pub(super) fn reported(&mut self, update: Update) -> Option<AttentionState> {
 		let state = AttentionState::of(update.record.as_ref().map(|r| r.state));
 		let message = update
 			.record
 			.map_or_else(String::new, attention::status_text);
+		if state == AttentionState::Waiting && (update.entered || message != self.message) {
+			self.acted = None;
+		}
 		if update.entered && self.state == state {
 			self.transition(state, &message);
 		}
 		self.enter(state, message, false);
+		(std::mem::replace(&mut self.status, state) != state).then_some(state)
 	}
 
 	/// Its program, whose terminal is `screen`, sent `notification`.
@@ -174,6 +274,26 @@ impl Attention {
 		}
 	}
 
+	/// Its user acted in it at `now` ([`acted_in`]).
+	pub(super) const fn acted(&mut self, now: Instant) {
+		self.acted = Some(now);
+	}
+
+	/// Whether no question of its program, whose terminal is `screen`, waits
+	/// for an answer at `now`: it asks nothing, or its user acted since it
+	/// asked, at most [`ANSWER_SETTLES`] ago. It asks as a window's agent
+	/// waits for input: with a blocked status or an overlay in its chat.
+	pub(super) fn settled(&self, screen: &Screen, now: Instant) -> bool {
+		let status = AttentionState::of(screen.status().current().map(|r| r.state));
+		let asks = status == AttentionState::Waiting
+			|| agent_snapshot::chat_surface(screen)
+				.is_some_and(|chat| chat.doc().has_blocking_overlay());
+		!asks
+			|| self
+				.acted
+				.is_some_and(|at| now.saturating_duration_since(at) < ANSWER_SETTLES)
+	}
+
 	/// Its program exited: it neither works nor waits any more. What it
 	/// said it finished or failed at stays.
 	pub(super) fn ended(&mut self) {
@@ -183,12 +303,32 @@ impl Attention {
 		}
 	}
 
+	/// Its program stopped for its pane to sleep, and its status reports
+	/// went with it: the first one after it wakes is a change.
+	pub(super) const fn slept(&mut self) {
+		self.status = AttentionState::Idle;
+	}
+
 	/// Reads the structured prompt it waits on from `screen`, after its state
 	/// or a surface changed.
 	pub(super) fn settle(&mut self, screen: &Screen) {
 		let prompt = (self.state == AttentionState::Waiting)
 			.then(|| attention::prompt(screen, &self.message))
 			.flatten();
+		let chat = agent_snapshot::chat_surface(screen);
+		let overlays = || {
+			chat
+				.into_iter()
+				.flat_map(|chat| chat.doc().blocking_overlays())
+		};
+		let asks_anew = prompt
+			.as_ref()
+			.is_some_and(|new| self.prompt.as_ref().is_none_or(|old| !new.asks_same(old)));
+		if asks_anew || overlays().any(|id| !self.overlays.contains(id)) {
+			self.acted = None;
+		}
+		self.overlays.clear();
+		self.overlays.extend(overlays().cloned());
 		#[cfg(hosts)]
 		if prompt != self.prompt {
 			self.question += 1;

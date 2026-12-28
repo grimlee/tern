@@ -471,6 +471,7 @@ impl Device {
 			fragment_storage: fewest(&limits, FRAGMENT_STORAGE_LIMITS) as u32,
 			timestamps,
 			parallel_pipelines: false,
+			parallel_recording: true,
 		};
 		let errors = Arc::clone(&faults);
 		let on_error = Closure::<dyn FnMut(GpuUncapturedErrorEvent)>::new(

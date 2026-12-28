@@ -20,7 +20,7 @@
 //! names the host instead of an adapter, and the renderer, driver and
 //! rendering-settings gear (this window's) are hidden.
 
-use std::{collections::HashMap, fmt::Write as _, rc::Rc};
+use std::{collections::HashMap, rc::Rc};
 
 use stencil_i18n::tr;
 use stencil_math::{DSize, DVec2};
@@ -495,7 +495,7 @@ fn subtitle(m: &Model) -> String {
 		if !sub.is_empty() {
 			sub.push_str(" · ");
 		}
-		let _ = write!(sub, "{cores}-core GPU");
+		sub.push_str(&tr!("widgets.cards_gpu.cores", cores = cores));
 	}
 	if let Some(a) = gpu {
 		if !sub.is_empty() {

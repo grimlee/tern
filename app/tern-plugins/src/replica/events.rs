@@ -8,7 +8,9 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use stencil_ui::{Document, Event, EventKind, ExitTransition, Flip, Key, NodeId, Shortcut, Tag};
+use stencil_ui::{
+	Document, Event, EventKind, ExitTransition, Flip, Key, NodeId, Shortcut, SiteKey, Tag,
+};
 
 use super::{
 	Bound, Debouncer, Events, Listener, Tree, UiOp, draw, emit,
@@ -544,12 +546,15 @@ fn bind(
 					emit(doc, &events, &listener, &out);
 				}
 			};
-			// Separate call sites, so a node may bind both.
-			if kind == EventKind::Wheel {
-				doc.debounce(n, BURST_MS, rest);
+			// Separate sites, so a node may bind both.
+			struct WheelRest;
+			struct ScrollRest;
+			let site = if kind == EventKind::Wheel {
+				SiteKey::of::<WheelRest>()
 			} else {
-				doc.debounce(n, BURST_MS, rest);
-			}
+				SiteKey::of::<ScrollRest>()
+			};
+			doc.debounce_at(n, site, BURST_MS, rest);
 			return;
 		}
 		if let Some(debounce) = &debounce {

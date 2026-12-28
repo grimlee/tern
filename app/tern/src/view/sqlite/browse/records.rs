@@ -19,7 +19,7 @@ use stencil_ui::NodeId;
 use tern_icons::Icon;
 
 use super::{Chord, chord_item, tab, tab_mut};
-use crate::view::{Tern, menus};
+use crate::view::{Tern, keymap, menus};
 
 /// What happens once a record job lands.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -90,7 +90,13 @@ pub fn poll(app: &mut Tern, id: u64) -> bool {
 						&mut app.ui,
 						ToastLevel::Success,
 						&job.done,
-						&tr!("sqlite.browse_records.z_undoes_it"),
+						&tr!(
+							"sqlite.browse_records.z_undoes_it",
+							shortcut = keymap::action_label(
+								&keymap::Action::Sqlite(keymap::SqliteChord::Undo),
+								"cmd+z"
+							)
+						),
 					);
 				}
 				if then.select

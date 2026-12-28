@@ -46,6 +46,8 @@ use stencil_term::{
 	RelayedImage, Screen, Sight, Terminal,
 };
 
+#[cfg(native)]
+use super::identity::Method;
 #[cfg(unix)]
 use super::identity::PANE_SOCKET_ENV;
 #[cfg(native)]
@@ -119,9 +121,10 @@ const HANDSHAKE: Duration = Duration::from_secs(2);
 #[cfg(native)]
 const RESTORE_JOBS: usize = 2;
 
-/// How long a freshly started daemon gets to open its socket.
+/// How long a freshly started daemon gets to open its socket: well past
+/// what it takes, as a computer under full load holds it back for seconds.
 #[cfg(native)]
-const STARTUP: Duration = Duration::from_secs(2);
+const STARTUP: Duration = Duration::from_secs(5);
 /// How long a daemon being replaced gets to stop: after SIGTERM, and again
 /// after SIGKILL, or after `TerminateProcess` ([`Client::replace`]), or
 /// after [`Request::Stop`] ([`Client::restart_local`]). A daemon stopping
@@ -490,9 +493,13 @@ pub enum Update {
 	/// A pane's scrollback arrived ([`Screen::restore_history`]).
 	History {
 		/// The pane.
-		pane:  u64,
+		pane:     u64,
 		/// The scrollback snapshot.
-		bytes: Bytes,
+		bytes:    Bytes,
+		/// The lifecycle instance of the pane's latest screen when the page
+		/// arrived ([`wire::Reply::Snapshot::instance`], 0 before
+		/// [`wire::HIBERNATE_LEVEL`]).
+		instance: u64,
 	},
 	/// Another client changed the structure.
 	Layout {
@@ -599,7 +606,7 @@ pub enum Update {
 	/// [`Client::shared_hosts`].
 	SharedHosts(Vec<wire::SharedHost>),
 	/// The daemon's plugin catalog (JSON) after a reload of `plugin` (empty:
-	/// all of them).
+	/// all of them), or as a reconnected link's welcome gave it (all).
 	Plugins {
 		/// The catalog.
 		catalog: String,
@@ -882,7 +889,7 @@ impl Client {
 		let mut wait = handshake;
 		loop {
 			let stream = transport::connect(socket)?;
-			match Self::handshake(stream, ClientKind::Window, window, attach, wait) {
+			match Self::handshake(stream, ClientKind::Window, window, attach, wait, true, false) {
 				Err(error)
 					if error.get_ref().is_some_and(|e| e.is::<Stale>()) && Instant::now() < deadline =>
 				{
@@ -1286,6 +1293,29 @@ impl Client {
 		Self::over(transport::connect(socket)?, kind, window)
 	}
 
+	/// Like [`Client::connect_as`], opting into native local provenance and
+	/// (on Linux) graphical-session environment forwarding: for actual local
+	/// CLI entry points, never browser relays or remote proxies.
+	///
+	/// # Errors
+	/// As [`Client::connect_as`].
+	#[cfg(native)]
+	pub(in crate::daemon) fn connect_native(
+		socket: &Path,
+		kind: ClientKind,
+		window: &str,
+	) -> io::Result<(Self, Welcome)> {
+		let _span = tracing::debug_span!(
+			"daemon_connect",
+			path = %socket.display(),
+			kind = ?kind,
+			native = true
+		)
+		.entered();
+		let stream = transport::connect(socket)?;
+		Self::handshake(stream, kind, window, Attach::Restore, HANDSHAKE, true, false)
+	}
+
 	/// [`Client::connect_as`] over `stream`, already connected to the
 	/// daemon (the network service's login helper checks whose daemon it is
 	/// first).
@@ -1298,11 +1328,27 @@ impl Client {
 		kind: ClientKind,
 		window: &str,
 	) -> io::Result<(Self, Welcome)> {
-		Self::handshake(stream, kind, window, Attach::Restore, HANDSHAKE)
+		Self::handshake(stream, kind, window, Attach::Restore, HANDSHAKE, false, false)
 	}
 
-	/// [`Client::over`], taking the key as `attach` says and giving the
-	/// daemon `wait` to welcome it.
+	/// A window's client over `stream`, connected to a daemon inside this
+	/// process; `every` as [`crate::daemon::remote::Options::every`].
+	///
+	/// # Errors
+	/// As [`Client::connect_as`], once connected.
+	#[cfg(unix)]
+	pub(in crate::daemon) fn in_process(
+		stream: Stream,
+		window: &str,
+		every: bool,
+	) -> io::Result<(Self, Welcome)> {
+		Self::handshake(stream, ClientKind::Window, window, Attach::Restore, HANDSHAKE, false, every)
+	}
+
+	/// [`Client::over`], taking the key as `attach` says, giving the daemon
+	/// `wait` to welcome it, and marking the connection as `native` only when
+	/// opted in by a direct native window or local CLI entry point; `every`
+	/// asks for every window's sessions at once.
 	#[cfg(native)]
 	fn handshake(
 		mut stream: Stream,
@@ -1310,9 +1356,14 @@ impl Client {
 		window: &str,
 		attach: Attach,
 		wait: Duration,
+		native: bool,
+		every: bool,
 	) -> io::Result<(Self, Welcome)> {
 		// Asked now: macOS no longer says once a refusing daemon hangs up.
 		let peer = transport::peer_pid(&stream).ok();
+		let native = native
+			&& matches!(kind, ClientKind::Window | ClientKind::Cli)
+			&& Identity::from_env().is_none_or(|id| id.acting().method == Method::Local);
 		timeout(stream.set_write_timeout(Some(wait)))?;
 		wire::write_frame(
 			&mut stream,
@@ -1322,7 +1373,8 @@ impl Client {
 				kind,
 				window: window.to_owned(),
 				fresh: attach == Attach::Fresh,
-				every: false,
+				every,
+				native,
 			}
 			.frame()?,
 		)?;
@@ -1365,11 +1417,20 @@ impl Client {
 				stencil_i18n::tr!("daemon.client.did_say_hello",).into_owned(),
 			));
 		};
-		let shared = Arc::new(Shared::new(Socket::open(stream.try_clone()?, SEND_BUDGET)?));
+		let mut shared = Shared::new(Socket::open(stream.try_clone()?, SEND_BUDGET)?);
+		shared.every = every;
+		let shared = Arc::new(shared);
 		shared.welcomed(conn, version, room);
 		#[cfg(target_os = "macos")]
 		if let Some(pid) = peer {
 			let _ = shared.daemon_pid.set(pid);
+		}
+		#[cfg(target_os = "linux")]
+		if native && version >= wire::SESSION_ENV_LEVEL && identity.acting().method == Method::Local {
+			let vars = stencil_login::env::desktop_session();
+			if kind == ClientKind::Window || !vars.is_empty() {
+				shared.send(&Request::SessionEnv(vars));
+			}
 		}
 		tracing::debug!(id = conn, kind = ?kind, "daemon connection welcomed");
 		// Older daemons push every pane before switching to live traffic.
@@ -1483,6 +1544,15 @@ impl Client {
 		Ok(())
 	}
 
+	/// The local daemon's last confirmation of this pane's live PTY child.
+	#[cfg(native)]
+	pub(crate) fn local_child_pid(&self, pane: u64) -> Option<u32> {
+		if self.quit_requested() {
+			return None;
+		}
+		self.shared.panes.lock().map.get(&pane)?.child_pid
+	}
+
 	/// Pane `pane`'s recording as the daemon last said; `None` while it is
 	/// not recorded.
 	pub fn recording(&self, pane: u64) -> Option<Recording> {
@@ -1565,8 +1635,11 @@ impl Client {
 			let inbox = self.shared.pane_inbox(&mut panes, pane);
 			let state = panes.map.entry(pane).or_default();
 			state.pending = None;
+			state.child_pid = None;
 			state.inbox = Some(inbox.clone());
 			state.cold_inbox = None;
+			state.told = Some((spawn.cols, spawn.rows));
+			state.strayed = false;
 			panes.pull.spawned(pane);
 			inbox
 		};
@@ -1627,10 +1700,10 @@ impl Client {
 					let (tx, rx) = flume::bounded(1);
 					pending.restoring = Some(rx);
 					let snapshot = std::mem::take(&mut pending.screen);
-					let size = pending.size;
+					let (size, outline) = (pending.size, pending.outline);
 					panes.restoring += 1;
 					drop(panes);
-					self.restore_later(pane, snapshot, size, config, tx);
+					self.restore_later(pane, snapshot, size, config, outline, tx);
 					return None;
 				}
 			}
@@ -1638,6 +1711,7 @@ impl Client {
 		};
 		let Pending {
 			screen,
+			outline,
 			size,
 			inbox,
 			instance,
@@ -1659,8 +1733,8 @@ impl Client {
 				screen.set_scrollback_lines(config.scrollback_lines);
 				screen
 			},
-			None => Screen::restore(&screen, config.clone())
-				.unwrap_or_else(|_| Screen::with_config(size.0, size.1, config)),
+			None => decode(&screen, config.clone(), outline)
+				.unwrap_or_else(|| Screen::with_config(size.0, size.1, config)),
 		};
 		let surfaces = self.shared.session.lock().looks.surfaces;
 		screen.set_surface_env(surfaces);
@@ -1682,6 +1756,7 @@ impl Client {
 		bytes: Bytes,
 		size: (u16, u16),
 		config: Config,
+		outline: bool,
 		tx: Sender<Box<Screen>>,
 	) {
 		let shared = Arc::downgrade(&self.shared);
@@ -1690,7 +1765,7 @@ impl Client {
 				let screen = crate::unwind::isolate(
 					"snapshot",
 					pane,
-					std::panic::AssertUnwindSafe(|| Screen::restore(&bytes, config.clone()).ok()),
+					std::panic::AssertUnwindSafe(|| decode(&bytes, config.clone(), outline)),
 				)
 				.flatten()
 				.unwrap_or_else(|| Screen::with_config(size.0, size.1, config));
@@ -1714,17 +1789,45 @@ impl Client {
 	/// sync again after reconnecting even without a call here.
 	pub fn prioritize(&self, order: &[u64], shown: usize) {
 		self.shared.schedule(|panes, out| {
-			panes.pull.prioritize(order, shown, order.is_empty(), out);
+			panes
+				.pull
+				.prioritize(order, shown, order.is_empty(), None, out);
 		});
 	}
 
 	/// [`Self::prioritize`] for a window's layout: only the panes it names
 	/// (every pane it can show) are pulled, so an empty layout pulls none,
-	/// not every pane in the daemon's order.
-	pub(crate) fn prioritize_layout(&self, order: &[u64], shown: usize) {
+	/// not every pane in the daemon's order. With `whole`, the mirrors of the
+	/// panes it leaves out are outlines ([`Screen::outline`]) until a later
+	/// call names them.
+	pub(crate) fn prioritize_layout(&self, order: &[u64], shown: usize, whole: Option<&[u64]>) {
 		self.shared.schedule(|panes, out| {
-			panes.pull.prioritize(order, shown, false, out);
+			panes.pull.prioritize(order, shown, false, whole, out);
 		});
+	}
+
+	/// Whether pane `pane`'s mirror can be cut down to its outline
+	/// ([`Client::outline`]).
+	pub(crate) fn can_outline(&self, pane: u64) -> bool {
+		let panes = self.shared.panes.lock();
+		!panes.waits(pane) && panes.pull.can_outline(pane)
+	}
+
+	/// Cuts pane `pane`'s mirror `term` down to its outline
+	/// ([`Screen::outline`]) if its daemon can send the screen again when
+	/// the window needs it whole; true when it did.
+	pub(crate) fn outline(&self, pane: u64, term: &mut Terminal) -> bool {
+		let mut outlined = false;
+		self.shared.schedule(|panes, out| {
+			outlined = !panes.waits(pane) && panes.pull.can_outline(pane);
+			if outlined {
+				panes.pull.outlined(pane, out);
+			}
+		});
+		if outlined {
+			term.screen_mut().outline();
+		}
+		outlined
 	}
 
 	/// The view scrolled to the top of pane `pane`'s scrollback: its next
@@ -1790,10 +1893,33 @@ impl Client {
 	}
 
 	/// Closes this window for good, not as the app quits: unless another
-	/// window shows its key, the daemon ends that key's programs and forgets
-	/// its structure, so no launch reopens it.
+	/// window holds its key ([`Client::viewers`]), the daemon ends that
+	/// key's programs and forgets its structure, so no launch reopens it.
 	pub fn close_window(&self) {
 		self.shared.send(&Request::CloseWindow);
+	}
+
+	/// Has the daemon tell this window who else views its sessions
+	/// ([`Client::viewers`]).
+	pub fn follow_viewers(&self) {
+		self.shared.offer(Offer::Viewers);
+	}
+
+	/// Who else views the window's sessions, as the daemon last said
+	/// ([`Client::follow_viewers`]); nobody from a daemon older than
+	/// [`wire::VIEWERS_LEVEL`].
+	pub fn viewers(&self) -> wire::Viewers {
+		self.shared.session.lock().viewers.clone()
+	}
+
+	/// The window's user asked for the sessions it shows here, or has them
+	/// on screen ([`Request::Viewed`]): from now on another window of the
+	/// key closing for good ends none of them.
+	pub fn viewed(&self) {
+		let bit = Offer::Viewed as u8;
+		if self.shared.meta.offers.fetch_or(bit, Ordering::Relaxed) & bit == 0 {
+			self.shared.send(&Request::Viewed);
+		}
 	}
 
 	/// Ends pane `pane`'s program.
@@ -1884,6 +2010,13 @@ impl Client {
 	/// also deliver the asynchronous replies recorded at this level.
 	pub fn hibernates(&self) -> bool {
 		self.shared.level() >= wire::HIBERNATE_LEVEL
+	}
+
+	/// The daemon's run, a random number, once it listed its panes; `None`
+	/// too for one that does not number the programs of a pane.
+	pub(crate) fn run(&self) -> Option<u64> {
+		let run = self.shared.panes.lock().pull.epoch();
+		run.filter(|_| self.hibernates())
 	}
 
 	/// Sends a hibernation request bound to the current connection generation,
@@ -2688,7 +2821,8 @@ impl Client {
 	}
 
 	/// Subscribes to `events` (replacing an earlier subscription); they
-	/// arrive on the feed, which ends the subscription when dropped.
+	/// arrive on the feed ([`Request::Subscribe`]), which ends the
+	/// subscription when dropped.
 	pub fn subscribe(&self, events: Events) -> EventFeed {
 		let (tx, rx) = flume::unbounded();
 		self.shared.session.lock().feed = Some((events, tx));
@@ -2767,6 +2901,15 @@ impl Client {
 				.shared
 				.send(&Request::PushRevoke { grant: grant.to_owned() });
 		}
+	}
+
+	/// Has the panes this script starts from here on belong to `identity`
+	/// ([`Request::ActFor`]).
+	#[cfg(native)]
+	pub(in crate::daemon) fn act_for(&self, identity: &Identity) {
+		self
+			.shared
+			.send(&Request::ActFor { identity: identity.clone() });
 	}
 
 	/// Tells the host whether this phone's app is in front
@@ -2851,6 +2994,12 @@ impl Client {
 		self.shared.every && self.shared.level() >= wire::EVERY_LEVEL
 	}
 
+	/// Whether a live screen the daemon sends carries the chunked message its
+	/// program is in the middle of ([`wire::SURFACE_CHUNKS_LEVEL`]).
+	pub(crate) fn sends_chunks(&self) -> bool {
+		self.shared.level() >= wire::SURFACE_CHUNKS_LEVEL
+	}
+
 	/// Whether the daemon (as its last welcome said) takes a structure only
 	/// over the one it was edited from ([`Client::swap_layout`],
 	/// [`wire::SWAP_LEVEL`]); a replayed recording, which answers nothing,
@@ -2906,6 +3055,7 @@ impl Client {
 			complete,
 			fold_lines,
 			no_tray,
+			keep_commands,
 		} = env;
 		self.shared.send(&Request::Surfaces {
 			enabled,
@@ -2916,6 +3066,7 @@ impl Client {
 			hour12,
 			fold_lines,
 			no_tray,
+			keep_commands,
 		});
 	}
 
@@ -3171,6 +3322,12 @@ impl Client {
 		self.shared.level() >= wire::OMP_LEVEL
 	}
 
+	/// Whether the daemon (as its last welcome said) runs `omp usage --json`
+	/// for a window ([`Client::usage_session`]).
+	pub fn runs_omp_usage(&self) -> bool {
+		self.shared.level() >= wire::OMP_USAGE_LEVEL
+	}
+
 	/// Whether the daemon (as its last welcome said) hosts Carly for a
 	/// window ([`OmpSession::agent`]).
 	pub fn runs_carly(&self) -> bool {
@@ -3419,6 +3576,16 @@ impl Transport for Recorder {
 	}
 }
 
+/// The screen, or its `outline`, a daemon's snapshot `bytes` hold; `None`
+/// when they do not read.
+fn decode(bytes: &[u8], config: Config, outline: bool) -> Option<Screen> {
+	if outline {
+		Screen::restore_outline(bytes, config).ok()
+	} else {
+		Screen::restore(bytes, config).ok()
+	}
+}
+
 /// A client of a daemon at protocol `level` on a machine with `room`, which
 /// records what it would send instead (window tests).
 #[cfg(all(test, desktop))]
@@ -3427,6 +3594,17 @@ pub(crate) fn recording(level: u32, room: Option<Room>) -> (Client, Arc<Mutex<Ve
 	let shared = Arc::new(Shared::new(Recorder(Arc::clone(&sent))));
 	shared.welcomed(0, level, room);
 	(Client::from_shared(shared), sent)
+}
+
+/// [`recording`] for a phone, which shows every window's sessions
+/// ([`Client::shows_every`]).
+#[cfg(all(test, desktop))]
+pub(crate) fn recording_every(level: u32) -> (Client, Arc<Mutex<Vec<Request>>>) {
+	let sent = Arc::new(Mutex::new(Vec::new()));
+	let mut shared = Shared::new(Recorder(Arc::clone(&sent)));
+	shared.every = true;
+	shared.welcomed(0, level, None);
+	(Client::from_shared(Arc::new(shared)), sent)
 }
 
 #[cfg(all(test, desktop))]

@@ -69,8 +69,11 @@ pub mod tools;
 pub mod world;
 
 use std::{
+	borrow::Cow,
+	cell::{Cell, RefCell},
 	collections::HashMap,
 	path::{Path, PathBuf},
+	rc::Rc,
 	sync::Arc,
 };
 
@@ -89,15 +92,19 @@ use stencil_kit::{
 	Chip, Kbds, MenuChild, MenuItem, Segmented, SegmentedAction, ToastLevel, Toolbar,
 };
 use stencil_math::Vec2;
-use stencil_ui::{Document, Key, NodeId, PointerButton, RetainedComponent, Tag, css::Length, ui};
+use stencil_ui::{
+	Document, EventKind, Key, NodeId, PointerButton, RetainedComponent, Tag, css::Length, ui,
+};
 use stencil_window::system::{
 	Contents, DialogResult, FileFilter, MessageBox, MessageKind, OpenDialog, SaveDialog,
 };
 use tern_icons::Icon;
 
 use super::{
-	Tern, guard,
-	keymap::{SqliteChord, sqlite::tools::Key as ToolsKey},
+	Tern,
+	ask::Question,
+	guard,
+	keymap::{self, SqliteChord, sqlite::tools::Key as ToolsKey},
 	menus,
 	pathask::{self, PathAsk, PathKind},
 	services::{self, Capability},
@@ -175,17 +182,6 @@ pub enum Stage {
 	Project,
 }
 
-/// The steps of a close sequence a block has settled.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct Cleared {
-	/// The cell edit.
-	cell:    bool,
-	/// The SQL tabs.
-	tabs:    bool,
-	/// The project.
-	project: bool,
-}
-
 /// What a close question lets go on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Then {
@@ -222,6 +218,21 @@ pub enum Reload {
 	Status,
 	/// The schema too (structure changes, revert, undo).
 	Schema,
+}
+
+/// How long a close waits for ops in flight before it goes on without them
+/// (document ms): an op may take forever, or its host never answer.
+const WAIT_MS: f64 = 1000.0;
+
+/// A close waiting for a block's changes to report back.
+#[derive(Clone, Copy, Debug)]
+struct Wait {
+	/// The close.
+	then:   Then,
+	/// When it stops waiting (document ms).
+	by:     f64,
+	/// It waits for Write Changes, which settles the block.
+	writes: bool,
 }
 
 /// How long a data file's read must go on before its chip shows (a short
@@ -375,17 +386,25 @@ pub struct SqliteView {
 	/// of the SQL file being read.
 	startup:          Option<(crate::session::sqlite::Startup, Option<super::file::DocHandle>)>,
 	/// The project file's path and XML as last read or written (what
-	/// [`project::modified`] compares with).
+	/// [`project::unsaved`] compares with).
 	project_disk:     Option<(PathBuf, String)>,
-	/// Closing it was settled (written, or its loss accepted): the guard
-	/// lets it go.
-	settled:          bool,
-	/// Close questions waiting for this block's write to land.
-	then:             Option<Then>,
+	/// The ops sent to [`SqliteView::db`] that may change the database.
+	changes:          Rc<Changes>,
+	/// Closing it was settled (written, or its loss accepted) at this
+	/// [`SqliteView::stamp`]: the guard lets it go while it stays there.
+	let_go:           Option<u64>,
+	/// The project changes a close may lose ([`project::unsaved`]): Don't
+	/// Save answered for these.
+	project_let_go:   Option<String>,
+	/// A close waiting for its changes to report back ([`wait_for`]).
+	wait:             Option<Wait>,
+	/// The [`SqliteView::stamp`] whose changes a close no longer waits for:
+	/// it asks as if they left something unwritten.
+	overdue:          Option<u64>,
 	/// The close its sequence waits on while a step's question is open.
 	closing:          Option<Then>,
-	/// The close sequence's steps settled since the close began.
-	cleared:          Cleared,
+	/// When that step gives up on the engine (document ms, [`wait_on`]).
+	closing_by:       f64,
 	/// A collation question is open.
 	asking_collation: bool,
 	/// Collations the user refused (asked no more on this connection).
@@ -466,6 +485,19 @@ impl SqliteView {
 			|| self.dialogs.busy()
 	}
 
+	/// Counts the ops that may have changed its database. An answer covers
+	/// those sent before it asked, reported back or not.
+	fn stamp(&self) -> u64 {
+		self.changes.sent.get()
+	}
+
+	/// Whether a change to its database has yet to report back: its status
+	/// may not know of it.
+	fn changing(&self) -> bool {
+		self.writable()
+			&& (!self.changes.pending.borrow().is_empty() || !self.inbox.replies.is_empty())
+	}
+
 	/// Whether its database may change (open, not read-only).
 	pub fn writable(&self) -> bool {
 		self.is_open() && !self.status.read_only
@@ -510,6 +542,67 @@ impl SqliteView {
 	fn set_schema(&mut self, schema: Schema) {
 		self.schema = Arc::new(schema);
 		self.schema_seq += 1;
+	}
+}
+
+/// The ops sent to a view's engine that may change its database
+/// ([`Op::may_change`]).
+#[derive(Default)]
+struct Changes {
+	/// Those without a reply yet.
+	pending: RefCell<Vec<Ticket>>,
+	/// How many were sent.
+	sent:    Cell<u64>,
+}
+
+/// An engine whose changes its view follows, whichever area sends them.
+struct Tracked<E>(E, Rc<Changes>);
+
+impl<E: Engine> Engine for Tracked<E> {
+	fn submit(&self, op: Op) -> Ticket {
+		let changes = op.may_change();
+		let ticket = self.0.submit(op);
+		if changes {
+			self.1.pending.borrow_mut().push(ticket);
+			self.1.sent.update(|sent| sent + 1);
+		}
+		ticket
+	}
+
+	fn drain(&self) -> Vec<(Ticket, ops::Event)> {
+		let events = self.0.drain();
+		let mut pending = self.1.pending.borrow_mut();
+		for (ticket, event) in &events {
+			if matches!(event, ops::Event::Done(_)) {
+				pending.retain(|sent| sent != ticket);
+			}
+		}
+		drop(pending);
+		events
+	}
+
+	fn interrupt(&self) {
+		self.0.interrupt();
+	}
+
+	fn cancel(&self, ticket: Ticket) {
+		self.0.cancel(ticket);
+	}
+
+	fn stale(&self, model: u32, generation: u64) {
+		self.0.stale(model, generation);
+	}
+
+	fn log(&self) -> &stencil_db::sqlite::conn::Log {
+		self.0.log()
+	}
+
+	fn chunk(&self, preferred: usize) -> usize {
+		self.0.chunk(preferred)
+	}
+
+	fn busy(&self) -> bool {
+		self.0.busy()
 	}
 }
 
@@ -672,7 +765,9 @@ struct SqlitePaneProps {
 	can_revert:       bool,
 	can_write:        bool,
 	write_busy:       bool,
+	write_keys:       Vec<Cow<'static, str>>,
 	sheet:            Option<Sheet>,
+	sheet_focused:    bool,
 	sheet_width:      u16,
 	log_open:         bool,
 	show_view_switch: bool,
@@ -793,7 +888,9 @@ impl RetainedComponent for SqlitePane {
 			.class("sq-chip mem")
 			.label(tr!("sqlite.database.in_memory"))
 			.title(tr!("sqlite.database.an_in_memory_database_closing_it_loses"));
-		let write_kbds = Kbds::default().keys(&["⌘", "S"]);
+		let write_label = keymap::label(&p.write_keys);
+		let write_title = title_with_keys(SqliteChord::Write.label(), &write_label);
+		let write_kbds = Kbds::default().keys(&p.write_keys);
 
 		let noted = !matches!(p.state_card, StateCardKind::None);
 		let dir = p.dir.as_str();
@@ -852,7 +949,7 @@ impl RetainedComponent for SqlitePane {
 					</span>
 					<span class="sq-dot" class:on={dirty_dot_on} role="img"
 						aria-label={tr!("sqlite.database.unwritten_changes").into_owned()}
-						title={tr!("sqlite.database.unwritten_changes_s").into_owned()}/>
+						title={title_with_keys(tr!("sqlite.database.unwritten_changes"), &write_label)}/>
 					<Chip props={ro_chip} class:on={ro_on}/>
 					<Chip props={mem_chip} class:on={mem_on}/>
 					<span class="sq-modes" on:pointerdown={|_, ev| ev.stop()}>
@@ -896,7 +993,7 @@ impl RetainedComponent for SqlitePane {
 							class:busy={write_busy}
 							disabled={(!can_write).then_some("")}
 							aria-disabled={(!can_write).then_some("true")}
-							title={chord_title(SqliteChord::Write)}
+							title={write_title}
 							aria-label={SqliteChord::Write.label().into_owned()}
 							on:click={SqliteAct::Write}>
 							<span class="lbl">{tr!("sqlite.database.write_changes")}</span>
@@ -1190,10 +1287,13 @@ fn mount(
 		project_io: None,
 		project_disk: None,
 		startup: None,
-		settled: false,
-		then: None,
+		changes: Rc::default(),
+		let_go: None,
+		project_let_go: None,
+		wait: None,
+		overdue: None,
 		closing: None,
-		cleared: Cleared::default(),
+		closing_by: 0.0,
 		asking_collation: false,
 		refused: Vec::new(),
 		#[cfg(any(target_os = "macos", target_os = "linux", windows))]
@@ -1218,8 +1318,29 @@ fn mount(
 
 /// A chord's tooltip: its label and keys (`Write changes  ⌘S`).
 fn chord_title(chord: SqliteChord) -> String {
-	let keys = super::keymap::shown_label(&super::keymap::Action::Sqlite(chord));
-	let label = chord.label();
+	title_with_keys(chord.label(), &keymap::shown_label(&keymap::Action::Sqlite(chord)))
+}
+
+/// The button and its tooltip show the same binding.
+fn chord_button(chord: SqliteChord, caps: &[Cow<'static, str>]) -> (String, Kbds) {
+	(title_with_keys(chord.label(), &keymap::label(caps)), Kbds::default().keys(caps))
+}
+
+/// Shared shortcuts depend on which block and sheet have the keys.
+fn shortcut_caps(app: &Tern, id: u64, chord: SqliteChord) -> Vec<Cow<'static, str>> {
+	if focused(app) == Some(id)
+		&& let Some(view) = app.stage.registered::<SqliteView>(id)
+		&& view.is_open()
+		&& (chord.area().is_none() || !view.in_sheet(&app.ui))
+		&& !view.dialogs.is_open()
+	{
+		super::keys::available_caps(app, &keymap::Action::Sqlite(chord))
+	} else {
+		Vec::new()
+	}
+}
+
+fn title_with_keys(label: Cow<'_, str>, keys: &str) -> String {
 	if keys.is_empty() {
 		label.into_owned()
 	} else {
@@ -1362,7 +1483,9 @@ fn begin_open(app: &mut Tern, id: u64) {
 	let quotes = app.session.settings.sqlite.quotes;
 	view.opening = Some(db.submit(Op::Open { target, options, quotes, project }));
 	view.set_phase(Phase::Opening);
-	view.settled = false;
+	view.let_go = None;
+	// The engine it replaces never answers what it was still sent.
+	view.changes.pending.borrow_mut().clear();
 }
 
 /// Gives block `id` its engine on the block's host unless it has one: in
@@ -1383,7 +1506,7 @@ fn connect(app: &mut Tern, id: u64) -> bool {
 			.stage
 			.registered_mut::<crate::view::sqlite::SqliteView>(id)
 		{
-			view.db = Some(Box::new(db));
+			view.db = Some(Box::new(Tracked(db, Rc::clone(&view.changes))));
 		}
 		return true;
 	}
@@ -1399,7 +1522,8 @@ fn connect(app: &mut Tern, id: u64) -> bool {
 		Some(client) if client.runs_sqlite() => {
 			tracing::debug!(id, host, "database session opening");
 			let hosted = Arc::new(client.sqlite_session(id));
-			view.db = Some(Box::new(Hosted(Arc::clone(&hosted))));
+			let engine = Hosted(Arc::clone(&hosted));
+			view.db = Some(Box::new(Tracked(engine, Rc::clone(&view.changes))));
 			view.hosted = Some(hosted);
 			true
 		},
@@ -1505,6 +1629,7 @@ fn receive_results(app: &mut Tern, id: u64, owner: NodeId) {
 		view.inbox.clear();
 	}
 	landed |= poll_host(app, id);
+	landed |= poll_wait(app, id);
 	if landed {
 		app.render();
 	}
@@ -2138,27 +2263,12 @@ fn poll_jobs(app: &mut Tern, id: u64) -> bool {
 			},
 		}
 	}
-	let then = view
-		.then
-		.filter(|_| view.jobs.is_empty() && !view.status.dirty);
-	if then.is_some() {
-		view.then = None;
-		view.settled = true;
-	}
-	let failed_write = view.then.is_some() && view.jobs.is_empty() && view.status.dirty;
-	if failed_write {
-		// The write failed: the close it was for stops here.
-		view.then = None;
-	}
 	for (level, text, sub, done, failure) in toasts {
 		// The phone's capsule and pages show what these say.
 		if phone::landed(app, id, &done, failure.as_deref()) {
 			continue;
 		}
 		stencil_kit::toast_level(&mut app.ui, level, &text, &sub);
-	}
-	if let Some(then) = then {
-		continue_close(app, then);
 	}
 	landed
 }
@@ -2216,6 +2326,25 @@ pub(in crate::view) static FACTORY: super::block::Factory = super::block::Factor
 		let block = cx.pane.sqlite().expect("a SQLite block");
 		let view = mount(cx.ui, cx.slots.body, id, block, waker);
 		let owner = view.root;
+		// A focus change within the same pane doesn't re-run its stage reaction.
+		// Compare the settled focus with the last patch: queued events and a
+		// move between two controls in the sheet need no new presentation.
+		let pane = cx.slots.root;
+		let sheet = view.pane(cx.ui).sheet;
+		for kind in [EventKind::FocusIn, EventKind::FocusOut] {
+			// Find can switch between the editor and global routes even
+			// when focus stays inside the drawer.
+			cx.ui.on_capture_event(view.log.root, kind, move |doc, _| {
+				doc.invalidate(pane);
+			});
+			cx.ui.on_capture_event(sheet, kind, move |doc, _| {
+				if let Some(state) = doc.component_state::<SqlitePane>(owner)
+					&& state.props.sheet_focused != doc.focused_within(sheet).is_some()
+				{
+					doc.invalidate(pane);
+				}
+			});
+		}
 		services::subscribe(cx.ui, owner, &[Capability::Sqlite, Capability::Files], move |app| {
 			receive_results(app, id, owner);
 		});
@@ -2265,29 +2394,61 @@ pub(super) fn sync_provider(app: &mut Tern) {
 }
 
 fn sync(app: &mut Tern, id: u64) {
-	let phone_on = super::phone::on(app);
-	let Tern { ui, session, stage, .. } = app;
-	if let Some(view) = stage.registered_mut::<SqliteView>(id)
-		&& let Some(block) = session.pane(id).and_then(Pane::sqlite)
-	{
-		view.phone.on = phone_on;
-		sync_view(ui, view, block, &session.settings.sqlite);
-	}
-}
+	use keymap::sqlite::{browse::Key as Browse, cell::Key as Cell, execute::Key as Execute};
 
-/// Brings `view` up to date with `block`.
-fn sync_view(
-	ui: &mut Document,
-	view: &mut SqliteView,
-	block: &SqliteBlock,
-	settings: &SqliteSettings,
-) {
-	sync_chrome(ui, view, block);
+	let Some(block) = block_of(&app.session, id) else {
+		return;
+	};
+	// Resolve shared bindings before borrowing the stage for the patch.
+	let write_keys = shortcut_caps(app, id, SqliteChord::Write);
+	let apply_keys = if block.sheet == Some(Sheet::Cell) {
+		shortcut_caps(app, id, SqliteChord::Cell(Cell::Apply))
+	} else {
+		Vec::new()
+	};
+	let mut run_keys = Vec::new();
+	let mut stop_title = String::new();
+	let mut filter_keys = String::new();
+	let mut column_keys = String::new();
+	match block.area {
+		Area::Browse => {
+			filter_keys =
+				keymap::label(&shortcut_caps(app, id, SqliteChord::Browse(Browse::GlobalFilter)));
+			column_keys =
+				keymap::label(&shortcut_caps(app, id, SqliteChord::Browse(Browse::FocusFilter)));
+		},
+		Area::Execute => {
+			run_keys = shortcut_caps(app, id, SqliteChord::Execute(Execute::Execute));
+			stop_title = execute::stop_title(app, id);
+		},
+		Area::Structure | Area::Pragmas => {},
+	}
+	let log_keys = block.log_open.then(|| {
+		app.stage
+			.registered::<SqliteView>(id)
+			.map_or_default(|view| execute::log_find_keys(app, view))
+	});
+	let phone_on = super::phone::on(app);
+	let Some(view) = app.stage.registered_mut::<SqliteView>(id) else {
+		return;
+	};
+	let ui = &mut app.ui;
+	let settings = &app.session.settings.sqlite;
+	view.phone.on = phone_on;
+	sync_chrome(ui, view, block, write_keys);
 	if view.is_open() {
+		view.cell.apply_keys = apply_keys;
 		match block.area {
 			Area::Structure => structure::sync(ui, view, block, settings),
-			Area::Browse => browse::sync(ui, view, block, settings),
-			Area::Execute => execute::sync(ui, view, block, settings),
+			Area::Browse => {
+				view
+					.browse
+					.columns
+					.filters
+					.set_keys(ui, filter_keys, column_keys);
+				browse::sync(ui, view, block, settings);
+			},
+			Area::Execute => execute::sync(ui, view, run_keys, stop_title, settings),
 			Area::Pragmas => pragmas::sync(ui, view, block, settings),
 		}
 		match block.sheet {
@@ -2296,8 +2457,8 @@ fn sync_view(
 			Some(Sheet::Schema) => structure::sync_sheet(ui, view, block, settings),
 			None => {},
 		}
-		if block.log_open {
-			execute::sync_log(ui, view, block, settings);
+		if let Some(keys) = log_keys {
+			execute::sync_log(ui, view, &keys, settings);
 		}
 		// The phone's cell editor sheet holds the Edit Cell pane.
 		if view.phone.on && view.phone.cell_open() && block.sheet != Some(Sheet::Cell) {
@@ -2311,7 +2472,12 @@ fn sync_view(
 }
 
 /// The header, the containers and the state card.
-fn sync_chrome(ui: &mut Document, view: &SqliteView, block: &SqliteBlock) {
+fn sync_chrome(
+	ui: &mut Document,
+	view: &SqliteView,
+	block: &SqliteBlock,
+	write_keys: Vec<Cow<'static, str>>,
+) {
 	let busy = !view.jobs.is_empty() || view.opening.is_some();
 	let (dir, name, loc_title) = match block.target.path() {
 		Some(path) => {
@@ -2371,7 +2537,9 @@ fn sync_chrome(ui: &mut Document, view: &SqliteView, block: &SqliteBlock) {
 		can_revert: open && status.dirty && !busy,
 		can_write: open && status.dirty && !status.read_only && !busy,
 		write_busy: busy && status.dirty,
+		write_keys,
 		sheet: block.sheet,
+		sheet_focused: view.in_sheet(ui),
 		sheet_width: block.sheet_width,
 		log_open: block.log_open,
 		// A SQLite database named .json stays a database: trust the host's open
@@ -2831,13 +2999,80 @@ pub fn toggle_read_only(app: &mut Tern, id: u64) {
 	reopen(app, id);
 }
 
-/// Whether block `id` needs asking before it closes: unwritten changes,
-/// or an in-memory database with something in it.
+/// Whether closing the block loses data already known of: unwritten
+/// changes, or what an in-memory database has in it.
+fn holds_data(view: &SqliteView, block: &SqliteBlock) -> bool {
+	view.status.dirty || (matches!(block.target, Target::Memory) && !view.schema.is_empty())
+}
+
+/// Whether block `id` needs asking before it closes: it holds data its user
+/// did not let go of. A change that has yet to report back counts (its host
+/// is out of reach, or it takes too long: any other is waited for,
+/// [`settles`]).
 fn needs_asking(view: &SqliteView, block: &SqliteBlock) -> bool {
-	if view.settled || !view.is_open() {
+	view.is_open()
+		&& view.let_go != Some(view.stamp())
+		&& (holds_data(view, block) || view.changing())
+}
+
+/// Whether only a change about to report back tells if block `id` needs
+/// asking: nothing to wait for where it does anyway, or was let go of.
+fn settles(app: &Tern, id: u64) -> bool {
+	let view = app.stage.registered::<crate::view::sqlite::SqliteView>(id);
+	let block = app.session.pane(id).and_then(Pane::sqlite);
+	view.zip(block).is_some_and(|(view, block)| {
+		let stamp = Some(view.stamp());
+		view.changing() && view.let_go != stamp && view.overdue != stamp && !holds_data(view, block)
+	}) && app.session.reaches(hosts::host_of(id))
+}
+
+/// Has the close toward `then` wait for block `id`'s changes to report back,
+/// at most [`WAIT_MS`]; `writes`: Write Changes is among them.
+fn wait_for(app: &mut Tern, id: u64, then: Then, writes: bool) {
+	let by = app.ui.now + WAIT_MS;
+	if let Some(view) = app
+		.stage
+		.registered_mut::<crate::view::sqlite::SqliteView>(id)
+	{
+		view.wait = Some(Wait { then, by, writes });
+		app.ui.after_for(view.root, WAIT_MS, move |doc| {
+			crate::view::defer(doc, move |app| {
+				poll_wait(app, id);
+			});
+		});
+	}
+}
+
+/// Goes on with the close waiting for block `id`'s changes once they
+/// reported back or took too long; whether its wait ended. A failed write
+/// stops the close.
+fn poll_wait(app: &mut Tern, id: u64) -> bool {
+	let now = app.ui.now;
+	let Some(view) = app
+		.stage
+		.registered_mut::<crate::view::sqlite::SqliteView>(id)
+	else {
+		return false;
+	};
+	let Some(wait) = view.wait else {
+		return false;
+	};
+	let late = view.changing();
+	if late && now < wait.by {
 		return false;
 	}
-	view.status.dirty || (matches!(block.target, Target::Memory) && !view.schema.is_empty())
+	view.wait = None;
+	if late {
+		tracing::debug!(id, "close asks without waiting for the changes");
+		view.overdue = Some(view.stamp());
+	} else if wait.writes {
+		if view.status.dirty {
+			return true;
+		}
+		view.let_go = Some(view.stamp());
+	}
+	continue_close(app, wait.then);
+	true
 }
 
 /// The guard's SQLite part: asks before closing `target` drops anything.
@@ -2848,89 +3083,153 @@ fn needs_asking(view: &SqliteView, block: &SqliteBlock) -> bool {
 /// tabs"), a changed project file (Save / Don't Save / Cancel), then
 /// every block's unwritten changes or in-memory data at once (Write /
 /// Discard / Cancel). Returns true while a question is open (its answer
-/// goes on with the close, each settled step kept); false lets the guard
-/// go on. Cancelling any step keeps everything open, a project
-/// association included.
+/// goes on with the close, each settled step kept until what it was about
+/// changes); false lets the guard go on. Cancelling any step keeps
+/// everything open, a project association included.
 pub fn guard_close(app: &mut Tern, target: guard::Target) -> bool {
 	let blocks = blocks_of(app, target);
 	sequence(app, &blocks, Then::Close(target))
 }
 
-/// [`guard_close`] for quitting: true while it asks (the answer quits).
-pub fn guard_quit(app: &mut Tern) -> bool {
-	let blocks: Vec<u64> = app
-		.stage
+/// Every SQLite block of the window.
+fn all_blocks(app: &Tern) -> Vec<u64> {
+	app.stage
 		.registered_views::<crate::view::sqlite::SqliteView>()
 		.map(|v| v.id)
-		.collect();
+		.collect()
+}
+
+/// A quit begins: every block's steps start over.
+pub fn start_quit(app: &mut Tern) {
+	let blocks = all_blocks(app);
+	start_over(app, &blocks);
+}
+
+/// [`guard_close`] for quitting: true while it asks (the answer goes on
+/// with the quit [`start_quit`] began).
+pub fn guard_quit(app: &mut Tern) -> bool {
+	let blocks = all_blocks(app);
 	sequence(app, &blocks, Then::Quit)
 }
 
+/// Whether a database question is on screen in the window.
+const fn question_open(app: &Tern) -> bool {
+	app.sqlite.asking > 0
+}
+
+/// Whether the window's quit waits here for an answer, or for work that can
+/// end: not on a host out of reach, which waits for it to come back.
+pub fn quit_waits(app: &Tern) -> bool {
+	app.stage
+		.registered_views::<crate::view::sqlite::SqliteView>()
+		.any(|v| {
+			v.wait.is_some_and(|wait| wait.then == Then::Quit)
+				|| (v.closing == Some(Then::Quit)
+					&& (question_open(app) || app.session.reaches(hosts::host_of(v.id))))
+		})
+}
+
+/// Whether quitting now loses something here its user did not let go of:
+/// whether [`guard_quit`] would ask.
+pub fn quit_loses(app: &Tern) -> bool {
+	all_blocks(app).into_iter().any(|id| {
+		let Some(view) = app.stage.registered::<crate::view::sqlite::SqliteView>(id) else {
+			return false;
+		};
+		view.cell.unresolved()
+			|| execute::asks_close(app, id)
+			|| project_loss(app, id).is_some()
+			|| app
+				.session
+				.pane(id)
+				.and_then(Pane::sqlite)
+				.is_some_and(|block| needs_asking(view, block))
+	})
+}
+
+/// Block `id`'s project changes closing would lose, unless Don't Save
+/// answered for them.
+fn project_loss(app: &Tern, id: u64) -> Option<String> {
+	let let_go = &app
+		.stage
+		.registered::<crate::view::sqlite::SqliteView>(id)?
+		.project_let_go;
+	project::unsaved(app, id).filter(|xml| let_go.as_ref() != Some(xml))
+}
+
+/// Forgets what earlier closes of `blocks` settled.
+fn start_over(app: &mut Tern, blocks: &[u64]) {
+	for &id in blocks {
+		if let Some(view) = app
+			.stage
+			.registered_mut::<crate::view::sqlite::SqliteView>(id)
+		{
+			view.closing = None;
+			view.wait = None;
+			view.overdue = None;
+			view.let_go = None;
+			view.project_let_go = None;
+			view.execute.start_over();
+		}
+	}
+}
+
 /// The close sequence over `blocks` toward `then`: a fresh close starts
-/// every block's steps over, one going on after an answer keeps them.
+/// every block's steps over, one going on after an answer keeps them, as
+/// does a quit ([`start_quit`] starts those over).
 fn sequence(app: &mut Tern, blocks: &[u64], then: Then) -> bool {
-	let continuing = std::mem::take(&mut app.sqlite.continuing);
+	let continuing = std::mem::take(&mut app.sqlite.continuing) || then == Then::Quit;
 	let _span = tracing::debug_span!("close_sequence", blocks = blocks.len(), continuing).entered();
 	if !continuing {
-		for &id in blocks {
-			if let Some(view) = app
-				.stage
-				.registered_mut::<crate::view::sqlite::SqliteView>(id)
-			{
-				view.cleared = Cleared::default();
-				view.closing = None;
-				view.settled = false;
-			}
-		}
+		start_over(app, blocks);
 	}
 	for &id in blocks {
 		if ask_steps(app, id, then) {
 			return true;
 		}
 	}
+	// What a change just sent leaves unwritten shows once it reported back.
+	let mut waits = false;
+	for &id in blocks {
+		if settles(app, id) {
+			wait_for(app, id, then, false);
+			waits = true;
+		}
+	}
+	if waits {
+		return true;
+	}
 	ask_close(app, blocks, then)
 }
 
 /// Block `id`'s steps before its database's question; whether one asks
-/// now (its answer goes on with `then`).
+/// now (its answer goes on with `then`). Each looks at the block as it is:
+/// what was edited after its step was settled asks again.
 fn ask_steps(app: &mut Tern, id: u64, then: Then) -> bool {
-	let Some(done) = app
+	let Some(view) = app
 		.stage
-		.registered::<crate::view::sqlite::SqliteView>(id)
-		.map(|v| v.cleared)
+		.registered_mut::<crate::view::sqlite::SqliteView>(id)
 	else {
 		return false;
 	};
+	view.closing = None;
 	// Each guard runs its `then` at once when it has nothing to ask.
-	if !done.cell && cell::resolve_then(app, id, move |app: &mut Tern| cleared(app, id, Stage::Cell))
+	if cell::resolve_then(app, id, move |app: &mut Tern| cleared(app, id, Stage::Cell))
+		|| execute::guard_close(app, id, move |app: &mut Tern| cleared(app, id, Stage::Tabs))
 	{
 		wait_on(app, id, then);
 		return true;
 	}
-	if !done.tabs
-		&& execute::guard_close(app, id, move |app: &mut Tern| cleared(app, id, Stage::Tabs))
-	{
+	if let Some(xml) = project_loss(app, id)
+		&& project::ask_close(app, id, move |app, result| {
+			let button = match result {
+				DialogResult::Message { button, .. } => button,
+				_ => 2,
+			};
+			answer_project(app, id, button, xml);
+		}) {
 		wait_on(app, id, then);
 		return true;
-	}
-	if !done.project {
-		if project::modified(app, id)
-			&& project::ask_close(app, id, move |app, result| {
-				let button = match result {
-					DialogResult::Message { button, .. } => button,
-					_ => 2,
-				};
-				answer_project(app, id, button);
-			}) {
-			wait_on(app, id, then);
-			return true;
-		}
-		if let Some(view) = app
-			.stage
-			.registered_mut::<crate::view::sqlite::SqliteView>(id)
-		{
-			view.cleared.project = true;
-		}
 	}
 	false
 }
@@ -2944,6 +3243,43 @@ fn wait_on(app: &mut Tern, id: u64, then: Then) {
 	{
 		view.closing = Some(then);
 	}
+	bound_step(app, id);
+}
+
+/// Gives the engine [`WAIT_MS`] from now for what block `id`'s step still
+/// needs of it once answered (Apply, a project's XML, stopping a run): then
+/// the close stops, everything still open.
+fn bound_step(app: &mut Tern, id: u64) {
+	let by = app.ui.now + WAIT_MS;
+	if let Some(view) = app
+		.stage
+		.registered_mut::<crate::view::sqlite::SqliteView>(id)
+		.filter(|v| v.closing.is_some())
+	{
+		view.closing_by = by;
+		app.ui.after_for(view.root, WAIT_MS, move |doc| {
+			crate::view::defer(doc, move |app| step_late(app, id));
+		});
+	}
+}
+
+/// The time block `id`'s step had is up ([`bound_step`]).
+fn step_late(app: &mut Tern, id: u64) {
+	let late = !question_open(app)
+		&& app
+			.stage
+			.registered::<crate::view::sqlite::SqliteView>(id)
+			.is_some_and(|v| {
+				v.closing.is_some()
+					&& app.ui.now >= v.closing_by
+					&& (v.cell.resolves() || v.execute.runs() || v.structure.tools.busy())
+			});
+	if late {
+		tracing::warn!(id, "the engine is busy; close stopped");
+		execute::cancel_close(app, id);
+		stay(app, id);
+		app.render();
+	}
 }
 
 /// Step `stage` of block `id`'s close sequence is settled (answered, or
@@ -2955,52 +3291,47 @@ pub fn cleared(app: &mut Tern, id: u64, stage: Stage) {
 	else {
 		return;
 	};
-	match stage {
-		Stage::Cell => view.cleared.cell = true,
-		Stage::Tabs => view.cleared.tabs = true,
-		Stage::Project => view.cleared.project = true,
-	}
 	if let Some(then) = view.closing.take() {
 		tracing::debug!(id, ?stage, "close step answered, going on");
 		continue_close(app, then);
 	}
 }
 
-/// The close sequence's project question answered with `button`.
-fn answer_project(app: &mut Tern, id: u64, button: usize) {
+/// A step of block `id`'s close sequence was cancelled, or the save it
+/// waited for failed: the close waiting on it stops.
+pub fn stay(app: &mut Tern, id: u64) {
+	if let Some(view) = app
+		.stage
+		.registered_mut::<crate::view::sqlite::SqliteView>(id)
+		&& view.closing.take().is_some()
+	{
+		tracing::debug!(id, "close stopped");
+	}
+}
+
+/// The close sequence's question about the project changes `xml` answered
+/// with `button`.
+fn answer_project(app: &mut Tern, id: u64, button: usize, xml: String) {
 	match button {
 		// The save lands in `project::saved`, which goes on.
 		0 => project::save(app, id, true),
-		1 => cleared(app, id, Stage::Project),
-		_ => {
-			tracing::debug!(id, "close cancelled at the project");
+		1 => {
 			if let Some(view) = app
 				.stage
 				.registered_mut::<crate::view::sqlite::SqliteView>(id)
 			{
-				view.closing = None;
+				view.project_let_go = Some(xml);
 			}
+			cleared(app, id, Stage::Project);
 		},
+		_ => stay(app, id),
 	}
 }
 
 /// The SQLite blocks closing `target` closes.
 fn blocks_of(app: &Tern, target: guard::Target) -> Vec<u64> {
-	let s = &app.session;
-	let in_tabs = |pred: &dyn Fn(&crate::session::Tab) -> bool| -> Vec<u64> {
-		s.tabs
-			.iter()
-			.filter(|t| pred(t))
-			.flat_map(crate::session::Tab::blocks)
-			.collect()
-	};
-	let ids = match target {
-		guard::Target::Pane(id) => vec![id],
-		guard::Target::Tab(id) => in_tabs(&|t| t.id == id),
-		guard::Target::Space(id) => in_tabs(&|t| t.space == id),
-		guard::Target::Window => in_tabs(&|_| true),
-	};
-	ids.into_iter()
+	guard::blocks(app, target)
+		.into_iter()
 		.filter(|id| {
 			app.stage
 				.registered::<crate::view::sqlite::SqliteView>(*id)
@@ -3011,23 +3342,28 @@ fn blocks_of(app: &Tern, target: guard::Target) -> Vec<u64> {
 
 /// Asks about closing `blocks` when any needs it; whether it asked.
 fn ask_close(app: &mut Tern, blocks: &[u64], then: Then) -> bool {
-	let asking: Vec<(u64, String, bool)> = blocks
+	let asking: Vec<(u64, u64, String, bool)> = blocks
 		.iter()
 		.filter_map(|&id| {
 			let view = app
 				.stage
 				.registered::<crate::view::sqlite::SqliteView>(id)?;
 			let block = app.session.pane(id)?.sqlite()?;
-			needs_asking(view, block).then(|| (id, block.name().to_owned(), view.status.dirty))
+			needs_asking(view, block).then(|| {
+				// Nothing known of: a change out of reach.
+				let dirty = view.status.dirty || !holds_data(view, block);
+				(id, view.stamp(), block.name().to_owned(), dirty)
+			})
 		})
 		.collect();
 	if asking.is_empty() {
 		return false;
 	}
-	let writes = asking.iter().any(|(_, _, dirty)| *dirty);
+	let writes = asking.iter().any(|(.., dirty)| *dirty);
 	let ids: Vec<u64> = asking.iter().map(|(id, ..)| *id).collect();
+	let blocks: Vec<(u64, u64)> = asking.iter().map(|(id, stamp, ..)| (*id, *stamp)).collect();
 	let (message, detail, buttons) = match asking.as_slice() {
-		[(_, name, true)] => (
+		[(.., name, true)] => (
 			tr!(
 				"sqlite.database.write_the_changes_to_name_before_closing",
 				name = stencil_i18n::Arg::display(&(name))
@@ -3039,7 +3375,7 @@ fn ask_close(app: &mut Tern, blocks: &[u64], then: Then) -> bool {
 				tr!("sqlite.database.cancel"),
 			],
 		),
-		[(_, _, false)] => (
+		[(.., false)] => (
 			tr!("sqlite.database.close_this_in_memory_database").into_owned(),
 			tr!("sqlite.database.all_of_its_data_is_lost"),
 			vec![tr!("sqlite.database.close"), tr!("sqlite.database.cancel")],
@@ -3086,45 +3422,55 @@ fn ask_close(app: &mut Tern, blocks: &[u64], then: Then) -> bool {
 		cancel: Some(cancel),
 		checkbox: None,
 	};
-	message_box_then(app, message, move |app, result| {
+	let question = if writes {
+		Question::safe(message)
+	} else {
+		message.into()
+	};
+	message_box_once(app, &ids, question, move |app, result| {
 		if let DialogResult::Message { button, .. } = result {
-			answer_close(app, &ids, writes, then, button);
+			answer_close(app, &blocks, writes, then, button);
 		}
 	});
 	true
 }
 
-/// The close question answered with `button`.
-fn answer_close(app: &mut Tern, blocks: &[u64], writes: bool, then: Then, button: usize) {
+/// The close question answered with `button`. `blocks`: those it was about,
+/// each with its [`SqliteView::stamp`] as it asked.
+fn answer_close(app: &mut Tern, blocks: &[(u64, u64)], writes: bool, then: Then, button: usize) {
 	let write_all = writes && button == 0;
 	let discard = (writes && button == 1) || (!writes && button == 0);
 	if !write_all && !discard {
 		return;
 	}
+	if write_all
+		&& blocks
+			.iter()
+			.any(|&(id, _)| !app.session.reaches(hosts::host_of(id)))
+	{
+		// Nobody there writes them now: everything stays open.
+		stencil_kit::toast_level(
+			&mut app.ui,
+			ToastLevel::Error,
+			&tr!("sqlite.database.couldn_t_write_changes"),
+			&tr!("sqlite.database.not_connected"),
+		);
+		return;
+	}
 	let mut waiting = false;
-	for &id in blocks {
+	for &(id, stamp) in blocks {
 		let Some(view) = app
 			.stage
 			.registered_mut::<crate::view::sqlite::SqliteView>(id)
 		else {
 			continue;
 		};
-		if write_all && view.status.dirty && view.writable() {
-			view.then = Some(then);
+		if write_all && view.writable() && (view.status.dirty || view.changing()) {
+			view.submit(WROTE, false, Op::Write);
+			wait_for(app, id, then, true);
 			waiting = true;
-			continue;
-		}
-		view.settled = true;
-	}
-	if write_all {
-		for &id in blocks {
-			if app
-				.stage
-				.registered::<crate::view::sqlite::SqliteView>(id)
-				.is_some_and(|v| v.then.is_some())
-			{
-				write(app, id);
-			}
+		} else {
+			view.let_go = Some(stamp);
 		}
 	}
 	if !waiting {
@@ -3138,7 +3484,7 @@ fn continue_close(app: &mut Tern, then: Then) {
 	let waiting = app
 		.stage
 		.registered_views::<crate::view::sqlite::SqliteView>()
-		.any(|v| v.then == Some(then));
+		.any(|v| v.wait.is_some_and(|wait| wait.then == then));
 	if waiting {
 		return;
 	}
@@ -3152,7 +3498,7 @@ fn continue_close(app: &mut Tern, then: Then) {
 		Then::Close(target) => {
 			guard::close(app, target);
 		},
-		Then::Quit => super::commands::Command::Quit.run(app),
+		Then::Quit => super::windows::quit::go_on(app),
 		Then::Text(id) => swap_to_text(app, id),
 	}
 	// A guard that returned before reaching the sequence (a locked
@@ -3161,17 +3507,34 @@ fn continue_close(app: &mut Tern, then: Then) {
 	app.render();
 }
 
-/// Opens native message box `message`; its answer runs `then`, after
-/// which the window renders.
+/// Asks `question` ([`crate::view::ask::message_box_then`]); its answer runs
+/// `then`, after which the window renders.
 pub fn message_box_then(
 	app: &mut Tern,
-	message: MessageBox,
+	question: impl Into<Question>,
 	then: impl FnOnce(&mut Tern, DialogResult) + 'static,
 ) {
 	app.sqlite.asking += 1;
-	crate::view::ask::message_box_then(app, message, move |app: &mut Tern, result| {
+	crate::view::ask::message_box_then(app, question, move |app: &mut Tern, result| {
 		answered(app, result, then);
 	});
+}
+
+/// [`message_box_then`] for a question about `blocks` a close asks, once
+/// while it is open ([`crate::view::ask::message_box_once`]).
+pub fn message_box_once(
+	app: &mut Tern,
+	blocks: &[u64],
+	question: impl Into<Question>,
+	then: impl FnOnce(&mut Tern, DialogResult) + 'static,
+) {
+	let opened =
+		crate::view::ask::message_box_once(app, blocks, question, move |app: &mut Tern, result| {
+			answered(app, result, then);
+		});
+	if opened {
+		app.sqlite.asking += 1;
+	}
 }
 
 /// Opens native open dialog `dialog`; its answer runs `then`, after which
@@ -3219,6 +3582,9 @@ pub fn save_file_then(
 fn answered(app: &mut Tern, result: DialogResult, then: impl FnOnce(&mut Tern, DialogResult)) {
 	app.sqlite.asking -= 1;
 	then(app, result);
+	for id in all_blocks(app) {
+		bound_step(app, id);
+	}
 	app.render();
 }
 
@@ -3392,11 +3758,12 @@ pub fn open_dialog(app: &mut Tern, read_only: bool) {
 	let ask = PathAsk {
 		host,
 		dir: host_dialog_dir(app, host),
-		title: String::from(if read_only {
-			"Open database read-only"
+		title: if read_only {
+			tr!("sqlite.database.open_database_read_only")
 		} else {
-			"Open database"
-		}),
+			tr!("sqlite.database.open_database")
+		}
+		.into_owned(),
 		kind: PathKind::Open { exts },
 		button: Some(tr!("sqlite.database.open").into_owned()),
 		filters: filters(settings),
@@ -4010,9 +4377,9 @@ fn file_items(app: &Tern, id: u64) -> Vec<MenuItem> {
 	if let Some(read_only) = file {
 		items.push(
 			MenuItem::new(if read_only {
-				"Reopen writable"
+				tr!("sqlite.database.reopen_writable")
 			} else {
-				"Reopen read-only"
+				tr!("sqlite.database.reopen_read_only")
 			})
 			.disabled(!open)
 			.on_click(move |doc: &mut Document| {
@@ -4357,7 +4724,7 @@ pub fn memory_db(sql: &str) -> Db {
 
 #[cfg(test)]
 mod access_tests {
-	use super::{Phase, SqliteView, Status};
+	use super::{DialogResult, Phase, SqliteView, Status, execute, project};
 	use crate::{
 		session::{
 			Session,
@@ -4365,7 +4732,10 @@ mod access_tests {
 			sqlite::{Start, Target},
 		},
 		settings::Settings,
-		view::Tern,
+		view::{
+			Tern, guard,
+			windows::{self, quit::Turn},
+		},
 	};
 
 	/// The grids' sources decide an edit or a drop with the access the
@@ -4389,19 +4759,431 @@ mod access_tests {
 		view.set_phase(Phase::Failed(String::from("gone")));
 		assert!(!view.browse.look.borrow().writable, "nothing to write once it failed");
 	}
+
+	/// A window that asks about no running programs.
+	fn open_window(dir: &tempfile::TempDir) -> Tern {
+		let settings =
+			Settings { confirm_close: crate::settings::ConfirmClose::Never, ..Settings::default() };
+		let mut app = Tern::new(Session::new(settings, dir.path().to_path_buf(), true));
+		app.session.set_wake(stencil_thread::Wake::Noop);
+		windows::attach(&mut app, stencil_thread::Wake::Noop);
+		app
+	}
+
+	/// A new, empty database file `name`, open in a tab of its own.
+	fn open_empty(app: &mut Tern, dir: &tempfile::TempDir, name: &str) -> u64 {
+		let file = Target::File { path: dir.path().join(name), read_only: false };
+		let id = app.session.new_sqlite(file, Start::Create, Where::Tab);
+		app.render();
+		poll_until(app, "the database", |app| {
+			app.stage
+				.registered::<SqliteView>(id)
+				.is_some_and(|view| view.is_open() && !view.changing())
+		});
+		id
+	}
+
+	/// Block `id` sent a change its engine never answers.
+	fn send_unanswered(app: &Tern, id: u64) {
+		let changes = &app.stage.registered::<SqliteView>(id).unwrap().changes;
+		changes.pending.borrow_mut().push(u64::MAX);
+		changes.sent.update(|sent| sent + 1);
+	}
+
+	/// Lets `ms` of the window's time pass.
+	fn pass(app: &mut Tern, ms: f64) {
+		app.ui.update(app.ui.now + ms);
+		app.ui.run_callbacks();
+		app.drain_deferred();
+	}
+
+	/// Quitting asks about a change that never reports back once it waited a
+	/// second for it.
+	#[test]
+	fn a_change_that_never_reports_back_is_asked_about() {
+		let dir = tempfile::tempdir().unwrap();
+		let mut app = open_window(&dir);
+		let id = open_empty(&mut app, &dir, "a.db");
+		send_unanswered(&app, id);
+		windows::quit::requested(&mut app);
+		let turn = quit_turn(&mut app);
+		assert_eq!(turn, (Turn::Asks, windows::Quit::No), "in sight, for its timers to run");
+		pass(&mut app, super::WAIT_MS / 2.0);
+		assert_eq!(app.system.dialogs().count(), 0, "it may still report back");
+		pass(&mut app, super::WAIT_MS / 2.0);
+		assert_eq!(quit_turn(&mut app), (Turn::Idle, windows::Quit::No));
+		// Write Changes never ends either: it asks again.
+		press(&mut app, 0);
+		assert_eq!(quit_turn(&mut app), (Turn::Idle, windows::Quit::No));
+		pass(&mut app, super::WAIT_MS);
+		// Discard.
+		press(&mut app, 1);
+		assert_eq!(quit_turn(&mut app), (Turn::Idle, windows::Quit::Last));
+	}
+
+	/// An SQL tab without a file edited while the project is being saved stays
+	/// unsaved: the save has the text from before.
+	#[test]
+	fn an_edit_during_a_project_save_stays_unsaved() {
+		let dir = tempfile::tempdir().unwrap();
+		let mut app = open_window(&dir);
+		let id = open_empty(&mut app, &dir, "a.db");
+		execute::open_sql(&mut app, id, "a", String::from("SELECT 1;"), false);
+		execute::insert_text(&mut app, id, "SELECT 2;");
+		let save =
+			|app: &mut Tern, name: &str| project::save_to(app, id, &dir.path().join(name), false);
+		let saved = |app: &mut Tern, name: &str| {
+			let path = dir.path().join(name);
+			poll_until(app, "the save", |app| {
+				let view = app.stage.registered::<SqliteView>(id).unwrap();
+				view
+					.project_disk
+					.as_ref()
+					.is_some_and(|(disk, _)| *disk == path)
+			});
+		};
+		save(&mut app, "a.sqbpro");
+		execute::insert_text(&mut app, id, "SELECT 3;");
+		saved(&mut app, "a.sqbpro");
+		assert!(execute::asks_close(&app, id), "the last statement is in no file");
+		save(&mut app, "b.sqbpro");
+		saved(&mut app, "b.sqbpro");
+		assert!(!execute::asks_close(&app, id));
+	}
+
+	/// A project saved from a Save dialog that stayed open for long still has
+	/// only a second to get its text from the engine: the quit is dropped
+	/// rather than held for good.
+	#[test]
+	fn a_project_save_after_a_long_dialog_strands_no_quit() {
+		let dir = tempfile::tempdir().unwrap();
+		let mut app = open_window(&dir);
+		let id = open_empty(&mut app, &dir, "a.db");
+		execute::open_sql(&mut app, id, "a", String::from("SELECT 1;"), false);
+		execute::insert_text(&mut app, id, "SELECT 2;");
+		windows::quit::requested(&mut app);
+		// Save, which asks where.
+		press(&mut app, 0);
+		assert_eq!(quit_turn(&mut app), (Turn::Asks, windows::Quit::No));
+		pass(&mut app, 2.0 * super::WAIT_MS);
+		assert_eq!(quit_turn(&mut app), (Turn::Idle, windows::Quit::No), "the dialog is open");
+		let [dialog] = app.system.dialogs().collect::<Vec<_>>()[..] else {
+			panic!("the save dialog is open");
+		};
+		let path = dir.path().join("a.sqbpro");
+		stencil_window::system::answer_dialog(&mut app, dialog, DialogResult::Save(Some(path)));
+		assert_eq!(quit_turn(&mut app), (Turn::Idle, windows::Quit::No), "it is being saved");
+		// The engine's answer never comes.
+		let view = app.stage.registered::<SqliteView>(id).unwrap();
+		assert!(view.structure.tools.busy());
+		let db = view.db.as_ref().unwrap();
+		while db.busy() {
+			std::thread::sleep(std::time::Duration::from_millis(1));
+		}
+		drop(db.drain());
+		pass(&mut app, super::WAIT_MS);
+		assert_eq!(quit_turn(&mut app), (Turn::Declined, windows::Quit::No));
+	}
+
+	/// Closing two tabs together whose databases both have changes on their
+	/// way asks about each, and each answer closes its own.
+	#[test]
+	fn two_databases_waited_for_in_one_close_are_both_asked_about() {
+		let dir = tempfile::tempdir().unwrap();
+		let mut app = open_window(&dir);
+		let ids = ["a.db", "b.db"].map(|name| open_empty(&mut app, &dir, name));
+		for id in ids {
+			send_unanswered(&app, id);
+		}
+		let tabs = ids.map(|id| app.session.tabs[app.session.tab_of(id).unwrap()].id);
+		assert_eq!(guard::close_tabs(&mut app, &tabs), guard::Closing::Asking);
+		pass(&mut app, super::WAIT_MS);
+		let questions: Vec<_> = app.system.dialogs().collect();
+		assert_eq!(questions.len(), 2);
+		for question in questions {
+			// Discard.
+			let result = DialogResult::Message { button: 1, checked: false };
+			stencil_window::system::answer_dialog(&mut app, question, result);
+		}
+		assert!(ids.iter().all(|&id| app.session.pane(id).is_none()));
+	}
+
+	/// A block closed under a quit that waits for its changes takes the wait
+	/// along: the quit is dropped, and nothing goes on with it later.
+	#[test]
+	fn a_block_closed_while_waited_for_leaves_nothing_behind() {
+		let dir = tempfile::tempdir().unwrap();
+		let mut app = open_window(&dir);
+		let id = open_empty(&mut app, &dir, "a.db");
+		send_unanswered(&app, id);
+		windows::quit::requested(&mut app);
+		app.session.close_pane(id);
+		app.render();
+		assert_eq!(quit_turn(&mut app), (Turn::Declined, windows::Quit::No));
+		open_empty(&mut app, &dir, "b.db");
+		pass(&mut app, super::WAIT_MS);
+		assert_eq!(app.system.dialogs().count(), 0);
+		assert_eq!(quit_turn(&mut app), (Turn::Idle, windows::Quit::No));
+	}
+
+	fn poll_until(app: &mut Tern, what: &str, done: impl Fn(&Tern) -> bool) {
+		let deadline = web_time::Instant::now() + std::time::Duration::from_secs(10);
+		while !done(app) {
+			assert!(web_time::Instant::now() < deadline, "gave up waiting for {what}");
+			app.poll();
+			app.render();
+			std::thread::sleep(std::time::Duration::from_millis(5));
+		}
+	}
+
+	/// Sends block `id` a change; nothing has reported back yet.
+	fn add_table(app: &mut Tern, id: u64, name: &str) {
+		let batch = super::Op::Batch {
+			sql:        format!("CREATE TABLE {name} (a)"),
+			mode:       stencil_db::sqlite::run::Batch::Revertible,
+			undo_point: true,
+		};
+		let view = app.stage.registered_mut::<SqliteView>(id).unwrap();
+		view.submit("a table", true, batch);
+	}
+
+	/// What a window's turn does about quitting.
+	fn quit_turn(app: &mut Tern) -> (Turn, windows::Quit) {
+		let turn = windows::quit::turn(app);
+		let asked = std::mem::take(&mut app.quit);
+		(turn, windows::quitting(app, asked))
+	}
+
+	#[track_caller]
+	fn press(app: &mut Tern, button: usize) {
+		let [question] = app.system.dialogs().collect::<Vec<_>>()[..] else {
+			panic!("one question is open");
+		};
+		let result = DialogResult::Message { button, checked: false };
+		stencil_window::system::answer_dialog(app, question, result);
+	}
+
+	/// A change sent after its window agreed to quit takes that back before
+	/// the engine reports it, and the database asks again once it did.
+	#[test]
+	fn a_change_still_on_its_way_is_asked_about_before_quitting() {
+		let dir = tempfile::tempdir().unwrap();
+		let (mut app, mut beside) = (open_window(&dir), open_window(&dir));
+		let id = open_empty(&mut app, &dir, "a.db");
+		windows::quit::requested(&mut app);
+		assert_eq!(app.system.dialogs().count(), 0, "nothing to lose yet");
+		assert_eq!(quit_turn(&mut app), (Turn::Idle, windows::Quit::No), "it agreed");
+
+		add_table(&mut app, id, "u");
+		assert_eq!(quit_turn(&mut app), (Turn::Idle, windows::Quit::No));
+		assert_eq!(quit_turn(&mut beside), (Turn::Idle, windows::Quit::No), "not without the first");
+		assert_eq!(quit_turn(&mut app), (Turn::Asks, windows::Quit::No), "it waits for the change");
+		assert_eq!(app.system.dialogs().count(), 0);
+		poll_until(&mut app, "the question", |app| app.system.dialogs().count() == 1);
+		// Cancel.
+		press(&mut app, 2);
+		assert_eq!(quit_turn(&mut app), (Turn::Declined, windows::Quit::No));
+		assert_eq!(quit_turn(&mut beside), (Turn::Idle, windows::Quit::No));
+	}
+
+	/// Save on a project whose database never opened can't start: the quit
+	/// that asked stops, and the system hears it.
+	#[test]
+	fn a_project_that_cannot_be_saved_strands_no_quit() {
+		let dir = tempfile::tempdir().unwrap();
+		let settings =
+			Settings { confirm_close: crate::settings::ConfirmClose::Never, ..Settings::default() };
+		let mut app = Tern::new(Session::new(settings, dir.path().to_path_buf(), true));
+		app.session.set_wake(stencil_thread::Wake::Noop);
+		windows::attach(&mut app, stencil_thread::Wake::Noop);
+		let file = Target::File { path: dir.path().join("a.db"), read_only: false };
+		let id = app.session.new_sqlite(file, Start::Open, Where::Beside);
+		app.render();
+		let project = dir.path().join("a.sqbpro");
+		app.session
+			.set_sqlite_project_file(id, Some(project.clone()));
+		let view = app.stage.registered_mut::<SqliteView>(id).unwrap();
+		view.set_phase(Phase::Failed(String::from("not a project")));
+		view.project_disk = Some((project, String::from("not a project")));
+
+		windows::quit::requested(&mut app);
+		// Save.
+		press(&mut app, 0);
+		assert_eq!(quit_turn(&mut app), (Turn::Declined, windows::Quit::No));
+	}
+
+	/// Closing an in-memory database again while it asks opens no second
+	/// question, and nothing counts as asked once it is answered.
+	#[test]
+	fn closing_a_database_again_keeps_its_one_question() {
+		let dir = tempfile::tempdir().unwrap();
+		let settings =
+			Settings { confirm_close: crate::settings::ConfirmClose::Never, ..Settings::default() };
+		let mut app = Tern::new(Session::new(settings, dir.path().to_path_buf(), true));
+		app.session.set_wake(stencil_thread::Wake::Noop);
+		let id = app
+			.session
+			.new_sqlite(Target::Memory, Start::Open, Where::Beside);
+		let until = |app: &mut Tern, what: &str, done: &dyn Fn(&SqliteView) -> bool| {
+			let deadline = web_time::Instant::now() + std::time::Duration::from_secs(10);
+			while !app.stage.registered::<SqliteView>(id).is_some_and(done) {
+				assert!(web_time::Instant::now() < deadline, "gave up waiting for {what}");
+				app.poll();
+				app.render();
+				std::thread::sleep(std::time::Duration::from_millis(5));
+			}
+		};
+		until(&mut app, "the database", &SqliteView::is_open);
+		let batch = super::Op::Batch {
+			sql:        String::from("CREATE TABLE t (a)"),
+			mode:       stencil_db::sqlite::run::Batch::Revertible,
+			undo_point: true,
+		};
+		let view = app.stage.registered_mut::<SqliteView>(id).unwrap();
+		view.submit("a table", true, batch);
+		until(&mut app, "its table", &|view| !view.schema.is_empty());
+
+		for (button, closes) in [(1, false), (0, true)] {
+			for _ in 0..3 {
+				let asked = guard::close(&mut app, guard::Target::Pane(id));
+				assert_eq!(asked, guard::Closing::Asking);
+			}
+			let [question] = app.system.dialogs().collect::<Vec<_>>()[..] else {
+				panic!("one question for three requests");
+			};
+			assert_eq!(app.sqlite.asking, 1);
+			let result = DialogResult::Message { button, checked: false };
+			stencil_window::system::answer_dialog(&mut app, question, result);
+			assert_eq!(app.sqlite.asking, 0, "button {button}");
+			assert_eq!(app.system.dialogs().count(), 0, "button {button}");
+			assert_eq!(app.session.pane(id).is_none(), closes, "button {button}");
+		}
+	}
 }
 
 #[cfg(all(test, desktop))]
 mod host_tests {
 	use std::{path::Path, time::Duration};
 
-	use super::Phase;
+	use super::{Area, Phase, Sheet, Start, Target};
 	use crate::{
 		daemon::{client::Client, wire},
 		session::{Session, file::Where},
-		settings::Settings,
-		view::Tern,
+		settings::{Binding, Settings},
+		view::{Tern, keys},
 	};
+
+	pub(super) fn shortcut_app<const N: usize>(
+		bindings: [(&str, Binding); N],
+	) -> (tempfile::TempDir, Tern, u64) {
+		let dir = tempfile::tempdir().unwrap();
+		let settings = Settings {
+			keybinds: bindings
+				.into_iter()
+				.map(|(key, action)| (key.into(), action))
+				.collect(),
+			..Settings::default()
+		};
+		let mut app = Tern::new(Session::new(settings, dir.path().to_path_buf(), true));
+		app.ui.set_viewport(1280.0, 800.0, 1.0);
+		app.session.set_wake(stencil_thread::Wake::Noop);
+		keys::apply(&mut app);
+		let id = app
+			.session
+			.new_sqlite(Target::Memory, Start::Open, Where::Beside);
+		app.render();
+		until(&mut app, "the database to open", super::settled);
+		(dir, app, id)
+	}
+
+	#[test]
+	fn cell_apply_title_and_caps_follow_remapping_and_unbinding() {
+		let enter = if cfg!(target_os = "macos") {
+			"cmd+enter"
+		} else {
+			"ctrl+enter"
+		};
+		let (_dir, mut app, id) = shortcut_app([
+			(enter, Binding::One("unbind".into())),
+			("f4", Binding::Many(vec!["palette".into(), "sqlite.cell.apply".into()])),
+			("f6", Binding::One("sqlite.cell.apply".into())),
+		]);
+		super::set_sheet(&mut app, id, Some(Sheet::Cell));
+		let button = app.ui.query_all(".sq-ce-apply").unwrap()[0];
+		let title = |app: &Tern| {
+			app.ui
+				.attr(button, "title")
+				.unwrap()
+				.text()
+				.unwrap()
+				.into_owned()
+		};
+		let cap = app.ui.query_all(".sq-ce-apply .kbd").unwrap()[0];
+		assert_eq!(app.ui.text_content(cap), "F6");
+		assert!(title(&app).ends_with("  F6"));
+
+		app.session
+			.settings
+			.keybinds
+			.insert("f6".into(), Binding::One("unbind".into()));
+		keys::apply(&mut app);
+		app.render();
+		assert!(app.ui.query_all(".sq-ce-apply .kbd").unwrap().is_empty());
+		assert_eq!(title(&app), super::keymap::sqlite::cell::Key::Apply.label());
+	}
+
+	#[test]
+	fn write_and_stop_titles_skip_keys_claimed_by_the_palette() {
+		let (_dir, mut app, id) = shortcut_app([
+			(
+				"f4",
+				Binding::Many(vec![
+					"palette".into(),
+					"sqlite.write".into(),
+					"sqlite.execute.stop".into(),
+				]),
+			),
+			("f6", Binding::One("sqlite.write".into())),
+			("f7", Binding::One("sqlite.execute.stop".into())),
+		]);
+		super::show_area(&mut app, id, Area::Execute);
+		for (selector, key) in [(".sq-bar .sq-dot", "F6"), (".sq-write", "F6"), (".sq-x-stop", "F7")]
+		{
+			let node = app.ui.query_all(selector).unwrap()[0];
+			let title = app.ui.attr(node, "title").unwrap().text().unwrap();
+			assert!(title.ends_with(key), "{selector}: {title}");
+		}
+		let cap = app.ui.query_all(".sq-write .kbd").unwrap()[0];
+		assert_eq!(app.ui.text_content(cap), "F6");
+	}
+
+	#[test]
+	fn area_shortcuts_follow_focus_into_and_out_of_the_sheet() {
+		let (_dir, mut app, id) = shortcut_app([
+			("f6", Binding::One("sqlite.execute.execute".into())),
+			("f7", Binding::One("sqlite.browse.global_filter".into())),
+		]);
+		app.session.set_sqlite_sheet(id, Some(Sheet::Schema));
+		for (area, selector, expected) in
+			[(Area::Execute, ".sq-x-run .kbd", "F6"), (Area::Browse, ".sq-gfilter .kbd", "F7")]
+		{
+			app.session.set_sqlite_area(id, area);
+			app.render();
+			let sheet = app.ui.query_all(".sq-sheet-head button").unwrap()[0];
+			let outside = app.ui.query_all(".tn-sql").unwrap()[0];
+			for (target, hint) in [(outside, expected), (sheet, ""), (outside, expected)] {
+				app.ui.focus(target);
+				app.ui.dispatch_pending();
+				app.drain_deferred();
+				assert_eq!(app.ui.focused(), Some(target));
+				let caps = app.ui.query_all(selector).unwrap();
+				let shown = caps
+					.first()
+					.map_or_default(|&node| app.ui.text_content(node));
+				assert_eq!(shown, hint, "{area:?}");
+			}
+		}
+	}
 
 	/// A daemon serving in `dir` (another host to the window), and a
 	/// window connection to it.
@@ -4424,7 +5206,7 @@ mod host_tests {
 	}
 
 	/// Polls `app` until `done` holds.
-	fn until(app: &mut Tern, what: &str, done: impl Fn(&Tern) -> bool) {
+	pub(super) fn until(app: &mut Tern, what: &str, done: impl Fn(&Tern) -> bool) {
 		let deadline = web_time::Instant::now() + Duration::from_secs(20);
 		while !done(app) {
 			assert!(web_time::Instant::now() < deadline, "gave up waiting for {what}");
@@ -4513,7 +5295,7 @@ mod host_tests {
 			super::block_of(&app.session, id).and_then(|b| b.project_file.clone()),
 			Some(file.clone())
 		);
-		assert!(!super::project::modified(&app, id), "the file holds what the block saved");
+		assert_eq!(super::project::unsaved(&app, id), None, "the file holds what the block saved");
 	}
 
 	/// A database on a host whose daemon predates SQLite sessions shows the

@@ -703,6 +703,125 @@ fn program_status_refreshes_attention_and_progress_without_repeating_completion(
 	assert_eq!(entry.detail, "Next?", "one output batch keeps the latest question");
 }
 
+/// While tabs show what agents say, a record other than the current one
+/// changing is news too: the tab may have been showing it.
+#[test]
+fn a_record_behind_the_current_one_changing_is_news_while_tabs_show_it() {
+	let mut s = session();
+	let id = s.focus_id().expect("a pane");
+	let feed = stencil_term::Inbox::new();
+	s.pane_mut(id).expect("the pane").term =
+		Some(Terminal::remote(stencil_term::Screen::new(80, 24), Played, &feed));
+	let play = |s: &mut Session, output: &[u8]| {
+		feed.push(output);
+		s.poll()
+	};
+	const WORKING: &[u8] =
+		b"\x1b]7501;state=working:msg=TWFpbg==\x07\x1b]7501;state=working:id=job\x07";
+	const DONE: &[u8] = b"\x1b]7501;state=done\x07";
+	play(&mut s, WORKING);
+	assert_ne!(play(&mut s, DONE), Polled::State);
+	s.settings.tab_activity = true;
+	play(&mut s, WORKING);
+	assert_eq!(play(&mut s, DONE), Polled::State);
+	assert_ne!(play(&mut s, b"text"), Polled::State);
+
+	// Jobs behind a blocked agent: only what a line reads is news.
+	play(&mut s, b"\x1b]7501;state=working:id=a\x07\x1b]7501;state=blocked:msg=T2s/\x07");
+	let tokens =
+		b"\x1b]7501;state=working:id=job:tokens=5\x07\x1b]7501;state=working:id=a:progress=9\x07";
+	assert_ne!(play(&mut s, tokens), Polled::State);
+	assert_eq!(play(&mut s, b"\x1b]7501;state=working:id=a:msg=TWFpbg==\x07"), Polled::State);
+
+	// The agent rests while its job works on: its step gives way to the job's
+	// text, though the current record is the job's throughout.
+	play(&mut s, b"\x1b]7501;state=clear\x07\x1b]7501;state=working\x07");
+	play(&mut s, b"\x1b]7501;state=working:id=a:msg=TWFpbg==\x07");
+	assert_eq!(play(&mut s, b"\x1b]7501;state=idle\x07"), Polled::State);
+}
+
+#[test]
+fn plugins_hear_each_agent_exit_once() {
+	struct Exited;
+	impl stencil_term::Link for Exited {
+		fn write(&mut self, _: &[u8]) {}
+
+		fn resize(&mut self, _: u16, _: u16, _: u16, _: u16) {}
+
+		fn paste(&mut self, _: &str, _: Vec<(String, Vec<u8>)>) {}
+
+		fn exit_status(&mut self) -> Option<i32> {
+			Some(0)
+		}
+
+		fn clear(&mut self) {}
+	}
+
+	let mut s = session();
+	let shell = s.focus_id().expect("shell");
+	s.split(Axis::Row);
+	let chat = s.focus_id().expect("chat");
+	s.split(Axis::Row);
+	let agent = s.focus_id().expect("agent");
+	s.split(Axis::Row);
+	let other = s.focus_id().expect("other");
+	s.pane_mut(chat).expect("chat").plugin = Some(PluginPane {
+		kind:       String::from("demo.chat"),
+		args:       Vec::new(),
+		title:      String::from("Chat"),
+		icon:       String::from("puzzle"),
+		fullscreen: false,
+	});
+	s.pane_mut(agent).expect("agent").agent.command = Some("omp".into());
+	for (id, output) in [
+		(shell, "\x1b]133;A\x07$ \x1b]133;C;cmdline=omp\x07"),
+		(chat, "\x1b_tsp;o;{\"id\":\"s1\",\"mode\":\"screen\",\"chat\":true}\x1b\\"),
+		(agent, ""),
+		(other, "\x1b]133;A\x07$ \x1b]133;C;cmdline=make\x07"),
+	] {
+		let config = stencil_term::Config { surfaces: true, ..stencil_term::Config::default() };
+		let screen = stencil_term::Screen::with_config(80, 24, config);
+		let feed = stencil_term::Inbox::new();
+		feed.push(output.as_bytes());
+		s.pane_mut(id).expect("pane").term = Some(Terminal::remote(screen, Exited, &feed));
+	}
+	s.poll();
+	s.poll();
+	let mut ends: Vec<_> = s
+		.plugin
+		.events
+		.iter()
+		.filter_map(|event| match event {
+			crate::plugins::Event::AgentFinished { pane, end } => Some((*pane, *end)),
+			_ => None,
+		})
+		.collect();
+	ends.sort_by_key(|&(pane, _)| pane);
+	assert_eq!(ends, [shell, chat, agent].map(|id| (id, TurnEnd::Exited)));
+}
+
+/// The prompt after a failed agent's command is news while tabs show what
+/// agents say: a failure already seen ends with it, its record staying.
+#[test]
+fn the_prompt_ending_a_seen_failure_is_news_while_tabs_show_it() {
+	let mut s = session();
+	s.settings.tab_activity = true;
+	let id = s.focus_id().expect("a pane");
+	let feed = stencil_term::Inbox::new();
+	s.pane_mut(id).expect("the pane").term =
+		Some(Terminal::remote(stencil_term::Screen::new(80, 24), Played, &feed));
+	let play = |s: &mut Session, output: &[u8]| {
+		feed.push(output);
+		s.poll()
+	};
+	play(&mut s, b"\x1b]133;A\x07$ \x1b]133;C;cmdline=omp\x07");
+	play(&mut s, b"\x1b]7501;state=error:app=omp\x07");
+	assert!(s.inbox.is_empty(), "seen");
+	play(&mut s, b"\x1b]133;D;1\x07");
+	assert_eq!(play(&mut s, b"\x1b]133;A\x07$ "), Polled::State);
+	assert_eq!(s.pane(id).and_then(Pane::state), Some(State::Error), "its record stays");
+}
+
 #[test]
 fn an_agent_turn_ends_for_plugins_unless_a_prompt_waits_for_it() {
 	let mut s = session();
@@ -801,7 +920,58 @@ fn moving_a_tabs_only_pane_into_another_tab_closes_the_empty_tab() {
 }
 
 #[test]
-fn panes_moved_into_a_tab_fill_it_in_rows_like_new_blocks() {
+fn closing_a_pane_relayouts_only_while_fewer_than_relayout_on_close_remain() {
+	let rect = |x, y, w, h| layout::Rect { x, y, w, h };
+	let panes = |s: &Session| s.tab().expect("a tab").root.layout(layout::FULL).0;
+
+	// Default (0 = never): closing the left pane of 1|(2/3) leaves 2/3 stacked.
+	let mut s = session();
+	s.stage_size = stencil_math::Size::new(2560.0, 1440.0);
+	assert_eq!(s.settings.relayout_on_close, 0);
+	let a = s.focus_id().expect("a pane");
+	let b = s.new_browser("", file::Where::Beside);
+	let c = s.new_browser("", file::Where::Beside);
+	s.close_pane(a);
+	assert_eq!(panes(&s), [(b, rect(0.0, 0.0, 1.0, 0.5)), (c, rect(0.0, 0.5, 1.0, 0.5))]);
+
+	// Threshold 4: 5 -> 4 does not relayout (4 is not < 4), 4 -> 3 and 3 -> 2
+	// do.
+	let mut s = session();
+	s.stage_size = stencil_math::Size::new(2560.0, 1440.0);
+	s.settings.relayout_on_close = 4;
+	let p1 = s.focus_id().expect("a pane");
+	for _ in 0..4 {
+		s.new_browser("", file::Where::Beside);
+	}
+
+	// 5 -> 4: closing p1 leaves 4 panes in 3 columns, untouched.
+	s.close_pane(p1);
+	assert_eq!(panes(&s).len(), 4);
+	assert!((panes(&s)[0].1.w - 1.0 / 3.0).abs() < 1e-4, "4 panes should not relayout");
+
+	// Fresh 4-pane 2x2: closing top-right p2 leaves 3 (< 4) -> main + stack.
+	let mut s = session();
+	s.stage_size = stencil_math::Size::new(2560.0, 1440.0);
+	s.settings.relayout_on_close = 4;
+	let p1 = s.focus_id().expect("a pane");
+	let p2 = s.new_browser("", file::Where::Beside);
+	let p3 = s.new_browser("", file::Where::Beside);
+	let p4 = s.new_browser("", file::Where::Beside);
+	s.close_pane(p2);
+	assert_eq!(panes(&s), [
+		(p1, rect(0.0, 0.0, 0.5, 1.0)),
+		(p3, rect(0.5, 0.0, 0.5, 0.5)),
+		(p4, rect(0.5, 0.5, 0.5, 0.5)),
+	]);
+
+	// 3 -> 2: closing left p1 leaves 2 (< 4) -> side by side instead of stacked.
+	s.close_pane(p1);
+	assert_eq!(panes(&s), [(p3, rect(0.0, 0.0, 0.5, 1.0)), (p4, rect(0.5, 0.0, 0.5, 1.0))]);
+	assert!(s.focus_id().is_some_and(|f| f == p3 || f == p4));
+}
+
+#[test]
+fn panes_moved_into_a_tab_fill_it_evenly_like_new_blocks() {
 	let mut s = session();
 	s.stage_size = stencil_math::Size::new(2560.0, 1440.0);
 	let first = s.focus_id().expect("a pane");
@@ -820,9 +990,9 @@ fn panes_moved_into_a_tab_fill_it_in_rows_like_new_blocks() {
 	assert_eq!(s.tabs.len(), 1);
 	assert_eq!(s.tabs[0].root.layout(layout::FULL).0, [
 		(first, rect(0.0, 0.0)),
+		(moved[2], rect(0.0, 0.5)),
 		(moved[0], rect(0.5, 0.0)),
-		(moved[1], rect(0.0, 0.5)),
-		(moved[2], rect(0.5, 0.5)),
+		(moved[1], rect(0.5, 0.5)),
 	]);
 }
 
@@ -859,14 +1029,15 @@ fn panes_move_into_other_sessions_on_their_host_only() {
 	// Another host's session and tabs refuse it, with a toast.
 	let remote = hosts::tagged(1, 50);
 	s.spaces.push(Space {
-		id:        remote,
-		name:      String::from("far"),
-		key:       webdata::space_key(),
-		locked:    false,
-		protected: Vec::new(),
-		folded:    false,
-		note:      None,
-		park:      Park::default(),
+		id:         remote,
+		name:       String::from("far"),
+		shared_tab: None,
+		key:        webdata::space_key(),
+		locked:     false,
+		protected:  Vec::new(),
+		folded:     false,
+		note:       None,
+		park:       Park::default(),
 	});
 	s.tabs
 		.push(Tab::alone(hosts::tagged(1, 51), remote, hosts::tagged(1, 52)));
@@ -993,6 +1164,19 @@ fn moving_the_active_tab_selects_a_source_neighbor_or_leaves_it_empty() {
 }
 
 #[test]
+fn moving_a_tab_into_the_current_empty_session_shows_it() {
+	let mut s = session();
+	s.new_tab();
+	let id = s.tab().unwrap().id;
+	let empty = s.new_space(None);
+	s.close_tab(s.nav.active);
+	assert_eq!((s.space, s.tab()), (empty, None));
+
+	assert!(s.move_tab_to_space(id, empty));
+	assert_eq!(s.tab().map(|t| t.id), Some(id));
+}
+
+#[test]
 fn empty_sessions_close_once_asked_but_locked_parked_and_last_ones_stay() {
 	let mut s = session();
 	s.settings.close_empty_sessions = false;
@@ -1029,14 +1213,15 @@ fn moving_a_tab_rejects_missing_same_and_cross_host_destinations() {
 	let id = s.tab().unwrap().id;
 	let remote = hosts::tagged(1, 50);
 	s.spaces.push(Space {
-		id:        remote,
-		name:      String::from("remote"),
-		key:       webdata::space_key(),
-		locked:    false,
-		protected: Vec::new(),
-		folded:    false,
-		note:      None,
-		park:      Park::default(),
+		id:         remote,
+		name:       String::from("remote"),
+		shared_tab: None,
+		key:        webdata::space_key(),
+		locked:     false,
+		protected:  Vec::new(),
+		folded:     false,
+		note:       None,
+		park:       Park::default(),
 	});
 	let before = s.tabs.clone();
 	assert!(!s.move_tab_to_space(id, s.space));
@@ -1052,6 +1237,8 @@ fn tab_titles_prefer_the_name_then_the_pane() {
 	let mut s = session();
 	let id = s.focus_id().expect("a pane");
 	let title = |s: &Session| s.tab().map_or_default(|t| s.tab_title(t));
+	assert_eq!(title(&s), DEFAULT_SPACE);
+	s.rename_tab(None);
 	assert_eq!(title(&s), "tmp");
 	if let Some(p) = s.pane_mut(id) {
 		p.title = String::from("vim notes.md");
@@ -1061,6 +1248,82 @@ fn tab_titles_prefer_the_name_then_the_pane() {
 	assert_eq!(title(&s), "build");
 	s.rename_tab(Some(" "));
 	assert_eq!(title(&s), "vim notes.md");
+}
+
+#[test]
+fn first_tab_names_the_project_until_the_session_gets_an_independent_name() {
+	let mut s = session();
+	let tab = s.tab().unwrap().id;
+	let space = s.space;
+	let title = |s: &Session| s.tab_title(s.tab_by_id(tab).unwrap());
+	s.name_tab(tab, Some("  🦞 Lobster  "));
+	assert_eq!(s.current_space().name, "🦞 Lobster");
+	assert_eq!(title(&s), "🦞 Lobster");
+
+	s.rename_space(space, "Projects".into());
+	assert_eq!(title(&s), "🦞 Lobster", "the override keeps the old tab title");
+	s.name_tab(tab, Some("Build"));
+	assert_eq!(s.current_space().name, "Projects");
+	assert_eq!(title(&s), "Build");
+}
+
+#[test]
+fn first_tab_shares_its_initial_name_but_renames_independently_with_siblings() {
+	let mut s = session();
+	let space = s.new_space(Some("Expenses".into()));
+	let first = s.tab().unwrap().id;
+	s.new_tab();
+	let second = s.tab().unwrap().id;
+	s.name_tab(second, Some("Receipts"));
+	assert_eq!(s.tab_title(s.tab_by_id(first).unwrap()), "Expenses");
+	assert_eq!(s.space_of(space).unwrap().name, "Expenses");
+	s.name_tab(first, Some("Ledger"));
+	assert_eq!(s.space_of(space).unwrap().name, "Expenses");
+
+	s.close_tab(s.tab_index(second).unwrap());
+	s.name_tab(first, Some("Review"));
+	assert_eq!(s.space_of(space).unwrap().name, "Expenses");
+	assert_eq!(s.tab_title(s.tab_by_id(first).unwrap()), "Review");
+}
+
+#[test]
+fn a_renamed_shared_first_tab_keeps_its_name_when_it_moves_or_reopens() {
+	let mut s = session();
+	let home = s.space;
+	let title = |s: &Session, id: u64| s.tab_title(s.tab_by_id(id).unwrap());
+	let moved_from = s.new_space(Some("Expenses".into()));
+	let moved = s.tab().unwrap().id;
+	s.name_tab(moved, Some("Receipts"));
+	s.name_tab(moved, Some("Ledger"));
+	assert_eq!(s.space_of(moved_from).unwrap().name, "Ledger");
+	assert!(s.move_tab_to_space(moved, home));
+	assert_eq!(title(&s, moved), "Ledger");
+	s.name_tab(moved, Some("Review"));
+	assert_eq!(s.space_of(moved_from).unwrap().name, "Ledger");
+
+	let project = s.new_space(Some("Projects".into()));
+	let closed = s.tab().unwrap().id;
+	s.name_tab(closed, Some("Lobster"));
+	s.close_tab(s.tab_index(closed).unwrap());
+	assert!(s.reopen_closed_tab(None));
+	let reopened = s.tab().unwrap().id;
+	assert_eq!(s.space, project);
+	assert_eq!(title(&s, reopened), "Lobster");
+}
+
+#[test]
+fn a_linked_tab_goes_by_its_sessions_name_whatever_it_has_stored() {
+	let mut s = session();
+	let tab = s.tab().unwrap().id;
+	let space = s.space;
+	let title = |s: &Session| s.tab_title(s.tab_by_id(tab).unwrap());
+	s.name_tab(tab, Some("Lobster"));
+	// As a script that edits only the session's name leaves it.
+	s.spaces[0].name = "Harbor".into();
+	assert_eq!(title(&s), "Harbor");
+	assert_eq!(s.shared_name_tab(space), Some(tab));
+	s.rename_space(space, "Projects".into());
+	assert_eq!(title(&s), "Harbor", "the override keeps the title it showed");
 }
 
 #[test]
@@ -1273,6 +1536,42 @@ fn a_surface_program_is_not_named_after_the_command_line_that_started_it() {
 }
 
 #[test]
+fn a_chats_tab_is_offered_its_whole_title() {
+	const TITLE: &str = "PI: Launch pilot and recon of the parser";
+	let mut s = session();
+	s.rename_tab(None);
+	let id = s.focus_id().expect("a pane");
+	let tidy = |s: &Session| s.tidy_name(s.tab().expect("a tab").id);
+
+	// Typed at a shell: the command line runs while the chat shows.
+	let omp = tsp("o", serde_json::json!({"id": "s:1", "mode": "inline", "role": "omp.session"}));
+	let start = format!("\x1b]133;C;cmdline=omp\x07{omp}\x1b]0;{TITLE}\x07");
+	showing(&mut s, id, &start);
+	assert_eq!(tidy(&s), None, "the tab shows it already");
+	s.rename_tab(Some("mine"));
+	assert_eq!(tidy(&s).as_deref(), Some(TITLE));
+
+	// Asleep, no surface of it is live and no command line runs.
+	let pane = s.pane_mut(id).expect("the pane");
+	pane.term = None;
+	pane.commands.running = None;
+	pane.hibernate_meta = Some(HibernatedMeta {
+		snapshot:         1,
+		mirror_gen:       1,
+		title:            TITLE.to_owned(),
+		cwd:              String::from("/tmp"),
+		cols:             80,
+		rows:             24,
+		omp_session_file: Some(String::from("/tmp/s.jsonl")),
+		header:           bytes::Bytes::new(),
+		tail_screen:      bytes::Bytes::new(),
+		loaded:           Vec::new(),
+		rebuilt:          false,
+	});
+	assert_eq!(tidy(&s).as_deref(), Some(TITLE));
+}
+
+#[test]
 fn a_streamed_surface_frame_changes_the_pane_screen_not_the_session() {
 	let mut s = session();
 	let id = s.focus_id().expect("a pane");
@@ -1310,6 +1609,50 @@ fn a_streamed_surface_frame_changes_the_pane_screen_not_the_session() {
 	// Another event in the same poll is state.
 	let rang = format!("{}\x07", frame(4, set("d")));
 	assert_eq!(play(&mut s, &rang), Polled::State);
+}
+
+/// A frame that changes the step on omp's working row is state while the
+/// tabs show it, and the pane's screen alone while they do not.
+#[test]
+fn a_new_step_on_the_working_row_is_state_only_while_tabs_show_it() {
+	let mut s = session();
+	let id = s.focus_id().expect("a pane");
+	let (inbox, _written) = heard_pane(&mut s, id);
+	let play = |s: &mut Session, output: &str| {
+		inbox.push(output.as_bytes());
+		s.poll()
+	};
+	let frame = |seq: u64, ops: serde_json::Value| {
+		tsp("f", serde_json::json!({"sf": "s:1", "s": seq, "ops": ops}))
+	};
+	let set = |id: &str, text: &str| serde_json::json!([["set", id, {"text": text}]]);
+	play(&mut s, "\x1b]133;C;cmdline=omp\x07\x1b]7501;state=working:app=omp\x07");
+	play(
+		&mut s,
+		&tsp("o", serde_json::json!({"id": "s:1", "mode": "inline", "role": "omp.session"})),
+	);
+	let add = serde_json::json!([
+		["add", "main", "s:1", null, {"id": "main", "k": "text", "p": {"text": "a"}}],
+		["add", "dock", "s:1", null, {"id": "dock", "k": "col", "c": [
+			{"id": "label", "k": "shimmer", "p": {"role": "omp.working.label", "text": "Reading"}},
+		]}],
+	]);
+	play(&mut s, &frame(1, add));
+	assert_eq!(play(&mut s, &frame(2, set("label", "Editing"))), Polled::Screens, "not shown");
+	s.settings.tab_activity = true;
+	assert_eq!(play(&mut s, &frame(3, set("label", "Testing"))), Polled::State);
+	assert_eq!(play(&mut s, &frame(4, set("main", "b"))), Polled::Screens, "the same step");
+	assert_eq!(play(&mut s, &frame(5, set("label", "Linting"))), Polled::State);
+
+	// Enabling the setting shows the current step without a surface frame.
+	// The very next frame can clear it rather than supply another step.
+	s.settings.tab_activity = false;
+	play(&mut s, &frame(6, set("label", "Building")));
+	s.settings.tab_activity = true;
+	assert_eq!(s.pane(id).expect("pane").step().as_deref(), Some("Building"));
+	assert_eq!(play(&mut s, &frame(7, set("label", "Working…"))), Polled::State);
+	assert!(s.pane(id).expect("pane").step().is_none());
+	assert_eq!(play(&mut s, &frame(8, set("main", "c"))), Polled::Screens);
 }
 
 #[test]
@@ -1382,6 +1725,85 @@ fn tab_navigation_across_sessions_runs_on_into_the_next_and_wraps() {
 	s.cycle_tab_across(-1);
 	s.cycle_tab_across(-1);
 	assert_eq!(active(&s), (first, Some(a[1])));
+}
+
+#[test]
+#[cfg(native)]
+fn vertical_tab_navigation_across_sessions_follows_host_grouping_order() {
+	let mut s = Session::new(
+		Settings { tabs: TabOrientation::Vertical, global_tab_numbers: true, ..Settings::default() },
+		PathBuf::from("/tmp"),
+		true,
+	);
+	let local_a = s.space;
+	s.new_tab();
+	let host_a = s.stage_host("me@alpha").expect("first remote host");
+	let host_b = s.stage_host("me@beta").expect("second remote host");
+	// Create sessions out of host order: local_a, remote_b, remote_a, local_b.
+	let remote_b = s.new_space_on(host_b, Some(String::from("beta")));
+	let remote_a = s.new_space_on(host_a, Some(String::from("alpha")));
+	s.new_tab();
+	let local_b = s.new_space_on(hosts::LOCAL, Some(String::from("local-2")));
+
+	let space_ids: Vec<u64> = s.spaces.iter().map(|sp| sp.id).collect();
+	assert_eq!(space_ids, [local_a, remote_b, remote_a, local_b]);
+	let listed_ids: Vec<u64> = s.listed_spaces().into_iter().map(|sp| sp.id).collect();
+	assert_eq!(listed_ids, [local_a, local_b, remote_a, remote_b]);
+
+	let expected_vertical = s.numbered_tabs();
+	assert_eq!(expected_vertical.len(), 6);
+	let tab_ids = |s: &Session, indices: &[usize]| -> Vec<(u64, u64)> {
+		indices
+			.iter()
+			.map(|&i| (s.tabs[i].space, s.tabs[i].id))
+			.collect()
+	};
+	let expected_v_pairs = tab_ids(&s, &expected_vertical);
+
+	// Vertical mode cycles in host-grouped order, matching numbered_tabs().
+	s.select_tab(expected_vertical[0]);
+	let active = |s: &Session| (s.space, s.tab().expect("active tab").id);
+	for step in 1..=expected_v_pairs.len() {
+		s.cycle_tab_across(1);
+		assert_eq!(
+			active(&s),
+			expected_v_pairs[step % expected_v_pairs.len()],
+			"vertical forward step {step}"
+		);
+	}
+	for step in 1..=expected_v_pairs.len() {
+		s.cycle_tab_across(-1);
+		let idx = expected_v_pairs.len() - (step % expected_v_pairs.len());
+		let idx = if idx == expected_v_pairs.len() {
+			0
+		} else {
+			idx
+		};
+		assert_eq!(active(&s), expected_v_pairs[idx], "vertical backward step {step}");
+	}
+
+	// Host grouping still governs vertical cycling when global tab numbers are
+	// off.
+	s.settings.global_tab_numbers = false;
+	s.select_tab(expected_vertical[1]);
+	assert_eq!(s.cycled_tab_across(1), Some(expected_vertical[2]));
+	assert_eq!(s.cycled_tab_across(-1), Some(expected_vertical[0]));
+
+	// Horizontal mode keeps raw switcher order (self.spaces).
+	s.settings.tabs = TabOrientation::Horizontal;
+	let expected_horizontal: Vec<usize> =
+		s.spaces.iter().flat_map(|sp| s.space_tabs(sp.id)).collect();
+	let expected_h_pairs = tab_ids(&s, &expected_horizontal);
+	assert_ne!(expected_h_pairs, expected_v_pairs);
+	s.select_tab(expected_horizontal[0]);
+	for step in 1..=expected_h_pairs.len() {
+		s.cycle_tab_across(1);
+		assert_eq!(
+			active(&s),
+			expected_h_pairs[step % expected_h_pairs.len()],
+			"horizontal forward step {step}"
+		);
+	}
 }
 
 #[test]
@@ -1599,8 +2021,9 @@ fn daemons_get_the_resolved_plugin_locale_on_attachment_and_on_changes() {
 
 /// A limited tab's programs start in its sandbox: its restarted pane
 /// and a split into it do, a new tab's pane doesn't, and lifting the
-/// limits restarts them unconfined. A daemon that would ignore the
-/// limits starts nothing there and the pane says why.
+/// limits restarts them unconfined. The restarted ones reopen themselves,
+/// so their chats go on. A daemon that would ignore the limits starts
+/// nothing there and the pane says why.
 #[cfg(desktop)]
 #[test]
 fn a_limited_tabs_panes_start_in_its_sandbox() {
@@ -1631,10 +2054,11 @@ fn a_limited_tabs_panes_start_in_its_sandbox() {
 		s.set_wake(Wake::Noop);
 		(s, sent)
 	};
-	let spawns = |sent: &parking_lot::Mutex<Vec<Request>>| -> Vec<(u64, Option<TabLimits>)> {
+	type Started = (u64, Option<TabLimits>, Option<u64>);
+	let spawns = |sent: &parking_lot::Mutex<Vec<Request>>| -> Vec<Started> {
 		let sent = sent.lock();
 		let spawns = sent.iter().filter_map(|r| match r {
-			Request::Spawn(spawn) => Some((spawn.pane, spawn.limits)),
+			Request::Spawn(spawn) => Some((spawn.pane, spawn.limits, spawn.reopens)),
 			_ => None,
 		});
 		spawns.collect()
@@ -1651,15 +2075,15 @@ fn a_limited_tabs_panes_start_in_its_sandbox() {
 	s.new_tab_in(std::env::temp_dir());
 	let other = s.focus_id().expect("a new tab's pane");
 	let confined = Some(TabLimits { tab: hosts::native(tab), limits });
+	let [first, split, other] = [first, split, other].map(hosts::native);
 	assert_eq!(spawns(&sent), [
-		(hosts::native(first), confined),
-		(hosts::native(split), confined),
-		(hosts::native(other), None),
+		(first, confined, Some(first)),
+		(split, confined, None),
+		(other, None, None),
 	]);
 	sent.lock().clear();
 	s.limit_tab(tab, Limits::NONE);
-	let lifted = spawns(&sent);
-	assert_eq!(lifted, [(hosts::native(first), None), (hosts::native(split), None)]);
+	assert_eq!(spawns(&sent), [(first, None, Some(first)), (split, None, Some(split))]);
 
 	let (mut s, sent) = attached(LIMITS_LEVEL - 1);
 	let (tab, first) = s.tab().map(|t| (t.id, t.focus)).expect("a tab");
@@ -1684,7 +2108,7 @@ fn a_launch_never_starts_the_panes_its_daemon_runs() {
 	use crate::daemon::{
 		client::{self, Client, Welcome},
 		identity::Identity,
-		wire::{PULL_LEVEL, Reply, Request},
+		wire::{CHILD_PID_LEVEL, PULL_LEVEL, Reply, Request},
 	};
 
 	// The structure the daemon kept: a tab with one shell.
@@ -1716,13 +2140,21 @@ fn a_launch_never_starts_the_panes_its_daemon_runs() {
 			.iter()
 			.any(|r| matches!(r, Request::Spawn(spawn) if spawn.pane == native))
 	};
-	let synced =
-		|gone| Reply::Synced { pane: native, seq: 0, lines: 0, replayed: false, gone, generation: 0 };
+	let synced = |gone, child_pid| Reply::Synced {
+		pane: native,
+		seq: 0,
+		lines: 0,
+		replayed: false,
+		gone,
+		generation: 0,
+		child_pid,
+	};
 
 	// It runs there: its screen is asked for and shows.
-	let (mut s, client, sent) = launch(PULL_LEVEL);
+	let (mut s, client, sent) = launch(CHILD_PID_LEVEL);
 	assert!(!started(&sent), "the running pane is not started again");
 	assert!(s.pane(pane).is_some_and(|p| p.term.is_none() && p.alive()), "it waits");
+	assert_eq!(s.pane(pane).and_then(|p| s.local_child_pid(p)), None);
 	client.hear(Reply::Panes { epoch: 1, panes: vec![native] });
 	s.poll();
 	let asked = sent
@@ -1741,9 +2173,10 @@ fn a_launch_never_starts_the_panes_its_daemon_runs() {
 		instance:   0,
 		restart_id: 0,
 	});
-	client.hear(synced(false));
+	client.hear(synced(false, Some(12345)));
 	s.poll();
 	assert!(s.pane(pane).is_some_and(|p| p.term.is_some()), "it shows its screen");
+	assert_eq!(s.pane(pane).and_then(|p| s.local_child_pid(p)), Some(12345));
 	assert!(!started(&sent));
 
 	// The daemon lists the panes it runs without it: it starts here.
@@ -1757,7 +2190,7 @@ fn a_launch_never_starts_the_panes_its_daemon_runs() {
 	client.hear(Reply::Panes { epoch: 1, panes: vec![native] });
 	s.poll();
 	assert!(!started(&sent));
-	client.hear(synced(true));
+	client.hear(synced(true, None));
 	s.poll();
 	assert!(started(&sent), "a pane the daemon found gone starts");
 

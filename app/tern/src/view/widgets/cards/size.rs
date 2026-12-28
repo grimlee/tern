@@ -142,7 +142,7 @@ impl Card for SizeCard {
 					<span class="wgc-meta">
 						if let Model::Grid(g) = &self.model {
 							if g.zoomed {
-								"Zoomed"
+								{tr!("widgets.cards_size.zoomed")}
 							} else if g.count > 1 {
 								{tr!(
 									"widgets.cards_size.pane_of",

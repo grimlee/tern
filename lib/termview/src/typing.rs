@@ -416,7 +416,9 @@ pub fn release_held(doc: &mut Document, root: NodeId) {
 /// shortcuts don't fire), copies on ⌘C (Ctrl+Shift+C on PCs) and leaves text
 /// to the text input.
 ///
-/// Without a running program every key is left to the app.
+/// Without a running program every key is left to the app. A key for the
+/// program waits for the host's menu bar where that comes next
+/// ([`Document::after_menus`]), stopped but not prevented.
 ///
 /// A host whose own control inside a surface holds the keyboard over grid
 /// `root` (Tern's chat tray) passes the keys it leaves through here: a key
@@ -471,16 +473,37 @@ pub fn keydown(doc: &mut Document, root: NodeId, ev: &mut Event) {
 			_ => p,
 		});
 	});
-	let Some(press) = computed_press else {
-		return;
-	};
+	match computed_press {
+		None | Some(Press::App) => {},
+		Some(Press::Text) => ev.stop(),
+		Some(press @ Press::Send(..))
+			if doc.after_menus({
+				let pressed = pressed.clone();
+				move |doc| {
+					perform(doc, root, &pressed, press);
+				}
+			}) =>
+		{
+			ev.stop();
+		},
+		Some(press) => {
+			if perform(doc, root, &pressed, press) {
+				ev.prevent();
+				ev.stop();
+			}
+		},
+	}
+}
+
+/// Does what key press `pressed` means to grid `root` ([`press`]): sends or
+/// holds it for the program, copies, or pages the scrollback. Whether that
+/// used the key up ([`Press::App`] and [`Press::Text`] never do).
+fn perform(doc: &mut Document, root: NodeId, pressed: &KeyPress, press: Press) -> bool {
 	if let Press::Send(key, mods) = press {
 		let sending = Sending::Key(key, mods, pressed.us_char());
 		if hold(doc, root, sending) {
-			ev.prevent();
-			ev.stop();
 			show_held(doc, root);
-			return;
+			return true;
 		}
 		if let Some(f) = policy(doc, root).sending.as_ref() {
 			f(doc, root, sending);
@@ -488,14 +511,9 @@ pub fn keydown(doc: &mut Document, root: NodeId, ev: &mut Event) {
 	}
 	let typed = !matches!(press, Press::Copy);
 	let mut handled = false;
-	let mut stop_only = false;
 	lend(doc, root, |grid, ui, mut term| {
 		match press {
-			Press::App => return,
-			Press::Text => {
-				stop_only = true;
-				return;
-			},
+			Press::App | Press::Text => return,
 			Press::Copy => {
 				if !grid.copy(ui, term.as_deref()) {
 					return;
@@ -532,18 +550,10 @@ pub fn keydown(doc: &mut Document, root: NodeId, ev: &mut Event) {
 		}
 		grid.blink(ui, false);
 	});
-	if stop_only {
-		ev.stop();
-		return;
-	}
-	if !handled {
-		return;
-	}
-	ev.prevent();
-	ev.stop();
-	if typed {
+	if handled && typed {
 		doc.emit(root, TermAction::Typed);
 	}
+	handled
 }
 
 /// Whether text the input committed goes to the program as a paste

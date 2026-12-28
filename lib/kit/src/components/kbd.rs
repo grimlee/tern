@@ -6,7 +6,7 @@
 //! its logo ([`chord`]).
 
 use stencil_icons::{Icon, IconHandle};
-use stencil_ui::{Document, NodeId, RetainedComponent, Sheet, Tag, sheet};
+use stencil_ui::{Document, Keymap, NodeId, RetainedComponent, Sheet, Tag, sheet};
 
 /// The [`Kbd`]/[`Kbds`] component sheet (`:host`/`::part`).
 pub const KBD_SHEET: Sheet = sheet!("kit-kbd.css", "../../styles/kbd.css");
@@ -162,55 +162,124 @@ pub struct Kbds {
 	plain:        bool,
 }
 
-/// Translates a key name to its macOS keycap glyph.
-pub fn keycap(key: &str) -> String {
-	let lower = key.to_ascii_lowercase();
-	let glyph = match lower.as_str() {
-		"ctrl" | "control" => "⌃",
-		"alt" | "option" | "opt" => "⌥",
-		"shift" => "⇧",
-		"cmd" | "command" | "meta" | "super" | "win" => "⌘",
-		"enter" | "return" => "⏎",
-		"esc" | "escape" => "esc",
-		"tab" => "⇥",
-		"backspace" => "⌫",
-		"delete" | "del" => "⌦",
-		"space" => "space",
-		"up" => "↑",
-		"down" => "↓",
-		"left" => "←",
-		"right" => "→",
-		"pageup" => "⇞",
-		"pagedown" => "⇟",
-		"home" => "↖",
-		"end" => "↘",
-		_ => {
-			let function = lower.len() > 1
-				&& lower.starts_with('f')
-				&& lower[1..].bytes().all(|b| b.is_ascii_digit());
-			return if function || key.chars().count() == 1 {
-				key.to_uppercase()
-			} else {
-				key.to_owned()
-			};
-		},
-	};
-	glyph.to_owned()
+/// The viewer's keyboard convention for shortcut labels.
+#[cfg(not(wasm))]
+pub const fn shortcut_keymap() -> Keymap {
+	Keymap::HOST
 }
 
-/// Whether this host's keyboards name their keys in words (`Ctrl+Enter`)
-/// rather than macOS's glyphs (`⌘⏎`): Windows, Linux and Android, whose
-/// shortcut key (`primary`) is Ctrl.
-const PC: bool = cfg!(any(windows, target_os = "linux", target_os = "android"));
+/// The viewer's keyboard convention for shortcut labels. Like the web input
+/// driver, read the browser's platform once for the session.
+#[cfg(wasm)]
+pub fn shortcut_keymap() -> Keymap {
+	static MAP: std::sync::LazyLock<Keymap> =
+		std::sync::LazyLock::new(stencil_platform::browser_keymap);
+	*MAP
+}
+
+/// One display key name. `cmd` names the primary shortcut key; `ctrl`
+/// names Control and `meta`/`super`/`win` the system key.
+pub fn keycap(key: &str) -> String {
+	keycap_on(shortcut_keymap(), key)
+}
+
+fn keycap_on(map: Keymap, key: &str) -> String {
+	if key.chars().count() == 1 {
+		return key.to_uppercase();
+	}
+	let lower = key.to_ascii_lowercase();
+	let (apple, pc) = match lower.as_str() {
+		"ctrl" | "control" => ("⌃", "Ctrl"),
+		"alt" | "option" | "opt" => ("⌥", "Alt"),
+		"shift" => ("⇧", "Shift"),
+		"cmd" | "command" => ("⌘", "Ctrl"),
+		"meta" | "super" | "win" => ("⌘", if cfg!(windows) { WIN } else { "Super" }),
+		"enter" | "return" => ("⏎", "Enter"),
+		"esc" | "escape" => ("esc", "Esc"),
+		"tab" => ("⇥", "Tab"),
+		"backspace" => ("⌫", "Backspace"),
+		"delete" | "del" => ("⌦", "Delete"),
+		"space" => ("space", "space"),
+		"up" => ("↑", "↑"),
+		"down" => ("↓", "↓"),
+		"left" => ("←", "←"),
+		"right" => ("→", "→"),
+		"pageup" | "page_up" => ("⇞", "PgUp"),
+		"pagedown" | "page_down" => ("⇟", "PgDn"),
+		"home" => ("↖", "Home"),
+		"end" => ("↘", "End"),
+		_ if lower.starts_with('f') && lower[1..].bytes().all(|b| b.is_ascii_digit()) => {
+			return key.to_ascii_uppercase();
+		},
+		_ => return key.to_owned(),
+	};
+	match map {
+		Keymap::Apple => apple,
+		Keymap::Pc => pc,
+	}
+	.to_owned()
+}
+
+fn named_caps(map: Keymap, keys: &[impl AsRef<str>]) -> Vec<String> {
+	let mut caps: Vec<_> = keys
+		.iter()
+		.map(|key| keycap_on(map, key.as_ref()))
+		.collect();
+	if map == Keymap::Pc {
+		// Use the PC modifier order even for chords supplied in Apple order.
+		caps.sort_by_key(|cap| match cap.as_str() {
+			"Ctrl" => 0,
+			WIN | "Super" => 1,
+			"Alt" => 2,
+			"Shift" => 3,
+			_ => 4,
+		});
+	}
+	caps
+}
+
+/// A chord of display names as a label for a menu, tooltip or inline text.
+/// Unlike [`written_caps`], this takes key names, not preformatted text.
+pub fn named_chord(keys: &[impl AsRef<str>]) -> String {
+	named_chord_on(shortcut_keymap(), keys)
+}
+
+fn named_chord_on(map: Keymap, keys: &[impl AsRef<str>]) -> String {
+	named_caps(map, keys).join(if map == Keymap::Pc { "+" } else { "" })
+}
+
+/// Format already resolved caps as a label, keeping [`Kbds::THEN`]
+/// boundaries between chords and using `+` within PC chords.
+pub fn caps_label(caps: &[impl AsRef<str>], map: Keymap) -> String {
+	let mut label = String::new();
+	let mut joined = false;
+	for cap in caps {
+		let cap = cap.as_ref();
+		if cap == Kbds::THEN {
+			label.push(' ');
+			joined = false;
+			continue;
+		}
+		if map == Keymap::Pc && joined {
+			label.push('+');
+		}
+		label.push_str(cap);
+		joined = true;
+	}
+	label
+}
 
 /// The shortcut key with `key` (a name [`keycap`] takes: `Enter`, `A`) as
-/// one label [`Kbd`] and tooltips read, the way this host's keyboards write
+/// one label [`Kbd`] and tooltips read, the way the viewer's keyboard writes
 /// it: `⌘⏎`, `⌘A` on Apple's, `Ctrl+Enter`, `Ctrl+A` on PCs.
 pub fn primary_chord(key: &str) -> String {
-	if PC {
-		format!("Ctrl+{key}")
-	} else {
-		format!("⌘{}", keycap(key))
+	primary_chord_on(shortcut_keymap(), key)
+}
+
+fn primary_chord_on(map: Keymap, key: &str) -> String {
+	match map {
+		Keymap::Pc => format!("Ctrl+{key}"),
+		Keymap::Apple => format!("⌘{}", keycap_on(map, key)),
 	}
 }
 
@@ -243,15 +312,21 @@ pub fn written_caps(written: &str) -> Vec<&str> {
 
 /// Returns the spoken name of a key.
 pub fn spoken_key(key: &str) -> String {
+	spoken_key_on(shortcut_keymap(), key)
+}
+
+fn spoken_key_on(map: Keymap, key: &str) -> String {
 	let lower = key.to_ascii_lowercase();
-	let name = match lower.as_str() {
-		"ctrl" | "control" => stencil_i18n::tr!("key.control"),
-		"alt" | "option" | "opt" => stencil_i18n::tr!("key.option"),
-		"shift" => stencil_i18n::tr!("key.shift"),
-		"cmd" | "command" | "meta" | "super" | "win" => stencil_i18n::tr!("key.command"),
-		"enter" | "return" => stencil_i18n::tr!("key.return"),
-		"esc" | "escape" => stencil_i18n::tr!("key.escape"),
-		_ => return keycap(key),
+	let name = match (map, lower.as_str()) {
+		(_, "ctrl" | "control") | (Keymap::Pc, "cmd" | "command") => stencil_i18n::tr!("key.control"),
+		(Keymap::Apple, "alt" | "option" | "opt") => stencil_i18n::tr!("key.option"),
+		(_, "shift") => stencil_i18n::tr!("key.shift"),
+		(Keymap::Apple, "cmd" | "command" | "meta" | "super" | "win") => {
+			stencil_i18n::tr!("key.command")
+		},
+		(Keymap::Apple, "enter" | "return") => stencil_i18n::tr!("key.return"),
+		(_, "esc" | "escape") => stencil_i18n::tr!("key.escape"),
+		_ => return keycap_on(map, key),
 	};
 	name.into_owned()
 }
@@ -270,8 +345,12 @@ impl Kbds {
 
 	/// Sets key names, translating them to platform glyphs.
 	#[must_use]
-	pub fn named_keys(mut self, keys: &[&str]) -> Self {
-		self.keys = keys.iter().map(|key| keycap(key)).collect();
+	pub fn named_keys(self, keys: &[impl AsRef<str>]) -> Self {
+		self.named_keys_on(shortcut_keymap(), keys)
+	}
+
+	fn named_keys_on(mut self, map: Keymap, keys: &[impl AsRef<str>]) -> Self {
+		self.keys = named_caps(map, keys);
 		self.literal_then = true;
 		self
 	}
@@ -323,9 +402,12 @@ impl RetainedComponent for Kbds {
 
 #[cfg(test)]
 mod tests {
-	use stencil_ui::Document;
+	use stencil_ui::{Document, Keymap};
 
-	use super::{Kbds, keycap, spoken_key, written_caps};
+	use super::{
+		Kbds, keycap, named_chord_on, primary_chord_on, shortcut_keymap, spoken_key, spoken_key_on,
+		written_caps,
+	};
 
 	/// `kbds` as drawn: each chord's caps (one run of text is one cap; the
 	/// Windows logo reads `[Win]`), and whether a `›` stands between chords.
@@ -388,12 +470,17 @@ mod tests {
 		assert_eq!(caps("Win+D"), [["[Win]", "D"]]);
 		assert_eq!(caps("Shift"), [["⇧"]]);
 		let named = drawn(Kbds::default().named_keys(&["cmd", "shift", "p"])).0;
-		assert_eq!(named, [["⌘⇧P"]]);
+		match shortcut_keymap() {
+			Keymap::Apple => assert_eq!(named, [["⌘⇧P"]]),
+			Keymap::Pc => assert_eq!(named, [["Ctrl", "⇧", "P"]]),
+		}
 	}
 
 	#[test]
 	fn a_sequence_draws_a_cap_per_chord_with_then_only_between_caps() {
 		let keys = written_caps("Ctrl+B %");
+		assert_eq!(super::caps_label(&keys, Keymap::Pc), "Ctrl+B %");
+		assert_eq!(super::caps_label(&["⌘", "K", Kbds::THEN, "⌘", "S"], Keymap::Apple), "⌘K ⌘S");
 		let boxed = drawn(Kbds::default().keys(&keys));
 		assert_eq!(
 			boxed,
@@ -410,7 +497,58 @@ mod tests {
 				.iter()
 				.map(|k| keycap(k))
 				.collect();
-		assert_eq!(caps, ["⌃", "⇧", "⌘", "⏎", "O", "F5", "F12", "fn", "↑", "space"]);
+		match shortcut_keymap() {
+			Keymap::Apple => {
+				assert_eq!(caps, ["⌃", "⇧", "⌘", "⏎", "O", "F5", "F12", "fn", "↑", "space"]);
+			},
+			Keymap::Pc => {
+				assert_eq!(caps, [
+					"Ctrl", "Shift", "Ctrl", "Enter", "O", "F5", "F12", "fn", "↑", "space"
+				]);
+				assert_eq!(spoken_key("cmd"), "Control");
+			},
+		}
 		assert_eq!(spoken_key("ctrl"), "Control");
+	}
+
+	#[test]
+	fn named_caps_and_spoken_names_follow_the_viewers_keyboard() {
+		let caps = |map, keys: &[&str]| drawn(Kbds::default().named_keys_on(map, keys)).0;
+		let keys = ["shift", "cmd", "return"];
+		assert_eq!(caps(Keymap::Apple, &keys), [["⇧⌘⏎"]]);
+		assert_eq!(caps(Keymap::Pc, &keys), [["Ctrl", "⇧", "↵"]]);
+		assert_eq!(primary_chord_on(Keymap::Apple, "Enter"), "⌘⏎");
+		assert_eq!(primary_chord_on(Keymap::Pc, "Enter"), "Ctrl+Enter");
+
+		let system = if cfg!(windows) { "[Win]" } else { "Super" };
+		for key in ["meta", "super", "win"] {
+			assert_eq!(caps(Keymap::Apple, &[key, "k"]), [["⌘K"]]);
+			assert_eq!(caps(Keymap::Pc, &[key, "k"]), [[system, "K"]]);
+		}
+		stencil_i18n::with_locale(stencil_i18n::Locale::EN, || {
+			let names = ["cmd", "command", "ctrl", "option", "return", "meta", "super", "win"];
+			assert_eq!(names.map(|key| spoken_key_on(Keymap::Apple, key)), [
+				"Command", "Command", "Control", "Option", "Return", "Command", "Command", "Command"
+			]);
+			let system = if cfg!(windows) { "Win" } else { "Super" };
+			assert_eq!(names.map(|key| spoken_key_on(Keymap::Pc, key)), [
+				"Control", "Control", "Control", "Alt", "Enter", system, system, system
+			]);
+		});
+	}
+
+	#[test]
+	fn named_chords_distinguish_primary_control_and_system_keys() {
+		let pc = |keys: &[&str]| named_chord_on(Keymap::Pc, keys);
+		let apple = |keys: &[&str]| named_chord_on(Keymap::Apple, keys);
+		assert_eq!(pc(&["shift", "cmd", "c"]), "Ctrl+Shift+C");
+		assert_eq!(apple(&["shift", "cmd", "c"]), "⇧⌘C");
+		assert_eq!(pc(&["ctrl", "o"]), "Ctrl+O");
+		assert_eq!(apple(&["ctrl", "o"]), "⌃O");
+		assert_eq!(pc(&["option", "return"]), "Alt+Enter");
+		assert_eq!(apple(&["option", "return"]), "⌥⏎");
+		assert_eq!(pc(&["meta", "x"]), if cfg!(windows) { "Win+X" } else { "Super+X" });
+		assert_eq!(pc(&["cmd", "+"]), "Ctrl++");
+		assert_eq!(apple(&["cmd", "+"]), "⌘+");
 	}
 }

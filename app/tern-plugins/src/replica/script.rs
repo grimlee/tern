@@ -1100,7 +1100,13 @@ return {
 		elseif ev.ev == "menu" then
 			ui.send("row", "menu", ev.value)
 			if ev.value == "trash" then
-				ui.confirm("row", {title = "Move to Trash?", confirm = "Move", destructive = true, default = "cancel"})
+				ui.confirm("row", {
+					title = "Move to Trash?",
+					message = "The file will be removed from this folder.",
+					confirm = "Move",
+					destructive = true,
+					default = "cancel",
+				})
 			end
 		elseif ev.ev == "confirm" then ui.send("row", "confirm", ev.value) end
 	end,
@@ -1127,6 +1133,11 @@ return {
 		key(&mut doc, Key::Enter);
 		assert_eq!(&*heard.borrow(), &[("menu".into(), "trash".into())]);
 		assert_eq!(focused(&doc), "Cancel", "a destructive confirmation defaults to Cancel");
+		let subtitles = doc.query_all(".mdl-alert .mdl-sub:not([hidden])").unwrap();
+		let [subtitle] = subtitles.as_slice() else {
+			panic!("expected one visible confirmation message");
+		};
+		assert_eq!(doc.text_content(*subtitle), "The file will be removed from this folder.");
 		key(&mut doc, Key::Escape);
 		assert_eq!(heard.borrow().last().unwrap(), &("confirm".into(), "cancel".into()));
 		assert_eq!(doc.focused(), Some(row), "focus returns to the anchor");

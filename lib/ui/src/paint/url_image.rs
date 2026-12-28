@@ -13,7 +13,7 @@ use stencil_media::{Look, Svg, SvgFonts};
 
 use crate::{Document, NodeId, gfx, text as txt};
 
-/// Builds without use after which a cached image is released.
+/// Builds without use after which an unsubscribed image is released.
 const MAX_AGE: u64 = 600;
 
 /// Largest image side and pixel count decoded for a `url()`.
@@ -286,19 +286,19 @@ impl UrlCache {
 		}
 	}
 
-	/// Releases unused sources; scenes retain uploads they still sample.
+	/// Releases idle sources unless a recording still subscribes to them.
 	pub fn evict(&mut self, frame: u64, subscribed: impl Fn(&str) -> bool) {
 		let pending = &mut self.pending;
 		self.entries.retain(|url, entry| {
 			if entry.used + MAX_AGE >= frame {
 				return true;
 			}
+			// A retained recording can keep using a URL without calling `get`.
+			// Let failed loads age out so a later repaint can retry them.
+			if !matches!(entry.state, State::Loaded(None)) && subscribed(url) {
+				return true;
+			}
 			if matches!(entry.state, State::Pending(_)) {
-				// Keep polling for a pending URL used by a retained scene,
-				// even when that scene hasn't asked for it in many builds.
-				if subscribed(url) {
-					return true;
-				}
 				*pending -= 1;
 			}
 			false
@@ -356,8 +356,8 @@ impl Document {
 		self.paint.lists.get_mut().clear();
 		let url = url.trim();
 		let waiting = self.paint.caches.urls.forget(url);
-		// Masks and live SVG images subscribe independently of the cache so
-		// updates still invalidate retained commands after cache eviction.
+		// Subscriptions outlive cache entries, so a source change still
+		// invalidates recordings even after an earlier failed load ages out.
 		self.repaint_resource_url(url);
 		for node in waiting {
 			if self.nodes.contains_key(node) {

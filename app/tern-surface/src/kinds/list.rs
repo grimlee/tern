@@ -167,9 +167,9 @@ pub fn reveal_offset(top: f32, h: f32, view_top: f32, view_h: f32, at: RevealAt)
 	}
 }
 
-/// `c` lowercased to one char, keeping char indices aligned.
+/// `c` folded for search to one char, keeping char indices aligned.
 fn lower(c: char) -> char {
-	c.to_lowercase().next().unwrap_or(c)
+	stencil_i18n::search_lowercase(c).next().unwrap_or(c)
 }
 
 /// The char ranges of `label` to mark for `filter`: the first
@@ -253,6 +253,8 @@ struct ItemData {
 	icon:     Option<String>,
 	/// `hint` key names.
 	hint:     Vec<String>,
+	/// Other opens a text field on the first tap, before its editor arrives.
+	other:    bool,
 	/// Inline action advertised by an omp ask choice's menu.
 	note:     bool,
 	/// `disabled`.
@@ -279,6 +281,12 @@ impl ItemData {
 				.filter_map(Value::as_str)
 				.map(str::to_owned)
 				.collect(),
+			other: !disabled
+				&& match p.str("role") {
+					Some("omp.ask.other" | "omp.ask.other.check") => true,
+					Some("omp.ask.option" | "omp.ask.check") => node.id().ends_with("/other"),
+					_ => false,
+				},
 			note: !disabled
 				&& matches!(p.str("role"), Some("omp.ask.option" | "omp.ask.check"))
 				&& p.obj("actions").is_some_and(|a| {
@@ -429,10 +437,12 @@ impl ItemView {
 				if ui.component_state::<Kbds>(self.hint).is_none() {
 					ui.attach_component::<Kbds>(self.hint, Kbds::default());
 				}
-				let keys: Vec<&str> = new.hint.iter().map(String::as_str).collect();
-				ui.patch_component::<Kbds>(self.hint, Kbds::default().named_keys(&keys));
+				ui.patch_component::<Kbds>(self.hint, Kbds::default().named_keys(&new.hint));
 			}
 			ui.toggle_class(self.hint, "sf-hidden", new.hint.is_empty());
+		}
+		if old.is_none_or(|(o, _)| o.other != new.other) {
+			ui.toggle_class(self.el, "sf-types", new.other);
 		}
 		if old.is_none_or(|(o, _)| o.disabled != new.disabled) {
 			ui.toggle_class(self.el, "off", new.disabled);
@@ -1205,6 +1215,13 @@ fn render_tabs(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted) {
 	if !m.state::<TabsState>().mounted {
 		let id = node.id().to_owned();
 		Tabs::<()>::attach(cx.ui, root, p.str("aria").unwrap_or_default());
+		// The role may change while the strip stays.
+		stencil_kit::scroll::wheel_sideways(cx.ui, root, |ui, strip| {
+			ui.attr(strip, "data-role")
+				.and_then(|role| role.text())
+				.as_deref()
+				== Some("omp.jobs.tabs")
+		});
 		cx.ui
 			.attach_component::<Tabs<()>>(root, stencil_kit::TabsState::default());
 		cx.on_action::<TabsAction>(root, move |st, _ui, action| {
@@ -1247,6 +1264,17 @@ fn render_tabs(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted) {
 		} else {
 			(top, None)
 		};
+		// The kit mounts a tab's icon itself: a logo keeps the viewBox size it
+		// mounted with until the strip's icon slot fits it.
+		let icons: Vec<NodeId> = ui
+			.children(button)
+			.iter()
+			.copied()
+			.filter(|&c| ui.attr(c, "part").and_then(|v| v.text()).as_deref() == Some("icon"))
+			.collect();
+		for icon in icons {
+			chips::fit_icon(ui, icon);
+		}
 		let Some(slot) = ui
 			.children(button)
 			.iter()
@@ -1329,6 +1357,13 @@ mod tests {
 			.into_iter()
 			.map(|r| (r.start, r.end))
 			.collect()
+	}
+
+	#[test]
+	fn turkish_marks_take_the_first_occurrence_in_any_case() {
+		stencil_i18n::with_locale(stencil_i18n::Locale::parse("tr").unwrap(), || {
+			assert_eq!(runs("aışık ışık", "IŞIK"), [(1, 5)]);
+		});
 	}
 
 	#[test]

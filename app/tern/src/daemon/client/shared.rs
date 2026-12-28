@@ -14,6 +14,8 @@ use super::*;
 pub(super) struct Pending {
 	/// [`Screen::save`] bytes.
 	pub(super) screen:     Bytes,
+	/// The window needed only its outline as it came ([`Screen::outline`]).
+	pub(super) outline:    bool,
 	/// The screen's size.
 	pub(super) size:       (u16, u16),
 	/// Where its output queues meanwhile.
@@ -107,7 +109,7 @@ impl<T> Registry<T> {
 /// Every session registry of a connection.
 pub(super) struct Subsystems {
 	/// Listings in flight.
-	pub(super) listings:    Registry<Arc<Mutex<Listed>>>,
+	pub(super) listings:    Registry<Arc<Listed>>,
 	/// Where the answers to questions in flight go, by request id (also
 	/// the ids of requests whose answers come among the updates).
 	pub(super) answers:     Registry<Sender<Reply>>,
@@ -183,8 +185,9 @@ pub(super) struct ConnMeta {
 	pub(super) pull_gen: AtomicU64,
 }
 
-/// What a window offers to do for the daemon after its hello, which the
-/// daemon keeps for that connection only ([`Shared::offer`]).
+/// What a window offers to do for the daemon after its hello, or tells it
+/// of itself, which the daemon keeps for that connection only
+/// ([`Shared::offer`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub(super) enum Offer {
@@ -198,13 +201,24 @@ pub(super) enum Offer {
 	LiveAudio  = 1 << 3,
 	/// Takes relayed opens ([`Request::Opens`]).
 	Opens      = 1 << 4,
+	/// Hears who else views its sessions ([`Request::FollowViewers`]).
+	Viewers    = 1 << 5,
+	/// Its user viewed it ([`Request::Viewed`]).
+	Viewed     = 1 << 6,
 }
 
 impl Offer {
 	/// Every offer, in the order a reconnected link says them again.
 	#[cfg(native)]
-	const ALL: [Self; 5] =
-		[Self::Browsers, Self::Controls, Self::Relaunches, Self::LiveAudio, Self::Opens];
+	const ALL: [Self; 7] = [
+		Self::Browsers,
+		Self::Controls,
+		Self::Relaunches,
+		Self::LiveAudio,
+		Self::Opens,
+		Self::Viewers,
+		Self::Viewed,
+	];
 
 	/// The request that makes it.
 	const fn request(self) -> Request {
@@ -214,6 +228,8 @@ impl Offer {
 			Self::Relaunches => Request::Relaunches,
 			Self::LiveAudio => Request::LiveAudio,
 			Self::Opens => Request::Opens,
+			Self::Viewers => Request::FollowViewers,
+			Self::Viewed => Request::Viewed,
 		}
 	}
 
@@ -236,6 +252,11 @@ pub(super) struct PaneState {
 	pub(super) cold_inbox:      Option<Inbox>,
 	/// Highest lifecycle instance accepted for this pane.
 	pub(super) last_instance:   u64,
+	/// Lifecycle instance of the latest screen (`Reply::Snapshot` or
+	/// `Reply::Hibernated`), used to tag incoming [`Reply::History`] pages so a
+	/// late cold page arriving after [`Reply::Waking`] is not attributed to the
+	/// incoming live instance.
+	pub(super) screen_instance: u64,
 	/// In-flight atomic [`Request::RestartPane`] id, if any.
 	pub(super) pending_restart: Option<u64>,
 	/// Receipts received but not yet returned for this particular mirror.
@@ -247,8 +268,17 @@ pub(super) struct PaneState {
 	pub(super) resync:          bool,
 	/// Its program's exit status.
 	pub(super) exit:            Option<i32>,
+	/// Live PTY child as last confirmed on a local daemon connection.
+	pub(super) child_pid:       Option<u32>,
 	/// The last size it asked for: cols, rows, pixel width and height.
 	pub(super) size:            Option<(u16, u16, u16, u16)>,
+	/// The columns and rows the daemon has for it, as far as this window
+	/// knows: its last screen's, or the last this window told it.
+	pub(super) told:            Option<(u16, u16)>,
+	/// Its mirror fitted a full-screen program to a size the daemon was not
+	/// told, so cells the daemon still has may be missing from it
+	/// ([`PaneState::sized`]).
+	pub(super) strayed:         bool,
 	/// Whether this window reads its checkout and shows it itself, as it
 	/// last said ([`PaneLink::tell_checkout`]).
 	pub(super) checkout:        Option<bool>,
@@ -262,6 +292,27 @@ pub(super) struct PaneState {
 	/// Its recording as the daemon last said, and when that came
 	/// ([`Client::recording`]).
 	pub(super) record:          Option<(wire::RecordState, Instant)>,
+}
+
+impl PaneState {
+	/// Notes that the mirror is `cols`×`rows`, which the daemon hears now
+	/// when `sent`. True when the mirror strayed and is back at the size the
+	/// daemon has: the program hears of no change and repaints nothing, so
+	/// only a fresh screen brings back what the mirror lost.
+	const fn sized(&mut self, cols: u16, rows: u16, sent: bool) -> bool {
+		if let Some((told_cols, told_rows)) = self.told
+			&& told_cols == cols
+			&& told_rows == rows
+		{
+			return self.strayed;
+		}
+		if sent {
+			// Told a new size, the program repaints for it.
+			self.told = Some((cols, rows));
+			self.strayed = false;
+		}
+		false
+	}
 }
 
 /// Only the callback of the current inbox may return credit for this pane.
@@ -357,6 +408,9 @@ pub(super) struct SessionState {
 	/// Where the panes' attention summaries go while they are followed
 	/// ([`Client::attend`]).
 	pub(super) attention: Option<Sender<Summary>>,
+	/// Who else views the window's sessions, as this connection's daemon
+	/// last said ([`Client::viewers`]).
+	pub(super) viewers:   wire::Viewers,
 	/// Where file hub replies and link news go (`crate::files::client`).
 	pub(super) files:     Option<crate::files::client::LinkSink>,
 	/// Where canvas hub replies and link news go (`crate::canvas::client`).
@@ -466,7 +520,11 @@ impl Shared {
 	pub(in crate::daemon) fn welcomed(&self, conn: u64, version: u32, room: Option<Room>) {
 		self.meta.conn.store(conn, Ordering::Relaxed);
 		self.meta.level.store(version, Ordering::Relaxed);
-		self.session.lock().room = room;
+		{
+			let mut session = self.session.lock();
+			session.room = room;
+			session.viewers = wire::Viewers::default();
+		}
 		if version < wire::HIBERNATE_LEVEL {
 			self.subsystems().sleep.clear();
 			let failed: Vec<(u64, u64)> = {
@@ -806,23 +864,27 @@ impl Shared {
 			if instance > state.last_instance {
 				state.last_instance = instance;
 			}
+			state.screen_instance = instance;
 			if restart_id != 0 && state.pending_restart == Some(restart_id) {
 				state.pending_restart = None;
 			}
 			let inbox = self.pane_inbox(&mut panes, pane);
-			panes.pull.snapshot(pane);
+			let outline = panes.pull.snapshot(pane);
 			let state = panes.map.entry(pane).or_default();
 			let known = state.inbox.replace(inbox.clone()).is_some() || state.resync;
 			state.cold_inbox = None;
 			state.resync = false;
+			state.told = Some((cols, rows));
+			state.strayed = false;
 			// The screen carries what the engine sent before it.
 			state.prompt = None;
-			if let Some(status) = exited {
-				state.exit = Some(status);
-			}
+			state.child_pid = None;
+			// One without a status runs: its last program's is no more.
+			state.exit = exited;
 			state.kept = keep_open;
 			let pending = Pending {
 				screen,
+				outline,
 				size: (cols, rows),
 				inbox,
 				instance,
@@ -943,12 +1005,30 @@ impl Shared {
 				self.snapshot(pane, (cols, rows), exited, keep_open, screen, instance, restart_id);
 				self.notify(Capability::Session);
 			},
-			Reply::History { pane, bytes, top, more, generation, .. } => {
-				self.push(Update::History { pane, bytes });
-				self.schedule(|panes, out| panes.pull.paged(pane, (top, generation), more, out));
+			Reply::History { pane, bytes, top, more, generation, request, .. } => {
+				let mut instance = None;
+				self.schedule(|panes, out| {
+					if panes
+						.pull
+						.paged(pane, request, (top, generation), more, out)
+					{
+						let state = panes.map.get(&pane);
+						instance = Some(state.map_or(0, |state| state.screen_instance));
+					}
+				});
+				let Some(instance) = instance else {
+					tracing::debug!(pane, request, "scrollback page of an earlier screen dropped");
+					return;
+				};
+				self.push(Update::History { pane, bytes, instance });
 			},
 			Reply::Exited { pane, status } => {
-				self.panes.lock().map.entry(pane).or_default().exit = Some(status);
+				{
+					let mut panes = self.panes.lock();
+					let state = panes.map.entry(pane).or_default();
+					state.exit = Some(status);
+					state.child_pid = None;
+				}
 				self.notify(Capability::Session);
 			},
 			Reply::Layout { json, revision } => self.push(Update::Layout { json, revision }),
@@ -974,7 +1054,7 @@ impl Shared {
 			Reply::Dir { id, root, entries, done, error } => {
 				let listing = self.subsystems().listings.get(id).cloned();
 				if let Some(listing) = listing {
-					listing.lock().receive(entries, root, done, error);
+					listing.receive(entries, root, done, error);
 					if done {
 						self.subsystems().listings.remove(id);
 					}
@@ -1053,6 +1133,8 @@ impl Shared {
 					if instance > state.last_instance {
 						state.last_instance = instance;
 					}
+					state.screen_instance = instance;
+					state.child_pid = None;
 					self.discard_inbox(panes, pane);
 					panes.checkpoint.take_if(|(of, ..)| *of == pane);
 					panes.pull.hibernated(pane, out);
@@ -1174,11 +1256,23 @@ impl Shared {
 			// first order ([`Client::prioritize`]): this comes before it
 			// adopted the layout the welcome carried.
 			Reply::Panes { epoch, panes } => {
-				self.schedule(|state, out| state.pull.listed(epoch, panes, out));
+				self.schedule(|state, out| {
+					// A successor takes over the same pane ids but counts their
+					// instances from one. Only fence stale screens within a run.
+					if state.pull.epoch().is_some_and(|last| last != epoch) {
+						for pane in state.map.values_mut() {
+							pane.last_instance = 0;
+						}
+					}
+					state.pull.listed(epoch, panes, out);
+				});
 				self.notify(Capability::Session);
 			},
-			Reply::Synced { pane, seq, lines, replayed, gone, generation } => {
+			Reply::Synced { pane, seq, lines, replayed, gone, generation, child_pid } => {
 				self.schedule(|panes, out| {
+					if let Some(state) = panes.map.get_mut(&pane) {
+						state.child_pid = child_pid;
+					}
 					panes
 						.pull
 						.synced(pane, (seq, lines, generation), replayed, gone, out);
@@ -1276,7 +1370,11 @@ impl Shared {
 				let inbox = self.subsystems().omps.get(id).cloned();
 				if let Some(inbox) = inbox {
 					inbox.file(id, &json);
-					self.notify(Capability::Carly);
+					self.notify(if inbox.widgets {
+						Capability::Widgets
+					} else {
+						Capability::Carly
+					});
 				}
 			},
 			Reply::Notebook { id, json } => {
@@ -1320,6 +1418,7 @@ impl Shared {
 				let conn = self.meta.conn.load(Ordering::Relaxed);
 				self.push(Update::ControlCall { call, line, conn });
 			},
+			Reply::Viewers(viewers) => self.session.lock().viewers = viewers,
 			Reply::LiveCall { pane, call, ask } => {
 				let conn = self.meta.conn.load(Ordering::Relaxed);
 				self.push(Update::LiveCall { pane, call, ask, conn });
@@ -1366,6 +1465,7 @@ impl Shared {
 			for (&pane, state) in &mut panes.map {
 				state.password = false;
 				state.record = None;
+				state.child_pid = None;
 				if let Some(restart_id) = state.pending_restart.take() {
 					failed.push((pane, restart_id));
 				}
@@ -1392,7 +1492,7 @@ impl Shared {
 			(listings, Arc::clone(&subsystems.git))
 		};
 		for listing in listings {
-			listing.lock().fail(error);
+			listing.fail(error);
 		}
 		// Edits queue until the link is back.
 		self.link_news(crate::files::client::Inbound::Down, crate::canvas::client::Inbound::Down);
@@ -1537,18 +1637,29 @@ impl Shared {
 	}
 
 	/// Tells the daemon this window is focused and resends its sizes, which
-	/// then apply (on focus, and after a reconnect).
+	/// then apply (on focus, and after a reconnect). Mirrors that strayed
+	/// from the daemon's screen meanwhile are synced afresh.
 	pub(in crate::daemon) fn claim_sizes(&self) {
 		self.send(&Request::Focus);
+		let mut stale = Vec::new();
 		let sizes: Vec<_> = self
 			.panes
 			.lock()
 			.map
-			.iter()
-			.filter_map(|(&pane, state)| Some((pane, state.size?)))
+			.iter_mut()
+			.filter_map(|(&pane, state)| {
+				let size = state.size?;
+				if state.sized(size.0, size.1, true) {
+					stale.push(pane);
+				}
+				Some((pane, size))
+			})
 			.collect();
 		for (pane, (cols, rows, width, height)) in sizes {
 			self.send(&Request::Resize { pane, cols, rows, width, height });
+		}
+		if !stale.is_empty() {
+			self.schedule(|panes, out| panes.pull.refresh(&stale, out));
 		}
 	}
 
@@ -1608,7 +1719,7 @@ impl Link for PaneLink {
 		self.shared.session.lock().held.on
 	}
 
-	fn resize(&mut self, cols: u16, rows: u16, width: u16, height: u16) {
+	fn refitted(&mut self) {
 		self
 			.shared
 			.panes
@@ -1616,11 +1727,26 @@ impl Link for PaneLink {
 			.map
 			.entry(self.pane)
 			.or_default()
-			.size = Some((cols, rows, width, height));
-		if self.shared.focused() {
+			.strayed = true;
+	}
+
+	fn resize(&mut self, cols: u16, rows: u16, width: u16, height: u16) {
+		let focused = self.shared.focused();
+		let stale = {
+			let mut panes = self.shared.panes.lock();
+			let state = panes.map.entry(self.pane).or_default();
+			state.size = Some((cols, rows, width, height));
+			state.sized(cols, rows, focused)
+		};
+		if focused {
 			self
 				.shared
 				.send(&Request::Resize { pane: self.pane, cols, rows, width, height });
+		}
+		if stale {
+			self
+				.shared
+				.schedule(|panes, out| panes.pull.refresh(&[self.pane], out));
 		}
 	}
 

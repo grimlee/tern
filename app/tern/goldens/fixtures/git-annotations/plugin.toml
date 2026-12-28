@@ -1,0 +1,5 @@
+schema = 1
+id = "git-annotations"
+name = "Git annotations fixture"
+version = "0.1.0"
+window = "window.luau"

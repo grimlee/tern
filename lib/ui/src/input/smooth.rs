@@ -72,6 +72,9 @@ pub(super) struct Animation {
 	curve: Curve,
 	/// Start time, start offset and duration (ms), fixed on the first tick.
 	run:   Option<(f64, gfx::Vec2, f64)>,
+	/// Its ends followed a changed item model and may lie past the limit of
+	/// the layout to come ([`relimit`]).
+	loose: bool,
 }
 
 /// Starts animating `node`'s scroll offset to `to` from wherever it is at the
@@ -80,7 +83,7 @@ pub(super) fn start(doc: &mut Document, node: NodeId, to: gfx::Vec2, curve: Curv
 	cancel(doc, node);
 	doc.input
 		.smooth
-		.push(Animation { node, to, curve, run: None });
+		.push(Animation { node, to, curve, run: None, loose: false });
 }
 
 /// The target offset of `node`'s running smooth scroll, if any.
@@ -92,14 +95,43 @@ pub(super) fn target(doc: &Document, node: NodeId) -> Option<gfx::Vec2> {
 		.map(|a| a.to)
 }
 
-/// Moves `node`'s running smooth scroll by `delta` (its start and target),
-/// as its content moved.
-pub(super) fn shift(doc: &mut Document, node: NodeId, delta: gfx::Vec2) {
+/// Follows moved content without canceling the running scroll.
+pub(super) fn shift_ends(
+	doc: &mut Document,
+	node: NodeId,
+	delta: gfx::Vec2,
+	target_delta: gfx::Vec2,
+) {
+	let current = doc.node(node).scroll;
+	let now = doc.now;
 	for anim in doc.input.smooth.iter_mut().filter(|a| a.node == node) {
-		anim.to += delta;
-		if let Some((_, from, _)) = &mut anim.run {
-			*from += delta;
+		let mut to = anim.to + target_delta;
+		for axis in 0..2 {
+			if !to[axis].is_finite() {
+				to[axis] = anim.to[axis];
+			}
 		}
+		let moved = to - anim.to;
+		anim.to = to;
+		if let Some((start, from, duration)) = &mut anim.run {
+			if delta == moved {
+				*from += delta;
+			} else {
+				// The endpoints moved independently: continue from what's
+				// visible now, with the time left on the original scroll.
+				*from = current;
+				*duration = (*start + *duration - now).max(0.0);
+				*start = now;
+			}
+		}
+	}
+}
+
+/// Has the next tick bring the ends of `node`'s running smooth scroll within
+/// its limit, after its item model changed along with them.
+pub(super) fn relimit(doc: &mut Document, node: NodeId) {
+	for anim in doc.input.smooth.iter_mut().filter(|a| a.node == node) {
+		anim.loose = true;
 	}
 }
 
@@ -115,11 +147,23 @@ pub(super) fn tick(doc: &mut Document) -> bool {
 	if doc.input.smooth.is_empty() {
 		return false;
 	}
+	// Ends that followed a changed item model are limited by its new extent,
+	// not the one last laid out. No other scroll needs a layout here.
+	if doc.needs_flush() && doc.input.smooth.iter().any(|a| a.loose) {
+		doc.flush();
+	}
 	let now = doc.now;
 	let mut running = std::mem::take(&mut doc.input.smooth);
 	running.retain(|anim| {
 		if !doc.contains(anim.node) {
 			return false;
+		}
+		if std::mem::take(&mut anim.loose) {
+			let max = doc.max_scroll(anim.node);
+			anim.to = anim.to.clamp(gfx::Vec2::ZERO, max);
+			if let Some((_, from, _)) = &mut anim.run {
+				*from = from.clamp(gfx::Vec2::ZERO, max);
+			}
 		}
 		let current = doc.node(anim.node).scroll;
 		let to = anim.to;

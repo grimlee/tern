@@ -165,15 +165,20 @@
 		--sf-work-gap: var(--sf-reply-gap, 0px);
 	}
 	/* Commentary leads straight into its work, whether the head follows the reply or starts
-	   inside it. A finished turn with a hover footer keeps its clearance. */
+	   inside it. A finished turn with a hover footer keeps its clearance, and so does the block
+	   above a reply that shows nothing: without a box, it adds no gap to take back. */
 	:scope
-		> .sf-col[data-role^='omp.assistant']:not(:has(> [data-role='omp.turn.usage']))
-		+ .sf-work-head,
+		> .sf-col[data-role^='omp.assistant']:not(.sf-void, :has(> [data-role='omp.turn.usage']))
+		+ :is(.sf-work-head, [data-role='omp.compact']:has(> .sf-work-head)),
 	:scope > [data-role^='omp.assistant'] > .sf-md + .sf-work-head,
 	:scope > * > .sf-deco + .sf-work:not(.sf-folded) {
 		margin-top: calc(0px - var(--sf-work-gap));
 	}
 	:scope .sf-work-head {
+		/* over the hover footer of the block above (z-index 1, earlier in the tree), whose buttons'
+		   hit boxes reach past the gap: a click on the head is never theirs */
+		position: relative;
+		z-index: 1;
 		display: flex;
 		align-items: center;
 		gap: 4px;
@@ -255,6 +260,24 @@
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
+	}
+	/* a picture that can't be drawn says which one it is */
+	.sf-work-shot-ph {
+		display: none;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		height: 100%;
+		padding: 0 10px;
+		font: 12px/1.3 var(--sans);
+		color: var(--t3);
+		.sf-thumb-failed > & {
+			display: flex;
+		}
+		.sf-img-alt {
+			max-width: 100%;
+		}
 	}
 	/* the steps an open run holds while its last ones show: its own clickable line below the head,
 	   with their tools' icons and "+12" */
@@ -528,6 +551,26 @@
 		width: 12px;
 		height: 12px;
 	}
+	/* the path on a line opens its file, even when the line has nothing to unfold. While the path
+	   is hidden, clicks and taps go to the line. */
+	.sf-work-line-path {
+		border-radius: 4px;
+		pointer-events: none;
+		transition: color 0.15s var(--ease);
+	}
+	:is(.sf-work-line:hover, .sf-work-line.open, .sf-work-line.bare) .sf-work-line-path {
+		cursor: pointer;
+		pointer-events: auto;
+	}
+	.sf-work-line-path:is(:hover, :focus-visible) {
+		color: var(--t1);
+		transition-duration: 0s;
+	}
+	.sf-work-line-path:focus-visible {
+		outline: none;
+		background: var(--fill-3);
+	}
+	.sf-work-cmd:has(> .sf-work-line-path:focus-visible),
 	.sf-work-line:hover > .sf-work-row > :is(.sf-work-cmd, .sf-work-time, .sf-chev),
 	.sf-work-line:focus-visible > .sf-work-row > :is(.sf-work-cmd, .sf-work-time, .sf-chev),
 	.sf-work-line.open > .sf-work-row > :is(.sf-work-cmd, .sf-work-time, .sf-chev),
@@ -616,6 +659,10 @@
 	}
 	/* an opened step's line is its head: the tool's, card's or thought's own head hides */
 	:scope > .sf-work-open:is(.sf-tool, .sf-card) > :is(.sf-tool-head, .sf-card-head),
+	:scope
+		> [data-role='omp.compact']
+		> .sf-work-open:is(.sf-tool, .sf-card)
+		> :is(.sf-tool-head, .sf-card-head),
 	:scope > .sf-work-open .sf-section[data-role^='omp.thinking'] > .sf-section-head,
 	:scope > * > .sf-section.sf-work-open[data-role^='omp.thinking'] > .sf-section-head {
 		display: none;
@@ -629,7 +676,10 @@
 }
 
 @scope (.sf-region) {
-	.sf-main > .sf-work-lead {
+	.sf-main > .sf-work-lead,
+	/* the column omp packs one-row calls in takes back the gap to its run above it too, also with
+	   every call folded, unless the run starts in it */
+	.sf-main > [data-role='omp.compact']:has(> .sf-work):not(:has(> .sf-work-head)) {
 		margin-top: calc(0px - var(--sf-work-gap));
 	}
 }
@@ -657,20 +707,29 @@
 	}
 	/* a footer more of the chat follows than a new message (an attempt omp retried, then the retry's
 	   work): its reply keeps the room the footer gets before a message, so it never covers what
-	   follows; a request's usage line under the reply keeps it instead */
+	   follows; a request's usage line under the reply keeps it instead. The view pairs the blocks
+	   across toasts, whose hidden elements still count as CSS siblings. */
 	.sf-main
 		> [data-role='omp.assistant']:has(> [data-role='omp.turn.usage']):has(
 			+ :not(.sf-card[data-role='omp.user'])
-		):not(:has(+ .sf-col > [data-role='omp.usage.turn'])),
-	.sf-main
-		> [data-role='omp.assistant']:has(> [data-role='omp.turn.usage'])
-		+ .sf-col:has(> [data-role='omp.usage.turn']):has(+ :not(.sf-card[data-role='omp.user'])) {
+		):not(.sf-with-metrics) {
 		margin-bottom: var(--sf-turn-gap);
+	}
+	.sf-main > .sf-under-reply {
+		/* Leave the copy button's entire hit box clear of the following block. */
+		margin-bottom: max(0px, 24px - var(--sf-work-gap));
+	}
+	.sf-main > .sf-with-metrics > .sf-row[data-role='omp.turn.usage'] {
+		align-items: center;
+		padding-top: 0;
+		> .sf-icon[data-role='omp.turn.copy'] {
+			margin-block: 0;
+		}
 	}
 	/* work right under that footer keeps the gap it hangs in: no pulling up to the reply */
 	.sf-main
 		> [data-role='omp.assistant']:has(> [data-role='omp.turn.usage'])
-		+ :is(.sf-work, .sf-work-lead, .sf-work-head) {
+		+ :is(.sf-work, .sf-work-lead, .sf-work-head, [data-role='omp.compact']) {
 		margin-top: 0;
 	}
 	:is([data-role='omp.turn.usage'], [data-role='omp.user.tools']) {
@@ -731,7 +790,7 @@
 }
 
 @scope (.sf-main) {
-	:scope > .sf:has(+ .sf-col > [data-role='omp.usage.turn']) > [data-role='omp.turn.usage'] {
+	:scope > .sf-with-metrics > [data-role='omp.turn.usage'] {
 		top: calc(100% + 20px);
 	}
 }
@@ -1049,6 +1108,12 @@
 	}
 	.sf-section[data-role^='omp.thinking'] > .sf-section-body .md {
 		color: inherit;
+	}
+	/* a thought without a head: omp's think tool, and a subagent's in its running task card */
+	.sf-md[data-role='omp.think'],
+	.sf-md[data-role='omp.think'] .md {
+		color: var(--omp-thinkingText, var(--t3));
+		font-style: italic;
 	}
 	/* a thought's rail (kinds/md/rail.rs): its steps are dots on one line, which stands in for the
 	   guide; the newest step is open, an older one folds to its head on one line, and a step said
@@ -1986,7 +2051,7 @@
 			}
 			& :is(ul, ol) {
 				margin: 0 0 8px;
-				padding-left: 18px;
+				padding-inline-start: 18px;
 			}
 			& li {
 				margin-bottom: 4px;
@@ -2237,7 +2302,7 @@
 		}
 		& :is(ul, ol) {
 			margin: 0 0 8px;
-			padding-left: 18px;
+			padding-inline-start: 18px;
 		}
 		& li {
 			margin-bottom: 4px;
@@ -2409,9 +2474,11 @@
 		background: var(--fill-2);
 		font: 13px/20px var(--sans);
 	}
-	/* the answers as a joined track: words on one --l1 track, the chosen one on a flat --l2 plate */
+	/* the answers as a joined track: words on one --l1 track, the chosen one on a flat --l2 plate;
+	   no wider than the card past its 22px indent, so a long note is cut there */
 	.sf-row[data-role='omp.ask.pills'] {
 		align-self: flex-start;
+		max-width: calc(100% - 22px);
 		gap: 0;
 		padding: 2px;
 		border-radius: var(--ctl-r);
@@ -2439,9 +2506,10 @@
 	.sf-row[data-role='omp.ask.pills'] > .sf-button[data-role='omp.ask.pill.more'] {
 		color: var(--t3);
 	}
+	/* gives way before the answer beside it */
 	.sf-text[data-role='omp.ask.fold.note'] {
 		min-width: 0;
-		flex: 0 1 auto;
+		flex: 0 1000 auto;
 		font: 13px/24px var(--sans);
 		color: var(--t3);
 		.sf-t-em {
@@ -2773,6 +2841,9 @@
 				flex-basis: auto;
 				svg {
 					max-height: var(--swipe-diagram-h);
+				}
+				&.mmd > svg {
+					--fig-paper: rgb(from var(--bg-2) r g b/1);
 				}
 			}
 		}

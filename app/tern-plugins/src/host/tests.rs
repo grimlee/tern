@@ -553,6 +553,227 @@ fn replicas_have_private_events_replay_checkpoints_and_retire_on_reload() {
 }
 
 #[test]
+fn a_view_block_a_model_block_and_a_mount_only_entry_share_a_package() {
+	let tmp = tempfile::tempdir().unwrap();
+	let plugins = tmp.path().join("plugins");
+	let manifest = "[ui.side]\nentry = \"ui.luau\"\n[ui.rail]\nentry = \"ui.luau\"\n[[blocks]]\nid \
+	                = \"board\"\ntitle = \"Board\"\n[[blocks]]\nid = \"panel\"\ntitle = \
+	                \"Panel\"\nui = \"side\"\n";
+	plugin(
+		&plugins,
+		"mixed",
+		manifest,
+		r#"
+		local function define(id, draw, drawn)
+			tern.block.define(id, {
+				init = function(_, _, saved) return saved or { n = 0 } end,
+				[draw] = drawn,
+				key = function(s, key, cx)
+					if key.name == "!" then error("bad key") end
+					if key.name == "q" then cx:exit(0) return false end
+					s.n += 1
+					s.frame = pcall(cx.frame, cx, {{"focus", "main.0"}})
+					s.blob = pcall(cx.blob, cx, "x", "image/png")
+				end,
+				save = function(s) return s end,
+				unmount = function() error("bye") end,
+			})
+		end
+		define("board", "view", function(s)
+			return { main = tern.ui.col({ tern.ui.node("text", { text = "board " .. s.n }) }) }
+		end)
+		define("panel", "model", function(s) return "panel " .. s.n end)
+		tern.on("command_started", function() error("no") end)
+		"#,
+	);
+	// Each definition is held to its own block's kind.
+	let swapped = |id: &str, draw: &str| {
+		let host = format!(
+			"for _, id in {{ \"board\", \"panel\" }} do tern.block.define(id, {{ init = function() \
+			 end, {draw} = function() end }}) end"
+		);
+		plugin(&plugins, id, manifest, &host);
+	};
+	swapped("views", "view");
+	swapped("models", "model");
+	for id in ["mixed", "views", "models"] {
+		fs::write(
+			plugins.join(id).join("ui.luau"),
+			"return {mount=function(ui,data) ui.el('n','','p');ui.text('n',data) end}",
+		)
+		.unwrap();
+	}
+	let mut rt = runtime(&plugins, &tmp.path().join("data"));
+	ready(&rt, "mixed");
+	for (id, says) in [("views", "panel: `model` must be"), ("models", "board: `view` must be")] {
+		let entry = rt.catalog().plugins.iter().find(|e| e.id == id).unwrap();
+		assert!(
+			matches!(&entry.status, Status::Failed(e) if e.contains(says)),
+			"{id}: {:?}",
+			entry.status
+		);
+	}
+
+	let start = |pane: u64, kind: &str| {
+		let launch = BlockLaunch { kind: kind.into(), ..BlockLaunch::default() };
+		rt.start_block(pane, &launch, 80, 24).expect("starts")
+	};
+	let (mut board, mut panel) = (start(1, "mixed.board"), start(2, "mixed.panel"));
+	let model = |outs: &[Out]| {
+		outs.iter().rev().find_map(|o| match o {
+			Out::UiFrame { pane: 2, frame } => Some(frame.data.clone()),
+			_ => None,
+		})
+	};
+	let shown = |rt: &Runtime, n: u32| {
+		let (text, data) = (format!("board {n}"), json!(format!("panel {n}")));
+		let outs = collect(rt, Duration::from_secs(5), |o| {
+			bytes(o, 1).contains(&text) && model(o).as_ref() == Some(&data)
+		});
+		assert!(bytes(&outs, 1).contains(&text), "{outs:?}");
+		assert_eq!(model(&outs), Some(data));
+		assert_eq!(bytes(&outs, 2), "", "a model block writes no terminal output");
+		assert!(rt.ui_checkpoint(1).is_none(), "a view block has no UI image");
+		outs
+	};
+	let outs = shown(&rt, 0);
+	assert!(bytes(&outs, 1).contains("\"role\":\"plugin.mixed.board\""), "{outs:?}");
+
+	// Raw frames and blobs are the view block's alone.
+	board.write(b"+");
+	panel.write(b"+");
+	let saved = |outs: &[Out], pane: u64| {
+		outs.iter().rev().find_map(|o| match o {
+			Out::PaneState { pane: p, state } if *p == pane => {
+				serde_json::from_str::<Value>(state).ok()
+			},
+			_ => None,
+		})
+	};
+	let outs = collect(&rt, Duration::from_secs(5), |o| {
+		saved(o, 1).is_some_and(|s| s["n"] == 1) && saved(o, 2).is_some_and(|s| s["n"] == 1)
+	});
+	assert_eq!(saved(&outs, 1), Some(json!({"n": 1, "frame": true, "blob": true})));
+	assert_eq!(saved(&outs, 2), Some(json!({"n": 1, "frame": false, "blob": false})));
+
+	// Both come back from their saved state.
+	rt.reload(Switches::default());
+	shown(&rt, 1);
+	rt.drain();
+
+	// A hook goes by its block's kind (an event's by the package, whatever
+	// block its pane shows), and only a surface closes.
+	rt.hook(HostEvent::CommandStarted { pane: 1, line: "x".into(), cwd: None });
+	let outs = collect(&rt, Duration::from_secs(5), |o| !toasts(o).is_empty());
+	assert!(
+		matches!(toasts(&outs)[..], [Effect::Toast { text, .. }] if text == "Plugin mixed: command_started#1 failed"),
+		"{outs:?}"
+	);
+	let ends = |link: &mut Box<dyn stencil_term::Link>, pane: u64| {
+		link.write(b"!");
+		link.write(b"q");
+		let outs = collect(&rt, Duration::from_secs(5), |o| toasts(o).len() == 2);
+		assert!(
+			outs
+				.iter()
+				.any(|o| matches!(o, Out::PaneExit { pane: p, status: 0 } if *p == pane))
+		);
+		let failed: Vec<String> = toasts(&outs)
+			.into_iter()
+			.filter_map(|t| match t {
+				Effect::Toast { text, .. } => Some(text.clone()),
+				_ => None,
+			})
+			.collect();
+		(failed, bytes(&outs, pane))
+	};
+	let (failed, closed) = ends(&mut board, 1);
+	assert_eq!(failed, ["Plugin mixed: board.key failed", "Plugin mixed: board.1.unmount failed"]);
+	assert!(closed.contains("\x1b_tsp;x;"), "{closed:?}");
+	let (failed, closed) = ends(&mut panel, 2);
+	assert_eq!(failed, [
+		"Plugin mixed: panel.key#2 failed",
+		"Plugin mixed: panel.2.unmount#2 failed"
+	]);
+	assert_eq!(closed, "");
+}
+
+#[test]
+fn a_reload_that_changes_a_blocks_kind_drops_what_the_old_one_showed() {
+	let tmp = tempfile::tempdir().unwrap();
+	let plugins = tmp.path().join("plugins");
+	// `model` draws with the UI entry, `view` with a surface; `mute` is a UI
+	// block that never publishes a model.
+	let write = |model: &str, view: &str| {
+		let manifest = format!(
+			"[ui.side]\nentry = \"ui.luau\"\n[[blocks]]\nid = \"{model}\"\ntitle = \"M\"\nui = \
+			 \"side\"\n[[blocks]]\nid = \"{view}\"\ntitle = \"V\"\n[[blocks]]\nid = \"mute\"\ntitle \
+			 = \"N\"\nui = \"side\"\n"
+		);
+		let host = format!(
+			r#"
+			local init = function() return {{}} end
+			tern.block.define("{model}", {{ init = init, model = function() return "model" end }})
+			tern.block.define("{view}", {{ init = init, view = function()
+				return {{ main = tern.ui.col({{ tern.ui.text("view") }}) }}
+			end }})
+			tern.block.define("mute", {{ init = init, model = function() error("no") end }})
+			"#
+		);
+		plugin(&plugins, "swap", &manifest, &host);
+		fs::write(plugins.join("swap/ui.luau"), "return {mount=function() end}").unwrap();
+	};
+	write("a", "b");
+	let mut rt = runtime(&plugins, &tmp.path().join("data"));
+	ready(&rt, "swap");
+	let start = |pane: u64, kind: &str| {
+		let launch = BlockLaunch { kind: kind.into(), ..BlockLaunch::default() };
+		rt.start_block(pane, &launch, 80, 24).expect("starts")
+	};
+	let _links = (start(1, "swap.a"), start(2, "swap.b"), start(3, "swap.mute"));
+	let drawn = |outs: &[Out], model: u64, view: u64| {
+		has_frame(outs, view)
+			&& outs
+				.iter()
+				.any(|o| matches!(o, Out::UiFrame { pane, .. } if *pane == model))
+	};
+	let mut screen = Screen::with_config(80, 24, Config { surfaces: true, ..Config::default() });
+	let outs = collect(&rt, Duration::from_secs(5), |o| drawn(o, 1, 2));
+	assert!(drawn(&outs, 1, 2), "{outs:?}");
+	crate::block::feed_screen(&mut screen, 2, &outs);
+	assert!(screen.surfaces().iter().any(|s| s.is_open()));
+
+	write("b", "a");
+	rt.reload(Switches::default());
+	let outs = collect(&rt, Duration::from_secs(5), |o| drawn(o, 2, 1));
+	assert!(drawn(&outs, 2, 1), "{outs:?}");
+	assert!(rt.ui_checkpoint(1).is_none(), "a reconnecting window gets no old model");
+	assert!(rt.ui_checkpoint(2).is_some());
+	crate::block::feed_screen(&mut screen, 2, &outs);
+	assert!(!screen.surfaces().iter().any(|s| s.is_open()), "the old view closed");
+	assert_eq!(bytes(&outs, 3), "", "a UI block that never drew has no surface to close");
+
+	// A model still queued when `view` takes over never reaches a window.
+	let launch = BlockLaunch { kind: "swap.b".into(), ..BlockLaunch::default() };
+	let _link = rt.start_block(4, &launch, 80, 24).expect("starts");
+	let end = Instant::now() + Duration::from_secs(5);
+	while rt.ui_checkpoint(4).is_none() && Instant::now() < end {
+		std::thread::sleep(Duration::from_millis(5));
+	}
+	assert!(rt.ui_checkpoint(4).is_some());
+	write("a", "b");
+	rt.reload(Switches::default());
+	let outs = collect(&rt, Duration::from_secs(5), |o| drawn(o, 1, 4));
+	assert!(drawn(&outs, 1, 4), "{outs:?}");
+	assert!(
+		!outs
+			.iter()
+			.any(|o| matches!(o, Out::UiFrame { pane: 4, .. })),
+		"{outs:?}"
+	);
+}
+
+#[test]
 fn browser_vms_reach_only_approved_same_connection_grants_through_the_broker() {
 	use std::{rc::Rc, sync::Arc};
 

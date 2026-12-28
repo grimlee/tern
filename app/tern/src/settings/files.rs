@@ -45,13 +45,13 @@ impl LineNumberSetting {
 
 	/// Human-readable label for toasts and status feedback.
 	#[must_use]
-	pub const fn label(self) -> &'static str {
-		match self {
-			Self::Off => "Off",
-			Self::Absolute => "Absolute",
-			Self::Relative => "Relative",
-			Self::Hybrid => "Hybrid",
-		}
+	pub fn label(self) -> std::borrow::Cow<'static, str> {
+		stencil_i18n::tr!(match self {
+			Self::Off => "prefs.files.line_number_off",
+			Self::Absolute => "prefs.files.line_number_absolute",
+			Self::Relative => "prefs.files.line_number_relative",
+			Self::Hybrid => "prefs.files.line_number_hybrid",
+		})
 	}
 }
 
@@ -99,14 +99,14 @@ impl WhitespaceSetting {
 
 	/// Human-readable label for toasts and status feedback.
 	#[must_use]
-	pub const fn label(self) -> &'static str {
-		match self {
-			Self::None => "None",
-			Self::Selection => "Selection",
-			Self::Boundary => "Boundary",
-			Self::Trailing => "Trailing",
-			Self::All => "All",
-		}
+	pub fn label(self) -> std::borrow::Cow<'static, str> {
+		stencil_i18n::tr!(match self {
+			Self::None => "prefs.files.whitespace_none",
+			Self::Selection => "prefs.files.whitespace_selection",
+			Self::Boundary => "prefs.files.whitespace_boundary",
+			Self::Trailing => "prefs.files.whitespace_trailing",
+			Self::All => "prefs.files.whitespace_all",
+		})
 	}
 }
 

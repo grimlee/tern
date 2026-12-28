@@ -125,8 +125,8 @@ pub fn edit(app: &mut Tern) {
 	if editing(app) || !super::has_bar(app) {
 		return;
 	}
-	if app.session.settings.widgets_hidden {
-		app.session.set_widgets_hidden(false);
+	if app.session.window_chrome().widgets_hidden {
+		app.change_chrome(|c| c.widgets_hidden = false);
 	}
 	super::super::menus::close(app);
 	let body = app.ui.body();
@@ -313,24 +313,28 @@ fn catalog(app: &Tern, decls: &[crate::plugins::WidgetDecl]) -> Vec<Entry> {
 			about:  builtin_about(b).into_owned(),
 		})
 		.collect();
-	if let Some(report) = &app.widgets.feeds.usage {
-		out.extend(report.providers.iter().map(|p| {
-			let windows: Vec<String> = p
-				.headline()
-				.iter()
-				.map(|w| p.window_name(w, false))
-				.collect();
-			Entry {
-				group:  Group::Usage,
-				placed: Placed::new(usage_id(&p.id)),
-				name:   p.name.clone(),
-				about:  tr!(
-					"widgets.edit.limits",
-					value = stencil_i18n::Arg::display(&(windows.join(" and "))),
+	out.extend(app.widgets.feeds.providers().map(|p| {
+		let windows: Vec<String> = p
+			.headline()
+			.iter()
+			.map(|w| p.window_name(w, false))
+			.collect();
+		Entry {
+			group:  Group::Usage,
+			placed: Placed::new(usage_id(&p.id)),
+			name:   p.name.clone(),
+			about:  tr!(
+				"widgets.edit.limits",
+				value = stencil_i18n::Arg::display(
+					&(stencil_i18n::format_list(
+						&stencil_i18n::active_locale(),
+						&windows,
+						stencil_i18n::ListStyle::And
+					))
 				),
-			}
-		}));
-	}
+			),
+		}
+	}));
 	out.extend(decls.iter().map(|d| Entry {
 		group:  Group::Plugins,
 		placed: Placed::new(plugin_id(&d.plugin, &d.id)),
@@ -416,18 +420,17 @@ pub(super) fn sync(app: &mut Tern, seen: &Seen<'_>) {
 /// it gave nothing.
 fn note(app: &Tern) -> Option<String> {
 	let feeds = &app.widgets.feeds;
-	let empty = feeds.usage.as_ref().is_none_or(|r| r.providers.is_empty());
-	if !empty {
+	if feeds.providers().next().is_some() {
 		return None;
 	}
-	Some(match (&feeds.failed, &feeds.usage) {
+	Some(match (feeds.failure(None), feeds.reported()) {
 		(Some(why), _) => {
 			tr!("widgets.edit.no_usage_from_omp", why = stencil_i18n::Arg::display(&why))
 		},
-		(None, Some(_)) => {
+		(None, true) => {
 			tr!("widgets.edit.omp_reports_no_usage_limits_for_your_accounts").into_owned()
 		},
-		(None, None) => tr!("widgets.edit.reading_usage_from_omp").into_owned(),
+		(None, false) => tr!("widgets.edit.reading_usage_from_omp").into_owned(),
 	})
 }
 

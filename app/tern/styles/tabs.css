@@ -109,7 +109,7 @@
 			color: var(--t2);
 		}
 	}
-	/* what a tab's agent says it is doing (tabrow.rs .act; Settings › Appearance › Show agent
+	/* what a tab's agent says, else its state (tabrow.rs .act; Settings › Appearance › Show agent
    activity in tabs): a second line under the title, in meta ink and cut at its tail. The row
    grows to hold it; one-line rows keep the column's 30px (shell.css) */
 	#sidebar .tn-vt .nav-row.act-on {
@@ -131,19 +131,64 @@
    the rows it passes slide out of its way without lighting up. The card,
    held and as the drop carries it into its place (.landing), is the
    popover's color whole, as the tab bar's (layouts.css): no title shows
-   through it */
+   through it. It alone grows to its title, past the list */
 	#sidebar .tn-vt.dragging .nav-row {
 		pointer-events: none;
 		transition: transform 0.32s var(--out);
 		&.lifted {
-			transition: none;
+			transition: opacity 0.15s var(--ease);
 		}
 	}
 	#sidebar .tn-vt:is(.dragging, .landing) .nav-row.lifted {
 		z-index: 2;
+		width: max-content;
+		min-width: 100%;
 		color: var(--t1);
 		background: var(--bg-6);
 		box-shadow: var(--pop-shadow);
+		/* what its agent is doing never widens it */
+		.act {
+			contain: inline-size;
+		}
+	}
+	/* held outside the window, where letting go opens it in a new one: the
+   card fades out of this window, and a label says so at the edge nearest
+   the pointer (--tear-x, --tear-y: 0-1 across the window, tabdrag.rs) */
+	#sidebar .tn-vt.tearing .nav-row.lifted {
+		opacity: 0.4;
+		box-shadow: none;
+	}
+	.tn-tear {
+		position: fixed;
+		left: calc(8px + (100% - 16px) * var(--tear-x, 0));
+		top: calc(8px + (100% - 16px) * var(--tear-y, 0));
+		translate: calc(var(--tear-x, 0) * -100%) calc(var(--tear-y, 0) * -100%);
+		display: none;
+		zoom: var(--tn-zoom, 1);
+		padding: 9px 12px;
+		border-radius: 8px;
+		font-size: var(--fs-chrome);
+		text-box: trim-both cap alphabetic;
+		white-space: nowrap;
+		color: var(--t1);
+		background: var(--pop-fill);
+		backdrop-filter: var(--pop-filter);
+		box-shadow: var(--pop-shadow);
+		.tn-tabdrag-layer.tearing & {
+			display: block;
+			animation: tearIn 0.15s var(--out);
+		}
+	}
+	@keyframes tearIn {
+		from {
+			opacity: 0;
+		}
+	}
+	/* a row held over another session's group, or dropped there, shows outside its own; its title
+   still never widens the others */
+	#sidebar .tn-vt:is(.dragging, .landing) .nav-group:not(.collapsed) .nav-items > div {
+		overflow: visible;
+		min-width: 0;
 	}
 	/* dragging a session by its name (tabdrag.rs): the held group, its tabs
    with it, follows the pointer as a card (and lands as one), the groups it

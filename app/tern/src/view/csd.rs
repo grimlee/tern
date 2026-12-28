@@ -130,14 +130,19 @@ pub fn request(app: &Tern, host: &mut stencil_platform::Host) {
 /// Asks for the decorations the settings pick ([`request`]), shows the
 /// controls for the ones `host` reports, marks the root `tl-sys` while
 /// macOS's own traffic lights sit in the top bar (the host reports their
-/// inset), and carries out a clicked control ([`WindowControls::apply`]);
-/// Close closes the window unless its guard asks first.
+/// inset) and `win-square` on Windows 10, which leaves the window's corners
+/// square (`style.css`), and carries out a clicked control
+/// ([`WindowControls::apply`]); Close closes the window unless its guard asks
+/// first.
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 pub fn apply(app: &mut Tern, host: &mut stencil_platform::Host) -> bool {
 	sync(app);
 	let html = app.ui.root();
 	app.ui
 		.toggle_class(html, "tl-sys", host.traffic_lights_inset() > 0.0);
+	#[cfg(windows)]
+	app.ui
+		.toggle_class(html, "win-square", !host.rounds_corners());
 	let system = system(app);
 	let closed = app.csd.apply(&mut app.ui, host, system);
 	// The controls may have just mounted their stylesheet's host.

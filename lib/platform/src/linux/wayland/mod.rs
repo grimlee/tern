@@ -63,7 +63,7 @@ use wayland_client::{
 		wl_data_device_manager::WlDataDeviceManager,
 		wl_keyboard::WlKeyboard,
 		wl_output::WlOutput,
-		wl_pointer::WlPointer,
+		wl_pointer::{AxisSource, WlPointer},
 		wl_seat::WlSeat,
 		wl_shm::{self, WlShm},
 		wl_subcompositor::WlSubcompositor,
@@ -221,6 +221,53 @@ pub struct Ime {
 	pub delete:  Option<(u32, u32)>,
 }
 
+/// The native input last committed while `zwp_text_input_v3` is enabled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NativeInput {
+	/// Focused input element id (`TextInput::element`).
+	pub element: u64,
+	/// Caret rectangle `[x, y, w, h]` in whole surface pixels.
+	pub rect:    [i32; 4],
+	/// Commit serial that started this field's active session.
+	pub serial:  u32,
+}
+
+/// Client-side state of `zwp_text_input_v3` on a seat: how many `commit`
+/// requests have been sent on the current object, and which native field
+/// (if any) owns the active session.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TextInputState {
+	/// Commits issued on the current `zwp_text_input_v3` object.
+	pub commits: u32,
+	/// The native field currently enabled on `zwp_text_input_v3`, if any.
+	pub native:  Option<NativeInput>,
+}
+
+impl TextInputState {
+	/// Records a `zwp_text_input_v3.commit` request on the current object.
+	pub const fn note_commit(&mut self) {
+		self.commits = self.commits.wrapping_add(1);
+	}
+
+	/// Clears the active native field while preserving the object's commit
+	/// serial counter.
+	pub const fn clear_native(&mut self) {
+		self.native = None;
+	}
+
+	/// Whether a `zwp_text_input_v3.done` event with `serial` belongs to the
+	/// active native field session. Serial 0 says nothing about the session:
+	/// Smithay (niri, COSMIC) sends it whenever the input method had not yet
+	/// seen the latest commit, such as a caret move while typing. The protocol
+	/// has clients apply such a batch, and dropping it would lose typed text.
+	pub const fn accepts_done(&self, serial: u32) -> bool {
+		let Some(native) = self.native else {
+			return false;
+		};
+		serial == 0 || serial.wrapping_sub(native.serial) <= self.commits.wrapping_sub(native.serial)
+	}
+}
+
 /// The seat's devices and the state of their protocols.
 #[derive(Default)]
 pub struct Seat {
@@ -236,6 +283,11 @@ pub struct Seat {
 	pub text:         RefCell<Option<ZwpTextInputV3>>,
 	/// The input method's pending changes.
 	pub ime:          RefCell<Ime>,
+	/// Commit serial counter and active native field session for `text`.
+	/// Enabling again on the same field makes compositors reactivate the
+	/// input method, which regrabs the keyboard and can drop a key release
+	/// in flight.
+	pub text_state:   Cell<TextInputState>,
 	/// The web field currently enabled on this text input, if any.
 	#[cfg(feature = "webview")]
 	pub web_input:    Cell<Option<crate::WebViewId>>,
@@ -260,6 +312,42 @@ pub struct Seat {
 	pub press_serial: Cell<u32>,
 	/// This pointer frame's scroll.
 	pub axes:         Cell<Axes>,
+	/// Optional and unordered with respect to the frame's wheel steps.
+	axis_source:      Cell<Option<AxisSource>>,
+	/// The frame's steps came as whole notches (`axis_discrete`).
+	axis_discrete:    Cell<bool>,
+}
+
+impl Seat {
+	/// An explicit source wins over any wheel steps, whichever arrived first.
+	/// Without one, whole notches only mark a wheel: WSLg counts a notch in the
+	/// frame that completes it, after the axis values already told its travel.
+	fn take_axes(&self) -> Axes {
+		let mut axes = self.axes.take();
+		let discrete = self.axis_discrete.take();
+		if let Some(source) = self.axis_source.take() {
+			axes.wheel = matches!(source, AxisSource::Wheel | AxisSource::WheelTilt);
+			axes.finger = source == AxisSource::Finger;
+		} else if discrete {
+			axes.steps = (0, 0);
+		}
+		axes
+	}
+
+	/// Clears the active native field while preserving `text`'s commit serial.
+	pub fn clear_native_text_input(&self) {
+		let mut state = self.text_state.get();
+		state.clear_native();
+		self.text_state.set(state);
+	}
+
+	/// Sends `commit` on `text` and advances its commit serial counter.
+	pub fn commit_text_input(&self, text: &ZwpTextInputV3) {
+		text.commit();
+		let mut state = self.text_state.get();
+		state.note_commit();
+		self.text_state.set(state);
+	}
 }
 
 /// The compositor connection and what the host binds and tracks on it.

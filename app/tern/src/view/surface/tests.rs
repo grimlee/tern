@@ -94,23 +94,9 @@ fn double_left_reenters_the_tray_as_soon_as_an_agent_hands_back_focus() {
 	term
 		.screen_mut()
 		.feed(&replay(recording, None, Some(&first)).unwrap());
-	let draw = |app: &mut Tern| {
-		app.render();
-		app.ui.dispatch_pending();
-		app.drain_deferred();
-		crate::view::keys::publish(app);
-	};
-	let press = |app: &mut Tern, key| {
-		let mods = Modifiers::default();
-		let physical = Default::default();
-		app.ui()
-			.handle_input(InputEvent::KeyDown { key, mods, physical, repeat: false });
-		app.ui()
-			.handle_input(InputEvent::KeyUp { key, mods, physical });
-		app.stage.reclaim_terms(&mut app.session);
-		app.drain_deferred();
-	};
-	let in_tray = |app: &Tern| app.stage.surfaces(pane).unwrap().tray_focused(&app.ui);
+	let draw = draw_frame;
+	let press = press_key;
+	let in_tray = |app: &Tern| in_tray(app, pane);
 
 	draw(&mut app);
 	press(&mut app, Key::Left);
@@ -157,6 +143,120 @@ fn double_left_reenters_the_tray_as_soon_as_an_agent_hands_back_focus() {
 	app.stage.reclaim_terms(&mut app.session);
 	app.drain_deferred();
 	assert_eq!(&*written.lock(), b"a");
+}
+
+/// A frame as Tern draws it: events, deferred work, then the keys it publishes.
+fn draw_frame(app: &mut Tern) {
+	app.render();
+	app.ui.dispatch_pending();
+	app.drain_deferred();
+	crate::view::keys::publish(app);
+}
+
+/// A key pressed and let go between frames.
+fn press_key(app: &mut Tern, key: Key) {
+	use stencil_ui::InputEvent;
+	use stencil_window::Doc;
+
+	let mods = Modifiers::default();
+	let physical = Default::default();
+	app.ui()
+		.handle_input(InputEvent::KeyDown { key, mods, physical, repeat: false });
+	app.ui()
+		.handle_input(InputEvent::KeyUp { key, mods, physical });
+	app.stage.reclaim_terms(&mut app.session);
+	app.drain_deferred();
+}
+
+fn in_tray(app: &Tern, pane: u64) -> bool {
+	app.stage.surfaces(pane).unwrap().tray_focused(&app.ui)
+}
+
+/// omp opens a subagent's chat as a screen surface standing in for the
+/// session's: the keys the session's cards held go to the stand-in's cards,
+/// else its composer, unless it focused a field of its own; never to a strip
+/// hidden with the session (where no key reached anything).
+#[test]
+fn a_chat_standing_in_takes_the_keys_from_the_cards_it_hides() {
+	use stencil_ui::{InputEvent, Tag};
+	use stencil_window::Doc;
+
+	use crate::{
+		session::{Session, tests::heard_pane},
+		settings::Settings,
+	};
+
+	enum Agent {
+		Cards,
+		NoCards,
+		Field,
+	}
+	let recording = include_str!("../../../goldens/fixtures/omp-tray-viewing.jsonl");
+	let lines: Vec<&str> = recording.lines().collect();
+	for agent in [Agent::Cards, Agent::NoCards, Agent::Field] {
+		let settings = Settings { shell: String::from("/bin/sh"), ..Settings::default() };
+		let mut app = Tern::new(Session::new(settings, std::env::temp_dir(), true));
+		app.session.set_wake(stencil_thread::Wake::Noop);
+		app.ui.set_viewport(1280.0, 800.0, 1.0);
+		let pane = app.session.focus_id().unwrap();
+		let (_inbox, written) = heard_pane(&mut app.session, pane);
+		let feed = |app: &mut Tern, bytes: &[u8]| {
+			let term = app.session.pane_mut(pane).unwrap().term.as_mut().unwrap();
+			term.screen_mut().feed(bytes);
+		};
+		feed(&mut app, &replay(recording, None, Some(&"1".parse().unwrap())).unwrap());
+		draw_frame(&mut app);
+		press_key(&mut app, Key::Left);
+		press_key(&mut app, Key::Left);
+		assert!(in_tray(&app, pane));
+
+		// The stand-in: the session's theme and first frame, as surface s:2.
+		let mut frame: Value = serde_json::from_str(&lines[2].replace("s:1", "s:2")).unwrap();
+		let ops = frame["body"]["ops"].as_array_mut().unwrap();
+		match agent {
+			Agent::Cards => {},
+			Agent::NoCards => ops.retain(|op| op[1] != "tray"),
+			Agent::Field => {
+				let field = json!({"id": "q", "k": "el", "p": {"tag": "input"}});
+				ops.push(json!(["add", "q", "dock", null, field]));
+				ops.push(json!(["focus", "q"]));
+			},
+		}
+		let open = r#"{"t":1,"dir":"out","verb":"o","body":{"id":"s:2","mode":"screen","inline":true,"role":"omp.session"}}"#;
+		let agent_rec = [open, &lines[1].replace("s:1", "s:2"), &frame.to_string()].join("\n");
+		feed(&mut app, &replay(&agent_rec, None, None).unwrap());
+		// Drawn by the tick alone, as a program's frame is between renders: no
+		// render follows to give the grid the keys.
+		let now = app.ui.now + 16.0;
+		app.tick(now);
+		let focus = app.ui.focused().expect("something has the keys");
+		assert!(
+			!app
+				.ui
+				.inclusive_ancestors(focus)
+				.any(|a| app.ui.has_class(a, "sf-hidden")),
+			"the keys are on something shown"
+		);
+		match agent {
+			Agent::Cards => {
+				assert!(in_tray(&app, pane), "in the stand-in's cards");
+				press_key(&mut app, Key::Down);
+				let grid = app.stage.grid(&app.ui, pane).unwrap();
+				assert!(grid.focused(&app.ui), "which give them back to the composer");
+			},
+			Agent::NoCards => {
+				// Typed straight on, with no click or key to find the composer.
+				written.lock().clear();
+				app.ui().handle_input(InputEvent::Text("a".into()));
+				app.stage.reclaim_terms(&mut app.session);
+				app.drain_deferred();
+				assert!(!written.lock().is_empty(), "the stand-in's composer has the typing");
+			},
+			Agent::Field => {
+				assert_eq!(app.ui.node(focus).tag(), Some(Tag::Input), "its own field keeps them");
+			},
+		}
+	}
 }
 
 fn verbs(bytes: &[u8]) -> Vec<String> {
@@ -326,4 +426,64 @@ fn parses_bounds_and_pace() {
 		.parse()
 		.expect("parses");
 	assert_eq!(play.to_string(), "surface-play /a.jsonl until s:1#4 paced 2");
+}
+
+#[cfg(native)]
+#[test]
+fn escape_dismisses_an_open_widget_card_ahead_of_a_focused_chat_tray() {
+	use crate::{
+		session::{Session, tests::heard_pane},
+		settings::Settings,
+		widgets::Placed,
+	};
+
+	let settings = Settings {
+		shell: String::from("/bin/sh"),
+		widgets: vec![Placed::new("clock")],
+		..Settings::default()
+	};
+	let mut app = Tern::new(Session::new(settings, std::env::temp_dir(), true));
+	app.session.set_wake(stencil_thread::Wake::Noop);
+	app.ui.set_viewport(1280.0, 800.0, 1.0);
+	crate::view::keys::apply(&mut app);
+	let pane = app.session.focus_id().unwrap();
+	let (_inbox, written) = heard_pane(&mut app.session, pane);
+	let recording = include_str!("../../../goldens/fixtures/omp-tray-viewing.jsonl");
+	let first = "1".parse().unwrap();
+	let term = app.session.pane_mut(pane).unwrap().term.as_mut().unwrap();
+	term
+		.screen_mut()
+		.feed(&replay(recording, None, Some(&first)).unwrap());
+	draw_frame(&mut app);
+
+	press_key(&mut app, Key::Left);
+	press_key(&mut app, Key::Left);
+	assert!(in_tray(&app, pane));
+	let tray_focus = app.ui.focused().expect("tray has focus");
+
+	crate::view::widgets::Script::Card(Some(String::from("clock")))
+		.run(&mut app)
+		.expect("opens clock card");
+	draw_frame(&mut app);
+	assert_eq!(crate::view::widgets::state(&app)["card"], "clock");
+	assert_eq!(app.ui.focused(), Some(tray_focus));
+	assert!(in_tray(&app, pane));
+
+	// First plain Escape closes the widget card without folding the tray,
+	// moving focus, or sending Escape to the terminal.
+	written.lock().clear();
+	press_key(&mut app, Key::Escape);
+	assert_eq!(
+		crate::view::widgets::state(&app)["card"],
+		Value::Null,
+		"first Escape dismisses the widget card"
+	);
+	assert_eq!(app.ui.focused(), Some(tray_focus), "focus stays on the tray");
+	assert!(in_tray(&app, pane), "tray remains focused and unfolded");
+	assert!(written.lock().is_empty(), "Escape does not reach the terminal");
+
+	// Second plain Escape now reaches the focused tray and hands focus back.
+	press_key(&mut app, Key::Escape);
+	assert!(!in_tray(&app, pane), "second Escape leaves the tray");
+	assert_ne!(app.ui.focused(), Some(tray_focus));
 }

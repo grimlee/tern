@@ -184,6 +184,9 @@ pub fn hit_test(hwnd: HWND, lparam: LPARAM, maximize: Option<RECT>) -> LRESULT {
 /// The first build with `DWMWA_SYSTEMBACKDROP_TYPE` (Windows 11 22H2).
 const SYSTEM_BACKDROP_BUILD: u32 = 22621;
 
+/// The first build whose DWM rounds window corners (Windows 11 21H2).
+const ROUNDED_CORNERS_BUILD: u32 = 22000;
+
 /// The first build with the Acrylic accent (Windows 10 1803).
 const ACRYLIC_ACCENT_BUILD: u32 = 17134;
 
@@ -399,6 +402,12 @@ const fn backdrop_type(material: Material, backdrop: Backdrop) -> DWM_SYSTEMBACK
 		Backdrop::Blur(0) | Backdrop::Opaque => DWMSBT_NONE,
 		Backdrop::Blur(_) => DWMSBT_TRANSIENTWINDOW,
 	}
+}
+
+/// Whether DWM rounds a framed window's corners: Windows 11 does, Windows 10
+/// leaves them square.
+pub fn rounds_corners() -> bool {
+	*BUILD >= ROUNDED_CORNERS_BUILD
 }
 
 /// Asks for rounded corners (Windows 11; ignored before), which Windows 11

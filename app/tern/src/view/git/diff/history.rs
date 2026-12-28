@@ -12,7 +12,7 @@ use stencil_ui::{Document, Items, NodeId, ScrollBehavior, Tag, css::Length, ui};
 use super::{nodes, open, split, surface};
 use crate::view::{
 	Tern,
-	git::{self, avatar::AuthorAvatar, fmt},
+	git::{self, avatar::AuthorAvatar, code, fmt},
 };
 
 #[derive(Clone)]
@@ -202,7 +202,7 @@ fn fill_row(app: &mut Tern, id: u64, node: NodeId, idx: usize) {
 					<AuthorAvatar name={&c.author} email={&c.email} class="sm" images={images}/>
 				</span>
 				<span class="kd-hr-t">
-					<span class="s">{&c.subject}</span>
+					<code::Subject props={("s", c.subject.as_str())}/>
 					<span class="m">{&c.author}<span class="dot">"·"</span>{fmt::short_date(c.time, now)}</span>
 				</span>
 				<span class="kd-hr-sha">{short(&c.id)}</span>

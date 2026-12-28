@@ -103,7 +103,7 @@ use super::{
 use crate::{
 	layout::Node,
 	limits::Limits,
-	session::{Pane, Session, TabColor},
+	session::{Session, TabColor},
 	settings::Layout,
 };
 
@@ -124,8 +124,8 @@ impl Reaction for Tabbar {
 	const SHEET: Option<(&'static str, &'static Sheet)> = Some(("tn-tabbar", &TABS));
 	const SKINS: &'static [Sheet] = &[super::hosts::HOSTS];
 
-	fn react(app: &mut Tern, _: NodeId, _: &(), _: Change) {
-		sync(app);
+	fn react(app: &mut Tern, _: NodeId, (): &(), change: Change) {
+		sync_for(app, change);
 	}
 }
 
@@ -180,45 +180,46 @@ const SWAP_IN_MS: f64 = 160.0;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TabRow {
 	/// Its tab's id (stable across closes and moves, unlike `index`).
-	pub id:       u64,
+	pub id:     u64,
 	/// Its index into [`Session::tabs`] (what selecting it passes).
-	pub index:    usize,
+	pub index:  usize,
 	/// Title, without the session icon its focused leaf's icon wears
 	/// ([`Deck::beside`]).
-	pub title:    String,
+	pub title:  String,
 	/// Its color label.
-	pub color:    Option<TabColor>,
+	pub color:  Option<TabColor>,
 	/// Its resource limits (a gauge shows while it has any).
-	pub limits:   Limits,
+	pub limits: Limits,
 	/// The focused leaf's directory, and the pane count when split; in Rail
-	/// with [`Settings::tab_activity`](crate::settings::Settings), its
-	/// agent's activity instead while it reports one ([`Self::activity`]).
-	pub sub:      String,
-	/// `sub` is its agent's activity, which the tab's label speaks too.
-	pub activity: bool,
+	/// with [`Settings::tab_activity`](crate::settings::Settings), what a
+	/// program in it says instead ([`Self::said`]).
+	pub sub:    String,
+	/// `sub` is what a program in it says ([`tabrow::Line`]), which the
+	/// tab's label speaks too.
+	pub said:   bool,
 	/// Pane count.
-	pub panes:    usize,
+	pub panes:  usize,
 	/// Active.
-	pub on:       bool,
+	pub on:     bool,
 	/// Picked with other tabs ([`picked`]).
-	pub picked:   bool,
+	pub picked: bool,
 	/// Its Deck icon.
-	pub deck:     Deck,
+	pub deck:   Deck,
 	/// Its title is a name ([`tab_name`]): its `title` heads its blocks with
 	/// it ([`tooltip`]).
-	pub named:    bool,
+	pub named:  bool,
 	/// Its blocks' labels ([`Session::tab_labels`]): its `title`'s lines.
-	pub labels:   Vec<String>,
+	pub labels: Vec<String>,
 	/// The open, unnamed tab of a split whose panes wear their headers
 	/// (Preferences › Panes): the headers name its panes, so the strip
 	/// keeps its icons and drops the title rather than say one twice.
-	pub headed:   bool,
+	pub headed: bool,
 	/// Where tabs are text alone ([`Layout::tab_icons`]): its blocks
 	/// (leaves and `PiPs`) whose icons lead the title, the others in
 	/// reading order, then the focused leaf the title names.
-	pub faces:    Vec<Card>,
+	pub faces:  Vec<Card>,
 	/// How often another client changed it (each change flashes it).
-	pub peer:     u32,
+	pub peer:   u32,
 }
 
 /// The strip's motion under way: its animations, the gliding fill, closing
@@ -336,12 +337,17 @@ enum Reveal {
 /// space's, the phone's drawer every session's); a plugin's
 /// `tern.chrome.tab_title` titles them where it gives one.
 pub fn tab_rows(app: &Tern, space: u64) -> Vec<TabRow> {
-	rows_in(app, space, &picked(app))
+	rows_in(app, space, &picked(app), &[])
 }
 
-fn rows_in(app: &Tern, space: u64, picked: &[u64]) -> Vec<TabRow> {
+/// `painted`: the buttons whose painted text of a program still holds
+/// ([`tabrow::said`]).
+fn rows_in(app: &Tern, space: u64, picked: &[u64], painted: &[(u64, NodeId)]) -> Vec<TabRow> {
 	let (s, plugins) = (&app.session, &app.plugins);
 	let layout = super::shell::layout(app);
+	// Only Rail shows the second line a program's text takes, and vertical
+	// tabs hide Rail's.
+	let second_line = layout == Some(Layout::Rail) && !super::vtabs::vertical(app);
 	let flat = layout.is_some_and(|layout| !layout.tab_icons());
 	s.tabs
 		.iter()
@@ -366,10 +372,12 @@ fn rows_in(app: &Tern, space: u64, picked: &[u64]) -> Vec<TabRow> {
 				}
 			});
 			let deck = Deck::of(s, t);
-			// Only Rail shows the second line the activity takes.
-			let activity = pane
-				.filter(|_| s.settings.tab_activity && layout == Some(Layout::Rail))
-				.and_then(Pane::activity);
+			let said = second_line
+				.then(|| match painted.iter().find(|(id, _)| *id == t.id) {
+					Some(&(_, root)) => tabrow::said(&app.ui, root).map(str::to_owned),
+					None => tabrow::Line::said(s, &deck),
+				})
+				.flatten();
 			// Labels and flat faces share block order. The deck already
 			// computed every leaf's card; only floats and sheets need new ones.
 			let extra = !t.pips.is_empty() || !t.sheets.is_empty();
@@ -410,10 +418,11 @@ fn rows_in(app: &Tern, space: u64, picked: &[u64]) -> Vec<TabRow> {
 				// Where the tab lists show a second line (rail, side lists), it
 				// leads with what the tab's icons say in words: the state a
 				// glyph's tint and badge alone would leave to guess. With
-				// Settings::tab_activity, what the agent says it is doing takes
-				// the line while it works: the words for the state, and more.
-				sub: if let Some(activity) = activity {
-					activity.to_owned()
+				// Settings::tab_activity, what the program says takes the line:
+				// the words for the state, and more.
+				said: said.is_some(),
+				sub: if let Some(text) = said {
+					text
 				} else {
 					let place = if panes > 1 {
 						stencil_i18n::tr!("core.tabbar.panes", cwd = cwd.as_str(), count = panes)
@@ -425,7 +434,6 @@ fn rows_in(app: &Tern, space: u64, picked: &[u64]) -> Vec<TabRow> {
 						None => place,
 					}
 				},
-				activity: activity.is_some(),
 				panes,
 				on,
 				picked: picked.contains(&t.id),
@@ -453,7 +461,7 @@ pub fn tab_name(
 		.tab
 		.then(|| plugins.tab_title(&crate::plugins::TabInput::of(s, t)))
 		.flatten()
-		.or_else(|| t.name.clone())
+		.or_else(|| s.tab_name(t).map(str::to_owned))
 }
 
 type Buttons = SmallVec<[(u64, NodeId); 16]>;
@@ -931,6 +939,9 @@ pub fn mount(app: &mut Tern) {
 					<button class="icon-btn tn-files-t" title={super::files::toggle_title(files)} aria-label={stencil_i18n::tr!("core.tabbar.files")}
 						aria-pressed={if files { "true" } else { "false" }}
 						on:click={|doc, _| super::defer(doc, |app| Command::Files.run(app))}><i:files/></button>
+					<button class="icon-btn tn-insp-t" title={stencil_i18n::tr!("core.inspector_dock.hide")}
+						aria-label={stencil_i18n::tr!("core.inspector_dock.hide")} aria-pressed="true"
+						on:click={|doc, _| super::defer(doc, |app| Command::AgentInspector.run(app))}><i:dock-right/></button>
 					<button class="icon-btn" title={Command::SplitRight.title()} aria-label={stencil_i18n::tr!("core.tabbar.split_right")}
 						on:click={|doc, _| super::defer(doc, |app| Command::SplitRight.run(app))}><i:split/></button>
 					<button class="icon-btn" title={Command::SplitDown.title()} aria-label={stencil_i18n::tr!("core.tabbar.split_down")}
@@ -972,7 +983,7 @@ pub fn mount(app: &mut Tern) {
 	// select it (`strip_key`).
 	stencil_kit::Tabs::attach_manual(ui, tabs, &stencil_i18n::tr!("core.tabbar.tabs"));
 	ui.on_event(tabs, EventKind::KeyDown, strip_key);
-	ui.on_event(tabs, EventKind::Wheel, sideways);
+	stencil_kit::scroll::wheel_sideways(ui, tabs, |_, _| true);
 	// Settings' click-away scrim ends at the stage. A press on the dock is
 	// outside the sheet too, except on the gear whose own click toggles it.
 	ui.on_capture_event(bar, EventKind::PointerDown, |doc, ev| {
@@ -1056,16 +1067,6 @@ pub fn keyed_on_chrome(app: &mut Tern) -> bool {
 		&& app.ui.rect(f).raw().w > 0.0
 }
 
-/// A wheel over a strip whose tabs overflow it sideways scrolls it sideways
-/// with its vertical travel too (a mouse wheel, a Magic Mouse, a trackpad
-/// swiping up or down), as browsers' tab strips do.
-fn sideways(doc: &mut Document, ev: &mut Event) {
-	let d = ev.delta;
-	if d.y != 0.0 && doc.user_scrollable(ev.current)[0] {
-		ev.delta = stencil_ui::gfx::Vec2::new(d.x + d.y, 0.0);
-	}
-}
-
 /// The strip's own keys beside its arrows (`focus::roving`): ↵ / Space go
 /// to the selected tab's terminal, Esc too.
 fn strip_key(doc: &mut Document, ev: &mut Event) {
@@ -1138,14 +1139,25 @@ fn sync_prefs(app: &mut Tern) {
 
 /// Syncs the tabs and the widget bar.
 pub fn sync(app: &mut Tern) {
+	sync_for(app, Change::Full);
+}
+
+fn sync_for(app: &mut Tern, change: Change) {
 	let _span = tracing::trace_span!("tabbar_sync").entered();
 	sync_find(app);
 	sync_prefs(app);
 	// Picked tabs that no longer hold (closed, another tab or session
 	// active) are dropped for good.
 	retain_picked(&app.session, &mut app.tabbar.picked);
-	let rows = rows_in(app, app.session.space, &app.tabbar.picked);
 	let live: Buttons = buttons(app).collect();
+	// A status record or a step a tab's line reads changing is state
+	// ([`Session::poll`]). After output alone the painted lines hold: reading
+	// them again would take every pane's screen from its parser.
+	let painted: &[(u64, NodeId)] = match change {
+		Change::Full => &[],
+		Change::Screens => &live,
+	};
+	let rows = rows_in(app, app.session.space, &app.tabbar.picked, painted);
 	let active = live
 		.iter()
 		.copied()
@@ -1344,12 +1356,12 @@ fn patch_tab(doc: &mut Document, node: NodeId, rows: &[TabRow], i: usize) {
 		picked:  row.picked,
 		nth:     Some(i),
 		content: tabrow::Content::Bar {
-			faces:    &row.faces,
-			sub:      &row.sub,
-			activity: row.activity,
-			post:     i > 0 && rows[i - 1].on,
-			peer:     row.peer,
-			headed:   row.headed,
+			faces:  &row.faces,
+			sub:    &row.sub,
+			said:   row.said,
+			post:   i > 0 && rows[i - 1].on,
+			peer:   row.peer,
+			headed: row.headed,
 		},
 	});
 }
@@ -2407,7 +2419,7 @@ pub(super) fn end_motion(app: &mut Tern) {
 mod tests {
 	use std::path::PathBuf;
 
-	use stencil_ui::{InputEvent, Modifiers, Pointer};
+	use stencil_ui::{InputEvent, Modifiers, Pointer, ScrollPhase};
 
 	use super::*;
 	use crate::settings::Settings;
@@ -2839,5 +2851,60 @@ mod tests {
 			app.render();
 		}
 		assert!(menus::editing(&app), "double click opens the rename field");
+	}
+
+	/// A wheel scrolls tabs that overflow with its vertical travel, but a
+	/// diagonal swipe goes the way its horizontal travel does.
+	#[test]
+	fn a_wheel_scrolls_overflowing_tabs_the_way_it_goes_sideways() {
+		let mut app = Tern::new(Session::new(Settings::default(), PathBuf::from("/tmp"), true));
+		app.ui.set_viewport(700.0, 600.0, 1.0);
+		for _ in 0..30 {
+			app.session.new_tab();
+		}
+		app.render();
+		let mut now = 1000.0;
+		app.ui.update(now);
+		let tabs = app.tabbar.tabs;
+		assert!(app.ui.user_scrollable(tabs)[0], "the tabs overflow");
+		let c = app.ui.rect(tabs).raw().center();
+		let mut wheel = |dx, dy, precise| {
+			let phase = if precise {
+				ScrollPhase::Began
+			} else {
+				ScrollPhase::None
+			};
+			app.ui.handle_input(InputEvent::Wheel {
+				x: c.x,
+				y: c.y,
+				dx,
+				dy,
+				precise,
+				phase,
+				momentum: ScrollPhase::None,
+				mods: Modifiers::default(),
+			});
+			for _ in 0..40 {
+				now += 16.0;
+				app.ui.update(now);
+			}
+			app.ui.node(tabs).scroll.x
+		};
+		wheel(-1e5, 0.0, true);
+		let mut at = wheel(300.0, 0.0, true);
+		for precise in [false, true] {
+			for (dx, dy, by) in [
+				(40.0, 0.0, 40.0),
+				(0.0, 40.0, 40.0),
+				(0.0, -40.0, -40.0),
+				(40.0, -40.0, 40.0),
+				(-40.0, 60.0, -40.0),
+				(40.0, 40.0, 40.0),
+			] {
+				let to = wheel(dx, dy, precise);
+				assert!((to - at - by).abs() < 1.0, "({dx}, {dy}), precise {precise}: {at} to {to}");
+				at = to;
+			}
+		}
 	}
 }

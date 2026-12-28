@@ -46,7 +46,10 @@ use std::sync::{
 	atomic::{AtomicBool, Ordering},
 };
 
-use stencil_code::find::{FindAction, FindBar, FindDirection, FindSkin};
+use stencil_code::{
+	find::{FindAction, FindBar, FindDirection, FindSkin},
+	keys::Chord as CodeChord,
+};
 use stencil_i18n::tr;
 use stencil_math::Vec2;
 use stencil_term::{Marker, Screen, SurfaceId};
@@ -63,7 +66,7 @@ use tern_surface::find::{self as surface_find, Query};
 #[cfg(native)]
 use super::services::Capability;
 use super::{
-	Tern, phone,
+	Tern, keymap, phone,
 	reactive::{self, Change, Phase, Reaction},
 	surface::NodeHit,
 	touch::{self, Haptic},
@@ -296,6 +299,14 @@ pub fn mount(app: &mut Tern) {
 	let ui = &mut app.ui;
 	let bar = FindBar::mount(ui, stage, FindSkin::EDITOR, false);
 	let nodes = bar.nodes();
+	// The bar's next match is the scrollback's older one.
+	ui.provide(nodes.root, stencil_code::CodePolicy {
+		keys: |doc, chord| match chord {
+			CodeChord::FindStep(back) => keymap::shown_label(&keymap::Action::FindStep(!back)),
+			chord => super::keys::code_keys(doc, chord),
+		},
+		..stencil_code::CodePolicy::default()
+	});
 	ui.add_class(nodes.root, "tn-find");
 	ui.add_class(nodes.root, "on");
 	// It floats over its pane's content: a web page showing there (a
@@ -384,6 +395,7 @@ pub fn open(app: &mut Tern) {
 	};
 	app.ui.set_attr(input, "placeholder", prompt.clone());
 	app.ui.set_attr(input, "aria-label", prompt);
+	app.find.bar().refresh_keys(&mut app.ui);
 	app.ui.remove_attr(root, "hidden");
 	app.ui.show_top_layer(
 		root,

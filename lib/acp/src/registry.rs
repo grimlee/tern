@@ -4,6 +4,7 @@
 use std::{
 	fs, io,
 	path::{Path, PathBuf},
+	sync::atomic::{AtomicU64, Ordering},
 	time::{Duration, SystemTime},
 };
 
@@ -146,9 +147,10 @@ pub fn icon_path(dirs: &Dirs, id: &str) -> PathBuf {
 	dirs.cache.join("icons").join(format!("{id}.svg"))
 }
 
-/// The HTTP agent for the registry: rustls with the platform's trust store,
-/// connecting within 10 s, each request done within 30 s.
-fn http_agent(user_agent: &str) -> ureq::Agent {
+/// The HTTP agent for the registry and release notes: rustls with the
+/// platform's trust store, connecting within 10 s, each request done within 30
+/// s.
+pub(crate) fn http_agent(user_agent: &str) -> ureq::Agent {
 	let tls = TlsConfig::builder()
 		.provider(TlsProvider::Rustls)
 		.root_certs(RootCerts::PlatformVerifier)
@@ -163,7 +165,7 @@ fn http_agent(user_agent: &str) -> ureq::Agent {
 }
 
 /// `url`'s body, at most `limit` bytes.
-fn get(agent: &ureq::Agent, url: &str, limit: u64) -> Result<Vec<u8>, String> {
+pub(crate) fn get(agent: &ureq::Agent, url: &str, limit: u64) -> Result<Vec<u8>, String> {
 	agent
 		.get(url)
 		.call()
@@ -176,12 +178,15 @@ fn index_path(dirs: &Dirs) -> PathBuf {
 	dirs.cache.join("registry.json")
 }
 
-/// Writes `bytes` to `path` through a temp file and a rename.
-pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+/// Writes `bytes` to `path` through a temp file of this write's own and a
+/// rename, creating its directory.
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 	if let Some(parent) = path.parent() {
 		fs::create_dir_all(parent)?;
 	}
-	let tmp = path.with_added_extension("tmp");
+	static WRITES: AtomicU64 = AtomicU64::new(0);
+	let write = WRITES.fetch_add(1, Ordering::Relaxed);
+	let tmp = path.with_added_extension(format!("{}-{write}.tmp", std::process::id()));
 	fs::write(&tmp, bytes)?;
 	fs::rename(&tmp, path).inspect_err(|_| {
 		let _ = fs::remove_file(&tmp);

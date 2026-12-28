@@ -21,9 +21,7 @@ use stencil_code::{
 	work::{self, Budget, Handle, Task},
 };
 use stencil_color::{PremulRgba8, Rgba8};
-use stencil_image::{
-	Bitmap, Format, Frame, Frames, PremulBitmap, Tile, decode_frames, halve, halve_premul, tile,
-};
+use stencil_image::{Bitmap, Format, PremulBitmap, Tile, halve, halve_premul, tile};
 use stencil_math::Rect;
 use stencil_media::Backdrop;
 use stencil_thread::Wake;
@@ -32,15 +30,16 @@ use stencil_ui::{
 	gfx::{ImageData, ImageFormat},
 };
 
-use super::{paint::Draw, pyramid::LIMITS};
+use super::{
+	paint::Draw,
+	pyramid::LIMITS,
+	stream::{Ahead, Clock, Decoder},
+};
 
 /// Frames kept before the shown one (for ← steps without re-decoding).
 pub const BEHIND: usize = 2;
 /// The side textures of a frame are cut to (animations are rarely larger).
 const FRAME_TILE: u32 = 4096;
-/// A frame shown this late resynchronizes the clock instead of racing to
-/// catch up (ms).
-const LATE_MS: f64 = 250.0;
 
 /// A frame's texture: premultiplied tiles at mip `level`.
 pub struct Prepared {
@@ -80,108 +79,6 @@ pub struct Slot {
 	prepared: Option<Prepared>,
 }
 
-/// What the decode-ahead task reports.
-pub enum Ahead {
-	/// A frame.
-	Frame(Slot),
-	/// What the first frame decoded reads on, ahead of that frame.
-	Backdrop(Backdrop),
-	/// The ring is full: the decoder, ready for the next frame.
-	Idle {
-		/// The decoder (`None` when the loop just ended).
-		frames: Option<Frames<Arc<[u8]>>>,
-		/// The next frame's index.
-		index:  u32,
-	},
-	/// Decoding failed.
-	Failed(String),
-}
-
-/// Decodes `want` frames ahead (see the module docs).
-struct AheadTask {
-	/// The file.
-	bytes:   Arc<[u8]>,
-	/// Its format.
-	format:  Format,
-	/// The decoder mid-loop, if any.
-	frames:  Option<Frames<Arc<[u8]>>>,
-	/// The next frame's index in its loop.
-	index:   u32,
-	/// The next frame's sequence number.
-	seq:     u64,
-	/// Frames still to deliver.
-	want:    usize,
-	/// Discard frames before this index (a step back past the ring).
-	skip:    Option<u32>,
-	/// The mip level textures are prepared at.
-	level:   usize,
-	/// Measures the next frame's backdrop.
-	measure: bool,
-	/// A pixel buffer to decode into.
-	buf:     Frame,
-}
-
-impl Task for AheadTask {
-	type Out = Ahead;
-
-	fn run(&mut self, budget: &Budget, out: &mut Vec<Ahead>) -> bool {
-		let _span = tracing::trace_span!("anim_decode_ahead", want = self.want).entered();
-		while self.want > 0 {
-			let frames = match &mut self.frames {
-				Some(frames) => frames,
-				None => match decode_frames(self.format, Arc::clone(&self.bytes), LIMITS) {
-					Ok(frames) => {
-						self.index = 0;
-						self.frames.insert(frames)
-					},
-					Err(err) => {
-						out.push(Ahead::Failed(err.to_string()));
-						return true;
-					},
-				},
-			};
-			match frames.next_into(&mut self.buf) {
-				Some(Ok(())) => {
-					let index = self.index;
-					self.index += 1;
-					if self.skip.is_some_and(|skip| index < skip) {
-						continue;
-					}
-					self.skip = None;
-					let frame = std::mem::take(&mut self.buf);
-					if std::mem::take(&mut self.measure) {
-						out.push(Ahead::Backdrop(Backdrop::of(&frame.bitmap, Rgba8::premultiply)));
-					}
-					let prepared = prepare(&frame.bitmap, self.level);
-					out.push(Ahead::Frame(Slot {
-						seq: self.seq,
-						index,
-						delay: frame.delay_ms,
-						frame: Arc::new(frame.bitmap),
-						prepared: Some(prepared),
-					}));
-					self.seq += 1;
-					self.want -= 1;
-				},
-				Some(Err(err)) => {
-					out.push(Ahead::Failed(err.to_string()));
-					return true;
-				},
-				None if self.index == 0 => {
-					out.push(Ahead::Failed(stencil_i18n::tr!("media_image.no_frames").into_owned()));
-					return true;
-				},
-				None => self.frames = None,
-			}
-			if budget.over() {
-				return false;
-			}
-		}
-		out.push(Ahead::Idle { frames: self.frames.take(), index: self.index });
-		true
-	}
-}
-
 /// Prepares one decoded frame's texture again: it was shown and released
 /// (a step back), or the zoom needs another mip level.
 struct PrepTask {
@@ -203,9 +100,6 @@ impl Task for PrepTask {
 		true
 	}
 }
-
-/// The frame decoder, parked between tasks.
-type Decoder = Frames<Arc<[u8]>>;
 
 /// What the shown frame is on the GPU.
 #[derive(Default)]
@@ -240,10 +134,8 @@ pub struct Player {
 	cur:         u64,
 	/// What is shown.
 	shown:       Option<Shown>,
-	/// The decode-ahead task.
-	task:        Option<Handle<Ahead>>,
-	/// The decoder between tasks: `Some(None)` means restart the loop.
-	idle:        Option<(Option<Decoder>, u32)>,
+	/// Frames from the worker, with the first frame's backdrop.
+	ahead:       Ahead<Arc<[u8]>, (Slot, Option<Backdrop>)>,
 	/// The next sequence number the decoder produces.
 	next:        u64,
 	/// A re-preparation in flight: the frame's sequence number and the task.
@@ -253,13 +145,13 @@ pub struct Player {
 	/// Loops forever regardless of the file's play count.
 	pub repeat:  bool,
 	/// When the shown frame's delay ends (ms), while playing.
-	due:         Option<f64>,
+	clock:       Option<Clock>,
 	/// Loops completed.
 	loops:       u32,
 	/// Why it stopped (a decode error).
 	pub error:   Option<String>,
 	/// The next decode starts over and skips to this index (a step back).
-	skip:        Option<u32>,
+	skip:        u32,
 	/// What the first frame reads on, once measured.
 	backdrop:    Option<Backdrop>,
 }
@@ -277,6 +169,7 @@ impl Player {
 	) -> Self {
 		Self {
 			owner,
+			ahead: Decoder::new(Arc::clone(&bytes), format, LIMITS).ahead(),
 			bytes,
 			format,
 			count: count.max(1),
@@ -285,16 +178,14 @@ impl Player {
 			ring: VecDeque::with_capacity(IMAGE_RING),
 			cur: 0,
 			shown: None,
-			task: None,
-			idle: Some((None, 0)),
 			next: 0,
 			prep: None,
 			playing: true,
 			repeat: plays == 0,
-			due: None,
+			clock: None,
 			loops: 0,
 			error: None,
-			skip: None,
+			skip: 0,
 			backdrop: None,
 		}
 	}
@@ -342,7 +233,7 @@ impl Player {
 	/// holds ahead are all there, so playback for their delays follows the
 	/// clock alone, never a decode landing late.
 	pub const fn decoded(&self) -> bool {
-		self.task.is_none() && self.prep.is_none()
+		!self.ahead.busy() && self.prep.is_none()
 	}
 
 	/// Plays or pauses at `now`.
@@ -353,16 +244,16 @@ impl Player {
 			if !self.repeat && self.plays > 0 && self.loops >= self.plays {
 				self.loops = 0;
 			}
-			self.due = Some(now + f64::from(self.slot(self.cur).map_or(100, |s| s.delay)));
+			self.clock = Some(Clock::start(now, self.slot(self.cur).map_or(100, |s| s.delay)));
 		} else {
-			self.due = None;
+			self.clock = None;
 		}
 	}
 
 	/// Steps one frame forward or back (pauses).
 	pub fn step(&mut self, forward: bool) {
 		self.playing = false;
-		self.due = None;
+		self.clock = None;
 		if forward {
 			self.cur += 1;
 			return;
@@ -385,13 +276,12 @@ impl Player {
 		if let Some(shown) = &mut self.shown {
 			shown.seq = u64::MAX;
 		}
-		self.task = None;
+		self.ahead = Decoder::new(Arc::clone(&self.bytes), self.format, LIMITS).ahead();
 		self.prep = None;
 		let base = self.cur.saturating_sub(1);
 		self.cur = base;
 		self.next = base;
-		self.idle = Some((None, 0));
-		self.skip = Some(target);
+		self.skip = target;
 	}
 
 	/// Brings playback and textures up to `now`: advances frames that are
@@ -405,33 +295,28 @@ impl Player {
 		wake: &Wake,
 		draws: &mut Vec<Draw>,
 	) -> bool {
+		if doc.occluded() {
+			return false;
+		}
 		self.drain();
 		if self.playing
-			&& let Some(due) = self.due
-			&& now >= due
+			&& let Some(clock) = self.clock
+			&& now >= clock.due
+			// A late decode holds the current frame until the worker wakes us.
+			&& let Some(next) = self.slot(self.cur + 1)
 		{
-			let next = self.slot(self.cur + 1).map(|s| s.index);
-			match next {
-				Some(0) if !self.repeat && self.plays > 0 && self.loops + 1 >= self.plays => {
-					// The last loop ended: stays on its last frame.
+			let (index, delay) = (next.index, next.delay);
+			if index == 0 && !self.repeat && self.plays > 0 && self.loops + 1 >= self.plays {
+				// The last loop ended: stay on its last frame.
+				self.loops += 1;
+				self.playing = false;
+				self.clock = None;
+			} else {
+				if index == 0 {
 					self.loops += 1;
-					self.playing = false;
-					self.due = None;
-				},
-				Some(index) => {
-					if index == 0 {
-						self.loops += 1;
-					}
-					self.cur += 1;
-					let delay = f64::from(self.slot(self.cur).map_or(100, |s| s.delay));
-					self.due = Some(if now - due > LATE_MS {
-						now + delay
-					} else {
-						due + delay
-					});
-				},
-				// Not decoded yet: holds the frame (the next tick shows it).
-				None => {},
+				}
+				self.cur += 1;
+				self.clock = Some(clock.advance(now, delay));
 			}
 		}
 		// Old frames leave the ring.
@@ -442,8 +327,8 @@ impl Player {
 		{}
 		let changed = self.show(doc, level, wake, draws);
 		// The clock starts once the first frame is on screen.
-		if self.playing && self.due.is_none() && self.shown.is_some() {
-			self.due = Some(now + f64::from(self.slot(self.cur).map_or(100, |s| s.delay)));
+		if self.playing && self.clock.is_none() && self.shown.is_some() {
+			self.clock = Some(Clock::start(now, self.slot(self.cur).map_or(100, |s| s.delay)));
 		}
 		self.fill(level, wake);
 		changed
@@ -451,31 +336,23 @@ impl Player {
 
 	/// When the next frame is due (ms), while playing.
 	pub const fn due(&self) -> Option<f64> {
-		if self.playing { self.due } else { None }
+		match self.clock {
+			Some(clock) if self.playing => Some(clock.due),
+			_ => None,
+		}
 	}
 
 	/// Takes the tasks' results.
 	fn drain(&mut self) {
-		if let Some(task) = &self.task {
-			let mut got = Vec::new();
-			let done = task.drain(|out| got.push(out));
-			for out in got {
-				match out {
-					Ahead::Frame(slot) => {
-						self.next = slot.seq + 1;
-						self.ring.push_back(slot);
-					},
-					Ahead::Backdrop(backdrop) => self.backdrop = Some(backdrop),
-					Ahead::Idle { frames, index } => self.idle = Some((frames, index)),
-					Ahead::Failed(err) => {
-						self.error = Some(err);
-						self.playing = false;
-					},
-				}
+		if let Err(error) = self.ahead.drain(|(slot, backdrop)| {
+			self.next = slot.seq + 1;
+			self.ring.push_back(slot);
+			if backdrop.is_some() {
+				self.backdrop = backdrop;
 			}
-			if done {
-				self.task = None;
-			}
+		}) {
+			self.error = Some(error);
+			self.playing = false;
 		}
 		if let Some((_, prep)) = &self.prep {
 			let mut got = None;
@@ -557,35 +434,44 @@ impl Player {
 
 	/// Starts decoding ahead when the ring has room and no task runs.
 	fn fill(&mut self, level: usize, wake: &Wake) {
-		if self.task.is_some() || self.error.is_some() {
+		if self.ahead.busy() || self.error.is_some() {
 			return;
 		}
-		let held = self.ring.len();
-		let room = IMAGE_RING.saturating_sub(held);
-		let ahead = self.ring.iter().filter(|s| s.seq > self.cur).count();
-		// Keep decoding while fewer than the ring's forward share are
-		// ready (and always enough for the frame asked for).
-		if room == 0 || (ahead >= IMAGE_RING - 1 - BEHIND && self.slot(self.cur).is_some()) {
+		let room = IMAGE_RING.saturating_sub(self.ring.len());
+		if room == 0 {
 			return;
 		}
-		let Some((frames, index)) = self.idle.take() else {
-			return;
+		let want = if self.playing {
+			let ahead = self.ring.iter().filter(|s| s.seq > self.cur).count();
+			if ahead >= IMAGE_RING - 1 - BEHIND && self.slot(self.cur).is_some() {
+				return;
+			}
+			room
+		} else {
+			// When paused, decode only as far as an explicit step requires.
+			if self.cur < self.next {
+				return;
+			}
+			room.min((self.cur - self.next + 1) as usize)
 		};
-		self.task = Some(work::spawn(
-			AheadTask {
-				bytes: Arc::clone(&self.bytes),
-				format: self.format,
-				frames,
-				index,
-				seq: self.next,
-				want: room,
-				skip: self.skip.take(),
-				level,
-				measure: self.backdrop.is_none(),
-				buf: Frame::default(),
-			},
-			wake.clone(),
-		));
+		let mut seq = self.next;
+		let mut measure = self.backdrop.is_none();
+		self
+			.ahead
+			.start(want, std::mem::take(&mut self.skip), wake.clone(), move |index, frame| {
+				let backdrop = std::mem::take(&mut measure)
+					.then(|| Backdrop::of(&frame.bitmap, Rgba8::premultiply));
+				let prepared = prepare(&frame.bitmap, level);
+				let slot = Slot {
+					seq,
+					index,
+					delay: frame.delay_ms,
+					frame: Arc::new(frame.bitmap),
+					prepared: Some(prepared),
+				};
+				seq += 1;
+				(slot, backdrop)
+			});
 	}
 
 	/// Releases every texture.
@@ -595,7 +481,7 @@ impl Player {
 				doc.release_image_for(self.owner, d.key);
 			}
 		}
-		self.task = None;
+		self.ahead.release();
 		self.prep = None;
 	}
 }

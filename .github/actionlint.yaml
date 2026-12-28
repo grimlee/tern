@@ -1,10 +1,5 @@
-# Runner labels outside GitHub's own: vmon runners (one microVM per job;
-# tools/ci/vmon/stencil_ci_template.py builds `stencil-ci`), and GitHub's
-# Xcode 27 image, which actionlint does not know yet.
+# Runner labels outside GitHub's own: Namespace runner profiles (the Linux
+# `tern-*` ones boot tools/ci/namespace/Dockerfile).
 self-hosted-runner:
    labels:
-      - vmon-small
-      - vmon-large
-      - vmon-large/from=stencil-ci
-      - vmon-xlarge/from=stencil-ci
-      - xcode-27
+      - namespace-profile-*

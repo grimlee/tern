@@ -209,8 +209,8 @@ impl Scope {
 			Self::Panes | Self::Running => stencil_i18n::tr!("core.palette_group.panes"),
 			Self::Files => stencil_i18n::tr!("core.palette.files"),
 			Self::Search | Self::Manual => stencil_i18n::tr!("core.palette.search"),
-			Self::Symbols => Cow::Borrowed("Symbols"),
-			Self::WorkspaceSymbols => Cow::Borrowed("Workspace"),
+			Self::Symbols => stencil_i18n::tr!("core.palette.symbols"),
+			Self::WorkspaceSymbols => stencil_i18n::tr!("core.palette.workspace"),
 			Self::Git => Cow::Borrowed("Git"),
 		}
 	}
@@ -241,8 +241,8 @@ impl Scope {
 			Self::Hosts => stencil_i18n::tr!("core.palette.find_a_host"),
 			Self::Files => stencil_i18n::tr!("core.palette.open_a_file_path_line_for_commands"),
 			Self::Search => stencil_i18n::tr!("core.palette.search_in_project_for_commands"),
-			Self::Symbols => Cow::Borrowed("Go to symbol in file… (> for commands)"),
-			Self::WorkspaceSymbols => Cow::Borrowed("Go to symbol in workspace… (> for commands)"),
+			Self::Symbols => stencil_i18n::tr!("core.palette.go_to_symbol"),
+			Self::WorkspaceSymbols => stencil_i18n::tr!("core.palette.go_to_workspace_symbol"),
 			Self::Git => stencil_i18n::tr!("core.palette.find_a_branch_or_commit"),
 			Self::Manual => stencil_i18n::tr!("core.palette.search_the_manual"),
 		}
@@ -660,10 +660,10 @@ fn entry_key(app: &Tern, action: Action, group: &str, label: &str) -> u64 {
 		Action::Git(n) => {
 			stamp(&("git", group, label, p.git.borrow().hits.get(n).map(|h| &h.item.action)))
 		},
-		Action::SavedHost(_)
-		| Action::PluginCommand(_)
-		| Action::PluginBlock(_)
-		| Action::Scoped(_) => stamp(&(std::mem::discriminant(&action), group, label)),
+		Action::SavedHost(n) => stamp(&("saved host", &app.hosts.saved[n].spec)),
+		Action::PluginCommand(_) | Action::PluginBlock(_) | Action::Scoped(_) => {
+			stamp(&(std::mem::discriminant(&action), group, label))
+		},
 		#[cfg(desktop)]
 		Action::AgentBlock(_) => stamp(&(std::mem::discriminant(&action), group, label)),
 		_ => stamp(&action),
@@ -699,6 +699,7 @@ fn display_group(group: &str) -> Cow<'_, str> {
 	use super::git::palette::Group;
 	match group {
 		"Sessions" => stencil_i18n::tr!("core.palette.sessions"),
+		"Saved, not connected" => stencil_i18n::tr!("prefs.hosts.saved_not_connected"),
 		"Create" => stencil_i18n::tr!("core.palette_group.create"),
 		"Add" => stencil_i18n::tr!("core.palette_group.add"),
 		"Open" => stencil_i18n::tr!("core.palette_group.open"),
@@ -708,6 +709,8 @@ fn display_group(group: &str) -> Cow<'_, str> {
 		"Notebook" => stencil_i18n::tr!("core.palette_group.notebook"),
 		"Board" => stencil_i18n::tr!("core.palette_group.board"),
 		"Canvas" => stencil_i18n::tr!("core.palette_group.canvas"),
+		"Symbols" => stencil_i18n::tr!("core.palette.symbols"),
+		"Workspace Symbols" => stencil_i18n::tr!("core.palette.workspace_symbols"),
 		"Disassembler" => Cow::Borrowed("Disassembler"),
 		"Commands" => stencil_i18n::tr!("core.palette.commands"),
 		"Plugins" => stencil_i18n::tr!("core.palette_group.plugins"),
@@ -913,7 +916,7 @@ pub fn mount(app: &mut Tern) {
 			let mut labels = Vec::with_capacity(Scope::TABS.len());
 			for &scope in Scope::TABS {
 				let label = scope.localized_label();
-				let title = format!("{label}  ⇥");
+				let title = format!("{label}  {}", super::keymap::chord_label("tab"));
 				let tab = ui.create(Tag::Button);
 				ui.append(scopes, tab);
 				ui!(patch ui, tab =>
@@ -1004,8 +1007,13 @@ pub fn mount(app: &mut Tern) {
 	let list = handle.list(ui).expect("palette list").root;
 	ui.add_class(list, "tn-pl-list");
 	ui.on_action::<PaletteAct>(handle.root, |doc, request| {
-		let request = request.clone();
-		crate::view::defer(doc, move |app| act(app, request));
+		match request.clone() {
+			// Both draw what they change, in the palette alone.
+			request @ (PaletteAct::Typed | PaletteAct::Avatar { .. }) => {
+				crate::view::defer_tracked(doc, move |app| act(app, request));
+			},
+			request => crate::view::defer(doc, move |app| act(app, request)),
+		}
 		true
 	});
 	app.palette = Palette {
@@ -1024,8 +1032,12 @@ pub fn mount(app: &mut Tern) {
 fn act(app: &mut Tern, act: PaletteAct) {
 	match act {
 		PaletteAct::Typed => {
+			let scope = app.palette.scope;
 			typed(app);
 			render(app);
+			if app.palette.scope != scope {
+				app.render_heard();
+			}
 		},
 		PaletteAct::Scope(scope) => set_scope(app, scope),
 		PaletteAct::Rename(id, row) if app.ui.contains(row) => rename_space(app, id, row),
@@ -1058,7 +1070,8 @@ pub(super) fn locale_changed(app: &mut Tern) {
 		if app.ui.contains(tab) {
 			let label = s.localized_label();
 			app.ui.set_text(words, &label);
-			app.ui.set_attr(tab, "title", format!("{label}  ⇥"));
+			app.ui
+				.set_attr(tab, "title", format!("{label}  {}", super::keymap::chord_label("tab")));
 		}
 	}
 	set_hint(app, scope);
@@ -1547,8 +1560,8 @@ fn word_marks(query: &str, label: &str) -> Vec<usize> {
 }
 
 /// Every host for the Hosts scope's pick (remote ones only to disconnect,
-/// those running an older Tern to update, the saved ones not connected to
-/// forget), the current one checked; switching also offers Add remote host….
+/// those running an older Tern to update, or disconnected saved hosts to
+/// connect or forget). Switching checks the current host and offers to add one.
 fn host_items(app: &Tern) -> Vec<Item> {
 	let pick = app.hosts.pick;
 	let s = &app.session;
@@ -1581,18 +1594,30 @@ fn host_items(app: &Tern) -> Vec<Item> {
 			danger: pick == super::hosts::Pick::Disconnect,
 		})
 		.collect();
-	if pick == super::hosts::Pick::Forget {
+	if app.palette.scope == Scope::Hosts
+		&& matches!(pick, super::hosts::Pick::Switch | super::hosts::Pick::Forget)
+	{
+		let forget = pick == super::hosts::Pick::Forget;
+		let group = if forget {
+			pick.group()
+		} else {
+			"Saved, not connected"
+		};
 		out.extend(app.hosts.saved.iter().enumerate().map(|(n, h)| Item {
 			action: Action::SavedHost(n),
-			group:  pick.group().into(),
+			group:  group.into(),
 			icon:   Icon::Server.any(),
 			label:  h.name.clone().unwrap_or_else(|| h.spec.name()),
-			sub:    stencil_i18n::tr!(
-				"core.palette.value1_saved_not_connected",
-				value1 = stencil_i18n::Arg::display(&h.spec)
-			),
+			sub:    if forget {
+				stencil_i18n::tr!(
+					"core.palette.value1_saved_not_connected",
+					value1 = stencil_i18n::Arg::display(&h.spec)
+				)
+			} else {
+				h.spec.to_string()
+			},
 			keys:   Vec::new(),
-			danger: true,
+			danger: forget,
 		}));
 	}
 	if pick == super::hosts::Pick::Switch {
@@ -1605,6 +1630,18 @@ fn host_items(app: &Tern) -> Vec<Item> {
 			keys:   Command::AddRemoteHost.keys(),
 			danger: false,
 		});
+		if Command::TryDemo.available(app) {
+			out.push(Item {
+				action: Action::Run(Command::TryDemo),
+				group:  "Add".into(),
+				icon:   Command::TryDemo.icon().any(),
+				label:  Command::TryDemo.label().into_owned(),
+				sub:    stencil_i18n::tr!("core.palette.a_pretend_computer_inside_the_app")
+					.into_owned(),
+				keys:   Command::TryDemo.keys(),
+				danger: false,
+			});
+		}
 		if Command::ConnectMobile.available(app) {
 			out.push(Item {
 				action: Action::Run(Command::ConnectMobile),
@@ -1885,7 +1922,11 @@ fn command_items(app: &Tern, query: &str) -> Vec<Item> {
 	out.extend(block_items(app));
 	#[cfg(desktop)]
 	out.extend(agent_items(app));
+	let shared_name = s.shared_name_tab(s.space).is_some();
 	for command in Command::ALL.into_iter().filter(|c| c.available(app)) {
+		if shared_name && command == Command::RenameSession {
+			continue;
+		}
 		let sub = match command {
 			Command::Theme => s
 				.themes
@@ -2036,6 +2077,7 @@ fn command_items(app: &Tern, query: &str) -> Vec<Item> {
 			},
 			label: match command {
 				Command::Files => super::files::toggle_label(super::files::is_open(app)),
+				Command::AgentInspector => super::inspector_dock::toggle_label(app),
 				Command::Sidebar if super::sidebar::hidden(app) == Some(true) => {
 					stencil_i18n::tr!("core.palette.show_sidebar")
 				},
@@ -2044,6 +2086,7 @@ fn command_items(app: &Tern, query: &str) -> Vec<Item> {
 					stencil_i18n::tr!("core.palette.show_widget_bar")
 				},
 				Command::WidgetBar => stencil_i18n::tr!("core.palette.hide_widget_bar"),
+				Command::Rename if shared_name => Command::RenameSession.label_in(app),
 				_ => command.label_in(app),
 			}
 			.into_owned(),
@@ -3034,6 +3077,9 @@ fn path_items(app: &Tern, query: &str) -> Vec<Item> {
 	let name = file.name().to_owned();
 	let at = line.map_or_default(|l| format!(":{l}"));
 	set_targets(app, vec![(file, line, col)]);
+	let split_key: Shortcut = "cmd+enter".parse().expect("palette chords parse");
+	let split_press = stencil_ui::KeyPress::new(split_key.key, split_key.mods);
+	let show_split_key = palette_chord_action(&split_press).is_none();
 	[
 		(
 			false,
@@ -3059,8 +3105,8 @@ fn path_items(app: &Tern, query: &str) -> Vec<Item> {
 		} else {
 			stencil_i18n::tr!("core.palette.new_file").into_owned()
 		},
-		keys: if split {
-			vec!["⌘".into(), "↵".into()]
+		keys: if split && show_split_key {
+			super::keymap::caps(std::slice::from_ref(&split_key))
 		} else {
 			Vec::new()
 		},
@@ -3343,8 +3389,8 @@ fn symbols_status(app: &mut Tern) {
 		app.palette.empty_note.replace(None);
 	} else {
 		app.palette.empty_note.replace(Some((
-			String::from("No open text file"),
-			String::from("Focus a text file block to jump to its document symbols."),
+			stencil_i18n::tr!("core.palette.no_open_file").into_owned(),
+			stencil_i18n::tr!("core.palette.focus_file").into_owned(),
 		)));
 	}
 	let foot = app.palette.controller().foot;
@@ -3384,18 +3430,18 @@ fn workspace_symbols_status(app: &mut Tern) {
 	let ws = &app.palette.ws_symbols;
 	let running = ws.ticket.is_some();
 	let note = if let Some(err) = &ws.error {
-		Some((String::from("Cannot index symbols"), err.clone()))
+		Some((stencil_i18n::tr!("core.palette.index_failed").into_owned(), err.clone()))
 	} else if running && ws.symbols.is_empty() {
-		Some((String::from("Indexing workspace symbols…"), String::new()))
+		Some((stencil_i18n::tr!("core.palette.indexing_workspace").into_owned(), String::new()))
 	} else {
 		None
 	};
 	app.palette.empty_note.replace(note);
 	let foot = app.palette.controller().foot;
 	let status = if running {
-		String::from("Indexing…")
+		stencil_i18n::tr!("core.palette.indexing").into_owned()
 	} else if !ws.symbols.is_empty() {
-		format!("{} symbols", ws.symbols.len())
+		stencil_i18n::tr!("core.palette.symbol_count", count = ws.symbols.len())
 	} else {
 		String::new()
 	};
@@ -3495,10 +3541,9 @@ pub(super) fn ctrl_key(ev: &Event) -> bool {
 	held.ctrl && !held.meta && !held.alt
 }
 
-fn palette_chord_action(ev: &Event) -> Option<super::keymap::Action> {
-	let press = ev.key_press()?;
+fn palette_chord_action(press: &stencil_ui::KeyPress) -> Option<super::keymap::Action> {
 	let keymap = super::keymap::current();
-	for shortcut in Shortcut::pressed(&press) {
+	for shortcut in Shortcut::pressed(press) {
 		for action in keymap.get(&[shortcut]) {
 			if matches!(
 				action,
@@ -3519,7 +3564,7 @@ fn palette_chord_action(ev: &Event) -> Option<super::keymap::Action> {
 
 /// Handles scope cycling, command-prefix backtracking and session shortcuts.
 fn palette_key(doc: &mut Document, ev: &mut Event, handle: PaletteHandle) -> bool {
-	if let Some(action) = palette_chord_action(ev) {
+	if let Some(action) = ev.key_press().as_ref().and_then(palette_chord_action) {
 		crate::view::defer(doc, move |app| super::keys::run(app, action));
 		return true;
 	}
@@ -3579,6 +3624,8 @@ fn palette_key(doc: &mut Document, ev: &mut Event, handle: PaletteHandle) -> boo
 
 #[cfg(test)]
 mod tests {
+	use stencil_ui::{InputEvent, Key, Modifiers};
+
 	use super::{Action, Command, Scope, Tern};
 	use crate::{session::Session, settings::Settings};
 
@@ -3668,6 +3715,48 @@ mod tests {
 		assert_eq!(app.session.focus_id(), Some(there), "focused the pane");
 	}
 
+	/// ↵ on a session without tabs switches there and stays, though closing
+	/// the palette gave focus back to the terminal it opened over; Escape
+	/// leaves that terminal its focus.
+	#[test]
+	fn choosing_an_empty_session_leaves_the_focused_terminal() {
+		let settings = Settings { close_empty_sessions: false, ..Settings::default() };
+		let mut app = Tern::new(Session::new(settings, std::env::temp_dir(), true));
+		app.ui.set_viewport(1280.0, 800.0, 1.0);
+		let home = app.session.space;
+		let empty = app.session.new_space(Some("empty".to_owned()));
+		app.session.close_tab(app.session.nav.active);
+		app.session.switch_space(home);
+		// A touch client only gives the grid the keys while the user is typing.
+		super::super::softkeys::resume(&mut app, true);
+		app.render();
+		let terminal = app.ui.focused().expect("the terminal has the keys");
+
+		let press = |app: &mut Tern, key| {
+			super::toggle_scope(app, Scope::Sessions);
+			super::set_query(app, "empty");
+			app.ui.handle_input(InputEvent::KeyDown {
+				key,
+				mods: Modifiers::default(),
+				repeat: false,
+				physical: Default::default(),
+			});
+			// The closed palette's focus events, then what they deferred.
+			for _ in 0..3 {
+				app.drain_deferred();
+				app.ui.dispatch_pending();
+			}
+			app.drain_deferred();
+		};
+		press(&mut app, Key::Escape);
+		assert_eq!((app.session.space, app.ui.focused()), (home, Some(terminal)));
+
+		press(&mut app, Key::Enter);
+		assert_eq!(app.session.space, empty, "the chosen session stays shown");
+		assert!(app.session.space_tabs(empty).is_empty(), "and empty");
+		assert_eq!(app.ui.focused(), None, "no pane out of sight has the keys");
+	}
+
 	/// The Running scope lists the panes of every session where a command
 	/// runs, and none of the idle ones beside them.
 	#[test]
@@ -3739,6 +3828,26 @@ mod tests {
 		assert_eq!(app.palette.scope, Scope::Commands, "`>` switches to Commands");
 		backspace(&mut app);
 		assert_eq!(app.palette.scope, Scope::All, "⌫ deletes the `>`");
+	}
+
+	#[test]
+	fn typing_lists_matches_without_presenting_the_other_views() {
+		use stencil_ui::InputEvent;
+
+		let mut app = Tern::new(Session::new(Settings::default(), std::env::temp_dir(), true));
+		app.ui.set_viewport(1280.0, 800.0, 1.0);
+		super::open(&mut app);
+		app.drain_deferred();
+		let presents = crate::view::reactive::count_presents(&mut app);
+		let all = app.palette.rows.borrow().len();
+		let input = app.palette.controller().input;
+		app.ui.focus(input);
+		app.ui.handle_input(InputEvent::Text("split".into()));
+		app.drain_deferred();
+		assert_eq!(super::query(&app), "split");
+		let listed = app.palette.rows.borrow().len();
+		assert!(listed > 0 && listed < all, "{listed} of {all} rows match");
+		assert_eq!(presents.get(), 0);
 	}
 
 	#[test]

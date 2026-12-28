@@ -7,16 +7,19 @@ use super::*;
 pub(super) struct Windows {
 	/// The structure the last window of each key sent, by window key.
 	pub(super) layouts:    BTreeMap<String, String>,
-	/// The revision of each structure in `layouts`, by window key: what
-	/// `revision` was when it changed last ([`Windows::revise`]); a key
-	/// without one has none (0). A script's edit goes in only over the
-	/// revision it edited ([`Request::SwapLayout`]).
+	/// The revision of each window key's structure, by window key: what
+	/// `revision` was when it changed last ([`Windows::revise`]), also when
+	/// that left nothing to keep in `layouts`, until no client uses the key
+	/// ([`Daemon::retire_revision`]); a key without one has none (0). A
+	/// script's edit goes in only over the revision it edited
+	/// ([`Request::SwapLayout`]).
 	pub(super) revisions:  HashMap<String, u64>,
 	/// The last revision a structure got.
 	pub(super) revision:   u64,
 	/// The window keys whose last window, one of this machine's
 	/// ([`ClientKind::Window`]), left without closing for good (killed,
-	/// crashed, quit, its connection lost) and that no window showed since:
+	/// crashed, quit, its connection lost) and that no window of this
+	/// machine showed since, whether or not another machine mirrors them:
 	/// a launch beside another window takes their sessions
 	/// ([`Daemon::dropped_for_launch`]).
 	pub(super) dropped:    stencil_hash::HashSet<String>,
@@ -41,10 +44,13 @@ pub(super) struct Windows {
 	/// The session order of every window key's structures together, as a
 	/// window showing every window last published it ([`every::merge`]).
 	pub(super) order:      Vec<u64>,
+	/// What each device's window showing every window last showed itself: its
+	/// next one opens there ([`Daemon::every_layout`]).
+	pub(super) showing:    stencil_hash::HashMap<crate::daemon::identity::Actor, every::Showing>,
 }
 
 impl Windows {
-	/// The revision of window key `window`'s structure (0: none kept).
+	/// The revision of window key `window`'s structure (0: it has none).
 	pub(super) fn revision_of(&self, window: &str) -> u64 {
 		self.revisions.get(window).copied().unwrap_or(0)
 	}
@@ -64,16 +70,6 @@ impl Windows {
 			self.every = revision;
 		}
 		revision
-	}
-
-	/// Forgets window key `window`'s revision: its structure went, and with
-	/// it, for a window's key, the structures together changed.
-	pub(super) fn unrevise(&mut self, window: &str) {
-		self.revisions.remove(window);
-		if window_key(window) {
-			self.revision += 1;
-			self.every = self.revision;
-		}
 	}
 
 	/// Takes `order` as the session order of the structures together
@@ -105,12 +101,13 @@ impl Windows {
 		self.every = revision;
 	}
 
-	/// Forgets window key `window`'s structure, its revision and whose
-	/// sizes apply there: its window closed for good.
-	pub(super) fn forget(&mut self, window: &str) {
+	/// Forgets window key `window`'s structure and whose sizes apply there:
+	/// its window closed for good. Returns the revision the key has without
+	/// one ([`Windows::revise`]).
+	pub(super) fn forget(&mut self, window: &str) -> u64 {
 		self.layouts.remove(window);
-		self.unrevise(window);
 		self.sizing.remove(window);
+		self.revise(window)
 	}
 
 	/// The window keys whose sizes client `id` held, which now apply
@@ -239,6 +236,30 @@ pub(super) fn browser_window(
 			pick_window(clients, focused, |c| remote(c) && c.view.shown.contains(&pane))
 		})
 		.or_else(|| pick_window(clients, focused, remote))
+}
+
+/// Prefer windows showing the pane, then the focused window and the sizing
+/// owner of its key. A remote mirror does not restyle a local user's terminals.
+fn viewer_theme<'a>(
+	clients: &'a HashMap<u64, Client>,
+	windows: &Windows,
+	local: bool,
+	pane: u64,
+	window: &str,
+) -> Option<&'a stencil_term::Theme> {
+	let sizing = windows.sizing.get(window).copied();
+	clients
+		.iter()
+		.filter_map(|(&id, c)| {
+			let theme = c.theme.as_deref()?;
+			(!c.key.closed && c.key.sees(window) && (!local || c.conn.kind == ClientKind::Window))
+				.then(|| {
+					let shown = !c.view.said || c.view.shown.contains(&pane);
+					((shown, windows.focused == Some(id), sizing == Some(id), c.conn.since, id), theme)
+				})
+		})
+		.max_by_key(|&(rank, _)| rank)
+		.map(|(_, theme)| theme)
 }
 
 /// The `id` of each entry of structure `layout`'s `panes` list (none when
@@ -376,8 +397,8 @@ impl Daemon {
 	/// The structure of window key `window` a window of that key is
 	/// welcomed with; a launch's or a restart's `first` window
 	/// ([`Daemon::opens_kept`]) that is local also gets the other keys whose
-	/// structure no window shows ([`with_windows`]), the first window's
-	/// among them, for it to open their windows.
+	/// structure no window of this machine shows ([`with_windows`]), the
+	/// first window's among them, for it to open their windows.
 	pub(super) fn welcome_layout(
 		&self,
 		window: &str,
@@ -396,16 +417,18 @@ impl Daemon {
 		}
 	}
 
-	/// The keys whose structure no window shows: windows a launch or a
-	/// restart reopens. The quick terminal's ([`QUICK_WINDOW`]) is never
-	/// one: its structure waits for the quick terminal to open again.
+	/// The keys whose structure no window of this machine shows
+	/// ([`Daemon::shown_here`]): windows a launch or a restart reopens,
+	/// beside another machine's window that mirrors one. The quick
+	/// terminal's ([`QUICK_WINDOW`]) is never one: its structure waits for
+	/// the quick terminal to open again.
 	pub(super) fn detached(&self) -> impl Iterator<Item = &str> {
 		self
 			.windows
 			.layouts
 			.keys()
 			.map(String::as_str)
-			.filter(move |&key| reopens(key) && !self.shows(key))
+			.filter(move |&key| reopens(key) && !self.shown_here(key))
 	}
 
 	/// Whether window client `id`, saying hello for window key `window`
@@ -435,8 +458,8 @@ impl Daemon {
 	/// asking afresh (`fresh`) for the empty key `window` whose structure
 	/// is gone (that window was closed for good while another stayed open)
 	/// or holds nothing ([`Daemon::first_is_bare`]) takes the lowest key no
-	/// window shows: else it would open an empty session beside the windows
-	/// it reopens, launch after launch.
+	/// window of this machine shows: else it would open an empty session
+	/// beside the windows it reopens, launch after launch.
 	pub(super) fn kept_for_first(
 		&self,
 		window: &str,
@@ -553,9 +576,12 @@ impl Daemon {
 	/// Whether a window of the daemon's own user ([`ClientKind::Window`]:
 	/// not a script, nor a client the network service vouched for) shows
 	/// window key `key`, one closed for good aside: a window opening
-	/// afresh makes way for those alone. Another machine's window keeps
-	/// the key it asked for to mirror this machine's window of that key,
-	/// so this machine's window mirrors it in turn, whichever came first.
+	/// afresh makes way for those alone, and those alone keep a launch
+	/// from reopening the key ([`Daemon::detached`]) or taking the sessions
+	/// its window left ([`Windows::dropped`]). Another machine's window
+	/// keeps the key it asked for to mirror this machine's window of that
+	/// key, so this machine's window mirrors it in turn, whichever came
+	/// first.
 	pub(super) fn shown_here(&self, key: &str) -> bool {
 		self
 			.clients
@@ -639,7 +665,7 @@ impl Daemon {
 	/// The key whose sessions a launch's first window takes, beside another
 	/// window of this machine showing the first key, rather than a key of
 	/// its own; `None` for none: the lowest key whose window of this machine
-	/// left without closing for good and no window showed since
+	/// left without closing for good and none of this machine showed since
 	/// ([`Daemon::dropped`]), and whose structure still names panes. That
 	/// window was killed, crashed or replaced by a relaunch: without this
 	/// each relaunch would leave its programs running unseen, and the next
@@ -663,12 +689,18 @@ impl Daemon {
 	}
 
 	/// Client `from`'s window closed for good, not as the app quit: it no
-	/// longer shows its key, and unless another window does (a mirror: a
-	/// browser tab, another machine), that key's programs end and its
-	/// structure goes, so no launch reopens it. Mirrors closing at once
-	/// each stop showing it, so the last close ends it. Scripts close no
-	/// windows, and a window showing every window ends none: it is no
-	/// window of its key.
+	/// longer shows its key, and unless another window holds that
+	/// ([`Client::holds`]), the key's programs end and its structure goes,
+	/// so no launch reopens it. A window of the daemon's own user holds it,
+	/// and so does one of another machine or a browser tab whose user
+	/// viewed it; one a launch attached on its own, which nobody looked at,
+	/// does not, or it would keep the key for as long as it runs. That one
+	/// stays connected: it sees each program end and hears that no
+	/// structure is kept ([`Daemon::forget_window`]). Windows closing at
+	/// once each stop holding it, so the last close ends it. Scripts close
+	/// no windows, and a window showing every window ends none: it is no
+	/// window of its key. The closing window's user is told all of this
+	/// beforehand ([`Daemon::tell_viewers`]).
 	pub(super) fn close_window(&mut self, from: u64) {
 		let Some(client) = self.clients.get_mut(&from) else {
 			return;
@@ -677,11 +709,11 @@ impl Daemon {
 			return;
 		}
 		client.key.closed = true;
-		if client.key.every {
-			return;
-		}
+		let every = client.key.every;
 		let window = client.key.window.clone();
-		if self.shows(&window) {
+		self.refresh_terminal_themes();
+		self.tell_viewers();
+		if every || self.clients.values().any(|c| c.holds(&window)) {
 			return;
 		}
 		let ended: Vec<u64> = self
@@ -692,6 +724,7 @@ impl Daemon {
 			.collect();
 		tracing::info!(window = %window, panes = ended.len(), "window closed for good");
 		for pane in ended {
+			self.tell_pane(pane, &Reply::Exited { pane, status: 0 });
 			self.drop_pane(pane);
 			self.emit(&Event::PaneClosed { pane, by: from });
 		}
@@ -700,15 +733,94 @@ impl Daemon {
 		self.forget_window(&window, from);
 	}
 
+	/// Tells each window that follows it ([`Request::FollowViewers`]) who
+	/// else views its key, where that changed since it last heard: so its
+	/// user knows, before closing it for good, whether its programs end
+	/// ([`Daemon::close_window`]) and who loses them.
+	pub(super) fn tell_viewers(&mut self) {
+		let changed: Vec<(u64, wire::Viewers)> = self
+			.clients
+			.iter()
+			.filter_map(|(&id, c)| {
+				let told = c.key.viewers.as_ref()?;
+				if c.key.closed || c.key.every {
+					return None;
+				}
+				let now = self.viewers_of(id, &c.key.window);
+				(now != *told).then_some((id, now))
+			})
+			.collect();
+		for (id, viewers) in changed {
+			self.send(id, &Reply::Viewers(viewers.clone()));
+			if let Some(client) = self.clients.get_mut(&id) {
+				client.key.viewers = Some(viewers);
+			}
+		}
+	}
+
+	/// Who views window key `window` besides client `id`: the windows that
+	/// hold it, and those showing every window (phones) with a pane of it
+	/// on screen, which hold nothing.
+	fn viewers_of(&self, id: u64, window: &str) -> wire::Viewers {
+		let mut viewers = wire::Viewers::default();
+		for (_, c) in self.clients.iter().filter(|&(&other, _)| other != id) {
+			if c.holds(window) {
+				viewers.keeping.push(c.viewer());
+			} else if c.conn.ready
+				&& c.key.every
+				&& !c.key.closed
+				&& c
+					.view
+					.shown
+					.iter()
+					.any(|pane| self.panes.get(pane).is_some_and(|p| p.window == window))
+			{
+				viewers.losing.push(c.viewer());
+			}
+		}
+		for names in [&mut viewers.keeping, &mut viewers.losing] {
+			names.sort_unstable();
+			names.dedup();
+		}
+		viewers
+	}
+
 	/// Forgets window key `window`'s structure on client `by`'s behalf, so
-	/// no launch reopens it, and tells the windows showing every window,
-	/// whose structure held its part: else they would keep it, and the next
-	/// edit of theirs would be refused as made over a stale structure.
+	/// no launch reopens it, and tells the windows that held it, or its part
+	/// of the structures together: else they would keep it, and the next
+	/// edit of theirs would be refused as made over a stale structure. The
+	/// key's revision moves on for as long as one of them is left, so an
+	/// edit still on its way over the structure that went is refused and
+	/// brings nothing back.
 	pub(super) fn forget_window(&mut self, window: &str, by: u64) {
-		self.windows.forget(window);
+		let revision = self.windows.forget(window);
+		if let Some(frame) = framed(&Reply::Layout { json: String::from("{}"), revision }) {
+			for client in self
+				.clients
+				.values()
+				.filter(|c| c.conn.ready && c.conn.kind.is_window() && c.key.shows(window))
+			{
+				let _ = client.conn.tx.send(frame.clone());
+			}
+		}
+		self.retire_revision(window);
 		self.saves.relaid = true;
 		self.tell_every(None);
 		self.emit(&Event::LayoutChanged { by });
+	}
+
+	/// Drops window key `window`'s revision once the daemon keeps no
+	/// structure for the key and no client is left to edit over it (one yet
+	/// to be welcomed holds none). The structures together did not change,
+	/// so their revision stays.
+	pub(super) fn retire_revision(&mut self, window: &str) {
+		let used = self
+			.clients
+			.values()
+			.any(|c| c.conn.ready && !c.key.every && c.key.window == window);
+		if !used && !self.windows.layouts.contains_key(window) {
+			self.windows.revisions.remove(window);
+		}
 	}
 
 	/// Client `id` may have used ids of its block ([`Client::spent`]).
@@ -756,8 +868,8 @@ impl Daemon {
 			.map_or_default(|c| c.key.window.clone())
 	}
 
-	/// Whether client `from` may say how every pane looks (theme, surface
-	/// settings, scrollback, prompt config and preview): any but a window on
+	/// Whether client `from` may set the host's default theme, surface
+	/// settings, scrollback, prompt config and preview: any but a window on
 	/// another machine ([`ClientKind::Remote`]), which may only while none
 	/// of the daemon's own user's windows is attached, so a phone or
 	/// another computer showing this machine's panes doesn't restyle them
@@ -767,10 +879,44 @@ impl Daemon {
 			.clients
 			.get(&from)
 			.is_some_and(|c| c.conn.kind != ClientKind::Remote)
-			|| !self
-				.clients
-				.values()
-				.any(|c| c.conn.ready && c.conn.kind == ClientKind::Window && !c.key.closed)
+			|| !self.has_local_window()
+	}
+
+	fn has_local_window(&self) -> bool {
+		self
+			.clients
+			.values()
+			.any(|c| c.conn.ready && c.conn.kind == ClientKind::Window && !c.key.closed)
+	}
+
+	/// The active viewer's colors for a new terminal, or `None` when no
+	/// eligible viewer has reported a theme.
+	pub(super) fn terminal_theme(&self, pane: u64, window: &str) -> Option<&stencil_term::Theme> {
+		viewer_theme(&self.clients, &self.windows, self.has_local_window(), pane, window)
+	}
+
+	/// Apply each pane's current viewer theme, keeping the colors its program
+	/// set; an unattended pane keeps its colors.
+	pub(super) fn refresh_terminal_themes(&mut self) {
+		self.apply_terminal_themes(stencil_term::Screen::rebase_theme);
+	}
+
+	/// Gives each pane whose viewer theme is not the one it has that theme
+	/// through `apply`.
+	pub(super) fn apply_terminal_themes(
+		&mut self,
+		apply: fn(&mut stencil_term::Screen, stencil_term::Theme),
+	) {
+		let local = self.has_local_window();
+		for (&id, pane) in &mut self.panes {
+			if pane.open
+				&& pane.sleep.is_awake()
+				&& let Some(theme) = viewer_theme(&self.clients, &self.windows, local, id, &pane.window)
+				&& pane.term.screen().palette().theme() != theme
+			{
+				pane.term.respond(|s| apply(s, *theme));
+			}
+		}
 	}
 
 	/// Client `from`'s sizes apply to its window key's panes from now on (for
@@ -898,6 +1044,9 @@ impl Daemon {
 	/// the key's revision now ([`Daemon::revision_of`]).
 	pub(super) fn relay_layout(&mut self, by: u64, window: String, json: String) -> u64 {
 		let every = window_key(&window);
+		if every {
+			self.follow_reveal(&json);
+		}
 		let revision = self.relay_key(by, window, json);
 		if every {
 			self.tell_every(None);
@@ -922,12 +1071,10 @@ impl Daemon {
 		// kept empty (tern-sdk#656): only closing them ends them.
 		let kept =
 			!named.is_empty() || window.is_empty() || shows_remote(&json) || keeps_sessions(&json);
-		let revision = if kept {
-			self.windows.revise(&window)
-		} else {
-			self.windows.unrevise(&window);
-			0
-		};
+		// A structure that goes moves the revision on as well: the key's
+		// windows hear it and edit over it next, while an edit they made
+		// over the one before, still on its way, is refused.
+		let revision = self.windows.revise(&window);
 		if let Some(frame) = framed(&Reply::Layout { json: json.clone(), revision }) {
 			for (_, client) in self.clients.iter().filter(|&(&id, c)| {
 				id != by
@@ -954,12 +1101,17 @@ impl Daemon {
 		}
 		if !moved.is_empty() {
 			keys.push(window.clone());
+			self.refresh_terminal_themes();
+			self.tell_viewers();
 			self.relist(&moved, &keys);
 		}
 		if kept {
 			self.windows.layouts.insert(window, json);
 		} else {
 			self.windows.layouts.remove(&window);
+			// A window showing every window may have emptied a key no client
+			// uses: none leaves it later.
+			self.retire_revision(&window);
 		}
 		#[cfg(hosts)]
 		self.refresh_board_targets();
@@ -1007,7 +1159,7 @@ impl Daemon {
 		self.send(by, &Reply::LayoutSwapped { id, swapped, revision });
 	}
 
-	/// The revision of window key `window`'s structure (0: none kept):
+	/// The revision of window key `window`'s structure (0: it has none):
 	/// [`Windows::revision_of`].
 	pub(super) fn revision_of(&self, window: &str) -> u64 {
 		self.windows.revision_of(window)

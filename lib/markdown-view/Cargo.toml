@@ -8,6 +8,7 @@ authors.workspace = true
 license.workspace = true
 
 [dependencies]
+bytemuck.workspace = true
 stencil-i18n.workspace = true
 parking_lot.workspace = true
 stencil-color.workspace = true

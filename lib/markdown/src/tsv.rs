@@ -44,6 +44,10 @@ fn inlines(out: &mut String, nodes: &[Inline<'_>]) {
 			},
 			Inline::Swatch { text, .. } => text_into(out, text),
 			Inline::Pill { pill, .. } => text_into(out, pill.label()),
+			Inline::Note { pill, content, .. } => {
+				text_into(out, pill.label());
+				inlines(out, content);
+			},
 			Inline::Image { alt, .. } => text_into(out, alt),
 			Inline::Math { tex, display } => {
 				let fence = if *display { "$$" } else { "$" };

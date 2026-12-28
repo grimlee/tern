@@ -42,8 +42,9 @@ pub struct Snapshot {
 	pub has_more:    bool,
 	/// The commit count the walk was asked for.
 	pub limit:       usize,
-	/// Digest of every ref and `HEAD`: equal digests mean history is
-	/// unchanged and only status needs re-reading.
+	/// Digest of every ref and its upstream, `HEAD`, the stash and the
+	/// worktree list: equal digests mean history is unchanged and only
+	/// status needs re-reading.
 	pub refs_sig:    u64,
 	/// An operation git is in the middle of (merge, rebase, …).
 	pub operation:   Option<Operation>,

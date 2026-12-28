@@ -355,6 +355,8 @@ struct State {
 	dynamic:     [Dyn; 7],
 	/// The live 256-color table.
 	table:       [Rgb8; PALETTE_LEN],
+	/// Indexed colors set by the program, even when equal to the old theme.
+	overridden:  [u64; PALETTE_LEN / u64::BITS as usize],
 	/// Transparent background overrides, per slot.
 	transparent: [Option<TransparentColor>; TRANSPARENT_SLOTS],
 }
@@ -365,7 +367,29 @@ impl State {
 		Self {
 			dynamic:     [Dyn::NotSet; 7],
 			table:       theme.palette,
+			overridden:  [0; PALETTE_LEN / u64::BITS as usize],
 			transparent: [None; TRANSPARENT_SLOTS],
+		}
+	}
+
+	const fn set_indexed(&mut self, index: u8, color: Option<Rgb8>, theme: &Theme) {
+		let i = index as usize;
+		let bits = &mut self.overridden[i / u64::BITS as usize];
+		let bit = 1 << (i % u64::BITS as usize);
+		self.table[i] = if let Some(color) = color {
+			*bits |= bit;
+			color
+		} else {
+			*bits &= !bit;
+			theme.palette[i]
+		};
+	}
+
+	fn rebase(&mut self, theme: &Theme) {
+		for (i, (live, &default)) in self.table.iter_mut().zip(&theme.palette).enumerate() {
+			if self.overridden[i / u64::BITS as usize] & (1 << (i % u64::BITS as usize)) == 0 {
+				*live = default;
+			}
 		}
 	}
 }
@@ -375,6 +399,7 @@ impl Default for State {
 		Self {
 			dynamic:     [Dyn::NotSet; 7],
 			table:       [Rgb8::BLACK; PALETTE_LEN],
+			overridden:  [u64::MAX; PALETTE_LEN / u64::BITS as usize],
 			transparent: [None; TRANSPARENT_SLOTS],
 		}
 	}
@@ -439,6 +464,17 @@ impl Palette {
 	/// color table; the color stack is left in place.
 	pub const fn set_theme(&mut self, theme: Theme) {
 		self.state = State::from_theme(&theme);
+		self.theme = theme;
+		self.dirty = true;
+	}
+
+	/// Change the viewer's base colors without erasing colors set by the
+	/// program.
+	pub(super) fn rebase_theme(&mut self, theme: Theme) {
+		self.state.rebase(&theme);
+		for state in &mut self.stack {
+			state.rebase(&theme);
+		}
 		self.theme = theme;
 		self.dirty = true;
 	}
@@ -605,6 +641,21 @@ impl Palette {
 		let mut replies = Vec::new();
 		match code {
 			4 => {
+				// Fast path for the common single `index;spec` pair without
+				// allocating a `Vec<&str>`.
+				if let Some((index, value)) = spec.split_once(';')
+					&& !value.contains(';')
+				{
+					if let Ok(index) = index.trim().parse::<u8>() {
+						if value == "?" {
+							replies.push(format!("4;{index};{}", serialize_16(self.palette(index))));
+						} else if let Some(color) = kitty::parse(value) {
+							self.state.set_indexed(index, Some(color), &self.theme);
+							self.dirty = true;
+						}
+					}
+					return replies;
+				}
 				let parts: Vec<&str> = spec.split(';').collect();
 				if !parts.len().is_multiple_of(2) {
 					return replies;
@@ -616,7 +667,7 @@ impl Palette {
 					if value == "?" {
 						replies.push(format!("4;{index};{}", serialize_16(self.palette(index))));
 					} else if let Some(color) = kitty::parse(value) {
-						self.state.table[usize::from(index)] = color;
+						self.state.set_indexed(index, Some(color), &self.theme);
 						self.dirty = true;
 					}
 				}
@@ -625,10 +676,11 @@ impl Palette {
 				self.dirty = true;
 				if spec.trim().is_empty() {
 					self.state.table = self.theme.palette;
+					self.state.overridden.fill(0);
 				} else {
 					for part in spec.split(';') {
 						if let Ok(index) = part.trim().parse::<u8>() {
-							self.state.table[usize::from(index)] = self.theme.palette[usize::from(index)];
+							self.state.set_indexed(index, None, &self.theme);
 						}
 					}
 				}
@@ -675,11 +727,11 @@ impl Palette {
 	/// by `;`.
 	///
 	/// A record without `=` resets the key, an empty value sets it to
-	/// "dynamic", `?` queries it, and an unknown key is echoed back with `?`.
-	/// Returns the reply payload (`21;key=value;…`) when any record was a
-	/// query, ready to be framed as `OSC <payload> ST`.
+	/// "dynamic", `?` queries it, and unknown keys are ignored.
+	/// Returns the reply payload (`21;key=value;…`) only when at least one
+	/// known key was queried, ready to be framed as `OSC <payload> ST`.
 	pub fn osc_color(&mut self, spec: &str) -> Option<String> {
-		// Only printable ASCII is accepted, because it is echoed back.
+		// Only printable ASCII is accepted.
 		let spec: String = spec
 			.chars()
 			.filter(|c| c.is_ascii_graphic() || *c == ' ')
@@ -803,11 +855,8 @@ impl Palette {
 			None => (record, false, ""),
 		};
 		if let Some(slot) = key.strip_prefix(TRANSPARENT_PREFIX) {
-			match slot.parse::<usize>() {
-				Ok(index) => self.transparent_color_record(index, key, separated, value, responses),
-				// An index that is not a number is just an unknown key.
-				Err(_) if separated && value == "?" => respond(responses, key, "?"),
-				Err(_) => {},
+			if let Ok(index @ 1..=TRANSPARENT_SLOTS) = slot.parse::<usize>() {
+				self.transparent_color_record(index - 1, key, separated, value, responses);
 			}
 			return;
 		}
@@ -819,7 +868,7 @@ impl Palette {
 				self.state.dynamic[which.index()] = Dyn::NotSet;
 				self.dirty = true;
 			} else if let Some(index) = index {
-				self.state.table[usize::from(index)] = self.theme.palette[usize::from(index)];
+				self.state.set_indexed(index, None, &self.theme);
 				self.dirty = true;
 			}
 			return;
@@ -830,7 +879,7 @@ impl Palette {
 			} else if let Some(index) = index {
 				serialize_8(self.palette(index))
 			} else {
-				String::from("?")
+				return;
 			};
 			respond(responses, key, &answer);
 			return;
@@ -844,7 +893,7 @@ impl Palette {
 				self.state.dynamic[which.index()] = Dyn::Special;
 				self.dirty = true;
 			} else if let Some(index) = index {
-				self.state.table[usize::from(index)] = self.theme.palette[usize::from(index)];
+				self.state.set_indexed(index, None, &self.theme);
 				self.dirty = true;
 			}
 			return;
@@ -857,7 +906,7 @@ impl Palette {
 		} else if let Some(index) = index
 			&& let Some(color) = kitty::parse(color_spec)
 		{
-			self.state.table[usize::from(index)] = color;
+			self.state.set_indexed(index, Some(color), &self.theme);
 			self.dirty = true;
 		}
 	}
@@ -865,34 +914,27 @@ impl Palette {
 	/// Apply one `transparent_background_color<n>` record of an OSC 21 payload.
 	fn transparent_color_record(
 		&mut self,
-		index: usize,
+		slot: usize,
 		key: &str,
 		separated: bool,
 		value: &str,
 		responses: &mut Vec<(String, String)>,
 	) {
-		let slot = index
-			.checked_sub(1)
-			.filter(|slot| *slot < TRANSPARENT_SLOTS);
 		if !separated {
-			if let Some(slot) = slot {
-				self.state.transparent[slot] = None;
-				self.dirty = true;
-			}
+			self.state.transparent[slot] = None;
+			self.dirty = true;
 			return;
 		}
 		if value == "?" {
-			let answer = match (slot, slot.and_then(|slot| self.transparent_background(slot))) {
-				(Some(_), Some((color, opacity))) => {
+			let answer = match self.transparent_background(slot) {
+				Some((color, opacity)) => {
 					format!("{}@{:.4}", serialize_8(color), opacity.clamp(0.0, 1.0))
 				},
-				(Some(_), None) => String::new(),
-				(None, _) => String::from("?"),
+				None => String::new(),
 			};
 			respond(responses, key, &answer);
 			return;
 		}
-		let Some(slot) = slot else { return };
 		let (color_spec, opacity) = match value.split_once('@') {
 			Some((color, opacity)) => (color, opacity.parse::<f32>().unwrap_or(-1.0)),
 			None => (value, -1.0),
@@ -1078,8 +1120,8 @@ mod tests {
 			palette.osc_color("1=?;10=?"),
 			Some("21;1=rgb:cc/04/03;10=rgb:23/fd/00".to_owned())
 		);
-		assert_eq!(palette.osc_color("nonsense=?"), Some("21;nonsense=?".to_owned()));
-		assert_eq!(palette.osc_color("300=?"), Some("21;300=?".to_owned()));
+		assert_eq!(palette.osc_color("nonsense=?"), None);
+		assert_eq!(palette.osc_color("300=?"), None);
 		assert_eq!(palette.osc_color(""), None);
 		// Non-printable bytes are dropped before parsing.
 		assert_eq!(
@@ -1119,8 +1161,6 @@ mod tests {
 		assert_eq!(palette.palette(5), rgb(0xcb1ed1));
 		assert!(palette.osc_color("5=#0000ff@0.5").is_none());
 		assert_eq!(palette.palette(5), rgb(0x0000ff));
-		// Unknown keys change nothing and are not echoed without a query.
-		assert!(palette.osc_color("nonsense=#000000").is_none());
 		// A numeric key may be padded with spaces, as Python's `int()` allows.
 		assert!(palette.osc_color(" 6 =#0000ff").is_none());
 		assert_eq!(palette.palette(6), rgb(0x0000ff));
@@ -1131,7 +1171,7 @@ mod tests {
 		let mut palette = Palette::default();
 		assert_eq!(
 			palette.osc_color("transparent_background_color1=?;transparent_background_color9=?"),
-			Some("21;transparent_background_color1=;transparent_background_color9=?".to_owned())
+			Some("21;transparent_background_color1=".to_owned())
 		);
 		assert!(
 			palette
@@ -1169,11 +1209,7 @@ mod tests {
 		assert_eq!(palette.transparent_background(0), None);
 		assert!(palette.osc_color("transparent_background_color2").is_none());
 		assert_eq!(palette.transparent_background(1), None);
-		// A key that is not a number is an unknown key; slot 8 is accepted.
-		assert_eq!(
-			palette.osc_color("transparent_background_colorX=?"),
-			Some("21;transparent_background_colorX=?".to_owned())
-		);
+		assert_eq!(palette.osc_color("transparent_background_colorX=?"), None);
 		assert!(
 			palette
 				.osc_color("transparent_background_color8=red")

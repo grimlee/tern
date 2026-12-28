@@ -88,7 +88,7 @@ pub fn cancel(app: &mut Tern, lua: &Lua) {
 	crate::view::automation::cancel(app, lua);
 	let pending = std::mem::take(&mut app.carly.pending);
 	for pending in pending {
-		if pending.lua.current_thread() == lua.current_thread() {
+		if pending.lua.weak() == lua.weak() {
 			Awaitable::settle(
 				&pending.lua,
 				pending.id,
@@ -159,4 +159,36 @@ fn schedule(app: &mut Tern, now: Instant, due: Instant) {
 			}
 		});
 	});
+}
+
+#[cfg(test)]
+mod tests {
+	use std::{cell::Cell, rc::Rc};
+
+	use super::*;
+	use crate::{plugins::test_vm, session::Session, settings::Settings};
+
+	#[test]
+	fn cancel_only_settles_its_own_vm() {
+		let vm_a = test_vm("alpha");
+		let vm_b = test_vm("beta");
+		let mut app = Tern::new(Session::new(Settings::default(), std::env::temp_dir(), true));
+		let ready_a = Rc::new(Cell::new(false));
+		let flag_a = Rc::clone(&ready_a);
+		let wait_a = hold(vm_a.lua(), &mut app, "alpha", None, move |_, _| {
+			flag_a.get().then(|| Ok(Json::String("done".into())))
+		})
+		.unwrap();
+		let wait_b = hold(vm_b.lua(), &mut app, "beta", None, |_, _| None).unwrap();
+		let id_a = wait_a.borrow::<Awaitable>().unwrap().id;
+		let id_b = wait_b.borrow::<Awaitable>().unwrap().id;
+		cancel(&mut app, vm_b.lua());
+		assert!(vm_b.outcome(id_b).is_some_and(|r| r.is_err()));
+		assert!(vm_a.outcome(id_a).is_none());
+		assert_eq!(app.carly.pending.len(), 1);
+		ready_a.set(true);
+		poll(&mut app);
+		assert!(vm_a.outcome(id_a).is_some_and(|r| r.is_ok()));
+		assert!(app.carly.pending.is_empty());
+	}
 }

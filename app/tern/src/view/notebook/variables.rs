@@ -38,7 +38,9 @@ use tern_icons::Icon;
 
 use super::{NotebookView, model::Run, sheets};
 use crate::view::{
-	Tern, menus,
+	Tern,
+	keymap::NotebookChord,
+	menus,
 	touch::{self, Haptic},
 };
 
@@ -578,7 +580,7 @@ fn row_menu(app: &mut Tern, id: u64, name: &str, value: &str, x: f32, y: f32) {
 		copy(tr!("blocks.notebook.copy_value"), value.to_owned()),
 		MenuItem::separator(),
 		MenuItem::new(tr!("blocks.notebook.inspect"))
-			.sub(crate::view::menus::glyphs("⇧Tab"))
+			.sub(super::chord_sub(NotebookChord::Inspect))
 			.on_click(move |doc: &mut Document| {
 				let inspect = inspect.clone();
 				crate::view::defer(doc, move |app| {

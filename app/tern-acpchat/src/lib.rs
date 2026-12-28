@@ -31,6 +31,7 @@ mod overlays {
 }
 mod paste;
 mod prompt;
+pub mod quota;
 mod search;
 mod sessions;
 mod transcript;
@@ -97,10 +98,14 @@ pub struct Launch {
 	pub add_dirs:      Vec<PathBuf>,
 	/// Whether Claude's sessions ask it to show its (summarized) thinking.
 	pub show_thinking: bool,
+	/// Whether a new chat shows the agent's release notes once after it was
+	/// updated (`/changelog` shows them either way).
+	pub whats_new:     bool,
 	/// Whether Tern serves the agent's file reads, writes and terminals
 	/// (`clientCapabilities.fs` and `terminal`); off, the agent uses its own.
 	pub host_tools:    bool,
-	/// Where the chat keeps its own state (session index, exported logs);
+	/// Where the chat keeps its own state (session index, exported logs, the
+	/// agents' last seen versions);
 	/// created when first written.
 	pub state_dir:     PathBuf,
 	/// What the agent gets beyond what ACP sets, as typed with its CLI.

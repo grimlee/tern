@@ -3,6 +3,7 @@
 //! and breadcrumbs.
 
 use std::{
+	borrow::Cow,
 	cmp::Ordering,
 	path::{Component, Path, PathBuf},
 };
@@ -15,6 +16,7 @@ use stencil_files::{
 	status::Status as GitStatus,
 };
 use stencil_filetype::{Class, FileType};
+use stencil_i18n::tr;
 use stencil_icons::Entry as IconEntry;
 use tern_icons::Icon;
 
@@ -62,6 +64,30 @@ pub struct EntryItem {
 }
 
 impl EntryItem {
+	/// The localized kind shown in the listing and previews.
+	pub fn display_kind(&self) -> Cow<'static, str> {
+		match self.kind_label {
+			"Folder Alias" => tr!("files_carly.explorer.folder_alias"),
+			"Folder" => tr!("files_carly.files_phone_acts.folder"),
+			"Special File" => tr!("files_carly.explorer.special_file"),
+			"Plain Text" => tr!("files_carly.explorer.plain_text"),
+			"Executable" => tr!("files_carly.explorer.executable"),
+			"Symbolic Link" => tr!("files_carly.explorer.symbolic_link"),
+			"Document" => tr!("files_carly.explorer.document"),
+			label => Cow::Borrowed(label),
+		}
+	}
+
+	/// Matches a prepared search key against the filename and both kind names.
+	pub(super) fn matches_filter(&self, needle: &str) -> bool {
+		use stencil_i18n::search_key;
+
+		search_key(&self.name).contains(needle) || search_key(self.kind_label).contains(needle) || {
+			let label = self.display_kind();
+			label != self.kind_label && search_key(&label).contains(needle)
+		}
+	}
+
 	/// Builds an entry from a `Tree` node under `root`.
 	pub fn from_tree(host: HostId, root: &Path, tree: &Tree, ix: NodeIx) -> Self {
 		let rel = tree.rel(ix);
@@ -178,6 +204,16 @@ pub fn classify_kind(
 	}
 }
 
+pub(super) fn status_label(value: GitStatus) -> Cow<'static, str> {
+	match value {
+		GitStatus::Modified => tr!("files_carly.explorer.modified"),
+		GitStatus::Staged => tr!("files_carly.explorer.staged"),
+		GitStatus::Untracked => tr!("files_carly.explorer.untracked"),
+		GitStatus::Conflicted => tr!("files_carly.explorer.conflicted"),
+		GitStatus::Clean => tr!("files_carly.explorer.clean"),
+	}
+}
+
 /// Sorts `items` according to `sort`, `descending`, and `folders_first`.
 pub fn sort_entries(items: &mut [EntryItem], sort: SortKey, descending: bool, folders_first: bool) {
 	items.sort_by(|a, b| {
@@ -233,51 +269,87 @@ pub fn group_entries(entries: &[EntryItem], group: GroupBy, now_secs: i64) -> Ve
 	if group == GroupBy::None {
 		return vec![EntryGroup { title: String::new(), indices: (0..entries.len()).collect() }];
 	}
-	let mut groups: Vec<(u8, String, Vec<usize>)> = Vec::new();
+	let mut groups: Vec<(u8, &str, Vec<usize>)> = Vec::new();
 	for (i, item) in entries.iter().enumerate() {
 		let (rank, label) = match group {
 			GroupBy::None => (0, ""),
-			GroupBy::Kind => (if item.is_dir() { 0 } else { 1 }, item.kind_group),
-			GroupBy::Date => date_bucket(item.mtime, item.has_meta, now_secs),
-			GroupBy::Status => match item.status {
-				GitStatus::Conflicted => (0, "Conflicted"),
-				GitStatus::Modified => (1, "Modified"),
-				GitStatus::Staged => (2, "Staged"),
-				GitStatus::Untracked => (3, "Untracked"),
-				GitStatus::Clean => (4, "Clean"),
-			},
+			GroupBy::Kind => (u8::from(!item.is_dir()), item.kind_group),
+			GroupBy::Date => (date_bucket(item.mtime, item.has_meta, now_secs), ""),
+			GroupBy::Status => (status_rank(item.status), ""),
 		};
-		if let Some(slot) = groups.iter_mut().find(|(_, l, _)| l == label) {
+		if let Some(slot) = groups
+			.iter_mut()
+			.find(|(r, l, _)| (*r, *l) == (rank, label))
+		{
 			slot.2.push(i);
 		} else {
-			groups.push((rank, label.to_owned(), vec![i]));
+			groups.push((rank, label, vec![i]));
 		}
 	}
-	groups.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+	groups.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(b.1)));
 	groups
 		.into_iter()
-		.map(|(_, title, indices)| EntryGroup { title, indices })
+		.map(|(rank, label, indices)| {
+			let title = match group {
+				GroupBy::None => Cow::Borrowed(""),
+				GroupBy::Kind => kind_group_label(label),
+				GroupBy::Date => date_label(rank),
+				GroupBy::Status => status_label(entries[indices[0]].status),
+			};
+			EntryGroup { title: title.into_owned(), indices }
+		})
 		.collect()
 }
 
+fn kind_group_label(label: &str) -> Cow<'_, str> {
+	match label {
+		"Folders" => tr!("files_carly.explorer.folders"),
+		"Other" => tr!("files_carly.explorer.other"),
+		"Images" => tr!("files_carly.explorer.images"),
+		"Audio" => tr!("files_carly.explorer.audio"),
+		"Video" => tr!("files_carly.explorer.video"),
+		"Documents" => tr!("files_carly.explorer.documents"),
+		"Data" => tr!("files_carly.explorer.data"),
+		"Source Code" => tr!("files_carly.explorer.source_code"),
+		"Scripts" => tr!("files_carly.explorer.scripts"),
+		"Config" => tr!("files_carly.explorer.config"),
+		"Archives" => tr!("files_carly.explorer.archives"),
+		"3D Models" => tr!("files_carly.explorer.3d_models"),
+		"Fonts" => tr!("files_carly.explorer.fonts"),
+		_ => Cow::Borrowed(label),
+	}
+}
+
 /// Relative date section bucket for Group By Date.
-fn date_bucket(mtime: i64, has_meta: bool, now_secs: i64) -> (u8, &'static str) {
+fn date_bucket(mtime: i64, has_meta: bool, now_secs: i64) -> u8 {
 	if !has_meta || mtime == 0 {
-		return (6, "Unknown Date");
+		return 6;
 	}
 	let age = now_secs.saturating_sub(mtime);
 	if age < 86_400 {
-		(0, "Today")
+		0
 	} else if age < 2 * 86_400 {
-		(1, "Yesterday")
+		1
 	} else if age < 7 * 86_400 {
-		(2, "Previous 7 Days")
+		2
 	} else if age < 30 * 86_400 {
-		(3, "Previous 30 Days")
+		3
 	} else if age < 365 * 86_400 {
-		(4, "This Year")
+		4
 	} else {
-		(5, "Earlier")
+		5
+	}
+}
+
+fn date_label(bucket: u8) -> Cow<'static, str> {
+	match bucket {
+		0 => tr!("files_carly.explorer.today"),
+		1 => tr!("files_carly.explorer.yesterday"),
+		2 => tr!("files_carly.explorer.previous_7_days"),
+		3 => tr!("files_carly.explorer.previous_30_days"),
+		4 => tr!("files_carly.explorer.this_year"),
+		5 => tr!("files_carly.explorer.earlier"),
+		_ => tr!("files_carly.explorer.unknown_date"),
 	}
 }
 
@@ -298,34 +370,32 @@ pub fn format_mtime(mtime: i64, has_meta: bool, now_secs: i64) -> String {
 	};
 	let zdt = ts.to_zoned(TimeZone::system());
 	let age = now_secs.saturating_sub(mtime);
-	if age >= 0 && age < 86_400 {
+	if (0..2 * 86_400).contains(&age) {
 		let now_zdt = Timestamp::from_second(now_secs)
 			.ok()
 			.map(|t| t.to_zoned(TimeZone::system()));
-		if now_zdt.as_ref().is_some_and(|n| n.date() == zdt.date()) {
-			return format!("Today, {:02}:{:02}", zdt.hour(), zdt.minute());
+		let time = format!("{:02}:{:02}", zdt.hour(), zdt.minute());
+		if age < 86_400 && now_zdt.as_ref().is_some_and(|n| n.date() == zdt.date()) {
+			return tr!("files_carly.explorer.today_time", time = time.as_str());
 		}
-		return format!("Yesterday, {:02}:{:02}", zdt.hour(), zdt.minute());
-	}
-	if age >= 0 && age < 2 * 86_400 {
-		return format!("Yesterday, {:02}:{:02}", zdt.hour(), zdt.minute());
+		return tr!("files_carly.explorer.yesterday_time", time = time.as_str());
 	}
 	let month = match zdt.month() {
-		1 => "Jan",
-		2 => "Feb",
-		3 => "Mar",
-		4 => "Apr",
-		5 => "May",
-		6 => "Jun",
-		7 => "Jul",
-		8 => "Aug",
-		9 => "Sep",
-		10 => "Oct",
-		11 => "Nov",
-		12 => "Dec",
-		_ => "?",
+		1 => tr!("files_carly.explorer.month_jan"),
+		2 => tr!("files_carly.explorer.month_feb"),
+		3 => tr!("files_carly.explorer.month_mar"),
+		4 => tr!("files_carly.explorer.month_apr"),
+		5 => tr!("files_carly.explorer.month_may"),
+		6 => tr!("files_carly.explorer.month_jun"),
+		7 => tr!("files_carly.explorer.month_jul"),
+		8 => tr!("files_carly.explorer.month_aug"),
+		9 => tr!("files_carly.explorer.month_sep"),
+		10 => tr!("files_carly.explorer.month_oct"),
+		11 => tr!("files_carly.explorer.month_nov"),
+		12 => tr!("files_carly.explorer.month_dec"),
+		_ => Cow::Borrowed("?"),
 	};
-	format!("{month} {}, {}", zdt.day(), zdt.year())
+	tr!("files_carly.explorer.date", month = month.as_ref(), day = zdt.day(), year = zdt.year())
 }
 
 /// Formats POSIX mode bits into `rwxr-xr-x` (empty if `mode == 0`).
@@ -481,9 +551,40 @@ mod tests {
 		let names: Vec<_> = items.iter().map(|i| i.name.as_str()).collect();
 		assert_eq!(names, ["alpha", "a.rs", "b.rs"]);
 
-		let groups = group_entries(&items, GroupBy::Kind, 1_000_000);
+		let groups = stencil_i18n::with_locale(stencil_i18n::Locale::EN, || {
+			group_entries(&items, GroupBy::Kind, 1_000_000)
+		});
 		assert_eq!(groups.len(), 2);
 		assert_eq!(groups[0].title, "Folders");
 		assert_eq!(groups[1].title, "Source Code");
+	}
+
+	#[test]
+	fn turkish_filter_finds_filename_and_kind() {
+		let name = "IŞIK ÇİZİMİ";
+		let entry = EntryItem {
+			host:       hosts::LOCAL,
+			path:       PathBuf::from(name),
+			rel:        name.as_bytes().to_vec(),
+			name:       name.into(),
+			raw:        name.as_bytes().to_vec(),
+			kind:       EntryKind::Dir,
+			flags:      Flags::default(),
+			size:       0,
+			mtime:      0,
+			mode:       0,
+			status:     GitStatus::Clean,
+			has_meta:   false,
+			kind_label: "Folder",
+			kind_group: "Folders",
+			file_type:  None,
+			icon:       Icon::Folder,
+		};
+		stencil_i18n::with_locale(stencil_i18n::Locale::parse("tr-TR").unwrap(), || {
+			for query in ["ışık çizimi", "IŞIK ÇİZİMİ", "klasör", "folder"] {
+				assert!(entry.matches_filter(&stencil_i18n::search_key(query)), "{query}");
+			}
+			assert!(!entry.matches_filter(&stencil_i18n::search_key("belge")));
+		});
 	}
 }

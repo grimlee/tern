@@ -1011,7 +1011,10 @@ fn fill_value(ui: &mut Document, node: NodeId, value: &str, edit: Option<(usize,
 			ui.set_attr(
 				sw,
 				"title",
-				stencil_i18n::tr!("inspect.styles.open_color_picker_click_to_change_format"),
+				stencil_i18n::tr!(
+					"inspect.styles.open_color_picker_click_to_change_format",
+					key = stencil_kit::keycap("shift")
+				),
 			);
 			let at = range.clone();
 			ui.on(sw, EventKind::Click, move |doc, ev| {

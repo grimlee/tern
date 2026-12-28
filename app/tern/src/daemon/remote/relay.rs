@@ -205,6 +205,14 @@ pub(super) fn client() -> Result<Client, String> {
 	Ok(client)
 }
 
+/// How the client finds addresses to punch from. Beside the test hook's
+/// relay it asks no public STUN server: whether two processes of one machine
+/// then seem to share a network depends on the NAT the tests run behind.
+fn punch_config() -> PunchConfig {
+	let stun_servers = OVERRIDE.lock().is_some().then(Vec::new);
+	PunchConfig { stun_servers, ..PunchConfig::for_client() }
+}
+
 /// An endpoint on a fresh port of every address (IPv6 dual-stack, IPv4
 /// when that fails), linked to the relay `relaying` names, its direct paths
 /// advertising this host's addresses.
@@ -216,7 +224,7 @@ fn bind(relaying: Relaying) -> Result<(RelayLink, Direct, Puncher), String> {
 		None,
 		Some(relaying),
 		Candidates::Interfaces,
-		PunchConfig::for_client(),
+		punch_config(),
 	)
 	.map_err(|e| e.to_string())?;
 	let link = link.ok_or_else(|| String::from("no relay link"))?;

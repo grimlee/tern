@@ -438,7 +438,7 @@ pub(super) fn set_title(app: &mut Tern, node: NodeId, i: usize) {
 /// ignored ones, at most [`DEEP_LIMIT`] new rows).
 pub fn toggle_row(app: &mut Tern, i: usize, deep: bool) {
 	let now = app.ui.now;
-	let view = filetree::view_of(&app.session.settings.file_tree);
+	let view = filetree::view_of(&app.session);
 	let files = &mut app.session.files;
 	let Some(root) = files.root_mut() else { return };
 	let filtering = root.filtering();
@@ -479,8 +479,8 @@ pub fn toggle_row(app: &mut Tern, i: usize, deep: bool) {
 			let n = root.flat.expand(&root.tree, view, i);
 			root.follow_splices();
 			if deep && n >= DEEP_LIMIT {
-				let (text, sub) = filetree::DEEP_STOPPED;
-				stencil_kit::toast_level(&mut app.ui, stencil_kit::ToastLevel::Info, text, sub);
+				let (text, sub) = filetree::deep_stopped();
+				stencil_kit::toast_level(&mut app.ui, stencil_kit::ToastLevel::Info, text, &sub);
 			}
 		} else {
 			let tail = row.tail;
@@ -618,11 +618,15 @@ fn will_handle_key(key: Key, m: Modifiers, ta_empty: bool) -> bool {
 		| Key::Enter
 		| Key::Escape => true,
 		Key::Backspace if cmd => true,
+		Key::Delete if !cmd && !alt && !ctrl => true,
 		Key::F(2) if !cmd => true,
 		Key::Char(c) if cmd => {
 			!ctrl
 				&& match c.to_ascii_lowercase() {
-					'a' | 'f' | 'c' | 'x' | 'v' | 'z' | 'n' => true,
+					'a' | 'f' | 'c' | 'x' | 'v' | 'z' => true,
+					// Only New File and New Folder belong to the tree. Leave
+					// Alt-modified N to the window's configured bindings.
+					'n' => !alt,
 					'w' => !shift && !alt,
 					't' => !shift,
 					'r' => alt,
@@ -796,6 +800,14 @@ fn tree_key(app: &mut Tern, key: Key, m: Modifiers, now: f64) -> bool {
 			super::ops::trash_selection(app);
 			true
 		},
+		Key::Delete if !cmd && !alt && !ctrl => {
+			if shift {
+				super::ops::delete_selection(app);
+			} else {
+				super::ops::trash_selection(app);
+			}
+			true
+		},
 		Key::F(2) if !cmd => {
 			super::ops::rename_cursor(app);
 			true
@@ -862,7 +874,7 @@ fn cmd_char(app: &mut Tern, c: char, shift: bool, alt: bool, ctrl: bool) -> bool
 			super::ops::undo(app, shift);
 			true
 		},
-		'n' => {
+		'n' if !alt => {
 			super::ops::new_entry(app, shift);
 			true
 		},
@@ -983,15 +995,14 @@ fn find_prefix<'a>(
 	let first = buffer.chars().next()?;
 	let starts = |label: &str| {
 		if cycle {
-			return label
-				.chars()
-				.next()
-				.is_some_and(|c| c.to_lowercase().eq(first.to_lowercase()));
+			return label.chars().next().is_some_and(|c| {
+				stencil_i18n::search_lowercase(c).eq(stencil_i18n::search_lowercase(first))
+			});
 		}
-		let mut l = label.chars().flat_map(char::to_lowercase);
+		let mut l = label.chars().flat_map(stencil_i18n::search_lowercase);
 		buffer
 			.chars()
-			.flat_map(char::to_lowercase)
+			.flat_map(stencil_i18n::search_lowercase)
 			.all(|b| l.next() == Some(b))
 	};
 	(0..n)
@@ -1043,7 +1054,7 @@ fn sibling(app: &Tern, i: usize, down: bool) -> Option<usize> {
 
 /// ⌘→: opens every listed folder.
 fn expand_all(app: &mut Tern) {
-	let view = filetree::view_of(&app.session.settings.file_tree);
+	let view = filetree::view_of(&app.session);
 	if let Some(root) = app.session.files.root_mut() {
 		let mut stack = vec![root.tree.root()];
 		while let Some(at) = stack.pop() {

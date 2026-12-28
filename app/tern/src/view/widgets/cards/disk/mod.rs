@@ -334,9 +334,9 @@ impl Card for DiskCard {
 					<div class="wgc-foot">
 						<span class="wgc-hint" title={title}>
 							if !shared.is_empty() {
-								"Shares space with "<span class="wgc-disk-names">{names}</span>
+								{tr!("widgets.disk.shared_with")}" "<span class="wgc-disk-names">{names}</span>
 							} else if let Some(h) = home {
-								"Mounted at "<span class="wgc-disk-path">{h.mount.to_string_lossy()}</span>
+								{tr!("widgets.disk.mount_point")}" "<span class="wgc-disk-path">{h.mount.to_string_lossy()}</span>
 							}
 						</span>
 						if settings {

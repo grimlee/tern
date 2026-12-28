@@ -279,10 +279,14 @@ fn title(k: &Kept) -> String {
 	let mut t = tr!(
 		"widgets.skins_lines.scrollback",
 		value1 = stencil_i18n::Arg::display(&(grouped(k.lines))),
-		value2 = stencil_i18n::Arg::display(&(if k.lines == 1 { "line" } else { "lines" })),
+		value2 = if k.lines == 1 {
+			tr!("widgets.skins_lines.line")
+		} else {
+			tr!("widgets.skins_lines.line_plural")
+		},
 	);
 	if k.lines >= k.limit {
-		let _ = write!(t, ", full at {} (the oldest go)", grouped(k.limit));
+		t.push_str(&tr!("widgets.skins_lines.full", limit = grouped(k.limit)));
 	} else {
 		let share = k.lines as f64 * 100.0 / k.limit.max(1) as f64;
 		let share = if share < 1.0 {
@@ -290,25 +294,29 @@ fn title(k: &Kept) -> String {
 		} else {
 			format!("{share:.0}%")
 		};
-		let _ = write!(t, ", {share} of {}", grouped(k.limit));
+		t.push_str(&tr!(
+			"widgets.skins_lines.limit_usage",
+			share = share.as_str(),
+			limit = grouped(k.limit)
+		));
 	}
 	match k.offset {
 		0 => {},
-		n if n >= k.lines => t.push_str("\nViewing the top"),
-		1 => t.push_str("\nViewing 1 line up"),
+		n if n >= k.lines => t.push_str(&tr!("widgets.skins_lines.viewing_top")),
+		1 => t.push_str(&tr!("widgets.skins_lines.viewing_one_line_up")),
 		n => {
-			let _ = write!(t, "\nViewing {} lines up", grouped(n));
+			t.push_str(&tr!("widgets.skins_lines.viewing_lines_up", n = grouped(n)));
 		},
 	}
 	if k.marked {
 		let n = k.commands.len();
-		let _ = write!(t, "\n{} {}", grouped(n), if n == 1 { "command" } else { "commands" });
+		t.push_str(&tr!("widgets.skins_lines.command_count", n = grouped(n), count = n));
 		let failed = k.failed();
 		if failed > 0 {
-			let _ = write!(t, ", {} failed", grouped(failed));
+			t.push_str(&tr!("widgets.skins_lines.failed_count", n = grouped(failed)));
 		}
 		if k.commands.last().is_some_and(|(_, w)| *w == Went::Running) {
-			t.push_str(", one running");
+			t.push_str(&tr!("widgets.skins_lines.one_running"));
 		}
 	}
 	t

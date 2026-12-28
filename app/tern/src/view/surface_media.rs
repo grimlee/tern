@@ -1286,14 +1286,14 @@ pub fn menu(app: &mut Tern, id: u64, x: f32, y: f32, pixel: bool) {
 	let mut items = vec![
 		MenuItem::new(tr!("stage.surface_media.copy_image"))
 			.lead(Icon::Copy)
-			.sub(crate::view::menus::glyphs("⌘C"))
+			.sub(menus::spelled("cmd+c"))
 			.on_click(move |doc| media::copy_image(doc, el)),
 	];
 	if pixel {
 		items.push(
 			MenuItem::new(tr!("stage.surface_media.copy_color"))
 				.lead(Icon::Image)
-				.sub(crate::view::menus::glyphs("⇧⌘C"))
+				.sub(menus::spelled("shift+cmd+c"))
 				.on_click(move |doc| media::copy_color(doc, el)),
 		);
 	}

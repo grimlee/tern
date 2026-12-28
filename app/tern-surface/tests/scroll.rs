@@ -271,3 +271,104 @@ fn a_report_view_sends_where_it_rests_once_scrolling_stops() {
 	rest(&mut quiet);
 	assert!(quiet.events().is_empty(), "without `report` the view tells nothing");
 }
+
+/// A view stuck to its end whose last child is a closed section of `n` lines.
+fn stuck_section(n: usize) -> Pane {
+	let mut pane = pane(&json!({"stick": "end"}), 10);
+	let body: Vec<Value> = (0..n)
+		.map(|i| json!({"id": format!("b{i}"), "k": "text", "p": {"text": format!("body {i}")}}))
+		.collect();
+	pane.frame(json!([["add", "sec", "log", null, {"id": "sec", "k": "section",
+		"p": {"title": "Details", "collapsible": true, "collapsed": true}, "c": body}]]));
+	pane.sync();
+	assert!(at_end(&pane));
+	pane
+}
+
+/// Presses the section's head and lets what it did settle, the head staying
+/// where it was in the view.
+fn press_section(pane: &mut Pane) {
+	let head = pane.child(pane.el("sec").expect("sec drawn"), "sf-section-head");
+	let y = pane.app.ui.rect(head).raw().y;
+	pane.click(head);
+	for _ in 0..8 {
+		pane.pass(50.0);
+		let at = pane.app.ui.rect(head).raw().y;
+		assert!((at - y).abs() <= 1.0, "the head was at {y} and is at {at}");
+	}
+}
+
+#[test]
+fn a_section_opened_at_a_stuck_end_keeps_its_head_and_unpins() {
+	let mut pane = stuck_section(20);
+	press_section(&mut pane);
+	assert!(!at_end(&pane));
+	assert!(shown(&pane, pill(&pane)), "the pill offers the way back");
+	let at = top(&pane);
+	add(&mut pane, 10, 13);
+	assert!((top(&pane) - at).abs() < 1.0, "what arrives does not move it");
+	let end = max(&pane);
+	scroll_to(&mut pane, end);
+	add(&mut pane, 13, 14);
+	assert!(at_end(&pane), "back at the end, it follows again");
+}
+
+#[test]
+fn a_section_its_program_opens_at_a_stuck_end_keeps_the_end() {
+	let mut pane = stuck_section(20);
+	pane.frame(json!([["set", "sec", {"collapsed": false}]]));
+	pane.sync();
+	assert!(at_end(&pane));
+}
+
+/// A log stuck to its end whose last child is a column with a `scroll` node
+/// `box` of `props` (right in the full log, it would shrink to nothing),
+/// holding a closed section of `n` lines and `below` lines under it.
+fn stuck_box(props: &Value, n: usize, below: usize) -> Pane {
+	let mut pane = pane(&json!({"stick": "end"}), 10);
+	let text = |id: String| json!({"id": id, "k": "text", "p": {"text": id}});
+	let body: Vec<Value> = (0..n).map(|i| text(format!("b{i}"))).collect();
+	let mut kids = vec![json!({"id": "sec", "k": "section",
+		"p": {"title": "Details", "collapsible": true, "collapsed": true}, "c": body})];
+	kids.extend((0..below).map(|i| text(format!("u{i}"))));
+	pane.frame(json!([["add", "wrap", "log", null,
+	{"id": "wrap", "k": "col", "c": [
+		{"id": "box", "k": "scroll", "p": props, "c": kids},
+	]}]]));
+	pane.sync();
+	assert!(at_end(&pane));
+	pane
+}
+
+/// How far `box` of [`stuck_box`] can scroll.
+fn box_max(pane: &Pane) -> f32 {
+	let view = pane.child(pane.el("box").expect("box drawn"), "sf-scroll-view");
+	pane.app.ui.max_scroll(view)[1]
+}
+
+#[test]
+fn a_section_opened_in_a_scroll_with_room_unpins_the_stuck_one_around_it() {
+	// Four lines fit the inner bound, thirty start it scrolling.
+	for n in [4, 30] {
+		for stick in [None, Some("end")] {
+			let mut pane = stuck_box(&json!({"max": {"h": "10lines"}, "stick": stick}), n, 0);
+			assert!(box_max(&pane) < 0.5, "the inner one has room");
+			press_section(&mut pane);
+			assert_eq!(box_max(&pane) > 0.5, n == 30, "{n} lines, {stick:?}");
+			assert!(!at_end(&pane) && shown(&pane, pill(&pane)));
+			let at = top(&pane);
+			add(&mut pane, 10, 13);
+			assert!((top(&pane) - at).abs() < 1.0, "what arrives does not move it");
+		}
+	}
+}
+
+#[test]
+fn a_section_opened_in_a_scroll_that_scrolls_leaves_the_one_around_it_pinned() {
+	let mut pane = stuck_box(&json!({"max": {"h": "3lines"}}), 30, 10);
+	assert!(box_max(&pane) > 0.5);
+	press_section(&mut pane);
+	assert!(at_end(&pane), "only the inner one grew");
+	add(&mut pane, 10, 13);
+	assert!(at_end(&pane), "it follows what comes next");
+}

@@ -34,10 +34,31 @@ pub use plural::{PluralCategory, PluralOperands, cardinal, ordinal};
 pub use state::load_overlay_dir;
 pub use state::{
 	ChangeGuard, active_locale, apply_preference, available_locales, clear_overlays, direction,
-	is_rtl, lookup_domain, on_change, pin, pinned, register_catalog, registered_catalogs, revision,
-	set_harness_locale, set_locale, set_system_locales, set_system_separators, system_locales,
-	system_separators, with_locale,
+	is_rtl, lookup_domain, on_change, pin, pinned, process_locale, register_catalog,
+	registered_catalogs, revision, set_harness_locale, set_locale, set_system_locales,
+	set_system_separators, system_locales, system_separators, with_locale,
 };
+
+/// A case-insensitive key for filtering UI labels. Turkish searches also
+/// accept an ASCII i for both dotted and dotless I, so English shortcuts
+/// and aliases still match. Never use this for display or identity.
+pub fn search_key(text: &str) -> String {
+	if !text.contains(['ı', 'İ']) || !state::with_active(|locale, _| locale.language() == "tr") {
+		return text.to_lowercase();
+	}
+	text.replace(['ı', 'İ'], "i").to_lowercase()
+}
+
+/// The per-character form for finders that retain source indices for
+/// highlighting. Unicode lowercasing alone expands İ to i plus a dot.
+#[inline]
+pub fn search_lowercase(c: char) -> std::char::ToLowercase {
+	if matches!(c, 'ı' | 'İ') && state::with_active(|locale, _| locale.language() == "tr") {
+		'i'.to_lowercase()
+	} else {
+		c.to_lowercase()
+	}
+}
 
 /// Defines a static catalog and translation helpers in the invoking module.
 ///

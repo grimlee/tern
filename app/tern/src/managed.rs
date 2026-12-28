@@ -107,6 +107,7 @@ use std::{
 	fs::{self, File},
 	io::{self, BufWriter, Read as _},
 	path::{Path, PathBuf},
+	sync::atomic::{self, AtomicBool},
 	time::{Duration, Instant},
 };
 
@@ -994,7 +995,7 @@ fn ask(
 	url: &str,
 	query: &[(&str, &str)],
 ) -> Result<Option<Offer>, String> {
-	let mut response = account::http_agent(Some(API_TIMEOUT))
+	let mut response = account::build_http_agent(url, Some(API_TIMEOUT))
 		.get(url)
 		.query_pairs(query.iter().copied())
 		.header("Accept", stencil_filetype::mime::APPLICATION_JSON)
@@ -1839,6 +1840,8 @@ enum Job {
 	Stop,
 	/// Scheduled checks on or off (`Settings::update_tools`).
 	Auto(bool),
+	/// The user's Check for updates still stands ([`Manager::resume`]).
+	Resume,
 }
 
 /// The omp manager: a thread that installs, checks and stops, reporting
@@ -1849,6 +1852,9 @@ pub struct Manager {
 	jobs:   Sender<Job>,
 	/// What it reports.
 	events: Receiver<Report>,
+	/// The user's Check for updates last asked, as the thread holds it
+	/// ([`Manager::asked`]).
+	asked:  AtomicBool,
 }
 
 impl Manager {
@@ -1864,12 +1870,13 @@ impl Manager {
 			.spawn(move || {
 				run(Root::locate(tool), &update::build_url(), SYSTEM, auto, &rx, &tx, &wake);
 			})?;
-		Ok(Self { jobs, events })
+		Ok(Self { jobs, events, asked: AtomicBool::new(false) })
 	}
 
 	/// Turns the checks on its schedule on or off; Check for updates works
 	/// either way.
 	pub fn set_auto(&self, on: bool) {
+		self.asked.store(false, atomic::Ordering::Relaxed);
 		let _ = self.jobs.send(Job::Auto(on));
 	}
 
@@ -1880,7 +1887,22 @@ impl Manager {
 
 	/// Checks for a newer omp now.
 	pub fn check(&self) {
+		self.asked.store(true, atomic::Ordering::Relaxed);
 		let _ = self.jobs.send(Job::Check);
+	}
+
+	/// Whether the user's Check for updates last asked: an update it left
+	/// waiting for its patch goes on while scheduled checks are off.
+	pub fn asked(&self) -> bool {
+		self.asked.load(atomic::Ordering::Relaxed)
+	}
+
+	/// Takes the user's Check for updates as still standing
+	/// ([`Manager::asked`]), without a check now: the window whose manager
+	/// it asked closed, and this one took over.
+	pub fn resume(&self) {
+		self.asked.store(true, atomic::Ordering::Relaxed);
+		let _ = self.jobs.send(Job::Resume);
 	}
 
 	/// Stops managing omp: removes what Tern made.
@@ -1959,6 +1981,10 @@ fn run(
 			Some(Job::Auto(on)) => {
 				auto = on;
 				asked = false;
+				None
+			},
+			Some(Job::Resume) => {
+				asked = true;
 				None
 			},
 			Some(Job::Stop) => {

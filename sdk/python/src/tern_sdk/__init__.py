@@ -8,7 +8,7 @@ frame ops), `session` (handshake, surfaces, flow control, events) and
 
 from . import input, keys, reconcile, session, ui, wire
 from .helpers import Answer, Unsupported, ask, plain, show
-from .input import DA1, Da1, InputParser
+from .input import DA1, Clipboard, Da1, InputParser
 from .keys import Key, KeyDecoder
 from .reconcile import AnyView, ReconcileError, View
 from .session import Capabilities, InputItem, Session, Surface, available, connect, start
@@ -47,7 +47,7 @@ from .wire import (
 
 __all__ = [
     "DA1", "AckEvent", "ActionEvent", "ActivateEvent", "Answer", "AnyView", "BlobsReply",
-    "Capabilities", "Cell", "ChangeEvent", "CheckoutEvent", "CommentEvent", "Da1", "EditEvent",
+    "Capabilities", "Cell", "ChangeEvent", "CheckoutEvent", "Clipboard", "CommentEvent", "Da1", "EditEvent",
     "EditingEvent",
     "ErrorEvent", "Event", "FeaturesEvent",
     "FocusEvent", "GoneEvent", "HelloReply", "InputItem", "InputParser", "Key", "KeyDecoder",

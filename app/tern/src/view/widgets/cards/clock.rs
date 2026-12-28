@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use jiff::{Timestamp, ToSpan, Zoned, civil::Date, tz::TimeZone};
 use stencil_i18n::tr;
+use stencil_time::date;
 use stencil_ui::{Document, NodeId, ui};
 use tern_icons::Icon;
 
@@ -129,9 +130,9 @@ impl Card for Clock {
 			format!("{abbr} · {off}")
 		};
 		ui!(retain doc, body =>
-			<div class="wgc-head" memo={today}>
+			<div class="wgc-head" memo={(today, stencil_i18n::revision())}>
 				<span class="wgc-ico" aria-hidden="true"><i:{Builtin::Clock.icon()}/></span>
-				<span class="wgc-title">{local.strftime("%A, %-d %B").to_string()}</span>
+				<span class="wgc-title">{date::weekday_date(today)}</span>
 				<span class="wgc-meta">{tr!("widgets.cards_clock.week", value = stencil_i18n::Arg::display(&(today.iso_week_date().week())),)}</span>
 			</div>
 		);
@@ -219,7 +220,7 @@ fn foot(doc: &mut Document, body: NodeId) {
 	};
 	let (today, copied) = (cal.today, cal.copied.clone());
 	ui!(retain doc, body =>
-		<div class="wgc-foot wgc-clock-foot" memo={(today, copied.clone())}>
+		<div class="wgc-foot wgc-clock-foot" memo={(today, copied.clone(), stencil_i18n::revision())}>
 			<span class="wgc-clock-ok" hidden={copied.is_none()} aria-hidden="true"><i:check/></span>
 			<span class="wgc-clock-note" class:copied={copied.is_some()}>{if copied.is_some() {
 				tr!("widgets.cards_clock.copied").into_owned()
@@ -242,9 +243,9 @@ fn calendar(doc: &mut Document, body: NodeId) {
 	let this = today.first_of_month();
 	let month = this.checked_add(cal.months.months()).unwrap_or(this);
 	ui!(retain doc, body =>
-		<div class="wgc-sec wgc-clock-cal" memo={(month, today)}>
+		<div class="wgc-sec wgc-clock-cal" memo={(month, today, stencil_i18n::revision())}>
 			<div class="wgc-sh">
-				<span class="wgc-clock-month">{month.strftime("%B %Y").to_string()}</span>
+				<span class="wgc-clock-month">{date::month_year(month)}</span>
 				<span class="wgc-tools">
 					<button class="wgc-act" title={tr!("widgets.cards_clock.previous_month")} aria-label={tr!("widgets.cards_clock.previous_month")} on:click={ClockAction::Step(Some(-1))}><i:back/></button>
 					<button class="wgc-act wgc-clock-here" class:away={month != this} title={tr!("widgets.cards_clock.this_month")} aria-label={tr!("widgets.cards_clock.this_month")} on:click={ClockAction::Step(None)}>
@@ -282,11 +283,11 @@ fn grid(doc: &mut Document, parent: NodeId, month: Date, today: Date) -> NodeId 
 			for monday in weeks, key = monday {
 				<div style="display:contents" role="row">
 					<span class="wgc-clock-wk" aria-hidden="true">{monday.iso_week_date().week()}</span>
-					for date in (0_i64..7).filter_map(|i| monday.checked_add(i.days()).ok()), key = date {
-						<button class="wgc-clock-day" role="gridcell" class:weekend={date.weekday().to_monday_zero_offset() >= 5}
-							class:out={date.first_of_month() != month} class:today={date == today}
-							aria-label={date.strftime("%A %-d %B %Y").to_string()} aria-current={if date == today { "date" } else { "false" }}
-							on:click={ClockAction::Day(date)}>{date.day()}</button>
+					for day in (0_i64..7).filter_map(|i| monday.checked_add(i.days()).ok()), key = day {
+						<button class="wgc-clock-day" role="gridcell" class:weekend={day.weekday().to_monday_zero_offset() >= 5}
+							class:out={day.first_of_month() != month} class:today={day == today}
+							aria-label={date::weekday_date_year(day)} aria-current={if day == today { "date" } else { "false" }}
+							on:click={ClockAction::Day(day)}>{day.day()}</button>
 					}
 				</div>
 			}

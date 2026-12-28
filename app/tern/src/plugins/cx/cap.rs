@@ -193,7 +193,7 @@ impl UserData for CapCx<'_> {
 				.subscriptions
 				.watches
 				.iter()
-				.filter(|w| w.lua.current_thread() == lua.current_thread())
+				.filter(|w| w.lua.weak() == lua.weak())
 				.count()
 				>= 64
 			{
@@ -288,7 +288,7 @@ pub(crate) fn publish(app: &mut Tern) {
 
 /// End a window entry's subscriptions and calls with its VM.
 pub(crate) fn cancel(app: &mut Tern, lua: &Lua) {
-	let mine = |l: &Lua| l.current_thread() == lua.current_thread();
+	let mine = |l: &Lua| l.weak() == lua.weak();
 	app.subscriptions.watches.retain(|w| {
 		if !mine(&w.lua) {
 			return true;
@@ -379,24 +379,7 @@ mod tests {
 
 	#[test]
 	fn declared_capabilities_page_subscribe_and_end_with_the_entry() {
-		use tern_plugins::{
-			clock::Clock,
-			vm::{Context, Owner, Profile, Setup, Vm},
-		};
-		let vm = Vm::new(Setup {
-			context: Context::Window,
-			owner:   Owner {
-				id: "scope-test".into(),
-				name: "Scope test".into(),
-				dir: std::env::temp_dir(),
-				..Owner::default()
-			},
-			data:    std::env::temp_dir(),
-			clock:   Clock::default(),
-			wake:    stencil_thread::Wake::Noop,
-			profile: Profile::Plugin,
-		})
-		.unwrap();
+		let vm = crate::plugins::test_vm("scope-test");
 		let lua = vm.lua();
 		let mut app = Tern::new(Session::new(Settings::default(), std::env::temp_dir(), true));
 		let data = Rc::new(Rows { rows: RefCell::new((1..=1000).collect()), ..Rows::default() });
@@ -490,5 +473,57 @@ mod tests {
 		let watch = ticket("w");
 		cancel(&mut app, lua);
 		assert!(vm.outcome(watch).unwrap().unwrap_err().contains("unloaded"));
+	}
+
+	#[test]
+	fn two_vms_subscribe_and_cancelling_one_preserves_the_other() {
+		use tern_plugins::vm::Vm;
+		let vm_a = crate::plugins::test_vm("plugin-a");
+		let vm_b = crate::plugins::test_vm("plugin-b");
+		vm_a.lua().set_app_data(Grants(vec!["procs".into()]));
+		vm_b.lua().set_app_data(Grants(vec!["procs".into()]));
+		let mut app = Tern::new(Session::new(Settings::default(), std::env::temp_dir(), true));
+		let data = Rc::new(Rows { rows: RefCell::new(vec![1]), ..Rows::default() });
+		app.capabilities
+			.grant("procs", Rc::new(Provider(data.clone())));
+		app.session
+			.settings
+			.plugin_grants
+			.insert("plugin-a/window".into(), vec!["procs".into()]);
+		app.session
+			.settings
+			.plugin_grants
+			.insert("plugin-b/window".into(), vec!["procs".into()]);
+		let subscribe = |vm: &Vm, id: &str, app: &mut Tern| -> u64 {
+			let caller = Caller::Plugin(id.into());
+			vm.call("cap", std::time::Duration::from_secs(10), |lua| {
+				cx::scoped(lua, app, &caller, |cx| {
+					lua.globals().set("cx", cx)?;
+					lua.load("w = cx.cap:subscribe('procs', 0)").exec()
+				})
+			})
+			.unwrap();
+			vm.lua()
+				.globals()
+				.get::<AnyUserData>("w")
+				.unwrap()
+				.borrow::<Awaitable>()
+				.unwrap()
+				.id
+		};
+		let watch_a = subscribe(&vm_a, "plugin-a", &mut app);
+		let watch_b = subscribe(&vm_b, "plugin-b", &mut app);
+		cancel(&mut app, vm_b.lua());
+		assert!(
+			vm_b
+				.outcome(watch_b)
+				.unwrap()
+				.unwrap_err()
+				.contains("unloaded")
+		);
+		assert!(vm_a.outcome(watch_a).is_none());
+		data.revision.set(1);
+		publish(&mut app);
+		assert!(vm_a.outcome(watch_a).unwrap().is_ok());
 	}
 }

@@ -17,7 +17,7 @@
 //! TikZ fences draw through the same figure ([`Builder::svg_figure`]), the
 //! picture [`stencil_tikz`] made of them in place of the fence's SVG.
 
-use stencil_diagram_view::figure::{self, Fence as FigureFence};
+use stencil_diagram_view::figure::{self, Fence as FigureFence, Phase};
 
 use super::*;
 
@@ -54,8 +54,15 @@ impl Builder<'_> {
 		partial: bool,
 	) -> NodeId {
 		let root = self.doc.closest(parent, ".md").unwrap_or(parent);
-		let at = self.fence_at(source, root);
-		let (state, size) = match figure::fence(self.doc, root, at, svg, partial) {
+		let at = self.next_figure();
+		let phase = if partial {
+			Phase::Open
+		} else if self.streaming {
+			Phase::Closed
+		} else {
+			Phase::Settled
+		};
+		let (state, size) = match figure::fence(self.doc, root, at, svg, phase) {
 			FigureFence::Figure { state, size } => (state, size),
 			FigureFence::Code => return self.code(parent, lang, source, true),
 		};
@@ -90,34 +97,12 @@ impl Builder<'_> {
 		fig
 	}
 
-	/// Where fence text `source` sits, a key for state kept per fence: its
-	/// byte offset in the source backing the build (stable while text is
-	/// appended after it), else its place among the SVG and embed figures
-	/// ([`Embed::class`]) already under `root`, counted from the top of the
-	/// offset range so the two never meet.
-	pub fn fence_at(&self, source: &str, root: NodeId) -> usize {
-		let backed = self
-			.backing
-			.as_ref()
-			.and_then(|backing| backing.substr_range(source));
-		backed.map_or_else(
-			|| {
-				let mut classes = super::embed::classes();
-				classes.push("sfig");
-				usize::MAX - self.figures_in(root, &classes)
-			},
-			|range| range.start,
-		)
-	}
-
-	/// How many figures of `classes` `node`'s subtree holds.
-	fn figures_in(&self, node: NodeId, classes: &[&str]) -> usize {
-		usize::from(classes.iter().any(|class| self.doc.has_class(node, class)))
-			+ self
-				.doc
-				.children(node)
-				.iter()
-				.map(|&child| self.figures_in(child, classes))
-				.sum::<usize>()
+	/// Takes the next figure's position in this view. A fence's text can
+	/// stop borrowing from the source when a new line needs de-indenting;
+	/// its drawing and reveal progress must survive that change.
+	pub const fn next_figure(&mut self) -> usize {
+		let at = self.figure;
+		self.figure += 1;
+		at
 	}
 }

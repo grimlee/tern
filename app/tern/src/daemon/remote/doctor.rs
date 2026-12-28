@@ -393,7 +393,7 @@ fn identities(spec: &HostSpec, network: Option<Network>, report: &mut Report) {
 	let (credentials, skipped) = match proof::ssh::inventory(
 		&KeySource::Auto,
 		socket.as_deref(),
-		&ssh.identity_files,
+		&ssh,
 		&home,
 		client::preferred_keys(&KeySource::Auto),
 	) {
@@ -464,12 +464,7 @@ fn no_keys(network: Option<Network>) -> Check {
 /// a key in `trusted` (pinned, or vouched for) completes it, so the
 /// connection closes as any other does, and any other key aborts it.
 async fn udp(addr: SocketAddr, trusted: Vec<String>) -> Result<String, String> {
-	let local = if addr.is_ipv6() {
-		SocketAddr::from(([0u16; 8], 0))
-	} else {
-		SocketAddr::from(([0u8; 4], 0))
-	};
-	let endpoint = noq::Endpoint::client(local).map_err(|e| e.to_string())?;
+	let endpoint = stencil_net::probe::endpoint(addr).map_err(|e| e.to_string())?;
 	let seen = Arc::new(Mutex::new(None));
 	let config =
 		tls::client_config(trusted.clone(), Arc::clone(&seen), &profile::tls(UDP_TIMEOUT, true))
@@ -939,6 +934,7 @@ fn auth_failed(error: &ConnectError) -> Check {
 				None => check,
 			}
 		},
+		ConnectError::Unsigned { .. } => Check::fail("auth", error.to_string()),
 		ConnectError::NoCredentials(_) => Check::fail("auth", error.to_string())
 			.fix(stencil_i18n::tr!("daemon.remote_doctor.ssh_add_key_host_authorizes",)),
 		_ => Check::fail("auth", error.to_string())

@@ -6,13 +6,19 @@ use stencil_disasm::{DisasmOp, ExportKind, static_eval_expr};
 use stencil_ui::{Document, Key, NodeId, RetainedComponent, ScrollBlock, Tag, ui};
 use tern_icons::Icon;
 
-use super::{ActiveModal, BackendPhase, DisasmView, DrawerState, PendingKind, ReplEntry};
+use super::{
+	ActiveModal, BackendPhase, DisasmView, DrawerState, PendingKind, ReplEntry, chord_label,
+	chord_title,
+};
 use crate::{
 	session::{
 		Pane,
 		disasm::{DisasmBlock, DrawerTab},
 	},
-	view::Tern,
+	view::{
+		Tern,
+		keymap::{self, Action, DisasmChord},
+	},
 };
 
 #[derive(Clone)]
@@ -79,7 +85,7 @@ struct NavLogRow {
 #[derive(Clone, Default)]
 struct DrawerProps {
 	tab:        DrawerTab,
-	repl_hint:  &'static str,
+	repl_hint:  Option<&'static str>,
 	entries:    Vec<ReplEntry>,
 	logs:       Vec<LogLineData>,
 	patches:    Vec<PatchRowData>,
@@ -101,6 +107,34 @@ struct DrawerPaneState {
 	last_scroll_seq: u64,
 	hist_pos:        Option<usize>,
 	saved_draft:     String,
+}
+
+/// History exposes the alternatives (e.g. Escape and Alt+Left), distinct
+/// from the successive chords of a single binding.
+fn history_title(map: &keymap::Keymap, title: &str, chord: DisasmChord) -> String {
+	let mut text = title.to_owned();
+	for (index, keys) in map.keys(&Action::Disasm(chord)).enumerate() {
+		text.push_str(if index == 0 { " (" } else { " / " });
+		text.push_str(&keymap::label(&keymap::caps(keys)));
+	}
+	if text.len() != title.len() {
+		text.push(')');
+	}
+	text
+}
+
+fn repl_instructions() -> String {
+	let run = chord_label(DisasmChord::RunScript);
+	let mut text = String::from(
+		"Run Python expressions directly inside the live backend session. Use ↑/↓ for history",
+	);
+	if !run.is_empty() {
+		text.push_str(" or ");
+		text.push_str(&run);
+		text.push_str(" to run a script file");
+	}
+	text.push('.');
+	text
 }
 
 struct DrawerPane;
@@ -149,7 +183,7 @@ impl RetainedComponent for DrawerPane {
 		let calc_in_ref = &mut state.calc_in;
 
 		ui!(patch doc, root =>
-			<section class="da-drawer" aria-label="Disassembler Drawer">
+			<section class="da-drawer" aria-label={stencil_i18n::tr!("disasm.disassembler_drawer")}>
 				<header class="da-drawer-head">
 					<div class="da-drawer-tabs" role="tablist">
 						for (tab, label, count) in tabs, key = tab as u8 {
@@ -164,16 +198,16 @@ impl RetainedComponent for DrawerPane {
 					</div>
 					<div class="da-drawer-acts">
 						<button class="da-ic-btn da-drawer-ic" class:hidden={!is_repl} hidden={!is_repl}
-							title="Run Python/IDC script file (Alt+F7)" aria-label="Run Script"
+							title={chord_title("Run Python/IDC script file", DisasmChord::RunScript)} aria-label={stencil_i18n::tr!("disasm.run_script")}
 							on:click={DrawerAct::OpenRunScript}>
 							<i:play/>
 						</button>
 						<button class="da-ic-btn da-drawer-ic" class:hidden={hide_clear} hidden={hide_clear}
-							title="Clear active drawer tab" aria-label="Clear"
+							title={stencil_i18n::tr!("disasm.clear_active_drawer_tab")} aria-label={stencil_i18n::tr!("disasm.clear")}
 							on:click={DrawerAct::ClearTab}>
 							<i:trash/>
 						</button>
-						<button class="da-ic-btn da-drawer-ic" title="Close drawer (⌘J)" aria-label="Close drawer"
+						<button class="da-ic-btn da-drawer-ic" title={stencil_i18n::tr!("disasm.close_drawer_j", shortcut = keymap::chord_label("cmd+j"))} aria-label={stencil_i18n::tr!("disasm.close_drawer")}
 							on:click={DrawerAct::Close}>
 							<i:x/>
 						</button>
@@ -182,7 +216,7 @@ impl RetainedComponent for DrawerPane {
 				<div ref={body_ref} class="da-drawer-body">
 					match p.tab {
 						DrawerTab::Repl => if p.entries.is_empty() {
-							<div class="da-drawer-empty">{p.repl_hint}</div>
+							<div class="da-drawer-empty">{p.repl_hint.map_or_else(repl_instructions, str::to_owned)}</div>
 						} else {
 							for (i, entry) in p.entries.iter().enumerate(), key = i {
 								<div class="da-repl-entry">
@@ -208,7 +242,7 @@ impl RetainedComponent for DrawerPane {
 							}
 						},
 						DrawerTab::Log => if p.logs.is_empty() {
-							<div class="da-drawer-empty">{"No log entries yet."}</div>
+							<div class="da-drawer-empty">{stencil_i18n::tr!("disasm.no_log_entries_yet")}</div>
 						} else {
 							for (i, line) in p.logs.iter().enumerate(), key = i {
 								<div class="da-log-line da-mono da-sel"
@@ -226,11 +260,11 @@ impl RetainedComponent for DrawerPane {
 								}}</span>
 								<div class="da-insp-head-acts">
 									<button class="da-insp-link" title="Write patched executable to disk"
-										on:click={DrawerAct::ApplyPatchedExe}>{"Apply to File…"}</button>
+										on:click={DrawerAct::ApplyPatchedExe}>{stencil_i18n::tr!("disasm.apply_to_file")}</button>
 									if !p.patches.is_empty() {
 										<button class="da-insp-link" title="Revert all patched bytes to their original values"
 											on:click={DrawerAct::RevertAllPatches}>
-											<i:revert/><span>{"Revert All"}</span>
+											<i:revert/><span>{stencil_i18n::tr!("disasm.revert_all")}</span>
 										</button>
 									}
 								</div>
@@ -241,9 +275,9 @@ impl RetainedComponent for DrawerPane {
 								<div class="da-patch-tbl">
 									<div class="da-patch-row da-patch-hdr">
 										<span class="da-patch-ea">{"EA"}</span>
-										<span class="da-patch-byte">{"Original"}</span>
+										<span class="da-patch-byte">{stencil_i18n::tr!("disasm.original")}</span>
 										<span class="da-patch-byte">{"Patched"}</span>
-										<span class="da-patch-act">{"Action"}</span>
+										<span class="da-patch-act">{stencil_i18n::tr!("disasm.action")}</span>
 									</div>
 									for (ea, patch) in p.patches.iter().map(|patch| (patch.ea, patch)), key = ea {
 										<div class="da-patch-row" title={format!("Jump to {}", patch.ea_fmt)}
@@ -257,7 +291,7 @@ impl RetainedComponent for DrawerPane {
 														ev.stop();
 														doc.emit(ev.current, DrawerAct::RevertPatch(ea));
 													}}>
-													<i:revert/><span>{"Revert"}</span>
+													<i:revert/><span>{stencil_i18n::tr!("disasm.revert")}</span>
 												</button>
 											</span>
 										</div>
@@ -323,7 +357,7 @@ impl RetainedComponent for DrawerPane {
 								}
 							}
 							if !p.calc.history.is_empty() {
-								<div class="da-insp-sub">{"Recent Expressions"}</div>
+								<div class="da-insp-sub">{stencil_i18n::tr!("disasm.recent_expressions")}</div>
 								<div class="da-lvar-list">
 									for (i, (expr, summary)) in p.calc.history.iter().enumerate(), key = i {
 										<div class="da-lvar-row" title={format!("Re-evaluate: {expr}")}
@@ -339,19 +373,21 @@ impl RetainedComponent for DrawerPane {
 							<section class="da-drawer-sec">
 								<div class="da-insp-head">
 									<span class="da-insp-head-lbl">
-										<span>{"Navigation"}</span>
+										<span>{stencil_i18n::tr!("disasm.navigation")}</span>
 										<span class="da-insp-cnt">{p.nav_total.to_string()}</span>
 									</span>
 									<div class="da-insp-head-acts">
-										<button class="da-insp-link" title="Navigate back (Esc / ⌘[)"
-											on:click={DrawerAct::NavBack}>{"Back"}</button>
-										<button class="da-insp-link" title="Navigate forward (⌘])"
-											on:click={DrawerAct::NavForward}>{"Forward"}</button>
+										<button class="da-insp-link"
+											title={history_title(&keymap::current(), &stencil_i18n::tr!("disasm.navigate_back"), DisasmChord::Back)}
+											on:click={DrawerAct::NavBack}>{stencil_i18n::tr!("disasm.back")}</button>
+										<button class="da-insp-link"
+											title={history_title(&keymap::current(), &stencil_i18n::tr!("disasm.navigate_forward"), DisasmChord::Forward)}
+											on:click={DrawerAct::NavForward}>{stencil_i18n::tr!("disasm.forward")}</button>
 									</div>
 								</div>
 								<div class="da-lvar-list">
 									if p.nav_rows.is_empty() {
-										<div class="da-insp-muted">{"No navigation history recorded yet."}</div>
+										<div class="da-insp-muted">{stencil_i18n::tr!("disasm.no_navigation_history_recorded_yet")}</div>
 									} else {
 										for (i, row) in p.nav_rows.iter().enumerate(), key = (i, row.ea) {
 											<div class="da-lvar-row" class:on={row.is_cur}
@@ -367,23 +403,25 @@ impl RetainedComponent for DrawerPane {
 							<section class="da-drawer-sec">
 								<div class="da-insp-head">
 									<span class="da-insp-head-lbl">
-										<span>{"Undo Log"}</span>
+										<span>{stencil_i18n::tr!("disasm.undo_log")}</span>
 										<span class="da-insp-cnt">{p.undo_total.to_string()}</span>
 									</span>
 									<div class="da-insp-head-acts">
-										<button class="da-insp-link" title="Undo last database mutation (⌘Z)"
+										<button class="da-insp-link"
+											title={history_title(&keymap::current(), &stencil_i18n::tr!("disasm.undo_last_database_mutation"), DisasmChord::Undo)}
 											on:click={DrawerAct::Undo}>
-											<i:undo/><span>{"Undo"}</span>
+											<i:undo/><span>{stencil_i18n::tr!("files_carly.file_phone.undo")}</span>
 										</button>
-										<button class="da-insp-link" title="Redo undone mutation (⇧⌘Z)"
+										<button class="da-insp-link"
+											title={history_title(&keymap::current(), &stencil_i18n::tr!("disasm.redo_undone_mutation"), DisasmChord::Redo)}
 											on:click={DrawerAct::Redo}>
-											<i:redo/><span>{"Redo"}</span>
+											<i:redo/><span>{stencil_i18n::tr!("files_carly.file_phone.redo")}</span>
 										</button>
 									</div>
 								</div>
 								<div class="da-lvar-list">
 									if p.undo_rows.is_empty() {
-										<div class="da-insp-muted">{"No database mutations recorded in this session."}</div>
+										<div class="da-insp-muted">{stencil_i18n::tr!("disasm.no_database_mutations_recorded_in_this_session")}</div>
 									} else {
 										for (step_num, summary) in p.undo_rows.iter(), key = *step_num {
 											<div class="da-lvar-row">
@@ -442,7 +480,7 @@ impl RetainedComponent for DrawerPane {
 							if let Some(input) = doc.component_state::<DrawerPane>(root).map(|s| s.input_node) {
 								doc.emit(ev.current, DrawerAct::ReplExecute(input));
 							}
-						}}>{"Run"}</button>
+						}}>{stencil_i18n::tr!("disasm.run")}</button>
 				</div>
 			</section>
 		);
@@ -597,12 +635,11 @@ pub fn sync(ui: &mut Document, view: &mut DisasmView, block: &DisasmBlock) {
 	};
 
 	let repl_hint = if view.phase != BackendPhase::Ready {
-		"Waiting for backend worker before Python REPL commands can execute."
+		Some("Waiting for backend worker before Python REPL commands can execute.")
 	} else if !view.meta.capabilities.python_repl {
-		"Active backend does not expose a live Python REPL."
+		Some("Active backend does not expose a live Python REPL.")
 	} else {
-		"Run Python expressions directly inside the live backend session. Use ↑/↓ for history or \
-		 Alt+F7 to run a script file."
+		None
 	};
 
 	let logs: Vec<LogLineData> = view
@@ -881,5 +918,38 @@ fn cycle_history(app: &mut Tern, id: u64, root: NodeId, input_node: NodeId, up: 
 			view.drawer.input = val.clone();
 		}
 		app.ui.set_input_value(input_node, &val);
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use crate::{
+		plugins::PluginKeys,
+		settings::{Binding, Settings},
+		view::keymap::{self, Action, DisasmChord, Keymap},
+	};
+
+	#[test]
+	fn history_titles_show_rebound_alternatives_and_omit_unbound_keys() {
+		let mut settings = Settings::default();
+		let back = Action::Disasm(DisasmChord::Back);
+		let forward = Action::Disasm(DisasmChord::Forward);
+		let plugins = PluginKeys::default();
+		for (keys, actions) in Keymap::defaults(&settings, &plugins).binds() {
+			if actions.contains(&back) || actions.contains(&forward) {
+				settings
+					.keybinds
+					.insert(keymap::spelled(keys), Binding::Many(Vec::new()));
+			}
+		}
+		for keys in ["f8", "f9>f10"] {
+			settings
+				.keybinds
+				.insert(keys.to_owned(), Binding::One(back.to_string()));
+		}
+		let (map, errors) = Keymap::new(&settings, &plugins);
+		assert!(errors.is_empty(), "{errors:?}");
+		assert_eq!(super::history_title(&map, "Back", DisasmChord::Back), "Back (F8 / F9 F10)");
+		assert_eq!(super::history_title(&map, "Forward", DisasmChord::Forward), "Forward");
 	}
 }

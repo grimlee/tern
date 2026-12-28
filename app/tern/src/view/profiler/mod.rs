@@ -393,6 +393,7 @@ struct Labels {
 struct PaneProps {
 	id:          u64,
 	labels:      Labels,
+	keymap:      super::keymap::Revision,
 	zoom:        f32,
 	process:     String,
 	pid:         u32,
@@ -474,6 +475,13 @@ impl RetainedComponent for ProfilerPane {
 			.use_context::<ShellMode>(root)
 			.is_some_and(|mode| mode.phone);
 		let foot = p.foot.as_ref();
+		let copy_keys = foot.map_or_default(|_| super::commands::Command::Copy.keys());
+		let copy_name = tr!("widgets.profiler_input.copy_name");
+		let copy_title = if copy_keys.is_empty() {
+			copy_name
+		} else {
+			Cow::Owned(format!("{copy_name}  {}", super::keymap::label(&copy_keys)))
+		};
 		let aria = tr!("widgets.profiler.flame_graph");
 		let (mut canvas, mut tip, mut find, mut table_slot) = (None, None, None, None);
 		ui!(patch doc, root =>
@@ -614,13 +622,14 @@ impl RetainedComponent for ProfilerPane {
 						</div>
 						<div class="fl-ffacts">{foot.map_or("", |f| f.facts.as_str())}</div>
 					</div>
-					<button class="btn sm quiet" title={tr!("widgets.profiler.zoom_into_it")}
+					<button class="btn sm quiet" title={tr!("widgets.profiler.zoom_into_it", shortcut = stencil_kit::named_chord(&["enter"]))}
 						on:click={ProfilerAction::ZoomSelected}>
-						{tr!("widgets.profiler.zoom")}<Kbds keys={&["⏎"]}/>
+						{tr!("widgets.profiler.zoom")}<Kbds named_keys={&["enter"]}/>
 					</button>
-					<button class="btn sm quiet" title={tr!("widgets.profiler.copy_its_name_c")}
+					<button class="btn sm quiet" title={copy_title}
 						on:click={ProfilerAction::Copy}>
-						{tr!("widgets.profiler.copy")}<Kbds keys={&["⌘", "C"]}/>
+						{tr!("widgets.profiler.copy")}
+						if !copy_keys.is_empty() { <Kbds keys={&copy_keys}/> }
 					</button>
 				</div>
 				<div class="fl-ph-foot">
@@ -691,9 +700,9 @@ impl RetainedComponent for ProfilerPane {
 									<div class="fl-card-s">{dial.sub.as_str()}</div>
 									<div class="fl-card-acts">
 										if dial.here {
-											<button class="btn sm" title={tr!("widgets.profiler.stop_and_show_the_profile")}
+											<button class="btn sm" title={tr!("widgets.profiler.stop_and_show_the_profile", shortcut = stencil_kit::named_chord(&["enter"]))}
 												on:click={ProfilerAction::Stop}>
-												{tr!("widgets.profiler.stop")}<Kbds keys={&["⏎"]}/>
+												{tr!("widgets.profiler.stop")}<Kbds named_keys={&["enter"]}/>
 											</button>
 											<button class="btn sm quiet" title={tr!("widgets.profiler.cancel_and_close_the_block_esc")}
 												on:click={ProfilerAction::Cancel}>
@@ -1704,7 +1713,9 @@ fn sync_view(
 		.expect("mounted profile pane")
 		.props;
 	let searching = !view.query.is_empty();
+	let keymap = super::keymap::revision();
 	if old.labels == labels
+		&& old.keymap == keymap
 		&& old.show == view.show
 		&& old.zoom == zoom
 		&& old.process == block.process
@@ -1723,6 +1734,7 @@ fn sync_view(
 	let props = PaneProps {
 		id: view.id,
 		labels,
+		keymap,
 		zoom,
 		process: block.process.clone(),
 		pid: block.pid,

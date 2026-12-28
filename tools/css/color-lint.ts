@@ -77,8 +77,8 @@ const PALETTES: [RegExp, RegExp][] = [
 ];
 /** Where the terminal grid's background may paint. */
 const TV_BG = [/^lib\/termview\/styles\//, /^app\/tern-player\/styles\//];
-/** Terminal previews outside the grid (a theme swatch, omp's approval preview). */
-const TV_PREVIEW = /\.tn-ps-sw\b|omp\.approval\.term/;
+/** Terminals outside the grid (a theme swatch, omp's approval preview, its floating console). */
+const TV_PREVIEW = /\.tn-ps-sw\b|omp\.approval\.term|\.tv-night\b/;
 
 /** Deleted tokens: surface/control aliases, private mini-palettes and tokens nothing defines. */
 const LEGACY = new RegExp(

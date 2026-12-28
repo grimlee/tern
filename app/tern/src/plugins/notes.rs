@@ -47,11 +47,12 @@ pub fn of(app: &Tern, pane: u64, owner: &str) -> Vec<Note> {
 	})
 }
 
-/// Removes every note of plugin `owner` (it reloads or turned off).
+/// Removes every surface note and Git annotation of plugin `owner`.
 pub fn forget(app: &mut Tern, owner: &str) {
 	let mut gone = false;
 	for pane in &mut app.session.panes {
 		gone |= pane.notes.remove(owner, None);
+		gone |= pane.git_annotations.remove(owner);
 	}
 	if gone {
 		app.session.version += 1;
@@ -62,7 +63,15 @@ pub fn forget(app: &mut Tern, owner: &str) {
 /// `annotation` handlers hear it.
 pub fn event(app: &mut Tern, pane: u64, owner: &str, id: &str, act: NoteAct) {
 	#[cfg(native)]
-	super::window::annotation(app, owner, pane, id, act);
+	super::window::annotation(app, owner, pane, id, act, None);
 	#[cfg(not(native))]
 	let _ = (app, pane, owner, id, act);
+}
+
+/// The reader clicked `owner`'s inline Git note.
+pub fn git_event(app: &mut Tern, pane: u64, owner: &str, id: &str, path: &str) {
+	#[cfg(native)]
+	super::window::annotation(app, owner, pane, id, NoteAct::Click, Some(path));
+	#[cfg(not(native))]
+	let _ = (app, pane, owner, id, path);
 }

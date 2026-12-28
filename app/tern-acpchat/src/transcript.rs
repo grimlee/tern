@@ -89,7 +89,7 @@ use std::{
 	collections::{HashMap, HashSet},
 	fmt::Write as _,
 	io::Read as _,
-	path::Path,
+	path::{Path, PathBuf},
 	time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -172,15 +172,13 @@ pub struct Cost {
 	pub currency: String,
 }
 
-/// The session's context window and spend (`usage_update`).
+/// The session's context window (`usage_update`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Usage {
 	/// Tokens in context.
 	pub used: u64,
 	/// The context window.
 	pub size: u64,
-	/// What the session cost so far, when reported.
-	pub cost: Option<Cost>,
 }
 
 /// Session-level state the updates carry.
@@ -194,6 +192,8 @@ pub struct Session {
 	pub config:   Vec<acp::SessionConfigOption>,
 	/// `usage_update`.
 	pub usage:    Option<Usage>,
+	/// A result can report the total before the first context reading.
+	pub cost:     Option<Cost>,
 	/// `session_info_update.title`.
 	pub title:    Option<String>,
 	/// Plan windows arrive one at a time, independently of context usage.
@@ -387,7 +387,8 @@ impl RelayText {
 /// fingerprint of the message group's text and its occurrence; Codex resolves
 /// it against the item ids of its turns (its agent message chunks carry the
 /// item id) and forks after the turn holding it, falling back to the
-/// fingerprint of an agent message's text. Both read the same id: the
+/// fingerprint of an agent message's text. Antigravity resolves only the id
+/// (`step-<n>`) and forks after the turn holding it. All read the same id: the
 /// `messageId` of the turn's last text block.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ForkPoint {
@@ -484,6 +485,10 @@ pub struct Transcript {
 	next:          u64,
 	/// The prefix the first edited prompt must bring to a fresh session.
 	rewind_prefix: usize,
+	/// The open session's first entry. Those before it were kept from one it
+	/// replaced: it doesn't hold their messages, and may use their ids again
+	/// (Antigravity's count its steps).
+	session_start: usize,
 	/// The streaming turn's index.
 	live:          Option<usize>,
 	/// The live turn's earlier segments (entry indices, oldest first): each
@@ -524,6 +529,9 @@ pub struct Transcript {
 	codex_archive: bool,
 	/// Session-level state the updates carry.
 	pub session:   Session,
+	/// The pictures this Antigravity subagent's calls looked at, by call, until
+	/// its transcript opens ([`Transcript::show_pictures`]).
+	pub pictures:  Vec<(String, PathBuf)>,
 }
 
 impl Transcript {
@@ -550,6 +558,43 @@ impl Transcript {
 		self.items.len() - 1
 	}
 
+	/// Whether neither the conversation has begun nor release notes show:
+	/// Tern may still seat the composer in the middle of the pane, and the
+	/// first such entry moves it down.
+	pub fn opening(&self) -> bool {
+		!self
+			.items
+			.iter()
+			.any(|item| matches!(item.entry, Entry::User(_) | Entry::Turn(_) | Entry::News(Some(_))))
+	}
+
+	/// Places `entry` after the welcome card (first without one), unless the
+	/// conversation has begun (nothing in it may move) or release notes show
+	/// already ([`Transcript::opening`]). Whether it did.
+	pub fn introduce(&mut self, entry: Entry) -> bool {
+		if !self.opening() {
+			return false;
+		}
+		let index = self
+			.items
+			.iter()
+			.position(|item| matches!(item.entry, Entry::Welcome))
+			.map_or(0, |welcome| welcome + 1);
+		self.insert(index, entry);
+		true
+	}
+
+	/// Appends the card of `notes`, in place of the one shown before.
+	pub fn show_news(&mut self, notes: stencil_acp::news::Notes) {
+		for item in &mut self.items {
+			if let Entry::News(shown @ Some(_)) = &mut item.entry {
+				*shown = None;
+				item.rev += 1;
+			}
+		}
+		self.push(Entry::News(Some(notes)));
+	}
+
 	/// Changes entry `index` in place (a setup card's progress).
 	pub fn update(&mut self, index: usize, f: impl FnOnce(&mut Entry)) {
 		if let Some(item) = self.items.get_mut(index) {
@@ -567,6 +612,7 @@ impl Transcript {
 		self.reset(keep);
 		self.session.title = None;
 		self.session.usage = None;
+		self.session.cost = None;
 		if keep == 0 {
 			self.push(Entry::Welcome);
 		}
@@ -580,23 +626,41 @@ impl Transcript {
 
 	/// One model-only block of prior conversation, never a sequence of
 	/// prompts to run. JSON string quoting keeps even multiline messages
-	/// within their own record. Exclude tools, attachments and thoughts.
-	pub fn rewind_context(&self) -> Option<acp::ContentBlock> {
+	/// within their own record. Exclude tools, attachments and thoughts, and
+	/// the oldest messages once `room` bytes are full: the first one that
+	/// doesn't fit loses its middle, those before it are left out.
+	pub fn rewind_context(&self, mut room: usize) -> Option<acp::ContentBlock> {
 		if self.rewind_prefix == 0 {
 			return None;
 		}
-		let mut history = b"Prior conversation (context only):\n".to_vec();
+		let mut records = Vec::new();
+		let mut left_out = 0;
 		let mut record = |role: &str, text: &str| {
-			history.extend_from_slice(role.as_bytes());
-			history.extend_from_slice(b": ");
-			serde_json::to_writer(&mut history, text).expect("writing a string to memory");
-			history.push(b'\n');
+			let quoted = |text: &str| {
+				let text = serde_json::to_string(text).expect("a string is JSON");
+				format!("{role}: {text}\n")
+			};
+			// JSON is never shorter than the text it quotes.
+			let whole = (text.len() < room).then(|| quoted(text));
+			if let Some(whole) = whole.filter(|whole| whole.len() <= room) {
+				room -= whole.len();
+				records.push(whole);
+				return;
+			}
+			if room > 1024 {
+				// The role, the quotes and the note of the cut take under 64.
+				records.push(quoted(&without_middle(text, room - 64)));
+			} else {
+				left_out += 1;
+			}
+			room = 0;
 		};
-		for item in self.items.iter().take(self.rewind_prefix) {
+		let kept = self.rewind_prefix.min(self.items.len());
+		for item in self.items[..kept].iter().rev() {
 			match &item.entry {
 				Entry::User(user) => record("User", &user.text),
 				Entry::Turn(turn) => {
-					for block in &turn.blocks {
+					for block in turn.blocks.iter().rev() {
 						if let Block::Text(text, _) = block {
 							record("Assistant", text);
 						}
@@ -605,8 +669,12 @@ impl Transcript {
 				_ => {},
 			}
 		}
-		history.extend_from_slice(b"End of prior conversation.\n");
-		let history = String::from_utf8(history).expect("JSON text is UTF-8");
+		let mut history = String::from("Prior conversation (context only):\n");
+		if left_out > 0 {
+			_ = writeln!(history, "({left_out} older messages are left out.)");
+		}
+		history.extend(records.into_iter().rev());
+		history.push_str("End of prior conversation.\n");
 		Some(acp::ContentBlock::Text(
 			acp::TextContent::new(history)
 				.annotations(acp::Annotations::new().audience(vec![acp::Role::Assistant])),
@@ -637,6 +705,7 @@ impl Transcript {
 	fn reset(&mut self, keep: usize) {
 		self.items.truncate(keep);
 		self.rewind_prefix = self.items.len();
+		self.session_start = self.items.len();
 		self.live = None;
 		self.segments.clear();
 		self.submission = None;
@@ -730,12 +799,7 @@ impl Transcript {
 
 	/// The session's cost so far, when reported.
 	fn session_cost(&self) -> Option<f64> {
-		self
-			.session
-			.usage
-			.as_ref()
-			.and_then(|u| u.cost.as_ref())
-			.map(|c| c.amount)
+		self.session.cost.as_ref().map(|c| c.amount)
 	}
 
 	/// The agent started a turn of its own (Qwen's `_qwencode/start_turn`):
@@ -763,6 +827,30 @@ impl Transcript {
 	pub fn end_agent_turn(&mut self, now: u64) {
 		if self.agent_live {
 			self.end_turn(End::Response(Value::Null), now);
+		}
+	}
+
+	/// What the session cost so far, as the live agent-initiated turn ends:
+	/// that turn takes its share and the next one counts from there.
+	pub fn agent_turn_cost(&mut self, cost: Cost) {
+		if self.agent_live {
+			self.charge(&cost);
+		} else {
+			// Stop already released a prompt. Its cycle hasn't started yet.
+			self.cost_at_start = Some(cost.amount);
+		}
+		self.session.cost = Some(cost);
+	}
+
+	/// The live turn cost what the session's `cost` grew by since it started.
+	fn charge(&mut self, cost: &Cost) {
+		let spent = cost.amount - self.cost_at_start.unwrap_or(0.0);
+		if spent > 0.0
+			&& let Some(index) = self.live
+			&& let Some(Item { entry: Entry::Turn(turn), rev, .. }) = self.items.get_mut(index)
+		{
+			turn.cost = Some(Cost { amount: spent, currency: cost.currency.clone() });
+			*rev += 1;
 		}
 	}
 
@@ -921,10 +1009,10 @@ impl Transcript {
 		}
 		match update {
 			acp::SessionUpdate::AgentMessageChunk(chunk) => {
-				self.sub_chunk(&parent, chunk.content, false);
+				self.sub_chunk(&parent, chunk.content, false, now);
 			},
 			acp::SessionUpdate::AgentThoughtChunk(chunk) => {
-				self.sub_chunk(&parent, chunk.content, true);
+				self.sub_chunk(&parent, chunk.content, true, now);
 			},
 			acp::SessionUpdate::ConfigOptionUpdate(update) => {
 				let model = crate::config::select_of(
@@ -995,9 +1083,10 @@ impl Transcript {
 
 	fn track_job(&mut self, id: &str) {
 		let running = self.tool(id).is_some_and(|t| {
-			t.name == "bash"
-				&& t.status == ToolStatus::Running
-				&& t.term.as_ref().is_none_or(|b| b.exit.is_none())
+			t.detached()
+				|| (t.name == "bash"
+					&& t.status == ToolStatus::Running
+					&& t.term.as_ref().is_none_or(|b| !b.ended))
 		});
 		match self.jobs.iter().position(|key| key == id) {
 			None if running && self.live.is_some() => self.jobs.push(id.to_owned()),
@@ -1037,7 +1126,7 @@ impl Transcript {
 				if !assistant_only(&chunk.content) {
 					let message = chunk.message_id.map(|m| m.0.to_string());
 					match self.known_parent(meta_parent(chunk.meta.as_ref())) {
-						Some(parent) => self.sub_chunk(&parent, chunk.content, false),
+						Some(parent) => self.sub_chunk(&parent, chunk.content, false, now),
 						None => self.agent_chunk(chunk.content, message, now, blob),
 					}
 				}
@@ -1045,7 +1134,7 @@ impl Transcript {
 			acp::SessionUpdate::AgentThoughtChunk(chunk) => {
 				if !assistant_only(&chunk.content) {
 					match self.known_parent(meta_parent(chunk.meta.as_ref())) {
-						Some(parent) => self.sub_chunk(&parent, chunk.content, true),
+						Some(parent) => self.sub_chunk(&parent, chunk.content, true, now),
 						None => {
 							if let acp::ContentBlock::Text(t) = chunk.content {
 								let message = chunk.message_id.map(|m| m.0.to_string());
@@ -1059,7 +1148,8 @@ impl Transcript {
 				if let Some(entries) = ext::steps(call.name.as_deref(), call.raw_input.as_ref()) {
 					self.plan(entries, now);
 				} else {
-					let parent = meta_parent(call.meta.as_ref());
+					let parent =
+						meta_parent(call.meta.as_ref()).or_else(|| self.agy_caller(&call.tool_call_id.0));
 					self.tool_call(call, parent, now, blob);
 				}
 			},
@@ -1068,7 +1158,8 @@ impl Transcript {
 				if let Some(entries) = ext::steps(fields.name.as_deref(), fields.raw_input.as_ref()) {
 					self.plan(entries, now);
 				} else {
-					let parent = meta_parent(update.meta.as_ref());
+					let parent = meta_parent(update.meta.as_ref())
+						.or_else(|| self.agy_caller(&update.tool_call_id.0));
 					self.tool_update(update, parent, now, blob);
 				}
 			},
@@ -1130,17 +1221,11 @@ impl Transcript {
 				for limit in RateLimit::from_meta(u.meta.as_ref()) {
 					self.session.limits.update(limit);
 				}
-				if let (Some(index), Some(cost)) = (self.live, cost.as_ref()) {
-					let spent = cost.amount - self.cost_at_start.unwrap_or(0.0);
-					if spent > 0.0
-						&& let Some(Item { entry: Entry::Turn(turn), rev, .. }) =
-							self.items.get_mut(index)
-					{
-						turn.cost = Some(Cost { amount: spent, currency: cost.currency.clone() });
-						*rev += 1;
-					}
+				if let Some(cost) = cost {
+					self.charge(&cost);
+					self.session.cost = Some(cost);
 				}
-				self.session.usage = Some(Usage { used: u.used, size: u.size, cost });
+				self.session.usage = Some(Usage { used: u.used, size: u.size });
 				return Effect::Usage;
 			},
 			_ => {},
@@ -1220,12 +1305,13 @@ impl Transcript {
 		// after the reply. Ordinary calls must still settle with their turn.
 		if !cancelled && finished {
 			for job in self.jobs() {
-				if job
-					.raw_input
-					.as_ref()
-					.and_then(|i| i.get("run_in_background"))
-					.and_then(Value::as_bool)
-					== Some(true)
+				if job.detached()
+					|| job
+						.raw_input
+						.as_ref()
+						.and_then(|i| i.get("run_in_background"))
+						.and_then(Value::as_bool)
+						== Some(true)
 				{
 					spared.insert(job.id.clone());
 				}
@@ -1266,10 +1352,16 @@ impl Transcript {
 				})
 				.chain(turn.nested.iter_mut());
 			let mut changed = false;
-			for tool in tools.filter(|tool| calls.contains(&tool.id) && !tool.status.settled()) {
-				tool.status = ToolStatus::Cancelled;
-				tool.took = Some(now.saturating_sub(tool.started));
-				changed = true;
+			for tool in tools.filter(|tool| calls.contains(&tool.id)) {
+				if let Some(term) = tool.term.as_mut().filter(|term| !term.ended) {
+					term.ended = true;
+					changed = true;
+				}
+				if !tool.status.settled() {
+					tool.status = ToolStatus::Cancelled;
+					tool.took = Some(now.saturating_sub(tool.started));
+					changed = true;
+				}
 			}
 			if changed {
 				item.rev += 1;
@@ -1334,6 +1426,7 @@ impl Transcript {
 			});
 		let index = call.map(|loc| loc.entry).or_else(|| {
 			key.strip_prefix("plan-")
+				.or_else(|| Some(key.strip_prefix("news-")?.split_once('/')?.0))
 				.and_then(|i| i.parse::<u64>().ok())
 				.and_then(|id| self.items.iter().position(|item| item.id == id))
 		});
@@ -1414,14 +1507,18 @@ impl Transcript {
 	/// differ only by a `:segment:<n>` suffix are one message, and a steer
 	/// splitting a turn into segments doesn't split its messages, as Claude
 	/// groups them), and its occurrence counts the distinct messages with the
-	/// same text before it in the transcript, plus one. `None` for an entry
-	/// that isn't a turn or a turn without such a block.
+	/// same text before it in the session, plus one. `None` for an entry that
+	/// isn't a turn of the open session or a turn without such a block.
 	pub fn fork_point(&self, index: usize) -> Option<ForkPoint> {
+		if index < self.session_start {
+			return None;
+		}
 		let Entry::Turn(turn) = self.get(index)? else {
 			return None;
 		};
 		let message_id = turn.last_message()?.to_owned();
-		let messages = assistant_messages(self.items.iter().filter_map(|item| match &item.entry {
+		let session = &self.items[self.session_start..];
+		let messages = assistant_messages(session.iter().filter_map(|item| match &item.entry {
 			Entry::Turn(turn) => Some(&**turn),
 			_ => None,
 		}));
@@ -1439,7 +1536,9 @@ impl Transcript {
 	}
 
 	/// Cut immediately before the chosen prompt. Even a capable adapter
-	/// can omit a message id, in which case a native cut isn't possible.
+	/// can omit a message id, in which case a native cut isn't possible. Nor
+	/// is it right after a prompt that got no answer of its own (a steer
+	/// before any output): the cut would drop that prompt too.
 	pub fn rewind_point(&self, index: usize, can_cut: bool) -> Option<Rewind> {
 		self.user_text(index)?;
 		let earlier = &self.items[..index];
@@ -1452,7 +1551,7 @@ impl Transcript {
 		if can_cut
 			&& let Some(turn) = earlier
 				.iter()
-				.rposition(|item| matches!(item.entry, Entry::Turn(_)))
+				.rposition(|item| matches!(item.entry, Entry::User(_) | Entry::Turn(_)))
 			&& let Some(point) = self.fork_point(turn)
 		{
 			return Some(Rewind::At(point));
@@ -1704,7 +1803,7 @@ impl Transcript {
 	}
 
 	/// A subagent's message or thought chunk for call `parent`.
-	fn sub_chunk(&mut self, parent: &str, content: acp::ContentBlock, thought: bool) {
+	fn sub_chunk(&mut self, parent: &str, content: acp::ContentBlock, thought: bool, now: u64) {
 		if assistant_only(&content) {
 			return;
 		}
@@ -1727,7 +1826,7 @@ impl Transcript {
 		if let Some(range) = range
 			&& let Some(stream) = self.stream_mut(parent)
 		{
-			stream.chunk(range, thought);
+			stream.chunk(range, thought, now);
 		}
 	}
 }
@@ -1943,9 +2042,9 @@ fn shown(content: Vec<acp::ToolCallContent>) -> Vec<acp::ToolCallContent> {
 /// The largest local image a `resource_link` uploads.
 const LINKED_IMAGE_MAX: u64 = 20 << 20;
 
-/// The longest side, in px, of a raster image Tern draws
-/// (`docs/src/elements/data.md`).
-const DRAWN_SIDE_MAX: u32 = 4096;
+/// How Antigravity's `read_file` answers for an image: the model sees it, the
+/// client only gets `Showing binary file of type image/png (…)`.
+const LOOKED_AT_IMAGE: &str = "Showing binary file of type image/";
 
 /// The largest SVG Tern draws (`docs/src/elements/data.md`).
 const DRAWN_SVG_MAX: usize = 256 << 10;
@@ -1955,7 +2054,8 @@ const DRAWN_SVG_MAX: usize = 256 << 10;
 /// (content index, blob id) in order. `read` is the file a read call read
 /// ([`read_image`]): it stands in for the first `image` item when Tern draws
 /// it, as agents send the model a re-encoded copy (rescaled, recompressed,
-/// sometimes flattened).
+/// sometimes flattened), and for the text Antigravity sends instead of one
+/// ([`LOOKED_AT_IMAGE`]).
 fn upload(
 	content: &[acp::ToolCallContent],
 	mut read: Option<&Path>,
@@ -1969,10 +2069,13 @@ fn upload(
 				return None;
 			};
 			let id = match &c.content {
+				acp::ContentBlock::Text(text) if text.text.starts_with(LOOKED_AT_IMAGE) => read
+					.take()
+					.and_then(drawn_image)
+					.and_then(|(bytes, mime)| blob(bytes, mime)),
 				acp::ContentBlock::Image(image) => read
 					.take()
-					.and_then(local_image)
-					.filter(|(bytes, mime)| drawable(bytes, mime))
+					.and_then(drawn_image)
 					.and_then(|(bytes, mime)| blob(bytes, mime))
 					.or_else(|| {
 						let bytes =
@@ -1991,8 +2094,9 @@ fn upload(
 }
 
 /// The image file a live `read` call read, by its first location, else its
-/// `file_path` / `path` input: an absolute path [`image_mime`] knows. `None`
-/// on replay (`live` false), as the file may have changed since.
+/// `file_path` / `path` input (`Path` for Antigravity): an absolute path
+/// [`image_mime`] knows. `None` on replay (`live` false), as the file may
+/// have changed since.
 fn read_image(tool: &Tool, live: bool) -> Option<&Path> {
 	if !live || tool.name != "read" {
 		return None;
@@ -2003,8 +2107,30 @@ fn read_image(tool: &Tool, live: bool) -> Option<&Path> {
 		.first()
 		.map(|l| l.path.as_path())
 		.or_else(|| input?.get("file_path")?.as_str().map(Path::new))
-		.or_else(|| input?.get("path")?.as_str().map(Path::new))?;
+		.or_else(|| input?.get("path")?.as_str().map(Path::new))
+		.or_else(|| input?.get("Path")?.as_str().map(Path::new))?;
 	image_mime(path).is_some().then_some(path)
+}
+
+/// The start and the end of `text`, each as long as JSON quotes it in half of
+/// `room` bytes, around a note of how much is gone.
+fn without_middle(text: &str, room: usize) -> String {
+	let half = |chars: &mut dyn Iterator<Item = char>| -> usize {
+		let mut left = room / 2;
+		chars
+			.map_while(|c| {
+				left = left.checked_sub(match c {
+					'"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
+					'\0'..' ' => 6,
+					_ => c.len_utf8(),
+				})?;
+				Some(c.len_utf8())
+			})
+			.sum()
+	};
+	let start = half(&mut text.chars());
+	let end = text.len() - half(&mut text.chars().rev());
+	format!("{}<truncated {} bytes>{}", &text[..start], end - start, &text[end..])
 }
 
 /// The image file at `path` (by [`image_mime`]) and its MIME type, up to
@@ -2025,9 +2151,14 @@ fn local_image(path: &Path) -> Option<(Vec<u8>, &'static str)> {
 	}
 }
 
-/// Whether Tern draws `bytes` of type `mime`: any raster format
-/// `stencil-image` decodes at most [`DRAWN_SIDE_MAX`] px a side, or an SVG
-/// of at most [`DRAWN_SVG_MAX`] bytes.
+/// The image file at `path`, if Tern draws it ([`local_image`],
+/// [`drawable`]).
+fn drawn_image(path: &Path) -> Option<(Vec<u8>, &'static str)> {
+	local_image(path).filter(|(bytes, mime)| drawable(bytes, mime))
+}
+
+/// Whether Tern draws `bytes` of type `mime`: a raster image it can shrink
+/// ([`Format::shrinks`]), or an SVG of at most [`DRAWN_SVG_MAX`] bytes.
 fn drawable(bytes: &[u8], mime: &str) -> bool {
 	if mime == FileType::Svg.mime() {
 		return bytes.len() <= DRAWN_SVG_MAX;
@@ -2038,7 +2169,7 @@ fn drawable(bytes: &[u8], mime: &str) -> bool {
 			.ok_or(())
 			.and_then(|format| stencil_image::read_info(format, bytes).map_err(|_| ()))
 	});
-	info.is_ok_and(|info| info.width.max(info.height) <= DRAWN_SIDE_MAX)
+	info.is_ok_and(|info| info.format.shrinks(info.width, info.height))
 }
 
 /// The MIME type of an absolute image file path, by extension.
@@ -2260,6 +2391,7 @@ fn terminal_meta(tool: &mut Tool, meta: &acp::Meta) {
 	}
 	if let Some(exit) = meta.get("terminal_exit") {
 		let buf = tool.term.get_or_insert_default();
+		buf.ended = true;
 		buf.exit = exit
 			.get("exit_code")
 			.and_then(Value::as_i64)

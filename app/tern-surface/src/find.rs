@@ -250,7 +250,7 @@ fn open(cx: &mut Cx<'_>, found: &mut Found, stamp: OpenAt) -> bool {
 			&& !found.opened.iter().any(|o| o == target)
 		{
 			let target = target.to_owned();
-			cx.st.toggle(cx.ui, &target);
+			cx.st.flip(cx.ui, &target);
 			// The phone says so on the tool's head (`omp-chat-touch.css`).
 			if let Some(m) = cx.st.nodes.get(&target)
 				&& m.kind == stencil_term::Kind::Tool

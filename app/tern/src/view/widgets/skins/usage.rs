@@ -17,7 +17,6 @@
 //! every style shows the generic face (`…`, `—`, nothing). The tooltip and
 //! the level are the generic face's; the card tells the rest.
 
-use stencil_i18n::tr;
 use stencil_ui::{
 	InlineStyle, SvgElement, Tag,
 	css::{Length, Property, Value},
@@ -25,7 +24,7 @@ use stencil_ui::{
 
 use super::{
 	super::{
-		draw::{Glyph, Tree},
+		draw::{Glyph, Tree, logo},
 		tree::El,
 	},
 	Cx, Face, StyleDef, reading,
@@ -50,9 +49,10 @@ const MOST: usize = 3;
 /// [`STYLES`]).
 pub fn face(cx: &Cx<'_>, provider: &str, style: &str) -> Face {
 	let generic = super::super::face::usage(cx, provider, Style::Text);
-	let report = cx.app.widgets.feeds.usage.as_ref();
-	let (Some(p), Face::Meter(meter, _)) = (report.and_then(|r| r.provider(provider)), &generic)
-	else {
+	let Some((p, _)) = cx.app.widgets.feeds.provider(provider) else {
+		return generic;
+	};
+	let Face::Meter(meter, _) = &generic else {
 		return generic;
 	};
 	let (title, level, tone) = (meter.title.clone(), meter.level, meter.tone.clone());
@@ -60,14 +60,7 @@ pub fn face(cx: &Cx<'_>, provider: &str, style: &str) -> Face {
 	if style == "text" || shown.is_empty() {
 		return generic;
 	}
-	let logo = El::icon(
-		"wg-ico",
-		Glyph::Named(tr!(
-			"widgets.skins_usage.provider",
-			provider = stencil_i18n::Arg::display(&provider),
-		)),
-	);
-	let mut els = vec![logo];
+	let mut els = vec![El::icon("wg-ico", Glyph::Icon(logo(provider)))];
 	match style {
 		"bar" => els.extend(accounts(p, &shown, cx)),
 		"ring" => els.extend(rings(p, &shown, cx)),

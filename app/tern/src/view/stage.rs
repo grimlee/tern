@@ -22,13 +22,12 @@
 //! that is all but there by [`SPLIT_MS`] for a split or a close (the new
 //! pane slides in from the split's edge while its neighbor gives way),
 //! [`MOVE_MS`] for a move, swap or drop, and [`ZOOM_MS`] for zoom (the
-//! siblings pushed off the edges, clipped, never scaled). A pane that grows
-//! or only moves is laid out at its new place at once (its grid resizes
-//! once, as it sets off) and shown as a moving rectangle on `transform` and
-//! `clip-path` ([`stencil_kit::motion::glide`]); one that shrinks travels
-//! its box itself ([`travel`]). Its surface blocks follow the dock every
-//! frame, but the terminal keeps its old grid until it lands so the
-//! program reflows just once in either direction.
+//! siblings pushed off the edges, clipped, never scaled). Moving panes and
+//! growing shells are laid out at their destination and uncovered by
+//! [`stencil_kit::motion::glide`]. Shrinking panes and resizing full-screen
+//! terminals animate their layout boxes ([`travel`]). A shrinking shell
+//! reflows on landing; a full-screen program takes each visible size so it
+//! can redraw within the pane.
 //! Every sampled spring ends within half a pixel of rest, so the landing
 //! frame changes nothing. A new pane rides in pinned to its moving edge; a
 //! closed pane's last frame slides out toward the edge its neighbor takes
@@ -69,7 +68,9 @@
 //! up holds no frame either: their transcripts fill in a few blocks a frame,
 //! unseen, then fade in ([`tern_surface::View::pace`]), as do those whose
 //! output moved their window off everything it held while out of sight
-//! ([`tern_surface::View::returned`]).
+//! ([`tern_surface::View::returned`]). The phone client warms nothing up
+//! ([`cold`]): a chat first shown there opens on what is in view, at once
+//! ([`tern_surface::View::open_cold`]).
 
 use stencil_hash::{HashMap, HashSet};
 use stencil_i18n::tr;
@@ -181,8 +182,8 @@ fn slide_spring() -> SpringParams {
 }
 
 /// A pane whose box itself travels ([`travel`]): the box lays out anew
-/// every frame, the grid at rest. Its rectangle (fractions of the
-/// stage) is `to` plus each of x, y, w, h's offset on `spring`.
+/// every frame, with full-screen grids fitted to it. Its rectangle in stage
+/// fractions is `to` plus the spring's offsets in x, y, width and height.
 #[derive(Clone, Copy, Debug)]
 struct Travel {
 	/// The animation moving its box.
@@ -226,9 +227,10 @@ const LAG_MS: f64 = 16.0;
 /// [`Warming`]): the window takes input and draws between them.
 const WARM_GAP_MS: f64 = 100.0;
 
-/// How long (ms) a sleeping pane keeps its terminal and views after it left
-/// sight ([`let_go`]): coming back to its tab sooner shows them as they were,
-/// where rebuilding a long transcript holds up a frame.
+/// How long (ms) a sleeping pane, or any on a phone, keeps its terminal and
+/// views after it left sight ([`let_go`]): coming back to its tab sooner
+/// shows them as they were, where rebuilding a long transcript holds up a
+/// frame.
 const LINGER_MS: f64 = 30_000.0;
 /// The most frames a warm-up takes ([`Warming`]): its views fill their
 /// windows a few blocks a frame ([`tern_surface::View::pace`]); views
@@ -388,8 +390,6 @@ struct Look {
 	pip_focused: bool,
 	/// The focused pane fills the tab.
 	zoomed:      bool,
-	/// The window names the panes' directories already ([`places_shown`]).
-	places:      bool,
 	/// Tree panes wear their headers (Preferences › Panes).
 	headed:      bool,
 }
@@ -406,7 +406,6 @@ impl Look {
 			lone: tab.is_some_and(|t| t.root.leaves().len() == 1),
 			pip_focused: tab.is_some_and(|t| t.pip(t.focus).is_some()),
 			zoomed: tab.is_some_and(|t| t.zoomed),
-			places: places_shown(app, tab),
 			headed: app.session.settings.pane_headers.shows(multi),
 		}
 	}
@@ -416,8 +415,8 @@ impl Look {
 type Paths = Vec<(u64, Path)>;
 
 /// How one pane moves: from which rectangle to which (fractions of the
-/// stage), shown on `transform` and `clip-path` ([`glide`]) while its box
-/// stays laid out at `layout`, its content kept to the `pin` edges.
+/// stage). A glide crops and translates the box at `layout`, keeping content
+/// to the `pin` edges; a travel animates the layout box itself.
 #[derive(Clone, Copy, Debug)]
 struct Path {
 	/// Where it starts (where it shows, once a motion under way moves it).
@@ -429,8 +428,8 @@ struct Path {
 	/// The edges its content keeps to.
 	pin:    (Pin, Pin),
 	/// A pane that stays on the stage ([`Path::kept`]): it follows a `from`
-	/// taken from where it shows ([`present`]), and travels its own box
-	/// when it shrinks ([`Path::shrinks`]).
+	/// taken from where it shows ([`present`]), and can travel its layout
+	/// box when its size changes ([`Path::travels_box`]).
 	fit:    bool,
 	/// How fast it moved as it set off (x, y, w, h, fractions per second):
 	/// a motion under way's speed.
@@ -447,17 +446,22 @@ impl Path {
 
 	/// A pane already on the stage going from `from` to `to`, its content
 	/// riding its moving top-left corner (terminal text is anchored there).
-	/// One that grows or only moves is laid out at its new place at once
-	/// (its grid resizes once, as it sets off) and uncovered; one that
-	/// shrinks travels its own box ([`Path::shrinks`]).
+	/// Resizing full-screen terminals and shrinking panes animate their
+	/// boxes; the rest glide at their destination size.
 	const fn kept(from: Rect, to: Rect) -> Self {
 		Self { from, to, layout: to, pin: (Pin::Start, Pin::Start), fit: true, v: [0.0; 4] }
 	}
 
-	/// A pane that stays and gives up room along either axis: its box
-	/// travels ([`travel`]), its grid reflowing when it lands.
-	fn shrinks(&self) -> bool {
-		self.fit && (self.from.w > self.to.w + EDGE_EPS || self.from.h > self.to.h + EDGE_EPS)
+	/// Shrinking panes travel their boxes instead of clipping to the
+	/// destination. A growing full-screen terminal does too: its program
+	/// can draw at the far edge, outside a glide's clip.
+	fn travels_box(&self, full_screen: impl FnOnce() -> bool) -> bool {
+		if !self.fit {
+			return false;
+		}
+		let dw = self.to.w - self.from.w;
+		let dh = self.to.h - self.from.h;
+		dw < -EDGE_EPS || dh < -EDGE_EPS || ((dw > EDGE_EPS || dh > EDGE_EPS) && full_screen())
 	}
 }
 
@@ -685,6 +689,8 @@ impl GridStyle {
 				autocorrect: settings.chat_autocorrect,
 				pointer: settings.pointer_shape.pointer(),
 				scrollbar: settings.scrollbar.scrollbar(),
+				right_click: settings.right_click.right_click(),
+				command_blocks: settings.command_blocks,
 				..profile::GRID
 			},
 			font: settings.font_size,
@@ -729,8 +735,8 @@ struct PaneView {
 	/// pane not placed lets go of its views when memory runs short
 	/// ([`shed`]).
 	placed:    bool,
-	/// When (document ms) it lets go of its terminal and views, for a
-	/// sleeping pane out of sight that holds any ([`LINGER_MS`]).
+	/// When (document ms) it lets go of its terminal and views, for a pane
+	/// out of sight that can ([`LINGER_MS`], [`PaneView::can_let_go`]).
 	lets_go:   Option<f64>,
 	/// Coalesces writes to the grid and the program's surface views.
 	pace:      PanePace,
@@ -742,6 +748,37 @@ struct PaneView {
 }
 
 impl PaneView {
+	/// Whether, out of sight, it holds a terminal or views its daemon brings
+	/// back as it shows: a sleeping pane's, or on a phone any pane's that
+	/// nothing else reads ([`Session::can_outline`]).
+	fn can_let_go(&self, session: &Session) -> bool {
+		let Some(pane) = session.pane(self.id) else {
+			return false;
+		};
+		if pane.hibernated {
+			return pane.term.is_some() || !self.surfaces.is_empty();
+		}
+		if self.surfaces.holds_input() {
+			return false;
+		}
+		session.can_outline(self.id) || (!self.surfaces.is_empty() && pane.outlined())
+	}
+
+	/// Whether it holds input its program does not have: in its views
+	/// ([`super::surface::Views::holds_input`]), or typing its grid keeps until
+	/// the program is ready ([`super::composer::hold`]).
+	fn holds_input(&self, ui: &Document) -> bool {
+		self.surfaces.holds_input()
+			|| self.tmux.holds_input()
+			|| self.body.grid(ui).is_some_and(Grid::holds)
+	}
+
+	/// Whether the user scrolled back in its grid, away from the end it
+	/// follows.
+	fn scrolled_back(&self, ui: &Document) -> bool {
+		self.body.grid(ui).is_some_and(|grid| !grid.follows())
+	}
+
 	/// The live surface owns key dispatch and, while a sheet covers it,
 	/// the touch area at the top of the pane.
 	fn bind_grid(&self, ui: &mut Document, grid: &Grid, term: Option<&Terminal>) {
@@ -767,6 +804,7 @@ impl PaneView {
 		if let Some(term) = pane.term.as_mut().or(pane.ended.as_mut()) {
 			super::surface::sync(ui, grid, &mut self.surfaces, term, me, cx);
 		}
+		self.surfaces.enter(cx);
 		self.surfaces.sync_notes(ui, &pane.notes);
 		self.bind_grid(ui, grid, pane.term.as_ref());
 		super::tmux::sync(
@@ -1215,6 +1253,23 @@ pub fn retime_still(ui: &mut stencil_ui::Document, root: NodeId) {
 	ui.retime_subtree(root, parked.then_some(STILL_DELAY_MS));
 }
 
+/// The scrolling lists and panes that take the shared scrollbar as the
+/// pointer enters them ([`stencil_kit::Scrollbar::adopt`]). Those whose view
+/// attaches one itself are not here, nor are menus, tooltips and capped text
+/// boxes: the capsule would cover too much of them.
+const LISTS: &str =
+	"\
+	.ex-list-body, .ex-grid-scroll, .ex-col, .ps-list, .tn-crumbs-list, .pr-list, .wg-secs, .ai-list, \
+	 .cb-log, .bd-cards, .bd-lanes, .bd-sh-body, .kd-hscr, .gl-rows, .gl-sidebar, .ghr-side, \
+	 .ghr-main, .ghf-tree, .nb-sheet-body, .nb-vars-scroll, .sq-hex-scroll, .sq-st-list, \
+	 .sq-pl-list, .sq-pr-scroll, .sq-lt, .da-side-list, .da-pseudo-body, .da-hex-body, \
+	 .da-sheet-body, .da-drawer-body, .pk-scroll, .pk-pv, .sf-ov-body, .sf-doc-scroll, \
+	 .sf-tape-body, .sf-tape-insp-body, .sf-split-body, .sf-wr-list, .sf-wr-viewport, \
+	 .ed-arch-tree, .ed-dl-scroll, .ed-dl-detail, .ed-dj-list, .ed-dr-list, .ed-dr-side, \
+	 .ed-dt-scroll, .ed-contents-list, .ed-cmp-list, .ed-docx, .ed-diagram, .ed-pdf-outline-list, \
+	 .ed-slides-nav-list, .ed-slides-stage-wrap, .ed-slides-notes-body, .tb-scroll, .gr-scroll, \
+	 [data-role='omp.plan.body']";
+
 /// Mounts the stage and its empty state into the panel.
 pub fn mount(app: &mut Tern) {
 	let panel = app.regions.panel;
@@ -1238,8 +1293,7 @@ pub fn mount(app: &mut Tern) {
 		ui!(patch doc, actions =>
 			<div>
 				<button class="btn accent" on:click={|doc, _| super::defer(doc, |app| {
-					app.session.new_tab();
-					app.render();
+					Command::NewTab.run(app);
 				})}>
 					<i:plus/>{tr!("stage.stage.new_tab")}<Kbds keys={&keys}/>
 				</button>
@@ -1252,19 +1306,25 @@ pub fn mount(app: &mut Tern) {
 	let body = app.ui.body();
 	app.ui
 		.on_capture_event(body, EventKind::PointerDown, edge_bar);
+	stencil_kit::Scrollbar::adopt(&mut app.ui, body, LISTS);
 }
 
-/// Marks the stage `.win-tr` / `.win-br` while its top-right / bottom-right
-/// corner is the window's, as laid out (`size`, before transforms), so a
-/// pane there keeps its scrollbar's ends clear of the window's rounded
-/// corner (`style.css`). Each layout places the stage in its own rules
-/// (bars, tab column, widget bar, dock); its edges move only with its size.
+/// Marks the stage `.win-tr` / `.win-br` / `.win-bl` while its top-right /
+/// bottom-right / bottom-left corner is the window's, as laid out (`size`,
+/// before transforms), so a pane there keeps its scrollbar's ends clear of
+/// the window's rounded corner, and a card there is square in a square one
+/// (`style.css`). A stage of cards reaches past the window's edges by their
+/// padding. Each layout places the stage in its own rules (bars, tab column,
+/// widget bar, dock); its edges move only with its size.
 fn window_corners(doc: &mut Document, stage: NodeId, size: gfx::Size) {
 	let at = doc.offset_in(stage, doc.root());
-	let meets = |edge: f32, window: f32| (edge - window).abs() < 0.5;
-	let right = meets(at.x + size.w, doc.viewport.w);
-	doc.toggle_class(stage, "win-tr", right && meets(at.y, 0.0));
-	doc.toggle_class(stage, "win-br", right && meets(at.y + size.h, doc.viewport.h));
+	let left = at.x < 0.5;
+	let top = at.y < 0.5;
+	let right = at.x + size.w > doc.viewport.w - 0.5;
+	let foot = at.y + size.h > doc.viewport.h - 0.5;
+	doc.toggle_class(stage, "win-tr", right && top);
+	doc.toggle_class(stage, "win-br", right && foot);
+	doc.toggle_class(stage, "win-bl", left && foot);
 }
 
 /// Widest strip between a pane's scrollbar and the window's right edge that
@@ -1272,12 +1332,12 @@ fn window_corners(doc: &mut Document, stage: NodeId, size: gfx::Size) {
 const EDGE_BAR_REACH: f32 = 16.0;
 
 /// What [`edge_bar`] reads during the press, on the body: the window's, the
-/// panel's and the stage's own nodes, and each mounted pane's root with its
-/// grid. [`publish_edge_bars`] keeps it in step with the stage's panes.
+/// panel's and the stage's own nodes, and each mounted pane's root.
+/// [`publish_edge_bars`] keeps it in step with the stage's panes.
 #[derive(Default)]
 struct EdgeBars {
 	bare:  [NodeId; 3],
-	panes: Vec<(NodeId, Option<GridHandle>)>,
+	panes: Vec<NodeId>,
 }
 
 /// Publishes the stage's panes for [`edge_bar`] once [`sync`] mounted and
@@ -1287,21 +1347,15 @@ fn publish_edge_bars(app: &mut Tern) {
 	let mut bars = app.ui.take_state::<EdgeBars>(body).unwrap_or_default();
 	bars.bare = [body, app.regions.panel, app.stage.root];
 	bars.panes.clear();
-	bars.panes.extend(
-		app.stage
-			.panes
-			.iter()
-			.map(|v| (v.root, v.body.grid_handle())),
-	);
+	bars.panes.extend(app.stage.panes.iter().map(|v| v.root));
 	app.ui.set_state(body, bars);
 }
 
-/// A mouse press between a pane's scrollbar and the window's right edge
-/// (the pointer flung to the screen's edge, past the panel) presses the bar
-/// at its height, as in a browser filling the screen: the drag holds the
-/// thumb, a press beside it pages. Right of the bar there is only the pane's
-/// edge and the window's. Decided during the press, so the bar claims it
-/// before the pane under it sees it.
+/// A mouse press between a pane's `.kit-bar` scrollbar and the window's
+/// right edge (the pointer flung to the screen's edge, past the panel)
+/// presses the bar at its height, as in a browser filling the screen: works
+/// uniformly for every scrollbar built on [`stencil_kit::Scrollbar`]
+/// (chat/terminal, PDF, git diff, code, hex, markdown, notebook, disasm).
 fn edge_bar(doc: &mut Document, ev: &mut Event) {
 	if ev.button != stencil_ui::PointerButton::Primary
 		|| ev.pointer.kind != stencil_ui::PointerType::Mouse
@@ -1312,29 +1366,42 @@ fn edge_bar(doc: &mut Document, ev: &mut Event) {
 	if ev.x < edge - EDGE_BAR_REACH {
 		return;
 	}
-	let Some(bars) = doc.state::<EdgeBars>(doc.body()) else {
+	let Some((bare_ok, visible_panes)) = doc.state::<EdgeBars>(doc.body()).map(|bars| {
+		let bare = bars.bare.contains(&ev.target)
+			|| doc
+				.inclusive_ancestors(ev.target)
+				.any(|a| bars.panes.contains(&a));
+		let panes: Vec<NodeId> = bars
+			.panes
+			.iter()
+			.copied()
+			.filter(|&root| doc.contains(root) && !doc.has_class(root, "off"))
+			.collect();
+		(bare, panes)
+	}) else {
 		return;
 	};
 	// On the window's or the stage's own edge, or a pane's: not on what
 	// floats over them (a toast, a sheet).
-	let bare = bars.bare.contains(&ev.target)
-		|| doc
-			.inclusive_ancestors(ev.target)
-			.any(|a| bars.panes.iter().any(|&(root, _)| root == a));
-	if !bare {
+	if !bare_ok {
 		return;
 	}
-	let grid_root = bars.panes.iter().find_map(|&(_, handle)| {
-		let handle = handle?;
-		let bar = handle.get(doc)?.bar();
-		let r = doc.rect_now(bar).raw();
-		(doc.has_class(bar, "has")
-			&& (edge - EDGE_BAR_REACH..=ev.x).contains(&r.right())
-			&& (r.y..r.bottom()).contains(&ev.y))
-		.then_some(handle.root())
+	let hit_bar = doc.query_all(".kit-bar").ok().and_then(|nodes| {
+		nodes.into_iter().find(|&bar| {
+			let in_visible_pane = doc
+				.inclusive_ancestors(bar)
+				.any(|a| visible_panes.contains(&a));
+			if !in_visible_pane {
+				return false;
+			}
+			let r = doc.rect_now(bar).raw();
+			r.h > 0.0
+				&& (edge - EDGE_BAR_REACH..=ev.x).contains(&r.right())
+				&& (r.y..r.bottom()).contains(&ev.y)
+		})
 	});
-	if let Some(root) = grid_root {
-		stencil_termview::bar_down(doc, root, ev);
+	if let Some(bar) = hit_bar {
+		stencil_kit::Scrollbar::edge_press(doc, bar, ev);
 	}
 }
 
@@ -1342,9 +1409,11 @@ fn edge_bar(doc: &mut Document, ev: &mut Event) {
 /// the session keeps its size (while it has one), an open overview lays out
 /// for it ([`super::peek::stage_resized`]), the pile of parked panes
 /// follows ([`super::park::stage_resized`]), the settings window takes
-/// or gives up its column of pages ([`super::prefs::stage_resized`]) and
+/// or gives up its column of pages ([`super::prefs::stage_resized`]),
 /// the Files pane pushes the stage or floats over it as the window's width
-/// asks ([`super::files::stage_resized`]).
+/// asks ([`super::files::stage_resized`]) and the Agent Inspector takes the
+/// room beside the chat the stage now leaves it
+/// ([`super::inspector_dock::stage_resized`]).
 fn resized(app: &mut Tern, size: stencil_ui::gfx::Size) {
 	if size.w > 0.0 && size.h > 0.0 {
 		app.session.stage_size = size;
@@ -1353,13 +1422,28 @@ fn resized(app: &mut Tern, size: stencil_ui::gfx::Size) {
 	super::park::stage_resized(app, size);
 	super::prefs::stage_resized(app);
 	super::files::stage_resized(app);
+	super::inspector_dock::stage_resized(app, size);
+}
+
+/// The share of the stage's width (0–1) pane `id` is laid out at in the tab
+/// shown; `None` while it is not laid out there.
+pub(super) fn width_share(app: &Tern, id: u64) -> Option<f32> {
+	app.stage
+		.laid
+		.as_ref()?
+		.panes
+		.iter()
+		.find(|&&(pane, _)| pane == id)
+		.map(|&(_, r)| r.w)
 }
 
 /// The font settings [`sync_face`] applies: Font and its bold, italic and
-/// bold italic variants (in [`FontStyle::ALL`] order), Font weight, Thicken
-/// text, UI font and Code font.
+/// bold italic variants (in [`FontStyle::ALL`] order) with which of them are
+/// on, Synthetic italics, Font weight, Thicken text, UI font and Code font.
 struct Faces {
 	grid:           [String; 4],
+	drawn:          [bool; 4],
+	synthetic:      bool,
 	weight:         u16,
 	thicken:        Option<u8>,
 	editor_thicken: u8,
@@ -1372,6 +1456,8 @@ impl Faces {
 	fn of(s: &Settings) -> Self {
 		Self {
 			grid:           FontStyle::ALL.map(|style| style.typed(s).to_owned()),
+			drawn:          FontStyle::ALL.map(|style| style.drawn(s)),
+			synthetic:      s.font_synthetic_style,
 			weight:         s.font_weight,
 			thicken:        Self::thickening(s),
 			editor_thicken: s.files.font_thicken,
@@ -1393,6 +1479,8 @@ impl Faces {
 			&& self.editor_thicken == s.files.font_thicken
 			&& self.ui == s.ui_font
 			&& self.code == s.code_font
+			&& self.synthetic == s.font_synthetic_style
+			&& self.drawn == FontStyle::ALL.map(|style| style.drawn(s))
 			&& FontStyle::ALL
 				.into_iter()
 				.zip(&self.grid)
@@ -1403,9 +1491,10 @@ impl Faces {
 /// Sets the grid face (`--tv-font`: the Font setting's families, then the
 /// built-in ones), the bold, italic and bold italic fonts' families
 /// (`--tv-font-bold` and so on, which the grid tries ahead of `--tv-font`;
-/// unset while empty), weight (`--tv-weight`) and thickening
-/// (`--tv-thicken`, unset while off) on the stage, the tab overview and the
-/// parked panes' hand, and the interface's faces
+/// unset while empty, `none` while the style is off), synthetic italics
+/// (`--tv-font-synthesis`, `none` while off), weight (`--tv-weight`) and
+/// thickening (`--tv-thicken`, unset while off) on the stage, the tab overview
+/// and the parked panes' hand, and the interface's faces
 /// (`--sans`, the UI font; `--mono`, the Code font, else the built-in
 /// face) on the document, with
 /// `--code-font` ahead of `--tv-font` in embedded code views. File editors
@@ -1418,6 +1507,7 @@ fn sync_face(app: &mut Tern) {
 	let faces = Faces::of(s);
 	let css = FontStyle::ALL.map(|face| match face {
 		FontStyle::Regular => profile::font_family(face.typed(s)),
+		_ if !face.drawn(s) => String::from("none"),
 		_ => quoted_families(face.typed(s)),
 	});
 	let mono = profile::font_list(&faces.code, profile::MONO_FAMILY);
@@ -1430,6 +1520,11 @@ fn sync_face(app: &mut Tern) {
 			} else {
 				style.var(face.var(), css);
 			}
+		}
+		if faces.synthetic {
+			style.clear_var("--tv-font-synthesis");
+		} else {
+			style.var("--tv-font-synthesis", "none");
 		}
 		style.var("--tv-weight", u32::from(faces.weight));
 		if let Some(strength) = faces.thicken {
@@ -1672,7 +1767,14 @@ fn mount_pane(app: &mut Tern, id: u64) {
 	});
 	doc.on_capture_event(inner, EventKind::Native, move |doc, ev| {
 		if matches!(WebEvent::of(ev), Some(WebEvent::Focus(true))) {
-			super::defer_tracked(doc, move |app| claim(app, id));
+			super::defer_tracked(doc, move |app| {
+				// The page keeps the press that focused it to itself. Where Tern
+				// moved the focus, this pane has it already.
+				if app.session.focus_id() != Some(id) {
+					super::termlinks::interrupt(app);
+				}
+				claim(app, id);
+			});
 		}
 	});
 	super::files::drag::attach_pane_body(ui, inner, id);
@@ -1706,7 +1808,8 @@ fn mount_pane(app: &mut Tern, id: u64) {
 /// mirror go ([`crate::session::Session::evict_hibernated_pane`]); its
 /// draft rides its wake ([`super::composer::keep_draft`]). An awake one
 /// keeps its terminal, its program's screen, from which its views mount
-/// again as it shows.
+/// again as it shows; on a phone only that screen's outline
+/// ([`crate::session::Session::outline_pane`]), the rest loading again then.
 fn drop_views(app: &mut Tern, panes: &[u64]) {
 	let mut asks = Vec::new();
 	for &me in panes {
@@ -1721,27 +1824,91 @@ fn drop_views(app: &mut Tern, panes: &[u64]) {
 			view.surfaces.take_parted(&mut asks);
 		}
 		app.session.evict_hibernated_pane(me);
+		app.session.outline_pane(me);
 	}
 	if !asks.is_empty() {
 		super::surface::answer(app, asks);
 	}
 }
 
-/// Drops the views of the sleeping panes out of sight for [`LINGER_MS`]
-/// ([`drop_views`]).
+/// Gives each pane the last sync did not lay out [`LINGER_MS`] before it
+/// lets go ([`let_go`]) of what comes back with sight: its views, their DOM
+/// and its mirror's documents. After [`keep_whole`], which says what else
+/// reads them.
+fn linger(app: &mut Tern) {
+	let Tern { ui, session, stage, .. } = app;
+	for view in stage.panes.iter_mut().filter(|view| !view.placed) {
+		if !view.can_let_go(session) {
+			view.lets_go = None;
+		} else if view.lets_go.is_none() {
+			let due = ui.now + LINGER_MS;
+			view.lets_go = Some(due);
+			ui.wake_at(due);
+		}
+	}
+}
+
+/// Drops the views of the panes that can let go ([`PaneView::can_let_go`])
+/// and are out of sight for [`LINGER_MS`] ([`drop_views`]).
 fn let_go(app: &mut Tern) {
 	let now = app.ui.now;
 	let Tern { session, stage, .. } = app;
 	let due: Vec<u64> = stage
 		.panes
 		.iter_mut()
-		.filter_map(|view| view.lets_go.take_if(|at| now >= *at).map(|_| view.id))
-		// It may have woken since the last sync.
-		.filter(|&id| session.pane(id).is_some_and(|p| p.hibernated))
+		.filter_map(|view| {
+			view.lets_go.take_if(|at| now >= *at)?;
+			// It may have woken, or be read again, since the last sync.
+			view.can_let_go(session).then_some(view.id)
+		})
 		.collect();
 	if !due.is_empty() {
 		drop_views(app, &due);
 	}
+}
+
+/// Tells the session which panes a phone keeps whole besides the current
+/// tab's ([`Session::keep_whole`]): those the stage lays out, the one the
+/// Watch card draws, those holding input their programs do not have, those
+/// waiting for the user, whose answers come from what they show, those the
+/// user scrolled back in, whose place no fresh screen has ([`shed`] lets it
+/// go), the parked ones whose faces show, and in the overview those of the
+/// cards in view. Nothing off a phone, where every pane stays whole.
+pub(super) fn keep_whole(app: &mut Tern) {
+	if !super::phone::client(app) {
+		return;
+	}
+	let pictured: Vec<u64> = if super::peek::is_open(app) {
+		super::peek::candidates(app)
+			.1
+			.into_iter()
+			.filter(|&(_, visible)| visible)
+			.filter_map(|(tab, _)| app.session.tabs.iter().find(|t| t.id == tab))
+			.flat_map(crate::session::Tab::visible)
+			.collect()
+	} else {
+		Vec::new()
+	};
+	let watched = super::phone_watch::watching(app);
+	let drafting = super::draft::owner(app);
+	let kept = app
+		.stage
+		.panes
+		.iter()
+		.filter(|view| {
+			let id = Some(view.id);
+			view.placed
+				|| watched == id
+				|| drafting == id
+				|| pictured.contains(&view.id)
+				|| super::park::shows_face(app, view.id)
+				|| app.needs.model.waiting_since(view.id).is_some()
+				|| view.holds_input(&app.ui)
+				|| view.scrolled_back(&app.ui)
+		})
+		.map(|view| view.id)
+		.collect();
+	app.session.keep_whole(kept);
 }
 
 /// What a memory warning reads of a mounted pane ([`sheddable`]).
@@ -1751,22 +1918,21 @@ struct Held {
 	id:      u64,
 	/// Laid out by the last sync: shown, or warming up out of sight.
 	placed:  bool,
-	/// It has surface views to let go of.
+	/// It has surface views, or on a phone a whole screen, to let go of.
 	mounted: bool,
 	/// Asleep: its daemon keeps its program, and its draft rides its wake.
 	asleep:  bool,
-	/// Its composer holds text, which an awake program may not have taken
-	/// yet (its host unreachable, its edits on their way).
-	draft:   bool,
+	/// It holds input its program does not have ([`PaneView::holds_input`]).
+	unsent:  bool,
 }
 
 /// The panes a memory warning lets go of their views: those with views
-/// that the last sync did not lay out, but an awake pane whose composer
-/// holds text, which keeps its views so no keystroke is lost.
+/// that the last sync did not lay out, but an awake pane with unsent
+/// input, which keeps its views so no keystroke is lost.
 fn sheddable(panes: impl IntoIterator<Item = Held>) -> Vec<u64> {
 	panes
 		.into_iter()
-		.filter(|p| !p.placed && p.mounted && (p.asleep || !p.draft))
+		.filter(|p| !p.placed && p.mounted && (p.asleep || !p.unsent))
 		.map(|p| p.id)
 		.collect()
 }
@@ -1776,6 +1942,7 @@ fn sheddable(panes: impl IntoIterator<Item = Held>) -> Vec<u64> {
 /// in sight of the pictures scrolled out of them; all come back as they
 /// show. The window then lets go of what it no longer draws.
 pub(super) fn shed(app: &mut Tern) {
+	let phone = super::phone::client(app);
 	let held: Vec<Held> = app
 		.stage
 		.panes
@@ -1783,19 +1950,46 @@ pub(super) fn shed(app: &mut Tern) {
 		.map(|view| Held {
 			id:      view.id,
 			placed:  view.placed,
-			mounted: !view.surfaces.is_empty(),
+			mounted: !view.surfaces.is_empty()
+				|| app.session.can_outline(view.id)
+				|| phone && view.scrolled_back(&app.ui),
 			asleep:  app.session.pane(view.id).is_some_and(|p| p.hibernated),
-			draft:   view.surfaces.has_draft(&app.ui),
+			unsent:  view.holds_input(&app.ui),
 		})
 		.collect();
 	let dropped = sheddable(held);
 	tracing::info!(panes = dropped.len(), "memory short: dropping the views out of sight");
 	drop_views(app, &dropped);
+	if phone {
+		let_places_go(app, &dropped);
+	}
 	let Tern { ui, stage, .. } = app;
 	for view in &stage.panes {
 		view.surfaces.release_idle_images(ui);
 	}
 	app.render();
+}
+
+/// Takes the grids of `panes` back to their ends, so the places the user
+/// scrolled back to no longer keep their screens whole ([`keep_whole`]), and
+/// cuts those down to outlines.
+fn let_places_go(app: &mut Tern, panes: &[u64]) {
+	for &id in panes {
+		let Tern { ui, session, stage, .. } = app;
+		if let Some(handle) = stage.grid_handle(id)
+			&& let Some(term) = session.pane_mut(id).and_then(|p| p.term.as_mut())
+		{
+			handle.with_term(ui, Some(term), |grid, ui, term| {
+				if let Some(term) = term {
+					grid.scroll_to_end(ui, term);
+				}
+			});
+		}
+	}
+	keep_whole(app);
+	for &id in panes {
+		app.session.outline_pane(id);
+	}
 }
 
 /// Lays the theme each pane's omp profile shows over its body.
@@ -2147,7 +2341,14 @@ pub(super) fn resting(app: &Tern) -> bool {
 /// the shown one first, then the other sessions'): one drawing a grid whose
 /// screen came, which its tab lays out but which has not laid out since it
 /// mounted, in a tab the stage does not show.
+///
+/// None on the phone client: a view stays once mounted, decoded pictures
+/// included, so warming up would hold every chat of every host in the little
+/// memory a phone gives an app.
 fn cold(app: &Tern) -> Option<u64> {
+	if super::phone::client(app) {
+		return None;
+	}
 	let shown = shown(app).map(|t| t.id);
 	let one = super::phone::on(app);
 	let (order, _) = app.session.sync_order();
@@ -2246,10 +2447,7 @@ fn fit_warm(app: &mut Tern, cx: &super::surface::Cx) {
 	}
 	let tab = app.session.tab_of(w.pane).map(|at| &app.session.tabs[at]);
 	let look = Look::of(app, tab);
-	let place = app
-		.session
-		.pane(w.pane)
-		.and_then(|p| composer_place(look.places, || app.session.place(p)));
+	let place = app.session.pane(w.pane).map(|p| app.session.place(p));
 	let run_code = super::runs::here(&app.session, w.pane);
 	let tags = app.session.chat_tags(w.pane);
 	let checkout = app.session.shows_checkout(w.pane);
@@ -2521,7 +2719,7 @@ fn sync(app: &mut Tern, change: Change) {
 					.map(|x| (x, 0.0))
 					.or(carried)
 					.unwrap_or((0.0, 0.0));
-				let to = -sign * (w + super::files::room(app));
+				let to = -sign * (w + super::files::room(app) + super::inspector_dock::room(app));
 				let slide = Slide { start: app.ui.now, from, to, v };
 				let cards = app
 					.session
@@ -2735,28 +2933,16 @@ fn sync(app: &mut Tern, change: Change) {
 		}
 		retime_still(ui, view.root);
 		let Some(r) = rect else {
-			let evict = if let Some(pane) = session.pane_mut(view.id) {
+			view.surfaces.leave();
+			if let Some(pane) = session.pane_mut(view.id) {
 				watch_chat_startup(ui, stage.root, pane);
 				// A turn that ends out of sight marks the tab, not the
 				// pane's edge once its tab shows.
 				view.turns = pane.signals.turns;
 				if let Some(term) = pane.term.as_mut() {
-					super::surface::hide(&mut view.surfaces, term);
+					super::surface::hide(&mut view.surfaces, term, ui.now);
 				}
-				super::tmux::hide(&mut view.tmux, pane);
-				pane.hibernated && (pane.term.is_some() || !view.surfaces.is_empty())
-			} else {
-				false
-			};
-			// A sleeping pane out of sight soon keeps nothing alive: its
-			// views, their DOM and its mirror go, its tail comes back with
-			// sight.
-			if !evict {
-				view.lets_go = None;
-			} else if view.lets_go.is_none() {
-				let due = ui.now + LINGER_MS;
-				view.lets_go = Some(due);
-				ui.wake_at(due);
+				super::tmux::hide(&mut view.tmux, pane, ui.now);
 			}
 			continue;
 		};
@@ -2886,7 +3072,7 @@ fn sync(app: &mut Tern, change: Change) {
 				dir: pane.dir.path.clone(),
 				focused: worn.typed == Some(view.id),
 				caption: super::surface::caption(pane, &label),
-				place: composer_place(worn.places, || &place),
+				place: Some(&place),
 				run_code,
 				attach: super::surface::attaches(pane),
 				profile: &tags.profile,
@@ -2949,6 +3135,8 @@ fn sync(app: &mut Tern, change: Change) {
 		// A recording's red edge (over the agent's glow) and its control.
 		super::record::sync_pane(ui, view.root, &mut view.rec, me, session, recorder);
 	}
+	keep_whole(app);
+	linger(app);
 	reactive::through(app, Phase::Documents);
 	super::quicklook::sync(app);
 	if full {
@@ -3049,8 +3237,8 @@ fn hand_off_focus(app: &mut Tern, now: Option<(u64, u64)>, rects: &[(u64, Rect)]
 /// come back the same way.
 ///
 /// A pane that stays keeps its content to its moving top-left corner
-/// (terminal text is anchored there), laid out to cover both its places
-/// ([`Path::kept`]): its grid never reflows on the way.
+/// (terminal text is anchored there), whether its box travels or glides
+/// ([`Path::kept`]).
 fn plan(
 	old: &[(u64, Rect)],
 	new: &[(u64, Rect)],
@@ -3195,6 +3383,12 @@ fn start_motion(
 		let Some(root) = app.stage.pane_root(*id) else {
 			continue;
 		};
+		let travels_box = p.travels_box(|| {
+			app.session
+				.pane(*id)
+				.and_then(|pane| pane.term.as_ref())
+				.is_some_and(|term| term.screen().alt_screen())
+		});
 		// What moved it before goes (sampled already, [`present`]): a
 		// travel's box, a glide's transform and crop.
 		let before = app
@@ -3208,11 +3402,11 @@ fn start_motion(
 			}
 			// A glide carries on from where it shows itself, unless the
 			// pane now travels its box.
-			if let Some(anim) = was_glide.filter(|_| p.shrinks()) {
+			if let Some(anim) = was_glide.filter(|_| travels_box) {
 				app.ui.anim_cancel(anim);
 			}
 		}
-		if p.shrinks() {
+		if travels_box {
 			let (t, ms) = travel(&mut app.ui, root, p, spring.spring, Size::new(w, h));
 			anims.push(t.anim);
 			span = span.max(ms);
@@ -3356,9 +3550,9 @@ fn present(app: &Tern, motion: Option<&Motion>, paths: &mut Paths, size: Size) {
 /// `size` px) on `spring`, from its speed: `left`/`top`/`width`/`height`
 /// keyframes, one per 120 Hz frame, until the spring is within half a
 /// pixel of rest and all but still (so the last step is under half a
-/// pixel), the last exactly `path.to`. Its grid waits for the travel to end
-/// ([`fit`]). Returns the travel and how long it plays
-/// (ms).
+/// pixel), the last exactly `path.to`. Full-screen programs follow the box;
+/// shell grids wait for it to settle ([`fit`]). Returns the travel and how
+/// long it plays (ms).
 fn travel(
 	doc: &mut Document,
 	root: NodeId,
@@ -3402,9 +3596,10 @@ fn travel(
 
 /// Starts the tab switch's [`Slide`] that [`sync`] set up: the tab leaving
 /// (the held panes and the Files pane, [`super::files::depart`]) and the
-/// tab shown travel together, clipped to the stage and the Files pane's
-/// room (the tab column stays clear); [`end_motion`] when it ends, and the
-/// Files pane lands ([`super::files::land`]).
+/// tab shown travel together, clipped to the stage, the Files pane's and
+/// the Agent Inspector's room (the tab column stays clear, the inspector
+/// stays in place over the panes passing under it); [`end_motion`] when it
+/// ends, and the Files pane lands ([`super::files::land`]).
 fn start_slide(app: &mut Tern) {
 	let Some(motion) = &app.stage.motion else {
 		return;
@@ -3483,7 +3678,7 @@ fn start_slide(app: &mut Tern) {
 	}
 	let clip = InsetRect {
 		top:    Length::ZERO,
-		right:  Length::ZERO,
+		right:  Length::Px(-super::inspector_dock::room(app)),
 		bottom: Length::ZERO,
 		left:   Length::Px(-super::files::room(app)),
 		radii:  InsetRect::SQUARE,
@@ -3507,12 +3702,12 @@ fn start_slide(app: &mut Tern) {
 /// px) into the one it now has, over `ms` ([`glide_spring`]).
 ///
 /// The Files pane took its room or gave it back. Beside a split's new
-/// pane, each pane gives way, its box traveling; into a closed neighbor's
-/// room, each is laid out at its new size
-/// at once and uncovered from where it stood. Their content rides the
-/// moving edge and the dividers travel with them. A rearrangement under
-/// way lands first, the panes setting off from where it showed them (a
-/// slide turning around); [`end_motion`] lands this one.
+/// pane, each pane gives way, its box traveling. Into a closed neighbor's
+/// room, shell grids take their new size once and are uncovered from where
+/// they stood; full-screen programs follow the traveling box instead.
+/// The dividers travel with them. A rearrangement under way lands first,
+/// the panes setting off from where it showed them (a slide turning
+/// around); [`end_motion`] lands this one.
 pub fn resize_from(app: &mut Tern, was: gfx::Rect, ms: f64) {
 	let now = app.ui.rect(app.stage.root).raw();
 	if was == now {
@@ -4074,25 +4269,6 @@ pub fn sync_heads(app: &mut Tern) {
 	}
 }
 
-/// Whether the window names its panes' directories itself: the widget bar's
-/// Directory widget (the focused pane's; the quick terminal has no bar, and
-/// a bar put away shows none), or headers on `tab`'s panes.
-fn places_shown(app: &Tern, tab: Option<&Tab>) -> bool {
-	let settings = &app.session.settings;
-	(!app.is_quick()
-		&& !settings.widgets_hidden
-		&& crate::widgets::holds(&settings.widgets, crate::widgets::Builtin::Cwd))
-		|| tab.is_some_and(|t| settings.pane_headers.shows(t.laid().len() > 1))
-}
-
-/// Supplies the composer's directory ([`tern_surface::Env::place`]) only
-/// when the window doesn't already name it. The stage borrows the place it
-/// built for the pane header; the clock and fit needn't even build it when
-/// hidden.
-fn composer_place<P>(shown: bool, place: impl FnOnce() -> P) -> Option<P> {
-	(!shown).then(place)
-}
-
 /// Syncs a pane's header (`studio`: titled as a window title, like the
 /// studio layout's tabs, [`Pane::caption`]): the title, the directory as
 /// `place` names it unless the title already says it (a `lone` pane's
@@ -4195,7 +4371,7 @@ fn sync_head(
 	ui.set_attr(view.root, "aria-label", label);
 	let bar = resolve(ui, view.root, Slot::Header).expect("pane header");
 	let locale = stencil_i18n::revision();
-	let bindings = Bindings(super::keymap::current());
+	let bindings = super::keymap::revision();
 	let key = (
 		(
 			head.title.clone(),
@@ -4220,17 +4396,6 @@ fn sync_head(
 
 /// Marker type for memoizing a pane header patch on its `.tn-head` node.
 struct HeaderMemo;
-
-/// An applied keymap is immutable. Keep its identity alive in the command
-/// memo so an allocator reusing an address can't retain stale shortcuts.
-#[derive(Clone)]
-struct Bindings(std::rc::Rc<super::keymap::Keymap>);
-
-impl PartialEq for Bindings {
-	fn eq(&self, other: &Self) -> bool {
-		std::rc::Rc::ptr_eq(&self.0, &other.0)
-	}
-}
 
 fn zoom_title(head: &Head<'_>) -> String {
 	match head.float {
@@ -4267,7 +4432,7 @@ fn patch_header(ui: &mut Document, bar: NodeId, id: u64, head: &Head<'_>) -> Nod
 	} else {
 		HStatus::None
 	};
-	let bindings = Bindings(super::keymap::current());
+	let bindings = super::keymap::revision();
 	let locale = stencil_i18n::revision();
 	let restore = head.float.unwrap_or(head.zoomed);
 	let floating = head.float.is_some();
@@ -4286,9 +4451,9 @@ fn patch_header(ui: &mut Document, bar: NodeId, id: u64, head: &Head<'_>) -> Nod
 			}}>
 			<div class="tn-focus" aria-hidden="true"/>
 			<span ref={&mut glyph} class="tn-glyph" aria-hidden="true"/>
-			<span class="tn-st" memo={(head.agent, live, locale)}>
+			<span class="tn-st" memo={(head.agent, live, locale, bindings.clone())}>
 				if head.agent {
-					<span class="tn-kind" title={tr!("stage.stage.agent_block_a")}>
+					<span class="tn-kind" title={tr!("stage.stage.agent_block_a", shortcut = super::keymap::shown_label(&super::keymap::Action::Run(Command::NewAgentBlock)))}>
 						<i:sparkle/>{tr!("stage.stage.agent")}
 					</span>
 				}
@@ -4307,7 +4472,10 @@ fn patch_header(ui: &mut Document, bar: NodeId, id: u64, head: &Head<'_>) -> Nod
 				if let Some(f) = dot {
 					<span class="tn-dirty" class:saving={f.saving} role="img"
 						aria-label={if f.saving { tr!("stage.stage.saving") } else { tr!("stage.stage.edited") }}
-						title={if f.saving { tr!("stage.stage.saving_progress") } else { tr!("stage.stage.unsaved_changes") }}/>
+						title={if f.saving { tr!("stage.stage.saving_progress") } else { tr!(
+							"stage.stage.unsaved_changes",
+							shortcut = super::keymap::shown_label(&super::keymap::Action::Run(Command::Save))
+						).into() }}/>
 				}
 			</span>
 			<span ref={&mut cwd} class="tn-cwd" title={head.path}/>
@@ -4478,7 +4646,10 @@ fn wait_of(session: &Session, id: u64) -> Option<Wait> {
 	let pane = session
 		.pane(id)
 		.filter(|p| p.body.is_program() && p.alive())?;
-	let screen = pane.term.is_none();
+	// An outline's cells are a shell's screen, but no chat's.
+	let screen = pane.term.as_ref().is_none_or(|term| {
+		term.with_screen_summary(|s| s.outline && (s.live || s.chat_doc.is_some()))
+	});
 	let link = matches!(host.link.state, HostState::Stalled | HostState::Reconnecting { .. });
 	(screen || link).then(|| Wait { host: host.name.clone(), screen, link })
 }
@@ -4598,7 +4769,10 @@ pub(super) fn overlay_holds_keys(app: &Tern) -> bool {
 /// Gives the focused pane's grid keyboard focus unless an overlay or
 /// another text field holds it.
 pub fn focus_grid(app: &mut Tern) {
-	if overlay_holds_keys(app) || super::files::has_focus(app) {
+	if overlay_holds_keys(app)
+		|| super::files::has_focus(app)
+		|| super::inspector_dock::has_focus(app)
+	{
 		return;
 	}
 	// A touch client's keyboard is the user's to raise: its panes take
@@ -4608,6 +4782,8 @@ pub fn focus_grid(app: &mut Tern) {
 		return;
 	}
 	let Some(id) = app.session.focus_id() else {
+		// An empty session has no pane to take focus from the last one's.
+		super::softkeys::let_go(app);
 		return;
 	};
 	// A shown field or dialog outside the panes (the find bar, a sheet, the
@@ -4714,7 +4890,6 @@ pub fn fit(app: &mut Tern) {
 	super::banners::place(app);
 	let visible = drawn(app);
 	let typed = typed_in(app, keyed(app));
-	let places = places_shown(app, shown(app));
 	let shown = super::surface::Cx::of(app, true);
 	let mut asks = Vec::new();
 	let mut resized = false;
@@ -4734,9 +4909,18 @@ pub fn fit(app: &mut Tern) {
 			view.surfaces.request_fit();
 			continue;
 		};
-		// Clip the old cells, but keep the reading anchor current as
-		// surface text wraps and the dock folds.
-		let held = traveling(view.id);
+		let Some(pane) = session.pane(view.id) else {
+			view.surfaces.request_fit();
+			continue;
+		};
+		let Some(term) = pane.term.as_ref().or(pane.ended.as_ref()) else {
+			view.surfaces.request_fit();
+			continue;
+		};
+		// A shell can keep its old rows clipped until motion ends. A
+		// full-screen program must hear each visible size so its redraw
+		// lands inside the box, not at the old screen's clipped edge.
+		let held = traveling(view.id) && !term.screen().alt_screen();
 		if held && view.surfaces.is_empty() {
 			view.pace.unsettled = true;
 			continue;
@@ -4747,14 +4931,6 @@ pub fn fit(app: &mut Tern) {
 		{
 			continue;
 		}
-		let Some(pane) = session.pane(view.id) else {
-			view.surfaces.request_fit();
-			continue;
-		};
-		let Some(term) = pane.term.as_ref().or(pane.ended.as_ref()) else {
-			view.surfaces.request_fit();
-			continue;
-		};
 		let sizing = if held || pane.term.is_none() {
 			Sizing::Fixed
 		} else if pane.hibernated {
@@ -4771,7 +4947,6 @@ pub fn fit(app: &mut Tern) {
 			view.id,
 			sizing,
 			typed == Some(view.id),
-			places,
 			run_code,
 		) {
 			// Rewrapping a long scrollback takes a frame of its own: one in
@@ -4807,9 +4982,7 @@ pub fn fit(app: &mut Tern) {
 			.map(|&(_, planned, run_code)| {
 				(
 					planned,
-					session
-						.pane(view.id)
-						.and_then(|p| composer_place(places, || session.place(p))),
+					session.pane(view.id).map(|p| session.place(p)),
 					run_code,
 					session.chat_tags(view.id),
 					session.shows_checkout(view.id),
@@ -4857,6 +5030,7 @@ pub fn fit(app: &mut Tern) {
 		let wrote = ui.generation() != gen_before;
 		// Even a capped pane must take the final grid size on landing.
 		let settled = laid_out
+			&& !view.surfaces.folding()
 			&& !(wrote && ui.needs_flush())
 			&& !traveling(view.id)
 			&& !postponed.contains(&view.id);
@@ -4973,7 +5147,6 @@ pub fn tick(app: &mut Tern) -> bool {
 	let visible_set: HashSet<u64> = visible.iter().copied().collect();
 	let focus = keyed(app);
 	let typed = typed_in(app, focus);
-	let places = places_shown(app, shown(app));
 	let window = app.session.window_focused;
 	let shown = super::surface::Cx::of(app, true);
 	let pacing = *FOCUS_PACE;
@@ -5062,7 +5235,7 @@ pub fn tick(app: &mut Tern) -> bool {
 			let Some(pane) = session.pane(view.id) else {
 				return;
 			};
-			let place = composer_place(places, || session.place(pane));
+			let place = session.place(pane);
 			let run_code = super::runs::here(session, view.id);
 			let tags = session.chat_tags(view.id);
 			let checkout = session.shows_checkout(view.id);
@@ -5074,7 +5247,7 @@ pub fn tick(app: &mut Tern) -> bool {
 					dir: pane.dir.path.clone(),
 					focused: typed == Some(view.id),
 					caption,
-					place: place.as_ref(),
+					place: Some(&place),
 					run_code,
 					attach: super::surface::attaches(pane),
 					profile: &tags.profile,

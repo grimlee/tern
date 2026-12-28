@@ -32,7 +32,7 @@ Raises:
 
 - `tern.block.define: block "<id>" is not declared in plugin.toml`;
 - ``tern.block.define: <id>: `init` must be a function`` (and the same for
-  `view`);
+  `view`, or `model` when a UI entry draws the block);
 - `tern.block.define: <id>: unknown feature "<name>" (edit, undo, send)`;
 - `tern.block.define: <id>: unknown mode "<x>" (screen, inline)`;
 - ``tern.block.define: <id>: `chat` must be a boolean, not <type>``;
@@ -72,8 +72,8 @@ type BlockView = {
 | Field | Required | Called | Hook name |
 | --- | --- | --- | --- |
 | `init(cx, args, saved)` | yes | When the block starts, after a reload, and after a daemon restart | `<id>.init` |
-| `view(state, cx)` | without `ui` | After a handler or `cx:render()` updates the view | `<id>.view` |
-| `model(state, cx)` | with `ui` | Returns serializable data for the UI bundle, instead of `view` | `<id>.model` |
+| `view(state, cx)` | without a UI entry | After a handler or `cx:render()` updates the view | `<id>.view` |
+| `model(state, cx)` | with a UI entry: the block's [`ui`](manifest.md#blocks), or `[ui.main]` | Returns serializable data for the UI bundle, instead of `view` | `<id>.model` |
 | `unmount(state, cx)` | no | On close, exit or package reload | `<id>.unmount` |
 | `title(state)` | no | After rendering | `<id>.title` |
 | `key(state, key, cx)` | no | On each key press and paste; returns exactly `false` for a key that changed nothing | `<id>.key` |
@@ -353,7 +353,7 @@ returns.
 | --- | --- |
 | `cx.pane` | The pane's id on its host |
 | `cx.cwd` | The pane's working directory when the block started, or `nil` |
-| `cx.cols`, `cx.rows` | The pane's current size in cells (updated before `resize` runs) |
+| `cx.cols`, `cx.rows` | The pane's current size in cells, in the window used last (updated before `resize` runs) |
 | `cx:render()` | Queues a render: `view`, title, `save`, as after a handler. Use it after changing state from a timer, process or fetch callback |
 | `cx:save()` | Queues `save` and stores the result now if it changed |
 | `cx:exit(code?)` | Ends the block with exit status `code` (default `0`): its surface closes and the pane's program has exited |
@@ -577,7 +577,7 @@ different plugins run concurrently and in no defined order.
 
 | Event | Handler | Payload |
 | --- | --- | --- |
-| `spawn` | `(spec: SpawnSpec) -> SpawnSpec?` | See below |
+| `spawn` | `(spec: SpawnSpec) -> SpawnSpec \| SpawnResult?` | See below |
 | `reopen` | `(ev: ReopenEvent) -> string?` | See below |
 | `command_started` | `(ev, cx: EffectCx)` | `{pane, line, cwd?}` |
 | `command_finished` | `(ev, cx: EffectCx)` | `{pane, line, status, took_ms}` |
@@ -585,8 +585,8 @@ different plugins run concurrently and in no defined order.
 | `title` | `(ev, cx: EffectCx)` | `{pane, title}` |
 | `pane_exited` | `(ev, cx: EffectCx)` | `{pane, status}` |
 | `process_exit` | `(ev, cx: EffectCx)` | `{pid, status, stdout, stderr, timed_out}` |
-| `widget_action` | `(ev, cx: EffectCx)` | `{widget, row, act, value?, window?}`: a click on a button of one of this plugin's widget cards, or the value a row's slider was let go at ([`tern.chrome.widget`](#ternchromewidget)) |
-| `message` | `(ev, cx: EffectCx) -> any` | `{data, window?}` and `ev:reply(value)`: a message from this plugin's window half ([below](#messages-from-the-window-half)) |
+| `widget_action` | `(ev, cx: EffectCx)` | `{widget, row, act, value?, window?, client?}`: a click on a button of one of this plugin's widget cards, or the value a row's slider was let go at ([`tern.chrome.widget`](#ternchromewidget)) |
+| `message` | `(ev, cx: EffectCx) -> any` | `{data, window?, client?}` and `ev:reply(value)`: a message from this plugin's window half ([below](#messages-from-the-window-half)) |
 | `unload` | `(cx: EffectCx)` | None |
 
 Raises `tern.on: unknown host event "<name>" (spawn, reopen,
@@ -601,9 +601,10 @@ gives each event's fields and when it fires.
 A plugin's window half reaches its host half on any host with
 [`cx.hosts:send(host, data)`](api-window.md#sessions-and-hosts-cx): the
 host's `message` hooks hear `ev.data` (what the window sent, through
-JSON) and `ev.window` (the sending window's key, absent for this machine's
-own window when no daemon serves its panes), and `cx` sends their effects
-to that window. The first hook to return a value other than `nil` answers
+JSON). When the sender is known, `ev.window` is its window key and
+`ev.client` is its connection number. Both are absent for this machine's
+own window when no daemon serves its panes. `cx` sends effects to the
+sending window. The first hook to return a value other than `nil` answers
 the window's call with it; a hook that has to wait (a process, a timer, a
 fetch) returns `nil` and answers later with `ev:reply(value)`. Only the
 first answer counts. With no `message` hook the window hears at once that
@@ -653,11 +654,18 @@ type SpawnSpec = {
 	cwd: string?,
 	env: { [string]: string },
 }
+
+type SpawnResult = {
+	program: string?,
+	args: { string }?,
+	cwd: string?,
+	env: { [string]: string }?,
+}
 ```
 
 A `spawn` handler runs synchronously before every shell pane on this host
-starts (never for plugin blocks). It receives the spec and returns a spec to
-use instead, or `nil` to leave it unchanged.
+starts (never for plugin blocks). It receives a `SpawnSpec`. Return the
+modified spec, a partial `SpawnResult`, or `nil` to leave it unchanged.
 
 | Field | Meaning |
 | --- | --- |
@@ -669,9 +677,9 @@ use instead, or `nil` to leave it unchanged.
 A returned table replaces the spec field by field:
 
 - `program` or `args` missing: the previous value stays;
-- `cwd` missing: no directory is set from the filter, and the pane starts
-  where it would have; a `cwd` that is not a directory is ignored (the
-  daemon expands a leading `~`);
+- `cwd` missing: the next handler sees `nil`. If the final `cwd` is absent
+  or not a directory, the pane keeps its original directory. The daemon
+  expands a leading `~`;
 - `env`: the result's `env` is the complete set of variables. Keys missing
   from it are removed; keys absent before are added (sorted by name).
   A result without `env` removes them all.

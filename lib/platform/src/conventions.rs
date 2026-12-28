@@ -5,7 +5,7 @@
 //! [`Key`] + [`Held`] and resolves them here, so both report what the macOS
 //! host reports for the same interaction.
 
-use stencil_input::{Held, Keymap};
+use stencil_input::{Held, Keymap, Modifiers};
 
 #[cfg(not(target_os = "ios"))]
 use crate::{DVec2, PointerButton};
@@ -78,6 +78,13 @@ pub fn binding(key: Key, held: Held, keymap: Keymap, text_input: TextInput) -> O
 		Keymap::Apple => apple_binding(key, held),
 		Keymap::Pc => pc_binding(key, held),
 	}
+}
+
+/// Whether a focused text field on a `keymap` keyboard edits its text or moves
+/// its caret on `key` with `mods`, once the app left the key alone
+/// ([`binding`]).
+pub fn edits_text(key: Key, mods: Modifiers, keymap: Keymap) -> bool {
+	binding(key, mods.physical(keymap), keymap, TextInput::On).is_some()
 }
 
 /// macOS standard key bindings (`StandardKeyBinding.dict`) for a key the

@@ -2269,6 +2269,7 @@ fn tree(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted, first: bool) {
 			// The rows below the toggled one change: draw them again.
 			st.refit.push(tree_id.clone());
 			st.dirty = true;
+			st.folded(ui, &tree_id, open);
 		});
 	}
 	// A tree follows the region's line; a `json` value stays mono, on the

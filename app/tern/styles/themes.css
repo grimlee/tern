@@ -74,6 +74,8 @@
 		--modal-filter: glass(var(--glass-frost), var(--glass-tint));
 		/* the light dim is ink, not page: page over a page-colored window dimmed nothing */
 		--modal-dim: light-dark(rgb(from var(--t1) r g b/8%), rgb(0 0 0/30%));
+		/* the demo tour's: dark enough that the lit control stands out */
+		--tour-dim: light-dark(rgb(0 0 0/36%), rgb(0 0 0/62%));
 		--modal-dim-filter: none;
 		/* the edge of what floats is light inside, dark outside: glass lights its rim itself, solid
 	   raised surfaces take `-stencil-rim: var(--rim)` (white, strongest at the top, faint down the
@@ -220,6 +222,11 @@
 		}
 	}
 
+	/* code in rendered file views thickens as the files' source does, not as the terminal */
+	.ed-body .md {
+		--tv-thicken: var(--tn-editor-thicken, none);
+	}
+
 	/* Keep the theme's hues, but give names and punctuation a quiet base in files.
    Other code surfaces (command output, chat, notebooks) keep the full palette. */
 	.ed-body > .ed-code {
@@ -264,18 +271,16 @@
 		--row-press: var(--fill-4);
 	}
 
-	/* the glows' light (stage.css): an agent's edge runs from the accent to --live and back the
-   short way round the hue circle (purple and pink from a blue or teal accent, never through
-   green); a finished turn's ring closes behind a head brighter than --ok; a recorded pane's
+	/* the glows' light (stage.css): an agent's edge runs from the accent to --live and back round
+   the hue circle through --tn-glow-near, -mid and -far (themes.rs glow), which keep it off green
+   (purple and pink from a teal accent to an orange --live, or from a pink accent to a cyan one); a finished
+   turn's ring closes behind a head brighter than --ok; a recorded pane's
    red runs into a deeper (light) or brighter (dark) red and back */
 	:scope.tn-themed {
 		.tn-glow {
 			--tn-glow-stops:
-				var(--accent) 0%,
-				color-mix(in oklch increasing hue, var(--accent) 60%, var(--live)) 16%,
-				color-mix(in oklch increasing hue, var(--accent) 25%, var(--live)) 32%, var(--live) 44%,
-				color-mix(in oklch increasing hue, var(--accent), var(--live)) 62%,
-				var(--accent-ring) 82%, var(--accent) 100%;
+				var(--accent) 0%, var(--tn-glow-near) 16%, var(--tn-glow-far) 32%, var(--live) 44%,
+				var(--tn-glow-mid) 62%, var(--accent-ring) 82%, var(--accent) 100%;
 		}
 		.tn-pane.finished .tn-glow {
 			--tn-done-tail: var(--ok-ring);
@@ -323,6 +328,55 @@
 	:where(:scope.tn-themed) :-stencil-backdrop-busy {
 		--pop-shadow: var(--pop-shadow-busy);
 		--modal-shadow: var(--modal-shadow-busy);
+	}
+
+	/* small glass that flips against the theme's scheme rebinds its ink washes and
+	   lifted selection fill to its own color-scheme instead of inheriting the root
+	   theme's single-scheme ink; scoped to surfaces that adopt the sensed scheme so
+	   shadow-only sensed surfaces like `.mdl` keep their theme-derived washes */
+	:where(:scope.tn-themed:not([data-theme='dark']))
+		:where(
+			.sf-block-bar,
+			.sf-folded .sf-col[data-role^='omp.editor'],
+			.pk-sbar,
+			.find-bar,
+			.fold .tv-chip-pill,
+			.tv-step,
+			.ed.touch > .ed-bar,
+			.ed-cmp-foot,
+			.fb-spill,
+			.fb-fab,
+			.fb-selbar,
+			.cy-pill,
+			.kp-cm-pill,
+			.kp-thumb
+		):where(:-stencil-backdrop-dark),
+	:where(:scope.tn-themed.lay-float:not([data-theme='dark']))
+		:where(.tb-in):where(:-stencil-backdrop-dark),
+	:where(:scope.tn-themed[data-theme='dark'])
+		:where(
+			.sf-block-bar,
+			.sf-folded .sf-col[data-role^='omp.editor'],
+			.pk-sbar,
+			.find-bar,
+			.fold .tv-chip-pill,
+			.tv-step,
+			.ed.touch > .ed-bar,
+			.ed-cmp-foot,
+			.fb-spill,
+			.fb-fab,
+			.fb-selbar,
+			.cy-pill,
+			.kp-cm-pill,
+			.kp-thumb
+		):where(:-stencil-backdrop-light),
+	:where(:scope.tn-themed.lay-float[data-theme='dark'])
+		:where(.tb-in):where(:-stencil-backdrop-light) {
+		--fill-1: light-dark(rgb(0 0 0/3%), rgb(255 255 255/3%));
+		--fill-2: light-dark(rgb(0 0 0/6%), rgb(255 255 255/6%));
+		--fill-3: light-dark(rgb(0 0 0/10%), rgb(255 255 255/10%));
+		--fill-4: light-dark(rgb(0 0 0/15%), rgb(255 255 255/15%));
+		--sel-bg: light-dark(#ffffff, rgb(255 255 255/10%));
 	}
 
 	/* a window out of focus recedes: what floats on the shared glass frosts, as Apple's glass shifts

@@ -109,8 +109,9 @@ enum SiteName {
 
 impl SiteKey {
 	/// The source location calling this, or calling the `#[track_caller]`
-	/// function this is called from ([`Document::debounce`],
-	/// [`Document::hold_keyed`]).
+	/// function this is called from ([`Document::hold_keyed`]). Shipped
+	/// builds redact locations (`-Zlocation-detail=none`), which makes them
+	/// all equal: where two sites could meet on one node, use [`Self::of`].
 	#[track_caller]
 	pub fn caller() -> Self {
 		Self(SiteName::Caller(std::panic::Location::caller()))
@@ -267,7 +268,8 @@ impl Document {
 
 	/// Keeps an acquired resource while this call site's key is unchanged
 	/// on `node`: the source location calling it names the resource
-	/// ([`SiteKey::caller`]), so no marker type is needed. The old resource
+	/// ([`SiteKey::caller`]), so no marker type is needed unless another call
+	/// holds the same key and resource types on `node`. The old resource
 	/// drops before acquiring its replacement; removal drops the last one.
 	/// Returns the resource and whether it was just acquired.
 	#[track_caller]
@@ -717,10 +719,30 @@ mod tests {
 		};
 		let old = doc.add_image_for(img, pixel(1));
 		let next = doc.replace_image_for(img, old, pixel(2));
-		assert!(doc.images[&old].pending.is_none());
+		assert!(!doc.images.contains_key(&old));
 		assert_eq!(doc.images[&next].pending.as_ref().unwrap().bytes, [2, 0, 0, 255]);
 		doc.remove(host);
-		assert!(doc.images[&next].pending.is_none());
+		assert!(!doc.images.contains_key(&next));
+	}
+
+	#[test]
+	fn images_replaced_between_paints_do_not_pile_up() {
+		let mut doc = Document::new();
+		let node = doc.create(Tag::Div);
+		doc.append(doc.body(), node);
+		let pixel = |red| crate::gfx::ImageData {
+			width:  1,
+			height: 1,
+			format: crate::gfx::ImageFormat::Rgba8Premul,
+			bytes:  vec![red, 0, 0, 255],
+		};
+		let mut shown = doc.add_image_for(node, pixel(0));
+		for frame in 1..=10_000_u32 {
+			shown = doc.replace_image_for(node, shown, pixel(frame as u8));
+		}
+		assert_eq!(doc.images.len(), 1, "only the frame shown last is kept");
+		assert!(doc.images.contains_key(&shown));
+		assert!(doc.images.capacity() < 100, "nor does the map keep room for the others");
 	}
 
 	#[test]
@@ -737,7 +759,7 @@ mod tests {
 			format: crate::gfx::ImageFormat::Rgba8Premul,
 			bytes:  vec![red, 0, 0, 255],
 		};
-		let live = |doc: &Document, k| doc.images[&k].size != [0, 0];
+		let live = |doc: &Document, k| doc.images.contains_key(&k);
 		let [a, b] = [1, 2].map(|red| doc.add_image_for(host, pixel(red)));
 		let c = doc.add_mipmapped_image_for(host, pixel(3));
 		doc.update_image(

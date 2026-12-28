@@ -87,14 +87,14 @@ impl Debounces {
 
 impl Document {
 	/// Restarts this call site's timer on `owner`, releasing any superseded
-	/// callback: the source location calling it names the timer
-	/// ([`SiteKey::caller`]), so distinct calls on the same node are
-	/// independent and no marker type is needed. Code that is generic or
-	/// shares one call between several timers names them with
+	/// callback: the type of the closure written there names the timer, so
+	/// distinct calls on the same node are independent and no marker type is
+	/// needed. (Not its source location: shipped builds redact those, which
+	/// makes them all equal.) Calls that pass the same closure or function
+	/// pointer type but want timers of their own name them with
 	/// [`Self::debounce_at`].
-	#[track_caller]
-	pub fn debounce(&mut self, owner: NodeId, ms: f64, f: impl FnOnce(&mut Document) + 'static) {
-		self.debounce_at(owner, SiteKey::caller(), ms, f);
+	pub fn debounce<F: FnOnce(&mut Document) + 'static>(&mut self, owner: NodeId, ms: f64, f: F) {
+		self.debounce_at(owner, SiteKey::of::<F>(), ms, f);
 	}
 
 	/// [`Self::debounce`] for the timer `site` names on `owner`. The site

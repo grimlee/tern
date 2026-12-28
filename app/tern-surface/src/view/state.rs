@@ -265,6 +265,12 @@ impl State {
 		!birth.newer_than(self.host.settled_through)
 	}
 
+	/// Whether a notice last changed at `epoch` came while the view was out
+	/// of sight, even if layout mounts it only now.
+	pub(crate) fn old_notice(&self, epoch: EpochId) -> bool {
+		!self.host.visible || !epoch.newer_than(self.host.notices_through)
+	}
+
 	/// Whether a node was added as the view watched, rather than coming
 	/// into reach from a document it already held.
 	pub(crate) fn arrived(&self, epoch: EpochId) -> bool {
@@ -356,8 +362,9 @@ impl State {
 				.chrome
 				.work_review
 				.as_ref()
-				.is_some_and(crate::work_review::Review::highlight_pending)
+				.is_some_and(|review| review.fit_due(ui))
 			&& self.scrolling.pin.is_none()
+			&& self.scrolling.unfold.is_none()
 			&& self.scrolling.hit.is_none()
 			&& self.scrolling.scrolled.is_some()
 			&& !self.composer.bar.due()
@@ -401,6 +408,22 @@ impl State {
 	/// default click gives way to.
 	pub fn click_act(&self, id: &str) -> Option<&str> {
 		self.pointer.actions.get(id)?.click.as_deref()
+	}
+
+	/// Whether node `id`'s own menu (`actions.menu`) has an entry, at any
+	/// depth, whose action is named `name` (what comes before a `=`).
+	pub(crate) fn menu_lists(&self, id: &str, name: &str) -> bool {
+		fn lists(items: &[MenuItem], name: &str) -> bool {
+			items.iter().any(|i| {
+				let own = i.act.split_once('=').map_or(i.act.as_str(), |(n, _)| n);
+				own == name || lists(&i.items, name)
+			})
+		}
+		self
+			.pointer
+			.actions
+			.get(id)
+			.is_some_and(|a| lists(&a.menu, name))
 	}
 
 	/// Queues the `change` of control `id`, which the user just flipped, for
@@ -469,11 +492,22 @@ impl State {
 		self.dirty = true;
 	}
 
+	/// The user flips disclosure `id` ([`Self::flip`]): what follows its end
+	/// lets go of it for one that opens ([`Self::folded`]).
+	pub fn toggle(&mut self, ui: &mut stencil_ui::Document, id: &str) -> bool {
+		if !self.flip(ui, id) {
+			return false;
+		}
+		let open = self.nodes.get(id).and_then(kinds::collapsed) == Some(false);
+		self.folded(ui, id, open);
+		true
+	}
+
 	/// Flips the local collapse state of disclosure `id` (card, section,
 	/// tool, agent; the `toggle` action, a head click or a preview button in
 	/// it): updates the DOM, tells the program and asks for a refit. False
 	/// when `id` is not a disclosure, so nothing flipped.
-	pub fn toggle(&mut self, ui: &mut stencil_ui::Document, id: &str) -> bool {
+	pub(crate) fn flip(&mut self, ui: &mut stencil_ui::Document, id: &str) -> bool {
 		let Some(m) = self.nodes.get_mut(id) else {
 			return false;
 		};

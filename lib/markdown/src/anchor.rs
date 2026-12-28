@@ -59,6 +59,10 @@ fn push_text(out: &mut String, nodes: &[Inline<'_>]) {
 			Inline::Math { tex, .. } => out.push_str(tex),
 			Inline::Swatch { text, .. } => out.push_str(text),
 			Inline::Pill { pill, .. } => out.push_str(pill.label()),
+			Inline::Note { pill, content, .. } => {
+				out.push_str(pill.label());
+				push_text(out, content);
+			},
 			Inline::SoftBreak | Inline::Break => out.push(' '),
 			Inline::Link { content, .. }
 			| Inline::Strong(content)

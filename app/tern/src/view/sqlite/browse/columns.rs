@@ -192,9 +192,9 @@ fn mount_finder(ui: &mut Document, bar: NodeId, id: u64) -> Finder {
 			<span ref={&mut field_host} class="sq-findcol-field"/>
 			<span ref={&mut case_host} class="sq-findcol-case"/>
 			<span class="sq-findcol-n" bind:text={count}/>
-			<button class="icon-btn sq-hb" aria-label={tr!("sqlite.browse_columns.previous_column")} title={tr!("sqlite.browse_columns.previous_column_2")}
+			<button class="icon-btn sq-hb" aria-label={tr!("sqlite.browse_columns.previous_column")} title={tr!("sqlite.browse_columns.previous_column_2", shortcut = stencil_kit::named_chord(&["shift", "enter"]))}
 				on:click={FinderAct::Step(false)}><i:chev-up/></button>
-			<button class="icon-btn sq-hb" aria-label={tr!("sqlite.browse_columns.next_column")} title={tr!("sqlite.browse_columns.next_column_2")}
+			<button class="icon-btn sq-hb" aria-label={tr!("sqlite.browse_columns.next_column")} title={tr!("sqlite.browse_columns.next_column_2", shortcut = stencil_kit::named_chord(&["enter"]))}
 				on:click={FinderAct::Step(true)}><i:arrow-down/></button>
 			<span class="sq-sp"/>
 			<button class="icon-btn sq-hb" aria-label={tr!("sqlite.browse_columns.close")} title={tr!("sqlite.browse_columns.close_esc")}

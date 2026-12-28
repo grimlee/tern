@@ -637,6 +637,14 @@ impl Host {
 		push::set_keys(keys);
 	}
 
+	/// Replaces the grants whose hosts the app shows itself: while it is in
+	/// front, what they push goes to Notification Center without a banner
+	/// or a sound.
+	#[cfg(feature = "notifications")]
+	pub fn set_watched_grants(&mut self, grants: &[String]) {
+		push::watch(grants);
+	}
+
 	/// Whether Live Activities can show now: the system has them (iOS 17.2
 	/// and later) and the user has them turned on for the app. Asks the
 	/// system each time, since the user may change it while the app runs.
@@ -932,6 +940,15 @@ impl Host {
 	/// above the app's.
 	#[cfg(feature = "webview")]
 	pub const fn webview_in_scene(&self, _id: crate::WebViewId) -> bool {
+		false
+	}
+
+	/// Whether web view `id`'s page stops being presented while it is kept
+	/// live out of sight ([`WebViewLook::offstage`](crate::WebViewLook::offstage)),
+	/// so that it must leave that state as soon as nothing keeps it live:
+	/// no, a page here draws on, muted until it shows.
+	#[cfg(feature = "webview")]
+	pub const fn webview_suspends(&self, _id: crate::WebViewId) -> bool {
 		false
 	}
 

@@ -11,12 +11,14 @@
 //! platform with a deterministic test pattern that draws the input it
 //! receives.
 //! While it is in effect, `STENCIL_SCREEN_OS=mac|windows|linux` overrides
-//! the advertised operating system for headless checks.
+//! the advertised operating system for headless checks, and
+//! `STENCIL_SCREEN_MONITORS=none` makes the host one whose monitors are all
+//! off: its display cannot be shared, but it offers a virtual one.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::{
-	Button, Display, Failure, Os, Rect,
+	Button, Display, Failure, FailureKind, Os, Rect,
 	keys::Code,
 	proto::{Cursor, SessionEnv},
 };
@@ -159,7 +161,11 @@ pub fn os() -> Os {
 /// host's privacy settings hide the displays.
 pub fn displays(session: Option<&SessionEnv>) -> Result<Vec<Display>, Failure> {
 	if synthetic() {
-		return Ok(crate::synthetic::displays());
+		return Ok(if monitors_off() {
+			crate::synthetic::displays_without_monitor()
+		} else {
+			crate::synthetic::displays()
+		});
 	}
 	#[cfg(target_os = "linux")]
 	{
@@ -185,6 +191,12 @@ pub fn open(
 	sink: Sink,
 ) -> Result<Box<dyn Source>, Failure> {
 	if synthetic() {
+		if monitors_off() && display.id != Display::VIRTUAL_ID {
+			return Err(Failure::new(
+				FailureKind::DisplayGone,
+				stencil_i18n::tr!("session.display_gone"),
+			));
+		}
 		return Ok(crate::synthetic::open(display, sink));
 	}
 	#[cfg(target_os = "linux")]
@@ -210,6 +222,11 @@ pub fn force_synthetic() {
 	SYNTHETIC.store(true, Ordering::Relaxed);
 }
 
+/// Whether the synthetic host's monitors are all off.
+fn monitors_off() -> bool {
+	std::env::var_os("STENCIL_SCREEN_MONITORS").is_some_and(|v| v == "none")
+}
+
 /// Whether the synthetic pattern replaces the platform.
 pub(crate) fn synthetic() -> bool {
 	SYNTHETIC.load(Ordering::Relaxed)
@@ -224,8 +241,7 @@ use crate::win as platform;
 /// Hosts without a capture backend.
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 mod platform {
-	use super::{Display, Failure, Sink, Source};
-	use crate::FailureKind;
+	use super::{Display, Failure, FailureKind, Sink, Source};
 
 	pub fn displays() -> Result<Vec<Display>, Failure> {
 		Err(unsupported())

@@ -25,7 +25,9 @@ use super::{
 use crate::{
 	Atom, ComputedStyle, Dirty, Document, NodeId, NodeKind, Tag,
 	css::{Calc, Keyword as K, Length, Property as P, PseudoElement, Value},
-	gfx, style, text,
+	gfx,
+	lazy::{Lazy, vacant},
+	style, text,
 };
 
 /// What kind of box a node generates.
@@ -191,14 +193,14 @@ impl BoxData {
 	/// The state of a node never laid out.
 	const EMPTY: Self = Self {
 		style:       SharedStyle(None),
-		calcs:       Vec::new(),
+		calcs:       Lazy::new(),
 		atomic:      false,
 		absolute:    false,
 		fixed:       false,
 		definite:    false,
 		children:    Vec::new(),
 		anons:       Vec::new(),
-		out_of_flow: Vec::new(),
+		out_of_flow: Lazy::new(),
 		lists:       0,
 		listed:      None,
 		engine:      EngineSlot(None),
@@ -223,7 +225,7 @@ pub(super) struct BoxData {
 	pub style:       SharedStyle,
 	/// The handles of the `calc()` expressions in `style`, which this box
 	/// owns ([`convert::Calcs`]).
-	pub calcs:       Vec<engine::Calc>,
+	pub calcs:       Lazy<Vec<engine::Calc>>,
 	/// Inline-level atomic box (inline-block/flex/grid, inline replaced).
 	pub atomic:      bool,
 	/// `position: absolute` or `fixed`.
@@ -238,7 +240,7 @@ pub(super) struct BoxData {
 	/// Anonymous boxes among `children`.
 	pub anons:       Vec<AnonKey>,
 	/// Boxes laid out after the flow: fixed descendants and outside markers.
-	pub out_of_flow: Vec<NodeId>,
+	pub out_of_flow: Lazy<Vec<NodeId>>,
 	/// The build that last wrote `children` and `out_of_flow`
 	/// ([`build_children`]), unique in the document; 0 before any.
 	pub lists:       u64,
@@ -283,6 +285,12 @@ pub(super) struct BoxData {
 	/// Whether an atomic inline box was placed on a line.
 	pub placed:      bool,
 }
+
+// Every box holds one: past 256 bytes the allocator rounds it up to 320.
+const _: () = assert!(size_of::<BoxData>() <= 256);
+
+vacant!(Vec<engine::Calc>, Vec::new());
+vacant!(Vec<NodeId>, Vec::new());
 
 /// Where a build put a box: in the `children` (`flow`) or `out_of_flow` of
 /// box `owner` as build `lists` wrote them ([`BoxData::lists`]).
@@ -333,8 +341,11 @@ pub(super) struct Engine {
 	/// was last reset ([`Tree::asked`]).
 	pub last:  Option<(LayoutInput, LayoutOutput)>,
 	/// Text-field content, shaped.
-	pub input: Option<FieldText>,
+	pub input: Option<Box<FieldText>>,
 }
+
+// As for `BoxData`: every box the engine lays out holds one.
+const _: () = assert!(size_of::<Engine>() <= 256);
 
 impl Engine {
 	/// The state of a box never laid out.
@@ -1485,7 +1496,7 @@ impl<'a> Tree<'a> {
 			paragraph.height
 		};
 		self.doc.nodes[n].layout.data.engine.input =
-			Some(FieldText { paragraph: Rc::new(paragraph), line, wrap, cut, natural });
+			Some(Box::new(FieldText { paragraph: Rc::new(paragraph), line, wrap, cut, natural }));
 		line
 	}
 
@@ -1954,11 +1965,16 @@ impl<'a> Tree<'a> {
 			self.doc.mark_moved(owner);
 			self.doc.changed_layout(owner);
 		} else if !same_content {
-			if same_nodes && let Some(ifc) = ifcs.get_mut(index) {
-				changed = ifc.reflow(Rc::clone(paragraph), origin);
+			let paragraph = Rc::clone(paragraph);
+			if let Some(ifc) = ifcs.get_mut(index) {
+				if same_nodes {
+					changed = ifc.reflow(paragraph, origin);
+				} else {
+					ifc.replace(paragraph, &a.spans, origin, &a.elements);
+					changed = true;
+				}
 			} else {
-				let ifc =
-					InlineLayout::new(Rc::clone(paragraph), a.spans.clone(), origin, a.elements.clone());
+				let ifc = InlineLayout::new(paragraph, a.spans.clone(), origin, a.elements.clone());
 				ifcs.set(index, ifc);
 				changed = true;
 			}
@@ -2091,9 +2107,14 @@ impl<'a> Tree<'a> {
 			.as_ref()
 			.is_some_and(|old| old.origin == origin && old.has_paragraph(paragraph));
 		if !same {
-			let ifc = InlineLayout::new(Rc::clone(paragraph), vec![n], origin, Vec::new());
+			let paragraph = Rc::clone(paragraph);
 			let layout = &mut self.doc.nodes[n].layout;
-			layout.inline = Some(Box::new(ifc));
+			if let Some(ifc) = layout.inline.as_deref_mut() {
+				ifc.replace(paragraph, &[n], origin, &[]);
+			} else {
+				layout.inline =
+					Some(Box::new(InlineLayout::new(paragraph, vec![n], origin, Vec::new())));
+			}
 			layout.inline_changed();
 			self.doc.mark_moved(n);
 			self.doc.changed_layout(n);
@@ -2212,6 +2233,9 @@ impl<'a> Tree<'a> {
 		let mut para = style::paragraph_style(&cs);
 		para.white_space = text::WhiteSpace::Pre;
 		para.ellipsis = false;
+		if cs.writing_axes().1 == K::Rtl {
+			para.direction = text::Direction::Rtl;
+		}
 		para.align = text::Align::Left;
 		para.span_style.raise = style::text_baseline_shift(&cs, &mut self.doc.fonts);
 		let items =
@@ -2259,6 +2283,8 @@ impl<'a> Tree<'a> {
 			} else {
 				il.border.top + il.padding.top - paragraph.width
 			}
+		} else if paragraph.is_rtl() {
+			il.width - il.border.right - il.padding.right
 		} else {
 			il.border.left + il.padding.left - paragraph.width
 		};
@@ -2333,6 +2359,8 @@ impl<'a> Tree<'a> {
 			} else {
 				il.border.top - hanging
 			}
+		} else if cs.writing_axes().1 == K::Rtl {
+			il.width - il.border.right + hanging - width
 		} else {
 			il.border.left - hanging
 		};
@@ -2532,6 +2560,10 @@ impl LayoutTree for Tree<'_> {
 		let baseline = paragraph.lines.first().map_or_default(|l| l.baseline);
 		Some(MarkerLine { height: paragraph.height, baseline })
 	}
+
+	fn scratch(&mut self) -> Option<&mut engine::Scratch> {
+		Some(&mut self.doc.layout.scratch)
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -2609,7 +2641,7 @@ fn convert_node(doc: &mut Document, n: NodeId, pass: u64) {
 		_ => BoxKind::Plain,
 	};
 	let flags = BoxFlags { display, absolute, kind: kind_of_box };
-	let old = std::mem::take(&mut doc.nodes[n].layout.data.calcs);
+	let old = doc.nodes[n].layout.data.calcs.take();
 	let (style, calcs) = if matches!(kind, Kind::Text | Kind::Inline | Kind::Contents | Kind::Marker)
 	{
 		doc.layout.calcs.release(&old);
@@ -2657,7 +2689,7 @@ fn convert_node(doc: &mut Document, n: NodeId, pass: u64) {
 	}
 	let data = &mut doc.nodes[n].layout.data;
 	data.style = style;
-	data.calcs = calcs;
+	data.calcs.put(calcs);
 	data.kind = kind;
 	data.atomic = atomic;
 	data.absolute = absolute;
@@ -2771,7 +2803,7 @@ fn build_children(doc: &mut Document, n: NodeId, pass: u64) {
 	let mut old_anons = std::mem::take(&mut doc.nodes[n].layout.data.anons);
 	let mut kept = 0;
 	let mut children = std::mem::take(&mut doc.nodes[n].layout.data.children);
-	let mut out_of_flow = std::mem::take(&mut doc.nodes[n].layout.data.out_of_flow);
+	let mut out_of_flow = doc.nodes[n].layout.data.out_of_flow.take();
 	let old_count = children.len() + out_of_flow.len();
 	children.clear();
 	out_of_flow.clear();
@@ -2942,7 +2974,7 @@ fn build_children(doc: &mut Document, n: NodeId, pass: u64) {
 	let data = &mut doc.nodes[n].layout.data;
 	data.children = children;
 	data.anons = anons;
-	data.out_of_flow = out_of_flow;
+	data.out_of_flow.put(out_of_flow);
 	data.lists = lists;
 	data.built = pass;
 }
@@ -3785,10 +3817,13 @@ pub(crate) fn place_layer_anchors(doc: &mut Document) {
 			},
 			AnchorSizing::Menu { .. } => None,
 		};
+		let mut joined = seam.is_some();
 		let (placed, height, constrained) = if let AnchorSizing::EndAt(edge) = sizing
 			&& tree.doc.contains(edge)
 		{
-			let height = (tree.doc.rect_now(edge).raw().y - l.location.y).max(0.0);
+			let at = tree.doc.rect_now(edge).raw();
+			joined = l.location.x < at.right() && l.location.x + width > at.x;
+			let height = (at.y - l.location.y).max(0.0);
 			(
 				crate::placement::Placement {
 					x:     l.location.x,
@@ -3855,7 +3890,7 @@ pub(crate) fn place_layer_anchors(doc: &mut Document) {
 				bounds: gfx::Rect::new(placed.x, placed.y, width, height),
 				reference,
 				side: placed.side,
-				joined: seam.is_some(),
+				joined,
 				constrained,
 				zoom,
 			};

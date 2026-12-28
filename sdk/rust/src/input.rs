@@ -2,7 +2,9 @@
 //! answers, out of the pty's input and passes every other byte through as
 //! key bytes, exactly as they came.
 //!
-//! `OSC 5522` clipboard packets are split out the same way.
+//! `OSC 5522` clipboard packets are split out the same way. A packet holds no
+//! control bytes, so one before BEL or ST (Ctrl+C, the `ESC` of a key) breaks
+//! it off: the packet is dropped and that byte starts what follows.
 //!
 //! A TSP message is `ESC _ tsp;` (or `ESC ] 877;tsp;` through a Windows
 //! `ConPTY`), then `<verb>[;k=v]*;<body>`, ended by ST or BEL. Bytes inside a
@@ -13,7 +15,8 @@ use serde_json::Value;
 
 use crate::wire::{Event, Reply};
 
-/// A TSP message that grows past this many bytes unterminated is dropped.
+/// A TSP message or clipboard packet that grows past this many bytes
+/// unterminated is dropped.
 pub const MAX_MESSAGE: usize = 32 << 20;
 
 /// The start of a bracketed paste.
@@ -101,9 +104,15 @@ impl Parser {
 	}
 
 	/// Whether bytes are held that a [`flush`](Self::flush) would release
-	/// (an undecided prefix, not a recognized TSP message or active paste).
+	/// (an undecided prefix, not a recognized TSP message, clipboard packet or
+	/// active paste).
 	pub const fn pending(&self) -> bool {
 		self.tsp.is_none() && !self.skipping && !self.paste && !self.buf.is_empty()
+	}
+
+	/// Whether a clipboard packet waits for its terminator.
+	pub(crate) fn in_packet(&self) -> bool {
+		self.kind == Kind::Clipboard && (self.skipping || self.tsp.is_some())
 	}
 
 	/// Feeds bytes as they arrive and returns what they complete, in order.
@@ -115,13 +124,32 @@ impl Parser {
 	}
 
 	/// Releases an undecided prefix (a lone `ESC`, a partial CSI) as keys.
-	/// A recognized TSP message or a paste's partial end marker stays held.
+	/// A recognized TSP message or clipboard packet and a paste's partial end
+	/// marker stay held.
 	pub fn flush(&mut self) -> Vec<Item> {
 		if self.pending() {
 			vec![Item::Keys(std::mem::take(&mut self.buf))]
 		} else {
 			Vec::new()
 		}
+	}
+
+	/// Drops a clipboard packet whose end never came, then flushes: an `ESC` it
+	/// ended with is a key.
+	pub(crate) fn abandon(&mut self) -> Vec<Item> {
+		if self.in_packet() {
+			self.skipping = false;
+			self.tsp = None;
+			self.scanned = 0;
+			self.drop_held();
+		}
+		self.flush()
+	}
+
+	/// Drops what is held but a trailing `ESC`, which may start an ST.
+	fn drop_held(&mut self) {
+		let keep = usize::from(self.buf.last() == Some(&0x1b));
+		self.buf.drain(..self.buf.len() - keep);
 	}
 
 	/// Consumes `buf` as far as it can be decided.
@@ -195,7 +223,11 @@ impl Parser {
 	fn message(&mut self, at: usize, out: &mut Vec<Item>, keys: &mut Vec<u8>) -> Option<usize> {
 		debug_assert_eq!(at, 0, "a TSP message is rebased to the buffer start");
 		let from = self.scanned;
-		let Some((end, term_len)) = terminator(&self.buf[from..]).map(|(i, n)| (from + i, n)) else {
+		let found = match self.kind {
+			Kind::Tsp => terminator(&self.buf[from..]),
+			Kind::Clipboard => packet_end(&self.buf[from..]),
+		};
+		let Some((end, term_len)) = found.map(|(i, n)| (from + i, n)) else {
 			// A trailing ESC may start the ST: search it again with what follows.
 			self.scanned = self.buf.len().saturating_sub(1).max(from);
 			if !self.skipping && self.buf.len() > MAX_MESSAGE {
@@ -204,14 +236,13 @@ impl Parser {
 				self.tsp = None;
 			}
 			if self.skipping {
-				let keep = usize::from(self.buf.last() == Some(&0x1b));
-				let len = self.buf.len();
-				self.buf.drain(..len - keep);
+				self.drop_held();
 				self.scanned = 0;
 			}
 			return None;
 		};
 		if !self.skipping
+			&& term_len > 0
 			&& let Some(content) = self.tsp
 		{
 			push_keys(out, keys);
@@ -262,6 +293,19 @@ fn terminator(bytes: &[u8]) -> Option<(usize, usize)> {
 		i += 1;
 	}
 	None
+}
+
+/// The end of a clipboard packet's bytes: the index and length of its
+/// terminator (ST or BEL), or of the control byte that breaks it off, with
+/// length 0. A trailing `ESC` is undecided.
+fn packet_end(bytes: &[u8]) -> Option<(usize, usize)> {
+	let at = bytes.iter().position(u8::is_ascii_control)?;
+	match (bytes[at], bytes.get(at + 1)) {
+		(0x07, _) => Some((at, 1)),
+		(0x1b, None) => None,
+		(0x1b, Some(b'\\')) => Some((at, 2)),
+		_ => Some((at, 0)),
+	}
 }
 
 /// Classifies the escape sequence at the start of `rest` (`rest[0]` is
@@ -387,5 +431,37 @@ mod tests {
 		let bytes = b"\x1b[200~\x1b]5522;x\x07\x1b[201~";
 		let items = parser.feed(bytes);
 		assert_eq!(items, [Item::Keys(bytes.to_vec())]);
+	}
+
+	#[test]
+	fn a_key_breaks_off_an_unterminated_clipboard_packet() {
+		for key in [b"\x03".as_slice(), b"\r", b"\x7f", b"\x1b[99;5u", b"\x1bx"] {
+			let stream = [b"\x1b]5522;type=read;Zm9v".as_slice(), key, b"q"].concat();
+			for cut in 0..=stream.len() {
+				let mut parser = Parser::new();
+				let mut items = parser.feed(&stream[..cut]);
+				// The parts of an opener or a key are keys of their own after a
+				// flush.
+				if cut >= 7 && cut <= stream.len() - key.len() {
+					assert_eq!(parser.flush(), []);
+				}
+				items.extend(parser.feed(&stream[cut..]));
+				let mut keys = Vec::new();
+				for item in items {
+					match item {
+						Item::Keys(bytes) => keys.extend(bytes),
+						other => panic!("split at {cut}: {other:?}"),
+					}
+				}
+				assert_eq!(keys, [key, b"q"].concat(), "split at {cut}");
+			}
+		}
+	}
+
+	#[test]
+	fn a_packet_after_an_unterminated_one_is_read() {
+		let mut parser = Parser::new();
+		let items = parser.feed(b"\x1b]5522;lost\x1b]5522;ok\x07x");
+		assert_eq!(items, [Item::Osc5522(b"ok".to_vec()), Item::Keys(b"x".to_vec())]);
 	}
 }

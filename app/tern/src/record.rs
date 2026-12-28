@@ -360,7 +360,14 @@ pub fn status() -> Option<Status> {
 /// recording's own pane saves, which `start/` holds).
 pub fn reply(client: u64, reply: &Reply) {
 	if ON.load(Ordering::Acquire) && !matches!(reply, Reply::PaneSaved { .. }) {
-		frame(client, false, reply.encode());
+		let encoded = match *reply {
+			Reply::Synced { pane, seq, lines, replayed, gone, generation, child_pid: Some(_) } => {
+				// Replaying a recording does not bring its processes back.
+				Reply::Synced { pane, seq, lines, replayed, gone, generation, child_pid: None }.encode()
+			},
+			_ => reply.encode(),
+		};
+		frame(client, false, encoded);
 	}
 }
 
@@ -414,10 +421,10 @@ pub fn vitals(host: HostId, sample: &stencil_procs::Vitals) {
 }
 
 /// Records a usage run's outcome.
-pub fn usage(outcome: &Result<crate::usage::Report, String>) {
+pub fn usage(outcome: &Result<crate::usage::Report, crate::daemon::omp::OmpFailure>) {
 	local(|| match outcome {
 		Ok(report) => json!({ "kind": "usage", "debug": format!("{report:?}") }),
-		Err(why) => json!({ "kind": "usage", "failed": why }),
+		Err(why) => json!({ "kind": "usage", "failed": crate::usage::why(why) }),
 	});
 }
 
@@ -583,6 +590,7 @@ fn event_json(event: &Event) -> Value {
 		Event::Appearance { dark } => json!({ "kind": "appearance", "dark": dark }),
 		Event::WindowMoved => json!({ "kind": "window-moved" }),
 		Event::CloseRequested => json!({ "kind": "close-requested" }),
+		Event::QuitRequested => json!({ "kind": "quit-requested" }),
 		Event::Menu(id) => json!({ "kind": "menu", "id": id }),
 		other => json!({ "kind": "other", "debug": debug(other) }),
 	}

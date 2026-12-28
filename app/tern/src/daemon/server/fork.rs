@@ -62,11 +62,12 @@ impl Daemon {
 	fn fork_block(&mut self, from: u64, op: json::Fork) -> Result<Forked, ForkError> {
 		let block = op.block;
 		let source = self.panes.get(&block).ok_or(ForkError::NotFound(block))?;
+		let dir = source.dir().to_string_lossy();
 		let handle = source
 			.handles
 			.handle
 			.as_ref()
-			.filter(|handle| handle.exists())
+			.filter(|handle| handle.exists(state::Flavor::of(&source.program), &dir))
 			.ok_or(ForkError::NotAgent(block))?;
 		let handoff = op
 			.handoff
@@ -80,11 +81,10 @@ impl Daemon {
 			.filter(|_| matches!(handle, Handle::Acp(_)));
 		let filter = |opening: Opening<'_>| {
 			let line = source.running.as_ref().map(|(line, _)| line.as_str());
-			let cwd = source.dir().to_string_lossy();
-			self.filter_reopen(block, &cwd, &source.program, line, opening)
+			self.filter_reopen(block, &dir, &source.program, line, opening)
 		};
 		let (program, args, typed) = if let Some(mut args) =
-			state::relaunch(&source.program, &source.args, Some(handle), Reopen::Fork, filter)
+			state::relaunch(&source.program, &source.args, &dir, Some(handle), Reopen::Fork, filter)
 		{
 			if let Some(token) = handoff
 				&& let Some(at) = args.iter().position(|arg| arg == "-c")
@@ -94,6 +94,17 @@ impl Daemon {
 			}
 			(source.program.clone(), args, None)
 		} else {
+			// A wsl.exe with options of its own (`-d Debian -u me`) reads the
+			// session in that distribution; the fork's login would start in the
+			// default one.
+			if state::Flavor::of(&source.program) == Some(state::Flavor::Wsl)
+				&& !source.args.is_empty()
+				&& !source
+					.args
+					.starts_with(&profile::command_args(&source.program, ""))
+			{
+				return Err(ForkError::Unsupported("Tern cannot hand a session to this shell"));
+			}
 			// This host's shell by name: the daemon starts its Shell setting's
 			// (nu, say) where the login shell may be another, and the line is
 			// quoted for the shell that reads it.
@@ -102,8 +113,9 @@ impl Daemon {
 				shell => shell.to_owned(),
 			};
 			let args = profile::login_args(&shell);
-			let mut typed = state::typed_reopen(&shell, &args, Some(handle), Reopen::Fork, filter)
-				.ok_or(ForkError::Unsupported("Tern cannot hand a session to this shell"))?;
+			let mut typed =
+				state::typed_reopen(&shell, &args, &dir, Some(handle), Reopen::Fork, filter)
+					.ok_or(ForkError::Unsupported("Tern cannot hand a session to this shell"))?;
 			if let Some(token) = handoff {
 				state::hand_over(&mut typed, token);
 			}
@@ -187,8 +199,9 @@ impl Daemon {
 			reopens: None,
 		};
 		let identity = source.identity.clone();
+		let session_env = source.session_env.clone();
 		self
-			.start(&spawn, identity, window.clone())
+			.start_with(&spawn, identity, window.clone(), None, session_env.as_deref())
 			.map_err(ForkError::Failed)?;
 		if let Some(p) = self.panes.get_mut(&pane)
 			&& let Some(line) = typed
@@ -204,10 +217,12 @@ impl Daemon {
 /// The login shell a fork of a block running `program` is typed into: that
 /// shell, or this host's (empty) when `program` is no shell but the chat
 /// itself, as a restore runs the command the chat reported
-/// (`omp --restore FILE`), so there is no shell of its own to reuse.
+/// (`omp --restore FILE`), so there is no shell of its own to reuse, or is
+/// cmd.exe, which can't be handed a session.
 fn typed_into(program: &str) -> &str {
+	let name = profile::shell_name(program);
 	if state::Flavor::of(program).is_none()
-		&& Program::named(&profile::shell_name(program)) != Program::Shell
+		&& (name == "cmd" || Program::named(&name) != Program::Shell)
 	{
 		""
 	} else {
@@ -223,10 +238,12 @@ mod tests {
 	fn a_chat_restored_without_its_shell_forks_into_the_hosts() {
 		assert_eq!(typed_into(r"C:\Users\me\.bun\bin\omp.exe"), "");
 		assert_eq!(typed_into("/usr/local/bin/omp"), "");
+		assert_eq!(typed_into(r"C:\Windows\System32\cmd.exe"), "");
 		// A shell, known or not, stays: one Tern can't type into refuses.
 		let pwsh = r"C:\Program Files\PowerShell\7\pwsh.exe";
 		assert_eq!(typed_into(pwsh), pwsh);
 		assert_eq!(typed_into("/bin/zsh"), "/bin/zsh");
 		assert_eq!(typed_into("/usr/bin/xonsh"), "/usr/bin/xonsh");
+		assert_eq!(typed_into(r"C:\Windows\System32\wsl.exe"), r"C:\Windows\System32\wsl.exe");
 	}
 }

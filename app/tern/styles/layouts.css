@@ -350,7 +350,7 @@
 		.tn-pane:not(.glimpse) > &:has(> .tn-hb:hover) {
 			--hp-out: 0s;
 			--hp-to: 0px;
-			&:has(> :is(.tn-zoomb, .tn-split + .tn-split):hover) {
+			&:has(> .tn-zoomb:hover, > .tn-split + .tn-split:hover) {
 				--hp-to: var(--hp-d);
 			}
 			&:has(> .tn-close:hover) {
@@ -758,7 +758,7 @@
 		transition: transform 0.32s var(--out);
 		&.lifted {
 			pointer-events: auto;
-			transition: none;
+			transition: opacity 0.15s var(--ease);
 		}
 	}
 	/* the card, held and as the drop carries it into its place over the tabs
@@ -783,6 +783,12 @@
 			background-color 0.2s var(--ease),
 			box-shadow 0.2s var(--ease),
 			color 0.2s var(--ease);
+	}
+	/* held outside the window, where letting go opens it in a new one: the
+   card fades out of this window (.tn-tear names the new one, tabs.css) */
+	#tabbar .tb-tabs.tearing .tt.lifted {
+		opacity: 0.4;
+		box-shadow: none;
 	}
 
 	/* ---------- widget bar: under the panes while it holds a widget or its
@@ -1200,5 +1206,15 @@
 		#panel {
 			top: calc(var(--tn-bar) - var(--tn-inset));
 		}
+	}
+}
+
+/* the Agent Inspector's hide button among the tab bar's tools (view/inspector_dock.rs): there only while the setting is
+   on and the focused pane is an omp chat the column can stand beside (.offered) */
+#tabbar .tn-insp-t {
+	color: var(--accent-ink);
+	background: var(--accent-tint);
+	&:not(.offered) {
+		display: none;
 	}
 }

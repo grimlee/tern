@@ -48,22 +48,34 @@ static USER_LOCALE: LazyLock<String> = LazyLock::new(|| {
 
 /// The locale fallback for `ch` in `presentation` asks in: the emoji
 /// locales for emoji presentation and for emoji-presentation characters
-/// asked as text; for characters CJK fonts share, the user's locale when it
-/// is Chinese, Japanese or Korean, else Simplified Chinese (whatever font
-/// DirectWrite picks for Han without a CJK locale is not settled); the
-/// user's locale otherwise.
-fn locale(ch: char, presentation: Presentation) -> &'static str {
-	let user = USER_LOCALE.as_str();
+/// asked as text; for characters CJK fonts share, the app's locale when it is
+/// Chinese, Japanese or Korean, else the user's system locale when it is CJK,
+/// else Simplified Chinese (whatever font DirectWrite picks for Han without a
+/// CJK locale is not settled); the user's system locale otherwise.
+fn fallback_locale<'a>(
+	ch: char,
+	presentation: Presentation,
+	app: &'a str,
+	system: &'a str,
+) -> &'a str {
+	let is_cjk = |tag: &str| {
+		["zh", "ja", "ko"]
+			.iter()
+			.any(|language| tag.split('-').next() == Some(language))
+	};
 	match presentation {
 		Presentation::Emoji => EMOJI_LOCALE,
 		Presentation::Text if emoji_presentation(ch) => TEXT_EMOJI_LOCALE,
 		Presentation::Text if cjk_shared(ch) => {
-			let cjk = ["zh", "ja", "ko"]
-				.iter()
-				.any(|language| user.split('-').next() == Some(language));
-			if cjk { user } else { "zh-Hans" }
+			if is_cjk(app) {
+				app
+			} else if is_cjk(system) {
+				system
+			} else {
+				"zh-Hans"
+			}
 		},
-		Presentation::Text => user,
+		Presentation::Text => system,
 	}
 }
 
@@ -228,8 +240,8 @@ fn map(
 }
 
 /// `MapCharacters`' face for `ch` in `presentation` from base family
-/// `family` (empty: none) at `weight` and `style`, in the [`locale`] Blink
-/// would use; `None` unless it maps `ch`.
+/// `family` (empty: none) at `weight` and `style`, in its
+/// [`fallback_locale`]; `None` unless it maps `ch`.
 fn map_characters(
 	fonts: &mut FontSystem,
 	family: &HSTRING,
@@ -249,7 +261,10 @@ fn map_characters(
 	if let Some(selector) = selector {
 		len += selector.encode_utf16(&mut text[len..]).len();
 	}
-	let locale = HSTRING::from(locale(ch, presentation));
+	// Faces found here outlive any `with_locale` scope, in the fallback cache
+	// and in laid-out text.
+	let app = stencil_i18n::process_locale();
+	let locale = HSTRING::from(fallback_locale(ch, presentation, app.tag(), USER_LOCALE.as_str()));
 	let source: IDWriteTextAnalysisSource = Cluster { text, len: len as u32, locale }.into();
 	let collection = collection()?;
 	let (mut mapped, mut font, mut scale) = (0, None, 0.0);
@@ -277,4 +292,25 @@ fn map_characters(
 	let italic = unsafe { font.GetStyle() != DWRITE_FONT_STYLE_NORMAL };
 	let found = load(fonts, face_reference(&font)?, italic)?;
 	(fonts.faces[found as usize].glyph(ch) != 0).then_some(found)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::{EMOJI_LOCALE, Presentation, TEXT_EMOJI_LOCALE, fallback_locale};
+
+	#[test]
+	fn fallback_locale_prefers_app_cjk_locale_over_system() {
+		assert_eq!(fallback_locale('汉', Presentation::Text, "zh-Hans", "en-US"), "zh-Hans");
+		assert_eq!(fallback_locale('漢', Presentation::Text, "zh-Hant", "zh-CN"), "zh-Hant");
+		assert_eq!(fallback_locale('直', Presentation::Text, "ja", "zh-CN"), "ja");
+		assert_eq!(fallback_locale('直', Presentation::Text, "ko", "en-US"), "ko");
+		// English UI preserves the user's CJK system locale, else defaults to
+		// zh-Hans.
+		assert_eq!(fallback_locale('汉', Presentation::Text, "en", "ja-JP"), "ja-JP");
+		assert_eq!(fallback_locale('汉', Presentation::Text, "en", "en-US"), "zh-Hans");
+		// Non-CJK text and emoji keep existing rules.
+		assert_eq!(fallback_locale('a', Presentation::Text, "zh-Hans", "en-US"), "en-US");
+		assert_eq!(fallback_locale('😀', Presentation::Emoji, "zh-Hans", "ja-JP"), EMOJI_LOCALE);
+		assert_eq!(fallback_locale('😀', Presentation::Text, "zh-Hans", "ja-JP"), TEXT_EMOJI_LOCALE);
+	}
 }
