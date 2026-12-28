@@ -500,7 +500,7 @@ impl SqliteView {
 
 	/// Whether its database may change (open, not read-only).
 	pub fn writable(&self) -> bool {
-		self.is_open() && !self.status.read_only
+		self.is_open() && !self.status.read_only && self.schema.duck_namespaces.is_empty()
 	}
 
 	/// Moves to `phase`; the grids' sources decide edits and drops with
@@ -542,6 +542,7 @@ impl SqliteView {
 	fn set_schema(&mut self, schema: Schema) {
 		self.schema = Arc::new(schema);
 		self.schema_seq += 1;
+		self.note_access();
 	}
 }
 
@@ -1888,7 +1889,10 @@ fn poll_startup(app: &mut Tern, id: u64) -> bool {
 		};
 		let Some(path) = startup.sql.first().cloned() else {
 			if let Some(table) = &startup.table {
-				browse::show_table(app, id, &stencil_db::sqlite::ObjectId::main(table.clone()));
+				if let Some(view) = app.stage.registered::<crate::view::sqlite::SqliteView>(id) {
+					let table = view.schema.object_id("main", table);
+					browse::show_table(app, id, &table);
+				}
 				show_area(app, id, Area::Browse);
 			}
 			if !startup.import_csv.is_empty() {
@@ -2044,7 +2048,7 @@ fn single_table(schema: &Schema) -> Option<ObjectId> {
 		.keys()
 		.filter(|name| !name.starts_with("sqlite_"));
 	match (tables.next(), tables.next()) {
-		(Some(name), None) => Some(ObjectId::main(name.clone())),
+		(Some(name), None) => Some(schema.object_id("main", name)),
 		_ => None,
 	}
 }

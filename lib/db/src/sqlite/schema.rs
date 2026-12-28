@@ -1174,6 +1174,9 @@ pub struct MasterRow {
 pub struct Schema {
 	/// Schema name (`main`, `temp`, attached aliases) to its objects.
 	pub schemata: BTreeMap<String, Objects>,
+	/// DuckDB namespace metadata keyed by the stable schema-map key.
+	#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+	pub duck_namespaces: BTreeMap<String, crate::sqlite::ident::DuckNamespace>,
 }
 
 /// The value under `key`, else under the first key equal to it
@@ -1289,15 +1292,26 @@ impl Schema {
 		lookup(&self.schemata, name)
 	}
 
+	/// An object id carrying the actual namespace of its schema-map key.
+	pub fn object_id(&self, schema: &str, name: &str) -> ObjectId {
+		let mut id = ObjectId::new(schema, name);
+		id.duckdb = self.duck_namespaces.get(schema).cloned();
+		id
+	}
+
 	fn objects_of(&self, id: &ObjectId) -> Option<&Objects> {
 		if id.name.is_empty() {
 			return None;
 		}
-		self.objects(if id.schema.is_empty() {
-			"main"
-		} else {
-			&id.schema
-		})
+		let schema = if id.schema.is_empty() { "main" } else { &id.schema };
+		// Never reinterpret a saved SQLite-style or stale DuckDB id in the
+		// active catalog. Existing SQLite ids retain their original lookup.
+		if self.duck_namespaces.get(schema) != id.duckdb.as_ref()
+			|| (!self.duck_namespaces.is_empty() && !id.is_duckdb())
+		{
+			return None;
+		}
+		self.objects(schema)
 	}
 
 	/// The table `id` (not a view), matched exactly, else
@@ -1308,9 +1322,7 @@ impl Schema {
 
 	/// The table `id`, to change.
 	pub fn table_mut(&mut self, id: &ObjectId) -> Option<&mut Table> {
-		if id.name.is_empty() {
-			return None;
-		}
+		self.objects_of(id)?;
 		let schema = lookup_key(
 			&self.schemata,
 			if id.schema.is_empty() {
@@ -1360,7 +1372,7 @@ impl Schema {
 			out.extend(
 				names
 					.into_iter()
-					.map(|name| ObjectId::new(schema.clone(), name.clone())),
+					.map(|name| self.object_id(schema, name)),
 			);
 		}
 		out

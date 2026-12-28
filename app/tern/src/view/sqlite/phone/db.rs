@@ -206,7 +206,7 @@ pub fn sync(ui: &mut Document, view: &mut SqliteView) {
 				.map(|t| {
 					let cols: Vec<&str> = t.fields.iter().map(|f| f.name.as_str()).collect();
 					let count = view.structure.row_count(&t.name);
-					DbRowItem::new(Obj::Table(ObjectId::main(&t.name)), cols.join(" · "), count)
+					DbRowItem::new(Obj::Table(view.schema.object_id("main", &t.name)), cols.join(" · "), count)
 				})
 				.collect(),
 		});
@@ -220,7 +220,7 @@ pub fn sync(ui: &mut Document, view: &mut SqliteView) {
 				.map(|v| {
 					let cols: Vec<&str> = v.fields.iter().map(|f| f.name.as_str()).collect();
 					let count = view.structure.row_count(&v.name);
-					DbRowItem::new(Obj::View(ObjectId::main(&v.name)), cols.join(" · "), count)
+					DbRowItem::new(Obj::View(view.schema.object_id("main", &v.name)), cols.join(" · "), count)
 				})
 				.collect(),
 		});
@@ -234,7 +234,7 @@ pub fn sync(ui: &mut Document, view: &mut SqliteView) {
 				.map(|i| {
 					let cols: Vec<&str> = i.columns.iter().map(|c| c.name_or_expr.as_str()).collect();
 					let meta = format!("{} · {}", i.table, cols.join(", "));
-					DbRowItem::new(Obj::Index(ObjectId::main(&i.name)), meta, None)
+					DbRowItem::new(Obj::Index(view.schema.object_id("main", &i.name)), meta, None)
 				})
 				.collect(),
 		});
@@ -245,7 +245,7 @@ pub fn sync(ui: &mut Document, view: &mut SqliteView) {
 			label: "Triggers",
 			rows:  triggers
 				.into_iter()
-				.map(|t| DbRowItem::new(Obj::Trigger(ObjectId::main(&t.name)), t.table.clone(), None))
+				.map(|t| DbRowItem::new(Obj::Trigger(view.schema.object_id("main", &t.name)), t.table.clone(), None))
 				.collect(),
 		});
 	}
@@ -730,13 +730,13 @@ pub fn menu_of(app: &mut Tern, id: u64, name: &str) -> bool {
 	let main = view.schema.schemata.get("main");
 	let obj = main.and_then(|o| {
 		if o.tables.contains_key(name) {
-			Some(Obj::Table(ObjectId::main(name)))
+			Some(Obj::Table(view.schema.object_id("main", name)))
 		} else if o.views.contains_key(name) {
-			Some(Obj::View(ObjectId::main(name)))
+			Some(Obj::View(view.schema.object_id("main", name)))
 		} else if o.indices.contains_key(name) {
-			Some(Obj::Index(ObjectId::main(name)))
+			Some(Obj::Index(view.schema.object_id("main", name)))
 		} else if o.triggers.contains_key(name) {
-			Some(Obj::Trigger(ObjectId::main(name)))
+			Some(Obj::Trigger(view.schema.object_id("main", name)))
 		} else {
 			None
 		}

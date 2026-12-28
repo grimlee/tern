@@ -704,6 +704,22 @@ pub fn table_query(table: &ObjectId) -> String {
 /// (`t`, `aux.t`) and the format's extension. Several tables go into one
 /// directory under these names.
 pub fn file_name(table: &ObjectId, format: &DataFormat) -> String {
+	if let Some(ns) = &table.duckdb {
+		// Namespace keys may contain separators or Windows-reserved chars.
+		fn safe(name: &str) -> String {
+			let mut out = String::new();
+			for b in name.bytes() {
+				if b.is_ascii_alphanumeric() || b == b'_' || b == b'-' {
+					out.push(char::from(b));
+				} else {
+					use std::fmt::Write as _;
+					let _ = write!(out, "%{b:02X}");
+				}
+			}
+			out
+		}
+		return format!("duckdb-{}.{}.{}{}", safe(&ns.catalog), safe(&ns.schema), safe(&table.name), format.extension());
+	}
 	format!("{table}{}", format.extension())
 }
 

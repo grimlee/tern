@@ -683,7 +683,7 @@ pub fn detach(app: &mut Tern, id: u64, alias: &str) {
 	let Some(view) = open_view(app, id) else {
 		return;
 	};
-	if alias == "main" || alias == "temp" {
+	if !view.schema.duck_namespaces.is_empty() || alias == "main" || alias == "temp" {
 		return;
 	}
 	if !view.status.dirty {
