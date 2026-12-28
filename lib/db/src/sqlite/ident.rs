@@ -144,7 +144,7 @@ pub struct DuckNamespace {
 	/// The database/catalog name.
 	pub catalog: String,
 	/// The schema within that catalog.
-	pub schema: String,
+	pub schema:  String,
 }
 
 /// An object named within a schema (`main`, `temp` or an attached
@@ -192,7 +192,12 @@ impl ObjectId {
 	/// The name quoted and always schema-qualified: `"main"."t"`.
 	pub fn qualified(&self) -> String {
 		if let Some(ns) = &self.duckdb {
-			return format!("{}.{}.{}", quote_double(&ns.catalog), quote_double(&ns.schema), quote_double(&self.name));
+			return format!(
+				"{}.{}.{}",
+				quote_double(&ns.catalog),
+				quote_double(&ns.schema),
+				quote_double(&self.name)
+			);
 		}
 		let schema = if self.schema.is_empty() {
 			"main"

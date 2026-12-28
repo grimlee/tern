@@ -303,7 +303,9 @@ pub fn chord_title(chord: Chord) -> String {
 /// Whether the shown relation can show its rowid column (DB4S: tables
 /// with a rowid; not views nor `WITHOUT ROWID` tables).
 pub fn rowid_allowed(query: &Query) -> bool {
-	if query.table.is_duckdb() { return false; }
+	if query.table.is_duckdb() {
+		return false;
+	}
 	!query.is_view && !query.has_custom_rowid()
 }
 

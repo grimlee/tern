@@ -214,11 +214,21 @@ pub fn drop_text(items: &[Item], opts: DropSettings) -> String {
 		out
 	};
 	let object_name = |id: &ObjectId, field: &str| {
-		if !id.is_duckdb() { return name(&id.schema, &id.name, field); }
+		if !id.is_duckdb() {
+			return name(&id.schema, &id.name, field);
+		}
 		if field.is_empty() {
 			format!("{}.", id.qualified())
 		} else {
-			format!("{}{}, ", if opts.qualified && !opts.insert { format!("{}.", id.qualified()) } else { String::new() }, ident::quote_double(field))
+			format!(
+				"{}{}, ",
+				if opts.qualified && !opts.insert {
+					format!("{}.", id.qualified())
+				} else {
+					String::new()
+				},
+				ident::quote_double(field)
+			)
 		}
 	};
 	let mut names = String::new();
@@ -304,7 +314,11 @@ pub fn row_counts_sql(schema: &Schema) -> Option<String> {
 			format!(
 				"SELECT {} AS \"name\", '{kind}' AS \"type\", COUNT(*) AS \"rows\" FROM {}",
 				ident::string(name),
-				if schema.duck_namespaces.is_empty() { ident::quote(name) } else { schema.object_id("main", name).qualified() }
+				if schema.duck_namespaces.is_empty() {
+					ident::quote(name)
+				} else {
+					schema.object_id("main", name).qualified()
+				}
 			)
 		})
 		.collect();
@@ -2196,7 +2210,9 @@ fn modify(app: &mut Tern, id: u64, sheet: bool) {
 
 /// Modify object `oid` of `kind`.
 pub(crate) fn modify_object(app: &mut Tern, id: u64, kind: Kind, oid: &ObjectId) {
-	if oid.is_duckdb() { return; }
+	if oid.is_duckdb() {
+		return;
+	}
 	match kind {
 		Kind::Table => dialogs::edit_table(app, id, Some(oid.clone())),
 		Kind::Index => dialogs::edit_index(app, id, Some(oid.clone())),
@@ -2242,7 +2258,9 @@ fn delete(app: &mut Tern, id: u64, sheet: bool) {
 /// Asks before deleting `oid` (DB4S's question, the `DROP` it runs, No
 /// the default).
 pub fn ask_delete(app: &mut Tern, id: u64, kind: Kind, oid: &ObjectId) {
-	if oid.is_duckdb() { return; }
+	if oid.is_duckdb() {
+		return;
+	}
 	if !app
 		.stage
 		.registered::<crate::view::sqlite::SqliteView>(id)

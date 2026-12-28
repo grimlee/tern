@@ -1173,7 +1173,7 @@ pub struct MasterRow {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Schema {
 	/// Schema name (`main`, `temp`, attached aliases) to its objects.
-	pub schemata: BTreeMap<String, Objects>,
+	pub schemata:        BTreeMap<String, Objects>,
 	/// DuckDB namespace metadata keyed by the stable schema-map key.
 	#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
 	pub duck_namespaces: BTreeMap<String, crate::sqlite::ident::DuckNamespace>,
@@ -1303,7 +1303,11 @@ impl Schema {
 		if id.name.is_empty() {
 			return None;
 		}
-		let schema = if id.schema.is_empty() { "main" } else { &id.schema };
+		let schema = if id.schema.is_empty() {
+			"main"
+		} else {
+			&id.schema
+		};
 		// Never reinterpret a saved SQLite-style or stale DuckDB id in the
 		// active catalog. Existing SQLite ids retain their original lookup.
 		if self.duck_namespaces.get(schema) != id.duckdb.as_ref()
@@ -1369,11 +1373,7 @@ impl Schema {
 			let objects = &self.schemata[schema];
 			let mut names: Vec<&String> = objects.tables.keys().chain(objects.views.keys()).collect();
 			names.sort();
-			out.extend(
-				names
-					.into_iter()
-					.map(|name| self.object_id(schema, name)),
-			);
+			out.extend(names.into_iter().map(|name| self.object_id(schema, name)));
 		}
 		out
 	}

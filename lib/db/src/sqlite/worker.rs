@@ -48,14 +48,22 @@ enum Job {
 	Load,
 }
 
+struct DuckActive {
+	ticket: Ticket,
+	model:  Option<(u32, u64)>,
+	handle: Arc<::duckdb::InterruptHandle>,
+}
+
 /// What the UI and the worker share.
 struct Shared {
 	/// Interrupts the open connection's running statement.
-	interrupt: Mutex<Option<rusqlite::InterruptHandle>>,
+	interrupt:   Mutex<Option<rusqlite::InterruptHandle>>,
+	duck_active: Mutex<Option<DuckActive>>,
+	duck_chunk:  AtomicUsize,
 	/// Jobs queued or running.
-	queued:    AtomicUsize,
+	queued:      AtomicUsize,
 	/// Ops' events not drained yet.
-	events:    Mutex<Vec<(Ticket, Event)>>,
+	events:      Mutex<Vec<(Ticket, Event)>>,
 }
 
 /// The UI's handle on a connection running on its own thread. Dropping it
@@ -86,11 +94,22 @@ impl Db {
 	/// Starts a worker with no database open whose pages carry at most what
 	/// `caps` allows (an engine serving another host's window).
 	pub fn spawn_with(wake: Wake, caps: PageCaps) -> Self {
+		Self::spawn_backend(wake, caps, false)
+	}
+
+	/// Starts an explicitly SQLite-only worker, including in-memory targets.
+	pub fn spawn_sqlite(wake: Wake) -> Self {
+		Self::spawn_backend(wake, PageCaps::default(), true)
+	}
+
+	fn spawn_backend(wake: Wake, caps: PageCaps, sqlite_only: bool) -> Self {
 		let (jobs, inbox) = flume::unbounded::<Job>();
 		let shared = Arc::new(Shared {
-			interrupt: Mutex::new(None),
-			queued:    AtomicUsize::new(0),
-			events:    Mutex::new(Vec::new()),
+			interrupt:   Mutex::new(None),
+			duck_active: Mutex::new(None),
+			duck_chunk:  AtomicUsize::new(0),
+			queued:      AtomicUsize::new(0),
+			events:      Mutex::new(Vec::new()),
 		});
 		let generations = Generations::default();
 		let mut session = engine::Session::new(Arc::clone(&generations), caps);
@@ -144,14 +163,19 @@ impl Db {
 							},
 							Job::Op(ticket, op) => match *op {
 								Op::Open { target, options, quotes, project }
-									if project.is_none() && duckdb::should_use_duckdb(&target) =>
+									if !sqlite_only
+										&& project.is_none()
+										&& duckdb::should_use_duckdb(&target) =>
 								{
 									ident::set_quotes(quotes);
+									worker.interrupt.lock().take();
+									worker.duck_chunk.store(0, Ordering::Release);
 									let _ = session.conn_mut().close();
 									duck = None;
 									let reply = Reply::Opened(
 										DuckSession::open(target, &options, duck_log.clone()).map(
 											|(d, opened)| {
+												worker.duck_chunk.store(d.page_chunk(), Ordering::Release);
 												duck = Some(d);
 												Box::new(opened)
 											},
@@ -160,6 +184,7 @@ impl Db {
 									out(ticket, Event::Done(Box::new(reply)));
 								},
 								Op::Open { target, options, quotes, project } => {
+									worker.duck_chunk.store(0, Ordering::Release);
 									duck = None;
 									session.run(
 										ticket,
@@ -168,6 +193,7 @@ impl Db {
 									);
 								},
 								Op::Close if duck.is_some() => {
+									worker.duck_chunk.store(0, Ordering::Release);
 									duck = None;
 									let reply = Reply::Landed(Landed {
 										result: Ok(String::new()),
@@ -178,16 +204,28 @@ impl Db {
 								},
 								other if duck.is_some() => {
 									if let Some(d) = duck.as_mut() {
-										let reply = {
+										let model = match &other {
+											Op::Page { model, generation, .. }
+											| Op::Count { model, generation, .. } => Some((*model, *generation)),
+											_ => None,
+										};
+										*worker.duck_active.lock() =
+											Some(DuckActive { ticket, model, handle: d.interrupt_handle() });
+										let canceled = || finished.lock().contains(&ticket);
+										let reply = if canceled() {
+											other.failed(String::from("Operation canceled"), d.status())
+										} else {
 											let mut forward = |ev: Event| out(ticket, ev);
 											d.apply(
 												other,
 												&duck_generations,
 												caps,
 												&duck_halt,
+												&canceled,
 												&mut forward,
 											)
 										};
+										worker.duck_active.lock().take();
 										out(ticket, Event::Done(Box::new(reply)));
 									}
 								},
@@ -231,6 +269,9 @@ impl Db {
 
 impl Engine for Db {
 	fn submit(&self, op: Op) -> Ticket {
+		if matches!(&op, Op::RunStart { .. }) {
+			self.halt.store(false, Ordering::Relaxed);
+		}
 		let ticket = self.ticket.fetch_add(1, Ordering::Relaxed) + 1;
 		self.send(Job::Op(ticket, Box::new(op)));
 		ticket
@@ -244,7 +285,9 @@ impl Engine for Db {
 	/// `SQLITE_INTERRUPT`.
 	fn interrupt(&self) {
 		self.halt.store(true, Ordering::Relaxed);
-		if let Some(handle) = self.shared.interrupt.lock().as_ref() {
+		if let Some(active) = self.shared.duck_active.lock().as_ref() {
+			active.handle.interrupt();
+		} else if let Some(handle) = self.shared.interrupt.lock().as_ref() {
 			handle.interrupt();
 		}
 	}
@@ -254,6 +297,11 @@ impl Engine for Db {
 	fn cancel(&self, ticket: Ticket) {
 		if ticket <= self.ticket.load(Ordering::Relaxed) {
 			self.canceled.lock().insert(ticket);
+			if let Some(active) = self.shared.duck_active.lock().as_ref()
+				&& active.ticket == ticket
+			{
+				active.handle.interrupt();
+			}
 		}
 	}
 
@@ -261,6 +309,14 @@ impl Engine for Db {
 		let mut generations = self.generations.lock();
 		let current = generations.entry(model).or_default();
 		*current = (*current).max(generation);
+		drop(generations);
+		if let Some(active) = self.shared.duck_active.lock().as_ref()
+			&& active
+				.model
+				.is_some_and(|(m, old)| m == model && old < generation)
+		{
+			active.handle.interrupt();
+		}
 	}
 
 	/// The connection's statement log (the SQL Log), readable while jobs run.
@@ -269,7 +325,12 @@ impl Engine for Db {
 	}
 
 	fn chunk(&self, preferred: usize) -> usize {
-		preferred
+		let cap = self.shared.duck_chunk.load(Ordering::Acquire);
+		if cap == 0 {
+			preferred
+		} else {
+			preferred.min(cap)
+		}
 	}
 
 	fn busy(&self) -> bool {
@@ -314,7 +375,7 @@ mod tests {
 
 	#[test]
 	fn ops_answer_under_their_tickets() {
-		let db = Db::spawn(Wake::Noop);
+		let db = Db::spawn_sqlite(Wake::Noop);
 		// Holds the worker until the ops below are queued (and one canceled).
 		let (go, wait) = flume::bounded::<()>(0);
 		db.send(Job::Hold(wait));
@@ -358,9 +419,10 @@ mod tests {
 
 	#[test]
 	fn interrupt_stops_the_running_job() {
-		let db = Db::spawn(Wake::Noop);
+		let db = Db::spawn_sqlite(Wake::Noop);
 		open(&db);
 		db.submit(Op::Count {
+			snapshot:   None,
 			model:      0,
 			generation: 0,
 			sql:        String::from(
@@ -387,6 +449,166 @@ mod tests {
 		assert!(matches!(
 			db.drain().as_slice(),
 			[(_, Event::Done(reply))] if matches!(**reply, Reply::Value(Ok(crate::sqlite::Value::Integer(1))))
+		));
+	}
+	#[test]
+	fn duckdb_interrupts_native_queries_and_reuses_connection() {
+		let db = Db::spawn(Wake::Noop);
+		open(&db);
+		assert_eq!(db.chunk(50_000), 10_000);
+		let ticket = db.submit(Op::Value {
+			sql: String::from("SELECT sum(sin(i*j)) FROM range(1000000) a(i), range(1000000) b(j)"),
+		});
+		let deadline = Instant::now() + Duration::from_secs(10);
+		let interrupted = loop {
+			if let Some(active) = db.shared.duck_active.lock().as_ref() {
+				assert_eq!(active.ticket, ticket);
+				active.handle.interrupt();
+			}
+			if let Some((_, Event::Done(reply))) = db.drain().into_iter().next() {
+				break reply;
+			}
+			assert!(Instant::now() < deadline, "DuckDB query never stopped");
+			std::thread::sleep(Duration::from_millis(5));
+		};
+		assert!(matches!(*interrupted, Reply::Value(Err(_))), "{interrupted:?}");
+		db.submit(Op::Value { sql: String::from("SELECT 1") });
+		db.settle();
+		assert!(matches!(&db.drain()[0], (_, Event::Done(reply))
+			if matches!(**reply, Reply::Value(Ok(crate::sqlite::Value::Integer(1))))));
+	}
+
+	#[test]
+	fn duckdb_canceled_queued_job_does_not_execute() {
+		let db = Db::spawn(Wake::Noop);
+		open(&db);
+		let (go, wait) = flume::bounded::<()>(0);
+		db.send(Job::Hold(wait));
+		let canceled = db.submit(Op::Value { sql: "SELECT 2".into() });
+		db.cancel(canceled);
+		let valid = db.submit(Op::Value { sql: "SELECT 1".into() });
+		go.send(()).unwrap();
+		db.settle();
+		let events = db.drain();
+		assert!(
+			matches!(&events[0], (t, Event::Done(reply)) if *t == canceled && matches!(**reply, Reply::Value(Err(_))))
+		);
+		assert!(
+			matches!(&events[1], (t, Event::Done(reply)) if *t == valid && matches!(**reply, Reply::Value(Ok(crate::sqlite::Value::Integer(1)))))
+		);
+	}
+
+	#[test]
+	fn duckdb_worker_pages_831039_rows_and_exports_captured_result_without_replay() {
+		use crate::sqlite::{
+			Value,
+			export::DataFormat,
+			ident::ObjectId,
+			ops::{Dest, Given},
+			query::{Direction, OrderBy, Query},
+			run::{Outcome, Scope, Step},
+		};
+		let db = Db::spawn(Wake::Noop);
+		open(&db);
+		let done = |op| {
+			let ticket = db.submit(op);
+			db.settle();
+			db.drain()
+				.into_iter()
+				.find_map(|(t, event)| match event {
+					Event::Done(reply) if t == ticket => Some(*reply),
+					_ => None,
+				})
+				.expect("worker reply")
+		};
+		let create = done(Op::RunStart {
+			text:  "CREATE TABLE t AS SELECT i AS id FROM range(831039)t(i); CREATE TABLE probe(i \
+			        INT);"
+				.into(),
+			scope: Scope::All,
+			at:    0..0,
+		});
+		let Reply::Paused(created) = create else {
+			panic!("expected run reply")
+		};
+		let schema = created.schema.expect("schema after create");
+		let table: ObjectId = schema
+			.browsables()
+			.into_iter()
+			.find(|id| id.name == "t")
+			.unwrap();
+		let mut q = Query::for_relation(table.clone(), schema.relation(&table).unwrap());
+		q.order = vec![OrderBy::column("id", Direction::Ascending)];
+		let count = done(Op::Count {
+			snapshot:   None,
+			model:      6,
+			generation: 0,
+			sql:        q.select_sql(true),
+			count_sql:  Some(q.count_sql()),
+			whole:      Some(table),
+		});
+		assert!(matches!(count, Reply::Counted(Ok(831_039))));
+		let page = |start, asked| {
+			done(Op::Page {
+				snapshot: None,
+				model: 6,
+				generation: 0,
+				sql: q.select_sql(true),
+				start,
+				asked,
+				lead: 1,
+				encoding: None,
+				thumbs: false,
+				ahead: None,
+			})
+		};
+		let Reply::Paged(Ok(first)) = page(800_000, db.chunk(50_000) as u64) else {
+			panic!("missing page")
+		};
+		assert_eq!(first.rows.len(), 10_000);
+		assert_eq!(first.rows[0], [Value::Null, Value::Integer(800_000)]);
+		assert!(!first.end);
+		let Reply::Paged(Ok(last)) = page(830_000, db.chunk(50_000) as u64) else {
+			panic!("missing last page")
+		};
+		assert_eq!(last.rows.len(), 1_039);
+		assert!(last.end);
+		let result = done(Op::RunStart {
+			text:  "WITH ins AS (INSERT INTO probe VALUES (17) RETURNING i) SELECT i FROM ins;".into(),
+			scope: Scope::All,
+			at:    0..0,
+		});
+		let Reply::Paused(p) = result else {
+			panic!("not a run")
+		};
+		let Ok(Some(Step::Statement(s))) = p.step else {
+			panic!("missing statement")
+		};
+		let Outcome::Snapshot { id, .. } = s.outcome else {
+			panic!("not captured")
+		};
+		assert!(matches!(
+			done(Op::Count {
+				snapshot:   Some(id),
+				model:      7,
+				generation: 0,
+				sql:        "SELECT nextval('bad')".into(),
+				count_sql:  None,
+				whole:      None,
+			}),
+			Reply::Counted(Ok(1))
+		));
+		let dir = tempfile::tempdir().unwrap();
+		let path = dir.path().join("result.csv");
+		let format =
+			DataFormat::Csv(crate::csv::CsvOptions { newline: "\n".into(), ..Default::default() });
+		let exported =
+			done(Op::Export { given: Given::Snapshot(id), format, dest: Dest::File(path.clone()) });
+		assert!(matches!(exported, Reply::Exported(ref r) if matches!(r.as_slice(), [Ok(1)])));
+		assert_eq!(std::fs::read_to_string(path).unwrap(), "i\n17\n");
+		assert!(matches!(
+			done(Op::Value { sql: "SELECT count(*) FROM probe".into() }),
+			Reply::Value(Ok(Value::Integer(1)))
 		));
 	}
 }

@@ -1011,6 +1011,7 @@ mod tests {
 		let (mut start, mut pages, mut ticket) = (0_u64, 0, 3);
 		loop {
 			let (reply, _) = rig.run(1, &rx, ticket, Op::Page {
+				snapshot: None,
 				model: 0,
 				generation: 0,
 				sql: String::from("SELECT x FROM t"),
@@ -1048,6 +1049,7 @@ mod tests {
 		send(rig.daemon, 1, 1, &SqliteRequest::Op {
 			ticket: 2,
 			op:     Box::new(Op::Count {
+				snapshot:   None,
 				model:      0,
 				generation: 0,
 				sql:        String::from(

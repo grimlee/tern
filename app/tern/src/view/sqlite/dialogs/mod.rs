@@ -1077,7 +1077,27 @@ pub fn export_data(app: &mut Tern, id: u64, kind: DataKind, tables: Vec<ObjectId
 /// Export a query's result (Browse's filtered view, Execute's results) as
 /// CSV or JSON: the options, then where to.
 pub fn export_query(app: &mut Tern, id: u64, sql: String, suggested_name: String, kind: DataKind) {
-	export_data::open(app, id, kind, export_data::Source::Query { sql, name: suggested_name });
+	export_data::open(app, id, kind, export_data::Source::Query {
+		sql,
+		snapshot: None,
+		name: suggested_name,
+	});
+}
+
+/// Export a captured result without reexecuting its original SQL.
+pub fn export_snapshot(
+	app: &mut Tern,
+	id: u64,
+	sql: String,
+	snapshot: u64,
+	name: String,
+	kind: DataKind,
+) {
+	export_data::open(app, id, kind, export_data::Source::Query {
+		sql,
+		snapshot: Some(snapshot),
+		name,
+	});
 }
 
 /// Export result rows already fetched (Execute's `RETURNING` results) as

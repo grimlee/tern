@@ -4703,7 +4703,7 @@ pub fn tick(app: &mut Tern, window: bool) -> bool {
 #[cfg(test)]
 pub fn memory_db(sql: &str) -> Db {
 	use stencil_db::sqlite::conn::{OpenOptions, Source as LogSource, Target};
-	let db = Db::spawn(stencil_thread::Wake::Noop);
+	let db = Db::spawn_sqlite(stencil_thread::Wake::Noop);
 	db.submit(Op::Open {
 		target:  Target::Memory,
 		options: OpenOptions::default(),

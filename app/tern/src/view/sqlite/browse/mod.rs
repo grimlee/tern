@@ -1446,7 +1446,11 @@ pub fn sync(
 			.cloned()
 			.unwrap_or_default();
 		let schema_changed = tab.seen.0 != seen.0;
-		let encoding = if tab.table.is_duckdb() { None } else { encoding_of(&table_settings, &block.project) };
+		let encoding = if tab.table.is_duckdb() {
+			None
+		} else {
+			encoding_of(&table_settings, &block.project)
+		};
 		let fresh = !tab.model.is_started()
 			|| schema_changed
 			|| tab.escape != escape

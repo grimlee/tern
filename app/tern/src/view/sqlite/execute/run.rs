@@ -391,6 +391,15 @@ fn show(app: &mut Tern, id: u64, mut statement: Statement) -> bool {
 			}
 			return true;
 		},
+		Outcome::Snapshot { sql, id, .. } => {
+			let mut source = Source::new(sql.clone(), &settings);
+			source.snapshot = Some(*id);
+			tab.replace_results(results::Results::start_query(db, source, sql.clone()));
+			if let Some(r) = x.running.as_mut() {
+				r.waiting = Some(statement);
+			}
+			return true;
+		},
 		Outcome::Returned { rows } => tab.replace_results(results::Results::Rows(rows.clone())),
 		Outcome::Error { message, offset } => {
 			tab.code.with(ui, |ui, cv, doc| {

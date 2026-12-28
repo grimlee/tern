@@ -206,7 +206,11 @@ pub fn sync(ui: &mut Document, view: &mut SqliteView) {
 				.map(|t| {
 					let cols: Vec<&str> = t.fields.iter().map(|f| f.name.as_str()).collect();
 					let count = view.structure.row_count(&t.name);
-					DbRowItem::new(Obj::Table(view.schema.object_id("main", &t.name)), cols.join(" · "), count)
+					DbRowItem::new(
+						Obj::Table(view.schema.object_id("main", &t.name)),
+						cols.join(" · "),
+						count,
+					)
 				})
 				.collect(),
 		});
@@ -220,7 +224,11 @@ pub fn sync(ui: &mut Document, view: &mut SqliteView) {
 				.map(|v| {
 					let cols: Vec<&str> = v.fields.iter().map(|f| f.name.as_str()).collect();
 					let count = view.structure.row_count(&v.name);
-					DbRowItem::new(Obj::View(view.schema.object_id("main", &v.name)), cols.join(" · "), count)
+					DbRowItem::new(
+						Obj::View(view.schema.object_id("main", &v.name)),
+						cols.join(" · "),
+						count,
+					)
 				})
 				.collect(),
 		});
@@ -245,7 +253,13 @@ pub fn sync(ui: &mut Document, view: &mut SqliteView) {
 			label: "Triggers",
 			rows:  triggers
 				.into_iter()
-				.map(|t| DbRowItem::new(Obj::Trigger(view.schema.object_id("main", &t.name)), t.table.clone(), None))
+				.map(|t| {
+					DbRowItem::new(
+						Obj::Trigger(view.schema.object_id("main", &t.name)),
+						t.table.clone(),
+						None,
+					)
+				})
 				.collect(),
 		});
 	}

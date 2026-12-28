@@ -13,6 +13,13 @@ versions (`src/changelog.rs`).
 
 ## Unreleased
 
+### Fixed
+
+- DuckDB Execute Current Line now runs complete statements, and paging or exporting a captured query result never runs it again.
+- DuckDB Browse and table exports retain the catalog and schema of the selected relation when switching databases.
+- DuckDB Stop interrupts native queries, and CSV exports honor the chosen delimiter, quote, header and line endings.
+- DuckDB GUI editing is disabled rather than suggesting changes can be undone like SQLite.
+
 ## 1.0.6
 
 ### Added

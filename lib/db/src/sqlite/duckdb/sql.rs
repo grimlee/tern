@@ -141,6 +141,17 @@ pub(super) fn split(text: &str) -> Result<Vec<Range<usize>>, String> {
 	Ok(out)
 }
 
+/// The one statement without its real terminal semicolon, for generated SQL.
+pub(super) fn single_body(text: &str) -> Result<&str, String> {
+	let ranges = split(text)?;
+	let [range] = ranges.as_slice() else {
+		return Err(String::from("Expected one DuckDB statement"));
+	};
+	Ok(text[range.clone()]
+		.strip_suffix(';')
+		.unwrap_or(&text[range.clone()]))
+}
+
 /// The visible line selects complete statements, never truncates one.
 pub(super) fn ranges(
 	text: &str,

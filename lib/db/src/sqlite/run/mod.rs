@@ -69,6 +69,18 @@ pub enum Outcome {
 		/// The statement, trimmed.
 		sql: String,
 	},
+	/// A user statement already executed once; pages/export use its captured
+	/// result.
+	Snapshot {
+		/// Original SQL for the log, never replayed to page or export.
+		sql:       String,
+		/// Connection-local captured result id.
+		id:        u64,
+		/// Number of captured rows.
+		rows:      u64,
+		/// The capture exceeded its bounded storage.
+		truncated: bool,
+	},
 	/// It wrote and returned rows (`… RETURNING`, a pragma assignment that
 	/// reports its new value), so it ran once here and these are its rows.
 	Returned {
@@ -133,6 +145,18 @@ impl Statement {
 				rows = rows.unwrap_or(0),
 				ms = (self.elapsed + fetch).as_millis().to_string()
 			),
+			Outcome::Snapshot { rows, truncated, .. } => {
+				let shown = stencil_i18n::tr!(
+					"run.returned",
+					rows = *rows,
+					ms = self.elapsed.as_millis().to_string()
+				);
+				if *truncated {
+					format!("{shown} (result truncated at the local capture limit)")
+				} else {
+					shown
+				}
+			},
 			Outcome::Returned { rows } => stencil_i18n::tr!(
 				"run.returned",
 				rows = rows.rows.len(),
