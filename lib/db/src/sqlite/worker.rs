@@ -611,4 +611,120 @@ mod tests {
 			Reply::Value(Ok(Value::Integer(1)))
 		));
 	}
+
+	#[test]
+	fn duckdb_parquet_show_tables_after_browse_smoke() {
+		use crate::sqlite::{
+			Value,
+			query::Query,
+			run::{Outcome, Scope, Step},
+		};
+
+		let dir = tempfile::tempdir().unwrap();
+		let path = dir.path().join("fixture.parquet");
+		let literal = path.to_string_lossy().replace('\\', "/").replace('\'', "''");
+		let writer = ::duckdb::Connection::open_in_memory().unwrap();
+		writer
+			.execute_batch(&format!(
+				"COPY (SELECT i, md5(i::VARCHAR) AS payload FROM range(1000000) t(i)) \
+				 TO '{literal}' (FORMAT PARQUET, COMPRESSION UNCOMPRESSED)"
+			))
+			.unwrap();
+		drop(writer);
+		let bytes = std::fs::metadata(&path).unwrap().len();
+		assert!(bytes > 32 * 1024 * 1024, "fixture too small: {bytes}");
+
+		let db = Db::spawn(Wake::Noop);
+		let done = |op| {
+			let ticket = db.submit(op);
+			let start = Instant::now();
+			loop {
+				if let Some(reply) = db.drain().into_iter().find_map(|(t, ev)| match ev {
+					Event::Done(reply) if t == ticket => Some(*reply),
+					_ => None,
+				}) {
+					break reply;
+				}
+				assert!(
+					start.elapsed() < Duration::from_secs(30),
+					"Parquet smoke: worker ticket {ticket} did not finish"
+				);
+				std::thread::sleep(Duration::from_millis(2));
+			}
+		};
+		let Reply::Opened(Ok(opened)) = done(Op::Open {
+			target:  Target::File { path, read_only: true },
+			options: OpenOptions::default(),
+			quotes:  Quotes::Double,
+			project: None,
+		}) else {
+			panic!("failed opening synthetic Parquet");
+		};
+		let relation = opened.schema.browsables().into_iter().next().unwrap();
+		let q = Query::for_relation(relation.clone(), opened.schema.relation(&relation).unwrap());
+		let execute = |sql: &str, model: u32, expected: Value| {
+			let Reply::Paused(paused) =
+				done(Op::RunStart { text: sql.into(), scope: Scope::All, at: 0..0 })
+			else {
+				panic!("missing Execute reply: {sql}");
+			};
+			let Ok(Some(Step::Statement(statement))) = paused.step else {
+				panic!("missing Execute statement: {sql}");
+			};
+			let Outcome::Snapshot { id, rows, .. } = statement.outcome else {
+				panic!("Execute did not return snapshot: {sql}");
+			};
+			assert_eq!(rows, 1);
+			let Reply::Paged(Ok(page)) = done(Op::Page {
+				snapshot: Some(id),
+				model,
+				generation: 0,
+				sql: sql.into(),
+				start: 0,
+				asked: 10,
+				lead: 1,
+				encoding: None,
+				thumbs: false,
+				ahead: None,
+			}) else {
+				panic!("missing Execute page: {sql}");
+			};
+			assert_eq!(page.rows, vec![vec![expected]]);
+			assert!(matches!(
+				done(Op::RunContinue),
+				Reply::Paused(p) if matches!(p.step, Ok(None))
+			));
+		};
+
+		execute("SELECT 42;", 10, Value::Integer(42));
+		execute("SHOW TABLES;", 11, Value::Text("fixture".into()));
+		assert!(matches!(
+			done(Op::Page {
+				snapshot: None,
+				model: 12,
+				generation: 0,
+				sql: q.select_sql(true),
+				start: 0,
+				asked: 2000,
+				lead: 1,
+				encoding: None,
+				thumbs: false,
+				ahead: Some(28),
+			}),
+			Reply::Paged(Ok(_))
+		));
+		assert!(matches!(
+			done(Op::Count {
+				snapshot:   None,
+				model:      12,
+				generation: 0,
+				sql:        q.select_sql(true),
+				count_sql:  Some(q.count_sql()),
+				whole:      Some(relation),
+			}),
+			Reply::Counted(Ok(1_000_000))
+		));
+		execute("SHOW TABLES;", 13, Value::Text("fixture".into()));
+		execute("SELECT 42;", 14, Value::Integer(42));
+	}
 }
