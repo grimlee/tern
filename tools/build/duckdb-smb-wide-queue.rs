@@ -73,6 +73,7 @@
 		let mut page_done = 0;
 		let mut stop_at = None;
 		let mut cleanup_at = None;
+		let fixed = std::env::var_os("WIDE_FIXED").is_some();
 		let reply = loop {
 			let mut found = None;
 			for (t, event) in db.drain() {
@@ -83,7 +84,7 @@
 			}
 			if let Some(reply) = found { break reply; }
 			if stop_at.is_none() && start.elapsed() >= Duration::from_secs(1) {
-				db.interrupt();
+				if fixed { db.cancel(run); } else { db.interrupt(); }
 				stop_at = Some(Instant::now());
 				eprintln!("WIDE_PROBE Stop_requested elapsed_ms={:.3} pages_done={page_done}", start.elapsed().as_secs_f64()*1000.0);
 			}
@@ -97,6 +98,16 @@
 		};
 		eprintln!("WIDE_PROBE foreground_result_ms={:.3} pages_done={page_done} stop_requested={} cleanup_required={} reply={reply:?}",
 			start.elapsed().as_secs_f64()*1000.0, stop_at.is_some(), cleanup_at.is_some());
+		if fixed && stop_at.is_none() {
+			let Reply::Paused(p) = reply else { panic!("foreground reply missing"); };
+			let Ok(Some(Step::Statement(s))) = p.step else { panic!("foreground statement missing"); };
+			let Outcome::Snapshot { id, rows: 1, .. } = s.outcome else { panic!("foreground SHOW result missing"); };
+			let Reply::Paged(Ok(result)) = done("show_page", Op::Page {
+				snapshot: Some(id), model: 8, generation: 0, sql: "SHOW TABLES;".into(),
+				start: 0, asked: 1, lead: 0, encoding: None, thumbs: false, ahead: None,
+			}) else { panic!("SHOW result page missing"); };
+			assert_eq!(result.rows, vec![vec![Value::Text("wide".into())]]);
+		}
 		// Drain only the obsolete test generation, not unrelated work.
 		db.stale(6, 1);
 		assert!(matches!(done("run_stop", Op::RunStop), Reply::Paused(_)));
