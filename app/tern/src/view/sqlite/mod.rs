@@ -503,6 +503,15 @@ impl SqliteView {
 		self.is_open() && !self.status.read_only && self.schema.duck_namespaces.is_empty()
 	}
 
+	/// DuckDB allows explicit transactions without enabling SQLite grid edits.
+	fn can_commit(&self) -> bool {
+		self.writable() || (self.is_open() && self.status.dirty && !self.schema.duck_namespaces.is_empty())
+	}
+
+	fn can_import_csv(&self) -> bool {
+		self.writable() || (self.is_open() && !self.status.read_only && !self.status.dirty)
+	}
+
 	/// Moves to `phase`; the grids' sources decide edits and drops with
 	/// the access it leaves from now on.
 	pub(crate) fn set_phase(&mut self, phase: Phase) {
@@ -2539,7 +2548,7 @@ fn sync_chrome(
 		read_permille: view.read.permille,
 		can_undo: open && status.can_undo && !busy,
 		can_revert: open && status.dirty && !busy,
-		can_write: open && status.dirty && !status.read_only && !busy,
+		can_write: view.can_commit() && status.dirty && !busy,
 		write_busy: busy && status.dirty,
 		write_keys,
 		sheet: block.sheet,
@@ -2816,7 +2825,7 @@ pub fn write(app: &mut Tern, id: u64) {
 	else {
 		return;
 	};
-	if !view.writable() || !view.status.dirty {
+	if !view.can_commit() || !view.status.dirty {
 		return;
 	}
 	view.submit(WROTE, false, Op::Write);
@@ -2982,9 +2991,12 @@ pub fn toggle_read_only(app: &mut Tern, id: u64) {
 	let Some(block) = app.session.pane(id).and_then(Pane::sqlite).cloned() else {
 		return;
 	};
-	let Target::File { path, read_only } = block.target else {
+	let Target::File { path, mut read_only } = block.target else {
 		return;
 	};
+	if let Some(view) = app.stage.registered::<SqliteView>(id) {
+		read_only = view.status.read_only;
+	}
 	if app
 		.stage
 		.registered::<crate::view::sqlite::SqliteView>(id)
@@ -3073,7 +3085,10 @@ fn poll_wait(app: &mut Tern, id: u64) -> bool {
 		if view.status.dirty {
 			return true;
 		}
-		view.let_go = Some(view.stamp());
+		// Committing an in-memory DuckDB transaction does not save its data.
+		if view.schema.duck_namespaces.is_empty() || !view.status.memory {
+			view.let_go = Some(view.stamp());
+		}
 	}
 	continue_close(app, wait.then);
 	true
@@ -3469,7 +3484,7 @@ fn answer_close(app: &mut Tern, blocks: &[(u64, u64)], writes: bool, then: Then,
 		else {
 			continue;
 		};
-		if write_all && view.writable() && (view.status.dirty || view.changing()) {
+		if write_all && view.can_commit() && (view.status.dirty || view.changing()) {
 			view.submit(WROTE, false, Op::Write);
 			wait_for(app, id, then, true);
 			waiting = true;
@@ -4147,7 +4162,7 @@ fn ready(app: &Tern, chord: SqliteChord) -> bool {
 		return false;
 	}
 	match chord {
-		SqliteChord::Write => view.writable() && view.status.dirty,
+		SqliteChord::Write => view.can_commit() && view.status.dirty,
 		SqliteChord::Revert => view.is_open() && view.status.dirty,
 		SqliteChord::Undo => view.is_open() && view.status.can_undo,
 		SqliteChord::Area(area) => areas(view).contains(&area),
@@ -4304,7 +4319,7 @@ pub fn pane_items(app: &Tern, id: u64) -> Vec<MenuItem> {
 	let busy = !view.jobs.is_empty() || view.opening.is_some();
 	let dirty = open && view.status.dirty && !busy;
 	let mut items = Vec::new();
-	if dirty && !view.status.read_only {
+	if dirty && view.can_commit() {
 		items.push(chord_item(SqliteChord::Write, Icon::Save, false));
 	}
 	if dirty {
@@ -4371,7 +4386,7 @@ fn file_items(app: &Tern, id: u64) -> Vec<MenuItem> {
 		.session
 		.pane(id)
 		.and_then(Pane::sqlite)
-		.and_then(|b| b.target.path().map(|_| b.target.read_only()));
+		.and_then(|b| b.target.path().map(|_| view.map_or(b.target.read_only(), |v| v.status.read_only)));
 	// DB4S disables it while changes wait for Write Changes.
 	let mut items = vec![chord_item(
 		SqliteChord::Tools(ToolsKey::SaveDatabaseAs),

@@ -996,7 +996,8 @@ mod tests {
 		let rx = window(&mut daemon, 1, None);
 		let mut rig = Rig { wakeup: &wakeup, daemon: &mut daemon };
 		let caps = PageCaps { bytes: Some(64 << 10), cell_bytes: None };
-		rig.open(1, &rx, Target::Memory, caps, 5);
+		let dir = tempfile::tempdir().unwrap();
+		rig.open(1, &rx, Target::Create(dir.path().join("test.sqlite")), caps, 5);
 		let (made, _) = rig.run(
 			1,
 			&rx,
@@ -1045,7 +1046,8 @@ mod tests {
 		let (wakeup, mut daemon) = daemon();
 		let rx = window(&mut daemon, 1, None);
 		let mut rig = Rig { wakeup: &wakeup, daemon: &mut daemon };
-		rig.open(1, &rx, Target::Memory, PageCaps::default(), 5);
+		let dir = tempfile::tempdir().unwrap();
+		rig.open(1, &rx, Target::Create(dir.path().join("test.sqlite")), PageCaps::default(), 5);
 		send(rig.daemon, 1, 1, &SqliteRequest::Op {
 			ticket: 2,
 			op:     Box::new(Op::Count {

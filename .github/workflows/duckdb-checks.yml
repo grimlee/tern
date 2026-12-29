@@ -23,7 +23,7 @@ jobs:
       CARGO_INCREMENTAL: "0"
       DUCKDB_DOWNLOAD_LIB: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Install Linux dependencies
@@ -33,7 +33,5 @@ jobs:
           sudo apt-get install -y cmake pkg-config libz-dev libssl-dev libx11-dev libxkbcommon-dev libwayland-dev libvulkan1
       - name: Use the pinned Rust toolchain
         run: cargo --version
-      - name: Fetch test fixtures
-        run: python tools/assets/assets.py fetch lib/db
       - name: Test both database engines
         run: "cargo test --locked -p stencil-db --lib -j 2 -- sqlite::"

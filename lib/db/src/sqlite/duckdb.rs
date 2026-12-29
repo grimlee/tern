@@ -36,7 +36,7 @@ use crate::sqlite::{
 	ident,
 	lexer::{self, StatementKind},
 	ops::{Dest, Event, Failed, Given, Landed, Op, Opened, Page, PageCaps, Paused, Reply, Status},
-	project::Pragmas,
+	project::{Attached, Pragmas},
 	run::{Outcome, Statement, Step},
 	schema::{Field, Objects, Schema, Table, View},
 };
@@ -300,7 +300,10 @@ fn changes_structure(sql: &str, kind: StatementKind) -> bool {
 	) {
 		return true;
 	}
-	lexer::first_keyword(sql).is_some_and(|kw| kw.eq_ignore_ascii_case("USE"))
+	matches!(
+		lexer::first_keyword(sql).as_deref(),
+		Some("USE" | "ROLLBACK" | "ABORT" | "COMMIT" | "END")
+	)
 }
 
 /// One queued statement in an Execute SQL run.
@@ -317,6 +320,8 @@ static NEXT_SNAPSHOT: AtomicU64 = AtomicU64::new(1);
 pub struct DuckSession {
 	conn:              Connection,
 	home_catalog:      String,
+	transaction:       bool,
+	attached:          Vec<Attached>,
 	read_only:         bool,
 	memory:            bool,
 	data_file:         bool,
@@ -344,7 +349,7 @@ impl DuckSession {
 			},
 			Target::Create(path) => Connection::open(&path).map_err(|e| e.to_string())?,
 			Target::File { path, read_only: ro } => {
-				if is_duckdb_data_file(&path) {
+				if is_duckdb_data_file(&path) && sniff_database(&path) != Some(true) {
 					read_only = true;
 					memory = true;
 					data_file = true;
@@ -415,14 +420,9 @@ impl DuckSession {
 				 disabled.",
 			));
 		}
-		if !read_only && !options.startup_sql.trim().is_empty() {
-			log.push(Source::App, &options.startup_sql);
-			if let Err(err) = conn.execute_batch(&options.startup_sql) {
-				warnings.push(format!("Startup SQL failed: {err}"));
-			}
-		}
-
 		let mut session = Self {
+			transaction: false,
+			attached: Vec::new(),
 			conn,
 			home_catalog,
 			read_only,
@@ -435,6 +435,19 @@ impl DuckSession {
 			structure_changed: false,
 			snapshots: BTreeMap::new(),
 		};
+		if !read_only && !options.startup_sql.trim().is_empty() {
+			let startup = &options.startup_sql;
+			session.log.push(Source::App, startup);
+			let result = sql::split(startup).and_then(|ranges| {
+				for range in ranges {
+					session.execute(&startup[range])?;
+				}
+				Ok(())
+			});
+			if let Err(err) = result {
+				warnings.push(format!("Startup SQL failed: {err}"));
+			}
+		}
 		session.reload_schema()?;
 		let opened = Opened {
 			status: session.status(),
@@ -459,16 +472,38 @@ impl DuckSession {
 	/// Current connection status reported to Tern's UI.
 	pub fn status(&self) -> Status {
 		Status {
-			dirty:      false,
+			dirty:      self.transaction,
 			can_undo:   false,
 			read_only:  self.read_only,
 			memory:     self.memory,
 			data_file:  self.data_file,
 			encoding:   String::from("UTF-8 (DuckDB)"),
 			pragmas:    Pragmas::default(),
-			attached:   Vec::new(),
+			attached:   self.attached.clone(),
 			collations: Vec::new(),
 		}
+	}
+
+	// The pinned duckdb-rs is_autocommit() always returns true. Change state
+	// only after a complete transaction statement has succeeded.
+	fn execute(&mut self, sql: &str) -> Result<usize, String> {
+		let changed = self.conn.execute(sql, []).map_err(|e| e.to_string())?;
+		match lexer::first_keyword(sql).as_deref() {
+			Some("BEGIN" | "START") => self.transaction = true,
+			Some("COMMIT" | "END" | "ROLLBACK" | "ABORT") => self.transaction = false,
+			_ => {},
+		}
+		Ok(changed)
+	}
+
+	fn finish_transaction(&mut self, commit: bool) -> Landed {
+		if !self.transaction {
+			return self.land(Err(String::from("No open DuckDB transaction")), false);
+		}
+		let sql = if commit { "COMMIT" } else { "ROLLBACK" };
+		self.log.push(Source::App, sql);
+		let result = self.execute(sql).map(|_| String::new());
+		self.land(result, true)
 	}
 
 	/// Reads catalog metadata without flattening distinct DuckDB namespaces.
@@ -553,6 +588,14 @@ impl DuckSession {
 				schema:  String::from("main"),
 			});
 		}
+		let mut stmt = self.conn.prepare(
+			"SELECT database_name, coalesce(path, '') FROM duckdb_databases()
+			 WHERE NOT internal AND database_name <> ? ORDER BY database_name",
+		).map_err(|e| e.to_string())?;
+		let attachments = stmt.query_map([&self.home_catalog], |row| {
+			Ok(Attached { schema: row.get(0)?, path: row.get::<_, String>(1)?.into() })
+		}).map_err(|e| e.to_string())?;
+		self.attached = attachments.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
 		self.schema = Schema { schemata, duck_namespaces };
 		Ok(())
 	}
@@ -842,7 +885,7 @@ impl DuckSession {
 						},
 					}
 				},
-				ExecMode::Execute => match self.conn.execute(&sql, []) {
+				ExecMode::Execute => match self.execute(&sql) {
 					Ok(changed) => {
 						if changes_structure(&sql, kind) {
 							self.structure_changed = true;
@@ -1070,9 +1113,9 @@ impl DuckSession {
 			},
 			// The GUI's SQLite edit operations assume savepoints and undo.
 			// DuckDB writes are explicit Execute SQL actions, not these ops.
-			other @ (Op::Write
-			| Op::Revert
-			| Op::Undo
+			Op::Write => Reply::Landed(self.finish_transaction(true)),
+			Op::Revert => Reply::Landed(self.finish_transaction(false)),
+			other @ (Op::Undo
 			| Op::Drop { .. }
 			| Op::Batch { .. }
 			| Op::Exec { .. }
@@ -1082,6 +1125,9 @@ impl DuckSession {
 			),
 
 			Op::Attach { path, alias } => {
+				if self.transaction {
+					return Reply::Landed(self.land(Err("Finish the transaction before attaching".into()), false));
+				}
 				let suffix = if !self.read_only && allow_duckdb_write() {
 					""
 				} else {
@@ -1100,8 +1146,14 @@ impl DuckSession {
 					.map_err(|e| e.to_string());
 				Reply::Landed(self.land(res, true))
 			},
-			other @ Op::Detach { .. } => {
-				other.failed(String::from("Use explicit DETACH SQL in DuckDB mode"), self.status())
+			Op::Detach { alias } => {
+				if self.transaction || !self.attached.iter().any(|db| db.schema == alias) {
+					return Reply::Landed(self.land(Err("Cannot detach this database now".into()), false));
+				}
+				let sql = format!("DETACH {}", ident::quote_double(&alias));
+				self.log.push(Source::App, &sql);
+				let result = self.execute(&sql).map(|_| String::new());
+				Reply::Landed(self.land(result, true))
 			},
 
 			Op::Export { given, format, dest } => {
@@ -1166,6 +1218,33 @@ mod tests {
 		ops::Op,
 		run::Scope,
 	};
+
+	#[test]
+	fn explicit_transactions_survive_errors_and_finish_from_the_ui() {
+		let (mut d, _) =
+			DuckSession::open(Target::Memory, &OpenOptions::default(), Log::default()).unwrap();
+		let run = |session: &mut DuckSession, sql: &str| {
+			session.script_run(
+				Op::RunStart { text: sql.into(), scope: Scope::All, at: 0..0 },
+				&AtomicBool::new(false),
+				&mut |_| {},
+			)
+		};
+		let started = run(&mut d, "-- start\nBEGIN; CREATE TABLE pending(i INT);");
+		assert!(started.status.dirty);
+		assert!(started.schema.unwrap().objects("main").unwrap().tables.contains_key("pending"));
+		assert!(run(&mut d, "INSERT INTO missing VALUES (1)").status.dirty);
+		let rolled = d.finish_transaction(false);
+		assert!(rolled.result.is_ok() && !rolled.status.dirty);
+		assert!(rolled.schema.unwrap().browsables().is_empty());
+		assert!(run(&mut d, "BEGIN; CREATE TABLE kept(i INT);").status.dirty);
+		assert!(d.finish_transaction(true).result.is_ok());
+		assert!(!d.status().dirty);
+		assert!(run(&mut d, "BEGIN; DROP TABLE kept;").status.dirty);
+		let undo = run(&mut d, "ROLLBACK;");
+		assert!(!undo.status.dirty);
+		assert_eq!(undo.schema.unwrap().browsables()[0].name, "kept");
+	}
 
 	#[test]
 	fn execute_current_line_does_not_truncate_update() {

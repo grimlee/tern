@@ -615,7 +615,7 @@ pub fn attach_path(app: &mut Tern, id: u64, path: &Path) {
 fn alias_problem(view: &SqliteView, alias: &str) -> Option<std::borrow::Cow<'static, str>> {
 	if alias.is_empty() {
 		Some(tr!("sqlite.tools.give_it_a_name"))
-	} else if view
+	} else if view.status.attached.iter().any(|db| db.schema.eq_ignore_ascii_case(alias)) || view
 		.schema
 		.schemata
 		.keys()
@@ -736,6 +736,9 @@ fn attached(app: &Tern, id: u64) -> Vec<String> {
 	app.stage
 		.registered::<crate::view::sqlite::SqliteView>(id)
 		.map_or_default(|v| {
+			if !v.schema.duck_namespaces.is_empty() {
+				return v.status.attached.iter().map(|db| db.schema.clone()).collect();
+			}
 			schemata(v)
 				.into_iter()
 				.filter(|n| n != "main" && n != "temp")
