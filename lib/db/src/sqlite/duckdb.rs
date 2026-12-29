@@ -882,6 +882,13 @@ impl DuckSession {
 								|| self
 									.snapshots
 									.values()
+									.map(snapshot::Snapshot::memory_bytes)
+									.sum::<u64>()
+									.saturating_add(captured.memory_bytes())
+									> snapshot::MAX_CONN_MEM_BYTES
+								|| self
+									.snapshots
+									.values()
 									.map(snapshot::Snapshot::total_bytes)
 									.sum::<u64>()
 									.saturating_add(captured.total_bytes())

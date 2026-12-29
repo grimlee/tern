@@ -88,7 +88,8 @@ impl Snapshot {
 					.map_or_else(|_| format!("col_{i}"), Clone::clone)
 			})
 			.collect();
-		let col_bytes = columns_mem_bytes(&columns, columns.capacity());
+		let base_bytes =
+			(size_of::<Self>() as u64).saturating_add(columns_mem_bytes(&columns, columns.capacity()));
 		let mut mem_rows: Vec<Vec<Cell>> = Vec::new();
 		let mut mem_bytes = 0u64;
 		let mut disk: Option<DiskWriter> = None;
@@ -110,11 +111,16 @@ impl Snapshot {
 				continue;
 			}
 			let row_bytes = row_mem_bytes(&values, values.capacity());
-			let outer_slack = mem_rows
-				.capacity()
+			// Account for outer Vec reallocation growth before pushing.
+			let next_cap = if mem_rows.len() == mem_rows.capacity() {
+				mem_rows.capacity().saturating_mul(2).max(4)
+			} else {
+				mem_rows.capacity()
+			};
+			let outer_slack = next_cap
 				.saturating_sub(mem_rows.len())
 				.saturating_mul(size_of::<Vec<Cell>>()) as u64;
-			let projected = col_bytes
+			let projected = base_bytes
 				.saturating_add(mem_bytes)
 				.saturating_add(outer_slack)
 				.saturating_add(row_bytes);
@@ -126,8 +132,8 @@ impl Snapshot {
 				for buffered in mem_rows.drain(..) {
 					if halt.load(Ordering::Relaxed) {
 						return Err(String::from(
-							"Stopped while capturing DuckDB result; check any preceding writes \
-							 before retrying",
+							"Stopped while capturing DuckDB result; check any preceding writes before \
+							 retrying",
 						));
 					}
 					if !writer.write_row(&buffered)? {
@@ -388,8 +394,8 @@ impl DiskWriter {
 
 	fn write_row(&mut self, values: &[Cell]) -> Result<bool, String> {
 		let encoded = postcard::to_allocvec(values).map_err(spill_error)?;
-		let len = u32::try_from(encoded.len())
-			.map_err(|_| spill_error("encoded row exceeds 4 GiB"))?;
+		let len =
+			u32::try_from(encoded.len()).map_err(|_| spill_error("encoded row exceeds 4 GiB"))?;
 		let length = u64::from(len) + 4;
 		if self.bytes.saturating_add(length) > self.max_bytes {
 			return Ok(false);
@@ -435,7 +441,10 @@ impl RowRef<'_> {
 }
 
 enum RowIter<'a> {
-	Memory { iter: std::slice::Iter<'a, Vec<Cell>>, canceled: &'a dyn Fn() -> bool },
+	Memory {
+		iter:     std::slice::Iter<'a, Vec<Cell>>,
+		canceled: &'a dyn Fn() -> bool,
+	},
 	Disk {
 		reader:    BufReader<&'a mut File>,
 		buf:       Vec<u8>,
@@ -470,10 +479,12 @@ impl<'a> Iterator for RowIter<'a> {
 	}
 }
 
+// Conservative O(1) payload estimate for paging byte caps without formatting
+// numbers to heap Strings.
 fn page_value_bytes(value: &Value) -> usize {
 	match value {
 		Value::Null => 0,
-		Value::Integer(_) | Value::Real(_) => size_of::<i64>(),
+		Value::Integer(_) | Value::Real(_) => 16,
 		Value::Text(s) => s.len(),
 		Value::Blob(b) => b.len(),
 	}
@@ -507,12 +518,14 @@ fn push_page_row(page: &mut Page, mut row: Vec<Value>, caps: PageCaps, bytes: &m
 	caps.bytes.is_some_and(|max| *bytes >= max)
 }
 
+// Heap allocation owned by `columns` (the Vec header itself is part of
+// `size_of::<Snapshot>()`).
 fn columns_mem_bytes(columns: &[String], cap: usize) -> u64 {
-	let vec_bytes = size_of::<Vec<String>>().saturating_add(cap.saturating_mul(size_of::<String>()));
+	let buf_bytes = cap.saturating_mul(size_of::<String>());
 	let heap_bytes = columns
 		.iter()
 		.fold(0usize, |acc, name| acc.saturating_add(name.capacity()));
-	vec_bytes.saturating_add(heap_bytes) as u64
+	buf_bytes.saturating_add(heap_bytes) as u64
 }
 
 fn row_mem_bytes(row: &[Cell], cap: usize) -> u64 {
@@ -664,6 +677,33 @@ mod tests {
 	}
 
 	#[test]
+	fn wide_numeric_page_respects_byte_cap() {
+		let conn = duckdb::Connection::open_in_memory().unwrap();
+		let cols: Vec<_> = (0..30)
+			.map(|c| format!("(i * 1000000000 + {c}) AS c{c}"))
+			.collect();
+		let sql = format!("SELECT {} FROM range(200) t(i)", cols.join(", "));
+		let halt = AtomicBool::new(false);
+		let mut s = Snapshot::capture(&conn, &sql, &halt, MAX_MEM_BYTES).unwrap();
+		assert!(s.is_in_memory());
+		let caps = PageCaps { bytes: Some(8 * 1024), ..PageCaps::default() };
+		let mut start = 0u64;
+		let mut pages = 0u64;
+		loop {
+			let page = s.page(start, 200, caps, &|| false).unwrap();
+			assert!(!page.rows.is_empty());
+			assert_eq!(page.rows[0][0], Value::Integer((start * 1_000_000_000) as i64));
+			start += page.rows.len() as u64;
+			pages += 1;
+			if page.end {
+				break;
+			}
+		}
+		assert_eq!(start, 200);
+		assert!(pages > 1);
+	}
+
+	#[test]
 	fn spill_failure_reports_execution_without_retrying_dml() {
 		let conn = duckdb::Connection::open_in_memory().unwrap();
 		conn.execute_batch("CREATE TABLE probe(i INT)").unwrap();
@@ -698,6 +738,24 @@ mod volume {
 
 	use super::*;
 
+	fn percentile(samples: &mut [f64], p: f64) -> f64 {
+		samples.sort_by(f64::total_cmp);
+		let idx = ((samples.len().saturating_sub(1)) as f64 * p).round() as usize;
+		samples[idx.min(samples.len() - 1)]
+	}
+
+	fn wide_sql(cols: usize, rows: u64) -> String {
+		let exprs: Vec<_> = (0..cols)
+			.map(|c| match c % 4 {
+				0 => format!("i + {c} AS n{c}"),
+				1 => format!("(i * 0.01 + {c})::DECIMAL(18,2) AS d{c}"),
+				2 => format!("'dealer_' || ((i + {c}) % 5000) AS s{c}"),
+				_ => format!("DATE '2025-01-01' + ((i + {c}) % 365)::INT AS dt{c}"),
+			})
+			.collect();
+		format!("SELECT {} FROM range({rows}) t(i)", exprs.join(", "))
+	}
+
 	// Explicit opt-in for the largest captures so normal local tests stay small.
 	#[test]
 	#[ignore = "large snapshot regression"]
@@ -717,39 +775,132 @@ mod volume {
 		}
 	}
 
-	// Run with: cargo test -p stencil-db --lib -- --ignored benchmark_snapshot_scales --nocapture
+	// Run with: cargo test -p stencil-db --lib -- --ignored
+	// benchmark_snapshot_scales --nocapture
 	#[test]
 	#[ignore = "snapshot benchmark"]
 	fn benchmark_snapshot_scales() {
 		let conn = duckdb::Connection::open_in_memory().unwrap();
 		let halt = AtomicBool::new(false);
-		for n in [100u64, 1_000, 10_000, 20_001, 1_000_000, 10_000_000] {
-			let sql = format!("SELECT i, i % 1000 AS dealer, i * 0.01 AS amount FROM range({n}) t(i)");
-			let t0 = Instant::now();
-			let mut s = Snapshot::capture(&conn, &sql, &halt, MAX_MEM_BYTES).unwrap();
-			let capture_ms = t0.elapsed().as_secs_f64() * 1000.0;
-			assert_eq!(s.rows, n);
-			assert!(!s.truncated);
-			assert_eq!(s.is_in_memory(), n <= MAX_MEM_ROWS);
+		let cases = [
+			("narrow_3c", 100u64, 5usize, wide_sql(3, 100)),
+			("narrow_3c", 1_000, 5, wide_sql(3, 1_000)),
+			("narrow_3c", 10_000, 5, wide_sql(3, 10_000)),
+			("narrow_3c", 20_001, 5, wide_sql(3, 20_001)),
+			("mixed_30c", 10_000, 3, wide_sql(30, 10_000)),
+			("mixed_30c", 20_001, 3, wide_sql(30, 20_001)),
+			("wide_100c", 1_000, 3, wide_sql(100, 1_000)),
+			(
+				"strings",
+				10_000,
+				3,
+				"SELECT i, 'DEALER-' || (i % 5000) AS dealer, 'CONTRACT-2026-' || lpad(i::VARCHAR, \
+				 10, '0') AS contract, repeat('memo ', 12) AS remark FROM range(10000) t(i)"
+					.into(),
+			),
+			(
+				"money",
+				10_000,
+				3,
+				"SELECT i, (i * 1234.56)::DECIMAL(22,2) AS amt, (i * 0.13)::DECIMAL(22,2) AS tax, \
+				 DATE '2026-01-01' + (i % 365)::INT AS biz_date FROM range(10000) t(i)"
+					.into(),
+			),
+			("narrow_3c", 1_000_000, 2, wide_sql(3, 1_000_000)),
+			("narrow_3c", 10_000_000, 1, wide_sql(3, 10_000_000)),
+		];
+		for (label, n, runs, sql) in cases {
+			// Warmup one run before timing.
+			let _ = Snapshot::capture(&conn, &sql, &halt, MAX_MEM_BYTES).unwrap();
+			let mut cap_ms = Vec::with_capacity(runs);
+			let mut first_us = Vec::with_capacity(runs);
+			let mut mid_us = Vec::with_capacity(runs);
+			let mut last_mem = 0u64;
+			let mut last_disk = 0u64;
+			let mut mode = "";
+			for _ in 0..runs {
+				let t0 = Instant::now();
+				let mut s = Snapshot::capture(&conn, &sql, &halt, MAX_MEM_BYTES).unwrap();
+				cap_ms.push(t0.elapsed().as_secs_f64() * 1000.0);
+				assert_eq!(s.rows, n);
+				assert!(!s.truncated);
 
-			let t_first = Instant::now();
-			let first = s.page(0, 200, PageCaps::default(), &|| false).unwrap();
-			let first_us = t_first.elapsed().as_secs_f64() * 1_000_000.0;
-			assert_eq!(first.rows[0][0], Value::Integer(0));
+				let t1 = Instant::now();
+				let first = s.page(0, 200, PageCaps::default(), &|| false).unwrap();
+				first_us.push(t1.elapsed().as_secs_f64() * 1_000_000.0);
+				assert!(!first.rows.is_empty());
 
-			let t_mid = Instant::now();
-			let mid = s.page(n / 2, 200, PageCaps::default(), &|| false).unwrap();
-			let mid_us = t_mid.elapsed().as_secs_f64() * 1_000_000.0;
-			assert_eq!(mid.rows[0][0], Value::Integer((n / 2) as i64));
+				let t2 = Instant::now();
+				let mid = s.page(n / 2, 200, PageCaps::default(), &|| false).unwrap();
+				mid_us.push(t2.elapsed().as_secs_f64() * 1_000_000.0);
+				assert!(!mid.rows.is_empty());
 
-			let mem = s.memory_bytes();
-			let disk = s.total_bytes().saturating_sub(mem);
-			let mode = if s.is_in_memory() { "mem" } else { "disk" };
+				last_mem = s.memory_bytes();
+				last_disk = s.total_bytes().saturating_sub(last_mem);
+				mode = if s.is_in_memory() { "mem" } else { "disk" };
+			}
+			let cap_p50 = percentile(&mut cap_ms, 0.50);
+			let cap_p95 = percentile(&mut cap_ms, 0.95);
+			let f_p50 = percentile(&mut first_us, 0.50);
+			let m_p50 = percentile(&mut mid_us, 0.50);
 			eprintln!(
-				"rows={n:>10} mode={mode:<4} capture={capture_ms:>8.2}ms \
-				 first_page={first_us:>8.1}us mid_page={mid_us:>8.1}us \
-				 mem_bytes={mem:>10} disk_bytes={disk:>10}"
+				"{label:<10} rows={n:>10} mode={mode:<4} cap_p50={cap_p50:>8.2}ms \
+				 cap_p95={cap_p95:>8.2}ms first_p50={f_p50:>8.1}us mid_p50={m_p50:>8.1}us \
+				 mem={last_mem:>10} disk={last_disk:>10}"
 			);
 		}
+	}
+
+	// Run with: cargo test -p stencil-db --lib -- --ignored
+	// benchmark_capture_breakdown --nocapture
+	#[test]
+	#[ignore = "snapshot benchmark"]
+	fn benchmark_capture_breakdown() {
+		let conn = duckdb::Connection::open_in_memory().unwrap();
+		let sql = wide_sql(30, 100_000);
+		let mut stmt = conn.prepare(&sql).unwrap();
+
+		let t_query = Instant::now();
+		let mut source = stmt.query([]).unwrap();
+		let n_cols = source.as_ref().unwrap().column_count();
+		let mut raw_rows = 0u64;
+		while source.next().unwrap().is_some() {
+			raw_rows += 1;
+		}
+		let query_ms = t_query.elapsed().as_secs_f64() * 1000.0;
+		assert_eq!(raw_rows, 100_000);
+
+		let t_cell = Instant::now();
+		let mut source = stmt.query([]).unwrap();
+		let mut cells: Vec<Vec<Cell>> = Vec::with_capacity(100_000);
+		while let Some(row) = source.next().unwrap() {
+			let vals = (0..n_cols)
+				.map(|i| Cell::capture(row.get_ref(i).unwrap()))
+				.collect();
+			cells.push(vals);
+		}
+		let query_plus_cell_ms = t_cell.elapsed().as_secs_f64() * 1000.0;
+
+		let t_encode = Instant::now();
+		let mut encoded_rows = Vec::with_capacity(cells.len());
+		for row in &cells {
+			encoded_rows.push(postcard::to_allocvec(row).unwrap());
+		}
+		let postcard_ms = t_encode.elapsed().as_secs_f64() * 1000.0;
+
+		let t_write = Instant::now();
+		let mut writer = BufWriter::new(tempfile::tempfile().unwrap());
+		for buf in &encoded_rows {
+			writer.write_all(&(buf.len() as u32).to_le_bytes()).unwrap();
+			writer.write_all(buf).unwrap();
+		}
+		writer.flush().unwrap();
+		let disk_write_ms = t_write.elapsed().as_secs_f64() * 1000.0;
+
+		eprintln!(
+			"breakdown(30c x 100k): duckdb_query={query_ms:.2}ms cell_convert={:.2}ms \
+			 postcard={postcard_ms:.2}ms disk_write={disk_write_ms:.2}ms",
+			(query_plus_cell_ms - query_ms).max(0.0)
+		);
 	}
 }
