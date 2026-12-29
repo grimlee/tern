@@ -1,0 +1,127 @@
+name: Windows SMB Parquet diagnostic
+on:
+  push:
+    branches: [fix/duckdb-parquet-show-diagnostic]
+    paths: [.github/workflows/duckdb-smb-diagnostic.yml]
+permissions:
+  contents: read
+jobs:
+  smb:
+    name: SMB (${{ matrix.label }})
+    runs-on: windows-latest
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: legacy-220d91b
+            source: 220d91b67f318ed9036bf431e280d547e00f00a9
+            fixture: duckdb-smb-test-legacy.rs
+            fault: '0'
+          - label: phase1-707b119
+            source: 707b119f82ce59db48efa77b9c19ed7515b14b06
+            fixture: duckdb-smb-test.rs
+            fault: '0'
+          - label: arrow-382f253
+            source: 382f253a0b008ae3ef8a86830acb081d099988b4
+            fixture: duckdb-smb-test.rs
+            fault: '1'
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_OPT_LEVEL: '0'
+      DUCKDB_DOWNLOAD_LIB: '1'
+    steps:
+      - name: Checkout pinned diagnostic harness
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          path: harness
+          persist-credentials: false
+      - name: Checkout pinned source under test
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ matrix.source }}
+          path: source
+          persist-credentials: false
+      - name: Verify source and inject test-only harness
+        shell: pwsh
+        env:
+          TEST_FILE: ${{ matrix.fixture }}
+          EXPECTED_SOURCE: ${{ matrix.source }}
+        run: |
+          $sha = git -C source rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $sha -ne $env:EXPECTED_SOURCE) { throw 'Unexpected source revision' }
+          Write-Host "SMB_PROBE source=$sha"
+          @'
+          import os
+          from pathlib import Path
+          worker = Path("source/lib/db/src/sqlite/worker.rs")
+          text = worker.read_text(encoding="utf-8")
+          end = text.rfind("\n}")
+          assert end > 0
+          fn = (Path("harness/tools/build")/os.environ["TEST_FILE"]).read_text(encoding="utf-8")
+          assert "fn duckdb_smb_trial()" in fn
+          worker.write_text(text[:end] + "\n" + fn + text[end:], encoding="utf-8")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Use pinned Rust toolchain
+        working-directory: source
+        run: cargo --version
+      - name: Restore existing backend dependency cache
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            source/target
+          key: duckdb-Windows-${{ hashFiles('source/Cargo.lock', 'source/rust-toolchain.toml') }}-deps
+          restore-keys: |
+            duckdb-Windows-${{ hashFiles('source/Cargo.lock', 'source/rust-toolchain.toml') }}-
+      - name: Compile backend test before creating SMB share
+        working-directory: source
+        run: cargo test --locked -p stencil-db --lib -j 4 --no-run
+      - name: Create restricted loopback SMB share and compare routes
+        working-directory: source
+        shell: pwsh
+        env:
+          DO_FAULT: ${{ matrix.fault }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $local = Join-Path $env:RUNNER_TEMP "tern-smb-$env:GITHUB_RUN_ID"
+          $share = "TernDiag$env:GITHUB_RUN_ID"
+          $unc = "\\$env:COMPUTERNAME\$share"
+          $drive = @('P','T','Q','R') | Where-Object { -not (Get-PSDrive -Name $_ -ErrorAction SilentlyContinue) } | Select-Object -First 1
+          if (-not $drive) { throw 'No free test drive letter' }
+          $mapped = "${drive}:"
+          $identity = (whoami).Trim()
+          $created = $false
+          $mappedCreated = $false
+          try {
+            New-Item -ItemType Directory -Path $local | Out-Null
+            if ((Get-Service LanmanServer).Status -ne 'Running') { Start-Service LanmanServer }
+            if (Get-SmbShare -Name $share -ErrorAction SilentlyContinue) { throw 'Unexpected existing share; aborting' }
+            New-SmbShare -Name $share -Path $local -FullAccess $identity -FolderEnumerationMode AccessBased | Format-List Name,Path
+            $created = $true
+            Set-Content -LiteralPath (Join-Path $local 'probe.txt') -Value 'synthetic-only'
+            if ((Get-Content -LiteralPath (Join-Path $unc 'probe.txt') -Raw).Trim() -ne 'synthetic-only') { throw 'UNC readback failed' }
+            New-SmbMapping -LocalPath $mapped -RemotePath $unc -Persistent $false -ErrorAction Stop | Format-List
+            $mappedCreated = $true
+            if ((Get-Content -LiteralPath (Join-Path "$mapped\" 'probe.txt') -Raw).Trim() -ne 'synthetic-only') { throw 'Mapped drive readback failed' }
+            $connections = @(Get-SmbConnection | Where-Object ShareName -eq $share)
+            $connections | Format-Table ServerName,ShareName,Dialect
+            if ($connections.Count -eq 0) { throw 'No SMB client connection verified for the test share' }
+            $env:TERN_SMB_LOCAL = $local
+            $env:TERN_SMB_UNC = $unc
+            $env:TERN_SMB_MAPPED = "$mapped\"
+            $env:TERN_SMB_SHARE = $share
+            if ($env:DO_FAULT -eq '1') { $env:TERN_SMB_FAULT = '1' }
+            cargo test --locked -p stencil-db --lib -j 4 duckdb_smb_trial -- --nocapture --test-threads=1
+            $code = $LASTEXITCODE
+            if ($code -ne 0) { throw "SMB test returned $code" }
+          } finally {
+            if ($mappedCreated) { Remove-SmbMapping -LocalPath $mapped -Force -Confirm:$false -ErrorAction SilentlyContinue }
+            if ($created -and (Get-SmbShare -Name $share -ErrorAction SilentlyContinue)) {
+              Remove-SmbShare -Name $share -Force -Confirm:$false -ErrorAction SilentlyContinue
+            }
+            if (Test-Path -LiteralPath $local) { Remove-Item -LiteralPath $local -Recurse -Force -ErrorAction SilentlyContinue }
+          }
