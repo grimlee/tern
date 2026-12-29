@@ -1,15 +1,16 @@
-//! Materialized DuckDB Execute results. Paging or exporting a captured result
-//! must never run the user's statement again (SELECT can have side effects).
-//! Small results stay in memory as typed `Cell` rows; once a snapshot exceeds
-//! its memory or row budget (or the connection memory budget), it spills to an
-//! anonymous temporary file owned by this connection and removed on
-//! close/eviction.
+//! Exactly-once DuckDB Execute snapshots. Retain Arrow batches in memory; spill
+//! to an anonymous, indexed IPC file at the existing row/byte budgets. Only
+//! requested cells are decoded for the grid or export.
+#[cfg(test)]
+use std::io::BufWriter;
 use std::{
 	fs::File,
-	io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write},
+	io::Write,
 	mem::size_of,
 	sync::atomic::{AtomicBool, Ordering},
 };
+
+use arrow_array::{Array, RecordBatch};
 
 use super::cell::{Cell, quoted};
 use crate::sqlite::{
@@ -18,7 +19,10 @@ use crate::sqlite::{
 	ops::{Failed, Page, PageCaps},
 };
 
-const STRIDE: u64 = 1024;
+mod blocks;
+mod values;
+use blocks::Blocks;
+use values::Logical;
 pub(super) const MAX_MEM_BYTES: u64 = 16 * 1024 * 1024;
 pub(super) const MAX_MEM_ROWS: u64 = 20_000;
 pub(super) const MAX_CONN_MEM_BYTES: u64 = 128 * 1024 * 1024;
@@ -33,16 +37,17 @@ struct CaptureLimits {
 	max_disk_bytes: u64,
 }
 
-enum Storage {
-	Memory { rows: Vec<Vec<Cell>>, bytes: u64 },
-	Disk { offsets: Vec<u64>, file: File, bytes: u64 },
-}
-
 pub(super) struct Snapshot {
 	pub(super) columns:   Vec<String>,
 	pub(super) rows:      u64,
 	pub(super) truncated: bool,
-	storage:              Storage,
+	logical:              Vec<Logical>,
+	meta_bytes:           u64,
+	blocks:               Blocks,
+}
+
+fn stopped() -> String {
+	"Stopped while capturing DuckDB result; check any preceding writes before retrying".into()
 }
 
 impl Snapshot {
@@ -75,142 +80,112 @@ impl Snapshot {
 	where
 		F: FnMut() -> std::io::Result<File>,
 	{
+		if halt.load(Ordering::Relaxed) {
+			return Err(stopped());
+		}
 		let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
-		let mut source = stmt.query([]).map_err(|e| e.to_string())?;
-		let prepared = source
-			.as_ref()
-			.ok_or_else(|| String::from("No DuckDB result metadata"))?;
-		let n = prepared.column_count();
-		let columns: Vec<String> = (0..n)
-			.map(|i| {
-				prepared
-					.column_name(i)
-					.map_or_else(|_| format!("col_{i}"), Clone::clone)
-			})
+		// The only execution. ArrowStream borrows Statement; its cursor/result
+		// actually belongs to the statement. End that borrow, read the *executed*
+		// logical types (not a second DESCRIBE/SELECT), then consume the same
+		// cursor with step().
+		let schema = stmt
+			.stream_arrow([])
+			.map_err(|e| e.to_string())?
+			.get_schema();
+		let columns: Vec<String> = schema.fields().iter().map(|f| f.name().clone()).collect();
+		let logical: Vec<Logical> = (0..stmt.column_count())
+			.map(|i| Logical::from_handle(stmt.column_logical_type(i)))
 			.collect();
-		let base_bytes =
-			(size_of::<Self>() as u64).saturating_add(columns_mem_bytes(&columns, columns.capacity()));
-		let mut mem_rows: Vec<Vec<Cell>> = Vec::new();
-		let mut mem_bytes = 0u64;
-		let mut disk: Option<DiskWriter> = None;
-		let mut truncated = false;
-		while let Some(row) = source.next().map_err(|e| e.to_string())? {
-			if halt.load(Ordering::Relaxed) {
-				return Err(String::from(
-					"Stopped while capturing DuckDB result; check any preceding writes before retrying",
-				));
-			}
-			let values = (0..n)
-				.map(|i| row.get_ref(i).map(Cell::capture).map_err(|e| e.to_string()))
-				.collect::<Result<Vec<_>, _>>()?;
-			if let Some(writer) = disk.as_mut() {
-				if !writer.write_row(&values)? {
-					truncated = true;
-					break;
-				}
-				continue;
-			}
-			let row_bytes = row_mem_bytes(&values, values.capacity());
-			// Account for outer Vec reallocation growth before pushing.
-			let next_cap = if mem_rows.len() == mem_rows.capacity() {
-				mem_rows.capacity().saturating_mul(2).max(4)
-			} else {
-				mem_rows.capacity()
-			};
-			let outer_slack = next_cap
-				.saturating_sub(mem_rows.len())
-				.saturating_mul(size_of::<Vec<Cell>>()) as u64;
-			let projected = base_bytes
-				.saturating_add(mem_bytes)
-				.saturating_add(outer_slack)
-				.saturating_add(row_bytes);
-			let over_rows = mem_rows.len() as u64 >= limits.max_mem_rows;
-			let over_mem = projected > limits.max_mem_bytes;
-			if over_rows || over_mem {
-				let file = create_spill().map_err(spill_error)?;
-				let mut writer = DiskWriter::new(file, limits.max_disk_bytes);
-				for buffered in mem_rows.drain(..) {
-					if halt.load(Ordering::Relaxed) {
-						return Err(String::from(
-							"Stopped while capturing DuckDB result; check any preceding writes before \
-							 retrying",
-						));
-					}
-					if !writer.write_row(&buffered)? {
-						truncated = true;
-						break;
-					}
-				}
-				if truncated || !writer.write_row(&values)? {
-					truncated = true;
-					disk = Some(writer);
-					break;
-				}
-				disk = Some(writer);
-				continue;
-			}
-			mem_bytes = mem_bytes.saturating_add(row_bytes);
-			mem_rows.push(values);
-		}
-		if let Some(writer) = disk {
-			let rows = writer.rows;
-			let storage = writer.finish()?;
-			Ok(Self { columns, rows, truncated, storage })
+		// One shared Arrow schema for all retained batches. Conservatively
+		// include it even on disk; field sizes include nested types, names and
+		// metadata.
+		let schema_bytes = schema.fields().iter().map(|f| f.size()).sum::<usize>()
+			+ schema
+				.metadata()
+				.iter()
+				.map(|(k, v)| k.capacity() + v.capacity() + size_of::<(String, String)>())
+				.sum::<usize>();
+		let meta_bytes = (size_of::<Self>()
+			+ schema_bytes
+			+ logical.capacity() * size_of::<Logical>()
+			+ logical.iter().map(Logical::child_bytes).sum::<usize>()) as u64
+			+ columns_mem_bytes(&columns, columns.capacity());
+		let mut capture_error = if logical.len() != columns.len() {
+			Some(String::from("DuckDB executed/Arrow schema mismatch; SQL was not rerun"))
+		} else if meta_bytes > MAX_CONN_MEM_BYTES {
+			Some(String::from(
+				"DuckDB result metadata exceeds the connection memory limit; SQL was not rerun",
+			))
 		} else {
-			let rows = mem_rows.len() as u64;
-			Ok(Self {
-				columns,
-				rows,
-				truncated,
-				storage: Storage::Memory { rows: mem_rows, bytes: mem_bytes },
-			})
+			None
+		};
+		let mut blocks = Blocks::new();
+		let mut truncated = false;
+		let stopped_now = || halt.load(Ordering::Relaxed);
+		loop {
+			if stopped_now() {
+				return Err(stopped());
+			}
+			let chunk = match stmt.step() {
+				Ok(Some(c)) => c,
+				Ok(None) => break,
+				Err(e) => {
+					let fetching =
+						format!("Reading the executed DuckDB result failed: {e}; SQL was not rerun");
+					return Err(
+						capture_error.map_or(fetching.clone(), |first| format!("{first}; {fetching}")),
+					);
+				},
+			};
+			// Truncation or a spill/codec error is a storage outcome, NOT a reason
+			// to drop a streaming result early: that can roll back a
+			// data-modifying CTE. Drain this exact statement to its terminal
+			// state. Only explicit cancellation or a genuine engine/cursor failure
+			// interrupts it; never replay the SQL.
+			if truncated || capture_error.is_some() || chunk.is_empty() {
+				continue;
+			}
+			let write: Result<bool, String> = (|| {
+				let batch = RecordBatch::try_new(schema.clone(), chunk.columns().to_vec())
+					.map_err(spill_error)?;
+				if blocks.in_memory()
+					&& (blocks.rows.saturating_add(batch.num_rows() as u64) > limits.max_mem_rows
+						|| meta_bytes.saturating_add(blocks.predicted_bytes(&batch))
+							> limits.max_mem_bytes)
+					&& !blocks.spill(
+						create_spill().map_err(spill_error)?,
+						limits.max_disk_bytes,
+						MAX_MEM_BYTES.min(MAX_CONN_MEM_BYTES.saturating_sub(meta_bytes)),
+						&stopped_now,
+					)? {
+					return Ok(false);
+				}
+				blocks.append(batch, &stopped_now)
+			})();
+			match write {
+				Ok(true) => {},
+				Ok(false) => truncated = true,
+				Err(e) => capture_error = Some(e),
+			}
 		}
+		if let Some(e) = capture_error {
+			return Err(e);
+		}
+
+		Ok(Self { rows: blocks.rows, truncated, columns, logical, meta_bytes, blocks })
 	}
 
 	pub(super) fn memory_bytes(&self) -> u64 {
-		let base = (size_of::<Self>() as u64)
-			.saturating_add(columns_mem_bytes(&self.columns, self.columns.capacity()));
-		let storage_mem = match &self.storage {
-			Storage::Memory { rows, bytes } => {
-				let slack = rows
-					.capacity()
-					.saturating_sub(rows.len())
-					.saturating_mul(size_of::<Vec<Cell>>()) as u64;
-				bytes.saturating_add(slack)
-			},
-			Storage::Disk { offsets, .. } => {
-				offsets.capacity().saturating_mul(size_of::<u64>()) as u64
-			},
-		};
-		base.saturating_add(storage_mem)
+		self.meta_bytes.saturating_add(self.blocks.mem_bytes())
 	}
 
 	pub(super) fn total_bytes(&self) -> u64 {
-		match &self.storage {
-			Storage::Memory { .. } => self.memory_bytes(),
-			Storage::Disk { bytes, .. } => bytes.saturating_add(self.memory_bytes()),
-		}
+		self.memory_bytes().saturating_add(self.blocks.disk_bytes())
 	}
 
 	#[cfg(test)]
 	pub(super) fn is_in_memory(&self) -> bool {
-		matches!(self.storage, Storage::Memory { .. })
-	}
-
-	fn length(reader: &mut impl Read) -> Result<usize, Error> {
-		let mut len = [0; 4];
-		reader.read_exact(&mut len)?;
-		let length = u32::from_le_bytes(len);
-		if u64::from(length) > MAX_DISK_BYTES {
-			return Err(Error::Message("Invalid DuckDB snapshot length".into()));
-		}
-		Ok(length as usize)
-	}
-
-	fn read_row(reader: &mut impl Read, buf: &mut Vec<u8>) -> Result<Vec<Cell>, Error> {
-		buf.resize(Self::length(reader)?, 0);
-		reader.read_exact(buf)?;
-		postcard::from_bytes(buf).map_err(|e| Error::Message(e.to_string()))
+		self.blocks.in_memory()
 	}
 
 	pub(super) fn page(
@@ -228,53 +203,43 @@ impl Snapshot {
 			end: start == self.rows,
 			..Page::default()
 		};
-		if page.end || asked == 0 {
-			return Ok(page);
-		}
-		let limit = asked.min(10_000).min(self.rows - start);
-		let mut bytes = 0usize;
-		match &mut self.storage {
-			Storage::Memory { rows, .. } => {
-				let from = start as usize;
-				let to = from.saturating_add(limit as usize).min(rows.len());
-				for stored in &rows[from..to] {
-					if stale() {
-						return Err(Failed::Stale);
-					}
-					let row: Vec<_> = stored.iter().map(Cell::to_grid).collect();
-					if push_page_row(&mut page, row, caps, &mut bytes) {
-						break;
-					}
+		let end = start + asked.min(10_000).min(self.rows - start);
+		let mut pos = start;
+		let mut bytes = 0;
+		'blocks: while pos < end {
+			if stale() {
+				return Err(Failed::Stale);
+			}
+			let (first, batch) = self
+				.blocks
+				.at(pos)
+				.map_err(|e| Failed::Sql(e.to_string()))?;
+			if batch.num_columns() != self.logical.len() {
+				return Err(Failed::Sql("DuckDB snapshot column count changed".into()));
+			}
+			let columns = batch
+				.columns()
+				.iter()
+				.zip(&self.logical)
+				.map(|(a, t)| values::GridColumn::new(a, t))
+				.collect::<Result<Vec<_>, _>>()
+				.map_err(|e| Failed::Sql(e.to_string()))?;
+			let block_end = end.min(first + batch.num_rows() as u64);
+			while pos < block_end {
+				if stale() {
+					return Err(Failed::Stale);
 				}
-			},
-			Storage::Disk { offsets, file, .. } => {
-				let block = start / STRIDE;
-				let offset = offsets[block as usize];
-				file
-					.seek(SeekFrom::Start(offset))
+				let local = (pos - first) as usize;
+				let row = columns
+					.iter()
+					.map(|c| c.get(local))
+					.collect::<Result<Vec<_>, _>>()
 					.map_err(|e| Failed::Sql(e.to_string()))?;
-				let mut reader = BufReader::new(file);
-				let mut buf = Vec::new();
-				for _ in 0..(start % STRIDE) {
-					let len = Self::length(&mut reader).map_err(|e| Failed::Sql(e.to_string()))?;
-					reader
-						.seek_relative(len as i64)
-						.map_err(|e| Failed::Sql(e.to_string()))?;
+				pos += 1;
+				if push_page_row(&mut page, row, caps, &mut bytes) {
+					break 'blocks;
 				}
-				for _ in 0..limit {
-					if stale() {
-						return Err(Failed::Stale);
-					}
-					let row: Vec<_> = Self::read_row(&mut reader, &mut buf)
-						.map_err(|e| Failed::Sql(e.to_string()))?
-						.into_iter()
-						.map(Cell::grid)
-						.collect();
-					if push_page_row(&mut page, row, caps, &mut bytes) {
-						break;
-					}
-				}
-			},
+			}
 		}
 		page.end = start + page.rows.len() as u64 == self.rows;
 		Ok(page)
@@ -295,19 +260,13 @@ impl Snapshot {
 		}
 		let columns = &self.columns;
 		let total_rows = self.rows;
-		let mut rows = match &mut self.storage {
-			Storage::Memory { rows, .. } => RowIter::Memory { iter: rows.iter(), canceled },
-			Storage::Disk { file, .. } => {
-				file
-					.seek(SeekFrom::Start(0))
-					.map_err(|e| Some(e.to_string()))?;
-				RowIter::Disk {
-					reader: BufReader::new(file),
-					buf: Vec::new(),
-					remaining: total_rows,
-					canceled,
-				}
-			},
+		let mut rows = Cursor {
+			blocks: &mut self.blocks,
+			types: &self.logical,
+			row: 0,
+			end: total_rows,
+			loaded: None,
+			canceled,
 		};
 		export::write_file(path, |out| match format {
 			DataFormat::Csv(options) => {
@@ -317,7 +276,7 @@ impl Snapshot {
 				}
 				let mut done = 0;
 				for row in &mut rows {
-					let values = row?.into_grid();
+					let values: Vec<_> = row?.into_iter().map(Cell::grid).collect();
 					let cells: Vec<_> = values.iter().map(Value::bytes).collect();
 					writer.row(&cells)?;
 					done += 1;
@@ -379,106 +338,51 @@ impl Snapshot {
 	}
 }
 
-struct DiskWriter {
-	file:      BufWriter<File>,
-	offsets:   Vec<u64>,
-	bytes:     u64,
-	rows:      u64,
-	max_bytes: u64,
+struct Cursor<'a> {
+	blocks:   &'a mut Blocks,
+	types:    &'a [Logical],
+	row:      u64,
+	end:      u64,
+	loaded:   Option<(u64, RecordBatch)>,
+	canceled: &'a dyn Fn() -> bool,
 }
-
-impl DiskWriter {
-	fn new(file: File, max_bytes: u64) -> Self {
-		Self { file: BufWriter::new(file), offsets: Vec::new(), bytes: 0, rows: 0, max_bytes }
-	}
-
-	fn write_row(&mut self, values: &[Cell]) -> Result<bool, String> {
-		let encoded = postcard::to_allocvec(values).map_err(spill_error)?;
-		let len =
-			u32::try_from(encoded.len()).map_err(|_| spill_error("encoded row exceeds 4 GiB"))?;
-		let length = u64::from(len) + 4;
-		if self.bytes.saturating_add(length) > self.max_bytes {
-			return Ok(false);
-		}
-		if self.rows.is_multiple_of(STRIDE) {
-			self.offsets.push(self.bytes);
-		}
-		self
-			.file
-			.write_all(&len.to_le_bytes())
-			.and_then(|()| self.file.write_all(&encoded))
-			.map_err(spill_error)?;
-		self.bytes += length;
-		self.rows += 1;
-		Ok(true)
-	}
-
-	fn finish(self) -> Result<Storage, String> {
-		let file = self.file.into_inner().map_err(spill_error)?;
-		Ok(Storage::Disk { offsets: self.offsets, file, bytes: self.bytes })
-	}
-}
-
-enum RowRef<'a> {
-	Borrowed(&'a [Cell]),
-	Owned(Vec<Cell>),
-}
-
-impl RowRef<'_> {
-	fn as_slice(&self) -> &[Cell] {
-		match self {
-			Self::Borrowed(row) => row,
-			Self::Owned(row) => row,
-		}
-	}
-
-	fn into_grid(self) -> Vec<Value> {
-		match self {
-			Self::Borrowed(row) => row.iter().map(Cell::to_grid).collect(),
-			Self::Owned(row) => row.into_iter().map(Cell::grid).collect(),
-		}
-	}
-}
-
-enum RowIter<'a> {
-	Memory {
-		iter:     std::slice::Iter<'a, Vec<Cell>>,
-		canceled: &'a dyn Fn() -> bool,
-	},
-	Disk {
-		reader:    BufReader<&'a mut File>,
-		buf:       Vec<u8>,
-		remaining: u64,
-		canceled:  &'a dyn Fn() -> bool,
-	},
-}
-
-impl<'a> Iterator for RowIter<'a> {
-	type Item = Result<RowRef<'a>, Error>;
+impl Iterator for Cursor<'_> {
+	type Item = Result<Vec<Cell>, Error>;
 
 	fn next(&mut self) -> Option<Self::Item> {
-		match self {
-			Self::Memory { iter, canceled } => {
-				let row = iter.next()?;
-				if canceled() {
-					return Some(Err(Error::Interrupted));
-				}
-				Some(Ok(RowRef::Borrowed(row.as_slice())))
-			},
-			Self::Disk { reader, buf, remaining, canceled } => {
-				if *remaining == 0 {
-					return None;
-				}
-				*remaining -= 1;
-				if canceled() {
-					return Some(Err(Error::Interrupted));
-				}
-				Some(Snapshot::read_row(reader, buf).map(RowRef::Owned))
-			},
+		if self.row >= self.end {
+			return None;
 		}
+		let row = self.row;
+		self.row += 1;
+		let result = (|| {
+			if (self.canceled)() {
+				return Err(Error::Interrupted);
+			}
+			if self
+				.loaded
+				.as_ref()
+				.is_none_or(|(start, b)| row - *start >= b.num_rows() as u64)
+			{
+				self.loaded = Some(self.blocks.at(row)?);
+			}
+			let (first, batch) = self.loaded.as_ref().expect("loaded a snapshot block");
+			if batch.num_columns() != self.types.len() {
+				return Err(Error::Message("DuckDB snapshot column count changed".into()));
+			}
+			batch
+				.columns()
+				.iter()
+				.zip(self.types)
+				.map(|(a, t)| values::cell(a, (row - *first) as usize, t))
+				.collect()
+		})();
+		if result.is_err() {
+			self.row = self.end;
+		}
+		Some(result)
 	}
 }
-
 // Conservative O(1) payload estimate for paging byte caps without formatting
 // numbers to heap Strings.
 fn page_value_bytes(value: &Value) -> usize {
@@ -528,14 +432,6 @@ fn columns_mem_bytes(columns: &[String], cap: usize) -> u64 {
 	buf_bytes.saturating_add(heap_bytes) as u64
 }
 
-fn row_mem_bytes(row: &[Cell], cap: usize) -> u64 {
-	let vec_bytes = size_of::<Vec<Cell>>().saturating_add(cap.saturating_mul(size_of::<Cell>()));
-	let heap_bytes = row
-		.iter()
-		.fold(0usize, |acc, cell| acc.saturating_add(cell.heap_bytes()));
-	vec_bytes.saturating_add(heap_bytes) as u64
-}
-
 fn spill_error(err: impl std::fmt::Display) -> String {
 	format!(
 		"Failed to spill DuckDB result to temporary file ({err}); the statement already executed, \
@@ -570,6 +466,284 @@ fn unique_keys(columns: &[String]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn arrow_logical_tags_preserve_bigint_extremes_decimal_scale_and_nested_unsigned() {
+		let conn = duckdb::Connection::open_in_memory().unwrap();
+		let tmp = tempfile::tempdir().unwrap();
+		let out = tmp.path().join("result.json");
+		let q = "SELECT '340282366920938463463374607431768211455'::UHUGEINT AS n,
+        '-170141183460469231731687303715884105728'::HUGEINT AS n,
+        7::DECIMAL(38,0) AS n, 7::HUGEINT AS small_signed, 7::UHUGEINT AS small_unsigned,
+        '1.2300'::DECIMAL(38,4) AS scaled, \
+		         ['340282366920938463463374607431768211455'::UHUGEINT,NULL] AS nested,
+        MAP([1], ['170141183460469231731687303715884105728'::UHUGEINT]) AS m, true AS flag, 1 AS \
+		         dup, 2 AS dup, NULL::UHUGEINT AS nul_u, NULL::DECIMAL(38,0) AS nul_d";
+		for lossless in [false, true] {
+			conn
+				.execute_batch(if lossless {
+					"SET arrow_lossless_conversion=true"
+				} else {
+					"SET arrow_lossless_conversion=false"
+				})
+				.unwrap();
+			for limit in [0, MAX_MEM_BYTES] {
+				let mut snap = Snapshot::capture(&conn, q, &AtomicBool::new(false), limit).unwrap();
+				let page = snap.page(0, 1, PageCaps::default(), &|| false).unwrap();
+				assert_eq!(snap.is_in_memory(), limit > 0);
+				assert_eq!(page.rows[0][0], Value::Text(u128::MAX.to_string()));
+				assert_eq!(page.rows[0][1], Value::Text(i128::MIN.to_string()));
+				assert_eq!(page.rows[0][2], Value::Text("7".into()));
+				assert_eq!(page.rows[0][3], Value::Integer(7));
+				assert_eq!(page.rows[0][4], Value::Integer(7));
+				assert_eq!(page.rows[0][5], Value::Text("1.2300".into()));
+				assert_eq!(page.rows[0][6], Value::Text(format!("[{},null]", u128::MAX)));
+				assert_eq!(page.rows[0][7], Value::Text(format!("[[1,{}]]", 1_u128 << 127)));
+				assert_eq!(&page.columns[..3], ["n", "n", "n"]);
+				assert_eq!(&page.columns[9..11], ["dup", "dup"]);
+				assert_eq!(&page.rows[0][11..], [Value::Null, Value::Null]);
+				assert_eq!(snap.export(&out, &DataFormat::Json { pretty: false }, &|| false), Ok(1));
+				let json = std::fs::read_to_string(&out).unwrap();
+				assert!(json.contains(&format!("\"n\":{}", u128::MAX)));
+				assert!(json.contains("\"scaled\":1.2300"));
+				assert!(json.contains("\"dup_1\":2"));
+				assert!(json.contains("\"flag\":true"));
+			}
+		}
+	}
+
+	#[test]
+	fn captured_extension_values_do_not_silently_lose_a_timezone_or_expose_private_bytes() {
+		let conn = duckdb::Connection::open_in_memory().unwrap();
+		conn.execute_batch("CREATE SEQUENCE tzseq").unwrap();
+		let halt = AtomicBool::new(false);
+		for lossless in [false, true] {
+			conn
+				.execute_batch(if lossless {
+					"SET arrow_lossless_conversion=true"
+				} else {
+					"SET arrow_lossless_conversion=false"
+				})
+				.unwrap();
+			for limit in [0, MAX_MEM_BYTES] {
+				let mut s = Snapshot::capture(
+					&conn,
+					"SELECT TIMETZ '14:03:12.125+04:30',nextval('tzseq')",
+					&halt,
+					limit,
+				)
+				.unwrap();
+				if lossless {
+					assert_eq!(
+						s.page(0, 1, PageCaps::default(), &|| false).unwrap().rows[0][0],
+						Value::Text("14:03:12.125+04:30".into())
+					);
+				} else {
+					assert!(
+						matches!(s.page(0,1,PageCaps::default(),&||false),Err(Failed::Sql(e)) if e.contains("TIMETZ offset") && e.contains("not rerun"))
+					);
+				}
+				let mut s = Snapshot::capture(
+					&conn,
+					"SELECT '12345678-abcd-ef34-0011-0123456789ab'::UUID,'10101'::BIT",
+					&halt,
+					limit,
+				)
+				.unwrap();
+				let row = &s.page(0, 1, PageCaps::default(), &|| false).unwrap().rows[0];
+				assert_eq!(row, &[
+					Value::Text("12345678-abcd-ef34-0011-0123456789ab".into()),
+					Value::Text("10101".into())
+				]);
+				let mut s = Snapshot::capture(
+					&conn,
+					"SELECT '12345678912345678912345678912345678912345678'::BIGNUM",
+					&halt,
+					limit,
+				)
+				.unwrap();
+				assert!(
+					matches!(s.page(0,1,PageCaps::default(),&||false),Err(Failed::Sql(e)) if e.contains("lossless display") && e.contains("not rerun"))
+				);
+			}
+		}
+		assert_eq!(
+			conn
+				.query_row("SELECT currval('tzseq')", [], |r| r.get::<_, i64>(0))
+				.unwrap(),
+			4
+		);
+	}
+
+	#[test]
+	fn grid_decimal_display_matches_typed_export_for_sign_scale_and_null() {
+		let conn = duckdb::Connection::open_in_memory().unwrap();
+		let sql = "SELECT -0.0001::DECIMAL(8,4) AS a, 0::DECIMAL(8,4) AS b, \
+		           -12345.6700::DECIMAL(18,4) AS c, \
+		           99999999999999999999999999999999999999::DECIMAL(38,0) AS d, NULL::DECIMAL(10,2) \
+		           AS e, DATE '1970-01-01' AS f";
+		for limit in [0, MAX_MEM_BYTES] {
+			let mut snap = Snapshot::capture(&conn, sql, &AtomicBool::new(false), limit).unwrap();
+			let fast = snap.page(0, 1, PageCaps::default(), &|| false).unwrap();
+			let (_, b) = snap.blocks.at(0).unwrap();
+			let typed = b
+				.columns()
+				.iter()
+				.zip(&snap.logical)
+				.map(|(a, t)| values::cell(a, 0, t).unwrap().grid())
+				.collect::<Vec<_>>();
+			assert_eq!(fast.rows[0], typed);
+			assert_eq!(typed[0], Value::Text("-0.0001".into()));
+			assert_eq!(typed[1], Value::Text("0.0000".into()));
+			assert_eq!(typed[2], Value::Text("-12345.6700".into()));
+			assert_eq!(typed[4], Value::Null);
+		}
+	}
+
+	#[test]
+	fn explicit_cancel_never_replays_a_write_or_publishes_a_snapshot() {
+		let conn = duckdb::Connection::open_in_memory().unwrap();
+		conn
+			.execute_batch("CREATE TABLE written(i BIGINT)")
+			.unwrap();
+		let sql = "WITH ins AS (INSERT INTO written VALUES (1),(2) RETURNING i) SELECT i FROM ins";
+		let cancelled = AtomicBool::new(true);
+		assert!(Snapshot::capture(&conn, sql, &cancelled, MAX_MEM_BYTES).is_err());
+		let count = || {
+			conn
+				.query_row("SELECT count(*) FROM written", [], |r| r.get::<_, i64>(0))
+				.unwrap()
+		};
+		assert_eq!(count(), 0);
+		cancelled.store(false, Ordering::Relaxed);
+		let e = Snapshot::capture_with(
+			&conn,
+			sql,
+			&cancelled,
+			CaptureLimits { max_mem_bytes: 0, max_mem_rows: 0, max_disk_bytes: MAX_DISK_BYTES },
+			|| {
+				cancelled.store(true, Ordering::Relaxed);
+				tempfile::tempfile()
+			},
+		)
+		.err()
+		.unwrap();
+		assert!(e.contains("Stopped") && e.contains("check any preceding writes"), "{e}");
+		// The engine owns the transaction outcome at the interrupt boundary;
+		// never imply rollback, never run this writer a second time.
+		assert!(matches!(count(), 0 | 2));
+		conn
+			.execute_batch("INSERT INTO written VALUES (3)")
+			.unwrap();
+		assert_eq!(
+			conn
+				.query_row("SELECT count(*) FROM written WHERE i=3", [], |r| r.get::<_, i64>(0))
+				.unwrap(),
+			1
+		);
+	}
+
+	#[test]
+	fn irregular_batch_boundaries_use_absolute_row_offsets_in_memory_and_ipc() {
+		use std::sync::Arc;
+
+		use arrow_array::Int64Array;
+		use arrow_schema::{DataType, Field, Schema};
+		let schema = Arc::new(Schema::new(vec![Field::new("id", DataType::Int64, false)]));
+		let conn = duckdb::Connection::open_in_memory().unwrap();
+		for disk in [false, true] {
+			let mut blocks = Blocks::new();
+			for (i, ids) in [vec![0i64, 1, 2], vec![3], vec![4, 5, 6, 7]]
+				.into_iter()
+				.enumerate()
+			{
+				if disk && i == 1 {
+					assert!(
+						blocks
+							.spill(tempfile::tempfile().unwrap(), MAX_DISK_BYTES, MAX_MEM_BYTES, &|| false)
+							.unwrap()
+					);
+				}
+				let b =
+					RecordBatch::try_new(schema.clone(), vec![Arc::new(Int64Array::from(ids))]).unwrap();
+				assert!(blocks.append(b, &|| false).unwrap());
+			}
+			let stmt = conn.prepare("SELECT 0::BIGINT AS id").unwrap();
+			let mut snap = Snapshot {
+				columns: vec!["id".into()],
+				rows: blocks.rows,
+				truncated: false,
+				logical: vec![Logical::from_handle(stmt.column_logical_type(0))],
+				meta_bytes: 0,
+				blocks,
+			};
+			let p = snap.page(2, 3, PageCaps::default(), &|| false).unwrap();
+			assert_eq!(p.start, 2);
+			assert!(!p.end);
+			assert_eq!(p.rows, (2..=4).map(|i| vec![Value::Integer(i)]).collect::<Vec<_>>());
+			assert_eq!(
+				snap
+					.page(7, 3, PageCaps::default(), &|| false)
+					.unwrap()
+					.rows,
+				vec![vec![Value::Integer(7)]]
+			);
+		}
+	}
+
+	#[test]
+	fn truncated_ipc_spill_is_bounded_exports_nothing_and_does_not_repeat_or_short_circuit_sql() {
+		let conn = duckdb::Connection::open_in_memory().unwrap();
+		conn
+			.execute_batch("SET threads=1; CREATE SEQUENCE probe START 1")
+			.unwrap();
+		let mut s = Snapshot::capture_with(
+			&conn,
+			"SELECT nextval('probe') AS n FROM range(10000)",
+			&AtomicBool::new(false),
+			CaptureLimits { max_mem_bytes: 0, max_mem_rows: 0, max_disk_bytes: 5000 },
+			tempfile::tempfile,
+		)
+		.unwrap();
+		assert!(s.truncated);
+		assert!(s.rows > 0 && s.rows < 10000);
+		assert!(s.blocks.disk_bytes() <= 5000);
+		assert_eq!(
+			s.page(s.rows - 1, 1, PageCaps::default(), &|| false)
+				.unwrap()
+				.rows[0][0],
+			Value::Integer(s.rows as i64)
+		);
+		assert_eq!(s.page(0, 1, PageCaps::default(), &|| true), Err(Failed::Stale));
+		let dir = tempfile::tempdir().unwrap();
+		let path = dir.path().join("no_partial.json");
+		assert!(
+			s.export(&path, &DataFormat::Json { pretty: false }, &|| false)
+				.is_err()
+		);
+		assert!(!path.exists());
+		assert_eq!(
+			conn
+				.query_row("SELECT currval('probe')", [], |r| r.get::<_, i64>(0))
+				.unwrap(),
+			10000
+		);
+	}
+	#[test]
+	fn post_start_engine_errors_do_not_publish_a_complete_or_truncated_snapshot() {
+		let conn = duckdb::Connection::open_in_memory().unwrap();
+		let e = Snapshot::capture_with(
+			&conn,
+			"SELECT CASE WHEN i>5000 THEN error('deliberate late row') ELSE i END FROM range(10000) \
+			 t(i)",
+			&AtomicBool::new(false),
+			CaptureLimits { max_mem_bytes: 0, max_mem_rows: 0, max_disk_bytes: 5000 },
+			tempfile::tempfile,
+		)
+		.err()
+		.unwrap();
+		assert!(e.contains("deliberate late row"), "{e}");
+	}
 
 	#[test]
 	fn captured_json_keeps_duplicates_exact_numbers_and_nested_values() {
@@ -789,6 +963,7 @@ mod volume {
 			("narrow_3c", 20_001, 5, wide_sql(3, 20_001)),
 			("mixed_30c", 10_000, 3, wide_sql(30, 10_000)),
 			("mixed_30c", 20_001, 3, wide_sql(30, 20_001)),
+			("mixed_30c", 100_000, 3, wide_sql(30, 100_000)),
 			("wide_100c", 1_000, 3, wide_sql(100, 1_000)),
 			(
 				"strings",
@@ -809,7 +984,18 @@ mod volume {
 			("narrow_3c", 1_000_000, 2, wide_sql(3, 1_000_000)),
 			("narrow_3c", 10_000_000, 1, wide_sql(3, 10_000_000)),
 		];
-		for (label, n, runs, sql) in cases {
+		let acceptance = std::env::var_os("TERN_BENCH_ACCEPTANCE").is_some();
+		for (label, n, mut runs, sql) in cases {
+			if acceptance {
+				runs = match (label, n) {
+					("narrow_3c", 100) => 9,
+					("narrow_3c", 10_000) => 7,
+					("narrow_3c", 1_000_000) => 5,
+					("narrow_3c", 10_000_000) => 3,
+					("mixed_30c", 100_000) => 5,
+					_ => continue,
+				};
+			}
 			// Warmup one run before timing.
 			let _ = Snapshot::capture(&conn, &sql, &halt, MAX_MEM_BYTES).unwrap();
 			let mut cap_ms = Vec::with_capacity(runs);
@@ -828,12 +1014,12 @@ mod volume {
 				let t1 = Instant::now();
 				let first = s.page(0, 200, PageCaps::default(), &|| false).unwrap();
 				first_us.push(t1.elapsed().as_secs_f64() * 1_000_000.0);
-				assert!(!first.rows.is_empty());
+				assert_eq!(first.rows[0][0], Value::Integer(0));
 
 				let t2 = Instant::now();
 				let mid = s.page(n / 2, 200, PageCaps::default(), &|| false).unwrap();
 				mid_us.push(t2.elapsed().as_secs_f64() * 1_000_000.0);
-				assert!(!mid.rows.is_empty());
+				assert_eq!(mid.rows[0][0], Value::Integer((n / 2) as i64));
 
 				last_mem = s.memory_bytes();
 				last_disk = s.total_bytes().saturating_sub(last_mem);
@@ -901,6 +1087,61 @@ mod volume {
 			"breakdown(30c x 100k): duckdb_query={query_ms:.2}ms cell_convert={:.2}ms \
 			 postcard={postcard_ms:.2}ms disk_write={disk_write_ms:.2}ms",
 			(query_plus_cell_ms - query_ms).max(0.0)
+		);
+
+		// This is a *different, synthetic test execution*, never a retry of a UI
+		// query. Separate actual cursor/engine+Arrow fetch time from indexed IPC
+		// output and a cold 200-row page. I/O below is buffered, not fsync
+		// latency.
+		let start = Instant::now();
+		let mut stmt = conn.prepare(&sql).unwrap();
+		let schema = stmt.stream_arrow([]).unwrap().get_schema();
+		let types = (0..stmt.column_count())
+			.map(|i| Logical::from_handle(stmt.column_logical_type(i)))
+			.collect::<Vec<_>>();
+		let setup = start.elapsed();
+		let mut blocks = Blocks::new();
+		blocks
+			.spill(tempfile::tempfile().unwrap(), MAX_DISK_BYTES, MAX_MEM_BYTES, &|| false)
+			.unwrap();
+		let mut fetch = std::time::Duration::ZERO;
+		let mut write = std::time::Duration::ZERO;
+		loop {
+			let t = Instant::now();
+			let chunk = stmt.step().unwrap();
+			fetch += t.elapsed();
+			let Some(chunk) = chunk else {
+				break;
+			};
+			let t = Instant::now();
+			let batch = RecordBatch::try_new(schema.clone(), chunk.columns().to_vec()).unwrap();
+			assert!(blocks.append(batch, &|| false).unwrap());
+			write += t.elapsed();
+		}
+		assert_eq!(blocks.rows, 100_000);
+		let mut snap = Snapshot {
+			columns: schema.fields().iter().map(|f| f.name().clone()).collect(),
+			rows: blocks.rows,
+			logical: types,
+			meta_bytes: 0,
+			truncated: false,
+			blocks,
+		};
+		let t = Instant::now();
+		let page = snap
+			.page(50_000, 200, PageCaps::default(), &|| false)
+			.unwrap();
+		let page_time = t.elapsed();
+		assert_eq!(page.rows.len(), 200);
+		assert_eq!(page.rows[0][0], Value::Integer(50_000));
+		eprintln!(
+			"arrow_stages(30c x 100k): duckdb_query={:.2}ms (prepare+start={:.2}ms, \
+			 fetch_incl_arrow={:.2}ms); indexed_ipc_buffered={:.2}ms; middle_200={:.1}us",
+			(setup + fetch).as_secs_f64() * 1000.0,
+			setup.as_secs_f64() * 1000.0,
+			fetch.as_secs_f64() * 1000.0,
+			write.as_secs_f64() * 1000.0,
+			page_time.as_secs_f64() * 1e6
 		);
 	}
 }
