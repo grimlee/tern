@@ -1,0 +1,37 @@
+name: Tern Browse queue targeted Linux model tests
+on:
+  push:
+    branches: [fix/duckdb-browse-queue-ci]
+    paths: ['.github/workflows/duckdb-browse-queue-model.yml']
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      DUCKDB_DOWNLOAD_LIB: "1"
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: "128"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "0"
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - name: Run queue planner tests directly from the production Rust source
+        run: |
+          rustc --edition=2024 --test lib/db/src/sqlite/rows.rs -o "$RUNNER_TEMP/tern-browse-planner-tests"
+          "$RUNNER_TEMP/tern-browse-planner-tests"
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake pkg-config libz-dev libssl-dev libx11-dev libxkbcommon-dev libwayland-dev libvulkan1 libasound2-dev
+      - uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: tern-check-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Run the real Tern QueryModel unit tests (not a GUI or a portable build)
+        run: cargo test --locked -j 2 -p tern --lib --no-default-features --features tern/luau-jit,tern/devtools -- view::sqlite::browse::model::tests::
