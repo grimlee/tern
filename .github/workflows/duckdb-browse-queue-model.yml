@@ -34,4 +34,5 @@ jobs:
             target
           key: tern-check-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
       - name: Run the real Tern QueryModel unit tests (not a GUI or a portable build)
-        run: cargo test --locked -j 2 -p tern --lib --no-default-features --features tern/luau-jit,tern/devtools -- view::sqlite::browse::model::tests::
+        run: |
+          cargo test --locked -j 2 -p tern --lib --no-default-features --features tern/luau-jit,tern/devtools -- view::sqlite::browse::model::tests::
