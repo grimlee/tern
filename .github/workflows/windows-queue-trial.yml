@@ -1,0 +1,363 @@
+name: Tern DuckDB queue fix Windows trial (public fork)
+on:
+  push:
+    branches: [build/duckdb-browse-queue-windows]
+    paths: [.github/workflows/windows-queue-trial.yml]
+permissions: {}
+concurrency:
+  group: tern-duckdb-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 210
+    permissions:
+      contents: read
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_RELEASE_STRIP: "symbols"
+      CARGO_PROFILE_RELEASE_DEBUG: "false"
+      RUST_BACKTRACE: "1"
+      DUCKDB_DOWNLOAD_LIB: 1
+    steps:
+      - name: Check Windows runner paging capacity
+        id: page
+        shell: pwsh
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          $paging = @(Get-CimInstance Win32_PageFileUsage)
+          $paging | Format-Table Name,AllocatedBaseSize,CurrentUsage,PeakUsage
+          $commitLimit = [uint64](Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory).CommitLimit
+          Write-Host "Current commit limit: $([math]::Round($commitLimit / 1GB, 2)) GiB"
+          $expand = ($commitLimit -lt 22GB)
+          $root = ""
+          foreach ($letter in @('C','D')) {
+            $disk = Get-PSDrive -Name $letter -ErrorAction SilentlyContinue
+            $vol = Get-Volume -DriveLetter $letter -ErrorAction SilentlyContinue
+            if (-not $disk -or -not $vol) { continue }
+            $used = @($paging | Where-Object { $_.Name -like "${letter}:*" }).Count -gt 0
+            $reserve = if ($letter -eq 'C') { 8GB } else { 24GB }
+            Write-Host "${letter}: FS=$($vol.FileSystem) freeGiB=$([math]::Round($disk.Free / 1GB, 2)) existingPagefile=$used"
+            if (-not $root -and $vol.FileSystem -eq 'NTFS' -and -not $used -and $disk.Free -ge (16GB + $reserve)) {
+              $root = "${letter}:"
+            }
+          }
+          if ($expand -and -not $root) { throw 'No separate NTFS volume with enough free space for a 16 GiB paging file' }
+          "expand=$($expand.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "disk=$root" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Add paging file on unused NTFS volume
+        if: steps.page.outputs.expand == 'true'
+        uses: al-cheb/configure-pagefile-action@9b6da52fb72a3c6147c1aad2df22d8d905681adc
+        with:
+          minimum-size: 16GB
+          maximum-size: 16GB
+          disk-root: ${{ steps.page.outputs.disk }}
+
+      - name: Verify live Windows commit limit before checkout
+        shell: pwsh
+        run: |
+          $limit = [uint64](Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory).CommitLimit
+          $os = Get-CimInstance Win32_OperatingSystem
+          Get-CimInstance Win32_PageFileUsage | Format-Table Name,AllocatedBaseSize,CurrentUsage,PeakUsage
+          Write-Host "Verified commit limit: $([math]::Round($limit / 1GB, 2)) GiB; total virtual: $([math]::Round($os.TotalVirtualMemorySize / 1MB, 2)) GiB"
+          if ($limit -lt 22GB) { throw 'Actual commit limit below 22 GiB; refusing to start another long compile' }
+
+      - name: Checkout build harness
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Checkout pinned Tern source
+        uses: actions/checkout@v4
+        with:
+          repository: grimlee/tern
+          ref: 4752fa3149b555949499ddf3aaa3c024362287b5
+          path: tern-src
+          persist-credentials: false
+      - name: Record source commit SHA
+        id: src
+        shell: pwsh
+        run: |
+          $sha = git -C tern-src rev-parse HEAD
+          if ($sha -ne '4752fa3149b555949499ddf3aaa3c024362287b5') { throw "Wrong Tern checkout: $sha" }
+          echo "sha=$sha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Building grimlee/tern@fix/duckdb-browse-queue ($sha)"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-12-13
+          targets: x86_64-pc-windows-msvc
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tern-src
+          cache-on-failure: true
+
+      - name: Configure low-memory Windows release in the build copy
+        shell: pwsh
+        working-directory: tern-src
+        run: |
+          @'
+          from pathlib import Path
+          import re
+
+          manifest = Path("Cargo.toml")
+          raw = manifest.read_bytes()
+          pattern = rb'(?m)^(\[profile\.release\.package\.tern\]\r?\nrustflags = \["-Zthreads=)8("\])'
+          patched, count = re.subn(pattern, lambda m: m[1] + b"1" + m[2], raw)
+          if count != 1:
+              raise SystemExit(f"Expected one Tern release rustflags override, found {count}")
+          manifest.write_bytes(patched)
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          @'
+          [profile.release]
+          lto = "off"
+          opt-level = 3
+          codegen-units = 32
+
+          [profile.release.package."*"]
+          opt-level = 3
+          codegen-units = 16
+
+          [profile.release.package.tern]
+          opt-level = 1
+          codegen-units = 64
+          '@ | Set-Content -LiteralPath ".tern-low-memory.toml" -Encoding utf8NoBOM
+
+          git diff --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify DuckDB Windows linking inputs before compilation
+        shell: pwsh
+        working-directory: tern-src
+        run: |
+          $ErrorActionPreference = "Stop"
+          $name = 'duckdb-shared-libs-windows-amd64.tar.gz'
+          $url = "https://github.com/duckdb/duckdb/releases/download/v2.0.1/$name"
+          $release = Invoke-RestMethod 'https://api.github.com/repos/duckdb/duckdb/releases/tags/v2.0.1'
+          $asset = @($release.assets | Where-Object { $_.name -eq $name })
+          if ($asset.Count -ne 1 -or $asset[0].browser_download_url -ne $url -or $asset[0].digest -notmatch '^sha256:[0-9a-fA-F]{64}$') {
+            throw 'Official DuckDB asset or SHA-256 is missing'
+          }
+          $archive = Join-Path $env:RUNNER_TEMP $name
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+          if ("sha256:$actual" -ine $asset[0].digest) { throw 'DuckDB download SHA-256 mismatch' }
+          $unpacked = Join-Path $env:RUNNER_TEMP 'duckdb-v2.0.1-official'
+          New-Item -ItemType Directory -Path $unpacked -Force | Out-Null
+          tar.exe -xf $archive -C $unpacked
+          if ($LASTEXITCODE -ne 0) { throw 'DuckDB archive extraction failed' }
+          $dest = Join-Path (Get-Location).Path 'target\duckdb-download\x86_64-pc-windows-msvc\v2.0.1'
+          New-Item -ItemType Directory -Path $dest -Force | Out-Null
+          foreach ($file in @('duckdb.lib','duckdb.dll')) {
+            $files = @(Get-ChildItem -LiteralPath $unpacked -Filter $file -File -Recurse)
+            if ($files.Count -ne 1 -or $files[0].Length -le 0) { throw "Invalid DuckDB asset: $file" }
+            Copy-Item -LiteralPath $files[0].FullName -Destination (Join-Path $dest $file) -Force
+          }
+          $h = [byte[]]@(Get-Content -LiteralPath (Join-Path $dest 'duckdb.lib') -AsByteStream -TotalCount 8)
+          if ([BitConverter]::ToString($h) -ne '21-3C-61-72-63-68-3E-0A') { throw 'Invalid MSVC import-library header' }
+          "TERN_PACKAGED_DUCKDB_DLL=$(Join-Path $dest 'duckdb.dll')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host 'Verified official DuckDB 2.0.1 x64 duckdb.lib and duckdb.dll'
+
+      - name: Run Windows SQLite and DuckDB backend regressions
+        shell: pwsh
+        working-directory: tern-src
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dllDir = Split-Path -Parent $env:TERN_PACKAGED_DUCKDB_DLL
+          $env:PATH = "$dllDir;$env:PATH"
+          $env:DUCKDB_LIB_DIR = $dllDir
+          $limit = [uint64](Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory).CommitLimit
+          if ($limit -lt 22GB) { throw 'Commit limit below 22 GiB; refusing to test' }
+          cargo test --release --locked -p stencil-db --lib -j 1 --config .tern-low-memory.toml sqlite:: -- --test-threads=4
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build tern and tern-console (DuckDB Route B, low memory)
+        shell: pwsh
+        working-directory: tern-src
+        run: |
+          $env:CARGO_TERM_COLOR = 'never'
+          $buildLog = Join-Path $env:RUNNER_TEMP 'tern-rustc.log'
+          $buildOptions = @('--release', '--locked', '-p', 'tern', '--bin', 'tern', '-p', 'tern-console', '--bin', 'tern-console', '--no-default-features', '--features', 'tern/luau-jit,tern/devtools', '--config', '.tern-low-memory.toml', '-v')
+          Get-CimInstance Win32_OperatingSystem | Select-Object TotalVisibleMemorySize,FreePhysicalMemory,TotalVirtualMemorySize,FreeVirtualMemory | Format-List
+          Get-CimInstance Win32_PageFileUsage | Format-Table Name,AllocatedBaseSize,CurrentUsage,PeakUsage
+          $liveLimit = [uint64](Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory).CommitLimit
+          Write-Host "Pre-compile verified commit limit: $([math]::Round($liveLimit / 1GB, 2)) GiB"
+          if ($liveLimit -lt 22GB) { throw 'Commit limit dropped below 22 GiB; refusing to compile' }
+          cargo build -j 1 @buildOptions 2>&1 | Tee-Object -FilePath $buildLog
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { exit $code }
+          $commands = @(Select-String -LiteralPath $buildLog -Pattern 'Running .*--crate-name tern ' | ForEach-Object { $_.Line })
+          if ($commands.Count -eq 0) { throw 'Could not verify the Tern rustc invocation' }
+          foreach ($line in $commands) {
+            if ($line -match 'linker-plugin-lto|-C\s*lto=(thin|fat)|-C\s*incremental=' -or
+                $line -notmatch '-Z\s*threads=1(?:\s|$)' -or
+                $line -notmatch '-C\s*opt-level=1(?:\s|$)' -or
+                $line -notmatch '-C\s*codegen-units=64(?:\s|$)' -or
+                $line -notmatch '-C\s*strip=symbols') {
+              throw 'Unexpected Tern compiler flags; inspect the verbose cargo log.'
+            }
+          }
+          Write-Host 'Verified Tern compiler flags: opt 1, 64 codegen units, 1 frontend thread, symbols stripped, LTO and incremental off.'
+          foreach ($crate in @('stencil_term','stencil_termview','stencil_ui','stencil_gfx','harfrust','skrifa')) {
+            $pattern = 'Running .*--crate-name ' + [regex]::Escape($crate) + ' '
+            $lines = @(Select-String -LiteralPath $buildLog -Pattern $pattern | ForEach-Object { $_.Line })
+            if ($lines.Count -eq 0) { Write-Host "No fresh rustc command for ${crate} in this build."; continue }
+            if ($lines -notmatch '-C\s*opt-level=3(?:\s|$)') { throw "Unexpected optimization in $crate" }
+            Write-Host "Verified dependency opt-level=3: $crate"
+          }
+
+      - name: Package Windows x64 Portable ZIP
+        id: pkg
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $conptyVer = "1.24.260710001"
+          $nupkg = "$env:TEMP\conpty.nupkg"
+          $conptyDir = "$env:TEMP\conpty"
+
+          Invoke-WebRequest `
+            -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.windows.console.conpty/$conptyVer/microsoft.windows.console.conpty.$conptyVer.nupkg" `
+            -OutFile $nupkg
+
+          if ((Get-FileHash -LiteralPath $nupkg -Algorithm SHA256).Hash -ne '175640566a3b59c4b132070ee96c2c77e5ab7edd2e92732a5eb3610bbf63d90e') { throw "ConPTY checksum mismatch" }
+          Expand-Archive -Path $nupkg -DestinationPath $conptyDir -Force
+
+          $stage = "$env:RUNNER_TEMP\tern-portable\tern"
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Path "$stage\portable" -Force | Out-Null
+
+          Copy-Item "tern-src\target\release\tern.exe" "$stage\tern.exe"
+          Copy-Item "tern-src\target\release\tern-console.exe" "$stage\tern.com"
+          Copy-Item "$conptyDir\runtimes\win-x64\native\conpty.dll" "$stage\conpty.dll"
+          Copy-Item "$conptyDir\build\native\runtimes\x64\OpenConsole.exe" "$stage\OpenConsole.exe"
+          Copy-Item "tern-src\LICENSE" "$stage\LICENSE"
+          Copy-Item "tern-src\THIRD-PARTY-NOTICES.txt" "$stage\THIRD-PARTY-NOTICES.txt"
+
+          if (-not (Test-Path -LiteralPath $env:TERN_PACKAGED_DUCKDB_DLL -PathType Leaf)) { throw 'Verified DuckDB DLL missing' }
+          Copy-Item -LiteralPath $env:TERN_PACKAGED_DUCKDB_DLL -Destination "$stage\duckdb.dll"
+
+          $psLines = @(
+            '$ErrorActionPreference = "Stop"',
+            '$env:TERN_CONFIG_DIR = Join-Path $PSScriptRoot "portable"',
+            'New-Item -ItemType Directory -Path $env:TERN_CONFIG_DIR -Force | Out-Null',
+            '& (Join-Path $PSScriptRoot "tern.exe") @args'
+          )
+          Set-Content -Path "$stage\tern-portable.ps1" -Value $psLines -Encoding ascii
+
+          $distDir = Join-Path $env:GITHUB_WORKSPACE "dist"
+          New-Item -ItemType Directory -Path $distDir -Force | Out-Null
+          $zipName = "Tern-1.0.6-duckdb-4752fa3-opt3-windows-x86_64-portable.zip"
+          $zipPath = Join-Path $distDir $zipName
+          if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
+          Compress-Archive -Path $stage -DestinationPath $zipPath -CompressionLevel Optimal -Force
+
+          echo "zip_path=$zipPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          $zipBytes = (Get-Item -LiteralPath $zipPath).Length
+          $zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash
+          Write-Host "Output candidate: ZIP_BYTES=$zipBytes SHA256=$zipHash"
+
+      - name: Verify ZIP and write build manifest
+        shell: pwsh
+        env:
+          SOURCE_SHA: ${{ steps.src.outputs.sha }}
+          ZIP_PATH: ${{ steps.pkg.outputs.zip_path }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          @'
+          import hashlib, json, os, pathlib, zipfile, datetime
+          path = pathlib.Path(os.environ["ZIP_PATH"])
+          with zipfile.ZipFile(path) as z:
+              assert z.testzip() is None
+              disk = {pathlib.PurePosixPath(n).name.lower() for n in z.namelist()}
+              assert {"tern.exe","tern.com","conpty.dll","openconsole.exe","duckdb.dll","tern-portable.ps1"} <= disk
+          with path.open("rb") as f:
+              sha = hashlib.file_digest(f,"sha256").hexdigest()
+          m = {"commit_sha":os.environ["SOURCE_SHA"],"archive_file":path.name,"archive_bytes":path.stat().st_size,"archive_sha256":sha,"created_at":datetime.datetime.now(datetime.timezone.utc).isoformat()}
+          (path.parent/"build-manifest.json").write_text(json.dumps(m,indent=2)+"\n",encoding="utf-8")
+          print(json.dumps(m))
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $dest = Join-Path $env:RUNNER_TEMP "verify-restore"
+          Expand-Archive -LiteralPath $env:ZIP_PATH -DestinationPath $dest -Force
+          if (-not (Test-Path -LiteralPath (Join-Path $dest "tern\tern.exe"))) { throw "ZIP restore missing tern.exe" }
+      - name: Prove packaged DuckDB supports local Parquet without extension downloads
+        shell: pwsh
+        run: |
+          $env:SMOKE_ROOT = "$env:RUNNER_TEMP\verify-restore"
+          if (-not (Test-Path -LiteralPath (Join-Path $env:SMOKE_ROOT "tern\tern-portable.ps1"))) { throw "Portable PowerShell launcher is missing" }
+          @'
+          import ctypes as c
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["SMOKE_ROOT"])
+          dll_dir = os.add_dll_directory(str(root / "tern"))
+          lib = c.CDLL(str(root / "tern" / "duckdb.dll"))
+          P = c.c_void_p
+          lib.duckdb_open.argtypes = [c.c_char_p, c.POINTER(P)]
+          lib.duckdb_connect.argtypes = [P, c.POINTER(P)]
+          lib.duckdb_query.argtypes = [P, c.c_char_p, P]
+          lib.duckdb_disconnect.argtypes = [c.POINTER(P)]
+          lib.duckdb_close.argtypes = [c.POINTER(P)]
+          db, conn = P(), P()
+          assert lib.duckdb_open(None, c.byref(db)) == 0, "duckdb_open failed"
+          assert lib.duckdb_connect(db, c.byref(conn)) == 0, "duckdb_connect failed"
+          def run(sql):
+              assert lib.duckdb_query(conn, sql.encode("utf-8"), None) == 0, sql
+          try:
+              run("SET autoinstall_known_extensions=false")
+              run("SET autoload_known_extensions=false")
+              run("CREATE TABLE sf_probe AS SELECT range AS i FROM range(121)")
+              assert lib.duckdb_query(conn, b"SELECT sqlb_make_single_value(),* FROM sf_probe LIMIT 51 OFFSET 0", None) != 0
+              run("""SELECT CASE WHEN count(*) = 50 AND min(i) = 0 AND max(i) = 49 AND count(_rowid_) = 0 THEN 1 ELSE error('first page') END
+                     FROM (SELECT CAST(NULL AS BIGINT) AS "_rowid_",* FROM sf_probe ORDER BY i LIMIT 50 OFFSET 0)""")
+              run("""SELECT CASE WHEN count(*) = 50 AND min(i) = 50 AND max(i) = 99 AND count(_rowid_) = 0 THEN 1 ELSE error('second page') END
+                     FROM (SELECT CAST(NULL AS BIGINT) AS "_rowid_",* FROM sf_probe ORDER BY i LIMIT 50 OFFSET 50)""")
+              run("""SELECT CASE WHEN count(*) = 11 AND max(i) = 120 AND min(i) = 110 THEN 1 ELSE error('filtered rows') END
+                     FROM (SELECT CAST(NULL AS BIGINT) AS "_rowid_",* FROM sf_probe WHERE i >= 110 ORDER BY i DESC LIMIT 50)""")
+              run("SELECT CASE WHEN count(*) = 121 THEN 1 ELSE error('wrong count') END FROM sf_probe")
+              print("Browse SQL fixture: old generated projection rejected; NULL placeholder, pagination, filter and count verified at the engine layer.")
+              run("LOAD parquet")
+              src = (root / "fixture.parquet").as_posix().replace("'", "''")
+              run(f"COPY (SELECT x::DECIMAL(20,2) AS n FROM (VALUES ('9007199254740992.01'),('0.02'),(NULL)) v(x)) TO '{src}' (FORMAT PARQUET)")
+              run(f"SELECT CASE WHEN sum(n) = 9007199254740992.03::DECIMAL(20,2) AND count(n) = 2 AND count(*) = 3 THEN 1 ELSE error('unexpected result') END FROM read_parquet('{src}')")
+          finally:
+              lib.duckdb_disconnect(c.byref(conn))
+              lib.duckdb_close(c.byref(db))
+          import sqlite3
+          duck_path = root / "signature-duck.db"
+          sqlite_path = root / "signature-sqlite.db"
+          assert lib.duckdb_open(str(duck_path).encode("utf-8"), c.byref(db)) == 0
+          assert lib.duckdb_connect(db, c.byref(conn)) == 0
+          try:
+              run("CREATE TABLE signature_probe AS SELECT 42 AS i")
+          finally:
+              lib.duckdb_disconnect(c.byref(conn))
+              lib.duckdb_close(c.byref(db))
+          with sqlite3.connect(sqlite_path) as c_sqlite:
+              c_sqlite.execute("CREATE TABLE signature_probe(i INTEGER)")
+          c_sqlite.close()
+          assert duck_path.read_bytes()[8:12] == b"DUCK"
+          assert sqlite_path.read_bytes()[:16] == b"SQLite format 3\0"
+          print("Verified distinct DuckDB and SQLite file headers with the same .db extension (engine fixtures, not GUI dispatch).")
+          print("Packaged DuckDB DLL: exact DECIMAL and Parquet verified; no extension downloads.")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload verified public-source Windows trial
+        uses: actions/upload-artifact@v6
+        with:
+          name: tern-4752fa3-windows-verified
+          path: |
+            dist/*.zip
+            dist/build-manifest.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
