@@ -1324,11 +1324,8 @@ mod tests {
 			DuckSession::open(Target::Memory, &OpenOptions::default(), Log::default()).unwrap();
 		let halt = AtomicBool::new(false);
 		let text = String::from("ATTACH ':memory:' AS \"empty.db\";");
-		let paused = d.script_run(
-			Op::RunStart { text, scope: Scope::All, at: 0..0 },
-			&halt,
-			&mut |_| {},
-		);
+		let paused =
+			d.script_run(Op::RunStart { text, scope: Scope::All, at: 0..0 }, &halt, &mut |_| {});
 		assert_eq!(paused.status.attached.len(), 1);
 		assert_eq!(paused.status.attached[0].schema, "empty.db");
 		let reply = d.apply(

@@ -25,7 +25,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake pkg-config libz-dev libssl-dev libx11-dev libxkbcommon-dev libwayland-dev libvulkan1
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v5
         id: build-cache
         with:
           path: |
@@ -35,7 +35,7 @@ jobs:
           key: tern-check-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
       - name: Check the Tern binary including database UI and daemon
         run: cargo check --locked -j 4 -p tern --bin tern --no-default-features --features tern/luau-jit,tern/devtools
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v5
         if: ${{ !cancelled() && steps.build-cache.outputs.cache-hit != 'true' && steps.build-cache.outputs.cache-primary-key != '' }}
         with:
           path: |
