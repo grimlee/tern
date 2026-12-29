@@ -164,6 +164,9 @@ pub fn execute(app: &mut Tern, id: u64, scope: Scope) {
 	} else {
 		range
 	};
+	if !view.schema.duck_namespaces.is_empty() {
+		view.browse.yield_reads(db);
+	}
 	let pending = db.submit(Op::RunStart { text, scope, at });
 	tracing::debug!(block = id, tab = key, ?scope, "sql run started");
 	x.running = Some(Running {
@@ -198,10 +201,19 @@ pub fn stop(app: &mut Tern, id: u64) {
 	let Some(r) = view.execute.running.as_mut() else {
 		return;
 	};
+	if r.stopping {
+		return;
+	}
 	r.stopping = true;
-	tracing::debug!(block = id, tab = r.tab, "sql run stopping");
+	tracing::debug!(block = id, tab = r.tab, ticket = ?r.pending, "sql run stopping");
 	if let Some(db) = &view.db {
-		db.interrupt();
+		if view.schema.duck_namespaces.is_empty() {
+			db.interrupt();
+		} else if let Some(ticket) = r.pending {
+			// A queued run must not execute later, or interrupt the
+			// unrelated job currently using this connection.
+			db.cancel(ticket);
+		}
 	}
 	let idle = r.pending.is_none() && !r.asking_commit;
 	if idle {

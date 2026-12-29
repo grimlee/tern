@@ -2452,6 +2452,11 @@ fn sync(app: &mut Tern, id: u64) {
 	sync_chrome(ui, view, block, write_keys);
 	if view.is_open() {
 		view.cell.apply_keys = apply_keys;
+		if block.area != Area::Browse && !view.schema.duck_namespaces.is_empty()
+			&& let Some(db) = view.db.as_deref()
+		{
+			view.browse.yield_reads(db);
+		}
 		match block.area {
 			Area::Structure => structure::sync(ui, view, block, settings),
 			Area::Browse => {

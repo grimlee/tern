@@ -31,7 +31,7 @@ use smallvec::SmallVec;
 use stencil_db::sqlite::{
 	Class, ObjectId, Value, data,
 	ops::{Engine, Failed, Op, Page, Reply, Thumb, Ticket},
-	rows::RowCache,
+	rows::{PageDemand, RowCache},
 };
 use stencil_kit::grid::{Cell, CellKind, GridModel, Header};
 use stencil_ui::{
@@ -203,12 +203,10 @@ pub struct QueryModel {
 	/// A small ready page was consumed during grid binding; the ordinary
 	/// poll must still publish it to the other consumers.
 	grid_landed: bool,
-	/// First mounted row at the last page request, for directional read-ahead.
-	last_view:   Option<usize>,
+	/// Coalesces viewport and explicit bulk demand behind one page ticket.
+	demand:      PageDemand,
 	/// The count in flight.
 	counting:    Option<Ticket>,
-	/// Every row is wanted once the count is known.
-	want_all:    bool,
 	/// The last failure.
 	error:       Option<String>,
 	/// Thumbnails decoded, waiting for the UI.
@@ -240,9 +238,8 @@ impl Default for QueryModel {
 			count:       None,
 			fetches:     Vec::new(),
 			grid_landed: false,
-			last_view:   None,
+			demand:      PageDemand::default(),
 			counting:    None,
-			want_all:    false,
 			error:       None,
 			new_thumbs:  Vec::new(),
 			thumbs:      HashMap::new(),
@@ -270,9 +267,8 @@ impl QueryModel {
 		db.stale(self.model, generation);
 		self.fetches.clear();
 		self.grid_landed = false;
-		self.last_view = None;
+		self.demand = PageDemand::default();
 		self.counting = None;
-		self.want_all = false;
 		self.error = None;
 		self.first_page = None;
 		self.started = Some(Instant::now());
@@ -298,7 +294,7 @@ impl QueryModel {
 		// Rows kept on screen are replaced by the whole page at once, never
 		// by its first rows with the rest gone.
 		let ahead = self.kept_count.is_none().then_some(AHEAD);
-		self.fetch(db, first, ahead);
+		self.fetch(db, first, ahead, "first");
 		self.count_rows(db);
 		self.seq += 1;
 	}
@@ -378,11 +374,11 @@ impl QueryModel {
 
 	/// Queues a page of `range`, its first `ahead` rows sent ahead when
 	/// given.
-	fn fetch(&mut self, db: &dyn Engine, range: Range<usize>, ahead: Option<u64>) {
+	fn fetch(&mut self, db: &dyn Engine, range: Range<usize>, ahead: Option<u64>, origin: &str) {
 		let Some(source) = &self.source else {
 			return;
 		};
-		if range.is_empty() {
+		if range.is_empty() || !self.fetches.is_empty() {
 			return;
 		}
 		let ticket = db.submit(Op::Page {
@@ -397,7 +393,7 @@ impl QueryModel {
 			thumbs: source.thumbs,
 			ahead,
 		});
-		tracing::debug!(start = range.start, rows = range.len(), "browse page queued");
+		tracing::debug!(model = self.model, generation = self.generation, ticket, origin, in_flight = 1, start = range.start, rows = range.len(), "browse page queued");
 		self.fetches.push(Fetch { range, ticket });
 	}
 
@@ -548,92 +544,67 @@ impl QueryModel {
 		true
 	}
 
-	/// Loads what is missing around `rows` (the rows a grid mounts).
+	/// Only the newest viewport is actionable. Do not submit another
+	/// read while a page is in progress, even for a different range.
 	pub fn need(&mut self, db: &dyn Engine, rows: Range<usize>) {
-		let Some(source) = &self.source else {
+		if self.source.is_none() || rows.is_empty() || self.kept_count.is_some() {
 			return;
-		};
-		if self.kept_count.is_some() {
+		}
+		self.demand.see(rows, self.fetches.is_empty());
+		self.follow_up(db);
+	}
+
+	/// Explicit full loads are streamed one page at a time. The next
+	/// page is planned from the actual cache, including short replies.
+	pub fn load_all(&mut self, db: &dyn Engine) {
+		if self.source.is_some() {
+			self.demand.all();
+			self.follow_up(db);
+		}
+	}
+
+	/// After a page/count lands, service the most recent demand, never
+	/// fan the whole table into the shared connection's FIFO.
+	pub fn follow_up(&mut self, db: &dyn Engine) {
+		let Some(source) = &self.source else { return };
+		if self.kept_count.is_some() || self.error.is_some() {
 			return;
 		}
 		let total = match self.count {
 			Some(RowCount::Complete(n)) => Some(n.min(source.limit)),
 			_ => None,
 		};
-		let chunk = db.chunk(source.chunk);
-		if rows.is_empty() {
-			return;
-		}
-		let previous = self.last_view.replace(rows.start);
-		let Some(page) = self.cache.needed(rows.clone(), chunk, total).or_else(|| {
-			if !self.fetches.is_empty() {
-				return None;
-			}
-			self.cache.prefetch(rows.clone(), previous?, chunk, total?)
-		}) else {
-			return;
-		};
-		if !self.fetches.is_empty() {
-			let missing = self.cache.missing(rows);
-			if self
-				.fetches
-				.iter()
-				.any(|f| f.range.start <= missing.start && missing.end <= f.range.end)
-			{
-				return;
-			}
-		}
-		self.fetch(db, page, None);
-	}
-
-	/// Loads every row (DB4S `completeCache`): select all, copy all, plot.
-	pub fn load_all(&mut self, db: &dyn Engine) {
-		let Some(source) = &self.source else {
-			return;
-		};
-		let (None, Some(RowCount::Complete(n))) = (self.kept_count, self.count) else {
-			self.want_all = true;
-			return;
-		};
-		let total = n.min(source.limit);
-		let mut gaps = Vec::new();
-		let mut at = 0;
-		for run in self.cache.runs() {
-			if run.start > at {
-				gaps.push(at..run.start.min(total));
-			}
-			at = at.max(run.end);
-		}
-		if at < total {
-			gaps.push(at..total);
-		}
-		let chunk = db.chunk(total.max(1));
-		for gap in gaps.into_iter().filter(|g| !g.is_empty()) {
-			if self
-				.fetches
-				.iter()
-				.any(|f| f.range.start <= gap.start && gap.end <= f.range.end)
-			{
-				continue;
-			}
-			let mut at = gap.start;
-			while at < gap.end {
-				let end = gap.end.min(at + chunk);
-				self.fetch(db, at..end, None);
-				at = end;
-			}
+		if let Some((page, kind)) = self.demand.next(&self.cache, !self.fetches.is_empty(), db.chunk(source.chunk), total) {
+			use stencil_db::sqlite::rows::PageDemandKind::*;
+			self.fetch(db, page, None, match kind {
+				Viewport => "viewport",
+				ReadAhead => "prefetch",
+				Bulk => "bulk",
+			});
 		}
 	}
 
-	/// After [`QueryModel::poll`]: starts what waited for the count.
-	pub fn follow_up(&mut self, db: &dyn Engine) {
-		if self.want_all
-			&& self.kept_count.is_none()
-			&& matches!(self.count, Some(RowCount::Complete(_)))
-		{
-			self.want_all = false;
-			self.load_all(db);
+	/// Yield this model's ordinary Browse reads to foreground SQL. The
+	/// worker abandons queued pages by generation and interrupts only a
+	/// matching active read. Never discard rows that already landed.
+	pub fn yield_reads(&mut self, db: &dyn Engine) {
+		self.demand = PageDemand::default();
+		if self.fetches.is_empty() && self.counting.is_none() {
+			return;
 		}
+		self.generation += 1;
+		db.stale(self.model, self.generation);
+		if self.kept_count.is_some() || self.first_page.is_none() || self.counting.is_some() {
+			// Initialization must restart when the tab is shown again.
+			self.source = None;
+		}
+		self.fetches.clear();
+		self.counting = None;
+		self.invalidate_grid();
+	}
+	/// Identity of the current result (a deferred selection must not cross a restart).
+	pub const fn generation(&self) -> u64 {
+		self.generation
 	}
 
 	/// Whether jobs are in flight.
@@ -679,7 +650,9 @@ impl QueryModel {
 
 	/// Whether every row shown is loaded.
 	pub fn complete(&self) -> bool {
-		matches!(self.count(), RowCount::Complete(_)) && self.cache.loaded() >= self.rows()
+		self.kept_count.is_none()
+			&& matches!(self.count, Some(RowCount::Complete(_)))
+			&& self.cache.missing(0..self.rows()).is_empty()
 	}
 
 	/// The column names.
@@ -1020,8 +993,8 @@ mod tests {
 		assert!(m.take_grid_rows().is_none());
 		for rows in [70..80, 20..30, 30..40] {
 			m.need(&db, rows);
+			settle(&mut m, &db); // Three landed pages, not three queued viewports.
 		}
-		settle(&mut m, &db);
 		m.set_value(4, 0, Value::Integer(999));
 		m.set_lead(30, 0, Value::Integer(888));
 		let seq = m.seq();
@@ -1142,4 +1115,32 @@ mod tests {
 		assert_eq!(truncated("abc".into(), 3), "abc");
 		assert_eq!(truncated("ééé".into(), 2), "éé ...");
 	}
+	#[test]
+	fn stale_viewport_and_deferred_bulk_do_not_cross_yield_to_execute() {
+		let db = db(1_000);
+		let mut m = QueryModel::new();
+		m.start(&db, source(10), false);
+		settle(&mut m, &db);
+		m.load_all(&db);
+		for i in 1..=126 {
+			let row = 100 + i * 4;
+			m.need(&db, row..row + 4);
+			assert_eq!(m.fetches.len(), 1);
+		}
+		// Hold an already successful page across the user switching to Execute.
+		db.settle();
+		let mut inbox = Inbox::default();
+		inbox.fill(&db);
+		m.yield_reads(&db);
+		m.poll(&mut inbox);
+		m.follow_up(&db);
+		assert!(!m.busy());
+		assert_eq!(m.cache.loaded(), 10);
+		assert_eq!(m.count(), RowCount::Complete(1000));
+		m.need(&db, 810..819);
+		settle(&mut m, &db);
+		assert_eq!(m.value(815, 0), Some(&Value::Integer(816)));
+		assert!(!m.complete());
+	}
+
 }

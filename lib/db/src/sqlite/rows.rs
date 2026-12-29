@@ -12,6 +12,85 @@ use std::ops::Range;
 /// How many rows a page load fetches by default (DB4S `db/prefetchsize`).
 pub const DEFAULT_CHUNK: usize = 50_000;
 
+/// The reason to issue a page. Kept separate for content-free queue tracing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageDemandKind {
+	/// Rows the grid currently mounts.
+	Viewport,
+	/// One adjacent page while the user scrolls.
+	ReadAhead,
+	/// An explicit request to finish the cache.
+	Bulk,
+}
+
+/// A one-slot mailbox, not a queue of scroll positions. The caller owns
+/// the single outstanding page ticket; while it is pending, new requests
+/// only update this state. Recompute gaps from delivered rows, not from
+/// the requested range (a transport can return a byte-limited prefix).
+#[derive(Default)]
+pub struct PageDemand {
+	visible: Option<Range<usize>>,
+	last: Option<usize>,
+	direction_from: Option<usize>,
+	bulk: bool,
+}
+
+impl PageDemand {
+	/// Replace any older unserved viewport. Only speculate on an idle grid.
+	pub fn see(&mut self, rows: Range<usize>, idle: bool) {
+		self.direction_from = self.last.replace(rows.start).filter(|_| idle);
+		self.visible = Some(rows);
+	}
+
+	/// Request full coverage. Repeated calls are idempotent.
+	pub fn all(&mut self) {
+		self.bulk = true;
+	}
+
+	/// Return at most one not-yet-loaded page, and none while a ticket
+	/// is outstanding. The latest real viewport wins over bulk loading.
+	pub fn next<T>(
+		&mut self,
+		cache: &RowCache<T>,
+		in_flight: bool,
+		chunk: usize,
+		total: Option<usize>,
+	) -> Option<(Range<usize>, PageDemandKind)> {
+		if in_flight {
+			return None;
+		}
+		let chunk = chunk.max(1);
+		if let Some(visible) = self.visible.take() {
+			let previous = self.direction_from.take();
+			if let Some(window) = cache.needed(visible.clone(), chunk, total) {
+				// Start with the first missing mounted row, rather than
+				// refetching a run inside a large window.
+				let shown = visible.start..visible.end.min(total.unwrap_or(usize::MAX));
+				if let Some(missing) = cache.first_gap(shown) {
+					let lower = window.start.max(missing.start.saturating_sub(chunk - 1));
+					let start = cache.beyond(missing.start).checked_sub(1)
+						.map_or(lower, |i| lower.max(cache.segments[i].end()));
+					let range = cache.first_gap(start..window.end)?;
+					let end = range.end.min(range.start.saturating_add(chunk));
+					self.visible = Some(visible);
+					return Some((range.start..end, PageDemandKind::Viewport));
+				}
+			} else if !self.bulk && let (Some(previous), Some(total)) = (previous, total)
+				&& let Some(page) = cache.prefetch(visible, previous, chunk, total)
+			{
+				return Some((page, PageDemandKind::ReadAhead));
+			}
+		}
+		if self.bulk && let Some(total) = total {
+			if let Some(gap) = cache.first_gap(0..total) {
+				return Some((gap.start..gap.end.min(gap.start.saturating_add(chunk)), PageDemandKind::Bulk));
+			}
+			self.bulk = false;
+		}
+		None
+	}
+}
+
 /// Contiguous loaded rows starting at `begin`.
 #[derive(Clone, Debug, PartialEq)]
 struct Segment<T> {
@@ -176,6 +255,18 @@ impl<T> RowCache<T> {
 			}
 		}
 		start..end.max(start)
+	}
+
+	/// First contiguous gap in a range. Binary-search the first segment
+	/// instead of allocating all gaps, including for a million-row bulk read.
+	fn first_gap(&self, range: Range<usize>) -> Option<Range<usize>> {
+		let start = self.holding(range.start)
+			.map_or(range.start, |i| self.segments[i].end());
+		if start >= range.end {
+			return None;
+		}
+		let end = self.segments.get(self.beyond(start)).map_or(range.end, |s| s.begin.min(range.end));
+		Some(start..end)
 	}
 
 	/// The next uncached page in the direction a loaded viewport is moving,
@@ -361,4 +452,58 @@ mod tests {
 		assert_eq!(c.needed(0..30, 100, Some(40)), None);
 		assert_eq!(c.needed(30..45, 20, None), Some(40..47));
 	}
+	#[test]
+	fn two_slow_pages_do_not_turn_126_scrolls_into_a_fifo_backlog() {
+		use super::{PageDemand, PageDemandKind::*};
+		let mut cache = RowCache::new();
+		let mut demand = PageDemand::default();
+		let total = Some(1_300_000);
+		let chunk = 2_000;
+		demand.see(0..28, true);
+		let (first, kind) = demand.next(&cache, false, chunk, total).unwrap();
+		assert_eq!((first.clone(), kind), (0..chunk, Viewport));
+		for i in 1..=126 {
+			let at = i * chunk;
+			demand.see(at..at + 28, false);
+			assert!(demand.next(&cache, true, chunk, total).is_none());
+		}
+		for i in first { cache.set(i, ()); }
+		let (latest, kind) = demand.next(&cache, false, chunk, total).unwrap();
+		assert_eq!(kind, Viewport);
+		assert!(latest.contains(&(126 * chunk)));
+		// A duplicate viewport while that range is in flight is a no-op.
+		demand.see(252_000..252_028, false);
+		assert!(demand.next(&cache, true, chunk, total).is_none());
+		for i in latest { cache.set(i, ()); }
+		assert!(demand.next(&cache, false, chunk, total).is_none());
+		assert_eq!(cache.loaded(), 2 * chunk);
+	}
+
+	#[test]
+	fn confirmed_bulk_pumps_gaps_to_completion_including_short_pages() {
+		use super::{PageDemand, PageDemandKind::*};
+		let mut cache = RowCache::new();
+		let mut demand = PageDemand::default();
+		demand.all();
+		assert!(demand.next(&cache, false, 2_000, None).is_none());
+		let total = Some(252_017); // 126 full pages and a tail
+		for row in 2020..2050 { cache.set(row, ()); }
+		let mut pages = 0;
+		while let Some((page, kind)) = demand.next(&cache, false, 2_000, total) {
+			assert_eq!(kind, Bulk);
+			assert!(page.len() <= 2_000);
+			demand.all(); // repeated Load All during an overlapping fetch
+			assert!(demand.next(&cache, true, 2_000, total).is_none());
+			let len = if pages == 0 { 17 } else { page.len() };
+			for row in page.take(len) {
+				assert!(!cache.contains(row), "overlapping page {row}");
+				cache.set(row, ());
+			}
+			pages += 1;
+			assert!(pages < 132);
+		}
+		assert!(pages >= 126);
+		assert_eq!(cache.loaded(), total.unwrap());
+	}
+
 }

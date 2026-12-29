@@ -51,6 +51,8 @@ enum Job {
 struct DuckActive {
 	ticket: Ticket,
 	model:  Option<(u32, u64)>,
+	browse: bool,
+	script: bool,
 	handle: Arc<::duckdb::InterruptHandle>,
 }
 
@@ -60,8 +62,12 @@ struct Shared {
 	interrupt:   Mutex<Option<rusqlite::InterruptHandle>>,
 	duck_active: Mutex<Option<DuckActive>>,
 	duck_chunk:  AtomicUsize,
+	/// Ordinary DuckDB Browse jobs older than the latest foreground run yield.
+	browse_before: AtomicU64,
 	/// Jobs queued or running.
 	queued:      AtomicUsize,
+	/// Per-connection diagnostic only: never affects scheduling.
+	peak_queued: AtomicUsize,
 	/// Ops' events not drained yet.
 	events:      Mutex<Vec<(Ticket, Event)>>,
 }
@@ -108,7 +114,9 @@ impl Db {
 			interrupt:   Mutex::new(None),
 			duck_active: Mutex::new(None),
 			duck_chunk:  AtomicUsize::new(0),
+			browse_before: AtomicU64::new(0),
 			queued:      AtomicUsize::new(0),
+			peak_queued: AtomicUsize::new(0),
 			events:      Mutex::new(Vec::new()),
 		});
 		let generations = Generations::default();
@@ -209,19 +217,32 @@ impl Db {
 											| Op::Count { model, generation, .. } => Some((*model, *generation)),
 											_ => None,
 										};
-										*worker.duck_active.lock() =
-											Some(DuckActive { ticket, model, handle: d.interrupt_handle() });
+										let browse = matches!(&other, Op::Page { snapshot: None, .. } | Op::Count { snapshot: None, .. });
+										let script = matches!(&other, Op::RunStart { .. } | Op::RunContinue | Op::RunCommit { .. });
+										*worker.duck_active.lock() = Some(DuckActive {
+											ticket, model, browse, script, handle: d.interrupt_handle(),
+										});
+										// Publish the active handle before checking the watermark.
+										// A submission racing with this registration is seen either
+										// by the check or by the interrupt of this exact active job.
+										let superseded = || browse && ticket < worker.browse_before.load(Ordering::Acquire);
 										let canceled = || finished.lock().contains(&ticket);
-										let reply = if canceled() {
+										let reply = if superseded() {
+											match other {
+												Op::Page { .. } => Reply::Paged(Err(super::ops::Failed::Stale)),
+												_ => Reply::Counted(Err(super::ops::Failed::Stale)),
+											}
+										} else if canceled() && !script {
 											other.failed(String::from("Operation canceled"), d.status())
 										} else {
+											let op = if script && canceled() { Op::RunStop } else { other };
 											let mut forward = |ev: Event| out(ticket, ev);
 											d.apply(
-												other,
+												op,
 												&duck_generations,
 												caps,
 												&duck_halt,
-												&canceled,
+												&|| canceled() || superseded(),
 												&mut forward,
 											)
 										};
@@ -253,7 +274,11 @@ impl Db {
 
 	/// Queues `job`, counting it.
 	fn send(&self, job: Job) {
-		self.shared.queued.fetch_add(1, Ordering::AcqRel);
+		let depth = self.shared.queued.fetch_add(1, Ordering::AcqRel) + 1;
+		let prior = self.shared.peak_queued.fetch_max(depth, Ordering::Relaxed);
+		if depth > prior {
+			tracing::debug!(high_water = depth, "database worker queue peak");
+		}
 		if self.jobs.send(job).is_err() {
 			self.shared.queued.fetch_sub(1, Ordering::AcqRel);
 		}
@@ -269,10 +294,17 @@ impl Db {
 
 impl Engine for Db {
 	fn submit(&self, op: Op) -> Ticket {
+		let ticket = self.ticket.fetch_add(1, Ordering::Relaxed) + 1;
 		if matches!(&op, Op::RunStart { .. }) {
 			self.halt.store(false, Ordering::Relaxed);
+			self.shared.browse_before.fetch_max(ticket, Ordering::AcqRel);
+			if let Some(active) = self.shared.duck_active.lock().as_ref()
+				&& active.browse && active.ticket < ticket
+			{
+				active.handle.interrupt();
+			}
+			tracing::debug!(ticket, worker_depth = self.shared.queued.load(Ordering::Acquire), "foreground SQL submitted");
 		}
-		let ticket = self.ticket.fetch_add(1, Ordering::Relaxed) + 1;
 		self.send(Job::Op(ticket, Box::new(op)));
 		ticket
 	}
@@ -300,6 +332,9 @@ impl Engine for Db {
 			if let Some(active) = self.shared.duck_active.lock().as_ref()
 				&& active.ticket == ticket
 			{
+				if active.script {
+					self.halt.store(true, Ordering::Release);
+				}
 				active.handle.interrupt();
 			}
 		}
@@ -496,6 +531,40 @@ mod tests {
 		assert!(
 			matches!(&events[1], (t, Event::Done(reply)) if *t == valid && matches!(**reply, Reply::Value(Ok(crate::sqlite::Value::Integer(1)))))
 		);
+	}
+
+	#[test]
+	fn duck_foreground_supersedes_126_browse_reads_without_reordering_other_ops() {
+		use crate::sqlite::{Value, run::Scope};
+		let db = Db::spawn(Wake::Noop);
+		open(&db);
+		let (go, wait) = flume::bounded::<()>(0);
+		db.send(Job::Hold(wait));
+		let write = db.submit(Op::RunStart { text: "CREATE TABLE proof(i INT); INSERT INTO proof VALUES (7);".into(), scope: Scope::All, at: 0..0 });
+		let queued: Vec<_> = (0..126).map(|i| db.submit(Op::Page {
+			model: 7, generation: 21, snapshot: None, sql: "SELECT invalid_column".into(),
+			start: i * 2_000, asked: 2_000, lead: 1, encoding: None, thumbs: false, ahead: None,
+		})).collect();
+		let count = db.submit(Op::Count { model: 7, generation: 21, snapshot: None, sql: "invalid".into(), count_sql: Some("invalid".into()), whole: None });
+		let foreground = db.submit(Op::RunStart { text: "INSERT INTO proof VALUES (99); SHOW TABLES;".into(), scope: Scope::All, at: 0..0 });
+		db.cancel(foreground);
+		// Admission/Stop must not claim completion while the worker is held.
+		assert!(db.drain().is_empty());
+		let recovery = db.submit(Op::Value { sql: "SELECT 35 + sum(i)::BIGINT FROM proof".into() });
+		go.send(()).unwrap();
+		db.settle();
+		let done: Vec<_> = db.drain().into_iter().filter_map(|(t,e)| match e {
+			Event::Done(r) => Some((t,*r)), _ => None,
+		}).collect();
+		assert_eq!(done.len(), 130);
+		assert_eq!(done[0].0, write);
+		for (&expected, (t,r)) in queued.iter().zip(&done[1..127]) {
+			assert_eq!(expected, *t);
+			assert!(matches!(r, Reply::Paged(Err(Failed::Stale))), "{r:?}");
+		}
+		assert!(matches!(&done[127], (t, Reply::Counted(Err(Failed::Stale))) if *t == count));
+		assert!(matches!(&done[128], (t, Reply::Paused(p)) if *t == foreground && matches!(p.step, Ok(None))));
+		assert!(matches!(&done[129], (t, Reply::Value(Ok(Value::Integer(42)))) if *t == recovery));
 	}
 
 	#[test]

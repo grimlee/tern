@@ -308,6 +308,8 @@ pub struct Tab {
 	fitted:       bool,
 	/// Select this record once it shows (after an insert or a jump).
 	focus:        Option<Value>,
+	/// A confirmed select-all waits for the entire selected result, not just a prefix.
+	select_when_loaded: Option<u64>,
 	/// The selection the statistics are of.
 	stats_sel:    Option<GridSelection>,
 	/// The statistics text.
@@ -357,6 +359,16 @@ pub struct BrowseView {
 }
 
 impl BrowseView {
+	/// Cancel background pages and pending full-selection requests when
+	/// leaving Browse or starting foreground SQL. Never cancel edits.
+	pub(super) fn yield_reads(&mut self, db: &dyn stencil_db::sqlite::ops::Engine) {
+		for tab in &self.tabs {
+			let mut tab = tab.borrow_mut();
+			tab.select_when_loaded = None;
+			tab.model.yield_reads(db);
+		}
+	}
+
 	/// The table picker mounts once, outside the toolbar's retained patch.
 	fn sync_shortcuts(&mut self, ui: &mut Document) {
 		let current = keymap::revision();
@@ -1228,6 +1240,9 @@ pub(crate) fn with_current<R>(
 /// (and land what already arrived, repainting when it did), and send the
 /// conditions painting couldn't decide.
 fn need(app: &mut Tern, id: u64, slot: u32, rows: Range<usize>) {
+	if !super::block_of(&app.session, id).is_some_and(|b| b.area == super::Area::Browse) {
+		return;
+	}
 	let Some(view) = app.stage.registered_mut::<SqliteView>(id) else {
 		return;
 	};
@@ -1235,7 +1250,7 @@ fn need(app: &mut Tern, id: u64, slot: u32, rows: Range<usize>) {
 	let Some(db) = db.as_deref() else {
 		return;
 	};
-	let Some(tab) = browse.tabs.iter().find(|t| t.borrow().uid == slot) else {
+	let Some(tab) = browse.tabs.get(browse.current).filter(|t| t.borrow().uid == slot) else {
 		return;
 	};
 	let mut tab = tab.borrow_mut();
@@ -1418,6 +1433,10 @@ pub fn sync(
 	let font = (settings.browse_font.clone(), settings.browse_font_size);
 	for (i, tab) in browse.tabs.iter().enumerate() {
 		let mut tab = tab.borrow_mut();
+		if i != current && tab.table.is_duckdb() && let Some(db) = view.db.as_deref() {
+			tab.model.yield_reads(db);
+			tab.select_when_loaded = None;
+		}
 		if look_changed {
 			tab.model.invalidate_grid();
 		}
@@ -1664,6 +1683,7 @@ fn reconcile(ui: &mut Document, browse: &mut BrowseView, wanted: &[BrowseTab], i
 				model_seq: 0,
 				fitted: false,
 				focus: None,
+				select_when_loaded: None,
 				stats_sel: None,
 				stats: String::new(),
 				missing: false,
@@ -1981,6 +2001,7 @@ pub fn poll(app: &mut Tern, id: u64) -> bool {
 	};
 	let current = view.browse.current;
 	let mut follow = false;
+	let mut select_all_ready = false;
 	for (i, tab) in view.browse.tabs.iter().enumerate() {
 		let mut tab = tab.borrow_mut();
 		if !visible || i != current {
@@ -1990,11 +2011,24 @@ pub fn poll(app: &mut Tern, id: u64) -> bool {
 			landed = true;
 			follow |= i == current;
 		}
+		if let Some(generation) = tab.select_when_loaded {
+			if tab.model.generation() != generation || tab.model.error().is_some() || !visible || i != current {
+				tab.select_when_loaded = None;
+			} else if tab.model.complete() {
+				tab.select_when_loaded = None;
+				select_all_ready = true;
+			}
+		}
 		if tab.styles.poll(&mut view.inbox) {
 			// SQLite decided conditions: repaint with them.
 			tab.model.invalidate_grid();
 			landed = true;
 		}
+	}
+	if select_all_ready {
+		with_current(app, id, |grid, ui, _| grid.select_all(ui));
+		selection_changed(app, id);
+		landed = true;
 	}
 	landed |= records::poll(app, id);
 	landed |= find::poll(app, id);
@@ -2744,9 +2778,9 @@ fn select_all(app: &mut Tern, id: u64) {
 			.and_then(tab_mut)
 		{
 			tab.focus = None;
+			tab.select_when_loaded = Some(tab.model.generation());
 		}
-		with_current(app, id, |grid, ui, _| grid.select_all(ui));
-		selection_changed(app, id);
+		app.render();
 	});
 }
 
