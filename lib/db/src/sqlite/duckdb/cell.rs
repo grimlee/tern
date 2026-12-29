@@ -80,6 +80,25 @@ impl Cell {
 		}
 	}
 
+	pub(super) fn to_grid(&self) -> Value {
+		match self {
+			Self::Null => Value::Null,
+			Self::Bool(b) => Value::Integer(i64::from(*b)),
+			Self::Integer(i) => Value::Integer(*i),
+			Self::Real(f) => Value::Real(*f),
+			Self::Text(s) | Self::Json(s) => Value::Text(s.clone()),
+			Self::Blob(b) => Value::Blob(b.clone()),
+		}
+	}
+
+	pub(super) fn heap_bytes(&self) -> usize {
+		match self {
+			Self::Text(s) | Self::Json(s) => s.capacity(),
+			Self::Blob(b) => b.capacity(),
+			Self::Null | Self::Integer(_) | Self::Real(_) | Self::Bool(_) => 0,
+		}
+	}
+
 	pub(super) fn json(&self) -> String {
 		match self {
 			Self::Null => "null".into(),

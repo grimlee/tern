@@ -865,18 +865,31 @@ impl DuckSession {
 				ExecMode::Pageable | ExecMode::DirectRows => {
 					// Execute exactly once, including DML CTEs, RETURNING and
 					// volatile functions.
-					match snapshot::Snapshot::capture(&self.conn, &sql, halt) {
+					let used_mem: u64 = self
+						.snapshots
+						.values()
+						.map(snapshot::Snapshot::memory_bytes)
+						.sum();
+					let mem_budget = snapshot::MAX_CONN_MEM_BYTES.saturating_sub(used_mem);
+					match snapshot::Snapshot::capture(&self.conn, &sql, halt, mem_budget) {
 						Ok(captured) => {
 							let id = NEXT_SNAPSHOT.fetch_add(1, Ordering::Relaxed);
 							let rows = captured.rows;
 							let truncated = captured.truncated;
-							// Bound total disk use without evicting a small result
-							// after four queries.
-							while self.snapshots.len() >= 32
-								|| self.snapshots.values().map(|s| s.bytes).sum::<u64>() + captured.bytes
-									> 2 * 1024 * 1024 * 1024
+							// Bound total memory and disk use without evicting a small
+							// result after four queries.
+							while self.snapshots.len() >= snapshot::MAX_SNAPSHOTS
+								|| self
+									.snapshots
+									.values()
+									.map(snapshot::Snapshot::total_bytes)
+									.sum::<u64>()
+									.saturating_add(captured.total_bytes())
+									> snapshot::MAX_CONN_TOTAL_BYTES
 							{
-								self.snapshots.pop_first();
+								if self.snapshots.pop_first().is_none() {
+									break;
+								}
 							}
 							self.snapshots.insert(id, captured);
 							let stmt = Statement {
@@ -1435,6 +1448,7 @@ mod tests {
 		);
 		let s = d.snapshots.get_mut(&id).unwrap();
 		assert_eq!(s.rows, 25_000);
+		assert!(!s.is_in_memory());
 		let page: Page = s
 			.page(10_000, 10_000, PageCaps::default(), &|| false)
 			.unwrap();
@@ -1454,6 +1468,7 @@ mod tests {
 			"WITH ins AS (INSERT INTO probe VALUES (7) RETURNING i) SELECT i FROM ins;",
 		);
 		let s = d.snapshots.get_mut(&id).unwrap();
+		assert!(s.is_in_memory());
 		assert_eq!(s.page(0, 5, PageCaps::default(), &|| false).unwrap().rows[0], vec![
 			Value::Integer(7)
 		]);
