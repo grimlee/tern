@@ -104,7 +104,38 @@ jobs:
           $url = "https://github.com/duckdb/duckdb/releases/download/v2.0.1/$name"
           $release = Invoke-RestMethod 'https://api.github.com/repos/duckdb/duckdb/releases/tags/v2.0.1'
           $asset = @($release.assets | Where-Object { $_.name -eq $name })
-          if ($asset.Count -ne 1 -or $asset[0].browser_download_url -ne $url -or $asset[0].digest -notmatch '^sha256:[0-9a-fA-F]{64}
+          if ($asset.Count -ne 1 -or $asset[0].browser_download_url -ne $url -or $asset[0].digest -notmatch '^sha256:[0-9a-fA-F]{64}$') { throw 'Unverified official asset' }
+          $archive = Join-Path $env:RUNNER_TEMP $name
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          if ("sha256:$((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash)" -ine $asset[0].digest) { throw 'DuckDB asset hash mismatch' }
+          $unpacked = Join-Path $env:RUNNER_TEMP 'duckdb-v2.0.1-official'
+          New-Item -ItemType Directory -Path $unpacked | Out-Null
+          tar.exe -xf $archive -C $unpacked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $dest = Join-Path (Get-Location).Path 'target\duckdb-download\x86_64-pc-windows-msvc\v2.0.1'
+          New-Item -ItemType Directory -Path $dest -Force | Out-Null
+          foreach ($file in @('duckdb.lib','duckdb.dll')) {
+            $files = @(Get-ChildItem -LiteralPath $unpacked -Filter $file -File -Recurse)
+            if ($files.Count -ne 1 -or $files[0].Length -le 0) { throw "Invalid DuckDB asset: $file" }
+            Copy-Item -LiteralPath $files[0].FullName -Destination (Join-Path $dest $file) -Force
+          }
+          "DUCKDB_LIB_DIR=$dest" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $dest | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Compile backend test before creating SMB share
+        working-directory: source
+        shell: pwsh
+        env:
+          TEST_VARIANT: ${{ matrix.label }}
+        run: |
+          if ($env:TEST_VARIANT -eq 'legacy-220d91b') {
+            cargo test -p stencil-db --lib -j 4 --no-run
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            git diff --stat -- Cargo.lock
+            git diff -- Cargo.lock | Select-Object -First 70
+          } else {
+            cargo test --locked -p stencil-db --lib -j 4 --no-run
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Create restricted loopback SMB share and compare routes
         working-directory: source
         shell: pwsh
@@ -145,96 +176,7 @@ jobs:
               @'
           param([string]$Name, [string]$ExpectedPath)
           $ErrorActionPreference = 'Stop'
-          if ($Name -notmatch '^TernDiag[0-9]+
-            cargo test --locked -p stencil-db --lib -j 4 duckdb_smb_trial -- --nocapture --test-threads=1
-            $code = $LASTEXITCODE
-            if ($code -ne 0) { throw "SMB test returned $code" }
-          } finally {
-            if ($mappedCreated) { Remove-SmbMapping -LocalPath $mapped -Force -Confirm:$false -ErrorAction SilentlyContinue }
-            if ($created -and (Get-SmbShare -Name $share -ErrorAction SilentlyContinue)) {
-              Remove-SmbShare -Name $share -Force -Confirm:$false -ErrorAction SilentlyContinue
-            }
-            if (Test-Path -LiteralPath $local) { Remove-Item -LiteralPath $local -Recurse -Force -ErrorAction SilentlyContinue }
-          }
-) { throw 'Unverified official asset' }
-          $archive = Join-Path $env:RUNNER_TEMP $name
-          Invoke-WebRequest -Uri $url -OutFile $archive
-          if ("sha256:$((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash)" -ine $asset[0].digest) { throw 'DuckDB asset hash mismatch' }
-          $unpacked = Join-Path $env:RUNNER_TEMP 'duckdb-v2.0.1-official'
-          New-Item -ItemType Directory -Path $unpacked | Out-Null
-          tar.exe -xf $archive -C $unpacked
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $dest = Join-Path (Get-Location).Path 'target\duckdb-download\x86_64-pc-windows-msvc\v2.0.1'
-          New-Item -ItemType Directory -Path $dest -Force | Out-Null
-          foreach ($file in @('duckdb.lib','duckdb.dll')) {
-            $files = @(Get-ChildItem -LiteralPath $unpacked -Filter $file -File -Recurse)
-            if ($files.Count -ne 1 -or $files[0].Length -le 0) { throw "Invalid DuckDB asset: $file" }
-            Copy-Item -LiteralPath $files[0].FullName -Destination (Join-Path $dest $file) -Force
-          }
-          "DUCKDB_LIB_DIR=$dest" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          $dest | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-      - name: Compile backend test before creating SMB share
-        working-directory: source
-        shell: pwsh
-        env:
-          TEST_VARIANT: ${{ matrix.label }}
-        run: |
-          if ($env:TEST_VARIANT -eq 'legacy-220d91b') {
-            # The actual previous portable build also resolved an outdated lockfile.
-            cargo test -p stencil-db --lib -j 4 --no-run
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            git diff --stat -- Cargo.lock
-            git diff -- Cargo.lock | Select-Object -First 70
-          } else {
-            cargo test --locked -p stencil-db --lib -j 4 --no-run
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-      - name: Create restricted loopback SMB share and compare routes
-        working-directory: source
-        shell: pwsh
-        env:
-          DO_FAULT: ${{ matrix.fault }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $local = Join-Path $env:RUNNER_TEMP "tern-smb-$env:GITHUB_RUN_ID"
-          $share = "TernDiag$env:GITHUB_RUN_ID"
-          $unc = "\\$env:COMPUTERNAME\$share"
-          $drive = @('P','T','Q','R') | Where-Object { -not (Get-PSDrive -Name $_ -ErrorAction SilentlyContinue) } | Select-Object -First 1
-          if (-not $drive) { throw 'No free test drive letter' }
-          $mapped = "${drive}:"
-          $identity = (whoami).Trim()
-          $created = $false
-          $mappedCreated = $false
-          try {
-            New-Item -ItemType Directory -Path $local | Out-Null
-            if ((Get-Service LanmanServer).Status -ne 'Running') { Start-Service LanmanServer }
-            if (Get-SmbShare -Name $share -ErrorAction SilentlyContinue) { throw 'Unexpected existing share; aborting' }
-            New-SmbShare -Name $share -Path $local -FullAccess $identity -FolderEnumerationMode AccessBased | Format-List Name,Path
-            $created = $true
-            Set-Content -LiteralPath (Join-Path $local 'probe.txt') -Value 'synthetic-only'
-            if ((Get-Content -LiteralPath (Join-Path $unc 'probe.txt') -Raw).Trim() -ne 'synthetic-only') { throw 'UNC readback failed' }
-            New-SmbMapping -LocalPath $mapped -RemotePath $unc -Persistent $false -ErrorAction Stop | Format-List
-            $mappedCreated = $true
-            if ((Get-Content -LiteralPath (Join-Path "$mapped\" 'probe.txt') -Raw).Trim() -ne 'synthetic-only') { throw 'Mapped drive readback failed' }
-            $connections = @(Get-SmbConnection | Where-Object ShareName -eq $share)
-            $connections | Format-Table ServerName,ShareName,Dialect
-            if ($connections.Count -eq 0) { throw 'No SMB client connection verified for the test share' }
-            $env:TERN_SMB_LOCAL = $local
-            $env:TERN_SMB_UNC = $unc
-            $env:TERN_SMB_MAPPED = "$mapped\"
-            $env:TERN_SMB_SHARE = $share
-            if ($env:DO_FAULT -eq '1') { $env:TERN_SMB_FAULT = '1' }
-            cargo test --locked -p stencil-db --lib -j 4 duckdb_smb_trial -- --nocapture --test-threads=1
-            $code = $LASTEXITCODE
-            if ($code -ne 0) { throw "SMB test returned $code" }
-          } finally {
-            if ($mappedCreated) { Remove-SmbMapping -LocalPath $mapped -Force -Confirm:$false -ErrorAction SilentlyContinue }
-            if ($created -and (Get-SmbShare -Name $share -ErrorAction SilentlyContinue)) {
-              Remove-SmbShare -Name $share -Force -Confirm:$false -ErrorAction SilentlyContinue
-            }
-            if (Test-Path -LiteralPath $local) { Remove-Item -LiteralPath $local -Recurse -Force -ErrorAction SilentlyContinue }
-          }
-) { throw 'Share name not synthetic' }
+          if ($Name -notmatch '^TernDiag[0-9]+$') { throw 'Share name not synthetic' }
           $s = Get-SmbShare -Name $Name -ErrorAction Stop
           if ($s.Path -ne $ExpectedPath) { throw 'Share path mismatch' }
           Remove-SmbShare -Name $Name -Force -Confirm:$false -ErrorAction Stop
@@ -243,84 +185,6 @@ jobs:
           '@ | Set-Content -LiteralPath $faultScript -Encoding utf8
               $env:TERN_SMB_FAULT_SCRIPT = $faultScript
             }
-            cargo test --locked -p stencil-db --lib -j 4 duckdb_smb_trial -- --nocapture --test-threads=1
-            $code = $LASTEXITCODE
-            if ($code -ne 0) { throw "SMB test returned $code" }
-          } finally {
-            if ($mappedCreated) { Remove-SmbMapping -LocalPath $mapped -Force -Confirm:$false -ErrorAction SilentlyContinue }
-            if ($created -and (Get-SmbShare -Name $share -ErrorAction SilentlyContinue)) {
-              Remove-SmbShare -Name $share -Force -Confirm:$false -ErrorAction SilentlyContinue
-            }
-            if (Test-Path -LiteralPath $local) { Remove-Item -LiteralPath $local -Recurse -Force -ErrorAction SilentlyContinue }
-          }
-) { throw 'Unverified official asset' }
-          $archive = Join-Path $env:RUNNER_TEMP $name
-          Invoke-WebRequest -Uri $url -OutFile $archive
-          if ("sha256:$((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash)" -ine $asset[0].digest) { throw 'DuckDB asset hash mismatch' }
-          $unpacked = Join-Path $env:RUNNER_TEMP 'duckdb-v2.0.1-official'
-          New-Item -ItemType Directory -Path $unpacked | Out-Null
-          tar.exe -xf $archive -C $unpacked
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $dest = Join-Path (Get-Location).Path 'target\duckdb-download\x86_64-pc-windows-msvc\v2.0.1'
-          New-Item -ItemType Directory -Path $dest -Force | Out-Null
-          foreach ($file in @('duckdb.lib','duckdb.dll')) {
-            $files = @(Get-ChildItem -LiteralPath $unpacked -Filter $file -File -Recurse)
-            if ($files.Count -ne 1 -or $files[0].Length -le 0) { throw "Invalid DuckDB asset: $file" }
-            Copy-Item -LiteralPath $files[0].FullName -Destination (Join-Path $dest $file) -Force
-          }
-          "DUCKDB_LIB_DIR=$dest" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          $dest | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-      - name: Compile backend test before creating SMB share
-        working-directory: source
-        shell: pwsh
-        env:
-          TEST_VARIANT: ${{ matrix.label }}
-        run: |
-          if ($env:TEST_VARIANT -eq 'legacy-220d91b') {
-            # The actual previous portable build also resolved an outdated lockfile.
-            cargo test -p stencil-db --lib -j 4 --no-run
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            git diff --stat -- Cargo.lock
-            git diff -- Cargo.lock | Select-Object -First 70
-          } else {
-            cargo test --locked -p stencil-db --lib -j 4 --no-run
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-      - name: Create restricted loopback SMB share and compare routes
-        working-directory: source
-        shell: pwsh
-        env:
-          DO_FAULT: ${{ matrix.fault }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $local = Join-Path $env:RUNNER_TEMP "tern-smb-$env:GITHUB_RUN_ID"
-          $share = "TernDiag$env:GITHUB_RUN_ID"
-          $unc = "\\$env:COMPUTERNAME\$share"
-          $drive = @('P','T','Q','R') | Where-Object { -not (Get-PSDrive -Name $_ -ErrorAction SilentlyContinue) } | Select-Object -First 1
-          if (-not $drive) { throw 'No free test drive letter' }
-          $mapped = "${drive}:"
-          $identity = (whoami).Trim()
-          $created = $false
-          $mappedCreated = $false
-          try {
-            New-Item -ItemType Directory -Path $local | Out-Null
-            if ((Get-Service LanmanServer).Status -ne 'Running') { Start-Service LanmanServer }
-            if (Get-SmbShare -Name $share -ErrorAction SilentlyContinue) { throw 'Unexpected existing share; aborting' }
-            New-SmbShare -Name $share -Path $local -FullAccess $identity -FolderEnumerationMode AccessBased | Format-List Name,Path
-            $created = $true
-            Set-Content -LiteralPath (Join-Path $local 'probe.txt') -Value 'synthetic-only'
-            if ((Get-Content -LiteralPath (Join-Path $unc 'probe.txt') -Raw).Trim() -ne 'synthetic-only') { throw 'UNC readback failed' }
-            New-SmbMapping -LocalPath $mapped -RemotePath $unc -Persistent $false -ErrorAction Stop | Format-List
-            $mappedCreated = $true
-            if ((Get-Content -LiteralPath (Join-Path "$mapped\" 'probe.txt') -Raw).Trim() -ne 'synthetic-only') { throw 'Mapped drive readback failed' }
-            $connections = @(Get-SmbConnection | Where-Object ShareName -eq $share)
-            $connections | Format-Table ServerName,ShareName,Dialect
-            if ($connections.Count -eq 0) { throw 'No SMB client connection verified for the test share' }
-            $env:TERN_SMB_LOCAL = $local
-            $env:TERN_SMB_UNC = $unc
-            $env:TERN_SMB_MAPPED = "$mapped\"
-            $env:TERN_SMB_SHARE = $share
-            if ($env:DO_FAULT -eq '1') { $env:TERN_SMB_FAULT = '1' }
             cargo test --locked -p stencil-db --lib -j 4 duckdb_smb_trial -- --nocapture --test-threads=1
             $code = $LASTEXITCODE
             if ($code -ne 0) { throw "SMB test returned $code" }
