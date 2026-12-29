@@ -454,6 +454,7 @@ impl QueryModel {
 				Reply::Paged(Ok(page)) => self.land(page),
 				Reply::Paged(Err(Failed::Sql(message))) => {
 					tracing::warn!("browse page failed");
+					self.demand = PageDemand::default();
 					self.error = Some(message);
 				},
 				Reply::Paged(Err(Failed::Stale)) => {},
@@ -474,6 +475,7 @@ impl QueryModel {
 				},
 				Err(Failed::Sql(message)) => {
 					tracing::warn!("browse count failed");
+					self.demand = PageDemand::default();
 					self.error = Some(message);
 				},
 				Err(Failed::Stale) => {},
@@ -567,7 +569,7 @@ impl QueryModel {
 	/// fan the whole table into the shared connection's FIFO.
 	pub fn follow_up(&mut self, db: &dyn Engine) {
 		let Some(source) = &self.source else { return };
-		if self.kept_count.is_some() || self.error.is_some() {
+		if self.kept_count.is_some() {
 			return;
 		}
 		let total = match self.count {

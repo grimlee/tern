@@ -52,7 +52,8 @@ struct DuckActive {
 	ticket: Ticket,
 	model:  Option<(u32, u64)>,
 	browse: bool,
-	script: bool,
+	/// Per-op stop flag: submitting the next run must not unstop this one.
+	script_halt: Option<Arc<AtomicBool>>,
 	handle: Arc<::duckdb::InterruptHandle>,
 }
 
@@ -219,9 +220,14 @@ impl Db {
 										};
 										let browse = matches!(&other, Op::Page { snapshot: None, .. } | Op::Count { snapshot: None, .. });
 										let script = matches!(&other, Op::RunStart { .. } | Op::RunContinue | Op::RunCommit { .. });
+										let script_halt = script.then(|| Arc::new(AtomicBool::new(false)));
 										*worker.duck_active.lock() = Some(DuckActive {
-											ticket, model, browse, script, handle: d.interrupt_handle(),
+											ticket, model, browse, script_halt: script_halt.clone(),
+											handle: d.interrupt_handle(),
 										});
+										if let Some(stop) = &script_halt && duck_halt.load(Ordering::Acquire) {
+											stop.store(true, Ordering::Release);
+										}
 										// Publish the active handle before checking the watermark.
 										// A submission racing with this registration is seen either
 										// by the check or by the interrupt of this exact active job.
@@ -241,7 +247,7 @@ impl Db {
 												op,
 												&duck_generations,
 												caps,
-												&duck_halt,
+												script_halt.as_deref().unwrap_or(&duck_halt),
 												&|| canceled() || superseded(),
 												&mut forward,
 											)
@@ -297,6 +303,8 @@ impl Engine for Db {
 		let ticket = self.ticket.fetch_add(1, Ordering::Relaxed) + 1;
 		if matches!(&op, Op::RunStart { .. }) {
 			self.halt.store(false, Ordering::Relaxed);
+		}
+		if matches!(&op, Op::RunStart { .. } | Op::RunContinue | Op::RunCommit { .. } | Op::RunStop) {
 			self.shared.browse_before.fetch_max(ticket, Ordering::AcqRel);
 			if let Some(active) = self.shared.duck_active.lock().as_ref()
 				&& active.browse && active.ticket < ticket
@@ -318,6 +326,9 @@ impl Engine for Db {
 	fn interrupt(&self) {
 		self.halt.store(true, Ordering::Relaxed);
 		if let Some(active) = self.shared.duck_active.lock().as_ref() {
+			if let Some(stop) = &active.script_halt {
+				stop.store(true, Ordering::Release);
+			}
 			active.handle.interrupt();
 		} else if let Some(handle) = self.shared.interrupt.lock().as_ref() {
 			handle.interrupt();
@@ -332,8 +343,8 @@ impl Engine for Db {
 			if let Some(active) = self.shared.duck_active.lock().as_ref()
 				&& active.ticket == ticket
 			{
-				if active.script {
-					self.halt.store(true, Ordering::Release);
+				if let Some(stop) = &active.script_halt {
+					stop.store(true, Ordering::Release);
 				}
 				active.handle.interrupt();
 			}

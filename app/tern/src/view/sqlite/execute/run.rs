@@ -573,6 +573,13 @@ fn end(app: &mut Tern, id: u64) {
 				text:  run::finished_text(statement, status),
 				error: !statement.ok(),
 			};
+		} else if r.stopping {
+			// A run canceled in the queue emitted no statement. Only
+			// acknowledge it here, after the worker's Done event.
+			tab.message = results::Message {
+				text: tr!("database.interrupted").into_owned(),
+				error: false,
+			};
 		}
 	}
 	if let Some(db) = &view.db {
