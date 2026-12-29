@@ -14,8 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: queue-a6b0ff2
-            source: a6b0ff2d271d44539a0a90e7a157b078784b654b
+          - label: queue-4752fa3
+            source: 4752fa3149b555949499ddf3aaa3c024362287b5
             fixture: duckdb-smb-wide-queue.rs
             fault: '0'
     env:
