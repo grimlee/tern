@@ -131,6 +131,42 @@
 		// a long CPU/reader query against the shared fixture, not an OS-level
 		// hung SMB request or an actual GUI click.
 		if route == "unc" {
+			let slow = "SELECT count(*) FROM fixture f, range(1000000) r(j) WHERE sin(f.i * j) > 0.0".to_owned();
+			let count_ticket = db.submit(Op::Count {
+				snapshot: None,
+				model: 99,
+				generation: 0,
+				sql: slow.clone(),
+				count_sql: Some(slow),
+				whole: None,
+			});
+			let start = Instant::now();
+			while !db.shared.duck_active.lock().as_ref().is_some_and(|a| a.ticket == count_ticket) {
+				assert!(start.elapsed() < Duration::from_secs(5), "SMB_PROBE slow Count never dispatched");
+				std::thread::sleep(Duration::from_millis(2));
+			}
+			eprintln!("SMB_PROBE overlapping_count_dispatched_ms={:.3}", start.elapsed().as_secs_f64()*1000.0);
+			let run_ticket = db.submit(Op::RunStart {
+				text: "SHOW TABLES;".into(), scope: Scope::All, at: 0..0,
+			});
+			std::thread::sleep(Duration::from_millis(250));
+			let start = Instant::now();
+			db.interrupt();
+			let mut count_done = false;
+			let mut run_done = false;
+			while !(count_done && run_done) {
+				for (t, event) in db.drain() {
+					if let Event::Done(reply) = event {
+						if t == count_ticket { count_done = true; eprintln!("SMB_PROBE overlap_count_done_ms={:.3} reply={reply:?}", start.elapsed().as_secs_f64()*1000.0); }
+						if t == run_ticket { run_done = true; eprintln!("SMB_PROBE overlap_execute_done_ms={:.3} reply={reply:?}", start.elapsed().as_secs_f64()*1000.0); }
+					}
+				}
+				assert!(start.elapsed() < Duration::from_secs(15), "SMB_PROBE overlap Stop timeout");
+				std::thread::sleep(Duration::from_millis(5));
+			}
+			assert!(matches!(done("overlap_stop", Op::RunStop), Reply::Paused(_)));
+			execute("SELECT 42;", 16, Value::Integer(42));
+
 			let ticket = db.submit(Op::RunStart {
 				text: "SELECT sum(sin(f.i * j)) FROM fixture f, range(1000000) r(j);".into(),
 				scope: Scope::All,
