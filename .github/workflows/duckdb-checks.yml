@@ -36,4 +36,4 @@ jobs:
       - name: Fetch test fixtures
         run: python tools/assets/assets.py fetch lib/db
       - name: Test both database engines
-        run: cargo test --locked -p stencil-db --lib -j 2 -- sqlite::
+        run: "cargo test --locked -p stencil-db --lib -j 2 -- sqlite::"
