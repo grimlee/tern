@@ -22,7 +22,7 @@ Based on [`stencil-hq/tern`](https://github.com/stencil-hq/tern) (`feat/duckdb-p
 3. **Browse & Execute Compatibility for DuckDB**
    - Browse uses qualified catalog, schema and table names, even after `USE`. Only generated Browse filters use type casts and regular-expression translation.
    - Execute runs a statement once. Paging and exporting use its local binary snapshot. Each connection holds up to 32 snapshots totaling at most 2 GiB. The per-result limit is 512 MiB. A truncated result cannot be exported. Use DuckDB `COPY (SELECT ...) TO 'result.parquet'` for larger exports.
-   - Captured JSON exports retain booleans and decimal literals. Duplicate column names get unique suffixes. Maps become arrays of key/value pairs.
+   - Captured JSON exports retain booleans and decimal literals. Duplicate column names get unique suffixes. Maps become arrays of key/value pairs. In Execute snapshots, zoned timestamps are labeled UTC; JSON distinguishes non-finite floating-point values ("NaN", "Infinity", "-Infinity") from null.
    - SQL writes commit immediately unless you start a transaction. Use Write Changes to commit or Revert Changes to roll back an explicit transaction. Grid editing and SQLite undo remain disabled.
 
 4. **Portable (No-Install) Windows Build**
@@ -69,7 +69,7 @@ Based on [`stencil-hq/tern`](https://github.com/stencil-hq/tern) (`feat/duckdb-p
 3. **Browse & Execute DuckDB 兼容**
    - 浏览时保留完整的库名、Schema 和表名。切换数据库后，同名表仍指向原来的对象。筛选条件的类型转换和正则处理仅用于自动生成的浏览语句。
    - Execute 每条语句只执行一次，翻页和导出读取本地二进制快照。每个连接最多保留 32 份、合计 2 GiB，单份上限为 512 MiB。截断的结果无法导出，大结果可直接使用 `COPY (SELECT ...) TO 'result.parquet'`。
-   - 快照导出 JSON 会给重名列分配唯一后缀，保留布尔类型和十进制数字，Map 保存为键值对数组。
+   - 快照导出 JSON 会给重名列分配唯一后缀，保留布尔类型和十进制数字，Map 保存为键值对数组。Execute 快照中的带时区时间戳标明 UTC；JSON 用字符串 "NaN"、"Infinity"、"-Infinity" 表示非有限浮点值，不会与 null 混淆。
    - SQL 写入默认自动提交。显式开启事务后，可通过 Write Changes 提交或 Revert Changes 回滚。表格编辑和 SQLite 撤销功能保持禁用。
 
 4. **Windows 免安装便携版**

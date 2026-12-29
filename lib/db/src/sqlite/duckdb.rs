@@ -149,6 +149,13 @@ const fn civil_from_days(days: i64) -> (i64, u32, u32) {
 
 /// Formats days since Unix epoch as `YYYY-MM-DD`.
 fn format_date(days: i64) -> String {
+	// DuckDB reserves ±INT32_MAX (not INT32_MIN) as unbounded date sentinels.
+	if days == i64::from(i32::MAX) {
+		return "infinity".into();
+	}
+	if days == -i64::from(i32::MAX) {
+		return "-infinity".into();
+	}
 	let (y, m, d) = civil_from_days(days);
 	format!("{y:04}-{m:02}-{d:02}")
 }
@@ -184,6 +191,10 @@ fn format_subsec(nanos: u32) -> String {
 /// Formats a DuckDB `TIME` value as `HH:MM:SS[.fff]`.
 fn format_time(unit: TimeUnit, value: i64) -> String {
 	let (secs, nanos) = split_time_unit(unit, value);
+	if secs == 86_400 && nanos == 0 {
+		// DuckDB distinguishes the end of a day from its beginning.
+		return "24:00:00".into();
+	}
 	let day_secs = secs.rem_euclid(86_400);
 	let h = day_secs / 3600;
 	let m = (day_secs % 3600) / 60;
@@ -193,6 +204,14 @@ fn format_time(unit: TimeUnit, value: i64) -> String {
 
 /// Formats a DuckDB `TIMESTAMP` value as `YYYY-MM-DD HH:MM:SS[.fff]`.
 fn format_timestamp(unit: TimeUnit, value: i64) -> String {
+	// The same sentinels apply in seconds, milliseconds, microseconds and
+	// nanoseconds.
+	if value == i64::MAX {
+		return "infinity".into();
+	}
+	if value == -i64::MAX {
+		return "-infinity".into();
+	}
 	let (secs, nanos) = split_time_unit(unit, value);
 	let days = secs.div_euclid(86_400);
 	let day_secs = secs.rem_euclid(86_400);

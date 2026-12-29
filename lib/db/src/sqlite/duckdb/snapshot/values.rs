@@ -106,6 +106,32 @@ impl<'a> GridColumn<'a> {
 		})
 	}
 
+	// Borrow stored strings directly; keep the existing CSV writer responsible
+	// for quoting, separators, line breaks and binary-to-text encoding.
+	pub(super) fn csv_bytes(&self, row: usize) -> Result<std::borrow::Cow<'a, [u8]>, Error> {
+		use std::borrow::Cow;
+		macro_rules! text_bytes {
+			($a:expr) => {
+				Cow::Borrowed(if $a.is_null(row) {
+					&[]
+				} else {
+					$a.value(row).as_bytes()
+				})
+			};
+		}
+		Ok(match self {
+			Self::Utf8(a) => text_bytes!(a),
+			Self::LargeUtf8(a) => text_bytes!(a),
+			Self::View(a) => text_bytes!(a),
+			_ => match self.get(row)? {
+				Value::Null => Cow::Borrowed(&[]),
+				Value::Text(s) => Cow::Owned(s.into_bytes()),
+				Value::Blob(b) => Cow::Owned(b),
+				other => Cow::Owned(other.bytes().into_owned()),
+			},
+		})
+	}
+
 	pub(super) fn get(&self, row: usize) -> Result<Value, Error> {
 		macro_rules! checked {
 			($a:expr, $v:expr) => {
@@ -304,19 +330,21 @@ pub(super) fn cell(array: &ArrayRef, row: usize, t: &Logical) -> Result<Cell, Er
 		A::Decimal64(w, s) => return decimal(v!(Decimal64Array).into(), *w, *s, t),
 		A::Decimal128(w, s) => return decimal(v!(Decimal128Array), *w, *s, t),
 		A::Date32 => Cell::capture(ValueRef::Date32(v!(Date32Array))),
-		A::Timestamp(unit, _) => match unit {
-			TU::Second => {
-				Cell::capture(ValueRef::Timestamp(TimeUnit::Second, v!(TimestampSecondArray)))
-			},
-			TU::Millisecond => {
-				Cell::capture(ValueRef::Timestamp(TimeUnit::Millisecond, v!(TimestampMillisecondArray)))
-			},
-			TU::Microsecond => {
-				Cell::capture(ValueRef::Timestamp(TimeUnit::Microsecond, v!(TimestampMicrosecondArray)))
-			},
-			TU::Nanosecond => {
-				Cell::capture(ValueRef::Timestamp(TimeUnit::Nanosecond, v!(TimestampNanosecondArray)))
-			},
+		A::Timestamp(unit, _) => {
+			let (unit, raw) = match unit {
+				TU::Second => (TimeUnit::Second, v!(TimestampSecondArray)),
+				TU::Millisecond => (TimeUnit::Millisecond, v!(TimestampMillisecondArray)),
+				TU::Microsecond => (TimeUnit::Microsecond, v!(TimestampMicrosecondArray)),
+				TU::Nanosecond => (TimeUnit::Nanosecond, v!(TimestampNanosecondArray)),
+			};
+			let mut text = super::super::format_timestamp(unit, raw);
+			// TIMESTAMPTZ represents an instant, not the original input offset.
+			// Arrow timestamps are Unix epoch counts: label our rendering as UTC
+			// instead of letting a consumer interpret it in its local timezone.
+			if t.id == D::TimestampTZ && raw != i64::MAX && raw != -i64::MAX {
+				text.push_str("+00:00");
+			}
+			Cell::Text(text)
 		},
 		A::Time64(TU::Microsecond) => {
 			Cell::capture(ValueRef::Time64(TimeUnit::Microsecond, v!(Time64MicrosecondArray)))

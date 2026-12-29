@@ -85,7 +85,12 @@ impl Cell {
 			Self::Null => "null".into(),
 			Self::Bool(b) => b.to_string(),
 			Self::Integer(i) => i.to_string(),
-			Self::Real(f) => serde_json::to_string(f).expect("JSON float"),
+			// JSON has no native non-finite number. Do not let the serializer
+			// silently turn a measured NaN or ±infinity into SQL NULL.
+			Self::Real(f) if f.is_nan() => quoted("NaN"),
+			Self::Real(f) if *f == f64::INFINITY => quoted("Infinity"),
+			Self::Real(f) if *f == f64::NEG_INFINITY => quoted("-Infinity"),
+			Self::Real(f) => serde_json::to_string(f).expect("finite JSON float"),
 			Self::Text(s) => quoted(s),
 			Self::Json(s) => s.clone(),
 			Self::Blob(b) => quoted(&STANDARD.encode(b)),

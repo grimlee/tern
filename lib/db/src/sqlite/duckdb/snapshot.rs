@@ -90,7 +90,13 @@ impl Snapshot {
 		// cursor with step().
 		let schema = stmt
 			.stream_arrow([])
-			.map_err(|e| e.to_string())?
+			.map_err(|e| match e {
+				duckdb::Error::FromSqlConversionFailure(..) => format!(
+					"{e}; no result snapshot was created and SQL was not rerun. Check any writes \
+					 before retrying."
+				),
+				_ => e.to_string(),
+			})?
 			.get_schema();
 		let columns: Vec<String> = schema.fields().iter().map(|f| f.name().clone()).collect();
 		let logical: Vec<Logical> = (0..stmt.column_count())
@@ -260,26 +266,44 @@ impl Snapshot {
 		}
 		let columns = &self.columns;
 		let total_rows = self.rows;
-		let mut rows = Cursor {
-			blocks: &mut self.blocks,
-			types: &self.logical,
-			row: 0,
-			end: total_rows,
-			loaded: None,
-			canceled,
-		};
 		export::write_file(path, |out| match format {
 			DataFormat::Csv(options) => {
 				let mut writer = crate::csv::Writer::new(out, options);
 				if options.header {
 					writer.header(columns)?;
 				}
+				// CSV needs the grid presentation, not JSON's typed Cell. Resolve
+				// per-column adapters once per batch and borrow common UTF-8 data.
 				let mut done = 0;
-				for row in &mut rows {
-					let values: Vec<_> = row?.into_iter().map(Cell::grid).collect();
-					let cells: Vec<_> = values.iter().map(Value::bytes).collect();
-					writer.row(&cells)?;
-					done += 1;
+				while done < total_rows {
+					if canceled() {
+						return Err(Error::Interrupted);
+					}
+					let (first, batch) = self.blocks.at(done)?;
+					if first != done
+						|| batch.num_rows() == 0
+						|| batch.num_columns() != self.logical.len()
+					{
+						return Err(Error::Message("Invalid DuckDB CSV snapshot block".into()));
+					}
+					let cols = batch
+						.columns()
+						.iter()
+						.zip(&self.logical)
+						.map(|(a, t)| values::GridColumn::new(a, t))
+						.collect::<Result<Vec<_>, _>>()?;
+					let mut cells = Vec::with_capacity(cols.len());
+					for row in 0..batch.num_rows() {
+						if canceled() {
+							return Err(Error::Interrupted);
+						}
+						cells.clear();
+						for c in &cols {
+							cells.push(c.csv_bytes(row)?);
+						}
+						writer.row(&cells)?;
+					}
+					done += batch.num_rows() as u64;
 				}
 				if canceled() {
 					return Err(Error::Interrupted);
@@ -287,6 +311,14 @@ impl Snapshot {
 				Ok(done)
 			},
 			DataFormat::Json { pretty } => {
+				let mut rows = Cursor {
+					blocks: &mut self.blocks,
+					types: &self.logical,
+					row: 0,
+					end: total_rows,
+					loaded: None,
+					canceled,
+				};
 				let keys = unique_keys(columns);
 				let mut done = 0;
 				out.write_all(b"[")?;
@@ -576,6 +608,99 @@ mod tests {
 	}
 
 	#[test]
+	fn temporal_boundaries_zoned_instants_and_json_special_floats_are_not_silent_losses() {
+		let conn = duckdb::Connection::open_in_memory().unwrap();
+		let tmp = tempfile::tempdir().unwrap();
+		let out = tmp.path().join("boundary.json");
+		let sql = "SELECT DATE 'infinity' AS unbounded, DATE '-infinity' AS past, TIMESTAMP \
+		           'infinity' AS t, TIMESTAMP_NS '-infinity' AS nt, TIMESTAMPTZ '2026-12-29 \
+		           08:15:00+08' AS instant, TIMESTAMP '2026-12-29 00:15:00' AS naive, TIME \
+		           '24:00:00' AS midnight24, 'NaN'::DOUBLE AS nan, 'Infinity'::FLOAT AS pinf, \
+		           '-Infinity'::DOUBLE AS ninf, NULL::DOUBLE AS unknown, [1.0, 'Infinity'::DOUBLE] \
+		           AS nested";
+		for limit in [0, MAX_MEM_BYTES] {
+			let mut snapshot = Snapshot::capture(&conn, sql, &AtomicBool::new(false), limit).unwrap();
+			let page = snapshot.page(0, 1, PageCaps::default(), &|| false).unwrap();
+			assert_eq!(snapshot.export(&out, &DataFormat::Json { pretty: false }, &|| false), Ok(1));
+			let doc: serde_json::Value =
+				serde_json::from_slice(&std::fs::read(&out).unwrap()).unwrap();
+			assert_eq!(
+				doc[0],
+				serde_json::json!({"unbounded":"infinity","past":"-infinity","t":"infinity","nt":"-infinity","instant":"2026-12-29 00:15:00+00:00","naive":"2026-12-29 00:15:00","midnight24":"24:00:00","nan":"NaN","pinf":"Infinity","ninf":"-Infinity","unknown":null,"nested":[1.0,"Infinity"]})
+			);
+			for (i, name) in ["unbounded", "past", "t", "nt", "instant", "naive", "midnight24"]
+				.iter()
+				.enumerate()
+			{
+				assert_eq!(page.rows[0][i], Value::Text(doc[0][*name].as_str().unwrap().to_owned()));
+			}
+		}
+	}
+
+	#[test]
+	fn csv_block_writer_matches_grid_for_mixed_nullable_values_and_custom_options() {
+		let conn = duckdb::Connection::open_in_memory().unwrap();
+		let tmp = tempfile::tempdir().unwrap();
+		let path = tmp.path().join("result.csv");
+		let options = crate::csv::CsvOptions {
+			header:    true,
+			separator: Some(';'),
+			quote:     Some('~'),
+			newline:   "\r\n".into(),
+		};
+		let q = "SELECT i, CASE WHEN i%2=0 THEN 'a;~中' END s, (i*0.0100)::DECIMAL(38,4) AS price, \
+		         '340282366920938463463374607431768211455'::UHUGEINT AS huge, TIMESTAMPTZ \
+		         '2026-12-29 08:15:00+08' AS t, from_hex('0001ff') AS raw, [i, NULL] AS nested FROM \
+		         range(7) t(i)";
+		for limit in [0, MAX_MEM_BYTES] {
+			let mut snap = Snapshot::capture(&conn, q, &AtomicBool::new(false), limit).unwrap();
+			let page = snap.page(0, 7, PageCaps::default(), &|| false).unwrap();
+			let mut expected = Vec::new();
+			{
+				let mut w = crate::csv::Writer::new(&mut expected, &options);
+				w.header(&page.columns).unwrap();
+				for row in &page.rows {
+					let bytes: Vec<_> = row.iter().map(Value::bytes).collect();
+					w.row(&bytes).unwrap();
+				}
+			}
+			assert_eq!(snap.export(&path, &DataFormat::Csv(options.clone()), &|| false), Ok(7));
+			assert_eq!(std::fs::read(&path).unwrap(), expected);
+		}
+	}
+
+	#[test]
+	fn opaque_variant_is_refused_without_replaying_or_publishing_a_snapshot() {
+		// duckdb-rs rejects VARIANT at stream initialization, before Tern gets
+		// any Arrow batch, and checks DML RETURNING metadata before the write.
+		for budget in [MAX_MEM_BYTES, 0] {
+			let conn = duckdb::Connection::open_in_memory().unwrap();
+			conn
+				.execute_batch(
+					"CREATE SEQUENCE v_seen; SELECT nextval('v_seen'); CREATE TABLE ledger(id INTEGER);",
+				)
+				.unwrap();
+			let sql = "SELECT ({'n':nextval('v_seen')})::VARIANT AS v";
+			let err = Snapshot::capture(&conn, sql, &AtomicBool::new(false), budget)
+				.err()
+				.expect("VARIANT must not yield a misleading snapshot");
+			assert!(err.contains("Variant") && err.contains("not rerun"), "{err}");
+			let observed = conn
+				.query_row("SELECT currval('v_seen')", [], |r| r.get::<_, i64>(0))
+				.unwrap();
+			assert!((1..=2).contains(&observed), "sequence was replayed: {observed}");
+			let write = "INSERT INTO ledger VALUES (9) RETURNING ({'n':id})::VARIANT";
+			assert!(Snapshot::capture(&conn, write, &AtomicBool::new(false), budget).is_err());
+			assert_eq!(
+				conn
+					.query_row("SELECT count(*) FROM ledger", [], |r| r.get::<_, i64>(0))
+					.unwrap(),
+				0
+			);
+		}
+	}
+
+	#[test]
 	fn grid_decimal_display_matches_typed_export_for_sign_scale_and_null() {
 		let conn = duckdb::Connection::open_in_memory().unwrap();
 		let sql = "SELECT -0.0001::DECIMAL(8,4) AS a, 0::DECIMAL(8,4) AS b, \
@@ -743,6 +868,92 @@ mod tests {
 		.err()
 		.unwrap();
 		assert!(e.contains("deliberate late row"), "{e}");
+	}
+
+	#[test]
+	fn mid_write_disk_error_leaves_transaction_control_and_does_not_replay() {
+		let conn = duckdb::Connection::open_in_memory().unwrap();
+		let dir = tempfile::tempdir().unwrap();
+		let path = dir.path().join("readonly.bin");
+		std::fs::write(&path, b"untouched").unwrap();
+		conn
+			.execute_batch(
+				"CREATE TABLE ledger(id BIGINT); CREATE SEQUENCE posting; BEGIN TRANSACTION",
+			)
+			.unwrap();
+		let err = Snapshot::capture_with(
+			&conn,
+			"WITH writes AS (INSERT INTO ledger VALUES(nextval('posting')) RETURNING id) SELECT id \
+			 FROM writes",
+			&AtomicBool::new(false),
+			CaptureLimits { max_mem_bytes: 0, max_mem_rows: 0, max_disk_bytes: MAX_DISK_BYTES },
+			|| File::open(&path),
+		)
+		.err()
+		.expect("IPC write must fail on a read-only file handle");
+		assert!(err.contains("spill") && err.contains("before retrying"), "{err}");
+		assert_eq!(std::fs::read(path).unwrap(), b"untouched");
+		assert_eq!(
+			conn
+				.query_row("SELECT count(*) FROM ledger", [], |r| r.get::<_, i64>(0))
+				.unwrap(),
+			1
+		);
+		assert_eq!(
+			conn
+				.query_row("SELECT currval('posting')", [], |r| r.get::<_, i64>(0))
+				.unwrap(),
+			1
+		);
+		conn.execute_batch("ROLLBACK").unwrap();
+		assert_eq!(
+			conn
+				.query_row("SELECT count(*) FROM ledger", [], |r| r.get::<_, i64>(0))
+				.unwrap(),
+			0
+		);
+	}
+
+	#[test]
+	fn late_export_error_preserves_existing_file_and_releases_spill_on_drop() {
+		let conn = duckdb::Connection::open_in_memory().unwrap();
+		let dir = tempfile::tempdir().unwrap();
+		let scratch = tempfile::tempdir().unwrap();
+		let out = dir.path().join("saved.json");
+		std::fs::write(&out, b"previous complete export").unwrap();
+		for memory in [true, false] {
+			let mut s = Snapshot::capture_with(
+				&conn,
+				"SELECT CASE WHEN i=999 THEN TIMETZ '00:00:00+01:00' END AS t FROM range(1000) t(i)",
+				&AtomicBool::new(false),
+				CaptureLimits {
+					max_mem_bytes:  MAX_MEM_BYTES,
+					max_mem_rows:   if memory { 1000 } else { 0 },
+					max_disk_bytes: MAX_DISK_BYTES,
+				},
+				|| tempfile::tempfile_in(scratch.path()),
+			)
+			.unwrap();
+			assert_eq!(s.is_in_memory(), memory);
+			assert_eq!(s.page(0, 1, PageCaps::default(), &|| false).unwrap().rows[0][0], Value::Null);
+			for fmt in [DataFormat::Json { pretty: false }, DataFormat::Csv(Default::default())] {
+				assert!(s.export(&out, &fmt, &|| false).is_err());
+				assert_eq!(std::fs::read(&out).unwrap(), b"previous complete export");
+				assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+				let ticks = std::cell::Cell::new(0);
+				assert_eq!(
+					s.export(&out, &fmt, &|| {
+						ticks.set(ticks.get() + 1);
+						ticks.get() > 10
+					}),
+					Err(None)
+				);
+				assert_eq!(std::fs::read(&out).unwrap(), b"previous complete export");
+				assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+			}
+			drop(s);
+			assert_eq!(std::fs::read_dir(scratch.path()).unwrap().count(), 0);
+		}
 	}
 
 	#[test]
@@ -1035,6 +1246,110 @@ mod volume {
 				 mem={last_mem:>10} disk={last_disk:>10}"
 			);
 		}
+	}
+
+	#[test]
+	#[ignore = "scattered deep-page latency distribution, 10M rows"]
+	fn benchmark_ten_million_deep_pages() {
+		let conn = duckdb::Connection::open_in_memory().unwrap();
+		let mut s =
+			Snapshot::capture(&conn, &wide_sql(3, 10_000_000), &AtomicBool::new(false), MAX_MEM_BYTES)
+				.unwrap();
+		assert_eq!(s.rows, 10_000_000);
+		assert!(!s.truncated);
+		let mut us = Vec::new();
+		for i in 0..61u64 {
+			// The midpoint first, then distinct ranges across the central 2M rows.
+			let at = 4_000_000 + (1_000_000 + i * 32_789) % 2_000_000;
+			let t = Instant::now();
+			let page = s.page(at, 200, PageCaps::default(), &|| false).unwrap();
+			us.push(t.elapsed().as_secs_f64() * 1e6);
+			assert_eq!(page.rows.len(), 200);
+			for (j, row) in page.rows.iter().enumerate() {
+				assert_eq!(row[0], Value::Integer((at + j as u64) as i64));
+			}
+		}
+		let first = us[0];
+		eprintln!(
+			"10M central 61x200: midpoint_us={first:.1} p50_us={:.1} p95_us={:.1} max_us={:.1}",
+			percentile(&mut us, 0.5),
+			percentile(&mut us, 0.95),
+			percentile(&mut us, 1.0)
+		);
+	}
+
+	/// Local or CI opt-in: file-backed synthetic database, first visits to
+	/// scattered pages, and a fully checked CSV export. Timing is diagnostic,
+	/// not asserted.
+	#[test]
+	#[ignore = "file-backed result and export acceptance"]
+	fn benchmark_file_backed_pages_and_csv() {
+		use std::io::{BufRead as _, BufReader};
+		const N: u64 = 831_039;
+		let tmp = tempfile::tempdir().unwrap();
+		let db = tmp.path().join("fixture.duckdb");
+		{
+			let conn = duckdb::Connection::open(&db).unwrap();
+			conn
+				.execute_batch(&format!(
+					"SET threads=1; CREATE TABLE ledger AS SELECT i, (i*.05)::DECIMAL(18,2) AS amount, \
+					 'dealer-'||(i%100) AS dealer FROM range({N}) t(i)"
+				))
+				.unwrap();
+		}
+		let conn = duckdb::Connection::open_with_flags(
+			&db,
+			duckdb::Config::default()
+				.access_mode(duckdb::AccessMode::ReadOnly)
+				.unwrap(),
+		)
+		.unwrap();
+		let start = Instant::now();
+		let mut s = Snapshot::capture(
+			&conn,
+			"SELECT i,amount,dealer FROM ledger ORDER BY i",
+			&AtomicBool::new(false),
+			MAX_MEM_BYTES,
+		)
+		.unwrap();
+		let capture_ms = start.elapsed().as_secs_f64() * 1000.0;
+		assert_eq!(s.rows, N);
+		assert!(!s.truncated && !s.is_in_memory());
+		let mut timings = Vec::new();
+		for i in 0..61 {
+			let offset = (i * 123_457 + 10_001) % (N - 200);
+			let t = Instant::now();
+			let page = s.page(offset, 200, PageCaps::default(), &|| false).unwrap();
+			timings.push(t.elapsed().as_secs_f64() * 1e6);
+			assert_eq!(page.rows.len(), 200);
+			for (idx, row) in page.rows.iter().enumerate() {
+				let k = offset + idx as u64;
+				assert_eq!(row[0], Value::Integer(k as i64));
+				assert_eq!(row[1], Value::Text(format!("{}.{:02}", k * 5 / 100, k * 5 % 100)));
+				assert_eq!(row[2], Value::Text(format!("dealer-{}", k % 100)));
+			}
+		}
+		let path = tmp.path().join("result.csv");
+		let t = Instant::now();
+		assert_eq!(s.export(&path, &DataFormat::Csv(Default::default()), &|| false), Ok(N));
+		let export_s = t.elapsed().as_secs_f64();
+		let bytes = path.metadata().unwrap().len();
+		let mut lines = BufReader::new(File::open(&path).unwrap()).lines();
+		assert_eq!(lines.next().unwrap().unwrap(), "i,amount,dealer");
+		for k in 0..N {
+			assert_eq!(
+				lines.next().unwrap().unwrap(),
+				format!("{k},{}.{:02},dealer-{}", k * 5 / 100, k * 5 % 100, k % 100)
+			);
+		}
+		assert!(lines.next().is_none());
+		eprintln!(
+			"file-backed: rows={N} capture_ms={capture_ms:.2} page_p50_us={:.1} page_p95_us={:.1} \
+			 csv_s={export_s:.3} csv_bytes={bytes} spill_bytes={}",
+			percentile(&mut timings, 0.5),
+			percentile(&mut timings, 0.95),
+			s.total_bytes() - s.memory_bytes()
+		);
 	}
 
 	// Run with: cargo test -p stencil-db --lib -- --ignored

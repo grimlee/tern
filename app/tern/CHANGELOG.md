@@ -21,7 +21,8 @@ versions (`src/changelog.rs`).
 ### Fixed
 
 - DuckDB Execute Current Line now runs complete statements, and paging or exporting a captured query result never runs it again.
-- DuckDB result exports keep duplicate columns under unique JSON keys and preserve booleans, decimals and nested values.
+- DuckDB result exports keep duplicate columns under unique JSON keys and preserve booleans, decimals, nested values and non-finite numbers.
+- DuckDB Execute preserves unbounded dates and timestamps, distinguishes 24:00 from midnight, and labels timestamp instants as UTC.
 - Small DuckDB results stay available across more query tabs while sharing a bounded disk cache.
 - DuckDB Browse and table exports retain the catalog and schema of the selected relation when switching databases.
 - DuckDB Stop interrupts native queries, and CSV exports honor the chosen delimiter, quote, header and line endings.

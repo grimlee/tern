@@ -1,5 +1,7 @@
 # DuckDB Execute: Arrow snapshot prototype
 
+[Second-round independent acceptance and fixes](duckdb-arrow-round2.md). The measurements below refer to the initial prototype.
+
 **Review branch only.** Base: [the tested Phase 1 merge, 707b119](https://github.com/grimlee/tern/commit/707b119f82ce59db48efa77b9c19ed7515b14b06). The candidate changes DuckDB **Execute** result capture, not SQLite, Browse, SQL semantics or the Windows package. No new dependency, version or feature: the workspace already pulls in Arrow array/schema/IPC 60.1.0 and DuckDB 2.0.1.
 
 ## What changed
