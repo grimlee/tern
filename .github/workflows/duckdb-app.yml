@@ -1,0 +1,38 @@
+name: DuckDB application integration
+on:
+  push:
+    branches: ['feat/duckdb-portable', 'fix/duckdb-*']
+    paths: ['app/tern/src/**/sqlite/**', '.github/workflows/duckdb-app.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: duckdb-app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      DUCKDB_DOWNLOAD_LIB: "1"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake pkg-config libz-dev libssl-dev libx11-dev libxkbcommon-dev libwayland-dev libvulkan1
+      - name: Check the Tern binary including database UI and daemon
+        run: cargo check --locked -j 4 -p tern --bin tern --no-default-features --features tern/luau-jit,tern/devtools
+  format:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check the DuckDB modules
+        run: |
+          rustfmt --edition 2024 lib/db/src/sqlite/duckdb.rs
+          git diff --exit-code -- lib/db/src/sqlite/duckdb.rs lib/db/src/sqlite/duckdb
