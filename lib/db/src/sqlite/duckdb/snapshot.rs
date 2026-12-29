@@ -81,13 +81,14 @@ impl Snapshot {
 			.as_ref()
 			.ok_or_else(|| String::from("No DuckDB result metadata"))?;
 		let n = prepared.column_count();
-		let columns = (0..n)
+		let columns: Vec<String> = (0..n)
 			.map(|i| {
 				prepared
 					.column_name(i)
 					.map_or_else(|_| format!("col_{i}"), Clone::clone)
 			})
 			.collect();
+		let col_bytes = columns_mem_bytes(&columns, columns.capacity());
 		let mut mem_rows: Vec<Vec<Cell>> = Vec::new();
 		let mut mem_bytes = 0u64;
 		let mut disk: Option<DiskWriter> = None;
@@ -109,8 +110,16 @@ impl Snapshot {
 				continue;
 			}
 			let row_bytes = row_mem_bytes(&values, values.capacity());
+			let outer_slack = mem_rows
+				.capacity()
+				.saturating_sub(mem_rows.len())
+				.saturating_mul(size_of::<Vec<Cell>>()) as u64;
+			let projected = col_bytes
+				.saturating_add(mem_bytes)
+				.saturating_add(outer_slack)
+				.saturating_add(row_bytes);
 			let over_rows = mem_rows.len() as u64 >= limits.max_mem_rows;
-			let over_mem = mem_bytes.saturating_add(row_bytes) > limits.max_mem_bytes;
+			let over_mem = projected > limits.max_mem_bytes;
 			if over_rows || over_mem {
 				let file = create_spill().map_err(spill_error)?;
 				let mut writer = DiskWriter::new(file, limits.max_disk_bytes);
@@ -153,15 +162,27 @@ impl Snapshot {
 	}
 
 	pub(super) fn memory_bytes(&self) -> u64 {
-		match self.storage {
-			Storage::Memory { bytes, .. } => bytes,
-			Storage::Disk { .. } => 0,
-		}
+		let base = (size_of::<Self>() as u64)
+			.saturating_add(columns_mem_bytes(&self.columns, self.columns.capacity()));
+		let storage_mem = match &self.storage {
+			Storage::Memory { rows, bytes } => {
+				let slack = rows
+					.capacity()
+					.saturating_sub(rows.len())
+					.saturating_mul(size_of::<Vec<Cell>>()) as u64;
+				bytes.saturating_add(slack)
+			},
+			Storage::Disk { offsets, .. } => {
+				offsets.capacity().saturating_mul(size_of::<u64>()) as u64
+			},
+		};
+		base.saturating_add(storage_mem)
 	}
 
 	pub(super) fn total_bytes(&self) -> u64 {
-		match self.storage {
-			Storage::Memory { bytes, .. } | Storage::Disk { bytes, .. } => bytes,
+		match &self.storage {
+			Storage::Memory { .. } => self.memory_bytes(),
+			Storage::Disk { bytes, .. } => bytes.saturating_add(self.memory_bytes()),
 		}
 	}
 
@@ -271,7 +292,9 @@ impl Snapshot {
 		let mut rows = match &mut self.storage {
 			Storage::Memory { rows, .. } => RowIter::Memory { iter: rows.iter(), canceled },
 			Storage::Disk { file, .. } => {
-				file.seek(SeekFrom::Start(0)).map_err(|e| Some(e.to_string()))?;
+				file
+					.seek(SeekFrom::Start(0))
+					.map_err(|e| Some(e.to_string()))?;
 				RowIter::Disk {
 					reader: BufReader::new(file),
 					buf: Vec::new(),
@@ -365,8 +388,8 @@ impl DiskWriter {
 
 	fn write_row(&mut self, values: &[Cell]) -> Result<bool, String> {
 		let encoded = postcard::to_allocvec(values).map_err(spill_error)?;
-		let len =
-			u32::try_from(encoded.len()).map_err(|_| spill_error("encoded row exceeds 4 GiB"))?;
+		let len = u32::try_from(encoded.len())
+			.map_err(|_| spill_error("encoded row exceeds 4 GiB"))?;
 		let length = u64::from(len) + 4;
 		if self.bytes.saturating_add(length) > self.max_bytes {
 			return Ok(false);
@@ -412,10 +435,7 @@ impl RowRef<'_> {
 }
 
 enum RowIter<'a> {
-	Memory {
-		iter:     std::slice::Iter<'a, Vec<Cell>>,
-		canceled: &'a dyn Fn() -> bool,
-	},
+	Memory { iter: std::slice::Iter<'a, Vec<Cell>>, canceled: &'a dyn Fn() -> bool },
 	Disk {
 		reader:    BufReader<&'a mut File>,
 		buf:       Vec<u8>,
@@ -450,38 +470,56 @@ impl<'a> Iterator for RowIter<'a> {
 	}
 }
 
-fn push_page_row(
-	page: &mut Page,
-	mut row: Vec<Value>,
-	caps: PageCaps,
-	bytes: &mut usize,
-) -> bool {
-	let row_index = page.rows.len() as u32;
-	for (column, value) in row.iter_mut().enumerate() {
-		if let Some(max_cell) = caps.cell_bytes {
-			match value {
-				Value::Text(s) if s.len() > max_cell => {
-					let full = s.len() as u64;
-					s.truncate(s.floor_char_boundary(max_cell));
-					page.cut.push((row_index, column as u32, full));
-				},
-				Value::Blob(b) if b.len() > max_cell => {
-					let full = b.len() as u64;
-					b.truncate(max_cell);
-					page.cut.push((row_index, column as u32, full));
-				},
-				_ => {},
+fn page_value_bytes(value: &Value) -> usize {
+	match value {
+		Value::Null => 0,
+		Value::Integer(_) | Value::Real(_) => size_of::<i64>(),
+		Value::Text(s) => s.len(),
+		Value::Blob(b) => b.len(),
+	}
+}
+
+fn push_page_row(page: &mut Page, mut row: Vec<Value>, caps: PageCaps, bytes: &mut usize) -> bool {
+	if caps.cell_bytes.is_some() || caps.bytes.is_some() {
+		let row_index = page.rows.len() as u32;
+		for (column, value) in row.iter_mut().enumerate() {
+			if let Some(max_cell) = caps.cell_bytes {
+				match value {
+					Value::Text(s) if s.len() > max_cell => {
+						let full = s.len() as u64;
+						s.truncate(s.floor_char_boundary(max_cell));
+						page.cut.push((row_index, column as u32, full));
+					},
+					Value::Blob(b) if b.len() > max_cell => {
+						let full = b.len() as u64;
+						b.truncate(max_cell);
+						page.cut.push((row_index, column as u32, full));
+					},
+					_ => {},
+				}
+			}
+			if caps.bytes.is_some() {
+				*bytes = bytes.saturating_add(page_value_bytes(value));
 			}
 		}
-		*bytes = bytes.saturating_add(value.bytes().len());
 	}
 	page.rows.push(row);
 	caps.bytes.is_some_and(|max| *bytes >= max)
 }
 
+fn columns_mem_bytes(columns: &[String], cap: usize) -> u64 {
+	let vec_bytes = size_of::<Vec<String>>().saturating_add(cap.saturating_mul(size_of::<String>()));
+	let heap_bytes = columns
+		.iter()
+		.fold(0usize, |acc, name| acc.saturating_add(name.capacity()));
+	vec_bytes.saturating_add(heap_bytes) as u64
+}
+
 fn row_mem_bytes(row: &[Cell], cap: usize) -> u64 {
 	let vec_bytes = size_of::<Vec<Cell>>().saturating_add(cap.saturating_mul(size_of::<Cell>()));
-	let heap_bytes = row.iter().fold(0usize, |acc, cell| acc.saturating_add(cell.heap_bytes()));
+	let heap_bytes = row
+		.iter()
+		.fold(0usize, |acc, cell| acc.saturating_add(cell.heap_bytes()));
 	vec_bytes.saturating_add(heap_bytes) as u64
 }
 
@@ -525,12 +563,13 @@ mod tests {
 		let conn = duckdb::Connection::open_in_memory().unwrap();
 		let dir = tempfile::tempdir().unwrap();
 		let path = dir.path().join("out.json");
+		let halt = AtomicBool::new(false);
 		let sql = "SELECT 1 AS x, true AS x, 3 AS x_1,
 			 12345678901234567890.12::DECIMAL(22,2) AS price,
 			 [1, NULL, 3] AS items, {'k': 'hi'} AS obj, 'hello' AS msg";
-		let mut mem = Snapshot::capture(&conn, sql, &AtomicBool::new(false), MAX_MEM_BYTES).unwrap();
+		let mut mem = Snapshot::capture(&conn, sql, &halt, MAX_MEM_BYTES).unwrap();
 		assert!(mem.is_in_memory());
-		let mut disk = Snapshot::capture(&conn, sql, &AtomicBool::new(false), 0).unwrap();
+		let mut disk = Snapshot::capture(&conn, sql, &halt, 0).unwrap();
 		assert!(!disk.is_in_memory());
 		for pretty in [true, false] {
 			assert_eq!(mem.export(&path, &DataFormat::Json { pretty }, &|| false), Ok(1));
@@ -590,8 +629,8 @@ mod tests {
 		)
 		.unwrap();
 		assert!(!s.is_in_memory());
-		assert_eq!(s.memory_bytes(), 0);
-		assert!(s.total_bytes() > 0);
+		assert!(s.memory_bytes() > 0);
+		assert!(s.total_bytes() > s.memory_bytes());
 		assert_eq!(s.rows, 2500);
 		let page = s.page(1505, 5, PageCaps::default(), &|| false).unwrap();
 		assert_eq!(page.rows[0], vec![Value::Integer(1505), Value::Text("v1505".into())]);
@@ -646,13 +685,17 @@ mod tests {
 			err.contains("check any preceding writes before retrying"),
 			"unexpected error: {err}"
 		);
-		let inserted: i64 = conn.query_row("SELECT count(*) FROM probe", [], |r| r.get(0)).unwrap();
+		let inserted: i64 = conn
+			.query_row("SELECT count(*) FROM probe", [], |r| r.get(0))
+			.unwrap();
 		assert_eq!(inserted, 2);
 	}
 }
 
 #[cfg(test)]
 mod volume {
+	use std::time::Instant;
+
 	use super::*;
 
 	// Explicit opt-in for the largest captures so normal local tests stay small.
@@ -660,10 +703,10 @@ mod volume {
 	#[ignore = "large snapshot regression"]
 	fn capture_and_seek_large_results() {
 		let conn = duckdb::Connection::open_in_memory().unwrap();
+		let halt = AtomicBool::new(false);
 		for n in [1_000_000u64, 5_000_000, 10_000_000] {
 			let sql = format!("SELECT i, i % 1000 AS dealer, i * 0.01 AS amount FROM range({n}) t(i)");
-			let mut s =
-				Snapshot::capture(&conn, &sql, &AtomicBool::new(false), MAX_MEM_BYTES).unwrap();
+			let mut s = Snapshot::capture(&conn, &sql, &halt, MAX_MEM_BYTES).unwrap();
 			assert_eq!(s.rows, n);
 			assert!(!s.truncated);
 			for start in [0, n / 2, n - 1] {
@@ -671,6 +714,42 @@ mod volume {
 				assert_eq!(page.rows[0][0], Value::Integer(start as i64));
 				assert_eq!(page.end, start == n - 1);
 			}
+		}
+	}
+
+	// Run with: cargo test -p stencil-db --lib -- --ignored benchmark_snapshot_scales --nocapture
+	#[test]
+	#[ignore = "snapshot benchmark"]
+	fn benchmark_snapshot_scales() {
+		let conn = duckdb::Connection::open_in_memory().unwrap();
+		let halt = AtomicBool::new(false);
+		for n in [100u64, 1_000, 10_000, 20_001, 1_000_000, 10_000_000] {
+			let sql = format!("SELECT i, i % 1000 AS dealer, i * 0.01 AS amount FROM range({n}) t(i)");
+			let t0 = Instant::now();
+			let mut s = Snapshot::capture(&conn, &sql, &halt, MAX_MEM_BYTES).unwrap();
+			let capture_ms = t0.elapsed().as_secs_f64() * 1000.0;
+			assert_eq!(s.rows, n);
+			assert!(!s.truncated);
+			assert_eq!(s.is_in_memory(), n <= MAX_MEM_ROWS);
+
+			let t_first = Instant::now();
+			let first = s.page(0, 200, PageCaps::default(), &|| false).unwrap();
+			let first_us = t_first.elapsed().as_secs_f64() * 1_000_000.0;
+			assert_eq!(first.rows[0][0], Value::Integer(0));
+
+			let t_mid = Instant::now();
+			let mid = s.page(n / 2, 200, PageCaps::default(), &|| false).unwrap();
+			let mid_us = t_mid.elapsed().as_secs_f64() * 1_000_000.0;
+			assert_eq!(mid.rows[0][0], Value::Integer((n / 2) as i64));
+
+			let mem = s.memory_bytes();
+			let disk = s.total_bytes().saturating_sub(mem);
+			let mode = if s.is_in_memory() { "mem" } else { "disk" };
+			eprintln!(
+				"rows={n:>10} mode={mode:<4} capture={capture_ms:>8.2}ms \
+				 first_page={first_us:>8.1}us mid_page={mid_us:>8.1}us \
+				 mem_bytes={mem:>10} disk_bytes={disk:>10}"
+			);
 		}
 	}
 }
