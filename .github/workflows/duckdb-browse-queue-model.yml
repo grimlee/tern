@@ -33,6 +33,8 @@ jobs:
             ~/.cargo/git
             target
           key: tern-check-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Fetch checksum-pinned update fixtures required to compile lib tests
+        run: python3 tools/assets/assets.py fetch app/tern/tests/fixtures/update
       - name: Run the real Tern QueryModel unit tests (not a GUI or a portable build)
         run: |
           cargo test --locked -j 2 -p tern --lib --no-default-features --features tern/luau-jit,tern/devtools -- view::sqlite::browse::model::tests::
