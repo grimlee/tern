@@ -177,7 +177,12 @@ pub struct Query {
 impl Query {
 	/// Browsing `table` with `columns`, rowid `_rowid_`, nothing filtered.
 	pub fn new(table: ObjectId, columns: Vec<String>) -> Self {
-		Self { table, columns, rowid: vec![ROWID.to_owned()], ..Self::default() }
+		let rowid = if table.is_duckdb() {
+			Vec::new()
+		} else {
+			vec![ROWID.to_owned()]
+		};
+		Self { table, columns, rowid, ..Self::default() }
 	}
 
 	/// Browsing a table or view from the schema: its fields, view flag and
@@ -186,7 +191,9 @@ impl Query {
 		let columns = relation.fields().iter().map(|f| f.name.clone()).collect();
 		let mut query = Self::new(table, columns);
 		query.is_view = relation.is_view();
-		if let Some(t) = relation.as_table() {
+		if !query.table.is_duckdb()
+			&& let Some(t) = relation.as_table()
+		{
 			query.rowid = t.rowid_columns();
 		}
 		query
@@ -205,8 +212,17 @@ impl Query {
 		escape: Option<char>,
 		encoding: Option<&'static encoding_rs::Encoding>,
 	) {
-		self.encoding = encoding;
+		self.encoding = if self.table.is_duckdb() {
+			None
+		} else {
+			encoding
+		};
 		self.order.clone_from(&settings.sort);
+		if self.table.is_duckdb() {
+			self
+				.order
+				.retain(|o| o.is_expression || self.columns.contains(&o.expr));
+		}
 		self.filters.clear();
 		for (column, text) in &settings.filters {
 			self.set_filter(column, text, escape);
@@ -234,6 +250,10 @@ impl Query {
 	/// nothing removes it; DB4S `updateFilter`), its operand in
 	/// [`Self::encoding`].
 	pub fn set_filter(&mut self, column: &str, text: &str, escape: Option<char>) {
+		if self.table.is_duckdb() && !self.columns.iter().any(|c| c == column) {
+			self.filters.remove(column);
+			return;
+		}
 		match filter::to_sql_condition(text, escape, self.encoding) {
 			Some(condition) => {
 				self.filters.insert(column.to_owned(), condition);
@@ -256,7 +276,7 @@ impl Query {
 	/// Sets `column`'s display format; an empty expression or the plain
 	/// quoted column clears it.
 	pub fn set_format(&mut self, column: &str, expr: &str) {
-		if expr.is_empty() || expr == ident::quote(column) {
+		if expr.is_empty() || expr == self.quote(column) {
 			self.formats.remove(column);
 		} else {
 			self.formats.insert(column.to_owned(), expr.to_owned());
@@ -266,7 +286,7 @@ impl Query {
 	/// Sets a view's pseudo primary key (DB4S `setPseudoPk`); empty means
 	/// `_rowid_` (not editable). Ignored for tables.
 	pub fn set_pseudo_pk(&mut self, columns: Vec<String>) {
-		if self.is_view {
+		if self.is_view && !self.table.is_duckdb() {
 			self.rowid = if columns.is_empty() {
 				vec![ROWID.to_owned()]
 			} else {
@@ -279,19 +299,28 @@ impl Query {
 	/// rowid (DB4S `hasCustomRowIdColumn`): a pseudo primary key on a view,
 	/// or a `WITHOUT ROWID` table's key.
 	pub fn has_custom_rowid(&self) -> bool {
-		!matches!(self.rowid.as_slice(), [one] if one == "rowid" || one == ROWID)
+		!self.table.is_duckdb()
+			&& !matches!(self.rowid.as_slice(), [one] if one == "rowid" || one == ROWID)
 	}
 
 	/// Whether rows can be edited through this query: tables always, views
 	/// only with a pseudo primary key (DB4S `isEditable` without the
 	/// per-cell checks).
 	pub fn is_editable(&self) -> bool {
-		!self.is_view || self.has_custom_rowid()
+		!self.table.is_duckdb() && (!self.is_view || self.has_custom_rowid())
 	}
 
 	/// The rowid column's header: the rowid columns joined with commas.
 	pub fn rowid_header(&self) -> String {
 		self.rowid.join(",")
+	}
+
+	fn quote(&self, name: &str) -> String {
+		if self.table.is_duckdb() {
+			ident::quote_double(name)
+		} else {
+			ident::quote(name)
+		}
 	}
 
 	/// The expression a column is read through: its display format, else
@@ -301,7 +330,7 @@ impl Query {
 			.formats
 			.get(column)
 			.cloned()
-			.unwrap_or_else(|| ident::quote(column))
+			.unwrap_or_else(|| self.quote(column))
 	}
 
 	/// The relation every row of which the query shows (it filters none),
@@ -319,12 +348,12 @@ impl Query {
 		let mut parts: Vec<String> = self
 			.filters
 			.iter()
-			.map(|(column, cond)| format!("{} {cond}", self.column_expr(column)))
+			.map(|(column, cond)| self.predicate(&self.column_expr(column), cond))
 			.collect();
 		if !self.global.is_empty() {
 			let columns = self.global_columns();
 			for cond in &self.global {
-				let any: Vec<String> = columns.iter().map(|c| format!("{c} {cond}")).collect();
+				let any: Vec<String> = columns.iter().map(|c| self.predicate(c, cond)).collect();
 				parts.push(format!("({})", any.join(" OR ")));
 			}
 		}
@@ -333,6 +362,21 @@ impl Query {
 		} else {
 			format!("WHERE {}", parts.join(" AND "))
 		}
+	}
+
+	fn predicate(&self, expr: &str, cond: &str) -> String {
+		if self.table.is_duckdb() {
+			if let Some(pattern) = cond.strip_prefix("REGEXP ") {
+				return format!("regexp_matches(CAST(({expr}) AS VARCHAR), {pattern})");
+			}
+			if cond.starts_with("LIKE ")
+				|| cond.starts_with("NOT LIKE ")
+				|| matches!(cond, "= ''" | "<> ''")
+			{
+				return format!("CAST(({expr}) AS VARCHAR) {cond}");
+			}
+		}
+		format!("{expr} {cond}")
 	}
 
 	/// The expressions the global filter searches: the real rowid columns
@@ -360,7 +404,13 @@ impl Query {
 	pub fn select_sql(&self, rowid: bool) -> String {
 		let mut select = Vec::with_capacity(self.columns.len() + 1);
 		if rowid {
-			select.push(if self.is_view && !self.has_custom_rowid() {
+			select.push(if self.table.is_duckdb() {
+				let mut alias = String::from("__tern_browse_row_key");
+				while self.columns.iter().any(|c| c.eq_ignore_ascii_case(&alias)) {
+					alias.push('_');
+				}
+				format!("CAST(NULL AS BIGINT) AS {}", self.quote(&alias))
+			} else if self.is_view && !self.has_custom_rowid() {
 				String::from("NULL")
 			} else {
 				rowid_expr(&self.rowid)
@@ -371,8 +421,8 @@ impl Query {
 		} else {
 			for column in &self.columns {
 				select.push(match self.formats.get(column) {
-					Some(expr) => format!("{expr} AS {}", ident::quote(column)),
-					None => ident::quote(column),
+					Some(expr) => format!("{expr} AS {}", self.quote(column)),
+					None => self.quote(column),
 				});
 			}
 		}
@@ -383,7 +433,17 @@ impl Query {
 			sql.push_str(&filter);
 		}
 		if !self.order.is_empty() {
-			let order: Vec<String> = self.order.iter().map(OrderBy::sql).collect();
+			let order: Vec<String> = self
+				.order
+				.iter()
+				.map(|o| {
+					if self.table.is_duckdb() && !o.is_expression {
+						format!("{} {}", self.quote(&o.expr), o.direction.sql())
+					} else {
+						o.sql()
+					}
+				})
+				.collect();
 			sql.push_str(" ORDER BY ");
 			sql.push_str(&order.join(","));
 		}
@@ -577,5 +637,48 @@ mod tests {
 		]);
 		click_sort(&mut sort, "a", Additive::No);
 		assert_eq!(sort, vec![OrderBy::column("a", Direction::Ascending)]);
+	}
+	#[test]
+	fn duckdb_browse_filters_and_hides_only_synthetic_key() {
+		let db = duckdb::Connection::open_in_memory().unwrap();
+		db.execute_batch(
+			"CREATE TABLE t(a INTEGER, \"_rowid_\" INTEGER, \"__TERN_BROWSE_ROW_KEY\" VARCHAR, \"b \
+			 c\" VARCHAR);
+			INSERT INTO t VALUES (1,20,'K','alpha'),(2,10,'L','beta'),(13,30,'M','alpha');",
+		)
+		.unwrap();
+		let cat: String = db
+			.query_row("SELECT current_database()", [], |r| r.get(0))
+			.unwrap();
+		let mut id = ObjectId::main("t");
+		id.duckdb =
+			Some(crate::sqlite::ident::DuckNamespace { catalog: cat, schema: "main".into() });
+		let mut q = Query::new(id, vec![
+			"a".into(),
+			"_rowid_".into(),
+			"__TERN_BROWSE_ROW_KEY".into(),
+			"b c".into(),
+		]);
+		assert!(q.rowid.is_empty());
+		assert!(!q.is_editable());
+		q.set_filter("a", "1", None);
+		q.set_global_filter(&["/alpha/".into()], None);
+		q.order = vec![OrderBy::column("_rowid_", Direction::Descending)];
+		let count: i64 = db.query_row(&q.count_sql(), [], |r| r.get(0)).unwrap();
+		assert_eq!(count, 2);
+		let row: (Option<i64>, i64, i64, String, String) = db
+			.query_row(&q.select_sql(true), [], |r| {
+				Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+			})
+			.unwrap();
+		assert_eq!(row, (None, 13, 30, "M".into(), "alpha".into()));
+		let exported: (i64, i64) = db
+			.query_row(&q.select_sql(false), [], |r| Ok((r.get(0)?, r.get(1)?)))
+			.unwrap();
+		assert_eq!(exported, (13, 30));
+		q.set_format("a", "concat('prefix WHERE \"a\" LIKE ', CAST(\"a\" AS VARCHAR))");
+		q.set_filter("a", "prefix WHERE \"a\" LIKE 13", None);
+		let count: i64 = db.query_row(&q.count_sql(), [], |r| r.get(0)).unwrap();
+		assert_eq!(count, 1);
 	}
 }

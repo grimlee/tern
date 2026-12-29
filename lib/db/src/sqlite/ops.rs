@@ -86,6 +86,9 @@ pub enum Op {
 	Count {
 		/// The model asking.
 		model:      u32,
+		/// Captured Execute result, instead of replaying SQL.
+		#[serde(default, skip_serializing_if = "Option::is_none")]
+		snapshot:   Option<u64>,
 		/// The model's generation when it asked.
 		generation: u64,
 		/// The query.
@@ -103,6 +106,9 @@ pub enum Op {
 	Page {
 		/// The model asking.
 		model:      u32,
+		/// Captured Execute result, instead of replaying SQL.
+		#[serde(default, skip_serializing_if = "Option::is_none")]
+		snapshot:   Option<u64>,
 		/// The model's generation when it asked.
 		generation: u64,
 		/// The query.
@@ -673,6 +679,8 @@ pub enum CsvReply {
 /// One result to export.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Given {
+	/// An already executed DuckDB result on this engine.
+	Snapshot(u64),
 	/// A query, run again.
 	Sql(String),
 	/// Rows held (they can't be fetched again: `RETURNING` results).

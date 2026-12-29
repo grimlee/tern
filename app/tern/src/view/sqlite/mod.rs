@@ -494,13 +494,23 @@ impl SqliteView {
 	/// Whether a change to its database has yet to report back: its status
 	/// may not know of it.
 	fn changing(&self) -> bool {
-		self.writable()
+		(self.writable() || (self.is_open() && !self.schema.duck_namespaces.is_empty()))
 			&& (!self.changes.pending.borrow().is_empty() || !self.inbox.replies.is_empty())
 	}
 
 	/// Whether its database may change (open, not read-only).
 	pub fn writable(&self) -> bool {
-		self.is_open() && !self.status.read_only
+		self.is_open() && !self.status.read_only && self.schema.duck_namespaces.is_empty()
+	}
+
+	/// DuckDB allows explicit transactions without enabling SQLite grid edits.
+	fn can_commit(&self) -> bool {
+		self.writable()
+			|| (self.is_open() && self.status.dirty && !self.schema.duck_namespaces.is_empty())
+	}
+
+	fn can_import_csv(&self) -> bool {
+		self.writable() || (self.is_open() && !self.status.read_only && !self.status.dirty)
 	}
 
 	/// Moves to `phase`; the grids' sources decide edits and drops with
@@ -542,6 +552,7 @@ impl SqliteView {
 	fn set_schema(&mut self, schema: Schema) {
 		self.schema = Arc::new(schema);
 		self.schema_seq += 1;
+		self.note_access();
 	}
 }
 
@@ -1888,7 +1899,10 @@ fn poll_startup(app: &mut Tern, id: u64) -> bool {
 		};
 		let Some(path) = startup.sql.first().cloned() else {
 			if let Some(table) = &startup.table {
-				browse::show_table(app, id, &stencil_db::sqlite::ObjectId::main(table.clone()));
+				if let Some(view) = app.stage.registered::<crate::view::sqlite::SqliteView>(id) {
+					let table = view.schema.object_id("main", table);
+					browse::show_table(app, id, &table);
+				}
 				show_area(app, id, Area::Browse);
 			}
 			if !startup.import_csv.is_empty() {
@@ -2044,7 +2058,7 @@ fn single_table(schema: &Schema) -> Option<ObjectId> {
 		.keys()
 		.filter(|name| !name.starts_with("sqlite_"));
 	match (tables.next(), tables.next()) {
-		(Some(name), None) => Some(ObjectId::main(name.clone())),
+		(Some(name), None) => Some(schema.object_id("main", name)),
 		_ => None,
 	}
 }
@@ -2535,7 +2549,7 @@ fn sync_chrome(
 		read_permille: view.read.permille,
 		can_undo: open && status.can_undo && !busy,
 		can_revert: open && status.dirty && !busy,
-		can_write: open && status.dirty && !status.read_only && !busy,
+		can_write: view.can_commit() && status.dirty && !busy,
 		write_busy: busy && status.dirty,
 		write_keys,
 		sheet: block.sheet,
@@ -2812,7 +2826,7 @@ pub fn write(app: &mut Tern, id: u64) {
 	else {
 		return;
 	};
-	if !view.writable() || !view.status.dirty {
+	if !view.can_commit() || !view.status.dirty {
 		return;
 	}
 	view.submit(WROTE, false, Op::Write);
@@ -2822,7 +2836,7 @@ pub fn write(app: &mut Tern, id: u64) {
 /// Save Database As… on block `id` (DB4S `fileSaveAs`).
 ///
 /// Asks where, then
-/// copies the database there through SQLite's backup and goes on with
+/// copies the database there with the active engine and goes on with
 /// the copy. Refused while changes wait for Write Changes, as DB4S
 /// disables it then.
 pub fn ask_save_as(app: &mut Tern, id: u64) {
@@ -2842,19 +2856,34 @@ pub fn ask_save_as(app: &mut Tern, id: u64) {
 		);
 		return;
 	}
+	if view.status.data_file {
+		return;
+	}
 	let block = app.session.pane(id).and_then(Pane::sqlite);
-	let name = block
+	let duck = !view.schema.duck_namespaces.is_empty();
+	let mut name = block
 		.and_then(|b| b.target.path())
 		.and_then(Path::file_name)
 		.map_or_else(|| String::from("database.db"), |n| n.to_string_lossy().into_owned());
+	let settings = &app.session.settings.sqlite;
+	let (exts, filters) = if duck {
+		let mut path = PathBuf::from(&name);
+		path.set_extension("duckdb");
+		name = path.to_string_lossy().into_owned();
+		let exts = vec![String::from("duckdb"), String::from("ddb")];
+		let filter = FileFilter { name: String::from("DuckDB"), extensions: exts.clone() };
+		(exts, vec![filter, all_files()])
+	} else {
+		(database_exts(settings), database_filters(settings))
+	};
 	let host = hosts::host_of(id);
 	let ask = PathAsk {
 		host,
 		dir: host_dialog_dir(app, host),
 		title: tr!("sqlite.database.save_database_as").into_owned(),
-		kind: PathKind::Save { name, exts: database_exts(&app.session.settings.sqlite) },
+		kind: PathKind::Save { name, exts },
 		button: Some(tr!("sqlite.database.save").into_owned()),
-		filters: database_filters(&app.session.settings.sqlite),
+		filters,
 	};
 	pathask::ask(app, ask, move |app: &mut Tern, file: Option<FileRef>| {
 		if let Some(file) = file {
@@ -2865,14 +2894,13 @@ pub fn ask_save_as(app: &mut Tern, id: u64) {
 	});
 }
 
-/// Copies block `id`'s database to `path` (replacing a file there, which
-/// the save dialog confirmed) and continues on the copy.
+/// Copies the database to `path` and switches to the copy. DuckDB requires a new path.
 pub fn save_as(app: &mut Tern, id: u64, path: &Path) {
 	let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
 	let Some(view) = app
 		.stage
 		.registered_mut::<crate::view::sqlite::SqliteView>(id)
-		.filter(|v| v.is_open() && !v.status.dirty)
+		.filter(|v| v.is_open() && !v.status.dirty && !v.status.data_file)
 	else {
 		return;
 	};
@@ -2978,13 +3006,19 @@ pub fn toggle_read_only(app: &mut Tern, id: u64) {
 	let Some(block) = app.session.pane(id).and_then(Pane::sqlite).cloned() else {
 		return;
 	};
-	let Target::File { path, read_only } = block.target else {
+	let Target::File { path, mut read_only } = block.target else {
 		return;
 	};
+	if let Some(view) = app.stage.registered::<SqliteView>(id) {
+		if view.status.data_file {
+			return;
+		}
+		read_only = view.status.read_only;
+	}
 	if app
 		.stage
 		.registered::<crate::view::sqlite::SqliteView>(id)
-		.is_some_and(|v| v.status.dirty)
+		.is_some_and(|v| v.status.dirty || v.changing())
 	{
 		stencil_kit::toast_level(
 			&mut app.ui,
@@ -3069,7 +3103,10 @@ fn poll_wait(app: &mut Tern, id: u64) -> bool {
 		if view.status.dirty {
 			return true;
 		}
-		view.let_go = Some(view.stamp());
+		// Committing an in-memory DuckDB transaction does not save its data.
+		if view.schema.duck_namespaces.is_empty() || !view.status.memory {
+			view.let_go = Some(view.stamp());
+		}
 	}
 	continue_close(app, wait.then);
 	true
@@ -3465,7 +3502,11 @@ fn answer_close(app: &mut Tern, blocks: &[(u64, u64)], writes: bool, then: Then,
 		else {
 			continue;
 		};
-		if write_all && view.writable() && (view.status.dirty || view.changing()) {
+		if write_all && !view.can_commit() && view.changing() {
+			// A pending DuckDB operation may still open an explicit transaction.
+			wait_for(app, id, then, false);
+			waiting = true;
+		} else if write_all && view.can_commit() && (view.status.dirty || view.changing()) {
 			view.submit(WROTE, false, Op::Write);
 			wait_for(app, id, then, true);
 			waiting = true;
@@ -4143,7 +4184,7 @@ fn ready(app: &Tern, chord: SqliteChord) -> bool {
 		return false;
 	}
 	match chord {
-		SqliteChord::Write => view.writable() && view.status.dirty,
+		SqliteChord::Write => view.can_commit() && view.status.dirty,
 		SqliteChord::Revert => view.is_open() && view.status.dirty,
 		SqliteChord::Undo => view.is_open() && view.status.can_undo,
 		SqliteChord::Area(area) => areas(view).contains(&area),
@@ -4300,7 +4341,7 @@ pub fn pane_items(app: &Tern, id: u64) -> Vec<MenuItem> {
 	let busy = !view.jobs.is_empty() || view.opening.is_some();
 	let dirty = open && view.status.dirty && !busy;
 	let mut items = Vec::new();
-	if dirty && !view.status.read_only {
+	if dirty && view.can_commit() {
 		items.push(chord_item(SqliteChord::Write, Icon::Save, false));
 	}
 	if dirty {
@@ -4367,12 +4408,14 @@ fn file_items(app: &Tern, id: u64) -> Vec<MenuItem> {
 		.session
 		.pane(id)
 		.and_then(Pane::sqlite)
-		.and_then(|b| b.target.path().map(|_| b.target.read_only()));
+		.and_then(|b| b.target.path().map(|_| b.target.read_only()))
+		.map(|ro| view.map_or(ro, |v| v.status.read_only))
+		.filter(|_| !view.is_some_and(|v| v.status.data_file));
 	// DB4S disables it while changes wait for Write Changes.
 	let mut items = vec![chord_item(
 		SqliteChord::Tools(ToolsKey::SaveDatabaseAs),
 		Icon::Save,
-		!(open && view.is_some_and(|v| !v.status.dirty)),
+		!(open && view.is_some_and(|v| !v.status.dirty && !v.status.data_file)),
 	)];
 	if let Some(read_only) = file {
 		items.push(
@@ -4699,7 +4742,7 @@ pub fn tick(app: &mut Tern, window: bool) -> bool {
 #[cfg(test)]
 pub fn memory_db(sql: &str) -> Db {
 	use stencil_db::sqlite::conn::{OpenOptions, Source as LogSource, Target};
-	let db = Db::spawn(stencil_thread::Wake::Noop);
+	let db = Db::spawn_sqlite(stencil_thread::Wake::Noop);
 	db.submit(Op::Open {
 		target:  Target::Memory,
 		options: OpenOptions::default(),

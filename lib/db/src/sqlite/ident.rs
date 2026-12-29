@@ -64,6 +64,11 @@ pub fn quote(name: &str) -> String {
 	out
 }
 
+/// Quote a DuckDB identifier, independently of the SQLite display preference.
+pub fn quote_double(name: &str) -> String {
+	format!("\"{}\"", name.replace('"', "\"\""))
+}
+
 /// A string literal: `'it''s'`.
 pub fn string(text: &str) -> String {
 	let mut out = String::with_capacity(text.len() + 2);
@@ -133,6 +138,15 @@ pub fn literal_in(
 	}
 }
 
+/// The actual catalog and schema of a DuckDB object; never a display alias.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct DuckNamespace {
+	/// The database/catalog name.
+	pub catalog: String,
+	/// The schema within that catalog.
+	pub schema:  String,
+}
+
 /// An object named within a schema (`main`, `temp` or an attached
 /// database's alias).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -141,12 +155,15 @@ pub struct ObjectId {
 	pub schema: String,
 	/// The object's name.
 	pub name:   String,
+	/// Actual DuckDB namespace, absent for SQLite or older saved ids.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub duckdb: Option<DuckNamespace>,
 }
 
 impl ObjectId {
 	/// `name` in `schema`.
 	pub fn new(schema: impl Into<String>, name: impl Into<String>) -> Self {
-		Self { schema: schema.into(), name: name.into() }
+		Self { schema: schema.into(), name: name.into(), duckdb: None }
 	}
 
 	/// `name` in `main`.
@@ -154,9 +171,17 @@ impl ObjectId {
 		Self::new("main", name)
 	}
 
+	/// Whether this id carries a DuckDB namespace.
+	pub const fn is_duckdb(&self) -> bool {
+		self.duckdb.is_some()
+	}
+
 	/// The name quoted, schema-qualified unless it is `main`:
 	/// `"t"`, `"aux"."t"`.
 	pub fn sql(&self) -> String {
+		if self.is_duckdb() {
+			return self.qualified();
+		}
 		if self.schema.is_empty() || self.schema == "main" {
 			quote(&self.name)
 		} else {
@@ -166,6 +191,14 @@ impl ObjectId {
 
 	/// The name quoted and always schema-qualified: `"main"."t"`.
 	pub fn qualified(&self) -> String {
+		if let Some(ns) = &self.duckdb {
+			return format!(
+				"{}.{}.{}",
+				quote_double(&ns.catalog),
+				quote_double(&ns.schema),
+				quote_double(&self.name)
+			);
+		}
 		let schema = if self.schema.is_empty() {
 			"main"
 		} else {

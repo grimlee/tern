@@ -92,9 +92,11 @@ pub(super) enum Source {
 	/// A query and the file name it suggests (without extension).
 	Query {
 		/// The `SELECT`.
-		sql:  String,
+		sql:      String,
+		/// Captured result to export without reexecuting SQL.
+		snapshot: Option<u64>,
 		/// The suggested file name.
-		name: String,
+		name:     String,
 	},
 	/// Rows already fetched (Execute's `RETURNING` results, which running
 	/// again would change the data), written as they are.
@@ -112,7 +114,7 @@ pub(super) enum Source {
 #[derive(Clone)]
 enum Given {
 	/// The `SELECT` to run.
-	Sql(String),
+	Sql(String, Option<u64>),
 	/// The columns' names and the rows.
 	Rows(Arc<(Vec<String>, Vec<Vec<Value>>)>),
 }
@@ -1058,7 +1060,7 @@ pub(super) fn open(app: &mut Tern, id: u64, kind: DataKind, source: Source) {
 	};
 	let (items, query) = match source {
 		Source::Tables(tables) => (Some((listed(&schema), tables)), None),
-		Source::Query { sql, name } => (None, Some((Given::Sql(sql), name))),
+		Source::Query { sql, snapshot, name } => (None, Some((Given::Sql(sql, snapshot), name))),
 		Source::Rows { columns, rows, name } => {
 			(None, Some((Given::Rows(Arc::new((columns, rows))), name)))
 		},
@@ -1110,7 +1112,7 @@ pub(super) fn open(app: &mut Tern, id: u64, kind: DataKind, source: Source) {
 	});
 	let opts = ui!(retain ui, root => <div class="sq-ex-opts"/>);
 	match &query {
-		Some((Given::Sql(sql), _)) => {
+		Some((Given::Sql(sql, _), _)) => {
 			let q = ui.create(Tag::Div);
 			ui.append(opts, q);
 			let sql_s = sql.clone();
@@ -1324,7 +1326,7 @@ fn start(app: &mut Tern, id: u64, path: PathBuf) {
 	super::error(app, id, None);
 	let one = match (query, tables.as_slice()) {
 		(Some((given, _)), _) => Some(given),
-		(None, [table]) => Some(Given::Sql(export::table_query(table))),
+		(None, [table]) => Some(Given::Sql(export::table_query(table), None)),
 		_ => None,
 	};
 	if let Some(given) = one {
@@ -1336,7 +1338,8 @@ fn start(app: &mut Tern, id: u64, path: PathBuf) {
 			file = stencil_i18n::Arg::display(&(file))
 		);
 		let given = match given {
-			Given::Sql(sql) => ops::Given::Sql(sql),
+			Given::Sql(sql, None) => ops::Given::Sql(sql),
+			Given::Sql(_, Some(id)) => ops::Given::Snapshot(id),
 			Given::Rows(held) => {
 				let (columns, rows) = Arc::unwrap_or_clone(held);
 				ops::Given::Rows { columns, rows }
@@ -1605,12 +1608,12 @@ pub(super) fn state(d: &ExportData) -> serde_json::Value {
 	serde_json::json!({
 		"kind": d.kind.code(),
 		"source": match &d.query {
-			Some((Given::Sql(_), _)) => "query",
+			Some((Given::Sql(_, _), _)) => "query",
 			Some((Given::Rows(_), _)) => "rows",
 			None => "tables",
 		},
 		"query": match &d.query {
-			Some((Given::Sql(sql), _)) => Some(sql.as_str()),
+			Some((Given::Sql(sql, _), _)) => Some(sql.as_str()),
 			_ => None,
 		},
 		"held_rows": match &d.query {

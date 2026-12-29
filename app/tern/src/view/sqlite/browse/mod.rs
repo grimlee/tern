@@ -879,7 +879,7 @@ fn meta_of(schema: &Schema, table: &ObjectId, relation: Relation<'_>, query: &Qu
 		.iter()
 		.map(|f| {
 			let fk = as_table.and_then(|t| t.foreign_key_for(&f.name)).map(|fk| {
-				let target = ObjectId::new(table.schema.clone(), fk.table.clone());
+				let target = schema.object_id(&table.schema, &fk.table);
 				let column = fk.target_columns.first().cloned().unwrap_or_else(|| {
 					schema
 						.table(&target)
@@ -929,7 +929,7 @@ fn meta_of(schema: &Schema, table: &ObjectId, relation: Relation<'_>, query: &Qu
 		} else {
 			Vec::new()
 		},
-		rowid_allowed: as_table.is_some_and(|t| !t.without_rowid),
+		rowid_allowed: !table.is_duckdb() && as_table.is_some_and(|t| !t.without_rowid),
 		rowid_alias,
 	}
 }
@@ -1446,7 +1446,11 @@ pub fn sync(
 			.cloned()
 			.unwrap_or_default();
 		let schema_changed = tab.seen.0 != seen.0;
-		let encoding = encoding_of(&table_settings, &block.project);
+		let encoding = if tab.table.is_duckdb() {
+			None
+		} else {
+			encoding_of(&table_settings, &block.project)
+		};
 		let fresh = !tab.model.is_started()
 			|| schema_changed
 			|| tab.escape != escape

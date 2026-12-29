@@ -318,7 +318,7 @@ fn open(source: &Source, encoding: &str) -> Result<Opened> {
 
 /// Parses `source`: `limit` rows, or all with `progress` (DB4S shows the
 /// progress dialog only for full parses).
-fn parse_source(
+pub(super) fn parse_source(
 	source: &Source,
 	options: &ImportOptions,
 	limit: Option<usize>,

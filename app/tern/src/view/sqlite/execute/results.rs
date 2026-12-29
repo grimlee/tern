@@ -765,7 +765,7 @@ pub fn copy(app: &mut Tern, id: u64, mode: CopyMode) -> bool {
 /// again: DB4S saves `… RETURNING` results without repeating the change).
 enum Exported {
 	/// The query's SQL.
-	Query(String),
+	Query(String, Option<u64>),
 	/// The returned rows.
 	Rows(Rows),
 }
@@ -780,7 +780,9 @@ pub fn export(app: &mut Tern, id: u64, json: bool) {
 			let tab = v.execute.tab()?;
 			let what = match &*tab.results.borrow() {
 				Results::None => return None,
-				Results::Query { sql, .. } => Exported::Query(sql.clone()),
+				Results::Query { sql, model } => {
+					Exported::Query(sql.clone(), model.source().and_then(|s| s.snapshot))
+				},
 				Results::Rows(rows) => Exported::Rows(rows.clone()),
 			};
 			Some((what, tab.title.clone()))
@@ -794,9 +796,13 @@ pub fn export(app: &mut Tern, id: u64, json: bool) {
 		crate::view::sqlite::dialogs::DataKind::Csv
 	};
 	match what {
-		Exported::Query(sql) => {
+		Exported::Query(sql, snapshot) => {
 			tracing::debug!(block = id, json, "export the results' query");
-			crate::view::sqlite::dialogs::export_query(app, id, sql, title, kind);
+			if let Some(snapshot) = snapshot {
+				crate::view::sqlite::dialogs::export_snapshot(app, id, sql, snapshot, title, kind);
+			} else {
+				crate::view::sqlite::dialogs::export_query(app, id, sql, title, kind);
+			}
 		},
 		Exported::Rows(rows) => {
 			tracing::debug!(block = id, json, rows = rows.rows.len(), "export returned rows");

@@ -218,14 +218,35 @@ impl Session {
 				let result = result.map(|()| String::new()).map_err(|e| e.to_string());
 				Reply::Landed(land(c, result, true))
 			},
-			Op::Count { model, generation, sql, count_sql, whole } => {
+			Op::Count { model, generation, sql, count_sql, whole, snapshot } => {
+				if snapshot.is_some() {
+					return Reply::Counted(Err(Failed::Sql(String::from(
+						"Result snapshot belongs to DuckDB",
+					))));
+				}
 				if self.stale(model, generation) {
 					return Reply::Counted(Err(Failed::Stale));
 				}
 				let _span = tracing::debug_span!("browse count", generation).entered();
 				Reply::Counted(count(&self.conn, &sql, count_sql.as_deref(), whole.as_ref()))
 			},
-			Op::Page { model, generation, sql, start, asked, lead, encoding, thumbs, ahead } => {
+			Op::Page {
+				model,
+				generation,
+				sql,
+				start,
+				asked,
+				lead,
+				encoding,
+				thumbs,
+				ahead,
+				snapshot,
+			} => {
+				if snapshot.is_some() {
+					return Reply::Paged(Err(Failed::Sql(String::from(
+						"Result snapshot belongs to DuckDB",
+					))));
+				}
 				if self.stale(model, generation) {
 					return Reply::Paged(Err(Failed::Stale));
 				}
@@ -1232,7 +1253,7 @@ fn failure(error: crate::sqlite::Error) -> Option<String> {
 
 /// Whether each of `sources` has columns named like `sources[selected]`'s
 /// (DB4S `matchSimilar`; a file that can't be read is not).
-fn csv_similar(sources: &[import::Source], opts: &ImportOptions, selected: usize) -> Vec<bool> {
+pub(super) fn csv_similar(sources: &[import::Source], opts: &ImportOptions, selected: usize) -> Vec<bool> {
 	let fields: Vec<Option<Vec<import::ImportField>>> = sources
 		.iter()
 		.map(|s| import::fields(s, opts).ok())
@@ -1299,6 +1320,7 @@ fn export_given(
 	let path = dest.path().map_err(Some)?;
 	let tick = &mut |p| meter.tick(p);
 	let result = match given {
+		Given::Snapshot(_) => return Err(Some(String::from("Result snapshot belongs to DuckDB"))),
 		Given::Sql(sql) => export::export_to_file(c, sql, path, format, tick),
 		Given::Rows { columns, rows } => {
 			export::export_rows_to_file(c, columns, rows, path, format, tick)
@@ -1376,6 +1398,7 @@ mod tests {
 		s.apply(
 			2,
 			Op::Page {
+				snapshot: None,
 				model: 7,
 				generation,
 				sql: String::from("SELECT rowid, a, b FROM t"),
@@ -1443,6 +1466,7 @@ mod tests {
 		let mut count = |filter: &str, whole: Option<ObjectId>| {
 			let seen = s.conn().log().since(0).len();
 			let op = Op::Count {
+				snapshot: None,
 				model: 1,
 				generation: 0,
 				sql: format!("SELECT * FROM \"main\".\"t\"{filter}"),
@@ -1486,6 +1510,7 @@ mod tests {
 		};
 		let sql = String::from("SELECT rowid, n FROM big");
 		let page = Op::Page {
+			snapshot:   None,
 			model:      1,
 			generation: 0,
 			sql:        sql.clone(),
@@ -1497,6 +1522,7 @@ mod tests {
 			ahead:      None,
 		};
 		let count = Op::Count {
+			snapshot: None,
 			model: 1,
 			generation: 0,
 			sql,
@@ -1553,6 +1579,7 @@ mod tests {
 		let mut read = |start: u64, asked: u64| {
 			let mut parts = Vec::new();
 			let op = Op::Page {
+				snapshot: None,
 				model: 7,
 				generation: 1,
 				sql: String::from("SELECT rowid, a, b FROM t"),
@@ -1638,6 +1665,7 @@ mod tests {
 		generations.lock().insert(7, 2);
 		assert!(matches!(page(&mut s, 1, 0, 10), Reply::Paged(Err(Failed::Stale))));
 		let count = Op::Count {
+			snapshot:   None,
 			model:      7,
 			generation: 1,
 			sql:        String::from("SELECT * FROM t"),

@@ -115,6 +115,8 @@ impl Default for Display {
 pub struct Source {
 	/// The `SELECT` paged through.
 	pub sql:       String,
+	/// A captured Execute result on this engine, if present.
+	pub snapshot:  Option<u64>,
 	/// The count query; `None` counts `sql` itself (`SELECT COUNT(*) FROM
 	/// (sql)`, or by stepping for `PRAGMA`/`EXPLAIN`).
 	pub count_sql: Option<String>,
@@ -154,6 +156,7 @@ impl Source {
 		let (chunk, limit, thumbs) = Self::paging(settings);
 		Self {
 			sql,
+			snapshot: None,
 			count_sql: None,
 			whole: None,
 			offset: 0,
@@ -364,6 +367,7 @@ impl QueryModel {
 			return;
 		};
 		self.counting = Some(db.submit(Op::Count {
+			snapshot:   source.snapshot,
 			model:      self.model,
 			generation: self.generation,
 			sql:        source.sql.clone(),
@@ -382,6 +386,7 @@ impl QueryModel {
 			return;
 		}
 		let ticket = db.submit(Op::Page {
+			snapshot: source.snapshot,
 			model: self.model,
 			generation: self.generation,
 			sql: source.sql.clone(),
@@ -898,6 +903,7 @@ mod tests {
 	fn source(chunk: usize) -> Source {
 		Source {
 			sql: String::from("SELECT rowid, a FROM t"),
+			snapshot: None,
 			count_sql: None,
 			whole: None,
 			offset: 1,

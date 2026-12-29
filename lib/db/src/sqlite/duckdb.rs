@@ -17,10 +17,7 @@ use std::{
 	io::Read as _,
 	ops::Range,
 	path::Path,
-	sync::{
-		OnceLock,
-		atomic::{AtomicBool, Ordering},
-	},
+	sync::atomic::{AtomicBool, AtomicU64, Ordering},
 	time::Instant,
 };
 
@@ -28,20 +25,25 @@ use duckdb::{
 	AccessMode, Config, Connection,
 	types::{TimeUnit, ValueRef},
 };
-use regex::Regex;
+mod cell;
+mod csv_import;
+mod save;
+mod snapshot;
+mod sql;
 
 use crate::sqlite::{
 	Value,
-	conn::{Log, ObjectKind, OpenOptions, Rows, Source, Target},
+	conn::{Log, OpenOptions, Rows, Source, Target},
 	engine::Generations,
 	export::DataFormat,
-	ident,
+	ident, import,
 	lexer::{self, StatementKind},
 	ops::{
-		Dest, Event, Failed, Given, Landed, Op, Opened, Page, PageCaps, Paused, Reply, Status,
+		CsvReply, Dest, Event, Failed, Given, Landed, Op, Opened, Page, PageCaps, Paused, Reply,
+		Status,
 	},
-	project::Pragmas,
-	run::{Outcome, Scope, Statement, Step},
+	project::{Attached, Pragmas},
+	run::{Outcome, Statement, Step},
 	schema::{Field, Objects, Schema, Table, View},
 };
 
@@ -62,13 +64,15 @@ pub fn should_use_duckdb(target: &Target) -> bool {
 		Target::Memory => true,
 		Target::Create(path) => !is_sqlite_extension(path),
 		Target::File { path, .. } => {
-			if is_duckdb_extension(path) || has_duckdb_magic(path) {
-				return true;
+			// Recognized headers take precedence over misleading filename
+			// extensions, and are sniffed only once on the database worker.
+			match sniff_database(path) {
+				Some(duckdb) => duckdb,
+				None => {
+					is_duckdb_extension(path)
+						|| (!is_sqlite_extension(path) && is_duckdb_data_file(path))
+				},
 			}
-			if is_sqlite_extension(path) || has_sqlite_magic(path) {
-				return false;
-			}
-			is_duckdb_data_file(path)
 		},
 	}
 }
@@ -85,7 +89,8 @@ fn allow_duckdb_write() -> bool {
 
 /// `.duckdb` or `.ddb` extension.
 fn is_duckdb_extension(path: &Path) -> bool {
-	path.extension()
+	path
+		.extension()
 		.and_then(|e| e.to_str())
 		.is_some_and(|e| e.eq_ignore_ascii_case("duckdb") || e.eq_ignore_ascii_case("ddb"))
 }
@@ -103,29 +108,23 @@ fn is_sqlite_extension(path: &Path) -> bool {
 /// Analytical data files handled natively by DuckDB.
 fn is_duckdb_data_file(path: &Path) -> bool {
 	path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
-		matches!(
-			e.to_ascii_lowercase().as_str(),
-			"parquet" | "csv" | "tsv" | "jsonl" | "ndjson"
-		)
+		matches!(e.to_ascii_lowercase().as_str(), "parquet" | "csv" | "tsv" | "jsonl" | "ndjson")
 	})
 }
 
-/// Sniffs the first 16 bytes for SQLite's header.
-fn has_sqlite_magic(path: &Path) -> bool {
-	let Ok(mut file) = File::open(path) else {
-		return false;
-	};
+/// Identifies a database with one header read. Unknown or unreachable
+/// paths fall back to extension routing and normal open errors.
+fn sniff_database(path: &Path) -> Option<bool> {
+	let mut file = File::open(path).ok()?;
 	let mut buf = [0_u8; 16];
-	file.read_exact(&mut buf).is_ok() && &buf == SQLITE_MAGIC
-}
-
-/// Sniffs bytes 8..12 for DuckDB's `"DUCK"` magic header.
-fn has_duckdb_magic(path: &Path) -> bool {
-	let Ok(mut file) = File::open(path) else {
-		return false;
-	};
-	let mut buf = [0_u8; 12];
-	file.read_exact(&mut buf).is_ok() && &buf[8..12] == DUCKDB_MAGIC
+	file.read_exact(&mut buf).ok()?;
+	if &buf == SQLITE_MAGIC {
+		Some(false)
+	} else if &buf[8..12] == DUCKDB_MAGIC {
+		Some(true)
+	} else {
+		None
+	}
 }
 
 /// Escapes single quotes for SQL string literals.
@@ -144,7 +143,7 @@ const fn civil_from_days(days: i64) -> (i64, u32, u32) {
 	let mp = (5 * doy + 2) / 153;
 	let d = doy - (153 * mp + 2) / 5 + 1;
 	let m = if mp < 10 { mp + 3 } else { mp - 9 };
-	let year = y + i64::from(m <= 2);
+	let year = y + if m <= 2 { 1 } else { 0 };
 	(year, m as u32, d as u32)
 }
 
@@ -238,9 +237,15 @@ fn value_from_duck(value: ValueRef<'_>) -> Value {
 		ValueRef::UTinyInt(u) => Value::Integer(i64::from(u)),
 		ValueRef::USmallInt(u) => Value::Integer(i64::from(u)),
 		ValueRef::UInt(u) => Value::Integer(i64::from(u)),
-		ValueRef::UBigInt(u) => i64::try_from(u).map_or_else(|_| Value::Text(u.to_string()), Value::Integer),
-		ValueRef::HugeInt(i) => i64::try_from(i).map_or_else(|_| Value::Text(i.to_string()), Value::Integer),
-		ValueRef::UHugeInt(u) => i64::try_from(u).map_or_else(|_| Value::Text(u.to_string()), Value::Integer),
+		ValueRef::UBigInt(u) => {
+			i64::try_from(u).map_or_else(|_| Value::Text(u.to_string()), Value::Integer)
+		},
+		ValueRef::HugeInt(i) => {
+			i64::try_from(i).map_or_else(|_| Value::Text(i.to_string()), Value::Integer)
+		},
+		ValueRef::UHugeInt(u) => {
+			i64::try_from(u).map_or_else(|_| Value::Text(u.to_string()), Value::Integer)
+		},
 		ValueRef::Float(f) => Value::Real(f64::from(f)),
 		ValueRef::Double(f) => Value::Real(f),
 		ValueRef::Decimal(d) => Value::Text(d.to_string()),
@@ -252,52 +257,14 @@ fn value_from_duck(value: ValueRef<'_>) -> Value {
 		},
 		ValueRef::Text(bytes) => Value::Text(String::from_utf8_lossy(bytes).into_owned()),
 		ValueRef::Blob(bytes) | ValueRef::Geometry(bytes) => Value::Blob(bytes.to_vec()),
+		other @ (ValueRef::List(..)
+		| ValueRef::Array(..)
+		| ValueRef::Struct(..)
+		| ValueRef::Map(..)
+		| ValueRef::Union(..)
+		| ValueRef::Enum(..)) => cell::Cell::capture(other).grid(),
 		other => Value::Text(format!("{other:?}")),
 	}
-}
-
-/// Rewrites SQLite-isms generated by Tern's Browse Data query builder so
-/// DuckDB tables and views browse, filter, and regex-search cleanly:
-/// 1. Replaces the leading SQLite row key (including the empty packed key)
-///    with `CAST(NULL AS BIGINT) AS "_rowid_"`, preserving Browse column offsets.
-/// 2. Casts quoted columns to `VARCHAR` before `LIKE` / `NOT LIKE` in `WHERE`
-///    clauses (DuckDB forbids `INTEGER LIKE '...'`).
-/// 3. Rewrites `"col" REGEXP 'pat'` in `WHERE` clauses to
-///    `regexp_matches(CAST("col" AS VARCHAR), 'pat')`.
-fn rewrite_browse_sql(sql: &str) -> String {
-	static LIKE_RE: OnceLock<Regex> = OnceLock::new();
-	static REGEXP_RE: OnceLock<Regex> = OnceLock::new();
-
-	let mut out = sql.to_owned();
-	for prefix in [
-		"SELECT \"_rowid_\",",
-		"SELECT `_rowid_`,",
-		"SELECT [_rowid_],",
-		"SELECT _rowid_,",
-		"SELECT sqlb_make_single_value(),",
-	] {
-		if let Some(rest) = out.strip_prefix(prefix) {
-			out = format!("SELECT CAST(NULL AS BIGINT) AS \"_rowid_\",{rest}");
-			break;
-		}
-	}
-
-	if let Some(where_pos) = out.find(" WHERE ") {
-		let (head, tail) = out.split_at(where_pos);
-		let like_re = LIKE_RE.get_or_init(|| {
-			Regex::new(r#"(?i)(?P<col>"(?:[^"]|"")+")\s+(?P<not>NOT\s+)?LIKE\b"#)
-				.expect("valid LIKE regex")
-		});
-		let regexp_re = REGEXP_RE.get_or_init(|| {
-			Regex::new(r#"(?i)(?P<col>"(?:[^"]|"")+")\s+REGEXP\s+(?P<pat>'(?:[^']|'')*')"#)
-				.expect("valid REGEXP regex")
-		});
-		let step1 = like_re.replace_all(tail, "CAST(${col} AS VARCHAR) ${not}LIKE");
-		let step2 = regexp_re.replace_all(&step1, "regexp_matches(CAST(${col} AS VARCHAR), ${pat})");
-		out = format!("{head}{step2}");
-	}
-
-	out
 }
 
 /// How an Execute SQL statement should be run in DuckDB.
@@ -322,6 +289,13 @@ fn classify_sql(sql: &str) -> ExecMode {
 	match first.to_ascii_uppercase().as_str() {
 		"SELECT" | "WITH" | "VALUES" | "FROM" | "TABLE" | "PIVOT" | "UNPIVOT" => ExecMode::Pageable,
 		"SHOW" | "DESCRIBE" | "DESC" | "SUMMARIZE" | "EXPLAIN" | "CALL" => ExecMode::DirectRows,
+		"INSERT" | "UPDATE" | "DELETE" | "MERGE"
+			if lexer::tokens(sql)
+				.iter()
+				.any(|t| t.is_word(sql, "RETURNING")) =>
+		{
+			ExecMode::DirectRows
+		},
 		_ => ExecMode::Execute,
 	}
 }
@@ -338,7 +312,10 @@ fn changes_structure(sql: &str, kind: StatementKind) -> bool {
 	) {
 		return true;
 	}
-	lexer::first_keyword(sql).is_some_and(|kw| kw.eq_ignore_ascii_case("USE"))
+	matches!(
+		lexer::first_keyword(sql).as_deref(),
+		Some("USE" | "ROLLBACK" | "ABORT" | "COMMIT" | "END")
+	)
 }
 
 /// One queued statement in an Execute SQL run.
@@ -350,8 +327,13 @@ struct PendingStmt {
 }
 
 /// Active DuckDB session handled inside [`crate::sqlite::worker::Db`].
+static NEXT_SNAPSHOT: AtomicU64 = AtomicU64::new(1);
+
 pub struct DuckSession {
 	conn:              Connection,
+	home_catalog:      String,
+	transaction:       bool,
+	attached:          Vec<Attached>,
 	read_only:         bool,
 	memory:            bool,
 	data_file:         bool,
@@ -360,15 +342,12 @@ pub struct DuckSession {
 	run_queue:         Vec<PendingStmt>,
 	run_index:         usize,
 	structure_changed: bool,
+	snapshots:         BTreeMap<u64, snapshot::Snapshot>,
 }
 
 impl DuckSession {
 	/// Opens `target` in DuckDB and reads its initial schema.
-	pub fn open(
-		target: Target,
-		options: &OpenOptions,
-		log: Log,
-	) -> Result<(Self, Opened), String> {
+	pub fn open(target: Target, options: &OpenOptions, log: Log) -> Result<(Self, Opened), String> {
 		let mut read_only = false;
 		let mut memory = false;
 		let mut data_file = false;
@@ -382,7 +361,7 @@ impl DuckSession {
 			},
 			Target::Create(path) => Connection::open(&path).map_err(|e| e.to_string())?,
 			Target::File { path, read_only: ro } => {
-				if is_duckdb_data_file(&path) {
+				if is_duckdb_data_file(&path) && sniff_database(&path) != Some(true) {
 					read_only = true;
 					memory = true;
 					data_file = true;
@@ -404,7 +383,7 @@ impl DuckSession {
 					let path_lit = sql_string(&path.to_string_lossy());
 					view_sql = Some(format!(
 						"CREATE VIEW {} AS SELECT * FROM {reader}({path_lit})",
-						ident::quote(table_name)
+						ident::quote_double(table_name)
 					));
 					Connection::open_in_memory().map_err(|e| e.to_string())?
 				} else {
@@ -439,20 +418,25 @@ impl DuckSession {
 			},
 		};
 
+		let home_catalog: String = conn
+			.query_row("SELECT current_database()", [], |r| r.get(0))
+			.map_err(|e| e.to_string())?;
 		if let Some(sql) = view_sql {
 			log.push(Source::App, &sql);
 			conn.execute(&sql, []).map_err(|e| e.to_string())?;
 		}
 
-		if !read_only && !options.startup_sql.trim().is_empty() {
-			log.push(Source::App, &options.startup_sql);
-			if let Err(err) = conn.execute_batch(&options.startup_sql) {
-				warnings.push(format!("Startup SQL failed: {err}"));
-			}
+		if !read_only && !memory {
+			warnings.push(String::from(
+				"DuckDB SQL writes auto-commit unless explicitly transacted; GUI undo/editing is \
+				 disabled.",
+			));
 		}
-
 		let mut session = Self {
+			transaction: false,
+			attached: Vec::new(),
 			conn,
+			home_catalog,
 			read_only,
 			memory,
 			data_file,
@@ -461,7 +445,21 @@ impl DuckSession {
 			run_queue: Vec::new(),
 			run_index: 0,
 			structure_changed: false,
+			snapshots: BTreeMap::new(),
 		};
+		if !read_only && !options.startup_sql.trim().is_empty() {
+			let startup = &options.startup_sql;
+			session.log.push(Source::App, startup);
+			let result = sql::split(startup).and_then(|ranges| {
+				for range in ranges {
+					session.execute(&startup[range])?;
+				}
+				Ok(())
+			});
+			if let Err(err) = result {
+				warnings.push(format!("Startup SQL failed: {err}"));
+			}
+		}
 		session.reload_schema()?;
 		let opened = Opened {
 			status: session.status(),
@@ -473,147 +471,173 @@ impl DuckSession {
 		Ok((session, opened))
 	}
 
+	/// Interrupt handle detached from the worker-owned connection.
+	pub fn interrupt_handle(&self) -> std::sync::Arc<duckdb::InterruptHandle> {
+		self.conn.interrupt_handle()
+	}
+
+	/// Match the UI's requested page size to the engine's actual cap.
+	pub fn page_chunk(&self) -> usize {
+		if self.data_file { 2_000 } else { 10_000 }
+	}
+
 	/// Current connection status reported to Tern's UI.
 	pub fn status(&self) -> Status {
 		Status {
-			dirty:      false,
+			dirty:      self.transaction,
 			can_undo:   false,
 			read_only:  self.read_only,
 			memory:     self.memory,
 			data_file:  self.data_file,
 			encoding:   String::from("UTF-8 (DuckDB)"),
 			pragmas:    Pragmas::default(),
-			attached:   Vec::new(),
+			attached:   self.attached.clone(),
 			collations: Vec::new(),
 		}
 	}
 
-	/// Reads tables, views, and columns from DuckDB's catalog functions.
-	///
-	/// Maps DuckDB's 3-level `database_name.schema_name.table_name` onto
-	/// Tern's 2-level `schema.table` model by using `schema_name` for the
-	/// active database (`current_database()`) and `database_name` for attached
-	/// databases, so `"sf"."SF"` resolves cleanly to `sf.main.SF`.
+	// The pinned duckdb-rs is_autocommit() always returns true. Change state
+	// only after a complete transaction statement has succeeded.
+	fn execute(&mut self, sql: &str) -> Result<usize, String> {
+		let changed = self.conn.execute(sql, []).map_err(|e| e.to_string())?;
+		match lexer::first_keyword(sql).as_deref() {
+			Some("BEGIN" | "START") => self.transaction = true,
+			Some("COMMIT" | "END" | "ROLLBACK" | "ABORT") => self.transaction = false,
+			_ => {},
+		}
+		Ok(changed)
+	}
+
+	fn finish_transaction(&mut self, commit: bool) -> Landed {
+		if !self.transaction {
+			return self.land(Err(String::from("No open DuckDB transaction")), false);
+		}
+		let sql = if commit { "COMMIT" } else { "ROLLBACK" };
+		self.log.push(Source::App, sql);
+		let result = self.execute(sql).map(|_| String::new());
+		self.land(result, true)
+	}
+
+	/// Reads catalog metadata without flattening distinct DuckDB namespaces.
 	fn reload_schema(&mut self) -> Result<(), String> {
 		let mut schemata: BTreeMap<String, Objects> = BTreeMap::new();
-
-		// 1. Columns grouped by (display_schema, table_name).
-		let mut cols: BTreeMap<(String, String), Vec<Field>> = BTreeMap::new();
+		let mut duck_namespaces: BTreeMap<String, ident::DuckNamespace> = BTreeMap::new();
+		let namespace_key = |catalog: &str, schema: &str| {
+			if catalog == self.home_catalog && schema == "main" {
+				String::from("main")
+			} else {
+				format!("{}.{}", ident::quote_double(catalog), ident::quote_double(schema))
+			}
+		};
+		let mut cols: BTreeMap<(String, String, String), Vec<Field>> = BTreeMap::new();
 		{
 			let mut stmt = self
 				.conn
 				.prepare(
-					"SELECT CASE WHEN database_name = current_database() THEN schema_name ELSE database_name END, \
-					        table_name, column_name, data_type \
-					 FROM duckdb_columns() \
-					 WHERE NOT internal \
-					 ORDER BY database_name, schema_name, table_name, column_index",
+					"SELECT database_name, schema_name, table_name, column_name, data_type FROM \
+					 duckdb_columns() WHERE NOT internal ORDER BY database_name, schema_name, \
+					 table_name, column_index",
 				)
 				.map_err(|e| e.to_string())?;
 			let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
 			while let Some(row) = rows.next().map_err(|e| e.to_string())? {
-				let schema_name: String = row.get(0).unwrap_or_else(|_| String::from("main"));
-				let table_name: String = row.get(1).unwrap_or_default();
-				let col_name: String = row.get(2).unwrap_or_default();
-				let data_type: String = row.get(3).unwrap_or_default();
-				cols.entry((schema_name, table_name))
+				let catalog: String = row.get(0).map_err(|e| e.to_string())?;
+				let schema: String = row.get(1).map_err(|e| e.to_string())?;
+				let name: String = row.get(2).map_err(|e| e.to_string())?;
+				let col: String = row.get(3).map_err(|e| e.to_string())?;
+				let ty: String = row.get(4).map_err(|e| e.to_string())?;
+				cols
+					.entry((catalog, schema, name))
 					.or_default()
-					.push(Field::new(col_name, data_type));
+					.push(Field::new(col, ty));
 			}
 		}
-
-		// 2. Base tables.
-		{
-			let mut stmt = self
-				.conn
-				.prepare(
-					"SELECT CASE WHEN database_name = current_database() THEN schema_name ELSE database_name END, \
-					        table_name, COALESCE(sql, '') \
-					 FROM duckdb_tables() \
-					 WHERE NOT internal \
-					 ORDER BY database_name, schema_name, table_name",
-				)
-				.map_err(|e| e.to_string())?;
+		for (is_view, metadata_sql) in [
+			(
+				false,
+				"SELECT database_name, schema_name, table_name, COALESCE(sql, '') FROM \
+				 duckdb_tables() WHERE NOT internal ORDER BY database_name, schema_name, table_name",
+			),
+			(
+				true,
+				"SELECT database_name, schema_name, view_name, COALESCE(sql, '') FROM duckdb_views() \
+				 WHERE NOT internal ORDER BY database_name, schema_name, view_name",
+			),
+		] {
+			let mut stmt = self.conn.prepare(metadata_sql).map_err(|e| e.to_string())?;
 			let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
 			while let Some(row) = rows.next().map_err(|e| e.to_string())? {
-				let schema_name: String = row.get(0).unwrap_or_else(|_| String::from("main"));
-				let name: String = row.get(1).unwrap_or_default();
-				let original_sql: String = row.get(2).unwrap_or_default();
+				let catalog: String = row.get(0).map_err(|e| e.to_string())?;
+				let schema: String = row.get(1).map_err(|e| e.to_string())?;
+				let name: String = row.get(2).map_err(|e| e.to_string())?;
+				let original_sql: String = row.get(3).map_err(|e| e.to_string())?;
+				let key = namespace_key(&catalog, &schema);
 				let fields = cols
-					.remove(&(schema_name.clone(), name.clone()))
+					.remove(&(catalog.clone(), schema.clone(), name.clone()))
 					.unwrap_or_default();
-				let table = Table {
-					name: name.clone(),
-					fields,
-					without_rowid: true,
-					original_sql,
-					fully_parsed: false,
-					..Table::default()
-				};
-				schemata
-					.entry(schema_name)
-					.or_default()
-					.tables
-					.insert(name, table);
+				duck_namespaces.insert(key.clone(), ident::DuckNamespace { catalog, schema });
+				let objects = schemata.entry(key).or_default();
+				if is_view {
+					objects
+						.views
+						.insert(name.clone(), View { name, fields, original_sql });
+				} else {
+					objects.tables.insert(name.clone(), Table {
+						name,
+						fields,
+						without_rowid: true,
+						original_sql,
+						fully_parsed: false,
+						..Table::default()
+					});
+				}
 			}
 		}
-
-		// 3. Views (including data-file views over Parquet/CSV/JSONL).
-		{
-			let mut stmt = self
-				.conn
-				.prepare(
-					"SELECT CASE WHEN database_name = current_database() THEN schema_name ELSE database_name END, \
-					        view_name, COALESCE(sql, '') \
-					 FROM duckdb_views() \
-					 WHERE NOT internal \
-					 ORDER BY database_name, schema_name, view_name",
-				)
-				.map_err(|e| e.to_string())?;
-			let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
-			while let Some(row) = rows.next().map_err(|e| e.to_string())? {
-				let schema_name: String = row.get(0).unwrap_or_else(|_| String::from("main"));
-				let name: String = row.get(1).unwrap_or_default();
-				let original_sql: String = row.get(2).unwrap_or_default();
-				let fields = cols
-					.remove(&(schema_name.clone(), name.clone()))
-					.unwrap_or_default();
-				let view = View { name: name.clone(), fields, original_sql };
-				schemata
-					.entry(schema_name)
-					.or_default()
-					.views
-					.insert(name, view);
-			}
-		}
-
 		if schemata.is_empty() {
 			schemata.insert(String::from("main"), Objects::default());
+			duck_namespaces.insert(String::from("main"), ident::DuckNamespace {
+				catalog: self.home_catalog.clone(),
+				schema:  String::from("main"),
+			});
 		}
-		self.schema = Schema { schemata };
+		let mut stmt = self
+			.conn
+			.prepare(
+				"SELECT database_name, coalesce(path, '') FROM duckdb_databases()
+			 WHERE NOT internal AND database_name <> ? ORDER BY database_name",
+			)
+			.map_err(|e| e.to_string())?;
+		let attachments = stmt
+			.query_map([&self.home_catalog], |row| {
+				Ok(Attached { schema: row.get(0)?, path: row.get::<_, String>(1)?.into() })
+			})
+			.map_err(|e| e.to_string())?;
+		self.attached = attachments
+			.collect::<Result<Vec<_>, _>>()
+			.map_err(|e| e.to_string())?;
+		self.schema = Schema { schemata, duck_namespaces };
 		Ok(())
 	}
 
 	/// Executes `sql` and returns up to `limit` rows.
 	fn query_rows(&self, sql: &str, limit: Option<u64>) -> Result<Rows, String> {
-		let rewritten = rewrite_browse_sql(sql);
-		let mut stmt = self.conn.prepare(&rewritten).map_err(|e| e.to_string())?;
+		let mut stmt = self.conn.prepare(sql).map_err(|e| e.to_string())?;
 		let mut rows_iter = stmt.query([]).map_err(|e| e.to_string())?;
-		let mut columns = Vec::new();
-		let mut decltypes = Vec::new();
+		let prepared = rows_iter
+			.as_ref()
+			.ok_or_else(|| String::from("No DuckDB result metadata"))?;
+		let n = prepared.column_count();
+		let columns: Vec<String> = (0..n)
+			.map(|i| {
+				prepared
+					.column_name(i)
+					.map_or_else(|_| format!("col_{i}"), Clone::clone)
+			})
+			.collect();
+		let decltypes = vec![None; n];
 		let mut out = Vec::new();
 		let cap = limit.unwrap_or(u64::MAX);
 		while let Some(row) = rows_iter.next().map_err(|e| e.to_string())? {
-			if columns.is_empty() {
-				let s = row.as_ref();
-				let n = s.column_count();
-				columns.reserve(n);
-				decltypes.reserve(n);
-				for i in 0..n {
-					columns.push(s.column_name(i).map_or_else(|_| format!("col_{i}"), Clone::clone));
-					decltypes.push(None);
-				}
-			}
 			if (out.len() as u64) >= cap {
 				break;
 			}
@@ -622,7 +646,7 @@ impl DuckSession {
 				let v = row
 					.get_ref(i)
 					.map(value_from_duck)
-					.unwrap_or(Value::Null);
+					.map_err(|e| e.to_string())?;
 				values.push(v);
 			}
 			out.push(values);
@@ -646,19 +670,29 @@ impl DuckSession {
 		is_stale: &dyn Fn() -> bool,
 		events: &mut dyn FnMut(Event),
 	) -> Result<Page, Failed> {
-		let rewritten = rewrite_browse_sql(sql);
-		let max_chunk: u64 = if self.data_file { 2_000 } else { 10_000 };
+		let max_chunk = self.page_chunk() as u64;
 		let effective_asked = asked.min(max_chunk);
 		let ahead_n = ahead.filter(|&n| n > 0 && n < effective_asked);
 		let fetch_limit = effective_asked.saturating_add(1);
-		let paged_sql = lexer::paged(&rewritten, fetch_limit, start);
+		let body = sql::single_body(sql).map_err(Failed::Sql)?;
+		let paged_sql = format!("{body}\n LIMIT {fetch_limit} OFFSET {start}");
 		let mut stmt = self
 			.conn
 			.prepare(&paged_sql)
 			.map_err(|e| Failed::Sql(e.to_string()))?;
 		let mut rows_iter = stmt.query([]).map_err(|e| Failed::Sql(e.to_string()))?;
-		let mut columns = Vec::new();
-		let mut decltypes = Vec::new();
+		let prepared = rows_iter
+			.as_ref()
+			.ok_or_else(|| Failed::Sql(String::from("No DuckDB result metadata")))?;
+		let n = prepared.column_count();
+		let columns: Vec<String> = (0..n)
+			.map(|i| {
+				prepared
+					.column_name(i)
+					.map_or_else(|_| format!("col_{i}"), Clone::clone)
+			})
+			.collect();
+		let decltypes = vec![None; n];
 		let mut out = Vec::new();
 		let mut cut = Vec::new();
 		let mut total_bytes: usize = 0;
@@ -671,16 +705,6 @@ impl DuckSession {
 			if read_total > 0 && (read_total & 127) == 0 && is_stale() {
 				return Err(Failed::Stale);
 			}
-			if columns.is_empty() {
-				let s = row.as_ref();
-				let n = s.column_count();
-				columns.reserve(n);
-				decltypes.reserve(n);
-				for i in 0..n {
-					columns.push(s.column_name(i).map_or_else(|_| format!("col_{i}"), Clone::clone));
-					decltypes.push(None);
-				}
-			}
 			if read_total >= effective_asked {
 				has_more = true;
 				break;
@@ -691,7 +715,7 @@ impl DuckSession {
 				let mut v = row
 					.get_ref(i)
 					.map(value_from_duck)
-					.unwrap_or(Value::Null);
+					.map_err(|e| Failed::Sql(e.to_string()))?;
 				if let Some(max_cell) = caps.cell_bytes {
 					match &mut v {
 						Value::Text(s) if s.len() > max_cell => {
@@ -723,14 +747,14 @@ impl DuckSession {
 				sent_ahead = true;
 				let part_len = out.len() as u64;
 				events(Event::Part(Box::new(Page {
-					start: page_start,
-					columns: columns.clone(),
+					start:     page_start,
+					columns:   columns.clone(),
 					decltypes: decltypes.clone(),
-					rows: std::mem::take(&mut out),
-					end: false,
-					cut: std::mem::take(&mut cut),
-					thumbs: Vec::new(),
-					thumb_of: Vec::new(),
+					rows:      std::mem::take(&mut out),
+					end:       false,
+					cut:       std::mem::take(&mut cut),
+					thumbs:    Vec::new(),
+					thumb_of:  Vec::new(),
 				})));
 				page_start += part_len;
 				total_bytes = 0;
@@ -759,10 +783,10 @@ impl DuckSession {
 	/// Counts rows returned by `sql` (or `count_sql`).
 	fn query_count(&self, sql: &str, count_sql: Option<&str>) -> Result<u64, Failed> {
 		let query = if let Some(c) = count_sql {
-			rewrite_browse_sql(c)
+			c.to_owned()
 		} else {
-			let inner = lexer::trim_trailing_semicolons(&rewrite_browse_sql(sql));
-			format!("SELECT COUNT(*) FROM ({inner}) AS _tern_count")
+			let inner = lexer::trim_trailing_semicolons(sql);
+			format!("SELECT COUNT(*) FROM (\n{inner}\n) AS _tern_count")
 		};
 		let mut stmt = self
 			.conn
@@ -782,46 +806,37 @@ impl DuckSession {
 	fn script_run(&mut self, op: Op, halt: &AtomicBool, out: &mut dyn FnMut(Event)) -> Paused {
 		match op {
 			Op::RunStart { text, scope, at } => {
-				halt.store(false, Ordering::Relaxed);
 				self.run_queue.clear();
 				self.run_index = 0;
 				self.structure_changed = false;
 
-				let slice_range = match scope {
-					Scope::All => 0..text.len(),
-					Scope::Selection => at.start.min(text.len())..at.end.min(text.len()),
-					Scope::Line => {
-						let cur = at.start.min(text.len());
-						let ls = text[..cur].rfind('\n').map_or(0, |i| i + 1);
-						let le = text[cur..].find('\n').map_or(text.len(), |i| cur + i);
-						let from = text[..ls].rfind(';').map_or(0, |i| i + 1);
-						from..le
+				let ranges = match sql::ranges(&text, scope, at) {
+					Ok(ranges) => ranges,
+					Err(message) => {
+						return Paused { step: Err(message), status: self.status(), schema: None };
 					},
 				};
-				let base = slice_range.start;
-				let sub = &text[slice_range];
-				for rel in lexer::split_statements(sub) {
-					let raw = &sub[rel.clone()];
-					let trimmed = raw.trim();
-					if trimmed.is_empty() {
-						continue;
-					}
-					let leading = raw.len() - raw.trim_start().len();
-					let abs_start = base + rel.start + leading;
-					let abs_end = abs_start + trimmed.len();
-					let line = text[..abs_start].bytes().filter(|&b| b == b'\n').count() + 1;
+				for range in ranges {
+					let raw = &text[range.clone()];
+					let line = text[..range.start].bytes().filter(|&b| b == b'\n').count() + 1;
 					self.run_queue.push(PendingStmt {
-						range: abs_start..abs_end,
+						range,
 						line,
-						sql: trimmed.to_owned(),
-						kind: lexer::statement_kind(trimmed),
+						sql: raw.to_owned(),
+						kind: lexer::statement_kind(raw),
 					});
 				}
 			},
 			Op::RunStop => {
 				self.run_queue.clear();
 				self.run_index = 0;
-				return Paused { step: Ok(None), status: self.status(), schema: None };
+				let schema = if self.structure_changed {
+					self.structure_changed = false;
+					self.reload_schema().ok().map(|()| self.schema.clone())
+				} else {
+					None
+				};
+				return Paused { step: Ok(None), status: self.status(), schema };
 			},
 			Op::RunContinue | Op::RunCommit { .. } => {},
 			_ => {},
@@ -847,63 +862,71 @@ impl DuckSession {
 			self.log.push(Source::User, &sql);
 
 			match classify_sql(&sql) {
-				ExecMode::Pageable => match self.conn.prepare(&sql) {
-					Ok(_) => {
-						let stmt = Statement {
-							range,
-							line,
-							sql: sql.clone(),
-							kind,
-							outcome: Outcome::Rows { sql },
-							elapsed: started.elapsed(),
-							structure_changed: self.structure_changed,
-						};
-						break Ok(Some(Step::Statement(stmt)));
-					},
-					Err(err) => {
-						self.run_queue.clear();
-						self.run_index = 0;
-						let stmt = Statement {
-							range,
-							line,
-							sql,
-							kind,
-							outcome: Outcome::Error { message: err.to_string(), offset: None },
-							elapsed: started.elapsed(),
-							structure_changed: self.structure_changed,
-						};
-						break Ok(Some(Step::Statement(stmt)));
-					},
+				ExecMode::Pageable | ExecMode::DirectRows => {
+					// Execute exactly once, including DML CTEs, RETURNING and
+					// volatile functions.
+					let used_mem: u64 = self
+						.snapshots
+						.values()
+						.map(snapshot::Snapshot::memory_bytes)
+						.sum();
+					let mem_budget = snapshot::MAX_CONN_MEM_BYTES.saturating_sub(used_mem);
+					match snapshot::Snapshot::capture(&self.conn, &sql, halt, mem_budget) {
+						Ok(captured) => {
+							let id = NEXT_SNAPSHOT.fetch_add(1, Ordering::Relaxed);
+							let rows = captured.rows;
+							let truncated = captured.truncated;
+							// Bound total memory and disk use without evicting a small
+							// result after four queries.
+							while self.snapshots.len() >= snapshot::MAX_SNAPSHOTS
+								|| self
+									.snapshots
+									.values()
+									.map(snapshot::Snapshot::memory_bytes)
+									.sum::<u64>()
+									.saturating_add(captured.memory_bytes())
+									> snapshot::MAX_CONN_MEM_BYTES
+								|| self
+									.snapshots
+									.values()
+									.map(snapshot::Snapshot::total_bytes)
+									.sum::<u64>()
+									.saturating_add(captured.total_bytes())
+									> snapshot::MAX_CONN_TOTAL_BYTES
+							{
+								if self.snapshots.pop_first().is_none() {
+									break;
+								}
+							}
+							self.snapshots.insert(id, captured);
+							let stmt = Statement {
+								range,
+								line,
+								sql: sql.clone(),
+								kind,
+								outcome: Outcome::Snapshot { sql, id, rows, truncated },
+								elapsed: started.elapsed(),
+								structure_changed: self.structure_changed,
+							};
+							break Ok(Some(Step::Statement(stmt)));
+						},
+						Err(message) => {
+							self.run_queue.clear();
+							self.run_index = 0;
+							let stmt = Statement {
+								range,
+								line,
+								sql,
+								kind,
+								outcome: Outcome::Error { message, offset: None },
+								elapsed: started.elapsed(),
+								structure_changed: self.structure_changed,
+							};
+							break Ok(Some(Step::Statement(stmt)));
+						},
+					}
 				},
-				ExecMode::DirectRows => match self.query_rows(&sql, Some(10_000)) {
-					Ok(rows) => {
-						let stmt = Statement {
-							range,
-							line,
-							sql,
-							kind,
-							outcome: Outcome::Returned { rows },
-							elapsed: started.elapsed(),
-							structure_changed: self.structure_changed,
-						};
-						break Ok(Some(Step::Statement(stmt)));
-					},
-					Err(message) => {
-						self.run_queue.clear();
-						self.run_index = 0;
-						let stmt = Statement {
-							range,
-							line,
-							sql,
-							kind,
-							outcome: Outcome::Error { message, offset: None },
-							elapsed: started.elapsed(),
-							structure_changed: self.structure_changed,
-						};
-						break Ok(Some(Step::Statement(stmt)));
-					},
-				},
-				ExecMode::Execute => match self.conn.execute(&sql, []) {
+				ExecMode::Execute => match self.execute(&sql) {
 					Ok(changed) => {
 						if changes_structure(&sql, kind) {
 							self.structure_changed = true;
@@ -955,24 +978,54 @@ impl DuckSession {
 	}
 
 	/// Exports a query or table using DuckDB's native `COPY (...) TO ...`.
-	fn export_sql(&self, sql: &str, format: &DataFormat, dest: &Dest) -> Result<u64, Option<String>> {
+	fn export_sql(
+		&self,
+		sql: &str,
+		format: &DataFormat,
+		dest: &Dest,
+	) -> Result<u64, Option<String>> {
 		let path = dest.path().map_err(Some)?;
-		let inner = lexer::trim_trailing_semicolons(&rewrite_browse_sql(sql));
-		let path_lit = sql_string(&path.to_string_lossy());
-		let copy_sql = match format {
-			DataFormat::Csv(_) => {
-				format!("COPY ({inner}) TO {path_lit} (FORMAT CSV, HEADER)")
+		let inner = sql::single_body(sql).map_err(Some)?;
+		let path_lit = sql_string(
+			path
+				.to_str()
+				.ok_or_else(|| Some(String::from("Export path is not Unicode")))?,
+		);
+		let options = match format {
+			DataFormat::Csv(opts) => {
+				let delimiter = opts
+					.separator
+					.ok_or_else(|| Some(String::from("DuckDB CSV needs a delimiter")))?;
+				let quote = opts
+					.quote
+					.ok_or_else(|| Some(String::from("DuckDB CSV needs a quote character")))?;
+				format!(
+					"FORMAT CSV, HEADER {}, DELIMITER {}, QUOTE {}, ESCAPE {}, NEW_LINE {}, \
+					 USE_TMP_FILE true",
+					opts.header,
+					sql_string(&delimiter.to_string()),
+					sql_string(&quote.to_string()),
+					sql_string(&quote.to_string()),
+					sql_string(&opts.newline)
+				)
 			},
-			DataFormat::Json { .. } => {
-				format!("COPY ({inner}) TO {path_lit} (FORMAT JSON, ARRAY true)")
+			DataFormat::Json { pretty: false } => {
+				String::from("FORMAT JSON, ARRAY true, USE_TMP_FILE true")
+			},
+			DataFormat::Json { pretty: true } => {
+				return Err(Some(String::from(
+					"Pretty JSON from a live query is not supported by native DuckDB COPY; export \
+					 captured Execute results instead",
+				)));
 			},
 		};
+		let copy_sql = format!("COPY (\n{inner}\n) TO {path_lit} ({options})");
 		self.log.push(Source::App, &copy_sql);
-		let written = self
+		let written: i64 = self
 			.conn
-			.execute(&copy_sql, [])
+			.query_row(&copy_sql, [], |r| r.get(0))
 			.map_err(|e| Some(e.to_string()))?;
-		Ok(written as u64)
+		u64::try_from(written).map_err(|e| Some(e.to_string()))
 	}
 
 	/// Helper to build a [`Landed`] reply, optionally reloading the schema.
@@ -990,6 +1043,7 @@ impl DuckSession {
 		generations: &Generations,
 		caps: PageCaps,
 		halt: &AtomicBool,
+		canceled: &dyn Fn() -> bool,
 		out: &mut dyn FnMut(Event),
 	) -> Reply {
 		let is_stale = |model: u32, generation: u64| {
@@ -1005,25 +1059,58 @@ impl DuckSession {
 				Reply::Landed(self.land(Ok(String::new()), false))
 			},
 			Op::Refresh { schema } => Reply::Landed(self.land(Ok(String::new()), schema)),
-			Op::Loaded | Op::Write | Op::Revert | Op::Undo | Op::AllowCollation(_) => {
-				Reply::Landed(self.land(Ok(String::new()), false))
-			},
-			Op::Count { model, generation, sql, count_sql, .. } => {
-				if is_stale(model, generation) {
+			Op::Loaded => Reply::Landed(self.land(Ok(String::new()), false)),
+			Op::Count { model, generation, sql, count_sql, snapshot, .. } => {
+				if is_stale(model, generation) || canceled() {
 					return Reply::Counted(Err(Failed::Stale));
 				}
-				Reply::Counted(self.query_count(&sql, count_sql.as_deref()))
+				if let Some(id) = snapshot {
+					return Reply::Counted(self.snapshots.get(&id).map(|s| s.rows).ok_or_else(|| {
+						Failed::Sql(String::from("Captured result expired; execute again explicitly"))
+					}));
+				}
+				if count_sql.is_none() {
+					return Reply::Counted(Err(Failed::Sql(String::from(
+						"Execute SQL results need a captured result id",
+					))));
+				}
+				let result = self.query_count(&sql, count_sql.as_deref());
+				Reply::Counted(if is_stale(model, generation) || canceled() {
+					Err(Failed::Stale)
+				} else {
+					result
+				})
 			},
-			Op::Page { model, generation, sql, start, asked, ahead, .. } => {
-				if is_stale(model, generation) {
+			Op::Page { model, generation, sql, start, asked, ahead, lead, snapshot, .. } => {
+				if is_stale(model, generation) || canceled() {
 					return Reply::Paged(Err(Failed::Stale));
 				}
-				let stale = || is_stale(model, generation);
-				Reply::Paged(self.query_page(&sql, start, asked, ahead, caps, &stale, out))
+				let stale = || is_stale(model, generation) || canceled();
+				if let Some(id) = snapshot {
+					return Reply::Paged(
+						self
+							.snapshots
+							.get_mut(&id)
+							.ok_or_else(|| {
+								Failed::Sql(String::from(
+									"Captured result expired; execute again explicitly",
+								))
+							})
+							.and_then(|s| s.page(start, asked, caps, &stale)),
+					);
+				}
+				if lead == 0 {
+					return Reply::Paged(Err(Failed::Sql(String::from(
+						"Execute SQL results need a captured result id",
+					))));
+				}
+				let result = self.query_page(&sql, start, asked, ahead, caps, &stale, out);
+				Reply::Paged(if stale() { Err(Failed::Stale) } else { result })
 			},
 			Op::Value { sql } => {
 				let res = self.query_rows(&sql, Some(1)).map(|rows| {
-					rows.rows
+					rows
+						.rows
 						.into_iter()
 						.next()
 						.and_then(|r| r.into_iter().next())
@@ -1031,11 +1118,22 @@ impl DuckSession {
 				});
 				Reply::Value(res)
 			},
-			Op::Rows { sql, limit, .. } => Reply::Rows(self.query_rows(&sql, limit)),
+			Op::Rows { sql, limit, readonly } => {
+				if readonly {
+					// The pinned Rust API cannot certify a statement is read-only
+					// (even SELECT may modify data through a CTE or function).
+					return Reply::Rows(Err(String::from(
+						"Read-only statement certification is not supported in DuckDB mode; use Execute \
+						 SQL on a read-only database",
+					)));
+				}
+				Reply::Rows(self.query_rows(&sql, limit))
+			},
 			Op::Databases => {
 				let res = self
 					.query_rows(
-						"SELECT database_name, COALESCE(path, '') FROM duckdb_databases() WHERE NOT internal",
+						"SELECT database_name, COALESCE(path, '') FROM duckdb_databases() WHERE NOT \
+						 internal",
 						None,
 					)
 					.map(|r| {
@@ -1054,37 +1152,38 @@ impl DuckSession {
 			op @ (Op::RunStart { .. } | Op::RunContinue | Op::RunCommit { .. } | Op::RunStop) => {
 				Reply::Paused(self.script_run(op, halt, out))
 			},
-			Op::Batch { sql, .. } | Op::Exec { sql, .. } | Op::ExecClean { sql, .. } => {
-				self.log.push(Source::User, &sql);
-				let res = self
-					.conn
-					.execute_batch(&sql)
-					.map(|()| String::new())
-					.map_err(|e| e.to_string());
-				Reply::Landed(self.land(res, true))
-			},
-			Op::Drop { kind, id } => {
-				let kw = match kind {
-					ObjectKind::Table => "TABLE",
-					ObjectKind::View => "VIEW",
-					ObjectKind::Index => "INDEX",
-					ObjectKind::Trigger => "TRIGGER",
-				};
-				let sql = format!("DROP {kw} {}", id.sql());
-				self.log.push(Source::App, &sql);
-				let res = self
-					.conn
-					.execute(&sql, [])
-					.map(|_| String::new())
-					.map_err(|e| e.to_string());
-				Reply::Landed(self.land(res, true))
+			// The GUI's SQLite edit operations assume savepoints and undo.
+			// DuckDB writes are explicit Execute SQL actions, not these ops.
+			Op::Write => Reply::Landed(self.finish_transaction(true)),
+			Op::Revert => Reply::Landed(self.finish_transaction(false)),
+			other @ (Op::Undo
+			| Op::Drop { .. }
+			| Op::Batch { .. }
+			| Op::Exec { .. }
+			| Op::ExecClean { .. }) => other.failed(
+				String::from("DuckDB GUI editing/undo is not supported; use explicit Execute SQL"),
+				self.status(),
+			),
+
+			Op::SaveAs { path } => {
+				let result = self.save_as(&path);
+				Reply::Landed(self.land(result, true))
 			},
 			Op::Attach { path, alias } => {
-				let suffix = if allow_duckdb_write() { "" } else { " (READ_ONLY)" };
+				if self.transaction {
+					return Reply::Landed(
+						self.land(Err("Finish the transaction before attaching".into()), false),
+					);
+				}
+				let suffix = if !self.read_only && allow_duckdb_write() {
+					""
+				} else {
+					" (READ_ONLY)"
+				};
 				let sql = format!(
 					"ATTACH {} AS {}{suffix}",
 					sql_string(&path.to_string_lossy()),
-					ident::quote(&alias)
+					ident::quote_double(&alias)
 				);
 				self.log.push(Source::App, &sql);
 				let res = self
@@ -1095,30 +1194,69 @@ impl DuckSession {
 				Reply::Landed(self.land(res, true))
 			},
 			Op::Detach { alias } => {
-				let sql = format!("DETACH {}", ident::quote(&alias));
+				if self.transaction || !self.attached.iter().any(|db| db.schema == alias) {
+					return Reply::Landed(
+						self.land(Err("Cannot detach this database now".into()), false),
+					);
+				}
+				let sql = format!("DETACH {}", ident::quote_double(&alias));
 				self.log.push(Source::App, &sql);
-				let res = self
-					.conn
-					.execute(&sql, [])
-					.map(|_| String::new())
-					.map_err(|e| e.to_string());
-				Reply::Landed(self.land(res, true))
+				let result = self.execute(&sql).map(|_| String::new());
+				Reply::Landed(self.land(result, true))
+			},
+
+			Op::CsvPreview { source, opts } => Reply::Csv(CsvReply::Preview(
+				import::preview(&source, &opts, import::PREVIEW_ROWS).map_err(|e| e.to_string()),
+			)),
+			Op::CsvSimilar { sources, opts, selected } => Reply::Csv(CsvReply::Similar(
+				crate::sqlite::engine::csv_similar(&sources, &opts, selected),
+			)),
+			Op::CsvDecide { source, opts, table, asked } => {
+				Reply::Csv(CsvReply::Decided(self.csv_decide(&source, &table, &opts, &asked)))
+			},
+			Op::CsvImport { source, table, opts } => {
+				let result = self.csv_import(&source, &table, &opts, canceled, out);
+				Reply::Imported(result.map(import::ImportOutcome::Csv))
 			},
 			Op::Export { given, format, dest } => {
 				let res = match given {
 					Given::Sql(sql) => self.export_sql(&sql, &format, &dest),
-					Given::Rows { .. } => {
-						Err(Some(String::from("Exporting materialized rows is not supported in DuckDB mode")))
-					},
+					Given::Snapshot(id) => dest.path().map_err(Some).and_then(|path| {
+						self
+							.snapshots
+							.get_mut(&id)
+							.ok_or_else(|| {
+								Some(String::from("Captured result expired; execute again explicitly"))
+							})
+							.and_then(|s| s.export(path, &format, canceled))
+					}),
+					Given::Rows { .. } => Err(Some(String::from(
+						"Exporting materialized rows is not supported in DuckDB mode",
+					))),
 				};
-				Reply::Exported(vec![res])
+				Reply::Exported(vec![if canceled() && res.is_err() {
+					Err(None)
+				} else {
+					res
+				}])
 			},
 			Op::ExportTables { files, format } => {
 				let results = files
 					.into_iter()
 					.map(|(id, dest)| {
-						let sql = format!("SELECT * FROM {}", id.sql());
-						self.export_sql(&sql, &format, &dest)
+						if canceled() {
+							return Err(None);
+						}
+						if self.schema.relation(&id).is_none() {
+							return Err(Some(String::from("DuckDB relation changed; select it again")));
+						}
+						let sql = format!("SELECT * FROM {}", id.qualified());
+						let res = self.export_sql(&sql, &format, &dest);
+						if canceled() && res.is_err() {
+							Err(None)
+						} else {
+							res
+						}
 					})
 					.collect();
 				Reply::Exported(results)
@@ -1128,5 +1266,310 @@ impl DuckSession {
 				self.status(),
 			),
 		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use std::sync::atomic::AtomicBool;
+
+	use super::DuckSession;
+	use crate::sqlite::{
+		Value,
+		conn::{Log, OpenOptions, Target},
+		ops::Op,
+		run::Scope,
+	};
+
+	#[test]
+	fn explicit_transactions_survive_errors_and_finish_from_the_ui() {
+		let (mut d, _) =
+			DuckSession::open(Target::Memory, &OpenOptions::default(), Log::default()).unwrap();
+		let run = |session: &mut DuckSession, sql: &str| {
+			session.script_run(
+				Op::RunStart { text: sql.into(), scope: Scope::All, at: 0..0 },
+				&AtomicBool::new(false),
+				&mut |_| {},
+			)
+		};
+		let started = run(&mut d, "-- start\nBEGIN; CREATE TABLE pending(i INT);");
+		assert!(started.status.dirty);
+		assert!(
+			started
+				.schema
+				.unwrap()
+				.objects("main")
+				.unwrap()
+				.tables
+				.contains_key("pending")
+		);
+		assert!(run(&mut d, "INSERT INTO missing VALUES (1)").status.dirty);
+		let rolled = d.finish_transaction(false);
+		assert!(rolled.result.is_ok() && !rolled.status.dirty);
+		assert!(rolled.schema.unwrap().browsables().is_empty());
+		assert!(run(&mut d, "BEGIN; CREATE TABLE kept(i INT);").status.dirty);
+		assert!(d.finish_transaction(true).result.is_ok());
+		assert!(!d.status().dirty);
+		assert!(run(&mut d, "BEGIN; DROP TABLE kept;").status.dirty);
+		let undo = run(&mut d, "ROLLBACK;");
+		assert!(!undo.status.dirty);
+		assert_eq!(undo.schema.unwrap().browsables()[0].name, "kept");
+	}
+
+	#[test]
+	fn execute_current_line_does_not_truncate_update() {
+		let (mut session, _) =
+			DuckSession::open(Target::Memory, &OpenOptions::default(), Log::default()).unwrap();
+		session
+			.conn
+			.execute_batch(
+				"CREATE TABLE probe(id INT, flag INT); INSERT INTO probe VALUES (1,0), (2,0);",
+			)
+			.unwrap();
+		let text = String::from("UPDATE probe SET flag=1\nWHERE id=1;");
+		let result = session.script_run(
+			Op::RunStart { text, scope: Scope::Line, at: 0..0 },
+			&AtomicBool::new(false),
+			&mut |_| {},
+		);
+		assert!(matches!(result.step, Ok(None)));
+		let rows = session
+			.query_rows("SELECT flag FROM probe ORDER BY id", None)
+			.unwrap();
+		assert_eq!(rows.rows, vec![vec![Value::Integer(1)], vec![Value::Integer(0)]]);
+	}
+	#[test]
+	fn detach_uses_catalog_aliases_even_for_empty_databases() {
+		let (mut d, _) =
+			DuckSession::open(Target::Memory, &OpenOptions::default(), Log::default()).unwrap();
+		let halt = AtomicBool::new(false);
+		let text = String::from("ATTACH ':memory:' AS \"empty.db\";");
+		let paused =
+			d.script_run(Op::RunStart { text, scope: Scope::All, at: 0..0 }, &halt, &mut |_| {});
+		assert_eq!(paused.status.attached.len(), 1);
+		assert_eq!(paused.status.attached[0].schema, "empty.db");
+		let reply = d.apply(
+			Op::Detach { alias: "empty.db".into() },
+			&Default::default(),
+			Default::default(),
+			&halt,
+			&|| false,
+			&mut |_| {},
+		);
+		assert!(matches!(reply, super::Reply::Landed(r) if r.result.is_ok()));
+		assert!(d.status().attached.is_empty());
+	}
+
+	#[test]
+	fn duckdb_catalog_identity_stays_stable_after_use() {
+		let (mut d, _) =
+			DuckSession::open(Target::Memory, &OpenOptions::default(), Log::default()).unwrap();
+		d.conn
+			.execute_batch(
+				"CREATE TABLE t(i INTEGER); INSERT INTO t VALUES (10);
+			 CREATE SCHEMA alt; CREATE TABLE alt.t(s VARCHAR); INSERT INTO alt.t VALUES ('twenty');
+			 ATTACH ':memory:' AS aux; CREATE SCHEMA aux.a; CREATE SCHEMA aux.b;
+			 CREATE TABLE aux.a.t(a INT); INSERT INTO aux.a.t VALUES (31);
+			 CREATE TABLE aux.b.t(b INT); INSERT INTO aux.b.t VALUES (42);",
+			)
+			.unwrap();
+		d.reload_schema().unwrap();
+		let ids = d.schema.browsables();
+		assert_eq!(ids.iter().filter(|id| id.name == "t").count(), 4);
+		assert!(
+			d.schema
+				.relation(&crate::sqlite::ObjectId::main("t"))
+				.is_none()
+		);
+		d.conn.execute_batch("USE aux.b").unwrap();
+		d.reload_schema().unwrap();
+		assert_eq!(ids, d.schema.browsables());
+		for id in &ids {
+			let ns = id.duckdb.as_ref().unwrap();
+			let expected = match (ns.catalog.as_str(), ns.schema.as_str()) {
+				("aux", "a") => ("a", "31"),
+				("aux", "b") => ("b", "42"),
+				(_, "alt") => ("s", "twenty"),
+				(_, "main") => ("i", "10"),
+				_ => panic!("unexpected namespace"),
+			};
+			let fields = d.schema.relation(id).unwrap().fields();
+			assert_eq!(fields[0].name, expected.0);
+			let value: String = d
+				.conn
+				.query_row(
+					&format!(
+						"SELECT CAST({} AS VARCHAR) FROM {}",
+						super::ident::quote_double(expected.0),
+						id.qualified()
+					),
+					[],
+					|row| row.get(0),
+				)
+				.unwrap();
+			assert_eq!(value, expected.1);
+		}
+	}
+
+	#[test]
+	fn duckdb_execute_sql_is_not_browse_sql() {
+		let (d, _) =
+			DuckSession::open(Target::Memory, &OpenOptions::default(), Log::default()).unwrap();
+		let rows = d
+			.query_rows("SELECT \"_rowid_\", n FROM (VALUES (17,1)) AS t(\"_rowid_\",n)", None)
+			.unwrap();
+		assert_eq!(rows.rows, vec![vec![Value::Integer(17), Value::Integer(1)]]);
+		let rows = d
+			.query_rows("SELECT 'prefix WHERE \"a\" LIKE 13' AS s", None)
+			.unwrap();
+		assert_eq!(rows.rows, vec![vec![Value::Text("prefix WHERE \"a\" LIKE 13".into())]]);
+	}
+
+	#[test]
+	fn snapshot_pages_preserve_limit_offsets_names_and_single_execution() {
+		use crate::sqlite::ops::{Page, PageCaps};
+		let (mut d, _) =
+			DuckSession::open(Target::Memory, &OpenOptions::default(), Log::default()).unwrap();
+		d.conn
+			.execute_batch("CREATE TABLE probe(i INT); CREATE SEQUENCE seq START 1;")
+			.unwrap();
+		let halt = AtomicBool::new(false);
+		fn execute(d: &mut DuckSession, halt: &AtomicBool, sql: &str) -> u64 {
+			let p = d.script_run(
+				Op::RunStart { text: sql.into(), scope: Scope::All, at: 0..0 },
+				halt,
+				&mut |_| {},
+			);
+			let Ok(Some(crate::sqlite::run::Step::Statement(s))) = p.step else {
+				panic!("unexpected reply: {p:?}")
+			};
+			let crate::sqlite::run::Outcome::Snapshot { id, .. } = s.outcome else {
+				panic!("not captured: {s:?}")
+			};
+			id
+		}
+		let id = execute(
+			&mut d,
+			&halt,
+			"SELECT i AS x, i+1 AS x FROM range(30000) t(i) ORDER BY i LIMIT 25000;",
+		);
+		let s = d.snapshots.get_mut(&id).unwrap();
+		assert_eq!(s.rows, 25_000);
+		assert!(!s.is_in_memory());
+		let page: Page = s
+			.page(10_000, 10_000, PageCaps::default(), &|| false)
+			.unwrap();
+		assert_eq!(page.columns, ["x", "x"]);
+		assert_eq!(page.rows[0], vec![Value::Integer(10_000), Value::Integer(10_001)]);
+		assert!(!page.end);
+		assert_eq!(
+			s.page(24_999, 10, PageCaps::default(), &|| false)
+				.unwrap()
+				.rows
+				.len(),
+			1
+		);
+		let id = execute(
+			&mut d,
+			&halt,
+			"WITH ins AS (INSERT INTO probe VALUES (7) RETURNING i) SELECT i FROM ins;",
+		);
+		let s = d.snapshots.get_mut(&id).unwrap();
+		assert!(s.is_in_memory());
+		assert_eq!(s.page(0, 5, PageCaps::default(), &|| false).unwrap().rows[0], vec![
+			Value::Integer(7)
+		]);
+		assert_eq!(s.page(0, 5, PageCaps::default(), &|| false).unwrap().rows[0], vec![
+			Value::Integer(7)
+		]);
+		assert_eq!(
+			d.conn
+				.query_row("SELECT count(*) FROM probe", [], |r| r.get::<_, i64>(0))
+				.unwrap(),
+			1
+		);
+		let id = execute(&mut d, &halt, "SELECT nextval('seq');");
+		let s = d.snapshots.get_mut(&id).unwrap();
+		assert_eq!(s.page(0, 1, PageCaps::default(), &|| false).unwrap().rows[0], vec![
+			Value::Integer(1)
+		]);
+		assert_eq!(s.page(0, 1, PageCaps::default(), &|| false).unwrap().rows[0], vec![
+			Value::Integer(1)
+		]);
+		assert_eq!(
+			d.conn
+				.query_row("SELECT nextval('seq')", [], |r| r.get::<_, i64>(0))
+				.unwrap(),
+			2
+		);
+	}
+
+	#[test]
+	fn duckdb_copy_respects_csv_options_and_row_count() {
+		use crate::{
+			csv::CsvOptions,
+			sqlite::{export::DataFormat, ops::Dest},
+		};
+		let (d, _) =
+			DuckSession::open(Target::Memory, &OpenOptions::default(), Log::default()).unwrap();
+		let dir = tempfile::tempdir().unwrap();
+		let path = dir.path().join("probe.csv");
+		let format = DataFormat::Csv(CsvOptions {
+			header:    false,
+			separator: Some(';'),
+			quote:     Some('\''),
+			newline:   "\r\n".into(),
+		});
+		let count = d
+			.export_sql("SELECT 1, 'a;b'", &format, &Dest::File(path.clone()))
+			.unwrap();
+		assert_eq!(count, 1);
+		assert_eq!(std::fs::read(&path).unwrap(), b"1;'a;b'\r\n");
+		let unsupported = dir.path().join("unsupported.csv");
+		let format = DataFormat::Csv(CsvOptions { separator: None, ..CsvOptions::default() });
+		assert!(
+			d.export_sql("SELECT 1", &format, &Dest::File(unsupported.clone()))
+				.is_err()
+		);
+		assert!(!unsupported.exists());
+	}
+
+	#[test]
+	fn database_magic_overrides_misleading_extensions_and_readonly_is_real() {
+		let dir = tempfile::tempdir().unwrap();
+		let sqlite = dir.path().join("sqlite.duckdb");
+		rusqlite::Connection::open(&sqlite)
+			.unwrap()
+			.execute_batch("CREATE TABLE t(i INT)")
+			.unwrap();
+		assert_eq!(super::sniff_database(&sqlite), Some(false));
+		let duck = dir.path().join("duck.db");
+		duckdb::Connection::open(&duck)
+			.unwrap()
+			.execute_batch("CREATE TABLE t(i INT)")
+			.unwrap();
+		assert_eq!(super::sniff_database(&duck), Some(true));
+		let (opened, _) = DuckSession::open(
+			Target::File { path: duck, read_only: true },
+			&OpenOptions::default(),
+			Log::default(),
+		)
+		.unwrap();
+		assert!(opened.status().read_only);
+		assert!(opened.conn.execute("INSERT INTO t VALUES(1)", []).is_err());
+	}
+
+	#[test]
+	fn query_metadata_survives_zero_rows_and_large_decimal_is_exact() {
+		let (d, _) =
+			DuckSession::open(Target::Memory, &OpenOptions::default(), Log::default()).unwrap();
+		let empty = d.query_rows("SELECT 1 AS id WHERE false", None).unwrap();
+		assert_eq!(empty.columns, ["id"]);
+		assert!(empty.rows.is_empty());
+		let amount = "123456789012345678901234567890123456.12";
+		let rows = d
+			.query_rows(&format!("SELECT {amount}::DECIMAL(38,2)"), None)
+			.unwrap();
+		assert_eq!(rows.rows, vec![vec![Value::Text(amount.into())]]);
 	}
 }

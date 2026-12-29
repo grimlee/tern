@@ -259,6 +259,9 @@ pub fn candidates(schema: &Schema, text: &str, word: &Word, case: KeywordCase) -
 		tracing::trace_span!("sql_completion", qualified = word.qualifier.is_some()).entered();
 	let mut all = Vec::new();
 	if let Some(q) = &word.qualifier {
+		if !schema.duck_namespaces.is_empty() {
+			return all;
+		}
 		if let Some((_, objects)) = schema
 			.schemata
 			.iter()
@@ -315,11 +318,23 @@ pub fn candidates(schema: &Schema, text: &str, word: &Word, case: KeywordCase) -
 		for (schema_name, objects) in schemas(schema) {
 			all.push(Candidate {
 				label:  schema_name.clone(),
-				insert: sql_name(schema_name),
+				insert: schema.duck_namespaces.get(schema_name).map_or_else(
+					|| sql_name(schema_name),
+					|ns| {
+						format!(
+							"{}.{}",
+							stencil_db::sqlite::ident::quote_double(&ns.catalog),
+							stencil_db::sqlite::ident::quote_double(&ns.schema)
+						)
+					},
+				),
 				kind:   Kind::Schema,
 				detail: tr!("sqlite.execute_complete.schema").into_owned(),
 			});
 			let qualify = |name: &str| {
+				if !schema.duck_namespaces.is_empty() {
+					return schema.object_id(schema_name, name).qualified();
+				}
 				if schema_name == "main" {
 					sql_name(name)
 				} else {
@@ -367,7 +382,11 @@ pub fn candidates(schema: &Schema, text: &str, word: &Word, case: KeywordCase) -
 			.cmp(&b.label.to_lowercase())
 			.then(a.kind.cmp(&b.kind))
 	});
-	hits.dedup_by(|a, b| a.label == b.label && a.kind == b.kind);
+	hits.dedup_by(|a, b| {
+		a.label == b.label
+			&& a.kind == b.kind
+			&& (schema.duck_namespaces.is_empty() || a.insert == b.insert)
+	});
 	hits
 }
 

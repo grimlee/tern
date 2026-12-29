@@ -1,0 +1,65 @@
+name: DuckDB snapshot benchmarks
+
+on:
+  workflow_dispatch:
+  # Before this workflow reaches the default branch, opt in by putting
+  # [duckdb-bench] in the tip commit message on a DuckDB fix/prototype branch.
+  push:
+    branches: ['fix/duckdb-*']
+
+permissions:
+  contents: read
+
+jobs:
+  snapshots:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[duckdb-bench]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: "0"
+      DUCKDB_DOWNLOAD_LIB: "1"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake pkg-config libz-dev libssl-dev libx11-dev libxkbcommon-dev libwayland-dev libvulkan1
+      - name: Use the pinned Rust toolchain
+        run: cargo --version
+      - uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: duckdb-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-deps
+      - name: Build once with the workspace test profile
+        run: cargo test --locked -p stencil-db --lib -j 4 --no-run
+      - name: Run the scale and stage benchmarks separately
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo '## DuckDB snapshot benchmarks'
+            echo
+            echo "Commit \`$GITHUB_SHA\` · $RUNNER_OS $RUNNER_ARCH · workspace test profile"
+            echo
+            echo 'Memory is retained snapshot storage. Capture includes query execution.'
+            echo 'The 1M and 10M cases have two and one timed samples respectively. Treat their percentiles as individual observations.'
+            echo 'The stage test estimates conversion by subtracting two runs and measures buffered writes.'
+            echo
+            echo '~~~text'
+            rustc --version
+            LC_ALL=C lscpu | grep -E '^(Model name|CPU\(s\)):'
+          } >> "$GITHUB_STEP_SUMMARY"
+          for name in benchmark_snapshot_scales benchmark_capture_breakdown; do
+            test_name="sqlite::duckdb::snapshot::volume::$name"
+            log="$RUNNER_TEMP/$name.log"
+            cargo test --locked -p stencil-db --lib -j 4 -- --ignored --exact "$test_name" --nocapture --test-threads=1 2>&1 | tee "$log"
+            # A filter matching no tests also returns success from cargo.
+            grep -Fq 'test result: ok. 1 passed; 0 failed' "$log"
+            grep -E 'cap_p50=|duckdb_query=' "$log" >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo '~~~' >> "$GITHUB_STEP_SUMMARY"

@@ -303,6 +303,9 @@ pub fn chord_title(chord: Chord) -> String {
 /// Whether the shown relation can show its rowid column (DB4S: tables
 /// with a rowid; not views nor `WITHOUT ROWID` tables).
 pub fn rowid_allowed(query: &Query) -> bool {
+	if query.table.is_duckdb() {
+		return false;
+	}
 	!query.is_view && !query.has_custom_rowid()
 }
 
@@ -543,7 +546,7 @@ pub fn header_menu(app: &mut Tern, id: u64, col: Option<usize>, x: f32, y: f32) 
 	items.push(item(Chord::EditCondFormats).on_click(move |doc: &mut Document| {
 		crate::view::defer(doc, move |app| condformats::open(app, id, col));
 	}));
-	if query.is_view {
+	if query.is_view && !query.table.is_duckdb() {
 		let unlocked = query.has_custom_rowid();
 		items.push(
 			item(Chord::UnlockView)
@@ -1312,7 +1315,7 @@ pub fn applies(app: &Tern, view: &SqliteView, chord: Chord) -> bool {
 		Chord::ClearSorting => !s.sort.is_empty(),
 		Chord::ShowRowid => rowid_allowed(&tab.query),
 		Chord::ShowAllColumns => s.hidden_columns.iter().any(|(&c, &h)| h && c > 0),
-		Chord::UnlockView => tab.query.is_view,
+		Chord::UnlockView => tab.query.is_view && !tab.table.is_duckdb(),
 		Chord::EditDisplayFormat => grid.and_then(Grid::current).is_none_or(|p| p.col > 0),
 		Chord::SaveAsView => view.writable(),
 		Chord::ExportCsv | Chord::ExportJson => true,

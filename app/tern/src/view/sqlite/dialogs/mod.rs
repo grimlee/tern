@@ -1077,7 +1077,27 @@ pub fn export_data(app: &mut Tern, id: u64, kind: DataKind, tables: Vec<ObjectId
 /// Export a query's result (Browse's filtered view, Execute's results) as
 /// CSV or JSON: the options, then where to.
 pub fn export_query(app: &mut Tern, id: u64, sql: String, suggested_name: String, kind: DataKind) {
-	export_data::open(app, id, kind, export_data::Source::Query { sql, name: suggested_name });
+	export_data::open(app, id, kind, export_data::Source::Query {
+		sql,
+		snapshot: None,
+		name: suggested_name,
+	});
+}
+
+/// Export a captured result without reexecuting its original SQL.
+pub fn export_snapshot(
+	app: &mut Tern,
+	id: u64,
+	sql: String,
+	snapshot: u64,
+	name: String,
+	kind: DataKind,
+) {
+	export_data::open(app, id, kind, export_data::Source::Query {
+		sql,
+		snapshot: Some(snapshot),
+		name,
+	});
 }
 
 /// Export result rows already fetched (Execute's `RETURNING` results) as
@@ -1207,10 +1227,10 @@ pub fn menu_items(app: &Tern, id: u64) -> Vec<MenuItem> {
 fn ready(view: &SqliteView, chord: Chord) -> bool {
 	let open = view.dialogs.open.as_ref();
 	match chord {
-		Chord::CreateTable | Chord::ModifyTable | Chord::CreateIndex | Chord::ImportCsvClipboard => {
+		Chord::CreateTable | Chord::ModifyTable | Chord::CreateIndex => {
 			view.writable() && open.is_none()
 		},
-		Chord::ImportCsv => view.writable() && open.is_none(),
+		Chord::ImportCsv | Chord::ImportCsvClipboard => view.can_import_csv() && open.is_none(),
 		Chord::ImportSql => view.is_open() && open.is_none() && view.dialogs.job.is_none(),
 		Chord::ExportCsv | Chord::ExportJson | Chord::ExportSql => view.is_open() && open.is_none(),
 		Chord::SetNull => matches!(open, Some(Open::Record(_))),
@@ -1477,8 +1497,9 @@ impl Script {
 			},
 			Self::ExportQuery(kind, sql) => {
 				export_data::open(app, id, *kind, export_data::Source::Query {
-					sql:  sql.clone(),
-					name: String::from("query"),
+					snapshot: None,
+					sql:      sql.clone(),
+					name:     String::from("query"),
 				});
 			},
 			Self::ExportSql(tables) => export_sql::open(app, id, tables.0.clone()),

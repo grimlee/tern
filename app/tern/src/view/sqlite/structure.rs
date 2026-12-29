@@ -213,6 +213,24 @@ pub fn drop_text(items: &[Item], opts: DropSettings) -> String {
 		}
 		out
 	};
+	let object_name = |id: &ObjectId, field: &str| {
+		if !id.is_duckdb() {
+			return name(&id.schema, &id.name, field);
+		}
+		if field.is_empty() {
+			format!("{}.", id.qualified())
+		} else {
+			format!(
+				"{}{}, ",
+				if opts.qualified && !opts.insert {
+					format!("{}.", id.qualified())
+				} else {
+					String::new()
+				},
+				ident::quote_double(field)
+			)
+		}
+	};
 	let mut names = String::new();
 	let mut params = String::new();
 	// The one table every item belongs to: `None` none yet, `Some("")`
@@ -237,14 +255,14 @@ pub fn drop_text(items: &[Item], opts: DropSettings) -> String {
 		};
 		match item {
 			Item::Field(_, id, field) => {
-				names.push_str(&name(&id.schema, &id.name, field));
+				names.push_str(&object_name(id, field));
 				params.push('?');
 				params.push_str(field);
 				params.push_str(", ");
-				note_table(name(&id.schema, &id.name, ""), &mut table);
+				note_table(object_name(id, ""), &mut table);
 			},
 			Item::Object(Kind::Table, id) => {
-				let t = name(&id.schema, &id.name, "");
+				let t = object_name(id, "");
 				names.push_str(&t);
 				note_table(t, &mut table);
 			},
@@ -254,7 +272,7 @@ pub fn drop_text(items: &[Item], opts: DropSettings) -> String {
 			},
 			Item::Object(_, id) => {
 				table = Some(String::new());
-				names.push_str(&name(&id.schema, &id.name, ""));
+				names.push_str(&object_name(id, ""));
 			},
 		}
 	}
@@ -296,7 +314,11 @@ pub fn row_counts_sql(schema: &Schema) -> Option<String> {
 			format!(
 				"SELECT {} AS \"name\", '{kind}' AS \"type\", COUNT(*) AS \"rows\" FROM {}",
 				ident::string(name),
-				ident::quote(name)
+				if schema.duck_namespaces.is_empty() {
+					ident::quote(name)
+				} else {
+					schema.object_id("main", name).qualified()
+				}
 			)
 		})
 		.collect();
@@ -1377,8 +1399,9 @@ fn start_jobs(view: &mut SqliteView) {
 			.into_iter()
 			.flat_map(|objects| objects.tables.keys().chain(objects.views.keys()))
 			.map(|name| {
-				let id = ObjectId::main(name.clone());
+				let id = view.schema.object_id("main", name);
 				let op = Op::Count {
+					snapshot:   None,
 					// No model: never stale.
 					model:      u32::MAX,
 					generation: 0,
@@ -1449,7 +1472,7 @@ fn restore_expanded(listing: &mut Listing, schema: &Schema, block: &SqliteBlock)
 	let Some(main) = schema.schemata.get("main") else {
 		return;
 	};
-	let objects = listed("main", main);
+	let objects = listed(schema, "main", main);
 	for (g, kind) in Kind::ALL.into_iter().enumerate() {
 		let section = section_key("main", kind);
 		let group = i32::try_from(g).unwrap_or(-1);
@@ -1475,7 +1498,7 @@ pub fn expanded(view: &SqliteView) -> Vec<ExpandedItem> {
 	let Some(main) = view.schema.schemata.get("main") else {
 		return out;
 	};
-	let objects = listed("main", main);
+	let objects = listed(&view.schema, "main", main);
 	for (g, kind) in Kind::ALL.into_iter().enumerate() {
 		let group = i32::try_from(g).unwrap_or(0);
 		if !listing.shut.contains(&section_key("main", kind)) {
@@ -1521,8 +1544,8 @@ fn section_key(schema: &str, kind: Kind) -> String {
 }
 
 /// The objects of `objects` (schema `schema`), by kind then name.
-fn listed(schema: &str, objects: &Objects) -> Vec<Object> {
-	let id = |name: &str| ObjectId::new(schema, name);
+fn listed(owner: &Schema, schema: &str, objects: &Objects) -> Vec<Object> {
+	let id = |name: &str| owner.object_id(schema, name);
 	let mut out = Vec::new();
 	for t in objects.tables.values() {
 		let fields = t
@@ -1578,7 +1601,7 @@ fn every(schema: &Schema) -> Vec<(String, Vec<Object>)> {
 	names.sort_by_key(|n| (n.as_str() != "main", n.as_str() != "temp", n.to_lowercase()));
 	names
 		.into_iter()
-		.map(|n| (n.clone(), listed(n, &schema.schemata[n])))
+		.map(|n| (n.clone(), listed(schema, n, &schema.schemata[n])))
 		.filter(|(n, objects)| n != "temp" || !objects.is_empty())
 		.collect()
 }
@@ -2188,6 +2211,9 @@ fn modify(app: &mut Tern, id: u64, sheet: bool) {
 
 /// Modify object `oid` of `kind`.
 pub(crate) fn modify_object(app: &mut Tern, id: u64, kind: Kind, oid: &ObjectId) {
+	if oid.is_duckdb() {
+		return;
+	}
 	match kind {
 		Kind::Table => dialogs::edit_table(app, id, Some(oid.clone())),
 		Kind::Index => dialogs::edit_index(app, id, Some(oid.clone())),
@@ -2233,6 +2259,9 @@ fn delete(app: &mut Tern, id: u64, sheet: bool) {
 /// Asks before deleting `oid` (DB4S's question, the `DROP` it runs, No
 /// the default).
 pub fn ask_delete(app: &mut Tern, id: u64, kind: Kind, oid: &ObjectId) {
+	if oid.is_duckdb() {
+		return;
+	}
 	if !app
 		.stage
 		.registered::<crate::view::sqlite::SqliteView>(id)
