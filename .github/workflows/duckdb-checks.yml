@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 100
     env:
       CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_OPT_LEVEL: "0"
       DUCKDB_DOWNLOAD_LIB: "1"
     steps:
       - uses: actions/checkout@v6
@@ -33,5 +34,17 @@ jobs:
           sudo apt-get install -y cmake pkg-config libz-dev libssl-dev libx11-dev libxkbcommon-dev libwayland-dev libvulkan1
       - name: Use the pinned Rust toolchain
         run: cargo --version
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: duckdb-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: |
+            duckdb-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
       - name: Test both database engines
-        run: "cargo test --locked -p stencil-db --lib -j 2 -- sqlite::"
+        run: "cargo test --locked -p stencil-db --lib -j 4 -- sqlite::"
+      - name: Check 1M, 5M and 10M row snapshots
+        if: runner.os == 'Linux'
+        run: cargo test --locked -p stencil-db --lib -j 4 capture_and_seek_large_results -- --ignored

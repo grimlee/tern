@@ -494,7 +494,7 @@ impl SqliteView {
 	/// Whether a change to its database has yet to report back: its status
 	/// may not know of it.
 	fn changing(&self) -> bool {
-		self.writable()
+		(self.writable() || (self.is_open() && !self.schema.duck_namespaces.is_empty()))
 			&& (!self.changes.pending.borrow().is_empty() || !self.inbox.replies.is_empty())
 	}
 
@@ -2859,7 +2859,14 @@ pub fn ask_save_as(app: &mut Tern, id: u64) {
 	let name = block
 		.and_then(|b| b.target.path())
 		.and_then(Path::file_name)
-		.map_or_else(|| String::from("database.db"), |n| n.to_string_lossy().into_owned());
+		.map_or_else(
+			|| if view.schema.duck_namespaces.is_empty() {
+				String::from("database.db")
+			} else {
+				String::from("database.duckdb")
+			},
+			|n| n.to_string_lossy().into_owned(),
+		);
 	let host = hosts::host_of(id);
 	let ask = PathAsk {
 		host,
@@ -3484,7 +3491,11 @@ fn answer_close(app: &mut Tern, blocks: &[(u64, u64)], writes: bool, then: Then,
 		else {
 			continue;
 		};
-		if write_all && view.can_commit() && (view.status.dirty || view.changing()) {
+		if write_all && !view.can_commit() && view.changing() {
+			// A pending DuckDB operation may still open an explicit transaction.
+			wait_for(app, id, then, false);
+			waiting = true;
+		} else if write_all && view.can_commit() && (view.status.dirty || view.changing()) {
 			view.submit(WROTE, false, Op::Write);
 			wait_for(app, id, then, true);
 			waiting = true;

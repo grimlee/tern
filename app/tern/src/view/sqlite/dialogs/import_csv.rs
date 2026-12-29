@@ -677,7 +677,7 @@ fn writable(app: &mut Tern, id: u64) -> bool {
 	let ok = app
 		.stage
 		.registered::<super::super::SqliteView>(id)
-		.is_some_and(super::super::SqliteView::writable);
+		.is_some_and(super::super::SqliteView::can_import_csv);
 	if !ok {
 		stencil_kit::toast_level(
 			&mut app.ui,

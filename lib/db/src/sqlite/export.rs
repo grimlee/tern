@@ -224,27 +224,6 @@ pub fn export_rows_json(
 }
 
 #[cfg(native)]
-/// Writes an iterator of captured rows without replaying their SQL.
-pub(crate) fn export_rows_json_iter(
-	columns: &[String],
-	rows: impl Iterator<Item = Result<Vec<Value>>>,
-	out: &mut dyn Write,
-	pretty: bool,
-) -> Result<u64> {
-	let keys = json_keys(columns.iter().map(String::as_str));
-	let mut done = 0;
-	let mut text = String::new();
-	for row in rows {
-		let row = row?;
-		json_object(&mut text, &keys, pretty, done, |i| Ok(value_ref(row.get(i))))?;
-		out.write_all(text.as_bytes())?;
-		done += 1;
-	}
-	json_end(out, done, pretty)?;
-	Ok(done)
-}
-
-#[cfg(native)]
 /// A held value as SQLite would hand it over (a missing cell is `NULL`).
 fn value_ref(value: Option<&Value>) -> ValueRef<'_> {
 	match value {

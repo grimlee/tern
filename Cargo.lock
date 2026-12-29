@@ -8049,6 +8049,7 @@ dependencies = [
  "onig",
  "parking_lot",
  "parquet",
+ "postcard",
  "quick-xml 0.42.0",
  "rayon",
  "regex",

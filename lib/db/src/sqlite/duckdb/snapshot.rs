@@ -4,10 +4,11 @@
 //! close/eviction. It is local, not an export or a shared DuckDB relation.
 use std::{
 	fs::File,
-	io::{BufRead, BufReader, BufWriter, Seek as _, SeekFrom, Write as _},
+	io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write},
 	sync::atomic::{AtomicBool, Ordering},
 };
 
+use super::cell::{Cell, quoted};
 use crate::sqlite::{
 	Error, Value, export,
 	export::DataFormat,
@@ -20,6 +21,7 @@ const MAX_BYTES: u64 = 512 * 1024 * 1024;
 pub(super) struct Snapshot {
 	pub(super) columns:   Vec<String>,
 	pub(super) rows:      u64,
+	pub(super) bytes:     u64,
 	pub(super) truncated: bool,
 	offsets:              Vec<u64>,
 	file:                 File,
@@ -59,12 +61,12 @@ impl Snapshot {
 			let values = (0..n)
 				.map(|i| {
 					row.get_ref(i)
-						.map(super::value_from_duck)
+						.map(Cell::capture)
 						.map_err(|e| e.to_string())
 				})
 				.collect::<Result<Vec<_>, _>>()?;
-			let encoded = serde_json::to_vec(&values).map_err(|e| e.to_string())?;
-			let length = encoded.len() as u64 + 1;
+			let encoded = postcard::to_allocvec(&values).map_err(|e| e.to_string())?;
+			let length = encoded.len() as u64 + 4;
 			if bytes.saturating_add(length) > MAX_BYTES {
 				truncated = true;
 				break;
@@ -73,22 +75,30 @@ impl Snapshot {
 				offsets.push(bytes);
 			}
 			file
-				.write_all(&encoded)
-				.and_then(|()| file.write_all(b"\n"))
+				.write_all(&(encoded.len() as u32).to_le_bytes())
+				.and_then(|()| file.write_all(&encoded))
 				.map_err(|e| e.to_string())?;
 			bytes += length;
 			row_count += 1;
 		}
 		let file = file.into_inner().map_err(|e| e.to_string())?;
-		Ok(Self { columns, rows: row_count, truncated, offsets, file })
+		Ok(Self { columns, rows: row_count, bytes, truncated, offsets, file })
 	}
 
-	fn read_row(reader: &mut impl BufRead, buf: &mut String) -> Result<Vec<Value>, Error> {
-		buf.clear();
-		if reader.read_line(buf)? == 0 {
-			return Err(Error::Message(String::from("Incomplete DuckDB result snapshot")));
+	fn length(reader: &mut impl Read) -> Result<usize, Error> {
+		let mut len = [0; 4];
+		reader.read_exact(&mut len)?;
+		let length = u32::from_le_bytes(len);
+		if u64::from(length) > MAX_BYTES {
+			return Err(Error::Message("Invalid DuckDB snapshot length".into()));
 		}
-		serde_json::from_str(buf).map_err(|e| Error::Message(e.to_string()))
+		Ok(length as usize)
+	}
+
+	fn read_row(reader: &mut impl Read, buf: &mut Vec<u8>) -> Result<Vec<Cell>, Error> {
+		buf.resize(Self::length(reader)?, 0);
+		reader.read_exact(buf)?;
+		postcard::from_bytes(buf).map_err(|e| Error::Message(e.to_string()))
 	}
 
 	pub(super) fn page(
@@ -116,11 +126,11 @@ impl Snapshot {
 			.seek(SeekFrom::Start(offset))
 			.map_err(|e| Failed::Sql(e.to_string()))?;
 		let mut reader = BufReader::new(&mut self.file);
-		let mut buf = String::new();
+		let mut buf = Vec::new();
 		for _ in 0..(start % STRIDE) {
-			buf.clear();
+			let len = Self::length(&mut reader).map_err(|e| Failed::Sql(e.to_string()))?;
 			reader
-				.read_line(&mut buf)
+				.seek_relative(len as i64)
 				.map_err(|e| Failed::Sql(e.to_string()))?;
 		}
 		let mut bytes = 0usize;
@@ -128,8 +138,9 @@ impl Snapshot {
 			if stale() {
 				return Err(Failed::Stale);
 			}
-			let mut row =
-				Self::read_row(&mut reader, &mut buf).map_err(|e| Failed::Sql(e.to_string()))?;
+			let mut row: Vec<_> = Self::read_row(&mut reader, &mut buf)
+				.map_err(|e| Failed::Sql(e.to_string()))?
+				.into_iter().map(Cell::grid).collect();
 			let row_index = page.rows.len() as u32;
 			for (column, value) in row.iter_mut().enumerate() {
 				if let Some(max_cell) = caps.cell_bytes {
@@ -176,7 +187,7 @@ impl Snapshot {
 			.seek(SeekFrom::Start(0))
 			.map_err(|e| Some(e.to_string()))?;
 		let mut reader = BufReader::new(&mut self.file);
-		let mut buf = String::new();
+		let mut buf = Vec::new();
 		let mut rows = (0..self.rows).map(|_| {
 			if canceled() {
 				return Err(Error::Interrupted);
@@ -192,7 +203,8 @@ impl Snapshot {
 				let mut done = 0;
 				for row in &mut rows {
 					let row = row?;
-					let cells: Vec<_> = row.iter().map(Value::bytes).collect();
+					let values: Vec<_> = row.into_iter().map(Cell::grid).collect();
+					let cells: Vec<_> = values.iter().map(Value::bytes).collect();
 					writer.row(&cells)?;
 					done += 1;
 				}
@@ -202,7 +214,44 @@ impl Snapshot {
 				Ok(done)
 			},
 			DataFormat::Json { pretty } => {
-				export::export_rows_json_iter(&self.columns, &mut rows, out, *pretty)
+				let keys = unique_keys(&self.columns);
+				let mut done = 0;
+				out.write_all(b"[")?;
+				for row in &mut rows {
+					let cells = row?;
+					if cells.len() != keys.len() {
+						return Err(Error::Message("Incomplete DuckDB result row".into()));
+					}
+					if done != 0 {
+						out.write_all(b",")?;
+					}
+					if *pretty {
+						out.write_all(b"\n  ")?;
+					}
+					out.write_all(b"{")?;
+					for (i, (key, cell)) in keys.iter().zip(cells).enumerate() {
+						if i != 0 {
+							out.write_all(b",")?;
+						}
+						if *pretty {
+							out.write_all(b"\n    ")?;
+						}
+						write!(out, "{key}:{}{}", if *pretty { " " } else { "" }, cell.json())?;
+					}
+					if *pretty {
+						out.write_all(b"\n  ")?;
+					}
+					out.write_all(b"}")?;
+					done += 1;
+				}
+				if *pretty && done > 0 {
+					out.write_all(b"\n")?;
+				}
+				out.write_all(b"]")?;
+				if canceled() {
+					return Err(Error::Interrupted);
+				}
+				Ok(done)
 			},
 		})
 		.map_err(|e| {
@@ -212,5 +261,77 @@ impl Snapshot {
 				Some(e.to_string())
 			}
 		})
+	}
+}
+
+/// Reserve original names before assigning suffixes, so x, x, x_1 keeps x_1.
+fn unique_keys(columns: &[String]) -> Vec<String> {
+	use std::collections::{BTreeMap, BTreeSet};
+	let mut used: BTreeSet<_> = columns.iter().cloned().collect();
+	let mut next = BTreeMap::new();
+	columns.iter().map(|name| {
+		let suffix = next.entry(name).or_insert(0usize);
+		if *suffix == 0 {
+			*suffix = 1;
+			return quoted(name);
+		}
+		loop {
+			let candidate = format!("{name}_{suffix}");
+			*suffix += 1;
+			if used.insert(candidate.clone()) {
+				return quoted(&candidate);
+			}
+		}
+	}).collect()
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn captured_json_keeps_duplicates_exact_numbers_and_nested_values() {
+		let conn = duckdb::Connection::open_in_memory().unwrap();
+		let dir = tempfile::tempdir().unwrap();
+		let path = dir.path().join("out.json");
+		let mut s = Snapshot::capture(&conn,
+			"SELECT 1 AS x, true AS x, 3 AS x_1, 12345678901234567890.12::DECIMAL(22,2) AS price,
+			 [1, NULL, 3] AS items, {'k': 'hi'} AS obj, 'hello' AS msg", &AtomicBool::new(false)).unwrap();
+		for pretty in [true, false] {
+			assert_eq!(s.export(&path, &DataFormat::Json { pretty }, &|| false), Ok(1));
+			let text = std::fs::read_to_string(&path).unwrap();
+			assert!(text.contains("12345678901234567890.12"));
+			let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+			let row = &json[0];
+			assert_eq!(row["x"], 1);
+			assert_eq!(row["x_2"], true);
+			assert_eq!(row["x_1"], 3);
+			assert_eq!(row["items"], serde_json::json!([1, null, 3]));
+			assert_eq!(row["obj"]["k"], "hi");
+			assert_eq!(row["msg"], "hello");
+		}
+	}
+}
+
+#[cfg(test)]
+mod volume {
+	use super::*;
+
+	// Explicit opt-in for the largest captures so normal local tests stay small.
+	#[test]
+	#[ignore = "large snapshot regression"]
+	fn capture_and_seek_large_results() {
+		let conn = duckdb::Connection::open_in_memory().unwrap();
+		for n in [1_000_000u64, 5_000_000, 10_000_000] {
+			let sql = format!("SELECT i, i % 1000 AS dealer, i * 0.01 AS amount FROM range({n}) t(i)");
+			let mut s = Snapshot::capture(&conn, &sql, &AtomicBool::new(false)).unwrap();
+			assert_eq!(s.rows, n);
+			assert!(!s.truncated);
+			for start in [0, n / 2, n - 1] {
+				let page = s.page(start, 1, PageCaps::default(), &|| false).unwrap();
+				assert_eq!(page.rows[0][0], Value::Integer(start as i64));
+				assert_eq!(page.end, start == n - 1);
+			}
+		}
 	}
 }

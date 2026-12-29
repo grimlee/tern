@@ -1227,10 +1227,10 @@ pub fn menu_items(app: &Tern, id: u64) -> Vec<MenuItem> {
 fn ready(view: &SqliteView, chord: Chord) -> bool {
 	let open = view.dialogs.open.as_ref();
 	match chord {
-		Chord::CreateTable | Chord::ModifyTable | Chord::CreateIndex | Chord::ImportCsvClipboard => {
+		Chord::CreateTable | Chord::ModifyTable | Chord::CreateIndex => {
 			view.writable() && open.is_none()
 		},
-		Chord::ImportCsv => view.writable() && open.is_none(),
+		Chord::ImportCsv | Chord::ImportCsvClipboard => view.can_import_csv() && open.is_none(),
 		Chord::ImportSql => view.is_open() && open.is_none() && view.dialogs.job.is_none(),
 		Chord::ExportCsv | Chord::ExportJson | Chord::ExportSql => view.is_open() && open.is_none(),
 		Chord::SetNull => matches!(open, Some(Open::Record(_))),

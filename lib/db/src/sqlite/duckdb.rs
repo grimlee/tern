@@ -25,6 +25,9 @@ use duckdb::{
 	AccessMode, Config, Connection,
 	types::{TimeUnit, ValueRef},
 };
+mod cell;
+mod csv_import;
+mod save;
 mod snapshot;
 mod sql;
 
@@ -33,9 +36,9 @@ use crate::sqlite::{
 	conn::{Log, OpenOptions, Rows, Source, Target},
 	engine::Generations,
 	export::DataFormat,
-	ident,
+	ident, import,
 	lexer::{self, StatementKind},
-	ops::{Dest, Event, Failed, Given, Landed, Op, Opened, Page, PageCaps, Paused, Reply, Status},
+	ops::{CsvReply, Dest, Event, Failed, Given, Landed, Op, Opened, Page, PageCaps, Paused, Reply, Status},
 	project::{Attached, Pragmas},
 	run::{Outcome, Statement, Step},
 	schema::{Field, Objects, Schema, Table, View},
@@ -251,6 +254,10 @@ fn value_from_duck(value: ValueRef<'_>) -> Value {
 		},
 		ValueRef::Text(bytes) => Value::Text(String::from_utf8_lossy(bytes).into_owned()),
 		ValueRef::Blob(bytes) | ValueRef::Geometry(bytes) => Value::Blob(bytes.to_vec()),
+		other @ (ValueRef::List(..) | ValueRef::Array(..) | ValueRef::Struct(..)
+		| ValueRef::Map(..) | ValueRef::Union(..) | ValueRef::Enum(..)) => {
+			cell::Cell::capture(other).grid()
+		},
 		other => Value::Text(format!("{other:?}")),
 	}
 }
@@ -851,10 +858,11 @@ impl DuckSession {
 							let id = NEXT_SNAPSHOT.fetch_add(1, Ordering::Relaxed);
 							let rows = captured.rows;
 							let truncated = captured.truncated;
-							// Keep at most four bounded local results. An expired
-							// result reports an error instead of silently replaying
-							// the SQL.
-							if self.snapshots.len() >= 4 {
+							// Bound total disk use without evicting a small result after four queries.
+							while self.snapshots.len() >= 32
+								|| self.snapshots.values().map(|s| s.bytes).sum::<u64>() + captured.bytes
+									> 2 * 1024 * 1024 * 1024
+							{
 								self.snapshots.pop_first();
 							}
 							self.snapshots.insert(id, captured);
@@ -1124,6 +1132,10 @@ impl DuckSession {
 				self.status(),
 			),
 
+			Op::SaveAs { path } => {
+				let result = self.save_as(&path);
+				Reply::Landed(self.land(result, true))
+			},
 			Op::Attach { path, alias } => {
 				if self.transaction {
 					return Reply::Landed(self.land(Err("Finish the transaction before attaching".into()), false));
@@ -1156,6 +1168,19 @@ impl DuckSession {
 				Reply::Landed(self.land(result, true))
 			},
 
+			Op::CsvPreview { source, opts } => Reply::Csv(CsvReply::Preview(
+				import::preview(&source, &opts, import::PREVIEW_ROWS).map_err(|e| e.to_string()),
+			)),
+			Op::CsvSimilar { sources, opts, selected } => Reply::Csv(CsvReply::Similar(
+				crate::sqlite::engine::csv_similar(&sources, &opts, selected),
+			)),
+			Op::CsvDecide { source, opts, table, asked } => Reply::Csv(CsvReply::Decided(
+				self.csv_decide(&source, &table, &opts, &asked),
+			)),
+			Op::CsvImport { source, table, opts } => {
+				let result = self.csv_import(&source, &table, &opts, canceled, out);
+				Reply::Imported(result.map(import::ImportOutcome::Csv))
+			},
 			Op::Export { given, format, dest } => {
 				let res = match given {
 					Given::Sql(sql) => self.export_sql(&sql, &format, &dest),

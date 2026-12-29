@@ -44,6 +44,7 @@ flume.workspace = true
 memchr.workspace = true
 onig.workspace = true
 parquet.workspace = true
+postcard.workspace = true
 rayon.workspace = true
 rusqlite.workspace = true
 ruzstd.workspace = true

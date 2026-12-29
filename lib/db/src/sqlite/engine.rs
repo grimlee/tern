@@ -1253,7 +1253,7 @@ fn failure(error: crate::sqlite::Error) -> Option<String> {
 
 /// Whether each of `sources` has columns named like `sources[selected]`'s
 /// (DB4S `matchSimilar`; a file that can't be read is not).
-fn csv_similar(sources: &[import::Source], opts: &ImportOptions, selected: usize) -> Vec<bool> {
+pub(super) fn csv_similar(sources: &[import::Source], opts: &ImportOptions, selected: usize) -> Vec<bool> {
 	let fields: Vec<Option<Vec<import::ImportField>>> = sources
 		.iter()
 		.map(|s| import::fields(s, opts).ok())
