@@ -1,0 +1,39 @@
+name: DuckDB regression tests
+on:
+  push:
+    branches: ['feat/duckdb-portable', 'fix/duckdb-*']
+    paths: ['lib/db/**', 'app/tern/src/**/sqlite/**', 'Cargo.*', 'rust-toolchain.toml', '.github/workflows/duckdb-checks.yml']
+  pull_request:
+    branches: ['feat/duckdb-portable', 'fix/duckdb-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: duckdb-checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  database:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 100
+    env:
+      CARGO_INCREMENTAL: "0"
+      DUCKDB_DOWNLOAD_LIB: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake pkg-config libz-dev libssl-dev libx11-dev libxkbcommon-dev libwayland-dev libvulkan1
+      - name: Use the pinned Rust toolchain
+        run: cargo --version
+      - name: Fetch test fixtures
+        run: python tools/assets/assets.py fetch lib/db
+      - name: Test both database engines
+        run: cargo test --locked -p stencil-db --lib -j 2 -- sqlite::
