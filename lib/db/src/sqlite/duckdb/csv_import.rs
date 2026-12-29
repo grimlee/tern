@@ -8,18 +8,28 @@ use crate::{
 
 impl DuckSession {
 	fn csv_columns(&self, table: &str) -> Result<Option<usize>, String> {
-		let count: i64 = self.conn.query_row(
-			"SELECT count(*) FROM duckdb_columns() WHERE database_name = ?
+		let count: i64 = self
+			.conn
+			.query_row(
+				"SELECT count(*) FROM duckdb_columns() WHERE database_name = ?
 			 AND schema_name = 'main' AND lower(table_name) = lower(?)",
-			[&self.home_catalog[..], table], |row| row.get(0),
-		).map_err(|e| e.to_string())?;
+				[&self.home_catalog[..], table],
+				|row| row.get(0),
+			)
+			.map_err(|e| e.to_string())?;
 		Ok((count > 0).then_some(count as usize))
 	}
 
 	pub(super) fn csv_decide(
-		&self, source: &Source, table: &str, opts: &ImportOptions, asked: &Asked,
+		&self,
+		source: &Source,
+		table: &str,
+		opts: &ImportOptions,
+		asked: &Asked,
 	) -> Result<Decision, String> {
-		let file = import::fields(source, opts).map_err(|e| e.to_string())?.len();
+		let file = import::fields(source, opts)
+			.map_err(|e| e.to_string())?
+			.len();
 		if file == 0 {
 			return Ok(Decision::Empty);
 		}
@@ -32,8 +42,12 @@ impl DuckSession {
 	}
 
 	pub(super) fn csv_import(
-		&mut self, source: &Source, table: &str, opts: &ImportOptions,
-		canceled: &dyn Fn() -> bool, out: &mut dyn FnMut(Event),
+		&mut self,
+		source: &Source,
+		table: &str,
+		opts: &ImportOptions,
+		canceled: &dyn Fn() -> bool,
+		out: &mut dyn FnMut(Event),
 	) -> Result<Imported, Option<String>> {
 		if self.read_only || self.transaction {
 			return Err(Some("CSV import needs a writable database outside a transaction".into()));
@@ -56,14 +70,17 @@ impl DuckSession {
 		let target = format!("{}.main.{}", quote_double(&self.home_catalog), quote_double(table));
 		let tx = self.conn.transaction().map_err(|e| Some(e.to_string()))?;
 		if existing.is_none() {
-			let defs: Vec<_> = fields.iter().map(|f| {
-				let ty = match f.ty.as_str() {
-					"INTEGER" => "BIGINT",
-					"REAL" => "DOUBLE",
-					_ => "VARCHAR",
-				};
-				format!("{} {ty}", quote_double(&f.name))
-			}).collect();
+			let defs: Vec<_> = fields
+				.iter()
+				.map(|f| {
+					let ty = match f.ty.as_str() {
+						"INTEGER" => "BIGINT",
+						"REAL" => "DOUBLE",
+						_ => "VARCHAR",
+					};
+					format!("{} {ty}", quote_double(&f.name))
+				})
+				.collect();
 			tx.execute(&format!("CREATE TABLE {target} ({})", defs.join(",")), [])
 				.map_err(|e| Some(e.to_string()))?;
 		}
@@ -78,51 +95,59 @@ impl DuckSession {
 		let mut bytes = 0usize;
 		let flush = |groups: &mut Vec<String>, params: &mut Vec<Option<String>>| {
 			let sql = format!("{prefix}{}", groups.join(","));
-			tx.execute(&sql, duckdb::params_from_iter(params.iter())).map_err(|e| e.to_string())?;
+			tx.execute(&sql, duckdb::params_from_iter(params.iter()))
+				.map_err(|e| e.to_string())?;
 			groups.clear();
 			params.clear();
 			Ok::<(), String>(())
 		};
-		let outcome = import::parse_source(source, opts, None, &mut |p| {
-			let bucket = p.done / (256 * 1024);
-			if last != Some(bucket) {
-				out(Event::Progress { done: p.done, total: p.total });
-				last = Some(bucket);
-			}
-			!canceled()
-		}, |n, row| {
-			if canceled() {
-				return false;
-			}
-			if n == 0 && opts.header {
-				return true;
-			}
-			if row.len() > width {
-				bad = Some(format!("Too many fields at CSV record {}", n + 1));
-				return false;
-			}
-			let mut slots = Vec::with_capacity(width);
-			for i in 0..width {
-				let value = row.get(i).filter(|v| !v.is_empty());
-				if value.is_none() && existing.is_some() && !opts.ignore_defaults {
-					slots.push("DEFAULT");
-				} else {
-					slots.push("?");
-					bytes += value.map_or(0, str::len);
-					params.push(value.map(str::to_owned));
+		let outcome = import::parse_source(
+			source,
+			opts,
+			None,
+			&mut |p| {
+				let bucket = p.done / (256 * 1024);
+				if last != Some(bucket) {
+					out(Event::Progress { done: p.done, total: p.total });
+					last = Some(bucket);
 				}
-			}
-			groups.push(format!("({})", slots.join(",")));
-			rows += 1;
-			if groups.len() >= 256 || groups.len() * width >= 8192 || bytes >= 1024 * 1024 {
-				if let Err(e) = flush(&mut groups, &mut params) {
-					bad = Some(e);
+				!canceled()
+			},
+			|n, row| {
+				if canceled() {
 					return false;
 				}
-				bytes = 0;
-			}
-			true
-		}).map_err(|e| Some(e.to_string()))?;
+				if n == 0 && opts.header {
+					return true;
+				}
+				if row.len() > width {
+					bad = Some(format!("Too many fields at CSV record {}", n + 1));
+					return false;
+				}
+				let mut slots = Vec::with_capacity(width);
+				for i in 0..width {
+					let value = row.get(i).filter(|v| !v.is_empty());
+					if value.is_none() && existing.is_some() && !opts.ignore_defaults {
+						slots.push("DEFAULT");
+					} else {
+						slots.push("?");
+						bytes += value.map_or(0, str::len);
+						params.push(value.map(str::to_owned));
+					}
+				}
+				groups.push(format!("({})", slots.join(",")));
+				rows += 1;
+				if groups.len() >= 256 || groups.len() * width >= 8192 || bytes >= 1024 * 1024 {
+					if let Err(e) = flush(&mut groups, &mut params) {
+						bad = Some(e);
+						return false;
+					}
+					bytes = 0;
+				}
+				true
+			},
+		)
+		.map_err(|e| Some(e.to_string()))?;
 		if canceled() || matches!(outcome, Outcome::Cancelled) {
 			return Err(None);
 		}
@@ -147,18 +172,36 @@ mod tests {
 
 	#[test]
 	fn imports_into_home_catalog_and_rolls_back_late_errors() {
-		let (mut d, _) = DuckSession::open(Target::Memory, &OpenOptions::default(), Log::default()).unwrap();
-		d.conn.execute_batch("ATTACH ':memory:' AS other; USE other;").unwrap();
+		let (mut d, _) =
+			DuckSession::open(Target::Memory, &OpenOptions::default(), Log::default()).unwrap();
+		d.conn
+			.execute_batch("ATTACH ':memory:' AS other; USE other;")
+			.unwrap();
 		let opts = ImportOptions { header: true, ..Default::default() };
 		let source = Source::Text("id,label\n1,first\n2,O'Brien\n".into());
-		let done = d.csv_import(&source, "sales", &opts, &|| false, &mut |_| {}).unwrap();
+		let done = d
+			.csv_import(&source, "sales", &opts, &|| false, &mut |_| {})
+			.unwrap();
 		assert!(done.created);
 		assert_eq!(done.rows, 2);
 		let bad = Source::Text(format!("id,label\n{}oops,x\n", "3,ok\n".repeat(300)));
-		assert!(d.csv_import(&bad, "sales", &opts, &|| false, &mut |_| {}).is_err());
-		let count: i64 = d.conn.query_row("SELECT count(*) FROM memory.main.sales", [], |r| r.get(0)).unwrap();
+		assert!(
+			d.csv_import(&bad, "sales", &opts, &|| false, &mut |_| {})
+				.is_err()
+		);
+		let count: i64 = d
+			.conn
+			.query_row("SELECT count(*) FROM memory.main.sales", [], |r| r.get(0))
+			.unwrap();
 		assert_eq!(count, 2);
-		assert_eq!(d.csv_import(&source, "new_table", &opts, &|| true, &mut |_| {}), Err(None));
+		// Cancel after the first 256-row INSERT has already run.
+		let many = Source::Text(format!("id,label\n{}", "4,ok\n".repeat(400)));
+		let polls = std::cell::Cell::new(0);
+		let cancel = || {
+			polls.set(polls.get() + 1);
+			polls.get() > 300
+		};
+		assert_eq!(d.csv_import(&many, "new_table", &opts, &cancel, &mut |_| {}), Err(None));
 		assert_eq!(d.csv_columns("new_table").unwrap(), None);
 	}
 }

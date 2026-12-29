@@ -505,7 +505,8 @@ impl SqliteView {
 
 	/// DuckDB allows explicit transactions without enabling SQLite grid edits.
 	fn can_commit(&self) -> bool {
-		self.writable() || (self.is_open() && self.status.dirty && !self.schema.duck_namespaces.is_empty())
+		self.writable()
+			|| (self.is_open() && self.status.dirty && !self.schema.duck_namespaces.is_empty())
 	}
 
 	fn can_import_csv(&self) -> bool {
@@ -2835,7 +2836,7 @@ pub fn write(app: &mut Tern, id: u64) {
 /// Save Database As… on block `id` (DB4S `fileSaveAs`).
 ///
 /// Asks where, then
-/// copies the database there through SQLite's backup and goes on with
+/// copies the database there with the active engine and goes on with
 /// the copy. Refused while changes wait for Write Changes, as DB4S
 /// disables it then.
 pub fn ask_save_as(app: &mut Tern, id: u64) {
@@ -2855,26 +2856,34 @@ pub fn ask_save_as(app: &mut Tern, id: u64) {
 		);
 		return;
 	}
+	if view.status.data_file {
+		return;
+	}
 	let block = app.session.pane(id).and_then(Pane::sqlite);
-	let name = block
+	let duck = !view.schema.duck_namespaces.is_empty();
+	let mut name = block
 		.and_then(|b| b.target.path())
 		.and_then(Path::file_name)
-		.map_or_else(
-			|| if view.schema.duck_namespaces.is_empty() {
-				String::from("database.db")
-			} else {
-				String::from("database.duckdb")
-			},
-			|n| n.to_string_lossy().into_owned(),
-		);
+		.map_or_else(|| String::from("database.db"), |n| n.to_string_lossy().into_owned());
+	let settings = &app.session.settings.sqlite;
+	let (exts, filters) = if duck {
+		let mut path = PathBuf::from(&name);
+		path.set_extension("duckdb");
+		name = path.to_string_lossy().into_owned();
+		let exts = vec![String::from("duckdb"), String::from("ddb")];
+		let filter = FileFilter { name: String::from("DuckDB"), extensions: exts.clone() };
+		(exts, vec![filter, all_files()])
+	} else {
+		(database_exts(settings), database_filters(settings))
+	};
 	let host = hosts::host_of(id);
 	let ask = PathAsk {
 		host,
 		dir: host_dialog_dir(app, host),
 		title: tr!("sqlite.database.save_database_as").into_owned(),
-		kind: PathKind::Save { name, exts: database_exts(&app.session.settings.sqlite) },
+		kind: PathKind::Save { name, exts },
 		button: Some(tr!("sqlite.database.save").into_owned()),
-		filters: database_filters(&app.session.settings.sqlite),
+		filters,
 	};
 	pathask::ask(app, ask, move |app: &mut Tern, file: Option<FileRef>| {
 		if let Some(file) = file {
@@ -2885,14 +2894,13 @@ pub fn ask_save_as(app: &mut Tern, id: u64) {
 	});
 }
 
-/// Copies block `id`'s database to `path` (replacing a file there, which
-/// the save dialog confirmed) and continues on the copy.
+/// Copies the database to `path` and switches to the copy. DuckDB requires a new path.
 pub fn save_as(app: &mut Tern, id: u64, path: &Path) {
 	let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
 	let Some(view) = app
 		.stage
 		.registered_mut::<crate::view::sqlite::SqliteView>(id)
-		.filter(|v| v.is_open() && !v.status.dirty)
+		.filter(|v| v.is_open() && !v.status.dirty && !v.status.data_file)
 	else {
 		return;
 	};
@@ -3002,12 +3010,15 @@ pub fn toggle_read_only(app: &mut Tern, id: u64) {
 		return;
 	};
 	if let Some(view) = app.stage.registered::<SqliteView>(id) {
+		if view.status.data_file {
+			return;
+		}
 		read_only = view.status.read_only;
 	}
 	if app
 		.stage
 		.registered::<crate::view::sqlite::SqliteView>(id)
-		.is_some_and(|v| v.status.dirty)
+		.is_some_and(|v| v.status.dirty || v.changing())
 	{
 		stencil_kit::toast_level(
 			&mut app.ui,
@@ -4397,12 +4408,14 @@ fn file_items(app: &Tern, id: u64) -> Vec<MenuItem> {
 		.session
 		.pane(id)
 		.and_then(Pane::sqlite)
-		.and_then(|b| b.target.path().map(|_| view.map_or(b.target.read_only(), |v| v.status.read_only)));
+		.and_then(|b| b.target.path().map(|_| b.target.read_only()))
+		.map(|ro| view.map_or(ro, |v| v.status.read_only))
+		.filter(|_| !view.is_some_and(|v| v.status.data_file));
 	// DB4S disables it while changes wait for Write Changes.
 	let mut items = vec![chord_item(
 		SqliteChord::Tools(ToolsKey::SaveDatabaseAs),
 		Icon::Save,
-		!(open && view.is_some_and(|v| !v.status.dirty)),
+		!(open && view.is_some_and(|v| !v.status.dirty && !v.status.data_file)),
 	)];
 	if let Some(read_only) = file {
 		items.push(

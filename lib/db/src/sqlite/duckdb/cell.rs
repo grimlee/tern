@@ -26,10 +26,12 @@ impl Cell {
 			ValueRef::HugeInt(i) if i64::try_from(i).is_err() => Self::Json(i.to_string()),
 			ValueRef::UHugeInt(i) if i64::try_from(i).is_err() => Self::Json(i.to_string()),
 			ValueRef::UBigInt(i) if i64::try_from(i).is_err() => Self::Json(i.to_string()),
-			ValueRef::List(..) | ValueRef::Array(..) | ValueRef::Struct(..)
-			| ValueRef::Map(..) | ValueRef::Union(..) | ValueRef::Enum(..) => {
-				Self::nested(&value.to_owned())
-			},
+			ValueRef::List(..)
+			| ValueRef::Array(..)
+			| ValueRef::Struct(..)
+			| ValueRef::Map(..)
+			| ValueRef::Union(..)
+			| ValueRef::Enum(..) => Self::nested(&value.to_owned()),
 			_ => match super::value_from_duck(value) {
 				Value::Null => Self::Null,
 				Value::Integer(i) => Self::Integer(i),
@@ -49,16 +51,18 @@ impl Cell {
 				Self::Json(format!("[{}]", fields.join(",")))
 			},
 			Duck::Struct(values) => {
-				let fields: Vec<_> = values.iter().map(|(k, v)| {
-					format!("{}:{}", quoted(k), Self::nested(v).json())
-				}).collect();
+				let fields: Vec<_> = values
+					.iter()
+					.map(|(k, v)| format!("{}:{}", quoted(k), Self::nested(v).json()))
+					.collect();
 				Self::Json(format!("{{{}}}", fields.join(",")))
 			},
 			// JSON object keys cannot retain arbitrary DuckDB map key types.
 			Duck::Map(values) => {
-				let pairs: Vec<_> = values.iter().map(|(k, v)| {
-					format!("[{},{}]", Self::nested(k).json(), Self::nested(v).json())
-				}).collect();
+				let pairs: Vec<_> = values
+					.iter()
+					.map(|(k, v)| format!("[{},{}]", Self::nested(k).json(), Self::nested(v).json()))
+					.collect();
 				Self::Json(format!("[{}]", pairs.join(",")))
 			},
 			_ => Self::capture(ValueRef::from(value)),

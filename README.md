@@ -20,12 +20,19 @@ Based on [`stencil-hq/tern`](https://github.com/stencil-hq/tern) (`feat/duckdb-p
    - **New Memory Database**, **New Database**, and explicit `ATTACH` statements run in **Execute** remain writable.
 
 3. **Browse & Execute Compatibility for DuckDB**
-   - Maps DuckDB's 3-level catalog naming (`database.schema.table`) onto Tern's 2-level schema model for attached databases and custom schemas.
-   - Rewrites Browse hidden row keys (`sqlb_make_single_value()` / `_rowid_`), formats `DATE` / `TIME` / `TIMESTAMP` / `INTERVAL` as ISO strings, casts columns to `VARCHAR` for `LIKE` / `NOT LIKE`, and rewrites `REGEXP` to `regexp_matches(...)`.
-   - Classifies DuckDB utility and session statements (`SHOW`, `DESCRIBE`, `SUMMARIZE`, `EXPLAIN`, `CALL`, `USE`, `ATTACH`, etc.) so they execute cleanly without invalid count wrappers.
+   - Browse uses qualified catalog, schema and table names, even after `USE`. Only generated Browse filters use type casts and regular-expression translation.
+   - Execute runs a statement once. Paging and exporting use its local binary snapshot. Each connection holds up to 32 snapshots totaling at most 2 GiB. The per-result limit is 512 MiB. A truncated result cannot be exported. Use DuckDB `COPY (SELECT ...) TO 'result.parquet'` for larger exports.
+   - Captured JSON exports retain booleans and decimal literals. Duplicate column names get unique suffixes. Maps become arrays of key/value pairs.
+   - SQL writes commit immediately unless you start a transaction. Use Write Changes to commit or Revert Changes to roll back an explicit transaction. Grid editing and SQLite undo remain disabled.
 
 4. **Portable (No-Install) Windows Build**
    - Ships as a self-contained portable package, using `TERN_CONFIG_DIR` to keep configuration and session state inside the portable directory.
+
+### Import and save
+
+- Import CSV uses the original catalog's `main` schema. Each file commits independently. Finish any explicit transaction first, and disable local number conventions. Turn off type detection for identifiers with leading zeros.
+- Save Database As switches to a new `.duckdb` or `.ddb` copy. Detach other catalogs and persist temporary objects first. Choose an unused filename on a filesystem supporting hard links. Use Export for a data-file view.
+- The default engine for a new `.db` file is SQLite. Choose `.duckdb` for a writable DuckDB database. Existing DuckDB files require the environment switch below for write access.
 
 ### Environment Variables
 
@@ -60,12 +67,19 @@ Based on [`stencil-hq/tern`](https://github.com/stencil-hq/tern) (`feat/duckdb-p
    - **New Memory Database**、**New Database** 以及 **Execute** 标签页中手写的 `ATTACH` 语句仍保持可写。
 
 3. **Browse & Execute DuckDB 兼容**
-   - 将 DuckDB 三级对象名（`database.schema.table`）映射为 Tern 的两级结构，支持直接浏览挂载库与自定义 schema 中的表。
-   - 兼容 Browse 隐藏行键（`sqlb_make_single_value()` / `_rowid_`）、`DATE` / `TIME` / `TIMESTAMP` / `INTERVAL` ISO 格式化、`LIKE` / `NOT LIKE` 自动转 `VARCHAR` 与 `REGEXP` 改写为 `regexp_matches(...)`。
-   - 按关键字分类执行 `SHOW` / `DESCRIBE` / `SUMMARIZE` / `EXPLAIN` / `CALL` 与 `USE` / `ATTACH` 等语句，不再错误包裹分页计数。
+   - 浏览时保留完整的库名、Schema 和表名。切换数据库后，同名表仍指向原来的对象。筛选条件的类型转换和正则处理仅用于自动生成的浏览语句。
+   - Execute 每条语句只执行一次，翻页和导出读取本地二进制快照。每个连接最多保留 32 份、合计 2 GiB，单份上限为 512 MiB。截断的结果无法导出，大结果可直接使用 `COPY (SELECT ...) TO 'result.parquet'`。
+   - 快照导出 JSON 会给重名列分配唯一后缀，保留布尔类型和十进制数字，Map 保存为键值对数组。
+   - SQL 写入默认自动提交。显式开启事务后，可通过 Write Changes 提交或 Revert Changes 回滚。表格编辑和 SQLite 撤销功能保持禁用。
 
 4. **Windows 免安装便携版**
    - 提供独立便携包，通过 `TERN_CONFIG_DIR` 将配置与会话数据隔离在便携目录内。
+
+### 导入与保存
+
+- CSV 导入写入最初打开的数据库的 `main`，每个文件单独提交。导入前请先结束显式事务，并关闭本地数字格式选项。含前导零的编号建议关闭类型推断。
+- 另存为会切换到新的 `.duckdb` 或 `.ddb` 副本。请先卸载附加数据库并保存临时对象，在支持硬链接的文件系统中选择未占用的文件名。直接打开的数据文件请使用导出功能。
+- 新建 `.db` 默认使用 SQLite。新建可写 DuckDB 库请选择 `.duckdb`，写入已有文件需要启用下方环境变量。
 
 ### 环境变量开关
 

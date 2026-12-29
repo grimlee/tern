@@ -2,7 +2,7 @@ name: DuckDB application integration
 on:
   push:
     branches: ['feat/duckdb-portable', 'fix/duckdb-*']
-    paths: ['app/tern/src/**/sqlite/**', '.github/workflows/duckdb-app.yml']
+    paths: ['lib/db/**', 'app/tern/src/**/sqlite/**', 'app/tern/src/daemon/server/sqlite.rs', 'Cargo.*', 'rust-toolchain.toml', '.github/workflows/duckdb-app.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,6 +16,7 @@ jobs:
     env:
       DUCKDB_DOWNLOAD_LIB: "1"
       CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_OPT_LEVEL: "0"
     steps:
       - uses: actions/checkout@v6
         with:
@@ -24,8 +25,24 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake pkg-config libz-dev libssl-dev libx11-dev libxkbcommon-dev libwayland-dev libvulkan1
+      - uses: actions/cache/restore@v4
+        id: build-cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: tern-check-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
       - name: Check the Tern binary including database UI and daemon
         run: cargo check --locked -j 4 -p tern --bin tern --no-default-features --features tern/luau-jit,tern/devtools
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && steps.build-cache.outputs.cache-hit != 'true' && steps.build-cache.outputs.cache-primary-key != '' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.build-cache.outputs.cache-primary-key }}
   format:
     runs-on: ubuntu-24.04
     steps:

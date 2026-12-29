@@ -38,7 +38,10 @@ use crate::sqlite::{
 	export::DataFormat,
 	ident, import,
 	lexer::{self, StatementKind},
-	ops::{CsvReply, Dest, Event, Failed, Given, Landed, Op, Opened, Page, PageCaps, Paused, Reply, Status},
+	ops::{
+		CsvReply, Dest, Event, Failed, Given, Landed, Op, Opened, Page, PageCaps, Paused, Reply,
+		Status,
+	},
 	project::{Attached, Pragmas},
 	run::{Outcome, Statement, Step},
 	schema::{Field, Objects, Schema, Table, View},
@@ -254,10 +257,12 @@ fn value_from_duck(value: ValueRef<'_>) -> Value {
 		},
 		ValueRef::Text(bytes) => Value::Text(String::from_utf8_lossy(bytes).into_owned()),
 		ValueRef::Blob(bytes) | ValueRef::Geometry(bytes) => Value::Blob(bytes.to_vec()),
-		other @ (ValueRef::List(..) | ValueRef::Array(..) | ValueRef::Struct(..)
-		| ValueRef::Map(..) | ValueRef::Union(..) | ValueRef::Enum(..)) => {
-			cell::Cell::capture(other).grid()
-		},
+		other @ (ValueRef::List(..)
+		| ValueRef::Array(..)
+		| ValueRef::Struct(..)
+		| ValueRef::Map(..)
+		| ValueRef::Union(..)
+		| ValueRef::Enum(..)) => cell::Cell::capture(other).grid(),
 		other => Value::Text(format!("{other:?}")),
 	}
 }
@@ -595,14 +600,21 @@ impl DuckSession {
 				schema:  String::from("main"),
 			});
 		}
-		let mut stmt = self.conn.prepare(
-			"SELECT database_name, coalesce(path, '') FROM duckdb_databases()
+		let mut stmt = self
+			.conn
+			.prepare(
+				"SELECT database_name, coalesce(path, '') FROM duckdb_databases()
 			 WHERE NOT internal AND database_name <> ? ORDER BY database_name",
-		).map_err(|e| e.to_string())?;
-		let attachments = stmt.query_map([&self.home_catalog], |row| {
-			Ok(Attached { schema: row.get(0)?, path: row.get::<_, String>(1)?.into() })
-		}).map_err(|e| e.to_string())?;
-		self.attached = attachments.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+			)
+			.map_err(|e| e.to_string())?;
+		let attachments = stmt
+			.query_map([&self.home_catalog], |row| {
+				Ok(Attached { schema: row.get(0)?, path: row.get::<_, String>(1)?.into() })
+			})
+			.map_err(|e| e.to_string())?;
+		self.attached = attachments
+			.collect::<Result<Vec<_>, _>>()
+			.map_err(|e| e.to_string())?;
 		self.schema = Schema { schemata, duck_namespaces };
 		Ok(())
 	}
@@ -858,7 +870,8 @@ impl DuckSession {
 							let id = NEXT_SNAPSHOT.fetch_add(1, Ordering::Relaxed);
 							let rows = captured.rows;
 							let truncated = captured.truncated;
-							// Bound total disk use without evicting a small result after four queries.
+							// Bound total disk use without evicting a small result
+							// after four queries.
 							while self.snapshots.len() >= 32
 								|| self.snapshots.values().map(|s| s.bytes).sum::<u64>() + captured.bytes
 									> 2 * 1024 * 1024 * 1024
@@ -1138,7 +1151,9 @@ impl DuckSession {
 			},
 			Op::Attach { path, alias } => {
 				if self.transaction {
-					return Reply::Landed(self.land(Err("Finish the transaction before attaching".into()), false));
+					return Reply::Landed(
+						self.land(Err("Finish the transaction before attaching".into()), false),
+					);
 				}
 				let suffix = if !self.read_only && allow_duckdb_write() {
 					""
@@ -1160,7 +1175,9 @@ impl DuckSession {
 			},
 			Op::Detach { alias } => {
 				if self.transaction || !self.attached.iter().any(|db| db.schema == alias) {
-					return Reply::Landed(self.land(Err("Cannot detach this database now".into()), false));
+					return Reply::Landed(
+						self.land(Err("Cannot detach this database now".into()), false),
+					);
 				}
 				let sql = format!("DETACH {}", ident::quote_double(&alias));
 				self.log.push(Source::App, &sql);
@@ -1174,9 +1191,9 @@ impl DuckSession {
 			Op::CsvSimilar { sources, opts, selected } => Reply::Csv(CsvReply::Similar(
 				crate::sqlite::engine::csv_similar(&sources, &opts, selected),
 			)),
-			Op::CsvDecide { source, opts, table, asked } => Reply::Csv(CsvReply::Decided(
-				self.csv_decide(&source, &table, &opts, &asked),
-			)),
+			Op::CsvDecide { source, opts, table, asked } => {
+				Reply::Csv(CsvReply::Decided(self.csv_decide(&source, &table, &opts, &asked)))
+			},
 			Op::CsvImport { source, table, opts } => {
 				let result = self.csv_import(&source, &table, &opts, canceled, out);
 				Reply::Imported(result.map(import::ImportOutcome::Csv))
@@ -1257,7 +1274,15 @@ mod tests {
 		};
 		let started = run(&mut d, "-- start\nBEGIN; CREATE TABLE pending(i INT);");
 		assert!(started.status.dirty);
-		assert!(started.schema.unwrap().objects("main").unwrap().tables.contains_key("pending"));
+		assert!(
+			started
+				.schema
+				.unwrap()
+				.objects("main")
+				.unwrap()
+				.tables
+				.contains_key("pending")
+		);
 		assert!(run(&mut d, "INSERT INTO missing VALUES (1)").status.dirty);
 		let rolled = d.finish_transaction(false);
 		assert!(rolled.result.is_ok() && !rolled.status.dirty);
@@ -1293,6 +1318,31 @@ mod tests {
 			.unwrap();
 		assert_eq!(rows.rows, vec![vec![Value::Integer(1)], vec![Value::Integer(0)]]);
 	}
+	#[test]
+	fn detach_uses_catalog_aliases_even_for_empty_databases() {
+		let (mut d, _) =
+			DuckSession::open(Target::Memory, &OpenOptions::default(), Log::default()).unwrap();
+		let halt = AtomicBool::new(false);
+		let text = String::from("ATTACH ':memory:' AS \"empty.db\";");
+		let paused = d.script_run(
+			Op::RunStart { text, scope: Scope::All, at: 0..0 },
+			&halt,
+			&mut |_| {},
+		);
+		assert_eq!(paused.status.attached.len(), 1);
+		assert_eq!(paused.status.attached[0].schema, "empty.db");
+		let reply = d.apply(
+			Op::Detach { alias: "empty.db".into() },
+			&Default::default(),
+			Default::default(),
+			&halt,
+			&|| false,
+			&mut |_| {},
+		);
+		assert!(matches!(reply, super::Reply::Landed(r) if r.result.is_ok()));
+		assert!(d.status().attached.is_empty());
+	}
+
 	#[test]
 	fn duckdb_catalog_identity_stays_stable_after_use() {
 		let (mut d, _) =

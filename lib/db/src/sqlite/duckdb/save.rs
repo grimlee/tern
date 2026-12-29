@@ -29,7 +29,10 @@ impl DuckSession {
 		if temporary {
 			return Err("Persist or remove temporary objects before switching databases".into());
 		}
-		let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+		let dir = path
+			.parent()
+			.filter(|p| !p.as_os_str().is_empty())
+			.unwrap_or(Path::new("."));
 		let stage = tempfile::tempdir_in(dir).map_err(|e| e.to_string())?;
 		let file = stage.path().join("copy.duckdb");
 		let literal = sql_string(file.to_str().ok_or("Invalid DuckDB destination path")?);
@@ -40,7 +43,8 @@ impl DuckSession {
 		};
 		let source = quote_double(&self.home_catalog);
 		self.execute(&format!("ATTACH {literal} AS {alias} (READ_WRITE)"))?;
-		let copied = self.execute(&format!("COPY FROM DATABASE {source} TO {alias}"))
+		let copied = self
+			.execute(&format!("COPY FROM DATABASE {source} TO {alias}"))
 			.and_then(|_| self.execute(&format!("CHECKPOINT {alias}")));
 		let detached = self.execute(&format!("DETACH {alias}"));
 		copied?;
@@ -48,9 +52,9 @@ impl DuckSession {
 		// Publish only a closed, checkpointed copy. An existing destination
 		// wins even if another process created it during the copy.
 		fs::hard_link(&file, path).map_err(|e| e.to_string())?;
-		let (saved, _) = Self::open(
-			Target::Create(path.to_owned()), &OpenOptions::default(), self.log.clone(),
-		).map_err(|e| format!("Saved the copy but could not switch to it: {e}"))?;
+		let (saved, _) =
+			Self::open(Target::Create(path.to_owned()), &OpenOptions::default(), self.log.clone())
+				.map_err(|e| format!("Saved the copy but could not switch to it: {e}"))?;
 		*self = saved;
 		Ok(String::new())
 	}
@@ -82,7 +86,9 @@ mod tests {
 		db.execute("INSERT INTO t VALUES (8)").unwrap();
 		drop(db);
 		let reopened = duckdb::Connection::open(&path).unwrap();
-		let n: i64 = reopened.query_row("SELECT sum(n)::BIGINT FROM t", [], |r| r.get(0)).unwrap();
+		let n: i64 = reopened
+			.query_row("SELECT sum(n)::BIGINT FROM t", [], |r| r.get(0))
+			.unwrap();
 		assert_eq!(n, 50);
 	}
 }

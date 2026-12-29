@@ -530,9 +530,13 @@ pub fn load_extension(app: &mut Tern, id: u64, path: &Path) {
 
 // ── Attach and detach ────────────────────────────────────────────────
 
+fn can_attach(view: &SqliteView) -> bool {
+	view.is_open() && (view.schema.duck_namespaces.is_empty() || !view.status.dirty)
+}
+
 /// Attach Database…: asks for the file.
 pub fn ask_attach(app: &mut Tern, id: u64) {
-	if open_view(app, id).is_none() {
+	if !app.stage.registered::<SqliteView>(id).is_some_and(can_attach) {
 		return;
 	}
 	let host = hosts::host_of(id);
@@ -559,6 +563,9 @@ pub fn attach_path(app: &mut Tern, id: u64, path: &Path) {
 	let Some(view) = open_view(app, id) else {
 		return;
 	};
+	if !can_attach(view) {
+		return;
+	}
 	let (root, dirty) = (view.root, view.status.dirty);
 	close_dialogs(app, id);
 	let alias = default_alias(path);
@@ -615,11 +622,12 @@ pub fn attach_path(app: &mut Tern, id: u64, path: &Path) {
 fn alias_problem(view: &SqliteView, alias: &str) -> Option<std::borrow::Cow<'static, str>> {
 	if alias.is_empty() {
 		Some(tr!("sqlite.tools.give_it_a_name"))
-	} else if view.status.attached.iter().any(|db| db.schema.eq_ignore_ascii_case(alias)) || view
-		.schema
-		.schemata
-		.keys()
-		.any(|s| s.eq_ignore_ascii_case(alias))
+	} else if view
+		.status
+		.attached
+		.iter()
+		.any(|db| db.schema.eq_ignore_ascii_case(alias))
+		|| view.schema.schemata.keys().any(|s| s.eq_ignore_ascii_case(alias))
 	{
 		Some(tr!("sqlite.tools.a_database_is_attached_under_that_name"))
 	} else {
@@ -683,7 +691,13 @@ pub fn detach(app: &mut Tern, id: u64, alias: &str) {
 	let Some(view) = open_view(app, id) else {
 		return;
 	};
-	if !view.schema.duck_namespaces.is_empty() || alias == "main" || alias == "temp" {
+	if !view.schema.duck_namespaces.is_empty() {
+		if !view.status.dirty && view.status.attached.iter().any(|db| db.schema == alias) {
+			detach_now(app, id, alias);
+		}
+		return;
+	}
+	if alias == "main" || alias == "temp" {
 		return;
 	}
 	if !view.status.dirty {
@@ -737,6 +751,9 @@ fn attached(app: &Tern, id: u64) -> Vec<String> {
 		.registered::<crate::view::sqlite::SqliteView>(id)
 		.map_or_default(|v| {
 			if !v.schema.duck_namespaces.is_empty() {
+				if v.status.dirty {
+					return Vec::new();
+				}
 				return v.status.attached.iter().map(|db| db.schema.clone()).collect();
 			}
 			schemata(v)
@@ -818,7 +835,7 @@ pub fn attach_item(app: &Tern, id: u64) -> MenuItem {
 	let open = app
 		.stage
 		.registered::<crate::view::sqlite::SqliteView>(id)
-		.is_some_and(SqliteView::is_open);
+		.is_some_and(can_attach);
 	chord_row(
 		Chord::Attach,
 		&tr!("sqlite.tools.attach_database_2"),
@@ -903,15 +920,15 @@ pub fn applies(app: &Tern, view: &SqliteView, chord: Chord) -> bool {
 		| Chord::ForeignKeyCheck
 		| Chord::Optimize
 		| Chord::RowCounts
-		| Chord::LoadExtension
-		| Chord::Attach => view.is_open(),
+		| Chord::LoadExtension => view.is_open(),
+		Chord::Attach => can_attach(view),
 		Chord::Detach => view.is_open() && !attached(app, view.id).is_empty(),
 		Chord::OpenProject | Chord::DropSelect | Chord::DropInsert | Chord::DropNames => true,
 		Chord::DropQualified | Chord::DropQuoted => true,
 		Chord::SaveProject | Chord::SaveProjectAs | Chord::SaveAll => view.is_open() && file,
 		Chord::CloseProject => block.is_some_and(|b| b.project_file.is_some()),
 		// DB4S disables Save Database As while there are changes to write.
-		Chord::SaveDatabaseAs => view.is_open() && !view.status.dirty,
+		Chord::SaveDatabaseAs => view.is_open() && !view.status.dirty && !view.status.data_file,
 		Chord::Recent(n) => super::recent_entry(app, n).is_some(),
 		Chord::RecentFlipped(n) => {
 			app.session.settings.sqlite.recent_ro_keys && super::recent_entry(app, n).is_some()

@@ -59,11 +59,7 @@ impl Snapshot {
 				));
 			}
 			let values = (0..n)
-				.map(|i| {
-					row.get_ref(i)
-						.map(Cell::capture)
-						.map_err(|e| e.to_string())
-				})
+				.map(|i| row.get_ref(i).map(Cell::capture).map_err(|e| e.to_string()))
 				.collect::<Result<Vec<_>, _>>()?;
 			let encoded = postcard::to_allocvec(&values).map_err(|e| e.to_string())?;
 			let length = encoded.len() as u64 + 4;
@@ -140,7 +136,9 @@ impl Snapshot {
 			}
 			let mut row: Vec<_> = Self::read_row(&mut reader, &mut buf)
 				.map_err(|e| Failed::Sql(e.to_string()))?
-				.into_iter().map(Cell::grid).collect();
+				.into_iter()
+				.map(Cell::grid)
+				.collect();
 			let row_index = page.rows.len() as u32;
 			for (column, value) in row.iter_mut().enumerate() {
 				if let Some(max_cell) = caps.cell_bytes {
@@ -269,20 +267,23 @@ fn unique_keys(columns: &[String]) -> Vec<String> {
 	use std::collections::{BTreeMap, BTreeSet};
 	let mut used: BTreeSet<_> = columns.iter().cloned().collect();
 	let mut next = BTreeMap::new();
-	columns.iter().map(|name| {
-		let suffix = next.entry(name).or_insert(0usize);
-		if *suffix == 0 {
-			*suffix = 1;
-			return quoted(name);
-		}
-		loop {
-			let candidate = format!("{name}_{suffix}");
-			*suffix += 1;
-			if used.insert(candidate.clone()) {
-				return quoted(&candidate);
+	columns
+		.iter()
+		.map(|name| {
+			let suffix = next.entry(name).or_insert(0usize);
+			if *suffix == 0 {
+				*suffix = 1;
+				return quoted(name);
 			}
-		}
-	}).collect()
+			loop {
+				let candidate = format!("{name}_{suffix}");
+				*suffix += 1;
+				if used.insert(candidate.clone()) {
+					return quoted(&candidate);
+				}
+			}
+		})
+		.collect()
 }
 
 #[cfg(test)]
@@ -294,9 +295,13 @@ mod tests {
 		let conn = duckdb::Connection::open_in_memory().unwrap();
 		let dir = tempfile::tempdir().unwrap();
 		let path = dir.path().join("out.json");
-		let mut s = Snapshot::capture(&conn,
+		let mut s = Snapshot::capture(
+			&conn,
 			"SELECT 1 AS x, true AS x, 3 AS x_1, 12345678901234567890.12::DECIMAL(22,2) AS price,
-			 [1, NULL, 3] AS items, {'k': 'hi'} AS obj, 'hello' AS msg", &AtomicBool::new(false)).unwrap();
+			 [1, NULL, 3] AS items, {'k': 'hi'} AS obj, 'hello' AS msg",
+			&AtomicBool::new(false),
+		)
+		.unwrap();
 		for pretty in [true, false] {
 			assert_eq!(s.export(&path, &DataFormat::Json { pretty }, &|| false), Ok(1));
 			let text = std::fs::read_to_string(&path).unwrap();
