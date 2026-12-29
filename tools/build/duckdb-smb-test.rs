@@ -192,14 +192,16 @@
 
 		// Optional controlled disconnection, only the runner's unique test share.
 		if route == "unc_repeat" && std::env::var_os("TERN_SMB_FAULT").is_some() {
-			let status = std::process::Command::new("pwsh")
-				.args(["-NoProfile", "-NonInteractive", "-Command",
-					"$n=$env:TERN_SMB_SHARE; if ($n -notmatch '^TernDiag[0-9]+
-		}
-	}
-) { exit 7 }; Remove-SmbShare -Name $n -Force -Confirm:$false -ErrorAction Stop"])
-				.status().unwrap();
-			assert!(status.success(), "failed to remove the isolated synthetic share");
+			let share = std::env::var_os("TERN_SMB_SHARE").expect("fixture share name");
+			let script = std::env::var_os("TERN_SMB_FAULT_SCRIPT").expect("fixture removal script");
+			let output = std::process::Command::new("pwsh")
+				.args(["-NoProfile", "-NonInteractive", "-File"])
+				.arg(script).arg("-Name").arg(share)
+				.arg("-ExpectedPath").arg(&local_root)
+				.output().unwrap();
+			eprintln!("SMB_PROBE fault_setup status={:?} stdout={} stderr={}",
+				output.status.code(), String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+			assert!(output.status.success(), "failed to remove the isolated synthetic share");
 			let ticket = db.submit(Op::RunStart {
 				text: "SELECT sum(length(payload)) FROM fixture;".into(),
 				scope: Scope::All,
